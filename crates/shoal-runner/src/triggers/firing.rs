@@ -270,6 +270,21 @@ impl Runner {
             .await
     }
 
+    /// Whether a run of the trigger started within its key window had the
+    /// key `input` gives; false when it gives none, or one that fails to
+    /// render, which the firing then records.
+    pub(super) async fn input_key_is_live(
+        &self,
+        trigger: &Configured,
+        input: &Input,
+        now: UnixTime,
+    ) -> Result<bool> {
+        match firing_key(trigger, input) {
+            Ok(Some(key)) => self.key_is_live(trigger, &key, now).await,
+            Ok(None) | Err(_) => Ok(false),
+        }
+    }
+
     /// Whether a run of the trigger started within its key window had
     /// `key`.
     async fn key_is_live(&self, trigger: &Configured, key: &str, now: UnixTime) -> Result<bool> {

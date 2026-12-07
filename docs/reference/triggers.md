@@ -25,7 +25,8 @@ trigger's source does not fire it, and its queued run does not launch. A
 resumed trigger counts its times from the resume, so it never catches up on
 the times it missed. `run` fires the trigger at once, paused or not, and prints
 the run's outcome. An `unowned_issue` trigger fires once for each issue it
-matches while unowned, whatever its delay, and `run` prints each run.
+matches while unowned, whatever its delay, and a `pull_request` trigger once
+for each PR it matches, whatever its keys. `run` prints each run.
 
 Every space may list triggers. A space's `pause`, `resume` and `run` follow
 its `triggers` [permission](modes.md#permitted-actions).
@@ -119,6 +120,21 @@ issue alone.
 A repository's trigger matches that repository's issues, and a global one
 those of the repository its `repository` names. Shoal ships no such trigger.
 
+## Pull requests
+
+The `pull_request` source fires for the open PRs of its repository that meet
+its conditions. With `label`, a PR must carry the label. With
+`requested_reviewer`, it must request a review from that login. With
+`draft = false`, it must be ready for review, and with `draft = true` a
+draft. Without conditions, it fires for every open PR. About once a minute,
+Shoal reads which PRs each such trigger matches.
+
+A trigger without `issue`, `pr` or `in` starts on the PR. Its key is the PR's
+URL and head commit, so each head starts one run. A head whose run is within
+the trigger's `key_window`, 30 days unless it sets one, fires nothing and
+leaves no trace. Forgejo keeps a reviewer requested after the review, so a
+`requested_reviewer` trigger there reviews each new head.
+
 ## Webhooks
 
 With
@@ -158,6 +174,6 @@ whether the trigger is paused, its last firing, its live keys, its newest runs,
 the issues it waits to fire for and the space it started for each subject.
 
 Each run records its time, whether the source or `shoal trigger run` fired it,
-the space it started or continued and the issue it fired for. Its outcome is
-`started`, `continued`, `queued`, `skipped`, `duplicate` or `failed`, with the
-reason.
+the space it started or continued and the issue or PR it fired for. Its
+outcome is `started`, `continued`, `queued`, `skipped`, `duplicate` or
+`failed`, with the reason.

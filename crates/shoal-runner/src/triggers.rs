@@ -13,6 +13,7 @@ mod commands;
 mod configured;
 mod continuation;
 mod firing;
+mod pull_requests;
 mod state;
 mod timer;
 mod unowned;
@@ -23,7 +24,7 @@ pub use state::forget_repository;
 pub use timer::run;
 pub use webhooks::run as serve_webhooks;
 
-/// How often the polling sources, such as `unowned_issue`, read
+/// How often the polling sources, `unowned_issue` and `pull_request`, read
 /// the forge.
 const POLL_INTERVAL: Duration = Duration::from_secs(60);
 

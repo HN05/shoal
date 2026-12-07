@@ -57,7 +57,7 @@ impl Runner {
     /// Fire the trigger `name` of the repository `context` acts in, else of
     /// the global config, now, a webhook trigger with `request`, as
     /// `caller`'s `triggers` permission allows: one firing, or one for each
-    /// issue an `unowned_issue` trigger matches while unowned.
+    /// issue or PR a polling trigger matches.
     pub async fn run_trigger(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -70,8 +70,14 @@ impl Runner {
         let trigger = (self.acted_on_trigger(&**daemon, context, name, action, caller)).await?;
         let _firing = self.claim_firing().await?;
         let now = UnixTime::now();
-        if let (Source::UnownedIssue(source), None) = (&trigger.trigger.source, &request) {
-            return self.fire_unowned_now(daemon, &trigger, source, now).await;
+        match (&trigger.trigger.source, &request) {
+            (Source::UnownedIssue(source), None) => {
+                return self.fire_unowned_now(daemon, &trigger, source, now).await;
+            }
+            (Source::PullRequest(source), None) => {
+                return self.fire_pulls_now(daemon, &trigger, source, now).await;
+            }
+            _ => {}
         }
         let state = self.trigger_state(&trigger, now).await?;
         let input = (trigger.trigger.source).manual_input(

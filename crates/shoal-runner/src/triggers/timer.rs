@@ -70,6 +70,7 @@ impl Runner {
         }
         if self.triggers.poll_due(now) {
             self.fire_unowned_issues(daemon, &triggers, now).await;
+            self.fire_pull_requests(daemon, &triggers, now).await;
         }
         next
     }

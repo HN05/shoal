@@ -78,6 +78,21 @@ is followed by at most one more a day.
 No such trigger is on by default. A blocking issue nobody owns often waits on
 a plan or on the user, so a repository opts in.
 
+### A PR can ask for a review
+
+A person asks for a review on the forge: they add a label, request a
+reviewer, or take the PR out of draft. The `pull_request` source turns that
+into a firing, so a forge's PR asks for a Shoal review without a webhook or a
+review bot. It polls in the same pass as the `unowned_issue` source, about
+once a minute. A listing shows each PR's labels and draft state, so the
+source reads only the PRs those match, for their head and requested
+reviewers.
+
+A condition that stays true, such as a requested reviewer, fires once for
+each head: the default key holds the head commit, and its window outlasts a
+PR. The source skips a PR whose key is live without recording a run, since
+every pass sees the PR again.
+
 ## Running CI jobs
 
 ### Shoal runs the jobs
