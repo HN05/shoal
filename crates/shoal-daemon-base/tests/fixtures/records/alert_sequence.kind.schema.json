@@ -1,13 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "highest": {
+      "format": "int64",
+      "type": "integer"
+    },
     "last": {
       "format": "int64",
       "type": "integer"
     }
   },
   "required": [
-    "last"
+    "last",
+    "highest"
   ],
   "title": "Sequence",
   "type": "object"

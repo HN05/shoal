@@ -745,8 +745,5 @@ pub async fn export_moving(
 
 /// The alert numbered `id` that `manager` keeps, as a request names it.
 pub async fn marked(manager: &Manager, id: i64) -> shoal_protocol::alerts::MarkedAlert {
-    (manager.store)
-        .read(move |db| shoal_daemon_base::alerts::marked(db, id))
-        .await
-        .unwrap()
+    shoal_daemon_base::alerts::marked(&manager.store.state(), id).unwrap()
 }

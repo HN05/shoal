@@ -115,12 +115,20 @@ async fn replay_drains_multiple_batches_and_live_readers_do_not_consume_notifica
         assert_eq!(event.id.id(), id);
     }
     seed(&manager, 1).await;
+    // The alert's records share the log, so the live event follows them.
+    let mut live = Vec::new();
     for stream in [&mut first, &mut second] {
         let Body::EventItem(EventItem::Event(event)) = receive(stream).await else {
             panic!("expected live event");
         };
-        assert_eq!(event.id.id(), 206);
+        live.push(event.id.id());
     }
+    assert!(
+        live[0] > 205,
+        "the live event {} follows the replay",
+        live[0]
+    );
+    assert_eq!(live[0], live[1]);
     assert_eq!(manager.notifications.unread().await.unwrap(), 1);
     drop(first);
     drop(second);

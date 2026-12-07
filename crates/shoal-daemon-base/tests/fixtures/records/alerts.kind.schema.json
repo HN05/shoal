@@ -86,6 +86,14 @@
       ],
       "type": "string"
     },
+    "Sender": {
+      "enum": [
+        "user",
+        "space",
+        "shoal"
+      ],
+      "type": "string"
+    },
     "SpaceId": {
       "type": "string"
     },
@@ -141,22 +149,57 @@
         "name"
       ],
       "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "attachments": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "for_user": {
+      "type": "boolean"
+    },
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "in_chat": {
+      "type": "boolean"
+    },
     "kind": {
       "$ref": "#/$defs/AlertKind"
     },
     "message": {
       "type": "string"
     },
+    "read": {
+      "type": "boolean"
+    },
+    "recipient_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
     "relayed_files": {
-      "default": [],
       "items": {
         "$ref": "#/$defs/StoredFile"
       },
       "type": "array"
+    },
+    "sender": {
+      "$ref": "#/$defs/Sender"
+    },
+    "seq": {
+      "format": "int64",
+      "type": "integer"
     },
     "space": {
       "anyOf": [
@@ -166,24 +209,40 @@
         {
           "type": "null"
         }
-      ],
-      "default": null
+      ]
+    },
+    "space_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "subject": {
-      "default": null,
       "type": [
         "string",
         "null"
       ]
+    },
+    "wakes": {
+      "type": "boolean"
     }
   },
   "required": [
+    "id",
+    "seq",
+    "created_at",
+    "sender",
+    "recipient_id",
+    "read",
+    "wakes",
+    "for_user",
     "kind",
-    "space",
-    "subject",
-    "message",
-    "relayed_files"
+    "message"
   ],
-  "title": "StoredAlert",
+  "title": "Kept",
   "type": "object"
 }

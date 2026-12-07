@@ -1,0 +1,23 @@
+{
+  "$defs": {
+    "DeliveryId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "alert_id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "delivery": {
+      "$ref": "#/$defs/DeliveryId"
+    }
+  },
+  "required": [
+    "delivery",
+    "alert_id"
+  ],
+  "title": "Delivered",
+  "type": "object"
+}

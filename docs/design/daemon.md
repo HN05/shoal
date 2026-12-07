@@ -543,9 +543,9 @@ foreign key, a [lifecycle or observation](#transactions), or a value that a
 record, as JSON that Rust decodes. A new field, or a new query by one, then
 needs no migration.
 
-An index is for a table that grows with history, such as the journal or the
-alerts. A query by a value of the record reads its owner's rows, narrowed by
-a key column such as the space, and a pure decision filters them in Rust.
+An index is for a table that grows with history, such as the log. A query by a
+value of the record reads its owner's rows, narrowed by a key column such as
+the space, and a pure decision filters them in Rust.
 
 SQL never reads a path inside stored JSON. A renamed field then fails to
 compile or fails a test, where SQL that reads its path would quietly match

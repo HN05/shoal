@@ -17,7 +17,8 @@ impl Agents {
         let (id, now) = (id.to_owned(), UnixTime::now());
         self.store
             .read(move |db| {
-                Ok(waits_for_lift(db, &id, now)? && !messages::party_alert_unread(db, &id)?)
+                let party_waits = messages::party_alert_unread(db.state(), &id);
+                Ok(!party_waits && waits_for_lift(db, &id, now)?)
             })
             .await
     }

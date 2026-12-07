@@ -2,8 +2,8 @@
 //! store's records. Each builds its records as JSON in the shape the kinds
 //! had at that migration, which later changes to the kinds' types leave
 //! alone.
-use anyhow::{Context, Result};
-use rusqlite::{Connection, Row};
+use anyhow::{Context, Result, bail};
+use rusqlite::{Connection, OptionalExtension as _, Row};
 use serde_json::{Map, Value};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{Key, kinds::put_moved};
@@ -79,6 +79,162 @@ pub(super) fn move_run_usage(db: &Connection) -> Result<()> {
     for ((repository, kind, key), runs) in keys {
         let id = Key::of(&[&repository, &kind, &key]);
         put_moved(db, "run_usage", &id, None, &runs)?;
+    }
+    Ok(())
+}
+
+/// Append a record for each alert, with its attachments, each delivery
+/// one stands for, the alerts' sequence and what this machine keeps of a
+/// hub's numbers, before their tables go.
+pub(super) fn move_alerts(db: &Connection) -> Result<()> {
+    let last = move_alert_rows(db)?;
+    move_alert_sequence(db, last)?;
+    move_deliveries(db)?;
+    move_hub_numbering(db)
+}
+
+/// Each alert, its columns and the paths it attaches in its record; one a
+/// release recorded without a place takes one after the last. Returns the
+/// last place an alert took.
+fn move_alert_rows(db: &Connection) -> Result<i64> {
+    let sequence: String =
+        db.query_row("SELECT record FROM alert_sequence", [], |row| row.get(0))?;
+    let mut last = serde_json::from_str::<Value>(&sequence)?["last"]
+        .as_i64()
+        .unwrap_or(0);
+    let mut statement = db.prepare(
+        "SELECT id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record
+            FROM alerts ORDER BY seq IS NULL, seq, id",
+    )?;
+    let mut attached =
+        db.prepare("SELECT path FROM alert_attachments WHERE alert_id=?1 ORDER BY position")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        let seq = match row.get::<_, Option<i64>>(1)? {
+            Some(seq) => seq,
+            None => last + 1,
+        };
+        last = last.max(seq);
+        let mut alert = object(row, 10)?;
+        alert.retain(|_, value| !value.is_null());
+        let recipient: String = row.get(4)?;
+        let columns = [
+            ("id", Value::from(id)),
+            ("seq", Value::from(seq)),
+            ("created_at", Value::from(row.get::<_, i64>(2)?)),
+            ("sender", Value::from(row.get::<_, String>(3)?)),
+            ("recipient_id", Value::from(recipient.as_str())),
+            ("wakes", Value::from(row.get::<_, bool>(6)?)),
+            ("for_user", Value::from(row.get::<_, bool>(7)?)),
+            ("read", Value::from(row.get::<_, bool>(8)?)),
+        ];
+        alert.extend(columns.map(|(name, value)| (name.to_owned(), value)));
+        if let Some(space) = row.get::<_, Option<String>>(5)? {
+            alert.insert("space_id".into(), Value::from(space));
+        }
+        if row.get::<_, bool>(9)? {
+            alert.insert("in_chat".into(), Value::from(true));
+        }
+        let paths = attached.query_map([id], |row| row.get::<_, String>(0))?;
+        let paths: Vec<Value> = paths
+            .map(|path| path.map(Value::from))
+            .collect::<rusqlite::Result<_>>()?;
+        if !paths.is_empty() {
+            alert.insert("attachments".into(), Value::Array(paths));
+        }
+        let space = SpaceId::from(recipient).unless_root();
+        put_moved(
+            db,
+            "alerts",
+            &Key::new(id.to_string()),
+            space.as_ref(),
+            &alert,
+        )?;
+    }
+    Ok(last)
+}
+
+/// The last place an alert took, and the highest number the store gave
+/// one, which SQLite's sequence of the table kept.
+fn move_alert_sequence(db: &Connection, last: i64) -> Result<()> {
+    let highest: i64 = db.query_row(
+        "SELECT MAX(COALESCE((SELECT seq FROM sqlite_sequence WHERE name='alerts'), 0),
+            COALESCE((SELECT MAX(id) FROM alerts), 0))",
+        [],
+        |row| row.get(0),
+    )?;
+    if last == 0 && highest == 0 {
+        return Ok(());
+    }
+    let sequence = Map::from_iter([
+        ("last".to_owned(), Value::from(last)),
+        ("highest".to_owned(), Value::from(highest)),
+    ]);
+    put_moved(db, "alert_sequence", &Key::new("last"), None, &sequence)
+}
+
+/// Each delivery an alert stands for.
+fn move_deliveries(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT delivery,alert_id FROM alert_deliveries")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (delivery, alert): (String, i64) = (row.get(0)?, row.get(1)?);
+        let delivered = Map::from_iter([
+            ("delivery".to_owned(), Value::from(delivery.as_str())),
+            ("alert_id".to_owned(), Value::from(alert)),
+        ]);
+        put_moved(
+            db,
+            "alert_deliveries",
+            &Key::new(delivery),
+            None,
+            &delivered,
+        )?;
+    }
+    Ok(())
+}
+
+/// What this machine keeps of a hub's numbers, its spares in its record,
+/// and each number that waits for the hub to confirm it.
+fn move_hub_numbering(db: &Connection) -> Result<()> {
+    let numbering: Option<String> = db
+        .query_row("SELECT record FROM hub_alert_numbering", [], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    if let Some(numbering) = numbering {
+        let mut numbering = match serde_json::from_str(&numbering)? {
+            Value::Object(object) => object,
+            other => bail!("a hub's numbering holds {other}, not an object"),
+        };
+        let mut statement =
+            db.prepare("SELECT number FROM hub_alert_numbering_spares ORDER BY number")?;
+        let spares = statement.query_map([], |row| row.get::<_, i64>(0))?;
+        let spares: Vec<Value> = spares
+            .map(|spare| spare.map(Value::from))
+            .collect::<rusqlite::Result<_>>()?;
+        numbering.insert("spares".into(), Value::Array(spares));
+        put_moved(
+            db,
+            "hub_alert_numbering",
+            &Key::new("hub"),
+            None,
+            &numbering,
+        )?;
+    }
+    let mut statement = db.prepare("SELECT number FROM hub_unconfirmed_alerts")?;
+    let numbers = statement.query_map([], |row| row.get::<_, i64>(0))?;
+    for number in numbers {
+        let number = number?;
+        let unconfirmed = Map::from_iter([("number".to_owned(), Value::from(number))]);
+        put_moved(
+            db,
+            "hub_unconfirmed_alerts",
+            &Key::new(number.to_string()),
+            None,
+            &unconfirmed,
+        )?;
     }
     Ok(())
 }

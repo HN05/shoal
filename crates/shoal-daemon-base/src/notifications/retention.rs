@@ -3,17 +3,13 @@
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::{Read, State, Write};
 
+use std::collections::{HashMap, HashSet};
+
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use shoal_ids::space_ids::SpaceId;
 
-use super::{Notifications, USER};
-use crate::{retention::Retention, time::UnixTime};
-
-/// The repository of the space a notification is about, which exists or
-/// Shoal can restore.
-const REPOSITORY: &str = "COALESCE(
-        (SELECT repository_id FROM spaces WHERE id=alerts.space_id),
-        (SELECT repository_id FROM removed_spaces WHERE space_id=alerts.space_id))";
+use super::Notifications;
+use crate::{alerts, retention::Retention, time::UnixTime};
 
 impl Notifications {
     /// Delete the notifications recorded longer ago than the retention of
@@ -21,36 +17,42 @@ impl Notifications {
     pub async fn expire(&self, retention: &dyn Retention) -> Result<()> {
         let repositories = self.store.read(repositories).await?;
         let now = UnixTime::now();
-        let mut kept_from = Vec::new();
-        for repository in repositories {
+        let mut kept_from: HashMap<Option<RepositoryId>, UnixTime> = HashMap::new();
+        for repository in repositories.values().cloned().collect::<HashSet<_>>() {
             let period = retention.of(repository.as_ref()).await;
-            kept_from.push((repository, now - period));
+            kept_from.insert(repository, now - period);
         }
         self.store
-            .write(move |tx| forget_before(tx, &kept_from))
+            .write(move |tx| {
+                forget_before(tx, &repositories, &kept_from);
+                Ok(())
+            })
             .await
     }
 }
 
-/// The registered repositories of the spaces notifications are about, with
-/// none for those without one.
-fn repositories(db: &Read<'_>) -> Result<Vec<Option<RepositoryId>>> {
-    let mut registered: Vec<_> = (named(db)?.iter())
-        .map(|repository| registered_of(db.state(), repository))
-        .collect();
-    registered.sort();
-    registered.dedup();
-    Ok(registered)
-}
-
-/// The repository each notification's space names, registered or not.
-fn named(db: &Connection) -> Result<Vec<Option<RepositoryId>>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT DISTINCT {REPOSITORY} FROM alerts WHERE recipient_id='{USER}'"
-        ))?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+/// The registered repository of each space the user's alerts are about,
+/// which exists or Shoal can restore, none for a space without one and for
+/// no space.
+fn repositories(db: &Read<'_>) -> Result<HashMap<Option<SpaceId>, Option<RepositoryId>>> {
+    let mut statement = db.prepare_cached(
+        "SELECT COALESCE(
+            (SELECT repository_id FROM spaces WHERE id=?1),
+            (SELECT repository_id FROM removed_spaces WHERE space_id=?1))",
+    )?;
+    let mut repositories = HashMap::new();
+    for kept in alerts::of_recipient(db.state(), None) {
+        let space = kept.space_id.clone();
+        if repositories.contains_key(&space) {
+            continue;
+        }
+        let named = match &space {
+            Some(id) => statement.query_row([id], |row| row.get(0))?,
+            None => None,
+        };
+        repositories.insert(space, registered_of(db.state(), &named));
+    }
+    Ok(repositories)
 }
 
 /// `repository` while it is registered, whose retention applies; none
@@ -59,24 +61,21 @@ fn registered_of(state: &State, repository: &Option<RepositoryId>) -> Option<Rep
     (repository.clone()).filter(|id| shoal_store::repository(state, id).is_some())
 }
 
-/// Delete the notifications of each repository recorded before the time
-/// given with it. Those of a repository that came up since are kept for the
-/// next pass.
-fn forget_before(tx: &Write<'_>, kept_from: &[(Option<RepositoryId>, UnixTime)]) -> Result<()> {
-    let (state, named) = (tx.state(), named(tx)?);
-    for (repository, time) in kept_from {
-        let covered = (named.iter()).filter(|name| registered_of(&state, name) == *repository);
-        for name in covered {
-            tx.execute(
-                &format!(
-                    "DELETE FROM alerts
-                        WHERE recipient_id='{USER}' AND created_at<?2 AND {REPOSITORY} IS ?1"
-                ),
-                params![name, time],
-            )?;
-        }
-    }
-    Ok(())
+/// Delete the notifications recorded before the time `kept_from` gives
+/// the repository of their space, as `repositories` found it. Those of a
+/// space whose repository was not found then are kept for the next pass.
+fn forget_before(
+    tx: &Write<'_>,
+    repositories: &HashMap<Option<SpaceId>, Option<RepositoryId>>,
+    kept_from: &HashMap<Option<RepositoryId>, UnixTime>,
+) {
+    let state = tx.state();
+    let expired = (alerts::of_recipient(&state, None).into_iter()).filter(|kept| {
+        let repository = repositories.get(&kept.space_id);
+        let from = repository.and_then(|repository| kept_from.get(repository));
+        from.is_some_and(|from| kept.created_at < *from)
+    });
+    alerts::delete(tx, expired.map(|kept| kept.id));
 }
 
 #[cfg(test)]

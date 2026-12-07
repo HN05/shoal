@@ -44,7 +44,8 @@ async fn an_alert_keeps_its_copies_in_order_and_its_relayed_files_after_them() {
                 ..attaching(&["/files/b.png", "/files/a.png"])
             };
             let id = insert(tx, None, &alert, false, false)?;
-            Ok((attachments(tx, id)?, select(tx, "", [])?))
+            let state = tx.state();
+            Ok((attachments(&state, id), shown(tx, every(&state))?))
         })
         .await
         .unwrap();
@@ -61,23 +62,45 @@ async fn an_alert_keeps_its_copies_in_order_and_its_relayed_files_after_them() {
 }
 
 #[tokio::test]
-async fn an_alert_s_copies_follow_its_new_number_and_go_with_it() {
+async fn an_alert_s_copies_and_deliveries_follow_its_new_number() {
     let (_temp, store) = store().await;
-    let (moved, left) = store
+    let (moved, delivered) = store
         .write(|tx| {
-            let id = insert(tx, None, &attaching(&["/files/a.png"]), false, false)?;
-            numbering::renumber(tx, id, 40)?;
-            let moved = attachments(tx, 40)?;
-            tx.execute("DELETE FROM alerts WHERE id=40", [])?;
-            let left: i64 = tx.query_row("SELECT COUNT(*) FROM alert_attachments", [], |row| {
-                row.get(0)
-            })?;
-            Ok((moved, left))
+            let alert = NewAlert {
+                delivery: Some(DeliveryId::from("desk:3")),
+                ..attaching(&["/files/a.png"])
+            };
+            let id = insert(tx, None, &alert, false, false)?;
+            record_delivery(tx, &alert, id);
+            numbering::renumber(tx, id, 40);
+            let state = tx.state();
+            Ok((attachments(&state, 40), delivered(&state, &alert)))
         })
         .await
         .unwrap();
     assert_eq!(moved, [Path::new("/files/a.png")]);
-    assert_eq!(left, 0);
+    assert_eq!(delivered, Some(40));
+}
+
+#[tokio::test]
+async fn a_delivery_goes_with_the_alert_that_stands_for_it() {
+    let (_temp, store) = store().await;
+    let alert = NewAlert {
+        delivery: Some(DeliveryId::from("desk:3")),
+        ..attaching(&[])
+    };
+    let recorded = alert.clone();
+    store
+        .write(move |tx| {
+            let id = insert(tx, None, &recorded, false, false)?;
+            record_delivery(tx, &recorded, id);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let id = delivered(&store.state(), &alert).unwrap();
+    store.write(move |tx| Ok(delete(tx, [id]))).await.unwrap();
+    assert_eq!(delivered(&store.state(), &alert), None);
 }
 
 #[tokio::test]

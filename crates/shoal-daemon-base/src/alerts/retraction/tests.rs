@@ -1,53 +1,52 @@
 use super::*;
-use rusqlite::Connection;
-use shoal_store::test_support::{migrated_with, write};
+use anyhow::Result;
+use record::Kept;
+use shoal_store::test_support::{migrated_with, write_with};
+
+const USER: &str = SpaceId::ROOT;
 
 /// The alerts left.
-fn left(db: &Connection) -> Result<Vec<i64>> {
-    let mut statement = db.prepare("SELECT id FROM alerts ORDER BY id")?;
-    let ids = statement.query_map([], |row| row.get(0))?;
-    Ok(ids.collect::<rusqlite::Result<_>>()?)
+fn left(tx: &Write<'_>) -> Vec<i64> {
+    let state = tx.state();
+    record::every(&state).iter().map(|kept| kept.id).collect()
 }
 
 #[test]
 fn only_an_unread_alert_at_its_sequence_is_retracted() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let tx = write(&mut db)?;
-    tx.execute_batch(
-        "INSERT INTO alerts(id,seq,created_at,sender,recipient_id,read,record)
-            VALUES (1,1,0,'user','00000000-0000-0000-0000-000000000000',0,'{\"kind\":\"message\",\"message\":\"one\"}'),
-                (2,2,0,'user','00000000-0000-0000-0000-000000000000',1,'{\"kind\":\"message\",\"message\":\"two\"}');",
-    )?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
+    Kept::seeded(1, USER, "one").seed(&tx);
+    Kept::seeded(2, USER, "two").marked_read().seed(&tx);
     let retracted = [
-        retract_unread(&tx, MarkedAlert { id: 1, seq: 7 })?,
-        retract_unread(&tx, MarkedAlert { id: 2, seq: 2 })?,
-        retract_unread(&tx, MarkedAlert { id: 1, seq: 1 })?,
+        retract_unread(&tx, MarkedAlert { id: 1, seq: 7 }),
+        retract_unread(&tx, MarkedAlert { id: 2, seq: 2 }),
+        retract_unread(&tx, MarkedAlert { id: 1, seq: 1 }),
     ];
     assert_eq!(retracted, [false, false, true]);
-    assert_eq!(left(&tx)?, [2]);
+    assert_eq!(left(&tx), [2]);
     Ok(())
 }
 
 #[test]
 fn alerts_about_a_subject_are_retracted_only_for_their_recipient() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let tx = write(&mut db)?;
-    tx.execute_batch(
-        "INSERT INTO alerts(id,seq,created_at,sender,recipient_id,read,record)
-            VALUES (1,1,0,'user','a',0,'{\"kind\":\"message\",\"subject\":\"thread\",\"message\":\"one\"}'),
-                (2,2,0,'user','a',1,'{\"kind\":\"message\",\"subject\":\"thread\",\"message\":\"two\"}'),
-                (3,3,0,'user','00000000-0000-0000-0000-000000000000',0,'{\"kind\":\"message\",\"subject\":\"thread\",\"message\":\"three\"}'),
-                (4,4,0,'user','a',0,'{\"kind\":\"message\",\"subject\":\"other\",\"message\":\"four\"}'),
-                (5,5,0,'user','a',0,'{\"kind\":\"message\",\"subject\":\"thread\",\"message\":\"five\"}');",
-    )?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
+    Kept::seeded(1, "a", "one").about("thread").seed(&tx);
+    Kept::seeded(2, "a", "two")
+        .about("thread")
+        .marked_read()
+        .seed(&tx);
+    Kept::seeded(3, USER, "three").about("thread").seed(&tx);
+    Kept::seeded(4, "a", "four").about("other").seed(&tx);
+    Kept::seeded(5, "a", "five").about("thread").seed(&tx);
     let a = SpaceId::from("a");
     let retracted = [
-        retract_unread_about(&tx, "thread", Some(&a))?,
-        retract_unread_about(&tx, "thread", Some(&a))?,
+        retract_unread_about(&tx, "thread", Some(&a)),
+        retract_unread_about(&tx, "thread", Some(&a)),
     ];
     assert_eq!(retracted, [true, false]);
-    assert_eq!(left(&tx)?, [2, 3, 4]);
-    assert!(retract_unread_about(&tx, "thread", None)?);
-    assert_eq!(left(&tx)?, [2, 4]);
+    assert_eq!(left(&tx), [2, 3, 4]);
+    assert!(retract_unread_about(&tx, "thread", None));
+    assert_eq!(left(&tx), [2, 4]);
     Ok(())
 }

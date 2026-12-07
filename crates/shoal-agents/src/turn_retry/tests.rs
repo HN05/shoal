@@ -521,7 +521,9 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
                 assert!(pending.due_at > now);
                 let delivered = deliver(tx, &*records, &id, pending.due_at)?;
                 assert_eq!(delivered, FollowUps::wake(Wake::Messages));
-                tx.execute("DELETE FROM alerts WHERE recipient_id=?1", [&id])?;
+                let state = tx.state();
+                let held = shoal_daemon_base::alerts::of_recipient(&state, Some(&id));
+                shoal_daemon_base::alerts::delete(tx, held.into_iter().map(|kept| kept.id));
                 now = pending.due_at;
             }
             let _retrying = record_failure(

@@ -314,7 +314,7 @@ pub(super) fn record_withdrawal(
     selected: &ApprovalRequest,
 ) -> Result<(ApprovalRequest, FollowUps)> {
     let request = withdraw(tx, selected)?;
-    let retracted = notifications::retract_about(tx, AlertKind::ApprovalRequested, &request.key)?;
+    let retracted = notifications::retract_about(tx, AlertKind::ApprovalRequested, &request.key);
     let mut follow_ups = FollowUps::default();
     if request.target.is_proposal() {
         follow_ups.add(FollowUp::PruneProposalFiles(Box::new(request.clone())));

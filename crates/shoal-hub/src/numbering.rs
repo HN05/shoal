@@ -427,7 +427,7 @@ pub fn forget_unless_joined(tx: &Write<'_>) -> Result<bool> {
     let joined = joined(&tx.state());
     if !joined {
         forget_numbering(tx)?;
-        shoal_daemon_base::alerts::numbering::forget(tx)?;
+        shoal_daemon_base::alerts::numbering::forget(tx);
     }
     Ok(!joined)
 }

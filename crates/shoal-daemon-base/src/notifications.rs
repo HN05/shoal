@@ -1,11 +1,9 @@
 //! The alerts the user receives. Recording one of Shoal's own never fails
 //! the operation that caused it.
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{Read, State, Write};
 
 use anyhow::Result;
-use rusqlite::params;
 
 use futures_util::future::BoxFuture;
 use shoal_interface_derive::interface;
@@ -19,7 +17,6 @@ use shoal_ids::member_ids::MemberId;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Cleared, Sent};
 
 /// The recipient of an alert to the user: space 0, which stands for them.
-const USER: &str = SpaceId::ROOT;
 use shoal_protocol::{
     alerts::{AlertCursor, MarkedAlert},
     hub::alerts::{AlertCopies, AlertMarks},
@@ -81,11 +78,11 @@ pub struct Recorded {
 /// delivery it comes by. Callers wake watchers with
 /// [`Notifications::recorded`] after committing a new one.
 pub fn insert(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
-    if let Some(id) = alerts::delivered(tx, alert)? {
+    if let Some(id) = alerts::delivered(&tx.state(), alert) {
         return Ok(Recorded { id, new: false });
     }
     let recorded = insert_new(tx, alert)?;
-    alerts::record_delivery(tx, alert, recorded.id)?;
+    alerts::record_delivery(tx, alert, recorded.id);
     Ok(recorded)
 }
 
@@ -93,7 +90,7 @@ pub fn insert(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
 /// one.
 fn insert_new(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
     if alert.kind.collapses()
-        && let Some(id) = identical_unread(tx, alert)?
+        && let Some(id) = identical_unread(&tx.state(), alert)
     {
         return Ok(Recorded { id, new: false });
     }
@@ -102,20 +99,20 @@ fn insert_new(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
 }
 
 /// The ID of an unread alert to the user identical to `alert`.
-fn identical_unread(tx: &Connection, alert: &NewAlert) -> Result<Option<i64>> {
-    let candidates = (alerts::unread_of(tx, None)?.into_iter())
+fn identical_unread(state: &State, alert: &NewAlert) -> Option<i64> {
+    let candidates = (alerts::unread_of(state, None).into_iter())
         .filter(|kept| kept.says(alert) && kept.subject() == alert.about.subject.as_deref())
         .map(|kept| (kept.id, ()))
         .collect();
-    let identical = alerts::attaching_same(tx, alert, candidates)?;
-    Ok(identical.map(|(id, ())| id))
+    let identical = alerts::attaching_same(state, alert, candidates);
+    identical.map(|(id, ())| id)
 }
 
 /// Delete the unread notification of `kind` recording `message` for the
 /// space `space_id`, so the user is not shown an event that no longer
 /// applies. Returns whether there was one.
-pub fn retract(tx: &Write<'_>, space_id: &SpaceId, kind: AlertKind, message: &str) -> Result<bool> {
-    let retracted = (alerts::unread_of(tx, None)?.into_iter()).filter(|kept| {
+pub fn retract(tx: &Write<'_>, space_id: &SpaceId, kind: AlertKind, message: &str) -> bool {
+    let retracted = (alerts::unread_of(&tx.state(), None).into_iter()).filter(|kept| {
         kept.space_id.as_ref() == Some(space_id) && kept.kind() == kind && kept.message() == message
     });
     alerts::delete(tx, retracted.map(|kept| kept.id))
@@ -123,8 +120,8 @@ pub fn retract(tx: &Write<'_>, space_id: &SpaceId, kind: AlertKind, message: &st
 
 /// Delete the unread notification of `kind` about the request `subject`.
 /// Returns whether there was one.
-pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> Result<bool> {
-    let retracted = (alerts::unread_of(tx, None)?.into_iter())
+pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> bool {
+    let retracted = (alerts::unread_of(&tx.state(), None).into_iter())
         .filter(|kept| kept.kind() == kind && kept.subject() == Some(subject));
     alerts::delete(tx, retracted.map(|kept| kept.id))
 }
@@ -196,7 +193,10 @@ impl Notifications {
         self.recorded();
         if let Some(highest) = highest {
             (self.store)
-                .write(move |tx| alerts::numbering::saw(tx, highest))
+                .write(move |tx| {
+                    alerts::numbering::saw(tx, highest);
+                    Ok(())
+                })
                 .await?;
         }
         Ok(())
@@ -211,22 +211,11 @@ impl Notifications {
         (self.store)
             .write(move |tx| {
                 for marked in &marks.read {
-                    tx.execute(
-                        &format!(
-                            "UPDATE alerts SET read=1
-                                WHERE id=?1 AND seq=?2 AND recipient_id='{USER}'"
-                        ),
-                        params![marked.id, marked.seq],
-                    )?;
+                    alerts::mark_read(tx, None, *marked);
                 }
-                for marked in &marks.deleted {
-                    tx.execute(
-                        &format!(
-                            "DELETE FROM alerts WHERE id=?1 AND seq=?2 AND recipient_id='{USER}'"
-                        ),
-                        params![marked.id, marked.seq],
-                    )?;
-                }
+                let state = tx.state();
+                let deleted = (marks.deleted.iter()).filter(|marked| users_at(&state, marked));
+                alerts::delete(tx, deleted.map(|marked| marked.id));
                 Ok(())
             })
             .await?;
@@ -316,13 +305,11 @@ impl Notifications {
     pub async fn list(&self, unread_only: bool, limit: u32) -> Result<Vec<Alert>> {
         let here = self
             .store
-            .read(move |tx| {
-                let clauses = match unread_only {
-                    true => "AND a.read=0 ORDER BY a.seq LIMIT ?1",
-                    false => "ORDER BY a.seq DESC LIMIT ?1",
-                };
-                let clauses = format!("WHERE a.recipient_id='{USER}' {clauses}");
-                alerts::select(tx, &clauses, [limit])
+            .read(move |db| {
+                let users = alerts::of_recipient(db.state(), None).into_iter();
+                let listed = users.filter(|kept| !unread_only || !kept.read);
+                let listed = chosen(listed.collect(), unread_only, limit);
+                alerts::shown(db, listed)
             })
             .await?;
         let elsewhere = self.copies().into_iter();
@@ -333,18 +320,13 @@ impl Notifications {
     /// The unread alerts to the user that `after` has not passed, this
     /// machine's and the other machines', oldest first.
     pub async fn after(&self, after: &AlertCursor, limit: u32) -> Result<Vec<Alert>> {
-        let here = after.here;
+        let since = after.here;
         let here = self
             .store
-            .read(move |tx| {
-                alerts::select(
-                    tx,
-                    &format!(
-                        "WHERE a.recipient_id='{USER}' AND a.read=0 AND a.seq>?1
-                            ORDER BY a.seq LIMIT ?2"
-                    ),
-                    params![here, limit],
-                )
+            .read(move |db| {
+                let users = alerts::of_recipient(db.state(), None).into_iter();
+                let unread = users.filter(|kept| !kept.read && kept.seq > since);
+                alerts::shown(db, chosen(unread.collect(), true, limit))
             })
             .await?;
         let elsewhere = self.copies().into_iter();
@@ -356,37 +338,16 @@ impl Notifications {
     /// How many alerts to the user are unread, this machine's and the
     /// other machines'.
     pub async fn unread(&self) -> Result<u64> {
-        let here = self
-            .store
-            .read(|db| {
-                let count: i64 = db.query_row(
-                    &format!("SELECT COUNT(*) FROM alerts WHERE recipient_id='{USER}' AND read=0"),
-                    [],
-                    |row| row.get(0),
-                )?;
-                Ok(u64::try_from(count)?)
-            })
-            .await?;
+        let here = alerts::unread_of(&self.store.state(), None).len() as u64;
         let elsewhere = self.elsewhere.lock().unwrap();
         Ok(here + elsewhere.alerts().filter(|alert| !alert.read).count() as u64)
     }
 
     /// Unread notifications about the workspace or chat `space_id`.
     pub async fn unread_of_space(&self, space_id: &SpaceId) -> Result<u64> {
-        let space_id = space_id.to_owned();
-        self.store
-            .read(move |db| {
-                let count: i64 = db.query_row(
-                    &format!(
-                        "SELECT COUNT(*) FROM alerts
-                            WHERE recipient_id='{USER}' AND read=0 AND space_id=?1"
-                    ),
-                    [space_id],
-                    |row| row.get(0),
-                )?;
-                Ok(u64::try_from(count)?)
-            })
-            .await
+        let unread = alerts::unread_of(&self.store.state(), None).into_iter();
+        let about = unread.filter(|kept| kept.space_id.as_ref() == Some(space_id));
+        Ok(about.count() as u64)
     }
 
     /// Mark exactly these notifications as shown.
@@ -394,13 +355,7 @@ impl Notifications {
         self.store
             .write(move |tx| {
                 for marked in alerts {
-                    tx.execute(
-                        &format!(
-                            "UPDATE alerts SET read=1
-                                WHERE id=?1 AND seq=?2 AND recipient_id='{USER}'"
-                        ),
-                        params![marked.id, marked.seq],
-                    )?;
+                    alerts::mark_read(tx, None, marked);
                 }
                 Ok(())
             })
@@ -411,14 +366,12 @@ impl Notifications {
     /// following stream's cursor still sees later ones.
     pub async fn clear(&self) -> Result<Cleared> {
         self.store
-            .write(|db| {
-                let cleared = db.execute(
-                    &format!("DELETE FROM alerts WHERE recipient_id='{USER}'"),
-                    [],
-                )?;
-                Ok(Cleared {
-                    cleared: u64::try_from(cleared)?,
-                })
+            .write(|tx| {
+                let state = tx.state();
+                let users = alerts::of_recipient(&state, None);
+                let cleared = users.len() as u64;
+                alerts::delete(tx, users.into_iter().map(|kept| kept.id));
+                Ok(Cleared { cleared })
             })
             .await
     }
@@ -426,12 +379,14 @@ impl Notifications {
 
 /// Every alert to the user this machine keeps, in the order it recorded
 /// them.
-pub fn kept(db: &rusqlite::Connection) -> Result<Vec<Alert>> {
-    alerts::select(
-        db,
-        &format!("WHERE a.recipient_id='{USER}' ORDER BY a.seq"),
-        [],
-    )
+pub fn kept(db: &Read<'_>) -> Result<Vec<Alert>> {
+    alerts::shown(db, alerts::of_recipient(db.state(), None))
+}
+
+/// Whether `marked` names the user's alert at its place.
+fn users_at(state: &State, marked: &MarkedAlert) -> bool {
+    alerts::get(state, marked.id)
+        .is_some_and(|kept| kept.seq == marked.seq && kept.recipient().is_none())
 }
 
 /// `here` and `elsewhere` in the order they were recorded.
@@ -468,7 +423,7 @@ fn in_each_machines_order(mut alerts: Vec<Alert>) -> Vec<Alert> {
 
 /// Of `alerts`, in order, the oldest `limit` when `unread_only`, so a
 /// backlog is shown in order across calls, otherwise the newest `limit`.
-pub fn chosen(mut alerts: Vec<Alert>, unread_only: bool, limit: u32) -> Vec<Alert> {
+pub fn chosen<T>(mut alerts: Vec<T>, unread_only: bool, limit: u32) -> Vec<T> {
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
     match unread_only {
         true => alerts.truncate(limit),

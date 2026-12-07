@@ -1,29 +1,23 @@
 //! Taking back alerts before they are read.
-use anyhow::Result;
-use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::MarkedAlert;
 use shoal_store::Write;
 
+use super::record;
+
 /// Delete `alert` while it is unread; whether it was.
-pub fn retract_unread(tx: &Write<'_>, alert: MarkedAlert) -> Result<bool> {
-    let deleted = tx.execute(
-        "DELETE FROM alerts WHERE id=?1 AND seq=?2 AND read=0",
-        params![alert.id, alert.seq],
-    )?;
-    Ok(deleted > 0)
+pub fn retract_unread(tx: &Write<'_>, alert: MarkedAlert) -> bool {
+    let unread = (record::get(&tx.state(), alert.id))
+        .is_some_and(|kept| kept.seq == alert.seq && !kept.read);
+    unread && record::delete(tx, [alert.id])
 }
 
 /// Delete the unread alerts about `subject` that the space `recipient`
 /// holds, or the user without one; whether there were any.
-pub fn retract_unread_about(
-    tx: &Write<'_>,
-    subject: &str,
-    recipient: Option<&SpaceId>,
-) -> Result<bool> {
-    let about = super::unread_of(tx, recipient)?.into_iter();
+pub fn retract_unread_about(tx: &Write<'_>, subject: &str, recipient: Option<&SpaceId>) -> bool {
+    let about = record::unread_of(&tx.state(), recipient).into_iter();
     let about = about.filter(|kept| kept.subject() == Some(subject));
-    super::delete(tx, about.map(|kept| kept.id))
+    record::delete(tx, about.map(|kept| kept.id))
 }
 
 #[cfg(test)]

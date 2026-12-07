@@ -257,17 +257,10 @@ impl Fixture {
     /// space `id`, oldest first.
     pub(crate) async fn queued(&self, id: &SpaceId) -> Vec<String> {
         let id = id.clone();
-        self.store()
-            .read(move |db| {
-                let unread = shoal_daemon_base::alerts::select(
-                    db,
-                    "WHERE a.recipient_id=?1 AND a.read=0 ORDER BY a.seq",
-                    [&id],
-                )?;
-                Ok(unread.into_iter().map(|alert| alert.message).collect())
-            })
-            .await
-            .unwrap()
+        let state = self.store().state();
+        let kept = shoal_daemon_base::alerts::of_recipient(&state, Some(&id)).into_iter();
+        let unread = kept.filter(|kept| !kept.read);
+        unread.map(|kept| kept.message().to_owned()).collect()
     }
 }
 

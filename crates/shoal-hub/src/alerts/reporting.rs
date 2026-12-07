@@ -82,7 +82,7 @@ impl Hub {
     async fn reported_alerts(&self, daemon: &dyn Daemon) -> Result<Reported> {
         let machine = self.machine_name(daemon).await;
         let (numbers, kept) = (self.store)
-            .read(|tx| Ok((numbering::reported(tx)?, notifications::kept(tx)?)))
+            .read(|db| Ok((numbering::reported(db.state()), notifications::kept(db)?)))
             .await?;
         let users = (kept.into_iter())
             .map(|mut alert| {
@@ -116,7 +116,7 @@ impl Hub {
         };
         let numbers = current.numbers.clone();
         self.take_alert_numbering(daemon, numbers, answer).await?;
-        let numbers = self.store.read(|db| numbering::reported(db)).await?;
+        let numbers = numbering::reported(&self.store.state());
         Ok(Reported {
             numbers,
             users: current.users,

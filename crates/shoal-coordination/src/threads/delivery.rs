@@ -164,7 +164,11 @@ pub(super) fn retract(tx: &Write<'_>, thread: &Thread, party: &Party) -> Result<
         Party::User => None,
         Party::Space(id) => Some(id),
     };
-    shoal_daemon_base::alerts::retract_unread_about(tx, &subject(thread), recipient)
+    Ok(shoal_daemon_base::alerts::retract_unread_about(
+        tx,
+        &subject(thread),
+        recipient,
+    ))
 }
 
 /// What an alert of `kind` says to an agent and, in one line, to the user.
@@ -469,7 +473,7 @@ pub(super) fn deliver_post(
         if let Some(alert) = alert
             && post.side.map(Side::other) == Some(side)
         {
-            let alert = shoal_daemon_base::alerts::marked(tx, alert)?;
+            let alert = shoal_daemon_base::alerts::marked(&tx.state(), alert)?;
             super::records::set_alert(tx, post.id, alert)?;
         }
         reached.push(party);

@@ -284,7 +284,7 @@ async fn approvals(manager: &Manager, caller: &Caller, visible: &Visible) -> Res
 /// the user for a caller that may read them.
 async fn alerts(manager: &Manager, caller: &Caller, visible: &Visible) -> Result<Vec<Record>> {
     let mut alerts: Vec<Record> = (manager.store)
-        .read(|db| crate::daemon::messages::every_unread(db))
+        .read(crate::daemon::messages::every_unread)
         .await?
         .into_iter()
         .filter(|alert| {

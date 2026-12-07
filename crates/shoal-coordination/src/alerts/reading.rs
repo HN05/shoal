@@ -6,7 +6,6 @@ use shoal_daemon_base::permitted_actions::Action;
 use std::collections::{BTreeMap, HashSet};
 
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::{Cleared, ListedOn, MarkedAlert, MarkedOn},
@@ -14,6 +13,7 @@ use shoal_protocol::{
     protocol::{AlertMethod, AlertsFor, Operation},
     space_names::SpaceSelector,
 };
+use shoal_store::{Read, State};
 
 use super::Alert;
 use crate::{config::permissions::PermissionKey, scope::Caller};
@@ -40,14 +40,10 @@ impl Coordination {
             AlertsFor::User => return self.notifications.list(unread_only, limit).await,
             AlertsFor::Space { space } => {
                 let id = daemon.spaces().space(&space).await?.id;
-                let listed = move |db: &Connection| listed(db, Some(&id), unread_only);
-                return Ok(chosen(
-                    self.store.read(move |db| listed(db)).await?,
-                    unread_only,
-                    limit,
-                ));
+                let listed = move |db: &Read<'_>| listed(db, Some(&id), unread_only);
+                return Ok(chosen(self.store.read(listed).await?, unread_only, limit));
             }
-            AlertsFor::Every => self.store.read(move |db| listed(db, None, unread_only)),
+            AlertsFor::Every => (self.store).read(move |db| listed(db, None, unread_only)),
         };
         let user = self.reads_users_alerts(daemon, caller).await;
         let reached: Option<HashSet<SpaceId>> = (self
@@ -128,7 +124,7 @@ impl Coordination {
         alerts: Vec<MarkedAlert>,
         elsewhere: BTreeMap<MemberId, Vec<MarkedAlert>>,
     ) -> Result<()> {
-        let recipients = (self.store).read(move |db| recipients(db, &alerts)).await?;
+        let recipients = recipients(&self.store.state(), &alerts);
         let mut users = Vec::new();
         let mut spaces: BTreeMap<SpaceId, Vec<MarkedAlert>> = BTreeMap::new();
         for (marked, recipient) in recipients {
@@ -250,39 +246,24 @@ async fn mark_listed_elsewhere(
 
 /// The alerts for the space `recipient`, or for every recipient without
 /// one, only the unread ones when `unread_only`, oldest first.
-fn listed(db: &Connection, recipient: Option<&SpaceId>, unread_only: bool) -> Result<Vec<Alert>> {
-    let mut filters = Vec::new();
-    if recipient.is_some() {
-        filters.push("a.recipient_id=?1");
-    }
-    if unread_only {
-        filters.push("a.read=0");
-    }
-    let filter = match filters.is_empty() {
-        true => String::new(),
-        false => format!("WHERE {}", filters.join(" AND ")),
+fn listed(db: &Read<'_>, recipient: Option<&SpaceId>, unread_only: bool) -> Result<Vec<Alert>> {
+    let state = db.state();
+    let kept = match recipient {
+        Some(recipient) => shoal_daemon_base::alerts::of_recipient(state, Some(recipient)),
+        None => shoal_daemon_base::alerts::every(state),
     };
-    let clauses = format!("{filter} ORDER BY a.seq");
-    match recipient {
-        Some(recipient) => super::select(db, &clauses, [recipient]),
-        None => super::select(db, &clauses, []),
-    }
+    super::shown(
+        db,
+        kept.into_iter().filter(|kept| !unread_only || !kept.read),
+    )
 }
 
 /// The space each of `alerts` is for, none for the user; an alert that is
 /// gone, or whose number a newer alert took since, is left out.
-fn recipients(
-    db: &Connection,
-    alerts: &[MarkedAlert],
-) -> Result<Vec<(MarkedAlert, Option<SpaceId>)>> {
-    let mut statement = db.prepare("SELECT recipient_id FROM alerts WHERE id=?1 AND seq=?2")?;
-    let mut found = Vec::new();
-    for marked in alerts {
-        let mut rows = statement.query(rusqlite::params![marked.id, marked.seq])?;
-        if let Some(row) = rows.next()? {
-            let recipient: SpaceId = row.get(0)?;
-            found.push((*marked, recipient.unless_root()));
-        }
-    }
-    Ok(found)
+fn recipients(state: &State, alerts: &[MarkedAlert]) -> Vec<(MarkedAlert, Option<SpaceId>)> {
+    let found = alerts.iter().filter_map(|marked| {
+        let kept = shoal_daemon_base::alerts::get(state, marked.id)?;
+        (kept.seq == marked.seq).then(|| (*marked, kept.recipient().cloned()))
+    });
+    found.collect()
 }

@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_coordination::Coordination;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::blockers::Readiness;
@@ -1365,7 +1364,7 @@ pub trait AlertRecords: Send + Sync {
     fn hand_alerts_to_user(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<i64>>;
 
     /// Refuses while alerts hold more files than fit.
-    fn ensure_holders_fit(&self, tx: &Connection, paths: &[PathBuf]) -> Result<()>;
+    fn ensure_holders_fit(&self, db: &Read<'_>, paths: &[PathBuf]) -> Result<()>;
 }
 
 /// The reviews of workspaces.

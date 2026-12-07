@@ -131,7 +131,7 @@ pub fn record_replies(
             continue;
         };
         let retracted = match post.alert {
-            Some(alert) => shoal_daemon_base::alerts::retract_unread(tx, alert)?,
+            Some(alert) => shoal_daemon_base::alerts::retract_unread(tx, alert),
             None => false,
         };
         if !retracted && party != Party::User {

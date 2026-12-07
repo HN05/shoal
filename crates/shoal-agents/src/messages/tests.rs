@@ -192,7 +192,7 @@ async fn a_new_alert_wakes_the_waits_for_alerts_and_its_delivery_the_agents() {
         .write(move |tx| {
             let queue = || queue_shoal_message(tx, &*records, &id, AlertKind::Message, "Hi");
             let (new, repeated) = (queue()?, queue()?);
-            let unread = super::store::unread(tx, &id)?.alerts;
+            let unread = super::store::unread(&tx.read(), &id)?.alerts;
             let marks = unread.iter().map(MarkedAlert::of).collect();
             let delivered = mark_delivered(tx, &id, marks)?;
             Ok((new, repeated, delivered))
@@ -216,10 +216,7 @@ async fn waking_unread_tells_shoals_notices_from_alerts_to_answer() {
     let child = fixture.workspace("child").await;
     let waking = || async {
         let id = workspace.id.clone();
-        (fixture.agents.store)
-            .read(move |db| super::waking_unread(db, &id))
-            .await
-            .unwrap()
+        super::waking_unread(&fixture.agents.store.state(), &id)
     };
     assert_eq!(waking().await, super::WakingUnread::Nothing);
     let notice = crate::queue::blockers::STOPPED_BLOCKED.to_owned();

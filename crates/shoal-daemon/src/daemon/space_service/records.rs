@@ -4,7 +4,6 @@ use shoal_store::{Read, State, Write};
 use std::path::PathBuf;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_core::execution::recovery::{Carried, SavedEntry};
 use shoal_forge_types::items::link::ItemKind;
 use shoal_forge_types::items::reference::ItemRef;
@@ -289,8 +288,8 @@ impl AlertRecords for SpaceRecords {
         messages::hand_to_user(tx, id)
     }
 
-    fn ensure_holders_fit(&self, tx: &Connection, paths: &[PathBuf]) -> Result<()> {
-        messages::ensure_holders_fit(tx, paths)
+    fn ensure_holders_fit(&self, db: &Read<'_>, paths: &[PathBuf]) -> Result<()> {
+        messages::ensure_holders_fit(db, paths)
     }
 }
 

@@ -45,16 +45,9 @@ shoal-coordination = [
     "threads",
 ]
 shoal-daemon-base = [
-    "alert_attachments",
-    "alert_deliveries",
-    "alert_sequence",
-    "alerts",
     "claim_states",
     "claim_subjects",
     "claims",
-    "hub_alert_numbering",
-    "hub_alert_numbering_spares",
-    "hub_unconfirmed_alerts",
 ]
 shoal-demos = [
     "demos",

@@ -5,6 +5,10 @@
 //! a migration conflict here.
 use shoal_store::schema::{Migration, Schema, Step};
 
+use crate::alerts::deliveries::DeliveryKind;
+use crate::alerts::numbering::{NumberingKind, UnconfirmedKind};
+use crate::alerts::places::SequenceKind;
+use crate::alerts::record::KeptKind;
 use crate::events::started::StartedKind;
 use crate::forge_access::hosts::HostKind;
 use crate::run_usage::RunsKind;
@@ -15,12 +19,21 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 11,
+    version: 12,
     floor: 3,
     migrations: MIGRATIONS,
     rebuilds: &[8],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[HostKind::INFO, StartedKind::INFO, RunsKind::INFO],
+    kinds: &[
+        HostKind::INFO,
+        StartedKind::INFO,
+        RunsKind::INFO,
+        KeptKind::INFO,
+        DeliveryKind::INFO,
+        SequenceKind::INFO,
+        NumberingKind::INFO,
+        UnconfirmedKind::INFO,
+    ],
     table_references: &[],
 };
 
@@ -66,6 +79,11 @@ const MIGRATIONS: &[Migration] = &[
         11,
         include_str!("migrations/0011_run_usage_in_records.sql"),
         Some(Step::Before(records::move_run_usage)),
+    ),
+    (
+        12,
+        include_str!("migrations/0012_alerts_in_records.sql"),
+        Some(Step::Before(records::move_alerts)),
     ),
 ];
 

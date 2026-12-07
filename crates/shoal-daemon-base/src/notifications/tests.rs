@@ -38,7 +38,7 @@ async fn pruning_keeps_unread_and_the_newest_read_notifications() {
     notifications
         .store
         .write(|db| {
-            db.execute("UPDATE alerts SET read=1 WHERE id>1", [])?;
+            mark_read_where(db, |id| id > 1);
             Ok(())
         })
         .await
@@ -143,7 +143,7 @@ async fn a_delivery_sent_again_after_the_user_read_it_records_nothing() {
     let first = notifications.record_for_user(alert.clone()).await.unwrap();
     (notifications.store)
         .write(|db| {
-            db.execute("UPDATE alerts SET read=1", [])?;
+            mark_read_where(db, |_| true);
             Ok(())
         })
         .await
@@ -154,4 +154,14 @@ async fn a_delivery_sent_again_after_the_user_read_it_records_nothing() {
     assert_eq!(again, first);
     let all = notifications.list(false, u32::MAX).await.unwrap();
     assert_eq!(all.len(), 1);
+}
+
+/// Mark read the user's alerts whose numbers `marked` picks.
+fn mark_read_where(db: &shoal_store::Write<'_>, marked: impl Fn(i64) -> bool) {
+    let state = db.state();
+    for kept in crate::alerts::of_recipient(&state, None) {
+        if marked(kept.id) {
+            kept.clone().marked_read().seed(db);
+        }
+    }
 }

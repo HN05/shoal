@@ -245,7 +245,7 @@ impl Agents {
 /// them; the idle agent's waits then read what it has left.
 fn mark_delivered(tx: &Write<'_>, space: &SpaceId, alerts: Vec<MarkedAlert>) -> Result<FollowUps> {
     for alert in alerts {
-        alerts::mark_read(tx, space, alert)?;
+        alerts::mark_read(tx, Some(space), alert);
     }
     Ok(FollowUps::wake(Wake::Agents))
 }

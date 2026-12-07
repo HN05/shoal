@@ -2,9 +2,8 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
 use crate::daemon::AlertRecords;
 
@@ -16,7 +15,7 @@ impl AlertRecords for Unread {
         Ok(Default::default())
     }
 
-    fn ensure_holders_fit(&self, _: &Connection, _: &[PathBuf]) -> Result<()> {
+    fn ensure_holders_fit(&self, _: &Read<'_>, _: &[PathBuf]) -> Result<()> {
         Ok(())
     }
 }

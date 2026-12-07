@@ -32,10 +32,12 @@ async fn age_messages(manager: &Manager, workspace: &Workspace, seconds: i64) {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "UPDATE alerts SET created_at=created_at-?2 WHERE recipient_id=?1",
-                rusqlite::params![id, seconds],
-            )?;
+            let state = db.state();
+            let ago = std::time::Duration::from_secs(seconds as u64);
+            for kept in shoal_daemon_base::alerts::of_recipient(&state, Some(&id)) {
+                let created_at = kept.created_at - ago;
+                kept.clone().recorded_at(created_at).seed(db);
+            }
             Ok(())
         })
         .await

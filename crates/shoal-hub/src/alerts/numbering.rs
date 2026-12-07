@@ -3,10 +3,11 @@ use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
-use shoal_daemon_base::alerts::numbering as numbers_here;
+use shoal_daemon_base::alerts::{self as alerts_here, numbering as numbers_here};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::alerts::Sender;
 use shoal_protocol::hub::alerts::{AlertNumbering, AlertRenumbering, AlertsReport};
+use shoal_store::State;
 
 use crate::{daemon::Records, held_back, time::UnixTime};
 
@@ -22,33 +23,37 @@ pub(crate) struct Renumbered {
 /// not used, the numbers the hub has not confirmed, which are every
 /// alert's until the hub first numbers this machine's alerts, and the
 /// numbers its other unread alerts hold.
-pub(crate) fn reported(db: &Connection) -> Result<AlertsReport> {
-    if !numbered_by_hub(db)? {
-        return Ok(AlertsReport {
-            unconfirmed: numbers(db, "SELECT id FROM alerts ORDER BY id")?,
+pub(crate) fn reported(state: &State) -> AlertsReport {
+    if !numbers_here::numbered_by_hub(state) {
+        return AlertsReport {
+            unconfirmed: alert_numbers(state),
             ..AlertsReport::default()
-        });
+        };
     }
-    let spares = numbers(
-        db,
-        "SELECT number FROM hub_alert_numbering_spares
-            WHERE number NOT IN (SELECT id FROM alerts) ORDER BY number",
-    )?;
-    let unconfirmed = numbers(
-        db,
-        "SELECT number FROM hub_unconfirmed_alerts ORDER BY number",
-    )?;
-    let held = numbers(
-        db,
-        "SELECT id FROM alerts WHERE read=0
-            AND id NOT IN (SELECT number FROM hub_unconfirmed_alerts) ORDER BY id",
-    )?;
-    Ok(AlertsReport {
+    let spares = (numbers_here::spares(state).into_iter())
+        .filter(|spare| !alerts_here::exists(state, *spare))
+        .collect();
+    let unconfirmed = numbers_here::unconfirmed(state);
+    let mut held: Vec<i64> = (alerts_here::every(state).into_iter())
+        .filter(|kept| !kept.read && !unconfirmed.contains(&kept.id))
+        .map(|kept| kept.id)
+        .collect();
+    held.sort_unstable();
+    AlertsReport {
         spares,
         unconfirmed,
         held,
         users: None,
-    })
+    }
+}
+
+/// The number of every alert here, in order.
+fn alert_numbers(state: &State) -> Vec<i64> {
+    let mut numbers: Vec<i64> = (alerts_here::every(state).iter())
+        .map(|kept| kept.id)
+        .collect();
+    numbers.sort_unstable();
+    numbers
 }
 
 /// Take `numbering`, the hub's answer to `reported`, as of `now`: keep its
@@ -64,15 +69,15 @@ pub(crate) fn take(
     numbering: &AlertNumbering,
     now: UnixTime,
 ) -> Result<Vec<Renumbered>> {
-    let first = !numbered_by_hub(tx)?;
-    let given = Given::of(numbering, &taken_here(tx, reported, first)?);
-    displace_given(tx, given.numbers(), now)?;
-    numbers_here::keep_spares(tx, &given.spares)?;
+    let first = !numbers_here::numbered_by_hub(&tx.state());
+    let given = Given::of(numbering, &taken_here(&tx.state(), reported, first));
+    displace_given(tx, given.numbers(), now);
+    numbers_here::keep_spares(tx, &given.spares);
     if first {
-        wait_unreported(tx, reported)?;
+        wait_unreported(tx, reported);
     }
     for number in &numbering.confirmed {
-        numbers_here::confirm(tx, *number)?;
+        numbers_here::confirm(tx, *number);
     }
     let mut told = Vec::new();
     for renumbering in given.renumbered {
@@ -106,24 +111,15 @@ impl Given {
     }
 }
 
-fn numbered_by_hub(db: &Connection) -> Result<bool> {
-    Ok(db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM hub_alert_numbering)",
-        [],
-        |row| row.get(0),
-    )?)
-}
-
 /// Delete each read alert here that holds one of the numbers the hub
 /// `given` this machine again as of `now`. The hub gives a number only
 /// once its quiet period ends, so an alert recorded since then has a
 /// number given before and stays.
-fn displace_given(tx: &Write<'_>, given: impl Iterator<Item = i64>, now: UnixTime) -> Result<()> {
+fn displace_given(tx: &Write<'_>, given: impl Iterator<Item = i64>, now: UnixTime) {
     let before = held_back::quiet_since(now);
     for number in given {
-        numbers_here::displace(tx, number, before)?;
+        numbers_here::displace(tx, number, before);
     }
-    Ok(())
 }
 
 /// The numbers alerts here took that the hub's answer to `reported` may
@@ -131,30 +127,27 @@ fn displace_given(tx: &Write<'_>, given: impl Iterator<Item = i64>, now: UnixTim
 /// numbers alerts took on their own, which the hub has not settled, and,
 /// at the `first` answer, those the store gave since the report. An alert
 /// withdrawn meanwhile must leave its number to the hub's quiet period.
-fn taken_here(tx: &Connection, reported: &AlertsReport, first: bool) -> Result<HashSet<i64>> {
-    let left: HashSet<i64> = numbers(tx, "SELECT number FROM hub_alert_numbering_spares")?
-        .into_iter()
-        .collect();
+fn taken_here(state: &State, reported: &AlertsReport, first: bool) -> HashSet<i64> {
+    let left: HashSet<i64> = numbers_here::spares(state).into_iter().collect();
     let spares = (reported.spares.iter().copied()).filter(|spare| !left.contains(spare));
-    let unconfirmed = numbers(tx, "SELECT number FROM hub_unconfirmed_alerts")?;
+    let unconfirmed = numbers_here::unconfirmed(state);
     let mut taken: HashSet<i64> = spares.chain(unconfirmed).collect();
     if first {
         let carried = reported.unconfirmed.iter().copied().max().unwrap_or(0);
-        taken.extend(carried + 1..=numbers_here::store_numbered(tx)?);
+        taken.extend(carried + 1..=numbers_here::store_numbered(state));
     }
-    Ok(taken)
+    taken
 }
 
 /// Have the alerts recorded since the first report, which it did not
 /// carry, wait for the hub to confirm their numbers.
-fn wait_unreported(tx: &Write<'_>, reported: &AlertsReport) -> Result<()> {
+fn wait_unreported(tx: &Write<'_>, reported: &AlertsReport) {
     let carried: HashSet<i64> = reported.unconfirmed.iter().copied().collect();
-    for number in numbers(tx, "SELECT id FROM alerts")? {
+    for number in alert_numbers(&tx.state()) {
         if !carried.contains(&number) {
-            numbers_here::await_confirmation(tx, number)?;
+            numbers_here::await_confirmation(tx, number);
         }
     }
-    Ok(())
 }
 
 /// Give the alert numbered `from` the number `to`. Nothing changes when the
@@ -165,16 +158,12 @@ fn renumber(
     records: &dyn Records,
     AlertRenumbering { from, to }: AlertRenumbering,
 ) -> Result<Option<Renumbered>> {
-    let unread_sent = shoal_daemon_base::alerts::select(
-        tx,
-        "WHERE a.id=?1 AND a.read=0 AND a.sender='space' AND a.space_id IS NOT NULL",
-        [from],
-    )?;
-    let unread_sent =
-        (unread_sent.into_iter()).find_map(|alert| Some((alert.space_id?, alert.message)));
+    let unread_sent = (alerts_here::get(&tx.state(), from))
+        .filter(|kept| !kept.read && kept.sender == Sender::Space)
+        .and_then(|kept| Some((kept.space_id.clone()?, kept.message().to_owned())));
     let renumbered = records.alerts().renumber_alert(tx, from, to)?;
-    if !shoal_daemon_base::alerts::exists(tx, from)? {
-        numbers_here::confirm(tx, from)?;
+    if !alerts_here::exists(&tx.state(), from) {
+        numbers_here::confirm(tx, from);
     }
     if !renumbered {
         return Ok(None);
@@ -185,12 +174,6 @@ fn renumber(
         sender,
         message,
     }))
-}
-
-fn numbers(db: &Connection, query: &str) -> Result<Vec<i64>> {
-    let mut statement = db.prepare(query)?;
-    let numbers = statement.query_map(params![], |row| row.get(0))?;
-    Ok(numbers.collect::<rusqlite::Result<_>>()?)
 }
 
 #[cfg(test)]

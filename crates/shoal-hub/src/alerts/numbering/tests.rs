@@ -1,34 +1,33 @@
 use super::*;
 use crate::stand_in::SuppliedRecords;
+use shoal_daemon_base::alerts::{About, AlertKind, Kept, NewAlert};
+use shoal_ids::space_ids::SpaceId;
 
 /// A machine the hub numbers, with an unconfirmed alert 6 and the read
 /// alerts `read`, each numbered and recorded at the time it pairs.
 fn numbered(db: &mut rusqlite::Connection, read: &[(i64, UnixTime)]) -> AlertsReport {
     let tx = crate::test_support::write(db).unwrap();
-    tx.execute_batch(
-        "INSERT INTO alerts(id,created_at,sender,recipient_id,record)
-             VALUES (6,0,'user','00000000-0000-0000-0000-000000000000','{\"kind\":\"message\",\"message\":\"hi\"}');
-         INSERT INTO hub_alert_numbering(id,record) VALUES (1,'{\"taken\":0,\"seen\":0}');
-         INSERT INTO hub_unconfirmed_alerts(number) VALUES (6);",
-    )
-    .unwrap();
-    for (id, at) in read {
-        tx.execute(
-            "INSERT INTO alerts(id,created_at,sender,recipient_id,read,record)
-                VALUES (?1,?2,'user','00000000-0000-0000-0000-000000000000',1,'{\"kind\":\"message\",\"message\":\"seen\"}')",
-            params![id, at],
-        )
-        .unwrap();
+    Kept::seeded(6, SpaceId::ROOT, "hi").seed(&tx);
+    numbers_here::seed(&tx, 0, 0, &[]);
+    numbers_here::await_confirmation(&tx, 6);
+    for &(id, created_at) in read {
+        let seen = Kept::seeded(id, SpaceId::ROOT, "seen").recorded_at(created_at);
+        seen.marked_read().seed(&tx);
     }
-    let reported = reported(&tx).unwrap();
+    let reported = reported(&tx.state());
     tx.commit().unwrap();
     reported
 }
 
-fn ids(db: &rusqlite::Connection) -> Vec<i64> {
-    let mut statement = db.prepare("SELECT id FROM alerts ORDER BY id").unwrap();
-    let ids = statement.query_map([], |row| row.get(0)).unwrap();
-    ids.collect::<rusqlite::Result<_>>().unwrap()
+fn ids(tx: &Write<'_>) -> Vec<i64> {
+    alert_numbers(&tx.state())
+}
+
+/// Record an alert the store numbers, and withdraw it.
+fn withdrawn(tx: &Write<'_>) {
+    let alert = NewAlert::shoal(AlertKind::Message, About::default(), "hi".into());
+    let id = shoal_daemon_base::alerts::insert(tx, None, &alert, false, false).unwrap();
+    shoal_daemon_base::alerts::delete(tx, [id]);
 }
 
 #[test]
@@ -47,8 +46,8 @@ fn a_renumbered_alert_leaves_the_spares_below_its_number_to_later_ones() {
     assert_eq!(reported_after(&tx).held, [25]);
 }
 
-fn reported_after(tx: &rusqlite::Connection) -> AlertsReport {
-    reported(tx).unwrap()
+fn reported_after(tx: &Write<'_>) -> AlertsReport {
+    reported(&tx.state())
 }
 
 #[test]
@@ -74,16 +73,12 @@ fn a_number_given_again_displaces_the_read_alert_that_had_it_before() {
 fn a_spare_used_while_a_report_was_on_its_way_is_not_taken_again() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = crate::test_support::write(&mut db).unwrap();
-    tx.execute_batch(
-        "INSERT INTO hub_alert_numbering(id,record) VALUES (1,'{\"taken\":0,\"seen\":0}');
-         INSERT INTO hub_alert_numbering_spares(number) VALUES (5),(6);",
-    )
-    .unwrap();
-    let reported = reported(&tx).unwrap();
+    numbers_here::seed(&tx, 0, 0, &[5, 6]);
+    let reported = reported(&tx.state());
     // An alert takes 5 and is withdrawn before the hub's answer arrives,
     // which still names 5 as a spare.
     let used = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
-    tx.execute("DELETE FROM alerts WHERE id=5", []).unwrap();
+    shoal_daemon_base::alerts::delete(&tx, [5]);
     let answer = AlertNumbering {
         spares: vec![5, 6, 7],
         ..AlertNumbering::default()
@@ -97,16 +92,12 @@ fn a_spare_used_while_a_report_was_on_its_way_is_not_taken_again() {
 fn a_number_taken_on_its_own_while_a_report_was_on_its_way_is_not_taken_again() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = crate::test_support::write(&mut db).unwrap();
-    tx.execute(
-        "INSERT INTO hub_alert_numbering(id,record) VALUES (1,'{\"taken\":20,\"seen\":0}')",
-        [],
-    )
-    .unwrap();
-    let reported = reported(&tx).unwrap();
+    numbers_here::seed(&tx, 20, 0, &[]);
+    let reported = reported(&tx.state());
     // With no spare left, an alert takes 21 on its own and is withdrawn
     // before the hub's answer, which gives 21 as a spare.
     let used = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
-    tx.execute("DELETE FROM alerts WHERE id=21", []).unwrap();
+    shoal_daemon_base::alerts::delete(&tx, [21]);
     let answer = AlertNumbering {
         spares: vec![21, 22],
         ..AlertNumbering::default()
@@ -138,16 +129,10 @@ fn a_new_number_an_alert_here_took_meanwhile_waits_for_the_next_report() {
 fn a_number_the_store_gave_while_the_first_report_was_on_its_way_is_not_a_spare() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = crate::test_support::write(&mut db).unwrap();
-    let reported = reported(&tx).unwrap();
+    let reported = reported(&tx.state());
     // Before the hub numbers this machine, an alert takes 1 from the store
     // and is withdrawn before the hub's first answer, which gives 1.
-    tx.execute(
-        "INSERT INTO alerts(created_at,sender,recipient_id,record)
-                VALUES (0,'user','00000000-0000-0000-0000-000000000000','{\"kind\":\"message\",\"message\":\"hi\"}')",
-        [],
-    )
-    .unwrap();
-    tx.execute("DELETE FROM alerts", []).unwrap();
+    withdrawn(&tx);
     let answer = AlertNumbering {
         spares: vec![1, 2],
         ..AlertNumbering::default()
@@ -161,18 +146,12 @@ fn a_number_the_store_gave_while_the_first_report_was_on_its_way_is_not_a_spare(
 fn numbering_on_its_own_after_a_first_answer_passes_every_number_the_store_gave() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = crate::test_support::write(&mut db).unwrap();
-    let reported = reported(&tx).unwrap();
+    let reported = reported(&tx.state());
     // The store gives 1 to 3 while the first report is on its way, and
     // their alerts are withdrawn; the answer's spares are all among them.
     for _ in 0..3 {
-        tx.execute(
-            "INSERT INTO alerts(created_at,sender,recipient_id,record)
-                VALUES (0,'user','00000000-0000-0000-0000-000000000000','{\"kind\":\"message\",\"message\":\"hi\"}')",
-            [],
-        )
-        .unwrap();
+        withdrawn(&tx);
     }
-    tx.execute("DELETE FROM alerts", []).unwrap();
     let answer = AlertNumbering {
         spares: vec![1, 2, 3],
         ..AlertNumbering::default()

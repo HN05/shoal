@@ -57,10 +57,10 @@ async fn record(notifications: &Notifications, space: Option<&str>, message: &st
             };
             let alert = NewAlert::shoal(AlertKind::SpaceRemoved, about, message);
             let id = crate::alerts::insert(db, None, &alert, false, false)?;
-            db.execute(
-                "UPDATE alerts SET created_at=unixepoch()-?1 WHERE id=?2",
-                params![days * DAY, id],
-            )?;
+            let kept = crate::alerts::get(&db.state(), id).cloned().unwrap();
+            let ago = Duration::from_secs((days * DAY) as u64);
+            let created_at = UnixTime::now() - ago;
+            kept.recorded_at(created_at).seed(db);
             Ok(())
         })
         .await

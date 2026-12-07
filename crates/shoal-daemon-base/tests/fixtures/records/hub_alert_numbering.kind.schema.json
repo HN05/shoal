@@ -5,6 +5,13 @@
       "format": "int64",
       "type": "integer"
     },
+    "spares": {
+      "items": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "type": "array"
+    },
     "taken": {
       "format": "int64",
       "type": "integer"
@@ -12,8 +19,9 @@
   },
   "required": [
     "taken",
-    "seen"
+    "seen",
+    "spares"
   ],
-  "title": "Highest",
+  "title": "Numbering",
   "type": "object"
 }

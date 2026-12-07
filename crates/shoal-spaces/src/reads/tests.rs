@@ -129,10 +129,7 @@ async fn removing_a_read_workspace_ends_its_reading_tells_the_reader_and_keeps_i
         .unwrap();
     remove(&manager, &fix).await;
     assert_eq!(read_names(&manager, &chat.id).await, ["docs"]);
-    let told = (manager.store)
-        .read(move |db| shoal_daemon_base::alerts::unread_of(db, Some(&chat.id)))
-        .await
-        .unwrap();
+    let told = shoal_daemon_base::alerts::unread_of(&manager.store.state(), Some(&chat.id));
     let kinds: Vec<AlertKind> = (told.into_iter())
         .map(|alert| alert.resent().kind)
         .collect();

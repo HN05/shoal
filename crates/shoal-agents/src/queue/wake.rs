@@ -301,10 +301,7 @@ impl Agents {
         if self.wakes_held(id).await? {
             return Ok(WakingUnread::Nothing);
         }
-        let space = id.to_owned();
-        (self.store)
-            .read(move |db| crate::messages::waking_unread(db, &space))
-            .await
+        Ok(crate::messages::waking_unread(&self.store.state(), id))
     }
 
     /// Whether an alert restores the agent stopped as `execution` while

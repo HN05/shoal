@@ -1,7 +1,6 @@
 //! Sending alerts and withdrawing unread ones.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::params;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_store::Write;
 
@@ -420,19 +419,13 @@ impl Coordination {
         caller: &Caller,
         id: i64,
     ) -> Result<Option<Alert>> {
-        if self
-            .store
-            .read(move |db| shoal_daemon_base::alerts::unread(db, id))
-            .await?
-        {
+        if shoal_daemon_base::alerts::unread(&self.store.state(), id) {
             return Ok(None);
         }
         let Some(alert) = self.notifications.copy(id) else {
             return Ok(None);
         };
-        let here = (self.store)
-            .read(move |db| shoal_daemon_base::alerts::exists(db, id))
-            .await?;
+        let here = shoal_daemon_base::alerts::exists(&self.store.state(), id);
         if here && alert.read {
             return Ok(None);
         }
@@ -473,23 +466,28 @@ impl Withdrawn {
             Some(_) => Sender::Space,
             None => Sender::User,
         };
-        let alert = super::select(
-            tx,
-            "WHERE a.id=?1 AND a.sender=?2 AND a.space_id IS ?3 \
-                AND (?4 IS NULL OR a.recipient_id=?4) AND (?5 IS NULL OR a.seq=?5)",
-            params![id, sender, space, recipient, seq],
-        )?
-        .pop()
-        .with_context(|| format!("you sent no alert {}", shoal_protocol::alerts::selector(id)))?;
+        let state = tx.state();
+        let kept = shoal_daemon_base::alerts::get(&state, id).filter(|kept| {
+            kept.sender == sender
+                && kept.space_id == space
+                && recipient.as_ref().is_none_or(|to| kept.recipient_id == *to)
+                && seq.is_none_or(|seq| kept.seq == seq)
+        });
+        let kept = kept.with_context(|| {
+            format!("you sent no alert {}", shoal_protocol::alerts::selector(id))
+        })?;
         ensure!(
-            !alert.read,
+            !kept.read,
             "alert {} was already read; send a correction with shoal send",
             shoal_protocol::alerts::selector(id)
         );
+        let [alert] = super::shown(tx, [kept])?
+            .try_into()
+            .expect("one alert shows as one");
         shoal_daemon_base::alerts::retract_unread(
             tx,
             shoal_protocol::alerts::MarkedAlert::of(&alert),
-        )?;
+        );
         Ok(alert)
     }
 }

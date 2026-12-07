@@ -188,6 +188,7 @@ impl TriggerRecords for RepositoryRecords {
 
 impl AlertRecords for RepositoryRecords {
     fn rebase_attachments(&self, tx: &Write<'_>, source: &Path, destination: &Path) -> Result<()> {
-        crate::daemon::alerts::rebase_attachments(tx, source, destination)
+        crate::daemon::alerts::rebase_attachments(tx, source, destination);
+        Ok(())
     }
 }

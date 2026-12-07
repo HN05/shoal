@@ -715,7 +715,7 @@ impl SpaceRecords for HubRecords {
 
 impl AlertRecords for HubRecords {
     fn renumber_alert(&self, tx: &Write<'_>, from: i64, to: i64) -> Result<bool> {
-        if !shoal_daemon_base::alerts::numbering::renumber(tx, from, to)? {
+        if !shoal_daemon_base::alerts::numbering::renumber(tx, from, to) {
             return Ok(false);
         }
         shoal_coordination::threads::renumber_alert(tx, from, to)?;

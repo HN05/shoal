@@ -1,29 +1,37 @@
 use super::*;
 use shoal_protocol::files::{KeptCopy, SentFile};
 
-/// Alerts as their rows keep them: one naming a space and a request with
-/// files another machine keeps, and one of each kind that names nothing.
-pub(super) fn alerts() -> Vec<StoredAlert> {
+/// Alerts as their records keep them: one from a space about a request,
+/// with files of each kind, one from the user, and one of each kind that
+/// names nothing.
+pub(super) fn alerts() -> Vec<Kept> {
     let files = serde_json::json!([
         {"id": 3, "space": "work", "name": "report.md", "title": "Findings",
             "machine": "laptop"},
         {"id": 4, "space": "work", "name": "chart.png", "path": "/state/files/4"},
     ]);
-    let named = StoredAlert {
-        kind: AlertKind::Message,
+    let named = Kept {
+        sender: Sender::Space,
+        space_id: Some(SpaceId::from("work")),
+        read: true,
+        wakes: true,
+        for_user: true,
         space: Some(SpaceName::from("work")),
-        subject: Some("3.1".into()),
-        message: "Report attached".into(),
         relayed_files: serde_json::from_value(files).unwrap(),
+        ..Kept::seeded(1, SpaceId::ROOT, "Report attached")
+            .about("3.1")
+            .carrying_final_message()
+            .attaching(&["/state/files/5"])
     };
-    let each_kind = AlertKind::ALL.iter().map(|&kind| StoredAlert {
+    let each_kind = (AlertKind::ALL.iter().zip(2..)).map(|(&kind, id)| Kept {
         kind,
-        space: None,
-        subject: None,
-        message: "Seen".into(),
-        relayed_files: Vec::new(),
+        ..Kept::seeded(id, SpaceId::ROOT, "Seen")
     });
-    std::iter::once(named).chain(each_kind).collect()
+    let from_user = Kept {
+        sender: Sender::User,
+        ..Kept::seeded(100, SpaceId::ROOT, "Rebase onto main")
+    };
+    [named, from_user].into_iter().chain(each_kind).collect()
 }
 
 /// An alert from the space `work` that a file another machine keeps
@@ -51,14 +59,14 @@ fn from_work() -> NewAlert {
 }
 
 fn kept(alert: &NewAlert) -> Kept {
-    Kept {
+    let placed = Placed {
         id: 1,
-        sender: alert.sender,
-        space_id: alert.about.id.clone(),
+        seq: 1,
+        recipient: None,
         wakes: false,
         for_user: false,
-        record: StoredAlert::of(alert).into_inner(),
-    }
+    };
+    Kept::of(alert, placed)
 }
 
 #[test]

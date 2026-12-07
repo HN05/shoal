@@ -1,10 +1,18 @@
 use super::*;
 
-pub(super) fn highest() -> Vec<Highest> {
-    vec![Highest { taken: 7, seen: 9 }]
+pub(super) fn numberings() -> Vec<Numbering> {
+    vec![Numbering {
+        taken: 7,
+        seen: 9,
+        spares: vec![10, 12],
+    }]
 }
-use rusqlite::Connection;
-use shoal_store::Write;
+
+pub(super) fn unconfirmed() -> Vec<Unconfirmed> {
+    vec![Unconfirmed { number: 8 }]
+}
+
+use shoal_ids::space_ids::SpaceId;
 
 use crate::alerts::{About, AlertKind, NewAlert, insert};
 
@@ -24,45 +32,34 @@ fn record(tx: &Write<'_>) -> Result<i64> {
     insert(tx, None, &alert, false, false)
 }
 
-/// Keep `spares` as the hub gave them, with `taken` and `seen`.
-fn numbered(tx: &Write<'_>, spares: &[i64], taken: i64, seen: i64) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_alert_numbering(id, record) VALUES (1, ?1)",
-        [Json::<NumberingRecord>::new(Highest { taken, seen })],
-    )?;
-    for spare in spares {
-        tx.execute(
-            "INSERT INTO hub_alert_numbering_spares(number) VALUES (?1)",
-            [spare],
-        )?;
-    }
-    Ok(())
+fn waiting(tx: &Write<'_>) -> Vec<i64> {
+    super::unconfirmed(&tx.state())
 }
 
-fn unconfirmed(tx: &Connection) -> Result<Vec<i64>> {
-    let mut statement = tx.prepare("SELECT number FROM hub_unconfirmed_alerts ORDER BY number")?;
-    let numbers = statement.query_map([], |row| row.get(0))?;
-    Ok(numbers.collect::<rusqlite::Result<_>>()?)
+/// The alerts left.
+fn left(tx: &Write<'_>) -> Vec<i64> {
+    let state = tx.state();
+    record::every(&state).iter().map(|kept| kept.id).collect()
 }
 
 #[tokio::test]
 async fn alerts_take_spares_in_order_then_wait_above_every_known_number() {
     let (_temp, store) = store().await;
-    let (numbers, waiting) = store
+    let (numbers, pending) = store
         .write(|tx| {
             // Numbered alone, then by a hub whose spares one alert here
             // holds already.
             let alone = record(tx)?;
-            numbered(tx, &[1, 9, 4], 0, 30)?;
+            seed(tx, 0, 30, &[1, 9, 4]);
             let numbers = [alone, record(tx)?, record(tx)?, record(tx)?];
-            Ok((numbers, unconfirmed(tx)?))
+            Ok((numbers, waiting(tx)))
         })
         .await
         .unwrap();
     // Past its spares, a machine numbers above the highest another
     // machine's alert took, which waits for the hub.
     assert_eq!(numbers, [1, 4, 9, 31]);
-    assert_eq!(waiting, [31]);
+    assert_eq!(pending, [31]);
 }
 
 #[tokio::test]
@@ -70,9 +67,9 @@ async fn a_number_taken_once_is_never_taken_again_here() {
     let (_temp, store) = store().await;
     let numbers = store
         .write(|tx| {
-            numbered(tx, &[5, 6], 0, 0)?;
+            seed(tx, 0, 0, &[5, 6]);
             let first = record(tx)?;
-            tx.execute("DELETE FROM alerts WHERE id=?1", [first])?;
+            record::delete(tx, [first]);
             Ok([first, record(tx)?])
         })
         .await
@@ -86,7 +83,7 @@ async fn renumbering_gives_way_to_an_alert_that_holds_the_number() {
     let renumbered = store
         .write(|tx| {
             let (first, second) = (record(tx)?, record(tx)?);
-            Ok([renumber(tx, first, second)?, renumber(tx, first, 7)?])
+            Ok([renumber(tx, first, second), renumber(tx, first, 7)])
         })
         .await
         .unwrap();
@@ -98,7 +95,7 @@ async fn a_spare_below_the_numbers_taken_is_taken_in_turn() {
     let (_temp, store) = store().await;
     let numbers = store
         .write(|tx| {
-            numbered(tx, &[3, 2], 50, 0)?;
+            seed(tx, 50, 0, &[3, 2]);
             Ok([record(tx)?, record(tx)?])
         })
         .await
@@ -111,18 +108,17 @@ async fn only_a_read_alert_recorded_before_gives_its_number_up() {
     let (_temp, store) = store().await;
     let left = store
         .write(|tx| {
-            tx.execute_batch(
-                "INSERT INTO alerts(id,created_at,sender,recipient_id,read,record) VALUES
-                    (1,10,'user','00000000-0000-0000-0000-000000000000',1,'{\"kind\":\"message\",\"message\":\"old\"}'),
-                    (2,10,'user','00000000-0000-0000-0000-000000000000',0,'{\"kind\":\"message\",\"message\":\"unread\"}'),
-                    (3,30,'user','00000000-0000-0000-0000-000000000000',1,'{\"kind\":\"message\",\"message\":\"new\"}');",
-            )?;
+            let at = |id, seconds, message| {
+                record::Kept::seeded(id, SpaceId::ROOT, message)
+                    .recorded_at(UnixTime::from_seconds(seconds))
+            };
+            at(1, 10, "old").marked_read().seed(tx);
+            at(2, 10, "unread").seed(tx);
+            at(3, 30, "new").marked_read().seed(tx);
             for number in [1, 2, 3] {
-                displace(tx, number, UnixTime::from_seconds(20))?;
+                displace(tx, number, UnixTime::from_seconds(20));
             }
-            let mut statement = tx.prepare("SELECT id FROM alerts ORDER BY id")?;
-            let left = statement.query_map([], |row| row.get(0))?;
-            Ok(left.collect::<rusqlite::Result<Vec<i64>>>()?)
+            Ok(left(tx))
         })
         .await
         .unwrap();
@@ -134,21 +130,14 @@ async fn a_number_taken_offline_passes_every_number_taken_before_lower_spares() 
     let (_temp, store) = store().await;
     let numbers = store
         .write(|tx| {
-            numbered(tx, &[2, 3], 50, 0)?;
+            seed(tx, 50, 0, &[2, 3]);
             let taken = [record(tx)?, record(tx)?];
-            tx.execute("DELETE FROM alerts", [])?;
+            record::delete(tx, taken);
             Ok([taken[0], taken[1], record(tx)?])
         })
         .await
         .unwrap();
     assert_eq!(numbers, [2, 3, 51]);
-}
-
-fn spares(tx: &Connection) -> Result<Vec<i64>> {
-    let mut statement =
-        tx.prepare("SELECT number FROM hub_alert_numbering_spares ORDER BY number")?;
-    let numbers = statement.query_map([], |row| row.get(0))?;
-    Ok(numbers.collect::<rusqlite::Result<_>>()?)
 }
 
 #[tokio::test]
@@ -159,10 +148,10 @@ async fn kept_spares_replace_those_before_and_start_above_the_store_s_numbers() 
             // The store numbered two alerts before the hub, then one went.
             record(tx)?;
             let withdrawn = record(tx)?;
-            tx.execute("DELETE FROM alerts WHERE id=?1", [withdrawn])?;
-            keep_spares(tx, &[1, 9])?;
-            keep_spares(tx, &[])?;
-            Ok((spares(tx)?, record(tx)?))
+            record::delete(tx, [withdrawn]);
+            keep_spares(tx, &[1, 9]);
+            keep_spares(tx, &[]);
+            Ok((spares(&tx.state()), record(tx)?))
         })
         .await
         .unwrap();
@@ -173,25 +162,25 @@ async fn kept_spares_replace_those_before_and_start_above_the_store_s_numbers() 
 #[tokio::test]
 async fn numbers_wait_for_the_hub_until_confirmed_or_forgotten() {
     let (_temp, store) = store().await;
-    let (waiting, confirmed, forgotten) = store
+    let (before, confirmed, forgotten) = store
         .write(|tx| {
-            keep_spares(tx, &[4])?;
+            keep_spares(tx, &[4]);
             for number in [2, 3, 2] {
-                await_confirmation(tx, number)?;
+                await_confirmation(tx, number);
             }
-            let waiting = unconfirmed(tx)?;
-            confirm(tx, 2)?;
-            let confirmed = unconfirmed(tx)?;
-            forget(tx)?;
+            let before = waiting(tx);
+            confirm(tx, 2);
+            let confirmed = waiting(tx);
+            forget(tx);
             Ok((
-                waiting,
+                before,
                 confirmed,
-                (unconfirmed(tx)?, spares(tx)?, next(tx)?),
+                (waiting(tx), spares(&tx.state()), next(tx)?),
             ))
         })
         .await
         .unwrap();
-    assert_eq!(waiting, [2, 3]);
+    assert_eq!(before, [2, 3]);
     assert_eq!(confirmed, [3]);
     assert_eq!(forgotten, (vec![], vec![], None));
 }
