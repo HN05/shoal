@@ -152,11 +152,16 @@ fn a_displacement_waits_for_the_idle_sweep_whatever_later_passes_find() {
     // after displaces the agent again for a review.
     queue.displace_agents(Default::default());
     queue.displace_agents([(ExecutionId::from("idle"), vec![review.clone()])].into());
+    // Granting the job, whose entry its start may consume, keeps it a
+    // claimant; an entry that displaced nothing is no claimant.
+    queue.claims_admitted(&[job.clone(), "other".into()]);
     let taken = queue.take_displaced_agents();
-    let passes = vec![vec![job], vec![review]];
-    assert_eq!(taken.get(&ExecutionId::from("idle")), Some(&passes));
-    assert!(
-        queue.take_displaced_agents().is_empty(),
+    let passes = vec![vec![job.clone()], vec![review]];
+    assert_eq!(taken.agents.get(&ExecutionId::from("idle")), Some(&passes));
+    assert_eq!(taken.admitted, [job].into());
+    assert_eq!(
+        queue.take_displaced_agents(),
+        Displaced::default(),
         "the sweep took it"
     );
 }

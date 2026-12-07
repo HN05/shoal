@@ -43,9 +43,8 @@ pub struct AgentQueue {
     /// the hub, which wait until it does.
     hub_waits: StdMutex<HashSet<QueueEntryId>>,
     /// The idle agents admission passes found outside the target set,
-    /// which the idle sweep has yet to take, each with the entries of a
-    /// higher band whose claims displaced it, one list per pass.
-    displaced_agents: StdMutex<HashMap<ExecutionId, Vec<Vec<QueueEntryId>>>>,
+    /// which the idle sweep has yet to take.
+    displaced_agents: StdMutex<Displaced>,
     /// Wakes the idle sweep once a pass displaced an agent.
     displaced: Notify,
     wake: Notify,
@@ -123,6 +122,18 @@ impl OneShot {
             work => work.clone(),
         }
     }
+}
+
+/// The idle agents admission passes displaced, which the idle sweep takes.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Displaced {
+    /// Each agent, with the entries of a higher band whose claims displaced
+    /// it, one list per pass.
+    pub agents: HashMap<ExecutionId, Vec<Vec<QueueEntryId>>>,
+    /// Those entries that admission granted since: each lives on as the
+    /// work it started, such as an agent whose registration consumed its
+    /// entry, until the sweep takes them.
+    pub admitted: HashSet<QueueEntryId>,
 }
 
 /// The paused commands, by request number, whose pause lasted its limit.
@@ -324,29 +335,36 @@ impl AgentQueue {
     }
 
     /// Hand the idle sweep the idle `agents` an admission pass displaced,
-    /// each with the entries whose claims displaced it, and wake it. A
-    /// later pass adds to them and never clears them: work admitted on an
-    /// agent's memory claims it no more, so that pass would keep the agent.
+    /// each with the entries whose claims displaced it, and wake it. No
+    /// later pass clears them, a held admission's included: work admitted
+    /// on an agent's memory claims it no more, so that pass would keep the
+    /// agent.
     pub fn displace_agents(&self, agents: HashMap<ExecutionId, Vec<QueueEntryId>>) {
         if agents.is_empty() {
             return;
         }
         let mut displaced = self.displaced_agents.lock().unwrap();
         for (agent, claimants) in agents {
-            displaced.entry(agent).or_default().push(claimants);
+            displaced.agents.entry(agent).or_default().push(claimants);
         }
         self.displaced.notify_one();
     }
 
-    /// Drop the displaced agents the idle sweep has yet to take, as nothing
-    /// starts while admission is held.
-    pub fn forget_displaced_agents(&self) {
-        self.displaced_agents.lock().unwrap().clear();
+    /// Record that admission granted the `admitted` entries, of which those
+    /// that displaced an agent live on until the sweep takes it.
+    pub fn claims_admitted(&self, admitted: &[QueueEntryId]) {
+        let mut displaced = self.displaced_agents.lock().unwrap();
+        let claimants: HashSet<&QueueEntryId> =
+            (displaced.agents.values()).flatten().flatten().collect();
+        let granted: Vec<QueueEntryId> = (admitted.iter())
+            .filter(|id| claimants.contains(id))
+            .cloned()
+            .collect();
+        displaced.admitted.extend(granted);
     }
 
-    /// Take the displaced agents, each with the entries whose claims
-    /// displaced it, one list per pass, for the idle sweep to put to sleep.
-    pub fn take_displaced_agents(&self) -> HashMap<ExecutionId, Vec<Vec<QueueEntryId>>> {
+    /// Take the displaced agents for the idle sweep to put to sleep.
+    pub fn take_displaced_agents(&self) -> Displaced {
         std::mem::take(&mut *self.displaced_agents.lock().unwrap())
     }
 

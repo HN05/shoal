@@ -214,7 +214,8 @@ An admission pass hands each idle agent it displaces to the idle sweep, and
 wakes it. Later passes never take that back: work admitted on the agent's
 memory claims it no more, so they would keep the agent. The sweep puts the
 agent to sleep while all the higher-ranked work that one pass displaced it
-for lives. Where some of it was cancelled, the rest may fit without the
+for lives: work admission granted since counts as living, as what it started
+runs on whatever became of its entry. Where some of it was cancelled, the rest may fit without the
 agent's memory, so that pass no longer counts, and the agent waits for
 another.
 

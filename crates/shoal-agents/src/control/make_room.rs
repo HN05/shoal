@@ -106,12 +106,14 @@ impl Agents {
         (candidates, chosen): (&[Candidate], &HashMap<ExecutionId, Chosen>),
         live: &HashSet<QueueEntryId>,
     ) -> Result<HashMap<ExecutionId, Chosen>> {
-        let lives = |id: &QueueEntryId| live.contains(id) || self.agent_queue.oneshot_lives(id);
         let claims = self.agent_queue.take_displaced_agents();
+        let lives = |id: &QueueEntryId| {
+            live.contains(id) || claims.admitted.contains(id) || self.agent_queue.oneshot_lives(id)
+        };
         let displaced: Vec<&Candidate> = (candidates.iter())
             .filter(|candidate| !chosen.contains_key(&candidate.execution))
             .filter(|candidate| {
-                (claims.get(&candidate.execution)).is_some_and(|passes| {
+                (claims.agents.get(&candidate.execution)).is_some_and(|passes| {
                     (passes.iter()).any(|claimants| claim_stands(claimants, &lives))
                 })
             })
