@@ -68,15 +68,8 @@ CREATE TABLE removed_space_operations (
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
-CREATE TABLE "moved_parents" (
-    space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
-    parent_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE
-);
-
 CREATE INDEX checkpoints_expiry ON checkpoints(repository_id, expires_at);
 
 CREATE INDEX removed_space_operations_subjects ON removed_space_operations(subject, kind);
 
 CREATE INDEX removed_space_operations_ages ON removed_space_operations(created_at);
-
-CREATE INDEX moved_parents_parent ON moved_parents(parent_id);

@@ -198,9 +198,9 @@ fn ensure_worktree_has_repository(
 /// Its threads, changes and handoffs stay while it has a removal record,
 /// though its threads lose its number. Returns whether it was recorded.
 pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
-    // Read first: the spaces a move or takeover left below it go with its
-    // row, and link to it again once it ends here.
-    let left = crate::spaces::export::staying::left_below(tx, id)?;
+    // Read first: the spaces a move or takeover left below it link to it
+    // again once it ends here.
+    let left = crate::spaces::export::staying::left_below(&tx.state(), id);
     let leaving = crate::tree::Parent::leaving(tx, id)?;
     if !delete(tx, id)? {
         return Ok(false);
@@ -208,6 +208,7 @@ pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     crate::tree::unlink_children(tx, id)?;
     for space in &left {
         crate::tree::set_parent(tx, space, Some(&leaving))?;
+        crate::spaces::export::staying::moved::forget(tx, space);
     }
     threads::number_space(tx, id, SpaceNumber::default())?;
     if !restore::records::kept(tx, id)? {

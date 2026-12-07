@@ -7,9 +7,9 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
 use rusqlite::Connection;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::OptionalExtension;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::Write;
+use shoal_store::{Read, State, Write};
 
 use crate::{
     model::{Space, SpaceRef},
@@ -18,7 +18,9 @@ use crate::{
     tree::Parent,
 };
 use shoal_ids::space_ids::SpaceId;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+pub(crate) mod moved;
 
 impl Spaces {
     /// Moves them to the space above `space`, or to the top level where that
@@ -68,7 +70,7 @@ impl Spaces {
     /// As when the daemon stopped during the removal.
     pub async fn attach_settled_behind(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut parents = HashMap::new();
-        for (_, parent) in self.store.read(|db| settled(db)).await? {
+        for (_, parent) in self.store.read(settled).await? {
             if let Some(link) = self.parent_link(daemon, Some(parent.clone())).await? {
                 parents.insert(parent, link);
             }
@@ -116,18 +118,14 @@ fn move_up(
 fn detach(tx: &Write<'_>, leaving: &[SpaceId], held: &[Removing; 2]) -> Result<()> {
     for (space, parent) in staying(tx, leaving, None, held)? {
         crate::tree::set_parent(tx, &space.id, None)?;
-        tx.execute(
-            "INSERT INTO moved_parents(space_id,parent_id) VALUES (?1,?2)
-                ON CONFLICT(space_id) DO UPDATE SET parent_id=excluded.parent_id",
-            params![space.id, parent],
-        )?;
+        moved::record(tx, &space.id, &parent);
     }
     Ok(())
 }
 
 fn attach(tx: &Write<'_>, leaving: &[SpaceId]) -> Result<()> {
     for parent in leaving {
-        for space in left_below(tx, parent)? {
+        for space in left_below(&tx.state(), parent) {
             relink(tx, &space, &Parent::by_id(parent.clone()))?;
         }
     }
@@ -136,20 +134,21 @@ fn attach(tx: &Write<'_>, leaving: &[SpaceId]) -> Result<()> {
 
 /// Those whose parent has no recorded move, each with the space it was
 /// below.
-fn settled(db: &Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
-    Ok(db
-        .prepare(
-            "SELECT space_id,parent_id FROM moved_parents
-                WHERE parent_id NOT IN (SELECT subject FROM space_operations WHERE kind='move')",
-        )?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+fn settled(db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
+    let moving: HashSet<SpaceId> = db
+        .prepare("SELECT subject FROM space_operations WHERE kind='move'")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let left = moved::all(db.state()).into_iter();
+    Ok(left
+        .filter(|(_, parent)| !moving.contains(parent))
+        .collect())
 }
 
 /// Only those whose parent has no recorded move, each below the link of
 /// `parents` that names its parent, or else by its parent's ID.
 fn attach_settled(tx: &Write<'_>, parents: &HashMap<SpaceId, Parent>) -> Result<()> {
-    for (space, parent) in settled(tx)? {
+    for (space, parent) in settled(&tx.read())? {
         let parent = (parents.get(&parent).cloned()).unwrap_or_else(|| Parent::by_id(parent));
         relink(tx, &space, &parent)?;
     }
@@ -158,16 +157,13 @@ fn attach_settled(tx: &Write<'_>, parents: &HashMap<SpaceId, Parent>) -> Result<
 
 /// The spaces a move or takeover left below the space `parent`, which link
 /// to it again once it ends here.
-pub(crate) fn left_below(tx: &Connection, parent: &SpaceId) -> Result<Vec<SpaceId>> {
-    Ok(tx
-        .prepare("SELECT space_id FROM moved_parents WHERE parent_id=?1")?
-        .query_map([parent], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub(crate) fn left_below(state: &State, parent: &SpaceId) -> Vec<SpaceId> {
+    moved::below(state, parent)
 }
 
 fn relink(tx: &Write<'_>, space: &SpaceId, parent: &Parent) -> Result<()> {
     crate::tree::set_parent(tx, space, Some(parent))?;
-    tx.execute("DELETE FROM moved_parents WHERE space_id=?1", [space])?;
+    moved::forget(tx, space);
     Ok(())
 }
 

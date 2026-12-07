@@ -1,4 +1,4 @@
-use shoal_store::test_support::{migrated_with, seeds, write};
+use shoal_store::test_support::{migrated_with, seeds, write, write_with};
 
 use super::*;
 use crate::config::permissions::Acting;
@@ -79,16 +79,12 @@ fn a_space_recorded_without_a_number_takes_the_smallest_one_free() {
 #[test]
 fn a_space_a_move_left_below_another_links_to_it_again_as_that_one_ends() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = write(&mut db).unwrap();
+    let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
     for id in ["top", "below"] {
         let chat = shoal_protocol::test_support::chat(id, None, "chat", Path::new("/root"));
         seeds::chat(&tx, &chat).unwrap();
     }
-    tx.execute(
-        "INSERT INTO moved_parents(space_id,parent_id) VALUES ('below','top')",
-        [],
-    )
-    .unwrap();
+    crate::spaces::export::staying::moved::record(&tx, &"below".into(), &"top".into());
 
     assert!(remove(&tx, &"top".into()).unwrap());
 
@@ -99,6 +95,6 @@ fn a_space_a_move_left_below_another_links_to_it_again_as_that_one_ends() {
     // Its link names the parent, which this machine keeps no record of now.
     let named = link.elsewhere.map(|listed| listed.name.to_string());
     assert_eq!(named.as_deref(), Some("top"));
-    let left = crate::spaces::export::staying::left_below(&tx, &"top".into()).unwrap();
+    let left = crate::spaces::export::staying::left_below(&tx.state(), &"top".into());
     assert_eq!(left, Vec::<SpaceId>::new());
 }

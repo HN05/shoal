@@ -19,7 +19,8 @@ pub(super) fn move_first_records(db: &Connection) -> Result<()> {
     move_priorities(db)?;
     move_holds(db)?;
     move_kept_branches(db)?;
-    move_conflict_checks(db)
+    move_conflict_checks(db)?;
+    move_moved_parents(db)
 }
 
 /// Each grace period. Whether a pass claimed it stays behind: the pass
@@ -153,6 +154,20 @@ fn move_conflict_checks(db: &Connection) -> Result<()> {
         let mut check = object(row, 1)?;
         check.insert("workspace_id".into(), Value::from(workspace.as_str()));
         put_space(db, "changed_on_both_sides", workspace, &check)?;
+    }
+    Ok(())
+}
+
+/// Each space a move left here, with the space it was below.
+fn move_moved_parents(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,parent_id FROM moved_parents")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (space, parent): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut moved = Map::new();
+        moved.insert("space_id".into(), Value::from(space.as_str()));
+        moved.insert("parent_id".into(), Value::from(parent));
+        put_space(db, "moved_parents", space, &moved)?;
     }
     Ok(())
 }
