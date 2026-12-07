@@ -19,7 +19,7 @@ pub struct FileIdentity {
     /// where its file system tells it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created: Option<u64>,
-    /// A digest of the file's first bytes, which a file written again in
+    /// A digest of the file's first line, which a file written again in
     /// place changes while it keeps its inode.
     pub head: u64,
 }

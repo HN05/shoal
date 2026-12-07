@@ -45,17 +45,18 @@ impl Spaces {
     }
 }
 
-/// The bytes at a file's start whose digest its identity holds: fewer than
-/// any record of a tool's takes, so a file that only grows keeps them once
-/// its first record is written.
-const HEAD: u64 = 64;
+/// The most of a file's first line whose digest its identity holds. A tool
+/// writes a record whole, and its first names the session and when it
+/// started, so a file that only grows keeps the digest.
+const HEAD: u64 = 4 << 10;
 
 /// What tells `file` apart from one written anew at its path.
 pub fn identity(file: &mut File) -> std::io::Result<FileIdentity> {
     let metadata = file.metadata()?;
     let mut head = Vec::new();
     read_block(file, 0, HEAD, &mut head)?;
-    let digest = Sha256::digest(&head);
+    let first_line = head.iter().position(|&byte| byte == b'\n');
+    let digest = Sha256::digest(&head[..first_line.map_or(head.len(), |end| end + 1)]);
     let created = metadata.created().ok();
     let created = created.and_then(|created| created.duration_since(UNIX_EPOCH).ok());
     Ok(FileIdentity {

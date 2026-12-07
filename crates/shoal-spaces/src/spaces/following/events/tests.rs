@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::path::Path;
 
 use agent_sessions::{Codex, Session};
 use shoal_protocol::transcripts::events::{EventsRead, FileIdentity};

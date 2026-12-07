@@ -83,9 +83,9 @@ records that start between k × 256 KiB and (k + 1) × 256 KiB. Every client
 thus asks for the same pages. A page's key, the file's identity and k, never
 goes stale: the earlier bytes of a file that only grows never change, and a
 file its tool writes anew has a new identity. The identity is the file's
-device, inode and creation time with a digest of its first bytes, so a file
+device, inode and creation time with a digest of its first line, so a file
 truncated and written again in place gets a new one too, unless it starts with
-the same bytes. The daemon keeps no state that would tell such a file apart.
+the same record. The daemon keeps no state that would tell such a file apart.
 A follow still tells it by its getting shorter, and starts it over as a
 reset. A page that holds a record's
 start holds all of the record, however far it runs. The library finds a
