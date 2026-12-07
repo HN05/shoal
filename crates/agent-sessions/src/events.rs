@@ -4,11 +4,15 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::Body;
+
 /// An event of a session, in the order its file holds it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Event {
     /// The session file whose record made it, as the follow names it.
     pub file: PathBuf,
+    /// Where that record starts in the file.
+    pub offset: u64,
     /// When the tool wrote the record, as the record states it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<String>,
@@ -38,11 +42,11 @@ pub enum EventKind {
     ToolCall {
         id: String,
         name: String,
-        input: Value,
+        input: Body,
     },
     ToolResult {
         id: String,
-        output: String,
+        output: Body,
         /// Whether the call failed, where the tool marks that apart from
         /// the output; Codex does not.
         is_error: bool,

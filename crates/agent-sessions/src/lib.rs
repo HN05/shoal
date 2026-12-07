@@ -1,6 +1,7 @@
 //! Parsing the files of an agent tool's session into events, from the bytes
 //! a follow of the session delivers. It does no I/O, so it builds for any
 //! target, `wasm32-unknown-unknown` included.
+mod body;
 mod claude;
 mod codex;
 mod events;
@@ -12,8 +13,7 @@ mod test_support;
 
 use std::path::Path;
 
-use serde_json::Value;
-
+pub use body::{Body, INLINE, output_text};
 pub use claude::ClaudeCode;
 pub use codex::Codex;
 pub use events::{Event, EventKind, TokenUsage};
@@ -29,7 +29,7 @@ pub trait Tool: Send {
     /// The events of `record`, a record of `file`. A record it does not
     /// recognise becomes [`EventKind::Other`]: a new record type or field
     /// never fails the session.
-    fn record(&mut self, file: &Path, record: Value) -> Record;
+    fn record(&mut self, file: &Path, record: &json::Json) -> Record;
 
     /// Forget what it kept of `file`, which its tool wrote anew.
     fn reset(&mut self, file: &Path);

@@ -1,20 +1,25 @@
 use serde_json::json;
 
 use super::{Event, EventKind, TokenUsage};
+use crate::Body;
 
 #[test]
-fn an_event_is_its_file_and_time_beside_its_kind() {
+fn an_event_is_its_file_offset_and_time_beside_its_kind() {
     let call = Event {
         file: "s.jsonl".into(),
+        offset: 0,
         timestamp: Some("2026-11-30T12:00:00Z".to_owned()),
         kind: EventKind::ToolCall {
             id: "c".to_owned(),
             name: "Bash".to_owned(),
-            input: json!({"command": "ls"}),
+            input: Body::Inline {
+                value: json!({"command": "ls"}),
+            },
         },
     };
     let usage = Event {
         file: "s.jsonl".into(),
+        offset: 120,
         timestamp: None,
         kind: EventKind::Usage(TokenUsage {
             response: None,
@@ -31,9 +36,9 @@ fn an_event_is_its_file_and_time_beside_its_kind() {
     assert_eq!(
         written,
         [
-            json!({"file": "s.jsonl", "timestamp": "2026-11-30T12:00:00Z", "type": "tool_call",
-                   "id": "c", "name": "Bash", "input": {"command": "ls"}}),
-            json!({"file": "s.jsonl", "type": "usage", "input": 3, "cache_read": 2,
+            json!({"file": "s.jsonl", "offset": 0, "timestamp": "2026-11-30T12:00:00Z", "type": "tool_call",
+                   "id": "c", "name": "Bash", "input": {"body": "inline", "value": {"command": "ls"}}}),
+            json!({"file": "s.jsonl", "offset": 120, "type": "usage", "input": 3, "cache_read": 2,
                    "cache_write": 1, "output": 4, "reasoning": 0}),
         ]
     );

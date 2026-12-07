@@ -6,7 +6,8 @@ use std::{
 
 use crate::{
     Event, EventKind, Tool,
-    files::{FileRead, Piece},
+    files::{FileRead, Line},
+    json::Json,
 };
 
 /// The events of one agent session's files, made as their bytes arrive.
@@ -30,11 +31,18 @@ impl Session {
     /// follow sends a file its tool wrote anew: the events it made of the
     /// file before no longer hold.
     pub fn read(&mut self, file: &Path, offset: u64, bytes: &[u8]) -> Vec<Event> {
-        let pieces = self.file(file, offset).take(offset, bytes);
-        pieces
+        let lines = self.file(file, offset).take(offset, bytes);
+        lines
             .into_iter()
-            .flat_map(|piece| self.events(file, piece))
+            .flat_map(|line| self.events(file, line))
             .collect()
+    }
+
+    /// Where the whole records it read of `file` end, which the start of a
+    /// record cut off at the end of what it read marks; none for a file it
+    /// has not read.
+    pub fn whole_to(&self, file: &Path) -> Option<u64> {
+        self.files.get(file).map(FileRead::whole_to)
     }
 
     /// Forget what it read of `file`, whose tool wrote it anew. A follow
@@ -57,18 +65,27 @@ impl Session {
             .or_insert_with(|| FileRead::new(framing))
     }
 
-    fn events(&mut self, file: &Path, piece: Piece) -> Vec<Event> {
-        let (timestamp, kinds) = match piece {
-            Piece::Record(record) => {
-                let record = self.tool.record(file, record);
+    /// The events of `line`, a record of `file`: an unreadable one when it
+    /// holds no JSON.
+    pub(crate) fn events(&mut self, file: &Path, line: Line) -> Vec<Event> {
+        let record = std::str::from_utf8(&line.bytes)
+            .ok()
+            .and_then(|text| Json::parse(text, line.at));
+        let (timestamp, kinds) = match record {
+            Some(record) => {
+                let record = self.tool.record(file, &record);
                 (record.timestamp, record.events)
             }
-            Piece::Unreadable(line) => (None, vec![EventKind::Unreadable { line }]),
+            None => {
+                let text = String::from_utf8_lossy(line.bytes.trim_ascii()).into_owned();
+                (None, vec![EventKind::Unreadable { line: text }])
+            }
         };
         kinds
             .into_iter()
             .map(|kind| Event {
                 file: file.to_owned(),
+                offset: line.at,
                 timestamp: timestamp.clone(),
                 kind,
             })

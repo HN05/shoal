@@ -11,8 +11,8 @@ use std::{
 use serde_json::Value;
 
 use crate::{
-    EventKind, Framing, Record, TokenUsage, Tool,
-    json::{Content, content, count, owned, string},
+    Body, EventKind, Framing, Record, TokenUsage, Tool,
+    json::{Content, Json, content},
 };
 
 /// Records that carry nothing the events tell, such as the settings of a
@@ -99,16 +99,20 @@ impl Tool for Codex {
         }
     }
 
-    fn record(&mut self, file: &Path, record: Value) -> Record {
-        let timestamp = owned(&record, "timestamp");
-        let payload = record.get("payload").unwrap_or(&Value::Null);
-        let events = match string(&record, "type").unwrap_or_default() {
-            "response_item" => response_item(payload),
-            "event_msg" => self.report(file, payload),
-            kind if QUIET_RECORDS.contains(&kind) => Some(Vec::new()),
+    fn record(&mut self, file: &Path, record: &Json) -> Record {
+        let timestamp = record.string("timestamp");
+        let payload = record.get("payload");
+        let events = match (record.string("type").unwrap_or_default().as_str(), payload) {
+            ("response_item", Some(payload)) => response_item(&payload),
+            ("event_msg", Some(payload)) => self.report(file, &payload),
+            (kind, _) if QUIET_RECORDS.contains(&kind) => Some(Vec::new()),
             _ => None,
         };
-        let events = events.unwrap_or_else(|| vec![EventKind::Other { record }]);
+        let events = events.unwrap_or_else(|| {
+            vec![EventKind::Other {
+                record: record.value(),
+            }]
+        });
         Record { timestamp, events }
     }
 
@@ -119,12 +123,12 @@ impl Tool for Codex {
 
 impl Codex {
     /// The events of a report, none when it does not recognise it.
-    fn report(&mut self, file: &Path, report: &Value) -> Option<Vec<EventKind>> {
-        let events = match string(report, "type").unwrap_or_default() {
+    fn report(&mut self, file: &Path, report: &Json) -> Option<Vec<EventKind>> {
+        let events = match report.string("type").unwrap_or_default().as_str() {
             "user_message" => vec![EventKind::UserMessage {
-                text: owned(report, "message").unwrap_or_default(),
+                text: report.string("message").unwrap_or_default(),
             }],
-            "item_completed" => completed(report.get("item").unwrap_or(&Value::Null))?,
+            "item_completed" => completed(&report.get("item")?)?,
             // Rollouts of Codex's legacy history report a subagent this way.
             "sub_agent_activity" => started(report, None).into_iter().collect(),
             "token_count" => self.usage(file, report).into_iter().collect(),
@@ -135,61 +139,52 @@ impl Codex {
     }
 
     /// The tokens the last response used, once the session's total moved.
-    fn usage(&mut self, file: &Path, report: &Value) -> Option<EventKind> {
-        let info = report.get("info").filter(|info| info.is_object())?;
-        let total = info.get("total_token_usage")?;
-        if self.totals.get(file) == Some(total) {
+    fn usage(&mut self, file: &Path, report: &Json) -> Option<EventKind> {
+        let info = report.get("info").filter(Json::is_object)?;
+        let total = info.get("total_token_usage")?.value();
+        if self.totals.get(file) == Some(&total) {
             return None;
         }
-        self.totals.insert(file.to_owned(), total.clone());
+        self.totals.insert(file.to_owned(), total);
         let last = info.get("last_token_usage")?;
         Some(EventKind::Usage(TokenUsage {
             response: None,
-            input: count(last, "input_tokens"),
-            cache_read: count(last, "cached_input_tokens"),
-            cache_write: count(last, "cache_write_input_tokens"),
-            output: count(last, "output_tokens"),
-            reasoning: count(last, "reasoning_output_tokens"),
+            input: last.count("input_tokens"),
+            cache_read: last.count("cached_input_tokens"),
+            cache_write: last.count("cache_write_input_tokens"),
+            output: last.count("output_tokens"),
+            reasoning: last.count("reasoning_output_tokens"),
         }))
     }
 }
 
 /// The events of what the model saw or said, none when it does not
 /// recognise it.
-fn response_item(item: &Value) -> Option<Vec<EventKind>> {
-    let events = match string(item, "type").unwrap_or_default() {
+fn response_item(item: &Json) -> Option<Vec<EventKind>> {
+    let named = |name: &str| Some(name.to_owned());
+    let events = match item.string("type").unwrap_or_default().as_str() {
         "message" => message(item),
         "reasoning" => reasoning(item),
-        "function_call" => vec![tool_call(item, owned(item, "name"), function_input(item))],
-        "custom_tool_call" => vec![tool_call(
-            item,
-            owned(item, "name"),
-            item.get("input").cloned(),
-        )],
-        "local_shell_call" => vec![tool_call(
-            item,
-            Some("local_shell".to_owned()),
-            item.get("action").cloned(),
-        )],
+        "function_call" => vec![tool_call(item, item.string("name"), function_input(item))],
+        "custom_tool_call" => vec![tool_call(item, item.string("name"), field(item, "input"))],
+        "local_shell_call" => vec![tool_call(item, named("local_shell"), field(item, "action"))],
         "tool_search_call" => vec![tool_call(
             item,
-            Some("tool_search".to_owned()),
-            item.get("arguments").cloned(),
+            named("tool_search"),
+            field(item, "arguments"),
         )],
-        "web_search_call" => vec![tool_call(
-            item,
-            Some("web_search".to_owned()),
-            item.get("action").cloned(),
-        )],
+        "web_search_call" => vec![tool_call(item, named("web_search"), field(item, "action"))],
         "image_generation_call" => vec![tool_call(
             item,
-            Some("image_generation".to_owned()),
-            item.get("revised_prompt").cloned(),
+            named("image_generation"),
+            field(item, "revised_prompt"),
         )],
         "function_call_output" | "custom_tool_call_output" => tool_result(item),
         "tool_search_output" => vec![EventKind::ToolResult {
-            id: owned(item, "call_id").unwrap_or_default(),
-            output: item.get("tools").map(Value::to_string).unwrap_or_default(),
+            id: item.string("call_id").unwrap_or_default(),
+            output: item.get("tools").map_or(Body::NULL, |tools| {
+                Body::small_or_preview(&tools, |tools| Value::String(tools.raw().to_owned()))
+            }),
             is_error: false,
         }],
         kind if QUIET_ITEMS.contains(&kind) => Vec::new(),
@@ -198,19 +193,24 @@ fn response_item(item: &Value) -> Option<Vec<EventKind>> {
     Some(events)
 }
 
+/// The input at `key` of `item`.
+fn field(item: &Json, key: &str) -> Option<Body> {
+    item.get(key).map(|input| Body::input(&input))
+}
+
 /// The agent's text. Other roles' messages are context Codex adds for the
 /// model, or copies of the user's message, which a report tells.
-fn message(item: &Value) -> Vec<EventKind> {
-    if string(item, "role") != Some("assistant") {
+fn message(item: &Json) -> Vec<EventKind> {
+    if !item.is("role", "assistant") {
         return Vec::new();
     }
-    content(item.get("content")).told(|text| EventKind::AssistantText { text })
+    content(item.get("content").as_ref()).told(|text| EventKind::AssistantText { text })
 }
 
 /// The reasoning's summary and its text, where Codex keeps them, a blank
 /// line apart.
-fn reasoning(item: &Value) -> Vec<EventKind> {
-    let [summary, text] = ["summary", "content"].map(|key| content(item.get(key)));
+fn reasoning(item: &Json) -> Vec<EventKind> {
+    let [summary, text] = ["summary", "content"].map(|key| content(item.get(key).as_ref()));
     let joined = [&summary.text, &text.text]
         .into_iter()
         .filter(|text| !text.is_empty())
@@ -224,42 +224,50 @@ fn reasoning(item: &Value) -> Vec<EventKind> {
     reasoning.told(|text| EventKind::Thinking { text })
 }
 
-/// A call's arguments, which Codex writes as JSON in a string.
-fn function_input(item: &Value) -> Option<Value> {
+/// A call's arguments, which Codex writes as JSON in a string: when they
+/// are small, the JSON they hold.
+fn function_input(item: &Json) -> Option<Body> {
     let arguments = item.get("arguments")?;
-    let parsed = arguments
-        .as_str()
-        .and_then(|arguments| serde_json::from_str(arguments).ok());
-    Some(parsed.unwrap_or_else(|| arguments.clone()))
+    Some(Body::small_or_preview(&arguments, |arguments| {
+        let parsed = arguments
+            .as_string()
+            .and_then(|text| serde_json::from_str(&text).ok());
+        parsed.unwrap_or_else(|| arguments.value())
+    }))
 }
 
-/// The call `item` makes of the tool `name`.
-fn tool_call(item: &Value, name: Option<String>, input: Option<Value>) -> EventKind {
+/// The call `item` makes of the tool `name`, with `input`.
+fn tool_call(item: &Json, name: Option<String>, input: Option<Body>) -> EventKind {
     EventKind::ToolCall {
-        id: owned(item, "call_id")
-            .or_else(|| owned(item, "id"))
+        id: item
+            .string("call_id")
+            .or_else(|| item.string("id"))
             .unwrap_or_default(),
         name: name.unwrap_or_default(),
-        input: input.unwrap_or(Value::Null),
+        input: input.unwrap_or(Body::NULL),
     }
 }
 
 /// A tool's output, text or a list of blocks. Codex keeps no mark of a
 /// failed call beyond its text.
-fn tool_result(item: &Value) -> Vec<EventKind> {
-    content(item.get("output")).told(|output| EventKind::ToolResult {
-        id: owned(item, "call_id").unwrap_or_default(),
-        output,
-        is_error: false,
+fn tool_result(item: &Json) -> Vec<EventKind> {
+    Body::output(item.get("output").as_ref(), |output| {
+        EventKind::ToolResult {
+            id: item.string("call_id").unwrap_or_default(),
+            output,
+            is_error: false,
+        }
     })
 }
 
 /// The events of an item Codex completed: the user's message and the
 /// subagents it started; none when it does not recognise the item.
-fn completed(item: &Value) -> Option<Vec<EventKind>> {
-    let events = match string(item, "type").unwrap_or_default() {
-        "UserMessage" => content(item.get("content")).told(|text| EventKind::UserMessage { text }),
-        "SubAgentActivity" => started(item, owned(item, "id")).into_iter().collect(),
+fn completed(item: &Json) -> Option<Vec<EventKind>> {
+    let events = match item.string("type").unwrap_or_default().as_str() {
+        "UserMessage" => {
+            content(item.get("content").as_ref()).told(|text| EventKind::UserMessage { text })
+        }
+        "SubAgentActivity" => started(item, item.string("id")).into_iter().collect(),
         kind if REPEATED_ITEMS.contains(&kind) => Vec::new(),
         _ => return None,
     };
@@ -268,11 +276,11 @@ fn completed(item: &Value) -> Option<Vec<EventKind>> {
 
 /// The subagent `activity` started, by the tool call `tool_call`; none for
 /// its other activity, such as its completion.
-fn started(activity: &Value, tool_call: Option<String>) -> Option<EventKind> {
-    (string(activity, "kind") == Some("started")).then(|| EventKind::Subagent {
-        id: owned(activity, "agent_thread_id").unwrap_or_default(),
+fn started(activity: &Json, tool_call: Option<String>) -> Option<EventKind> {
+    activity.is("kind", "started").then(|| EventKind::Subagent {
+        id: activity.string("agent_thread_id").unwrap_or_default(),
         tool_call,
-        name: owned(activity, "agent_path"),
+        name: activity.string("agent_path"),
         file: None,
     })
 }

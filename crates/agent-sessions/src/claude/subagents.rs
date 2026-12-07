@@ -7,12 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde_json::Value;
-
-use crate::{
-    EventKind,
-    json::{owned, string},
-};
+use crate::{EventKind, json::Json};
 
 const DIRECTORY: &str = "subagents";
 const PREFIX: &str = "agent-";
@@ -47,14 +42,14 @@ pub(super) fn is_description(file: &Path) -> bool {
 
 impl Subagents {
     /// The subagent `description`, the contents of `file`, describes.
-    pub(super) fn described(&mut self, file: &Path, description: &Value) -> Vec<EventKind> {
+    pub(super) fn described(&mut self, file: &Path, description: &Json) -> Vec<EventKind> {
         let Some(id) = description_id(file) else {
             return Vec::new();
         };
         let subagent = EventKind::Subagent {
             id: id.to_owned(),
-            tool_call: owned(description, "toolUseId"),
-            name: owned(description, "description"),
+            tool_call: description.string("toolUseId"),
+            name: description.string("description"),
             file: Some(file.with_file_name(format!("{PREFIX}{id}.jsonl"))),
         };
         self.tell(file, Source::Description, subagent)
@@ -67,16 +62,16 @@ impl Subagents {
     pub(super) fn started(
         &mut self,
         file: &Path,
-        record: &Value,
-        result: &Value,
+        record: &Json,
+        result: &Json,
     ) -> Option<EventKind> {
         let started = record.get("toolUseResult")?;
-        let id = string(started, "agentId")?;
+        let id = started.string("agentId")?;
         let subagent = EventKind::Subagent {
-            id: id.to_owned(),
-            tool_call: owned(result, "tool_use_id"),
-            name: owned(started, "description"),
-            file: Some(transcript(file, id)),
+            file: Some(transcript(file, &id)),
+            id,
+            tool_call: result.string("tool_use_id"),
+            name: started.string("description"),
         };
         self.tell(file, Source::Result, subagent)
     }

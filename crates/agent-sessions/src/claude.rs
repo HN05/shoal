@@ -8,11 +8,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde_json::Value;
-
 use crate::{
-    EventKind, Framing, Record, TokenUsage, Tool,
-    json::{content, count, is_untold, owned, string},
+    Body, EventKind, Framing, Record, TokenUsage, Tool,
+    json::{Json, content, is_untold},
 };
 use subagents::Subagents;
 
@@ -86,21 +84,23 @@ impl Tool for ClaudeCode {
         }
     }
 
-    fn record(&mut self, file: &Path, record: Value) -> Record {
+    fn record(&mut self, file: &Path, record: &Json) -> Record {
         if subagents::is_description(file) {
-            let events = self.subagents.described(file, &record);
+            let events = self.subagents.described(file, record);
             return Record {
                 timestamp: None,
                 events,
             };
         }
-        let timestamp = owned(&record, "timestamp");
-        let events = match string(&record, "type").unwrap_or_default() {
-            "user" => self.user(file, &record),
-            "assistant" => self.assistant(file, &record),
+        let timestamp = record.string("timestamp");
+        let events = match record.string("type").unwrap_or_default().as_str() {
+            "user" => self.user(file, record),
+            "assistant" => self.assistant(file, record),
             "system" => system(record),
             kind if QUIET_RECORDS.contains(&kind) => Vec::new(),
-            _ => vec![EventKind::Other { record }],
+            _ => vec![EventKind::Other {
+                record: record.value(),
+            }],
         };
         Record { timestamp, events }
     }
@@ -115,10 +115,10 @@ impl ClaudeCode {
     /// A message of the user's, or the results of the agent's tool calls.
     /// Messages Claude Code adds for the model alone, such as a
     /// compaction's summary, make none.
-    fn user(&mut self, file: &Path, record: &Value) -> Vec<EventKind> {
+    fn user(&mut self, file: &Path, record: &Json) -> Vec<EventKind> {
         if ["isMeta", "isCompactSummary"]
             .iter()
-            .any(|flag| is_set(record, flag))
+            .any(|flag| record.flag(flag))
         {
             return Vec::new();
         }
@@ -128,12 +128,9 @@ impl ClaudeCode {
         else {
             return Vec::new();
         };
-        let blocks = match content {
-            Value::Array(blocks) => blocks.as_slice(),
-            content => std::slice::from_ref(content),
-        };
-        let mut events = user_message(blocks);
-        for block in blocks {
+        let blocks = content.items().unwrap_or_else(|| vec![content]);
+        let mut events = user_message(&blocks);
+        for block in &blocks {
             events.extend(self.user_block(file, record, block));
         }
         events
@@ -142,8 +139,8 @@ impl ClaudeCode {
     /// What a block of the user's message tells besides its text: a tool's
     /// result, with the subagent it started, or a block it does not
     /// recognise.
-    fn user_block(&mut self, file: &Path, record: &Value, block: &Value) -> Vec<EventKind> {
-        match string(block, "type") {
+    fn user_block(&mut self, file: &Path, record: &Json, block: &Json) -> Vec<EventKind> {
+        match block.string("type").as_deref() {
             Some("tool_result") => {
                 let mut events = tool_result(block);
                 events.extend(self.subagents.started(file, record, block));
@@ -152,7 +149,7 @@ impl ClaudeCode {
             Some("text") => Vec::new(),
             _ if is_untold(block) => Vec::new(),
             _ if block.is_object() => vec![EventKind::Other {
-                record: block.clone(),
+                record: block.value(),
             }],
             _ => Vec::new(),
         }
@@ -161,30 +158,30 @@ impl ClaudeCode {
     /// The agent's text, thinking and tool calls, with the response's
     /// usage once it changes. Messages Claude Code made itself make none,
     /// unless they report an error.
-    fn assistant(&mut self, file: &Path, record: &Value) -> Vec<EventKind> {
+    fn assistant(&mut self, file: &Path, record: &Json) -> Vec<EventKind> {
         let Some(message) = record.get("message") else {
             return Vec::new();
         };
         let blocks = message.get("content");
-        if is_set(record, "isApiErrorMessage") {
-            return content(blocks).told(|message| EventKind::Error { message });
+        if record.flag("isApiErrorMessage") {
+            return content(blocks.as_ref()).told(|message| EventKind::Error { message });
         }
-        if string(message, "model") == Some(SYNTHETIC_MODEL) {
+        if message.is("model", SYNTHETIC_MODEL) {
             return Vec::new();
         }
-        let blocks = blocks.and_then(Value::as_array).map(Vec::as_slice);
+        let blocks = blocks.and_then(|blocks| blocks.items());
         let mut events: Vec<_> = blocks
             .unwrap_or_default()
             .iter()
             .map(assistant_block)
             .collect();
-        events.extend(self.usage(file, message));
+        events.extend(self.usage(file, &message));
         events
     }
 
     /// The usage of `message`'s response, when it differs from the last
     /// the transcript told.
-    fn usage(&mut self, file: &Path, message: &Value) -> Option<EventKind> {
+    fn usage(&mut self, file: &Path, message: &Json) -> Option<EventKind> {
         let usage = token_usage(message)?;
         if self.usage.get(file) == Some(&usage) {
             return None;
@@ -194,19 +191,14 @@ impl ClaudeCode {
     }
 }
 
-/// Whether `record` has the flag `key` set.
-fn is_set(record: &Value, key: &str) -> bool {
-    record.get(key).and_then(Value::as_bool) == Some(true)
-}
-
 /// The text blocks of a user's message, as one message.
-fn user_message(blocks: &[Value]) -> Vec<EventKind> {
+fn user_message(blocks: &[Json]) -> Vec<EventKind> {
     let texts: Vec<_> = blocks
         .iter()
-        .filter_map(|block| match block {
-            Value::String(text) => Some(text.as_str()),
-            block if string(block, "type") == Some("text") => string(block, "text"),
-            _ => None,
+        .filter_map(|block| match block.as_string() {
+            Some(text) => Some(text),
+            None if block.is("type", "text") => block.string("text"),
+            None => None,
         })
         .collect();
     if texts.is_empty() {
@@ -218,85 +210,89 @@ fn user_message(blocks: &[Value]) -> Vec<EventKind> {
 }
 
 /// A tool's result, then the blocks of its output it does not recognise.
-fn tool_result(block: &Value) -> Vec<EventKind> {
-    content(block.get("content")).told(|output| EventKind::ToolResult {
-        id: owned(block, "tool_use_id").unwrap_or_default(),
-        output,
-        is_error: is_set(block, "is_error"),
+fn tool_result(block: &Json) -> Vec<EventKind> {
+    Body::output(block.get("content").as_ref(), |output| {
+        EventKind::ToolResult {
+            id: block.string("tool_use_id").unwrap_or_default(),
+            output,
+            is_error: block.flag("is_error"),
+        }
     })
 }
 
-fn assistant_block(block: &Value) -> EventKind {
-    match string(block, "type") {
+fn assistant_block(block: &Json) -> EventKind {
+    match block.string("type").as_deref() {
         Some("text") => EventKind::AssistantText {
-            text: owned(block, "text").unwrap_or_default(),
+            text: block.string("text").unwrap_or_default(),
         },
         Some("thinking") => EventKind::Thinking {
-            text: owned(block, "thinking").unwrap_or_default(),
+            text: block.string("thinking").unwrap_or_default(),
         },
         Some("redacted_thinking") => EventKind::Thinking {
             text: String::new(),
         },
         Some("tool_use" | "server_tool_use") => EventKind::ToolCall {
-            id: owned(block, "id").unwrap_or_default(),
-            name: owned(block, "name").unwrap_or_default(),
-            input: block.get("input").cloned().unwrap_or(Value::Null),
+            id: block.string("id").unwrap_or_default(),
+            name: block.string("name").unwrap_or_default(),
+            input: block
+                .get("input")
+                .map_or(Body::NULL, |input| Body::input(&input)),
         },
         _ => EventKind::Other {
-            record: block.clone(),
+            record: block.value(),
         },
     }
 }
 
 /// The tokens `message`'s response used. Claude Code counts input read
 /// from and written to the cache apart from the rest.
-fn token_usage(message: &Value) -> Option<TokenUsage> {
-    let usage = message.get("usage").filter(|usage| usage.is_object())?;
-    let cache_read = count(usage, "cache_read_input_tokens");
-    let cache_write = count(usage, "cache_creation_input_tokens");
+fn token_usage(message: &Json) -> Option<TokenUsage> {
+    let usage = message.get("usage").filter(Json::is_object)?;
+    let cache_read = usage.count("cache_read_input_tokens");
+    let cache_write = usage.count("cache_creation_input_tokens");
     let reasoning = usage
         .get("output_tokens_details")
-        .map_or(0, |details| count(details, "thinking_tokens"));
+        .map_or(0, |details| details.count("thinking_tokens"));
     Some(TokenUsage {
-        response: owned(message, "id"),
-        input: count(usage, "input_tokens") + cache_read + cache_write,
+        response: message.string("id"),
+        input: usage.count("input_tokens") + cache_read + cache_write,
         cache_read,
         cache_write,
-        output: count(usage, "output_tokens"),
+        output: usage.count("output_tokens"),
         reasoning,
     })
 }
 
 /// The error a system record reports, if any.
-fn system(record: Value) -> Vec<EventKind> {
-    let message = match string(&record, "subtype").unwrap_or_default() {
+fn system(record: &Json) -> Vec<EventKind> {
+    let content = || record.string("content");
+    let message = match record.string("subtype").unwrap_or_default().as_str() {
         "api_error" => record
             .get("error")
-            .and_then(first_message)
-            .or_else(|| string(&record, "content"))
-            .unwrap_or("API error"),
-        "model_refusal_no_fallback" => string(&record, "apiRefusalExplanation")
-            .or_else(|| string(&record, "content"))
-            .unwrap_or("The model refused the request"),
+            .and_then(|error| first_message(&error.value()))
+            .or_else(content)
+            .unwrap_or_else(|| "API error".to_owned()),
+        "model_refusal_no_fallback" => record
+            .string("apiRefusalExplanation")
+            .or_else(content)
+            .unwrap_or_else(|| "The model refused the request".to_owned()),
         subtype if QUIET_SYSTEM_RECORDS.contains(&subtype) => return Vec::new(),
-        _ if string(&record, "level") == Some("error") => {
-            string(&record, "content").unwrap_or("Error")
+        _ if record.is("level", "error") => content().unwrap_or_else(|| "Error".to_owned()),
+        _ => {
+            return vec![EventKind::Other {
+                record: record.value(),
+            }];
         }
-        _ => return vec![EventKind::Other { record }],
     };
-    vec![EventKind::Error {
-        message: message.to_owned(),
-    }]
+    vec![EventKind::Error { message }]
 }
 
 /// The first `message` in `error`, which nests the API's error in its own.
-fn first_message(error: &Value) -> Option<&str> {
-    match error {
-        Value::Object(fields) => {
-            string(error, "message").or_else(|| fields.values().find_map(first_message))
-        }
-        _ => None,
-    }
+fn first_message(error: &serde_json::Value) -> Option<String> {
+    let fields = error.as_object()?;
+    let message = fields.get("message").and_then(serde_json::Value::as_str);
+    let message = message.map(str::to_owned);
+    message.or_else(|| fields.values().find_map(first_message))
 }
 
 #[cfg(test)]

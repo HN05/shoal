@@ -2,7 +2,7 @@
 //! events in a line each, so that a failed comparison reads as text.
 use std::path::Path;
 
-use crate::{Event, EventKind, Session, Tool};
+use crate::{Body, Event, EventKind, Session, Tool};
 
 /// The events of `files`, each read whole, in order.
 pub(crate) fn read_whole(tool: impl Tool + 'static, files: &[(&str, &[u8])]) -> Vec<String> {
@@ -21,14 +21,16 @@ pub(crate) fn summary(event: &Event) -> String {
         EventKind::UserMessage { text } => format!("user: {text}"),
         EventKind::AssistantText { text } => format!("assistant: {text}"),
         EventKind::Thinking { text } => format!("thinking: {text}"),
-        EventKind::ToolCall { id, name, input } => format!("call {id} {name}: {input}"),
+        EventKind::ToolCall { id, name, input } => {
+            format!("call {id} {name}: {}", body(input, false))
+        }
         EventKind::ToolResult {
             id,
             output,
             is_error,
         } => {
             let failed = if *is_error { " failed" } else { "" };
-            format!("result {id}{failed}: {output}")
+            format!("result {id}{failed}: {}", body(output, true))
         }
         EventKind::Subagent {
             id,
@@ -50,4 +52,21 @@ pub(crate) fn summary(event: &Event) -> String {
         EventKind::Unreadable { line } => format!("unreadable: {line}"),
     };
     format!("{file}: {kind}")
+}
+
+/// `body` in a line: its JSON, or with `text` the text of a string, when it
+/// is whole; else its preview.
+fn body(body: &Body, text: bool) -> String {
+    match body {
+        Body::Inline {
+            value: serde_json::Value::String(string),
+        } if text => string.clone(),
+        Body::Inline { value } => value.to_string(),
+        Body::Preview { head, range } => format!(
+            "{} bytes at {}: {head}",
+            range.end - range.start,
+            range.start
+        ),
+        Body::File { file, head } => format!("in {}: {head}", file.display()),
+    }
 }

@@ -90,3 +90,27 @@ fn a_line_without_json_is_unreadable_and_the_session_goes_on() {
 
     assert_eq!(events, ["r.jsonl: unreadable: {\"type\":"]);
 }
+
+#[test]
+fn each_event_names_where_its_record_starts_and_whole_records_end() {
+    let mut session = Session::new(Codex::default());
+    let message = |text: &str| {
+        format!(r#"{{"type":"event_msg","payload":{{"type":"user_message","message":"{text}"}}}}"#)
+    };
+    let (first, second) = (message("first"), message("second"));
+    let file = Path::new("r.jsonl");
+    let bytes = format!("{first}\n{second}\n{{\"type\"");
+
+    let offsets: Vec<_> = session
+        .read(file, 40, bytes.as_bytes())
+        .iter()
+        .map(|event| event.offset)
+        .collect();
+
+    let second_at = 40 + first.len() as u64 + 1;
+    assert_eq!(offsets, [40, second_at]);
+    assert_eq!(
+        session.whole_to(file),
+        Some(second_at + second.len() as u64 + 1)
+    );
+}
