@@ -1,5 +1,22 @@
 {
   "$defs": {
+    "RunLinks": {
+      "properties": {
+        "polled_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "spaces": {
+          "items": {
+            "$ref": "#/$defs/SpaceId"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "polled_at"
+      ],
+      "type": "object"
+    },
     "SpaceId": {
       "type": "string"
     },
@@ -15,10 +32,7 @@
     },
     "links": {
       "additionalProperties": {
-        "items": {
-          "$ref": "#/$defs/SpaceId"
-        },
-        "type": "array"
+        "$ref": "#/$defs/RunLinks"
       },
       "type": "object"
     },

@@ -28,8 +28,25 @@ shoal_store::stored_record! {
         },
         PooledJob {
             last_seen: UnixTime::from_seconds(1_700_000_000),
+            recorded_at: None,
+            links: BTreeMap::from([(
+                "laptop".to_owned().into(),
+                RunLinks {
+                    polled_at: UnixTime::from_seconds(1_700_000_000),
+                    spaces: Vec::new(),
+                },
+            )]),
+        },
+        PooledJob {
+            last_seen: UnixTime::from_seconds(1_700_000_000),
             recorded_at: Some(UnixTime::from_seconds(1_700_000_010)),
-            links: BTreeMap::from([("desk".to_owned().into(), vec!["work".into()])]),
+            links: BTreeMap::from([(
+                "desk".to_owned().into(),
+                RunLinks {
+                    polled_at: UnixTime::from_seconds(1_700_000_005),
+                    spaces: vec!["work".into()],
+                },
+            )]),
         },
     ];
 }
@@ -43,7 +60,17 @@ pub(crate) struct PooledJob {
     /// The spaces each machine's latest report links the job's run to,
     /// whose union reaches the job.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) links: BTreeMap<MemberId, Vec<SpaceId>>,
+    pub(crate) links: BTreeMap<MemberId, RunLinks>,
+}
+
+/// The spaces a machine's latest report links a job's run to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct RunLinks {
+    /// When that report's poll began, by the machine's clock, so an older
+    /// report of the machine, delivered later, changes nothing.
+    pub(crate) polled_at: UnixTime,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) spaces: Vec<SpaceId>,
 }
 
 shoal_store::stored_record! {

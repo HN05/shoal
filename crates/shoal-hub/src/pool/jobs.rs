@@ -26,7 +26,7 @@ mod decide;
 pub(crate) mod heard;
 pub(crate) mod records;
 
-use records::PooledJob;
+use records::{PooledJob, RunLinks};
 
 impl Hub {
     /// Report `report`, one poll of a repository's waiting jobs, to the
@@ -268,7 +268,9 @@ fn record_sightings(
         }
         if let Some(linked) = linked {
             job.links = linked.links.clone();
-            link_run_spaces(tx, &row.space, linked.spaces.clone())?;
+            if let Some(spaces) = &linked.spaces {
+                link_run_spaces(tx, &row.space, spaces.clone())?;
+            }
         }
         records::set(tx, &row.space, job)?;
     }
@@ -326,14 +328,14 @@ fn add(
         handle: job.job.handle.clone(),
     };
     let own = reported.local.is_some();
-    let links = match job.space_ids.is_empty() {
-        true => BTreeMap::new(),
-        false => BTreeMap::from([(sender.clone(), job.space_ids.clone())]),
+    let links = RunLinks {
+        polled_at: report.polled_at,
+        spaces: job.space_ids.clone(),
     };
     let pooled = PooledJob {
         last_seen: now,
         recorded_at: own.then_some(now),
-        links,
+        links: BTreeMap::from([(sender.clone(), links)]),
     };
     records::add(tx, &task.space, &key, pooled)?;
     if own {

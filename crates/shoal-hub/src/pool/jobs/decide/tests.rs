@@ -5,6 +5,7 @@ use shoal_protocol::hub::{
 };
 
 use super::*;
+use crate::pool::jobs::records::RunLinks;
 
 fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
@@ -223,34 +224,52 @@ fn a_machine_drops_its_copy_of_a_job_another_claims_or_the_pool_removed() {
     assert!(removed.added.is_empty(), "{removed:?}");
 }
 
-/// A report of the job `pr` whose run `desk` links to `spaces`.
-fn linking(spaces: &[&str]) -> JobReport {
-    let mut report = report(10, &["shoal"], &["pr"]);
+/// A report of the job `pr`, polled at `polled_at`, whose run `desk` links
+/// to `spaces`.
+fn linking(polled_at: i64, spaces: &[&str]) -> JobReport {
+    let mut report = report(polled_at, &["shoal"], &["pr"]);
     report.jobs[0].job.space_ids = spaces.iter().map(|space| (*space).into()).collect();
     report
+}
+
+/// The links of a run a report polled at `polled_at` gave to `spaces`.
+fn links(polled_at: i64, spaces: &[&str]) -> RunLinks {
+    RunLinks {
+        polled_at: at(polled_at),
+        spaces: spaces.iter().map(|space| (*space).into()).collect(),
+    }
 }
 
 #[test]
 fn a_report_replaces_its_machines_run_links_and_keeps_the_others() {
     let laptop: MemberId = "laptop".to_owned().into();
     let mut pooled = kept("pr", 5);
-    pooled.links = BTreeMap::from([(laptop.clone(), vec!["there".into()])]);
-    let linked = merge(&linking(&["here"]), &[pooled.clone()], &HashSet::new()).linked;
-    assert_eq!(
-        linked[0].spaces,
-        [SpaceId::from("here"), SpaceId::from("there")]
-    );
+    pooled.links = BTreeMap::from([(laptop.clone(), links(5, &["there"]))]);
+    let linked = merge(&linking(10, &["here"]), &[pooled.clone()], &HashSet::new()).linked;
+    let both = [SpaceId::from("here"), SpaceId::from("there")];
+    assert_eq!(linked[0].spaces.as_deref(), Some(&both[..]));
 
     pooled.links = linked[0].links.clone();
-    let same = merge(&linking(&["here"]), &[pooled.clone()], &HashSet::new());
-    assert!(same.linked.is_empty(), "{same:?}");
+    let same = merge(&linking(20, &["here"]), &[pooled.clone()], &HashSet::new()).linked;
+    assert_eq!(same[0].spaces, None, "the run is for the same spaces");
 
-    let unlinked = merge(&linking(&[]), &[pooled], &HashSet::new()).linked;
-    assert_eq!(unlinked[0].spaces, [SpaceId::from("there")]);
+    let unlinked = merge(&linking(20, &[]), &[pooled], &HashSet::new()).linked;
+    let there = [SpaceId::from("there")];
+    assert_eq!(unlinked[0].spaces.as_deref(), Some(&there[..]));
     assert_eq!(
         unlinked[0].links,
-        BTreeMap::from([(laptop, vec!["there".into()])])
+        BTreeMap::from([(desk(), links(20, &[])), (laptop, links(5, &["there"]))])
     );
+}
+
+#[test]
+fn an_older_report_of_a_machine_changes_none_of_its_run_links() {
+    // Desk's report polled at 20 unlinked the run before its report polled
+    // at 10 arrived.
+    let mut pooled = kept("pr", 5);
+    pooled.links = BTreeMap::from([(desk(), links(20, &[]))]);
+    let older = merge(&linking(10, &["here"]), &[pooled], &HashSet::new());
+    assert!(older.linked.is_empty(), "{older:?}");
 }
 
 #[test]
@@ -310,14 +329,14 @@ fn a_job_listed_without_its_run_confirms_none_of_its_machines_links() {
     let laptop: MemberId = "laptop".to_owned().into();
     let mut pooled = kept("pr", 5);
     pooled.links = BTreeMap::from([
-        (desk(), vec!["here".into()]),
-        (laptop.clone(), vec!["there".into()]),
+        (desk(), links(5, &["here"])),
+        (laptop.clone(), links(5, &["there"])),
     ]);
     let mut passed_over = report(10, &["shoal"], &[]);
     passed_over.listed = vec!["pr".to_owned()];
     let linked = merge(&passed_over, &[pooled], &HashSet::new()).linked;
     assert_eq!(
         linked[0].links,
-        BTreeMap::from([(laptop, vec!["there".into()])])
+        BTreeMap::from([(desk(), links(10, &[])), (laptop, links(5, &["there"]))])
     );
 }

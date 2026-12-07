@@ -5,9 +5,20 @@
   {
     "last_seen": 1700000000,
     "links": {
-      "desk": [
-        "work"
-      ]
+      "laptop": {
+        "polled_at": 1700000000
+      }
+    }
+  },
+  {
+    "last_seen": 1700000000,
+    "links": {
+      "desk": {
+        "polled_at": 1700000005,
+        "spaces": [
+          "work"
+        ]
+      }
     },
     "recorded_at": 1700000010
   }

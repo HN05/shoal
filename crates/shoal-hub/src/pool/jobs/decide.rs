@@ -10,6 +10,7 @@ use std::{
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::pool::JobReport;
 
+use super::records::RunLinks;
 use crate::time::UnixTime;
 
 /// How long the pool remembers a job it removed, so a report polled before
@@ -31,7 +32,7 @@ pub(crate) struct Kept {
     /// When the hub recorded that its claimer holds it.
     pub(crate) recorded_at: Option<UnixTime>,
     /// The spaces each machine's latest report links its run to.
-    pub(crate) links: BTreeMap<MemberId, Vec<SpaceId>>,
+    pub(crate) links: BTreeMap<MemberId, RunLinks>,
 }
 
 /// A kept job's run links from a report on.
@@ -39,10 +40,10 @@ pub(crate) struct Kept {
 pub(crate) struct Linked {
     pub(crate) space: SpaceId,
     /// The spaces each machine links the run to.
-    pub(crate) links: BTreeMap<MemberId, Vec<SpaceId>>,
+    pub(crate) links: BTreeMap<MemberId, RunLinks>,
     /// Their union, the spaces the run is for, through which a scope on any
-    /// machine reaches the job.
-    pub(crate) spaces: Vec<SpaceId>,
+    /// machine reaches the job, where it changed.
+    pub(crate) spaces: Option<Vec<SpaceId>>,
 }
 
 /// What a report changes in the pool.
@@ -132,9 +133,11 @@ fn lost_grants(
         .collect()
 }
 
-/// The kept jobs whose run `sender`'s `report` links to other spaces than
-/// `kept` holds for `sender`, each with `sender`'s links replaced by the
-/// report's, so a space that no longer links the run reaches the job no more.
+/// The kept jobs whose run links `sender`'s `report` gives, each with
+/// `sender`'s links replaced by the report's, so a space that no longer
+/// links the run reaches the job no more. A report that polled no later
+/// than the one that set `sender`'s links is older news, so it changes
+/// none.
 fn linked_spaces((sender, report): (&MemberId, &JobReport), kept: &[Kept]) -> Vec<Linked> {
     let mut linked = Vec::new();
     for job in kept {
@@ -147,27 +150,32 @@ fn linked_spaces((sender, report): (&MemberId, &JobReport), kept: &[Kept]) -> Ve
             None if listed => Vec::new(),
             None => continue,
         };
-        let mut links = job.links.clone();
-        match reported_spaces.is_empty() {
-            true => links.remove(sender),
-            false => links.insert(sender.clone(), reported_spaces),
-        };
-        if links != job.links {
-            let spaces = run_spaces(&links);
-            linked.push(Linked {
-                space: job.space.clone(),
-                links,
-                spaces,
-            });
+        let newer = |links: &RunLinks| links.polled_at < report.polled_at;
+        if !job.links.get(sender).is_none_or(newer) {
+            continue;
         }
+        let mut links = job.links.clone();
+        // An entry without spaces stays, so an older report links the run
+        // no more.
+        let reported = RunLinks {
+            polled_at: report.polled_at,
+            spaces: reported_spaces,
+        };
+        links.insert(sender.clone(), reported);
+        let spaces = Some(run_spaces(&links)).filter(|spaces| *spaces != run_spaces(&job.links));
+        linked.push(Linked {
+            space: job.space.clone(),
+            links,
+            spaces,
+        });
     }
     linked
 }
 
 /// The spaces any machine of `links` links a run to, each once.
-pub(crate) fn run_spaces(links: &BTreeMap<MemberId, Vec<SpaceId>>) -> Vec<SpaceId> {
+pub(crate) fn run_spaces(links: &BTreeMap<MemberId, RunLinks>) -> Vec<SpaceId> {
     let mut spaces: Vec<SpaceId> = Vec::new();
-    for space in links.values().flatten() {
+    for space in links.values().flat_map(|links| &links.spaces) {
         if !spaces.contains(space) {
             spaces.push(space.clone());
         }
