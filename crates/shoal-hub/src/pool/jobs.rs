@@ -299,6 +299,23 @@ fn record_sightings(
     Ok(())
 }
 
+/// Drop the run links `member`'s reports gave the pooled jobs, as it left
+/// the hub or was revoked: its later reports come as another member, which
+/// unlink nothing of it. A job that waits ungranted takes its links from
+/// then on.
+pub(super) fn forget_links(tx: &Write<'_>, member: &MemberId) -> Result<()> {
+    for row in records::all(tx)? {
+        if !row.job.links.contains_key(member) {
+            continue;
+        }
+        let mut job = row.job;
+        job.links.remove(member);
+        link_run_spaces(tx, &row.space, decide::run_spaces(&job.links))?;
+        records::set(tx, &row.space, job)?;
+    }
+    Ok(())
+}
+
 /// Link the job of `space`, while it waits ungranted, to `spaces`, the
 /// spaces its run is for. A granted job waits in its claimer's queue, which
 /// reaches it there.

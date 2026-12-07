@@ -339,6 +339,22 @@ fn a_revoked_claimers_job_waits_again_with_the_run_links_reports_changed() {
 }
 
 #[test]
+fn a_member_that_left_links_no_run_to_a_pooled_job() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let report_of = |after: u64, spaces: &[&str]| report(after, vec![linked_job("h1", spaces)]);
+    merge_report(&tx, &member("laptop"), &report_of(1, &["work"]), at(11)).unwrap();
+    merge_report(&tx, &member("desk"), &report_of(1, &["there"]), at(12)).unwrap();
+    let space = space_of(&tx, "h1");
+
+    // Laptop leaves; as it joins again, it reports as another member.
+    pool::forget(&tx, &member("laptop")).unwrap();
+    assert_eq!(run_spaces(&tx, &space), [SpaceId::from("there")]);
+    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    assert!(!row.job.links.contains_key(&member("laptop")), "{row:?}");
+}
+
+#[test]
 fn a_report_forgets_a_pooled_job_whose_task_another_release_wrote() {
     let mut db = database();
     let tx = shoal_store::test_support::write(&mut db).unwrap();

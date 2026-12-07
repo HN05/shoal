@@ -381,9 +381,11 @@ pub(super) fn change(
 }
 
 /// Withdraw the grants of `member`, which left the hub or was revoked and
-/// records none of their spaces from now on. A CI job waits again as one
-/// its claimer gives back does, with the run links reports gave meanwhile.
+/// records none of their spaces from now on, and the run links its reports
+/// gave. A CI job waits again as one its claimer gives back does, with the
+/// run links reports gave meanwhile.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
+    super::jobs::forget_links(tx, member)?;
     for entry in granted(tx, member)? {
         if entry.task.job().is_some() {
             super::jobs::unclaim(tx, member, &entry.task.space)?;
