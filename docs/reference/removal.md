@@ -204,13 +204,13 @@ Workspace processes list and restore their own workspace's checkpoints.
 Removal stops agents as `shoal stop` does and keeps their recovery records in
 the removal record. It saves no interrupted commands.
 
-A workspace's removal records its branch, base, parent, links, stopped agents
-and last sessions with its checkpoint. The record lasts until the checkpoint
+A workspace's removal records its branch, base, parent, links, stopped agents,
+last sessions and the launch waiting to start its agent with its checkpoint. The record lasts until the checkpoint
 expires.
 
 Every removal of a chat, by cleanup too, records its name, parent, links, mode,
-the permissions given to its agent, where it ran, its session, and its stopped
-agent and last session. The record lasts `retention_days` after the removal, as
+the permissions given to its agent, where it ran, its session, its stopped
+agent and last session, and the launch waiting to start its agent. The record lasts `retention_days` after the removal, as
 the chat's attached files do.
 
 Links cannot change once removal starts. The record therefore holds the final
@@ -232,8 +232,7 @@ their records.
 
 The restore resumes the space's saved agents and last sessions as
 `shoal resume` resumes a stopped space's, in the same run, and the launch of
-an agent that had yet to start, which another machine handed over with the
-space. They are queued
+an agent that had yet to start, which the record keeps. They are queued
 unless `--now` or `--focus` is given, and run under `--permission`. An agent it
 cannot resume is reported and stays saved, and the space stays open.
 `--no-resume` keeps them saved for a later `shoal resume`, keeping a workspace
