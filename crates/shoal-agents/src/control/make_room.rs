@@ -57,10 +57,10 @@ impl Sleeper<'_> {
 }
 
 impl Agents {
-    /// The agents among the idle `candidates`, besides those already
-    /// `chosen`, to put to sleep at `now` for queued work: those the last
-    /// admission pass displaced, and for each entry waiting for a slot, in
-    /// queue order, the lowest-ranked agent that serves it.
+    /// The idle agents, besides those already `chosen`, to put to sleep at
+    /// `now` for queued work: those admission passes displaced, and for
+    /// each entry waiting for a slot, in queue order, the lowest-ranked of
+    /// the idle `candidates` that serves it.
     pub async fn make_room(
         &self,
         daemon: &dyn Daemon,
@@ -71,7 +71,7 @@ impl Agents {
         let (claims, entries) = self.displacements_and_entries(daemon).await?;
         let live: HashSet<QueueEntryId> = entries.iter().map(|entry| entry.id.clone()).collect();
         let mut room = self
-            .displaced_sleepers(daemon, (candidates, chosen), (&claims, &live))
+            .displaced_sleepers(daemon, chosen, (&claims, &live))
             .await?;
         let waiting = self.waiting_for_slots(entries);
         if waiting.is_empty() {
@@ -115,18 +115,26 @@ impl Agents {
         Ok((claims, entries))
     }
 
-    /// The sleeps of the `candidates`, besides those already `chosen`, that
+    /// The sleeps of the idle agents, besides those already `chosen`, that
     /// admission passes displaced since the last sweep, as `claims` holds
     /// them beside the entries `live` in the queue, leaving out one the
     /// user has engaged with since, or below which an agent has started
     /// running. The sweep takes every displacement, so an agent it leaves
-    /// awake waits for a pass to displace it again.
+    /// awake waits for a pass to displace it again. It reads the idle
+    /// agents after the take, as the sweep's own read may predate the pass
+    /// that found an agent idle.
     async fn displaced_sleepers(
         &self,
         daemon: &dyn Daemon,
-        (candidates, chosen): (&[Candidate], &HashMap<ExecutionId, Chosen>),
+        chosen: &HashMap<ExecutionId, Chosen>,
         (claims, live): (&Displaced, &HashSet<QueueEntryId>),
     ) -> Result<HashMap<ExecutionId, Chosen>> {
+        if claims.agents.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let candidates = self
+            .idle_candidates(daemon, &self.reported_turns().await?)
+            .await?;
         let lives = |id: &QueueEntryId| live.contains(id) || self.agent_queue.oneshot_lives(id);
         let stands =
             |claimants: &Vec<QueueEntryId>| claim_stands(claimants, (&claims.admitted, &lives));
