@@ -51,6 +51,7 @@ impl Subagents {
             tool_call: description.string("toolUseId"),
             name: description.string("description"),
             file: Some(file.with_file_name(format!("{PREFIX}{id}.jsonl"))),
+            described: true,
         };
         self.tell(file, Source::Description, subagent)
             .into_iter()
@@ -72,6 +73,7 @@ impl Subagents {
             id,
             tool_call: result.string("tool_use_id"),
             name: started.string("description"),
+            described: false,
         };
         self.tell(file, Source::Result, subagent)
     }

@@ -48,8 +48,9 @@ Each event names the file its record came from and the offset where the record
 starts, which apps cache and page by. A subagent's event names the file of the
 subagent's own records, where the session holds it, so an app shows them under
 the call that started it. Claude Code's description of a subagent states where
-its transcript is, which the call's result only implies, so a description that
-differs replaces what the result told.
+its transcript is, which the call's result only implies. Its event is marked as
+described, and an app keeps it over the result's, in whatever order pages and
+catch-ups bring them.
 
 ## Bodies
 

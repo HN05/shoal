@@ -52,7 +52,7 @@ fn a_description_tells_its_subagent_and_the_file_of_its_transcript() {
         Some(
             "p/session/subagents/agent-a4231b5d34d3f9ed7.meta.json: subagent a4231b5d34d3f9ed7 \
              by Some(\"toolu_0177nBnMJvDiFaGae8c3Umxi\") named Some(\"scrubbed description\") \
-             in Some(\"p/session/subagents/agent-a4231b5d34d3f9ed7.jsonl\")"
+             in Some(\"p/session/subagents/agent-a4231b5d34d3f9ed7.jsonl\") described"
         )
     );
     let from_transcript = events[1..]
@@ -108,7 +108,7 @@ fn a_description_corrects_the_transcript_a_result_implied() {
              in Some(\"p/session/subagents/agent-a1.jsonl\")",
             "p/session/subagents/workflows/w/agent-a1.meta.json: subagent a1 by \
              Some(\"toolu_1\") named Some(\"Review\") \
-             in Some(\"p/session/subagents/workflows/w/agent-a1.jsonl\")",
+             in Some(\"p/session/subagents/workflows/w/agent-a1.jsonl\") described",
         ]
     );
 }
@@ -185,7 +185,7 @@ fn a_workflow_subagent_is_described_beside_its_transcript() {
         events,
         [format!(
             "{file}: subagent a1 by Some(\"toolu_1\") named Some(\"Review\") \
-             in Some(\"p/session/subagents/workflows/w/agent-a1.jsonl\")"
+             in Some(\"p/session/subagents/workflows/w/agent-a1.jsonl\") described"
         )]
     );
 }

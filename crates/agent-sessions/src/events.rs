@@ -51,8 +51,9 @@ pub enum EventKind {
         /// the output; Codex does not.
         is_error: bool,
     },
-    /// A session of a subagent the agent started. A later event of the
-    /// same subagent replaces the earlier.
+    /// A session of a subagent the agent started. An app keeps the event
+    /// of a subagent its description states over the others, and else the
+    /// later one: pages and catch-ups may bring them in any order.
     Subagent {
         /// The subagent's own ID, as its tool names it.
         id: String,
@@ -66,6 +67,10 @@ pub enum EventKind {
         /// session's files.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file: Option<PathBuf>,
+        /// Its description states it, where a tool call's result only
+        /// implies where its records are.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        described: bool,
     },
     Usage(TokenUsage),
     /// An error the tool met, such as a failed model request.

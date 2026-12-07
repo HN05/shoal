@@ -282,6 +282,7 @@ fn started(activity: &Json, tool_call: Option<String>) -> Option<EventKind> {
         tool_call,
         name: activity.string("agent_path"),
         file: None,
+        described: false,
     })
 }
 
