@@ -54,6 +54,7 @@ impl Spaces {
             (self.present_removal_record(daemon, &space.id, checkpoint, EventCause::Manual))
                 .await?;
         carry_review(daemon, &mut record).await?;
+        record.launch = daemon.queue().carried_launch(&space.id).await?;
         Ok(record)
     }
 

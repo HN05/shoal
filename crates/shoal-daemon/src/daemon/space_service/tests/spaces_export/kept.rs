@@ -159,6 +159,16 @@ async fn a_kept_package_carries_the_launch_waiting_to_start_a_workspace_s_agent(
         .filter(|entry| entry.space_id.as_ref() == Some(&fix.id))
         .filter(|entry| entry.state != shoal_protocol::state::QueueState::Failed);
     assert_eq!(waiting.count(), 0, "{entries:?}");
+    // A move from there, before any resume, carries it on.
+    let file = directory.path().join("moved.shoal");
+    let selector = SpaceSelector::id(&fix.id);
+    let carrying = crate::transfer::Carrying::default();
+    let all = crate::removal::UnsavedWork::All;
+    let moving = test_support::move_to_file(&importing, &selector, all, file, &carrying);
+    let (moved, _) = moving.await.unwrap();
+    let carried = moved.manifest.space.record.launch;
+    let prompt = carried.and_then(|start| start.launch.prompt);
+    assert_eq!(prompt.as_deref(), Some("Fix the login"));
 }
 
 #[tokio::test]

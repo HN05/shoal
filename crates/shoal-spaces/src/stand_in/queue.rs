@@ -35,8 +35,8 @@ impl Queue for Empty {
         Queue::opening_readiness(&Absent, id)
     }
 
-    fn carried_launch<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<QueuedStart>>> {
-        Queue::carried_launch(&Absent, id)
+    fn carried_launch<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<QueuedStart>>> {
+        Box::pin(async { Ok(None) })
     }
 
     fn keep_carried_launch<'a>(
