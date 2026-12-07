@@ -760,6 +760,13 @@ starts elsewhere. A machine records the link to a parent elsewhere by ID. The
 link also keeps the name and worktree the hub listed for that parent when the
 link was made, or that the parent had here before it moved away. The space's
 journal names the parent by them, since the machine has no record of it.
+
+A machine that sends another a space below a parent it runs, by a start or
+a move, first waits until the hub took a report it read after the request.
+The other machine checks the parent as the hub lists it, and an earlier
+report may list a parent made just before as still preparing, which takes no
+children.
+
 What the machine shows of a space, such as its status or the space a start or
 move opened, names that parent and the children elsewhere as the hub lists
 them.

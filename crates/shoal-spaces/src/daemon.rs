@@ -908,8 +908,9 @@ pub trait Hub: Send + Sync {
     /// The hub keeps a package of a space whose machine is offline.
     fn kept_package<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<KeptPackage>>>;
 
-    /// Waits, for a bounded time, until the hub took this machine's report of
-    /// the space, so other machines find it there. Returns whether it did.
+    /// Waits, for a bounded time, until the hub took a report of the space
+    /// that this machine read after the call, so other machines find it
+    /// there as it is now. Returns whether it did.
     fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
 
     /// Counts the threads the space opened on other machines that wait for

@@ -1,6 +1,7 @@
 //! A machine's reports of its spaces, capacity and repositories to the hub.
 use std::{
     collections::{HashMap, HashSet},
+    sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
 
@@ -13,7 +14,10 @@ use shoal_protocol::hub::{
     placement::{Unreportable, Unreported},
 };
 use shoal_schedule::placement::speeds::Medians;
-use tokio::{sync::watch, time::Instant};
+use tokio::{
+    sync::{Notify, watch},
+    time::Instant,
+};
 
 use super::session::Calls;
 use crate::{Hub, daemon::Daemon, directory::Held, log, time::UnixTime};
@@ -41,9 +45,49 @@ pub(crate) const RETRY: Duration = Duration::from_secs(30);
 /// another machine looks for there before it goes on anyway.
 const LISTED_WAIT: Duration = Duration::from_secs(30);
 
-/// The spaces of this machine the hub took in its last report.
+/// What the hub took of this machine's reports, and the reports a wait
+/// for it asks for.
 #[derive(Default)]
-pub(crate) struct Reported(watch::Sender<HashSet<SpaceId>>);
+pub(crate) struct Reported {
+    taken: watch::Sender<Taken>,
+    /// How many reports this machine began to read, which numbers them.
+    begun: AtomicU64,
+    asked: Notify,
+}
+
+/// The last report the hub took: its number and the spaces it listed.
+#[derive(Default)]
+struct Taken {
+    read: u64,
+    spaces: HashSet<SpaceId>,
+}
+
+impl Reported {
+    /// Numbers a report this machine begins to read now.
+    fn begin(&self) -> u64 {
+        self.begun.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// The hub took report `read`, which listed `spaces`. A report another
+    /// link began before it changes nothing.
+    fn took(&self, read: u64, spaces: HashSet<SpaceId>) {
+        self.taken.send_if_modified(|taken| {
+            let newer = read > taken.read;
+            if newer {
+                *taken = Taken { read, spaces };
+            }
+            newer
+        });
+    }
+
+    /// Asks for a report though nothing changed, and returns the number of
+    /// the last report begun before it.
+    fn ask(&self) -> u64 {
+        let before = self.begun.load(Ordering::SeqCst);
+        self.asked.notify_one();
+        before
+    }
+}
 
 /// Where a machine's reports go.
 pub(crate) enum Sink<'a> {
@@ -90,6 +134,7 @@ impl Hub {
         // keeps no space's summary from naming it.
         let (mut origins, mut registered_origins) = Default::default();
         let first = async {
+            let read = self.reported.begin();
             let held = self.held().await?;
             let sent = comparable(self.space_summaries(daemon, &mut origins).await?)?;
             let registered = (self.registrations(daemon, &mut registered_origins)).await?;
@@ -98,7 +143,7 @@ impl Hub {
             let report = (Report::Whole(whole), unsent(&mut measured, &mut medians));
             let holds = (held.clone(), Some(registered.clone()));
             let answered = self.report(daemon, sink, report, (holds, None)).await?;
-            self.reported.0.send_replace(sent.keys().cloned().collect());
+            self.reported.took(read, sent.keys().cloned().collect());
             anyhow::Ok((sent, held, registered, medians, answered))
         };
         let (mut sent, mut held, mut registered, mut medians, mut answered) =
@@ -107,7 +152,7 @@ impl Hub {
         // not put the next one off.
         let mut reported = Instant::now();
         loop {
-            let mut moved = false;
+            let (mut moved, mut asked) = (false, false);
             tokio::select! {
                 changed = stored.changed() => changed?,
                 changed = agents.changed() => changed?,
@@ -115,12 +160,14 @@ impl Hub {
                     changed?;
                     moved = true;
                 }
+                () = self.reported.asked.notified() => asked = true,
                 () = tokio::time::sleep_until(reported + QUIET) => {}
             }
             tokio::time::sleep(SETTLE).await;
             stored.borrow_and_update();
             agents.borrow_and_update();
             let reporting = async {
+                let read = self.reported.begin();
                 let holds = self.held().await?;
                 let current = comparable(self.space_summaries(daemon, &mut origins).await?)?;
                 let registrations = (self.registrations(daemon, &mut registered_origins)).await?;
@@ -135,6 +182,7 @@ impl Hub {
                     || holds != held
                     || repositories.is_some()
                     || moved
+                    || asked
                 {
                     let changes = changes.unwrap_or_else(|| Report::Changes {
                         changed: Vec::new(),
@@ -143,9 +191,7 @@ impl Hub {
                     let report = (changes, unsent(&mut measured, &mut medians));
                     let holds = ((holds.clone(), repositories), Some(answered));
                     answered = self.report(daemon, sink, report, holds).await?;
-                    self.reported
-                        .0
-                        .send_replace(current.keys().cloned().collect());
+                    (self.reported).took(read, current.keys().cloned().collect());
                     reported = Instant::now();
                 }
                 anyhow::Ok((current, holds, registrations))
@@ -154,15 +200,19 @@ impl Hub {
         }
     }
 
-    /// Wait until the hub took a report of this machine's space `id`, so other
-    /// machines find it there. A machine that started a space for another waits
-    /// before it answers, so that machine can follow, attach to and name it at
-    /// once. One that asks another to start a space below waits before it asks.
-    /// It stops waiting after [`LISTED_WAIT`], as when the link went down,
-    /// and returns whether the hub took it.
+    /// Wait until the hub took a report of this machine's space `id` that
+    /// this machine began to read after the call, so other machines find it
+    /// there as it is now. A machine that started a space for another waits
+    /// before it answers, so that machine can follow, attach to and name it
+    /// at once. One that sends another a space below it waits before it
+    /// asks: an earlier report may list a parent made just before as still
+    /// preparing, which the other machine refuses as a parent. It stops
+    /// waiting after [`LISTED_WAIT`], as when the link went down, and
+    /// returns whether the hub took it.
     pub async fn listed(&self, id: &SpaceId) -> bool {
-        let mut reported = self.reported.0.subscribe();
-        let listed = reported.wait_for(|reported| reported.contains(id));
+        let mut taken = self.reported.taken.subscribe();
+        let before = self.reported.ask();
+        let listed = taken.wait_for(|taken| taken.read > before && taken.spaces.contains(id));
         matches!(tokio::time::timeout(LISTED_WAIT, listed).await, Ok(Ok(_)))
     }
 

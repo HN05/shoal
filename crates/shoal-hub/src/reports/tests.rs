@@ -69,8 +69,67 @@ async fn a_space_is_listed_only_once_the_hub_took_its_report() {
     let id = SpaceId::from("parent".to_owned());
     tokio::time::pause();
     assert!(!hub.listed(&id).await);
-    hub.reported.0.send_replace(HashSet::from([id.clone()]));
-    assert!(hub.listed(&id).await);
+    let report = async {
+        tokio::task::yield_now().await;
+        let read = hub.reported.begin();
+        hub.reported.took(read, HashSet::from([id.clone()]));
+    };
+    let (listed, ()) = tokio::join!(hub.listed(&id), report);
+    assert!(listed);
+}
+
+/// A report the hub took before the wait may list the space as it was,
+/// such as still preparing.
+#[tokio::test]
+async fn a_report_read_before_the_wait_does_not_list_the_space() {
+    use shoal_core::config::Config;
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = crate::stand_in::hub(&root, Config::default()).await;
+    let id = SpaceId::from("parent".to_owned());
+    let read = hub.reported.begin();
+    hub.reported.took(read, HashSet::from([id.clone()]));
+    tokio::time::pause();
+    assert!(!hub.listed(&id).await);
+}
+
+/// A wait asks for a report though nothing changed, which it would
+/// otherwise wait [`QUIET`] for.
+#[tokio::test]
+async fn a_wait_for_a_listing_asks_for_a_report() {
+    use shoal_core::config::Config;
+
+    use crate::stand_in::{self, StandIn};
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let own = hub.own_member().await.unwrap();
+    let (counted, _) = watch::channel(0);
+    let (_agents, watched) = watch::channel(0);
+    let daemon = std::sync::Arc::new(StandIn::reporting(watched, counted));
+    let mut taken = hub.reported.taken.subscribe();
+    let (_measuring, measured) = watch::channel(Measured::default());
+    let mut reporting = tokio::spawn({
+        let (hub, daemon) = (hub.clone(), daemon.clone());
+        async move {
+            let sink = Sink::Hub(own);
+            hub.report_changes(&*daemon, &sink, measured).await
+        }
+    });
+    while_reporting(&mut reporting, taken.changed())
+        .await
+        .unwrap();
+    let first = taken.borrow_and_update().read;
+    let waiting = tokio::spawn({
+        let hub = hub.clone();
+        async move { hub.listed(&SpaceId::from("absent".to_owned())).await }
+    });
+    while_reporting(&mut reporting, taken.changed())
+        .await
+        .unwrap();
+    assert!(taken.borrow().read > first);
+    waiting.abort();
+    reporting.abort();
 }
 
 /// A repository registered here asks the machine to measure its capacity

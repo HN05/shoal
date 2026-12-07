@@ -121,9 +121,11 @@ impl Spaces {
         TrackedAgents::of(&daemon.executions().running_agent_workspaces().await)
     }
 
-    /// Another machine keeps a parent only once the hub lists it, and a
-    /// space created here just before is listed only once this machine's
-    /// report of it settles. Refuses while the hub has not listed it.
+    /// Another machine keeps a parent only while the hub lists it as one
+    /// that takes children. A space created here just before is listed
+    /// only once this machine's report of it settles, and an earlier report
+    /// may list it as still preparing. Refuses while the hub has not listed
+    /// it as it is now.
     pub(crate) async fn parent_listed(
         &self,
         daemon: &dyn Daemon,
