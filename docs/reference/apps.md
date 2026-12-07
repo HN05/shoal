@@ -56,25 +56,45 @@ result, or a typed failure such as `setup_failed` or `hook_failed`.
 
 ## Follow an agent's session
 
-`transcripts::follow_session` follows an agent's session, a named one or the
-space's current one. It follows it on whichever machine of the hub the space
-runs. It reports:
+`transcripts::events::follow_session_events` follows an agent's session as the
+events the daemon parses from its files, a named session or the space's current
+one. It follows it on whichever machine of the hub the space runs. It reports:
 
 - the session, with the tool whose format its files are in;
-- the bytes of each of the session's files, from where the follow starts it
-  and then what the tool appends, each with its path in the tool's session
-  directory, its offset and the file's length;
+- the events of each of the session's files, from where the follow starts it
+  and then as the tool appends records, each batch with the file, the file's
+  identity and the range of its records;
 - the current session again whenever the space goes on in another, of any
   agent.
 
-Shoal copies the bytes without reading them. The app parses them with the
-`agent-sessions` library, which it takes from the same tag.
-`FollowedSession::parser` gives a `Session` of the tool's format, which takes
-each file's bytes with their offset and returns the events they complete. For a
-tool whose format Shoal does not read, it gives none, and the app shows the
-bytes as they come. The app sends input through the protocol's requests.
+Each event names its file and the offset where its record starts. An app keys
+what it caches by them. [Agent sessions](../design/agent-sessions.md) describes
+the events.
 
-A follow starts each file where its `FollowStart` says:
+The follow starts each file at its last page, which still grows. An app that
+already read part of a file gives, in the start's `from`, the file's identity
+and where it read the file to. The follow goes on from there when that lies in
+the file's last page, and otherwise from that page. A batch whose start lies
+past where the app read to leaves out the records between, which earlier pages
+hold. A batch marked as a reset comes of a file its tool wrote anew, so the
+app drops what it holds of the file.
+
+`transcripts::events::read_session_page` reads one page of a file's earlier
+events, newest first, by the file's identity and the page's number. Page k
+holds the records that start between k × 256 KiB and (k + 1) × 256 KiB. An app
+opens a session at its end and reads the pages before the follow's start as
+its user scrolls back. A page of a file its tool wrote anew is refused.
+
+A tool call's input and a tool result's output come whole when they are small.
+A larger one comes as its first lines and its byte range in the file, or as a
+file of the session that holds it. `transcripts::events::read_session_body`
+streams such a body on a connection of its own, so that it never holds up the
+follow. `agent_sessions::output_text` reads an output's text from its bytes.
+
+`transcripts::follow_session` follows the session's bytes instead, unread, for
+an app that parses them itself or a tool that debugs the parser. It reports
+the bytes of each file, each with its path in the tool's session directory, its
+offset and the file's length, from where its `FollowStart` says:
 
 - An app that already holds part of a file gives, in `from`, the offset it
   read the file to and the file's length then. The follow sends the file from
@@ -85,28 +105,13 @@ A follow starts each file where its `FollowStart` says:
   only the bytes past the offset the app gave.
 - With `tail`, the follow starts each other file at its last `tail` bytes,
   from the first line start among them. When they hold none, it starts at the
-  start of the line they lie in. An app opening a long session shows its end
-  this way.
+  start of the line they lie in.
 - Otherwise, the follow sends the file from offset 0.
 
-Under a `tail`, a file whose offset the request leaves out may start past that
-offset. Its bytes then come with an offset past what the app holds, and the app
-reads what lies between with `read_session_file`.
-
-When the tool writes a file anew, the follow sends it again marked as a reset,
-and what came of it before is gone. It sends it from offset 0, or under a
-`tail`, when the request left out the file's offset, from the file's tail.
-Shoal tells that a file was written anew only by its getting shorter, never by
-its content. A file that is shorter than the offset in `from` comes the same
-way. The app calls the parser's `Session::start_over` for the file before it
-reads a reset's bytes.
-
-`transcripts::read_session_file` reads an earlier range of a session's file:
-the bytes from an offset up to a length, as many as fit in a frame, and none
-past the file's end. An app loads older parts of a session this way as its
-user scrolls back. It names the session and the file as the follow gave them,
-and the read runs on whichever machine of the hub the space runs, as the
-follow does.
+When the tool writes a file anew, the byte follow sends it again marked as a
+reset. It tells that only by the file's getting shorter, never by its content.
+`transcripts::read_session_file` reads an earlier range of a file's bytes, as
+many as fit in a frame.
 
 A daemon restart does not end a follow, nor does a restart of the space's
 machine or the hub, which the daemon reports as `machine_unreachable`. The

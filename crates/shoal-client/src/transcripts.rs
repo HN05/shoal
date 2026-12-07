@@ -1,5 +1,5 @@
 //! Finding and following the files of a space's agent sessions, such as
-//! transcripts: their bytes as their tools wrote them, and pages of their
+//! transcripts: their bytes as their tools wrote them, or their
 //! [`events`] as the daemon parses them.
 pub mod events;
 
