@@ -313,9 +313,10 @@ pub(super) fn confirm(
     space: &SpaceId,
     machine: &MemberId,
     recorded: bool,
+    now: UnixTime,
 ) -> Result<()> {
     if let Some(job) = super::jobs::records::of_space(tx, space)? {
-        return super::jobs::confirm(tx, job, machine, recorded);
+        return super::jobs::confirm(tx, job, machine, recorded, now);
     }
     let number: Option<SpaceNumber> = tx
         .query_row(

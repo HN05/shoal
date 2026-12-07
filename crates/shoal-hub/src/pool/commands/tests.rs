@@ -95,7 +95,7 @@ fn keep(tx: &shoal_store::Write<'_>, task: &PooledTask) {
     };
     let pooled = PooledJob {
         last_seen: UnixTime::from_seconds(10),
-        recorded: false,
+        recorded_at: None,
         links: Default::default(),
     };
     jobs::add(tx, &task.space, &key, pooled).unwrap();

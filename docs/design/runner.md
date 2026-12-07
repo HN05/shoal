@@ -242,6 +242,9 @@ A report also names the pooled spaces its machine claims. The hub puts back in
 the pool a job it granted that machine which the report holds neither as a job
 nor as a claim, as when the reply that granted the job never came and its start
 then failed. The job then waits for a machine again, with its space and number.
+Only a report polled more than 30 seconds after the hub recorded the grant
+puts its job back: an older one, which a timeout may have left in flight, read
+the machine's claims before the grant.
 
 `crates/shoal-hub/specs/pool_jobs.qnt` models one job's row in the pool and
 its entry and claim on two machines, through reports, claims, give-backs, the

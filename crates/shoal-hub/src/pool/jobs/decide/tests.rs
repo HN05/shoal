@@ -50,7 +50,7 @@ fn kept(handle: &str, last_seen: i64) -> Kept {
         labels: labels(&["shoal"]),
         last_seen: at(last_seen),
         claimer: None,
-        recorded: false,
+        recorded_at: None,
         links: BTreeMap::new(),
     }
 }
@@ -252,23 +252,38 @@ fn a_report_replaces_its_machines_run_links_and_keeps_the_others() {
 fn a_report_releases_a_recorded_grant_it_holds_neither_as_a_job_nor_a_claim() {
     let mut granted = kept("lost", 5);
     granted.claimer = Some(desk());
-    granted.recorded = true;
+    granted.recorded_at = Some(at(5));
     let lost = merge(
-        &report(10, &["shoal"], &["lost"]),
+        &report(40, &["shoal"], &["lost"]),
         &[granted.clone()],
         &HashSet::new(),
     );
     assert_eq!(lost.released, spaces(&["lost"]));
 
-    let mut claims = report(10, &["shoal"], &["lost"]);
+    let mut claims = report(40, &["shoal"], &["lost"]);
     claims.claimed = spaces(&["lost"]);
     let claimed = merge(&claims, &[granted.clone()], &HashSet::new());
     assert!(claimed.released.is_empty(), "{claimed:?}");
 
     let space = granted.space.to_string();
-    let queued = queued_here(report(10, &["shoal"], &["lost"]), "lost", &space, false);
+    let queued = queued_here(report(40, &["shoal"], &["lost"]), "lost", &space, false);
     let held = merge(&queued, &[granted], &HashSet::new());
     assert!(held.released.is_empty(), "{held:?}");
+}
+
+#[test]
+fn a_report_polled_before_a_grant_was_recorded_leaves_it() {
+    // A report a timeout left in flight read its machine's claims before
+    // the machine claimed the job and confirmed it.
+    let mut granted = kept("claimed-since", 5);
+    granted.claimer = Some(desk());
+    granted.recorded_at = Some(at(20));
+    let older = merge(
+        &report(40, &["shoal"], &["claimed-since"]),
+        &[granted],
+        &HashSet::new(),
+    );
+    assert!(older.released.is_empty(), "{older:?}");
 }
 
 #[test]

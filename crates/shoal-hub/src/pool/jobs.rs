@@ -209,7 +209,7 @@ fn merge_report(
                 labels: entry.task.job()?.job.labels.clone(),
                 last_seen: row.job.last_seen,
                 claimer: entry.grant.as_ref().map(|grant| grant.machine.clone()),
-                recorded: row.job.recorded,
+                recorded_at: row.job.recorded_at,
                 links: row.job.links.clone(),
             })
         })
@@ -338,7 +338,7 @@ fn add(
     };
     let pooled = PooledJob {
         last_seen: report.listed_at,
-        recorded: own,
+        recorded_at: own.then_some(now),
         links,
     };
     records::add(tx, &task.space, &key, pooled)?;
@@ -360,7 +360,7 @@ fn unclaim(tx: &Write<'_>, machine: &MemberId, space: &SpaceId) -> Result<()> {
     // Links a report changed while the job was granted reach its task now.
     link_run_spaces(tx, space, decide::run_spaces(&row.job.links))?;
     let waiting = PooledJob {
-        recorded: false,
+        recorded_at: None,
         ..row.job
     };
     records::set(tx, space, waiting)?;
@@ -375,6 +375,7 @@ pub(super) fn confirm(
     row: records::JobRow,
     machine: &MemberId,
     recorded: bool,
+    now: UnixTime,
 ) -> Result<()> {
     if !recorded {
         return unclaim(tx, machine, &row.space);
@@ -385,7 +386,7 @@ pub(super) fn confirm(
         return Ok(());
     }
     let recorded = PooledJob {
-        recorded: true,
+        recorded_at: Some(now),
         ..row.job
     };
     records::set(tx, &row.space, recorded)?;
@@ -399,7 +400,7 @@ pub(super) fn unsettled(
     entries: Vec<PoolEntry>,
 ) -> Result<Vec<PoolEntry>> {
     let recorded: std::collections::HashSet<SpaceId> = (records::all(tx)?.into_iter())
-        .filter(|row| row.job.recorded)
+        .filter(|row| row.job.recorded_at.is_some())
         .map(|row| row.space)
         .collect();
     Ok((entries.into_iter())

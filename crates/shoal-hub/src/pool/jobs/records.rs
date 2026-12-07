@@ -15,7 +15,7 @@ use super::decide;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// When a report last listed a pooled job, whether its claimer recorded
+    /// When a report last listed a pooled job, when its claimer recorded
     /// its space, which keeps the row while the forge lists it, and the
     /// spaces each reporting machine links its run to.
     PooledJobRecord(PooledJob) in hub_pool_jobs.record;
@@ -23,12 +23,12 @@ shoal_store::stored_record! {
     samples = vec![
         PooledJob {
             last_seen: UnixTime::from_seconds(1_700_000_000),
-            recorded: false,
+            recorded_at: None,
             links: BTreeMap::new(),
         },
         PooledJob {
             last_seen: UnixTime::from_seconds(1_700_000_000),
-            recorded: true,
+            recorded_at: Some(UnixTime::from_seconds(1_700_000_010)),
             links: BTreeMap::from([("desk".to_owned().into(), vec!["work".into()])]),
         },
     ];
@@ -37,8 +37,9 @@ shoal_store::stored_record! {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct PooledJob {
     pub(crate) last_seen: UnixTime,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) recorded: bool,
+    /// When the hub recorded that its claimer holds it, by the hub's clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) recorded_at: Option<UnixTime>,
     /// The spaces each machine's latest report links the job's run to,
     /// whose union reaches the job.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

@@ -261,8 +261,9 @@ impl Hub {
         recorded: bool,
     ) -> Result<()> {
         let (machine, space) = (machine.clone(), space.clone());
+        let now = UnixTime::now();
         (self.store)
-            .write(move |tx| records::confirm(tx, &space, &machine, recorded))
+            .write(move |tx| records::confirm(tx, &space, &machine, recorded, now))
             .await
     }
 

@@ -28,8 +28,8 @@ pub(crate) struct Kept {
     pub(crate) last_seen: UnixTime,
     /// The machine it is granted to, if any.
     pub(crate) claimer: Option<MemberId>,
-    /// Whether its claimer recorded it.
-    pub(crate) recorded: bool,
+    /// When the hub recorded that its claimer holds it.
+    pub(crate) recorded_at: Option<UnixTime>,
     /// The spaces each machine's latest report links its run to.
     pub(crate) links: BTreeMap<MemberId, Vec<SpaceId>>,
 }
@@ -45,11 +45,11 @@ pub(crate) struct Linked {
     pub(crate) spaces: Vec<SpaceId>,
 }
 
-/// How long after a job's last sighting a report that leaves it out must
-/// have polled to remove it: longer than a report takes to arrive, which a
-/// machine's first report since the hub started counts into its clock's
-/// offset and so dates later than its poll.
-pub(crate) const REMOVAL_MARGIN: Duration = Duration::from_secs(30);
+/// How long after what it would undo a report must have polled, to remove
+/// a job last sighted then or release a grant recorded then: longer than a
+/// report takes to arrive, which a machine's first report since the hub
+/// started counts into its clock's offset and so dates later than its poll.
+pub(crate) const REPORT_MARGIN: Duration = Duration::from_secs(30);
 
 /// What a report changes in the pool.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -70,10 +70,10 @@ pub(crate) struct Merge {
     /// report last listed them: another runner took each, or its run was
     /// cancelled.
     pub(crate) removed: Vec<SpaceId>,
-    /// The kept jobs the reporting machine recorded as its own and the forge
-    /// lists still, which it holds neither as a job nor as a claim: the
-    /// claim went with a reply that never came, or a start that failed, so
-    /// each waits in the pool again.
+    /// The kept jobs the reporting machine recorded as its own before it
+    /// polled and the forge lists still, which it holds neither as a job nor
+    /// as a claim: the claim went with a reply that never came, or a start
+    /// that failed, so each waits in the pool again.
     pub(crate) released: Vec<SpaceId>,
     /// The spaces of the jobs the reporting machine queued itself that it
     /// drops, as another machine claims each, or the pool removed it
@@ -99,7 +99,7 @@ pub(crate) fn merge(
             if report.listed_at > job.last_seen {
                 merge.seen.push(job.space.clone());
             }
-        } else if report.polled_at > job.last_seen + REMOVAL_MARGIN
+        } else if report.polled_at > job.last_seen + REPORT_MARGIN
             && lists(&report.labels, &job.labels)
         {
             merge.removed.push(job.space.clone());
@@ -119,7 +119,9 @@ pub(crate) fn merge(
 }
 
 /// The kept jobs of `kept` that `sender` recorded as its own and `report`
-/// lists among `listed`, but holds neither as a job nor as a claim.
+/// lists among `listed`, but holds neither as a job nor as a claim. A grant
+/// recorded since its poll is none: the report, which a timeout may have
+/// left in flight, read the machine's claims before that grant.
 fn lost_grants(
     (sender, report): (&MemberId, &JobReport),
     kept: &[Kept],
@@ -131,7 +133,8 @@ fn lost_grants(
         .chain(&report.claimed)
         .collect();
     (kept.iter())
-        .filter(|job| job.recorded && job.claimer.as_ref() == Some(sender))
+        .filter(|job| job.claimer.as_ref() == Some(sender))
+        .filter(|job| (job.recorded_at).is_some_and(|at| at + REPORT_MARGIN < report.polled_at))
         .filter(|job| listed.contains(job.handle.as_str()) && !held.contains(&job.space))
         .map(|job| job.space.clone())
         .collect()

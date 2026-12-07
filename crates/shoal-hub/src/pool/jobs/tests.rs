@@ -127,10 +127,10 @@ fn a_recorded_claim_keeps_the_job_in_the_pool_while_the_forge_lists_it() {
     let space = space_of(&tx, "h1");
     pool::claim(&tx, &space, &member("laptop"), at(12)).unwrap();
     let row = records::of_space(&tx, &space).unwrap().unwrap();
-    confirm(&tx, row, &member("laptop"), true).unwrap();
+    confirm(&tx, row, &member("laptop"), true, at(13)).unwrap();
 
     let row = records::of_space(&tx, &space).unwrap().unwrap();
-    assert!(row.job.recorded);
+    assert_eq!(row.job.recorded_at, Some(at(13)));
     let grants = pool::granted(&tx, &member("laptop")).unwrap();
     assert_eq!(grants.len(), 1, "the grant stays the claimer's");
 }
@@ -144,14 +144,14 @@ fn an_unclaimed_job_waits_again_with_its_number() {
     let number = pooled(&tx)[0].1;
     pool::claim(&tx, &space, &member("laptop"), at(12)).unwrap();
     let row = records::of_space(&tx, &space).unwrap().unwrap();
-    confirm(&tx, row, &member("laptop"), true).unwrap();
+    confirm(&tx, row, &member("laptop"), true, at(13)).unwrap();
 
     unclaim(&tx, &member("laptop"), &space).unwrap();
     let entries = pool::entries(&tx).unwrap();
     assert!(entries[0].grant.is_none(), "{entries:?}");
     assert_eq!(entries[0].task.number, number);
     let row = records::of_space(&tx, &space).unwrap().unwrap();
-    assert!(!row.job.recorded);
+    assert_eq!(row.job.recorded_at, None);
 }
 
 #[test]
@@ -237,7 +237,7 @@ fn a_job_a_machine_admitted_itself_stays_its_claim() {
     let row = records::of_space(&tx, &"started-here".into())
         .unwrap()
         .unwrap();
-    assert!(row.job.recorded);
+    assert_eq!(row.job.recorded_at, Some(at(11)));
 }
 
 #[test]
@@ -248,15 +248,15 @@ fn a_grant_a_lost_reply_left_waits_again_once_its_machine_holds_it_no_more() {
     merge_report(&tx, &member("desk"), &queued, at(11)).unwrap();
 
     // The reply never came, and the job's start failed on desk.
-    merge_report(&tx, &member("desk"), &report(20, vec![job("h1")]), at(21)).unwrap();
+    merge_report(&tx, &member("desk"), &report(50, vec![job("h1")]), at(51)).unwrap();
     let entries = pool::entries(&tx).unwrap();
     assert!(entries[0].grant.is_none(), "{entries:?}");
     assert_eq!(pooled(&tx), [("h1".to_owned(), 42.into())]);
     let row = records::of_space(&tx, &"queued-here".into())
         .unwrap()
         .unwrap();
-    assert!(
-        !row.job.recorded,
+    assert_eq!(
+        row.job.recorded_at, None,
         "a machine that claims it records it anew"
     );
 }

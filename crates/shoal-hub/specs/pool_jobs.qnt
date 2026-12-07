@@ -48,6 +48,14 @@ module pool_jobs {
     paused: str -> bool,
     // The runners that started the job.
     started: Set[str],
+    // A logical clock, which dates reads and grants.
+    clock: int,
+    // When the hub recorded the row's claimer, as `PooledJob::recorded_at`.
+    recordedAt: int,
+    // When each machine's report in flight read the machine's claims, -1
+    // without one, and whether the machine then held the job.
+    readAt: str -> int,
+    heldAtRead: str -> bool,
   }
 
   var st: State
@@ -64,6 +72,10 @@ module pool_jobs {
       step: MACHINES.mapBy(m => NoClaim),
       paused: MACHINES.mapBy(m => false),
       started: Set(),
+      clock: 0,
+      recordedAt: -1,
+      readAt: MACHINES.mapBy(m => -1),
+      heldAtRead: MACHINES.mapBy(m => false),
     },
   }
 
@@ -82,14 +94,16 @@ module pool_jobs {
   // adds it, in the space `m` queued it in if it did. A copy `m` queued
   // itself stays its claim, in its space, where the pool lacks the job or
   // no machine claims it; `m` drops its copy of a job another machine
-  // claims. One `m` admitted stays its claim. A row `m` recorded that it
-  // holds neither as an entry nor as a claim waits again, as when the reply
-  // that granted it never came.
+  // claims. One `m` admitted stays its claim. A row `m` recorded before the
+  // report read its claims, which it then held neither as an entry nor as a
+  // claim, waits again, as when the reply that granted it never came. The
+  // code dates both by the hub's clock, the read by its poll.
   action reportListed(m: str): bool = all {
     st.hubUp,
     st.forge == Listed,
-    val lost = st.row == Recorded(m) and st.entry.get(m) == NoEntry
-      and st.step.get(m) == NoClaim
+    st.readAt.get(m) >= 0,
+    val lost = st.row == Recorded(m) and not(st.heldAtRead.get(m))
+      and st.recordedAt < st.readAt.get(m)
     val own = ownJob(m)
     val admitted = st.entry.get(m) == Admitted
     val added = st.row == NoRow
@@ -106,6 +120,9 @@ module pool_jobs {
       row: row,
       number: number,
       nextNumber: if (added and not(own)) st.nextNumber + 1 else st.nextNumber,
+      clock: st.clock + 1,
+      recordedAt: if (keeps) st.clock else if (lost) -1 else st.recordedAt,
+      readAt: st.readAt.set(m, -1),
     },
   }
 
@@ -141,6 +158,18 @@ module pool_jobs {
   }
 
   // ---- A machine
+
+  // `m` reads its claims into its report (`report_jobs`), which may then
+  // stay in flight past a timeout while `m` claims and confirms.
+  action readReport(m: str): bool = all {
+    st.readAt.get(m) < 0,
+    st' = { ...st,
+      clock: st.clock + 1,
+      readAt: st.readAt.set(m, st.clock),
+      heldAtRead: st.heldAtRead.set(m,
+        st.entry.get(m) != NoEntry or st.step.get(m) != NoClaim),
+    },
+  }
 
   // A poll in no hub, or whose hub does not answer, queues the job here in
   // a space of its own (`queue_new_jobs`).
@@ -191,7 +220,7 @@ module pool_jobs {
     st.hubUp,
     st.step.get(m) == Queued,
     st.row == Granted(m),
-    st' = { ...st, row: Recorded(m) },
+    st' = { ...st, row: Recorded(m), clock: st.clock + 1, recordedAt: st.clock },
   }
 
   // Admission starts the job here, before the forge's runner takes it.
@@ -229,6 +258,7 @@ module pool_jobs {
     st.entry.get(m) == NoEntry,
     st' = { ...st,
       row: if (st.row == Recorded(m) or st.row == Granted(m)) Waiting else st.row,
+      recordedAt: if (st.row == Recorded(m)) -1 else st.recordedAt,
       step: st.step.set(m, NoClaim),
     },
   }
@@ -258,6 +288,7 @@ module pool_jobs {
     runCancelled,
     nondet m = MACHINES.oneOf()
     any {
+      readReport(m),
       reportListed(m),
       reportUnlisted(m),
       queueHere(m),
@@ -313,7 +344,9 @@ module pool_jobs {
   // number; one claims it and runs it under that number.
   run aJobPoolsOnceAndRunsUnderItsNumberTest =
     init
+      .then(readReport("m1"))
       .then(reportListed("m1"))
+      .then(readReport("m2"))
       .then(reportListed("m2"))
       .expect(st.row == Waiting and st.number == 1)
       .then(claim("m2"))
@@ -328,6 +361,7 @@ module pool_jobs {
   // pool with its number for the other machine.
   run aPausedClaimerGivesTheJobBackTest =
     init
+      .then(readReport("m1"))
       .then(reportListed("m1"))
       .then(claim("m1"))
       .then(queueClaimed("m1"))
@@ -343,6 +377,7 @@ module pool_jobs {
   // A job another runner took leaves the pool with its number.
   run aJobAnotherRunnerTookLeavesThePoolTest =
     init
+      .then(readReport("m1"))
       .then(reportListed("m1"))
       .then(otherRunnerTakes)
       .then(reportUnlisted("m2"))
@@ -356,6 +391,7 @@ module pool_jobs {
       .then(hubGoes)
       .then(queueHere("m1"))
       .then(hubComes)
+      .then(readReport("m1"))
       .then(reportListed("m1"))
       .expect(st.row == Recorded("m1") and st.number == 1 and st.entry.get("m1") == InQueue)
       .then(keepClaim("m1"))
@@ -371,8 +407,10 @@ module pool_jobs {
       .then(hubGoes)
       .then(queueHere("m1"))
       .then(hubComes)
+      .then(readReport("m1"))
       .then(reportListed("m1"))
       .then(startFails("m1"))
+      .then(readReport("m1"))
       .then(reportListed("m1"))
       .expect(st.row == Waiting and st.number == 1 and invariants)
 
@@ -384,8 +422,23 @@ module pool_jobs {
       .then(hubGoes)
       .then(queueHere("m1"))
       .then(hubComes)
+      .then(readReport("m2"))
       .then(reportListed("m2"))
       .then(admit("m1"))
+      .then(readReport("m1"))
       .then(reportListed("m1"))
       .expect(st.row == Recorded("m1") and st.number == st.space.get("m1") and invariants)
+
+  // A report a timeout left in flight, which read the machine's claims
+  // before it claimed the job, leaves the grant the machine recorded since.
+  run aReportReadBeforeAGrantLeavesItTest =
+    init
+      .then(readReport("m2"))
+      .then(reportListed("m2"))
+      .then(readReport("m1"))
+      .then(claim("m1"))
+      .then(queueClaimed("m1"))
+      .then(confirm("m1"))
+      .then(reportListed("m1"))
+      .expect(st.row == Recorded("m1") and invariants)
 }

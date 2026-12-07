@@ -22,8 +22,15 @@
       },
       "type": "object"
     },
-    "recorded": {
-      "type": "boolean"
+    "recorded_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
