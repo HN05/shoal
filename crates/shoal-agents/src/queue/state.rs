@@ -44,8 +44,8 @@ pub struct AgentQueue {
     hub_waits: StdMutex<HashSet<QueueEntryId>>,
     /// The idle agents admission passes found outside the target set,
     /// which the idle sweep has yet to take, each with the entries of a
-    /// higher band whose claims displaced it.
-    displaced_agents: StdMutex<HashMap<ExecutionId, Vec<QueueEntryId>>>,
+    /// higher band whose claims displaced it, one list per pass.
+    displaced_agents: StdMutex<HashMap<ExecutionId, Vec<Vec<QueueEntryId>>>>,
     /// Wakes the idle sweep once a pass displaced an agent.
     displaced: Notify,
     wake: Notify,
@@ -331,7 +331,10 @@ impl AgentQueue {
         if agents.is_empty() {
             return;
         }
-        self.displaced_agents.lock().unwrap().extend(agents);
+        let mut displaced = self.displaced_agents.lock().unwrap();
+        for (agent, claimants) in agents {
+            displaced.entry(agent).or_default().push(claimants);
+        }
         self.displaced.notify_one();
     }
 
@@ -342,8 +345,8 @@ impl AgentQueue {
     }
 
     /// Take the displaced agents, each with the entries whose claims
-    /// displaced it, for the idle sweep to put to sleep.
-    pub fn take_displaced_agents(&self) -> HashMap<ExecutionId, Vec<QueueEntryId>> {
+    /// displaced it, one list per pass, for the idle sweep to put to sleep.
+    pub fn take_displaced_agents(&self) -> HashMap<ExecutionId, Vec<Vec<QueueEntryId>>> {
         std::mem::take(&mut *self.displaced_agents.lock().unwrap())
     }
 

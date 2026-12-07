@@ -111,8 +111,9 @@ impl Agents {
         let displaced: Vec<&Candidate> = (candidates.iter())
             .filter(|candidate| !chosen.contains_key(&candidate.execution))
             .filter(|candidate| {
-                (claims.get(&candidate.execution))
-                    .is_some_and(|claimants| claim_stands(claimants, lives))
+                (claims.get(&candidate.execution)).is_some_and(|passes| {
+                    (passes.iter()).any(|claimants| claim_stands(claimants, &lives))
+                })
             })
             .collect();
         let mut room = HashMap::new();
@@ -211,11 +212,12 @@ impl Agents {
     }
 }
 
-/// Whether a displacement still stands: each of the `claimants` it made
-/// room for still `lives`, waiting, starting or running on its admission.
-/// Where one was cancelled, the rest may fit without the agent's memory,
-/// which only the next pass can tell.
-fn claim_stands(claimants: &[QueueEntryId], lives: impl Fn(&QueueEntryId) -> bool) -> bool {
+/// Whether one pass's displacement still stands: each of the `claimants`
+/// it made room for still `lives`, waiting, starting or running on its
+/// admission. Where one was cancelled, the rest may fit without the
+/// agent's memory, which only the next pass can tell. Each pass that
+/// displaced an agent stands on its own.
+fn claim_stands(claimants: &[QueueEntryId], lives: &impl Fn(&QueueEntryId) -> bool) -> bool {
     !claimants.is_empty() && claimants.iter().all(lives)
 }
 
