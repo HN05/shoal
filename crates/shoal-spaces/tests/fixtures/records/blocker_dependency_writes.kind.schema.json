@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "blocker": {
+      "type": "string"
+    },
+    "issue": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "issue",
+    "blocker"
+  ],
+  "title": "Attempt",
+  "type": "object"
+}

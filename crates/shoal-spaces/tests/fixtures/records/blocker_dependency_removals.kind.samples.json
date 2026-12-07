@@ -1,0 +1,11 @@
+[
+  {
+    "blocker": "https://github.com/team/app/issues/12",
+    "issue": "https://github.com/team/app/issues/42"
+  },
+  {
+    "blocker": "https://github.com/team/app/issues/13",
+    "issue": "https://github.com/team/app/issues/42",
+    "started": true
+  }
+]

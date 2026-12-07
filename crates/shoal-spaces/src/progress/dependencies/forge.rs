@@ -150,10 +150,7 @@ impl Spaces {
         let blocker: ItemRef = pair.blocker.parse()?;
         let listed = target.dependencies().await?;
         if listed.iter().any(|listed| blocks(listed, &blocker)) {
-            let attempted = pair.clone();
-            let ours = (self.store)
-                .read(move |db| writes::attempted(db, &attempted))
-                .await?;
+            let ours = writes::attempted(&self.store.state(), pair);
             return Ok(Ok(match ours {
                 true => Recorded::Added,
                 false => Recorded::Existing,
@@ -161,7 +158,10 @@ impl Spaces {
         }
         let attempt = pair.clone();
         (self.store)
-            .write(move |tx| writes::attempt(tx, &attempt))
+            .write(move |tx| {
+                writes::attempt(tx, &attempt);
+                Ok(())
+            })
             .await?;
         let added = (target.forge)
             .add_issue_dependency(&target.account, target.number, &blocker)
@@ -206,7 +206,7 @@ impl Spaces {
     /// fails stays queued for the next blocker check.
     pub(crate) async fn remove_dependencies(&self, daemon: &dyn Daemon) -> Result<()> {
         self.abandon_orphan_attempts().await?;
-        let queued = self.store.read(|db| removals::all(db)).await?;
+        let queued = removals::all(&self.store.state());
         let mut failure = None;
         for pair in queued {
             if let Err(error) = self.remove_dependency(daemon, &pair).await {
@@ -220,7 +220,7 @@ impl Spaces {
     /// Queue the removal of what each write attempt no blocker waits for
     /// may have written, once no write under way can answer for it.
     async fn abandon_orphan_attempts(&self) -> Result<()> {
-        for pair in self.store.read(|db| writes::orphans(db)).await? {
+        for pair in self.store.read(writes::orphans).await? {
             let wanted = Wanted::exclusive(ClaimKind::IssueDependencies, [pair.claim_subject()]);
             let _claim = self.claims.take(wanted).await?;
             (self.store)
@@ -249,7 +249,10 @@ impl Spaces {
             // shows, so it stays on the forge, as assignees do.
             let left = BTreeSet::from([pair.clone()]);
             return (self.store)
-                .write(move |tx| removals::forget(tx, &left))
+                .write(move |tx| {
+                    removals::forget(tx, &left);
+                    Ok(())
+                })
                 .await;
         }
         let blocker: ItemRef = pair.blocker.parse()?;
@@ -262,7 +265,10 @@ impl Spaces {
         }
         let removed = BTreeSet::from([pair.clone()]);
         (self.store)
-            .write(move |tx| removals::forget(tx, &removed))
+            .write(move |tx| {
+                removals::forget(tx, &removed);
+                Ok(())
+            })
             .await
     }
 
@@ -360,10 +366,10 @@ pub(super) fn record_written(
     outcomes: &HashMap<Pair, Outcome>,
     now: UnixTime,
 ) -> Result<FollowUps> {
-    writes::forget(tx, outcomes.keys())?;
+    writes::forget(tx, outcomes.keys());
     let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
     let (after, orphans) = before.clone().written(outcomes);
-    removals::queue(tx, &orphans)?;
+    removals::queue(tx, &orphans);
     let (_, follow_ups) = write(tx, id, &before, after, &[], now)?;
     Ok(follow_ups)
 }

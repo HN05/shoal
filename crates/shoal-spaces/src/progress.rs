@@ -198,11 +198,11 @@ fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<F
 /// queues the removal of those the plan no longer ties, and returns the
 /// forge work that follows.
 fn settle(tx: &Write<'_>, id: &SpaceId, before: &Plan, after: Plan) -> Result<(Plan, FollowUps)> {
-    let queued = dependencies::queued_removals(tx)?;
+    let queued = dependencies::queued_removals(&tx.state());
     let (after, settled) = after.settled(before, &queued);
-    dependencies::forget_removals(tx, &settled.kept)?;
+    dependencies::forget_removals(tx, &settled.kept);
     let removals = settled.removals;
-    dependencies::queue_removals(tx, &removals)?;
+    dependencies::queue_removals(tx, &removals);
     let mut follow_ups = FollowUps::default();
     if settled.writes {
         follow_ups = follow_ups.then(FollowUp::WriteDependencies(id.clone()));

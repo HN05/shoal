@@ -13,8 +13,8 @@ use shoal_forge_types::items::{
 use shoal_protocol::progress::{DependencyState, Recording, SectionState};
 
 pub(super) mod forge;
-mod removals;
-mod writes;
+pub(crate) mod removals;
+pub(crate) mod writes;
 
 pub use removals::{forget as forget_removals, queue as queue_removals, queued as queued_removals};
 

@@ -8,6 +8,8 @@ use crate::chat_marks::MarkKind;
 use crate::cleanup::grace::GraceKind;
 use crate::holds::records::HoldKind;
 use crate::progress::blocker_sections::queue::QueuedKind;
+use crate::progress::dependencies::removals::RemovalKind;
+use crate::progress::dependencies::writes::AttemptKind;
 use crate::spaces::export::staying::moved::MovedKind;
 use crate::spaces::priority::PriorityKind;
 use crate::workspace::checkpoints::numbers::NumberingKind;
@@ -37,6 +39,8 @@ pub static SCHEMA: Schema = Schema {
         KeptKind::INFO,
         CheckKind::INFO,
         MovedKind::INFO,
+        RemovalKind::INFO,
+        AttemptKind::INFO,
     ],
     table_references: &[],
 };

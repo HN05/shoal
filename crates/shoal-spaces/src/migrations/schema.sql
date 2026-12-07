@@ -38,19 +38,6 @@ CREATE TABLE "space_blockers" (
     PRIMARY KEY(space_id, position)
 );
 
-CREATE TABLE blocker_dependency_removals (
-    issue TEXT NOT NULL,
-    blocker TEXT NOT NULL,
-    started INTEGER NOT NULL DEFAULT 0 CHECK(started IN (0, 1)),
-    PRIMARY KEY(issue, blocker)
-);
-
-CREATE TABLE blocker_dependency_writes (
-    issue TEXT NOT NULL,
-    blocker TEXT NOT NULL,
-    PRIMARY KEY(issue, blocker)
-);
-
 CREATE TABLE "merges" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,

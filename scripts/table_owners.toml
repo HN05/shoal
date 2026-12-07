@@ -114,8 +114,6 @@ shoal-runner = [
     "trigger_subjects",
 ]
 shoal-spaces = [
-    "blocker_dependency_removals",
-    "blocker_dependency_writes",
     "checkpoints",
     "merges",
     "moving_spaces",

@@ -5,11 +5,44 @@
 use std::collections::BTreeSet;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
-use shoal_store::Write;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_store::{Key, State, Write};
 
 use super::Pair;
 use crate::progress::rows;
+
+shoal_store::stored_record! {
+    /// A queued removal of a dependency Shoal wrote.
+    pub(crate) RemovalKind(Removal) kind blocker_dependency_removals {
+        fn key(removal: &Removal) -> Key {
+            key(&removal.issue, &removal.blocker)
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = RemovalWriter;
+    samples = tests::removals();
+}
+
+/// A queued removal, by the URLs of the issue and its blocker.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Removal {
+    issue: String,
+    blocker: String,
+    /// The forge has started on it, so no blocker takes it over.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    started: bool,
+}
+
+impl Removal {
+    fn pair(&self) -> Pair {
+        Pair::read(self.issue.clone(), self.blocker.clone())
+    }
+}
+
+fn key(issue: &str, blocker: &str) -> Key {
+    Key::of(&[issue, blocker])
+}
 
 /// Where a queued removal stands as the forge is about to remove it.
 #[derive(Debug, PartialEq, Eq)]
@@ -23,62 +56,58 @@ pub enum Start {
 }
 
 /// The queued removals the forge has not started on.
-pub fn queued(db: &Connection) -> Result<BTreeSet<Pair>> {
-    pairs(
-        db,
-        "SELECT issue,blocker FROM blocker_dependency_removals WHERE started=0",
-    )
+pub fn queued(state: &State) -> BTreeSet<Pair> {
+    let removals = state
+        .all::<RemovalKind>()
+        .filter(|removal| !removal.started);
+    removals.map(Removal::pair).collect()
 }
 
 /// Every queued removal, started or not.
-pub(super) fn all(db: &Connection) -> Result<BTreeSet<Pair>> {
-    pairs(db, "SELECT issue,blocker FROM blocker_dependency_removals")
+pub(super) fn all(state: &State) -> BTreeSet<Pair> {
+    state.all::<RemovalKind>().map(Removal::pair).collect()
 }
 
-fn pairs(db: &Connection, sql: &str) -> Result<BTreeSet<Pair>> {
-    Ok(db
-        .prepare_cached(sql)?
-        .query_map([], |row| Ok(Pair::read(row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-pub fn queue(db: &Write<'_>, pairs: &BTreeSet<Pair>) -> Result<()> {
-    let mut inserting = db.prepare_cached(
-        "INSERT OR IGNORE INTO blocker_dependency_removals(issue,blocker) VALUES (?1,?2)",
-    )?;
+/// Queue the removals of `pairs`, keeping one already queued as it stands.
+pub fn queue(db: &Write<'_>, pairs: &BTreeSet<Pair>) {
+    let state = db.state();
     for pair in pairs {
-        inserting.execute(params![pair.issue, pair.blocker])?;
+        if state
+            .get::<RemovalKind>(&key(&pair.issue, &pair.blocker))
+            .is_none()
+        {
+            let removal = Removal {
+                issue: pair.issue.clone(),
+                blocker: pair.blocker.clone(),
+                started: false,
+            };
+            db.put(&RemovalWriter::new(), removal);
+        }
     }
-    Ok(())
 }
 
 /// Forget the removals of `pairs`, done or taken over.
-pub fn forget(db: &Write<'_>, pairs: &BTreeSet<Pair>) -> Result<()> {
-    let mut deleting =
-        db.prepare_cached("DELETE FROM blocker_dependency_removals WHERE issue=?1 AND blocker=?2")?;
+pub fn forget(db: &Write<'_>, pairs: &BTreeSet<Pair>) {
     for pair in pairs {
-        deleting.execute(params![pair.issue, pair.blocker])?;
+        db.remove(&RemovalWriter::new(), &key(&pair.issue, &pair.blocker));
     }
-    Ok(())
 }
 
 /// Start the removal of `pair` unless a blocker of any space ties it
 /// again, which leaves it queued for that blocker to take over.
 pub(super) fn start(db: &Write<'_>, pair: &Pair) -> Result<Start> {
-    let queued: Option<i64> = db
-        .query_row(
-            "SELECT started FROM blocker_dependency_removals WHERE issue=?1 AND blocker=?2",
-            params![pair.issue, pair.blocker],
-            |row| row.get(0),
-        )
-        .optional()?;
-    if queued.is_none() {
+    let Some(queued) = db
+        .state()
+        .get::<RemovalKind>(&key(&pair.issue, &pair.blocker))
+        .cloned()
+    else {
         return Ok(Start::Gone);
-    }
+    };
     let tied = rows::tied_dependencies(db)?.contains(pair);
-    db.execute(
-        "UPDATE blocker_dependency_removals SET started=?3 WHERE issue=?1 AND blocker=?2",
-        params![pair.issue, pair.blocker, !tied],
-    )?;
+    let started = !tied;
+    db.put(&RemovalWriter::new(), Removal { started, ..queued });
     Ok(if tied { Start::Tied } else { Start::Removing })
 }
+
+#[cfg(test)]
+mod tests;

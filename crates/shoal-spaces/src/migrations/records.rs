@@ -20,7 +20,9 @@ pub(super) fn move_first_records(db: &Connection) -> Result<()> {
     move_holds(db)?;
     move_kept_branches(db)?;
     move_conflict_checks(db)?;
-    move_moved_parents(db)
+    move_moved_parents(db)?;
+    move_dependency_removals(db)?;
+    move_dependency_writes(db)
 }
 
 /// Each grace period. Whether a pass claimed it stays behind: the pass
@@ -168,6 +170,42 @@ fn move_moved_parents(db: &Connection) -> Result<()> {
         moved.insert("space_id".into(), Value::from(space.as_str()));
         moved.insert("parent_id".into(), Value::from(parent));
         put_space(db, "moved_parents", space, &moved)?;
+    }
+    Ok(())
+}
+
+/// Each queued removal of a dependency Shoal wrote, with whether the forge
+/// started on it.
+fn move_dependency_removals(db: &Connection) -> Result<()> {
+    let mut statement =
+        db.prepare("SELECT issue,blocker,started FROM blocker_dependency_removals")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (issue, blocker): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut removal = Map::new();
+        removal.insert("issue".into(), Value::from(issue.as_str()));
+        removal.insert("blocker".into(), Value::from(blocker.as_str()));
+        if row.get::<_, bool>(2)? {
+            removal.insert("started".into(), Value::from(true));
+        }
+        let key = Key::of(&[&issue, &blocker]);
+        put_moved(db, "blocker_dependency_removals", &key, None, &removal)?;
+    }
+    Ok(())
+}
+
+/// Each dependency Shoal asked the forge to write without recording its
+/// answer.
+fn move_dependency_writes(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT issue,blocker FROM blocker_dependency_writes")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (issue, blocker): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut attempt = Map::new();
+        attempt.insert("issue".into(), Value::from(issue.as_str()));
+        attempt.insert("blocker".into(), Value::from(blocker.as_str()));
+        let key = Key::of(&[&issue, &blocker]);
+        put_moved(db, "blocker_dependency_writes", &key, None, &attempt)?;
     }
     Ok(())
 }

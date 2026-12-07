@@ -10,3 +10,5 @@ DROP TABLE space_holds;
 DROP TABLE kept_branches;
 DROP TABLE changed_on_both_sides;
 DROP TABLE moved_parents;
+DROP TABLE blocker_dependency_removals;
+DROP TABLE blocker_dependency_writes;

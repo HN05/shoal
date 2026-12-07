@@ -277,10 +277,10 @@ fn a_pair_names_its_blocker_whatever_its_letter_case_and_its_issue_as_linked() {
 fn a_started_removal_is_no_blockers_to_take_over() -> anyhow::Result<()> {
     use removals::Start;
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let id = shoal_ids::space_ids::SpaceId::from("space");
     let queued = BTreeSet::from([pair(42, 12)]);
-    removals::queue(db, &queued)?;
+    removals::queue(db, &queued);
     // A blocker that ties the dependency keeps it queued for itself.
     let tied = plan(vec![(
         blocker(12, written_on(42, DependencyState::Existing)),
@@ -288,12 +288,12 @@ fn a_started_removal_is_no_blockers_to_take_over() -> anyhow::Result<()> {
     )]);
     crate::progress::rows::write(db, &id, &tied, crate::time::UnixTime::EPOCH)?;
     assert_eq!(removals::start(db, &pair(42, 12))?, Start::Tied);
-    assert_eq!(removals::queued(db)?, queued);
+    assert_eq!(removals::queued(&db.state()), queued);
     // Once none does, its removal starts, and no new blocker takes it.
     crate::progress::rows::write(db, &id, &plan(Vec::new()), crate::time::UnixTime::EPOCH)?;
     assert_eq!(removals::start(db, &pair(42, 12))?, Start::Removing);
-    assert!(removals::queued(db)?.is_empty());
-    removals::forget(db, &queued)?;
+    assert!(removals::queued(&db.state()).is_empty());
+    removals::forget(db, &queued);
     assert_eq!(removals::start(db, &pair(42, 12))?, Start::Gone);
     Ok(())
 }
@@ -314,21 +314,24 @@ fn a_blocker_that_goes_while_its_dependency_is_written_abandons_it() {
 #[test]
 fn an_attempt_no_blocker_waits_for_is_queued_for_removal() -> anyhow::Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let id = shoal_ids::space_ids::SpaceId::from("space");
     let waiting = plan(vec![(
         blocker(12, written_on(42, DependencyState::Writing)),
         None,
     )]);
     crate::progress::rows::write(db, &id, &waiting, crate::time::UnixTime::EPOCH)?;
-    writes::attempt(db, &pair(42, 12))?;
-    writes::attempt(db, &pair(42, 13))?;
-    assert_eq!(writes::orphans(db)?, BTreeSet::from([pair(42, 13)]));
+    writes::attempt(db, &pair(42, 12));
+    writes::attempt(db, &pair(42, 13));
+    assert_eq!(writes::orphans(&db.read())?, BTreeSet::from([pair(42, 13)]));
     writes::abandon_orphan(db, &pair(42, 12))?;
     writes::abandon_orphan(db, &pair(42, 13))?;
-    assert_eq!(removals::queued(db)?, BTreeSet::from([pair(42, 13)]));
-    assert!(writes::attempted(db, &pair(42, 12))?);
-    assert!(!writes::attempted(db, &pair(42, 13))?);
+    assert_eq!(
+        removals::queued(&db.state()),
+        BTreeSet::from([pair(42, 13)])
+    );
+    assert!(writes::attempted(&db.state(), &pair(42, 12)));
+    assert!(!writes::attempted(&db.state(), &pair(42, 13)));
     Ok(())
 }
 
@@ -336,7 +339,7 @@ fn an_attempt_no_blocker_waits_for_is_queued_for_removal() -> anyhow::Result<()>
 fn a_write_that_found_the_dependency_there_leaves_it_after_its_blocker_went() -> anyhow::Result<()>
 {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let (id, now) = (
         shoal_ids::space_ids::SpaceId::from("space"),
         crate::time::UnixTime::EPOCH,
@@ -346,17 +349,17 @@ fn a_write_that_found_the_dependency_there_leaves_it_after_its_blocker_went() ->
         None,
     )]);
     crate::progress::rows::write(db, &id, &waiting, now)?;
-    writes::attempt(db, &pair(42, 12))?;
+    writes::attempt(db, &pair(42, 12));
     // The blocker goes while its write asks the forge.
     let (gone, _) = waiting.clone().unblocked();
     let (gone, _) = crate::progress::settle(db, &id, &waiting, gone)?;
     crate::progress::rows::write(db, &id, &gone, now)?;
-    assert!(removals::queued(db)?.is_empty());
+    assert!(removals::queued(&db.state()).is_empty());
     // Someone added it meanwhile, so the forge had it already.
     let outcomes = HashMap::from([(pair(42, 12), Ok(Recorded::Existing))]);
     let _published = forge::record_written(db, &id, &outcomes, now)?;
-    assert!(removals::queued(db)?.is_empty());
-    assert!(writes::orphans(db)?.is_empty());
+    assert!(removals::queued(&db.state()).is_empty());
+    assert!(writes::orphans(&db.read())?.is_empty());
     Ok(())
 }
 
