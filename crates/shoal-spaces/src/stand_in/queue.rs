@@ -41,10 +41,10 @@ impl Queue for Empty {
 
     fn keep_carried_launch<'a>(
         &'a self,
-        id: &'a SpaceId,
-        start: QueuedStart,
+        _: &'a SpaceId,
+        _: QueuedStart,
     ) -> BoxFuture<'a, Result<()>> {
-        Queue::keep_carried_launch(&Absent, id, start)
+        Box::pin(async { Err(anyhow::anyhow!("an empty queue keeps no launch")) })
     }
 
     fn queue_start_agent<'a>(

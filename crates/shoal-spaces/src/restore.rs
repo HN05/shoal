@@ -95,7 +95,7 @@ impl Spaces {
             ));
         }
         // Kept before the record goes, so a crash between keeps the launch.
-        (self.keep_carried_launch(daemon, &removed, &mut warnings)).await;
+        self.keep_carried_launch(daemon, &removed).await?;
         self.adopt_removal(&removed).await?;
         let restored = Restored {
             removed,
@@ -108,23 +108,15 @@ impl Spaces {
     /// Keep the launch of its agent that `removed` carried from the machine
     /// its package came from as the space's failed launch, which the resume
     /// of its agents queues once the space is prepared, or `shoal resume`
-    /// does. One not kept leaves a warning, and the space opens without it.
-    async fn keep_carried_launch(
-        &self,
-        daemon: &dyn Daemon,
-        removed: &RemovedSpace,
-        warnings: &mut Vec<String>,
-    ) {
+    /// does. A launch not kept fails the restore before its record goes, so
+    /// the record keeps it.
+    async fn keep_carried_launch(&self, daemon: &dyn Daemon, removed: &RemovedSpace) -> Result<()> {
         let Some(start) = removed.launch.clone() else {
-            return;
+            return Ok(());
         };
-        let kept = daemon.queue().keep_carried_launch(&removed.space_id, start);
-        if let Err(error) = kept.await {
-            warnings.push(format!(
-                "the launch of its agent is lost, so shoal start --in {} starts it again: {error:#}",
-                removed.space_id
-            ));
-        }
+        (daemon.queue().keep_carried_launch(&removed.space_id, start))
+            .await
+            .context("keep the launch of its agent it carried")
     }
 
     /// A workspace's worktree goes back on its branch at the removed HEAD

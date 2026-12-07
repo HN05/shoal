@@ -1266,3 +1266,30 @@ async fn a_disposable_chat_below_a_removed_parent_leaves_nothing_to_restore() {
     let restored = (manager.spaces).restore_space(&*manager, &selector, Caller::root());
     assert!(restored.await.is_err());
 }
+
+/// A restore that cannot keep the launch its record carried fails before
+/// the record goes, so the record keeps the launch.
+#[tokio::test]
+async fn a_restore_that_cannot_keep_a_carried_launch_keeps_its_record() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let chat = manager.chat("lead", "chat", Some(&repo), None).await;
+    remove(&manager, &chat.id).await;
+    let mut removed = record(&manager, chat.id.as_str()).await.unwrap();
+    let launch = serde_json::json!({"launch": {"agent": "codex", "prompt": "Fix it"}});
+    removed.launch = Some(serde_json::from_value(launch).unwrap());
+    let recorded = removed.clone();
+    (manager.store)
+        .write(move |db| crate::restore::records::record(db, &recorded))
+        .await
+        .unwrap();
+
+    let selector = SpaceSelector::id(&chat.id);
+    let restoring = (manager.spaces).restore_space(&*manager, &selector, Caller::root());
+    restoring.await.unwrap_err();
+
+    let kept = record(&manager, chat.id.as_str())
+        .await
+        .and_then(|kept| kept.launch);
+    assert_eq!(kept, removed.launch);
+}
