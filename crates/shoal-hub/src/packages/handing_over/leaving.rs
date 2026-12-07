@@ -14,8 +14,8 @@ use crate::{Hub, daemon::Daemon, log};
 impl Hub {
     /// Leave the space `id` before the word that it leaves goes: record the
     /// release as unconfirmed, since the word may reach the hub whatever its
-    /// answer, then forget the space's restores, so it does not come back at
-    /// boot. The claim returned carries the step on until the release's
+    /// answer, then forget what would start its agent here, so it does not
+    /// come back at boot. The claim returned carries the step on until the release's
     /// outcome is recorded, so asking the hub about unconfirmed releases
     /// leaves this one to its answer, while a crash leaves it unclaimed,
     /// for that question to settle.
@@ -25,7 +25,7 @@ impl Hub {
         id: &SpaceId,
     ) -> std::result::Result<Claim, String> {
         let releasing = self.record_releasing(id).await?;
-        if let Err(error) = daemon.agents().cancel_restores(id).await {
+        if let Err(error) = forget_starts(daemon, id).await {
             // Some restores may have gone before the cancelling failed.
             self.stays_after_leaving(daemon, id).await;
             end_release(releasing, id).await;
@@ -108,6 +108,14 @@ impl Hub {
             HashSet::new()
         })
     }
+}
+
+/// Forget what would start the agent of the space `id` here: the restores
+/// of its stopped agents, and the launch waiting to start it, which this
+/// machine sets aside. A resume of the space brings both back.
+async fn forget_starts(daemon: &dyn Daemon, id: &SpaceId) -> anyhow::Result<()> {
+    daemon.agents().cancel_restores(id).await?;
+    daemon.agents().set_launch_aside(id).await
 }
 
 /// End `releasing`, the claim on the release of the space `id`, once its

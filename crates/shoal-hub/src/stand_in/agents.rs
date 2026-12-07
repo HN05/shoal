@@ -44,6 +44,10 @@ impl Agents for NoAgents {
     fn cancel_restores<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         Absent.cancel_restores(id)
     }
+
+    fn set_launch_aside<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Absent.set_launch_aside(id)
+    }
 }
 
 impl Agents for Recorded {
@@ -74,6 +78,10 @@ impl Agents for Recorded {
 
     fn cancel_restores<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         self.cancelled.lock().unwrap().push(id.clone());
+        Box::pin(async { Ok(()) })
+    }
+
+    fn set_launch_aside<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }
 }
