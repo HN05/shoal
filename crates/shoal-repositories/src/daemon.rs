@@ -295,7 +295,7 @@ pub trait Records: Send + Sync {
 #[interface]
 pub trait SpaceRecords: Send + Sync {
     /// Every workspace, by name.
-    fn workspaces(&self, db: &Connection) -> Result<Vec<Workspace>>;
+    fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>>;
 
     /// How many spaces the removal of the space `id` takes before it.
     fn removal_depth(&self, db: &Connection, id: &SpaceId) -> Result<u32>;

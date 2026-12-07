@@ -1,4 +1,5 @@
 //! The records of spaces' links, for the tests whose spaces link nothing.
+use shoal_store::Read;
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -15,13 +16,13 @@ use crate::daemon::{Dropped, LinkRecords};
 pub(crate) struct NothingLinked;
 
 impl LinkRecords for NothingLinked {
-    fn space_links(&self, _: &Connection, _: &SpaceId) -> Result<SpaceLinks> {
+    fn space_links(&self, _: &Read<'_>, _: &SpaceId) -> Result<SpaceLinks> {
         Ok(Default::default())
     }
 
     fn assigned_items(
         &self,
-        _: &Connection,
+        _: &Read<'_>,
         _: &SpaceId,
         _: Option<shoal_forge_types::items::link::ItemKind>,
     ) -> Result<Vec<ItemRef>> {
@@ -30,7 +31,7 @@ impl LinkRecords for NothingLinked {
 
     fn recorded_items(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         id: &SpaceId,
         relation: Relation,
     ) -> Result<Vec<LinkedItem>> {
@@ -41,15 +42,15 @@ impl LinkRecords for NothingLinked {
         Ok(())
     }
 
-    fn with_assigned_issues(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+    fn with_assigned_issues(&self, _: &Read<'_>, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
     }
 
-    fn awaiting_merge_runs(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+    fn awaiting_merge_runs(&self, _: &Read<'_>, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
     }
 
-    fn watching_prs(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+    fn watching_prs(&self, _: &Read<'_>, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
     }
 
@@ -83,7 +84,7 @@ impl AssignedPull {
 }
 
 impl LinkRecords for AssignedPull {
-    fn space_links(&self, _: &Connection, _: &SpaceId) -> Result<SpaceLinks> {
+    fn space_links(&self, _: &Read<'_>, _: &SpaceId) -> Result<SpaceLinks> {
         let mut links = SpaceLinks::default();
         match self.is_related() {
             true => links.related.push(self.linked()),
@@ -94,7 +95,7 @@ impl LinkRecords for AssignedPull {
 
     fn assigned_items(
         &self,
-        _: &Connection,
+        _: &Read<'_>,
         _: &SpaceId,
         _: Option<shoal_forge_types::items::link::ItemKind>,
     ) -> Result<Vec<ItemRef>> {
@@ -106,7 +107,7 @@ impl LinkRecords for AssignedPull {
 
     fn recorded_items(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         id: &SpaceId,
         relation: Relation,
     ) -> Result<Vec<LinkedItem>> {
@@ -118,15 +119,15 @@ impl LinkRecords for AssignedPull {
         Ok(())
     }
 
-    fn with_assigned_issues(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+    fn with_assigned_issues(&self, _: &Read<'_>, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
     }
 
-    fn awaiting_merge_runs(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+    fn awaiting_merge_runs(&self, _: &Read<'_>, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
     }
 
-    fn watching_prs(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+    fn watching_prs(&self, _: &Read<'_>, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
     }
 

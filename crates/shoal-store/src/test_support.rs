@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use rusqlite::Connection;
 
-use crate::{Schema, Schemas, Store, Write};
+use crate::{Read, Schema, Schemas, Store, Write};
 
 pub mod journal;
 pub mod lifecycles;
@@ -60,6 +60,15 @@ pub fn write_with<'c>(db: &'c mut Connection, schemas: Schemas) -> Result<Write<
     let all = crate::schema::with_core(schemas);
     let live = std::sync::Arc::new(crate::store::Live::loaded(db, &all)?);
     Write::begin_live(db, live)
+}
+
+/// A read of `db`'s tables, with the records of the kinds of `schemas`
+/// and of core's that the database holds, for a test that reads on its own
+/// connection.
+pub fn read_with(db: &Connection, schemas: Schemas) -> Result<Read<'_>> {
+    let all = crate::schema::with_core(schemas);
+    let live = crate::store::Live::loaded(db, &all)?;
+    Ok(Read::new(db, (*live.state()).clone()))
 }
 
 /// The store at `path` with core alone, as [`Store::open`] opens it but

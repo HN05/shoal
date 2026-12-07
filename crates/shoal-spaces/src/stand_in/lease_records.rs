@@ -1,8 +1,8 @@
 //! The records of leases, for the tests that lease nothing.
+use shoal_store::Read;
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::HeldLeases;
@@ -15,7 +15,7 @@ use crate::daemon::LeaseRecords;
 pub(crate) struct Unleased;
 
 impl LeaseRecords for Unleased {
-    fn leasing_workspaces(&self, db: &Connection, name: &str) -> Result<Vec<SpaceId>> {
+    fn leasing_workspaces(&self, db: &Read<'_>, name: &str) -> Result<Vec<SpaceId>> {
         LeaseRecords::leasing_workspaces(&Absent, db, name)
     }
 
@@ -23,7 +23,7 @@ impl LeaseRecords for Unleased {
         Ok(())
     }
 
-    fn held_leases(&self, _: &Connection, _: &Among) -> Result<HashMap<SpaceId, HeldLeases>> {
+    fn held_leases(&self, _: &Read<'_>, _: &Among) -> Result<HashMap<SpaceId, HeldLeases>> {
         Ok(HashMap::new())
     }
 }

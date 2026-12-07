@@ -15,7 +15,7 @@ use std::{
 };
 
 use anyhow::Result;
-use rusqlite::Connection;
+use shoal_store::Read;
 use tokio::{sync::Notify, time::Instant};
 
 use super::{mark_published, section, stored};
@@ -148,7 +148,7 @@ pub async fn run(daemon: Arc<dyn Daemon>) {
 }
 
 /// They show the progress while they are open drafts.
-fn publishing_pulls(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<Vec<ItemRef>> {
+fn publishing_pulls(db: &Read<'_>, records: &dyn Records, id: &SpaceId) -> Result<Vec<ItemRef>> {
     let assigned = records
         .links()
         .assigned_items(db, id, Some(ItemKind::Pr))?

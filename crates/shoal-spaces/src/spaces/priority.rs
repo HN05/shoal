@@ -134,7 +134,7 @@ impl Spaces {
         let (id, records) = (id.clone(), self.records.clone());
         (self.store)
             .write(move |db| {
-                super::pooled::ensure_staying(db, &*records, &id)?;
+                super::pooled::ensure_staying(&db.read(), &*records, &id)?;
                 set(db, &id, priority)
             })
             .await

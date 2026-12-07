@@ -1,9 +1,9 @@
 //! The agent records of several spaces, read at once from the agents'
 //! records.
+use shoal_store::Read;
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_core::execution::recovery::{SavedEntry, SavedKind};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::{AgentRecords, PendingStart};
@@ -22,7 +22,7 @@ pub(super) struct Agents {
 }
 
 impl Agents {
-    pub(super) fn read(db: &Connection, records: &dyn Records, among: &Among) -> Result<Self> {
+    pub(super) fn read(db: &Read<'_>, records: &dyn Records, among: &Among) -> Result<Self> {
         Ok(Self {
             turns: records.turns().agent_turns(db, among)?,
             executions: records.executions().agent_states(db, among)?,

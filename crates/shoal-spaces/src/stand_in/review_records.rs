@@ -1,7 +1,7 @@
 //! The records of reviews, for the tests that review nothing.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Read;
 use shoal_store::Write;
 
 use crate::daemon::ReviewRecords;
@@ -12,7 +12,7 @@ pub(crate) struct Unreviewed;
 impl ReviewRecords for Unreviewed {
     fn latest_review(
         &self,
-        _: &Connection,
+        _: &Read<'_>,
         _: &SpaceId,
     ) -> Result<Option<shoal_protocol::reviews::ReviewStatus>> {
         Ok(None)

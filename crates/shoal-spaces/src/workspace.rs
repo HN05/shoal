@@ -1,4 +1,5 @@
 //! The workspace records the daemon reads.
+use shoal_store::Read;
 mod adoption;
 mod availability;
 mod branch_change;
@@ -191,7 +192,7 @@ impl Spaces {
 
 /// Every workspace without `root`, by name, each with its details.
 pub fn workspaces_within(
-    db: &rusqlite::Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     root: Option<&SpaceId>,
 ) -> Result<Vec<Workspace>> {
@@ -209,7 +210,7 @@ pub fn workspaces_within(
 }
 
 pub(crate) fn recorded_workspace(
-    db: &rusqlite::Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     id: &SpaceId,
 ) -> Result<Option<Workspace>> {
@@ -236,7 +237,7 @@ pub(crate) fn recorded_workspace(
 
 /// `repositories` holds the workspace's own.
 fn load_details(
-    db: &rusqlite::Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     repositories: &[crate::model::Repository],
     workspace: &mut Workspace,

@@ -1,8 +1,8 @@
 //! The records of the agent queue, for the tests that queue no agent.
+use shoal_store::Read;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent::Agent;
@@ -15,19 +15,19 @@ use crate::daemon::QueueRecords;
 pub(crate) struct Unqueued;
 
 impl QueueRecords for Unqueued {
-    fn queued_agent(&self, _: &Connection, _: &SpaceId) -> Result<Option<Agent>> {
+    fn queued_agent(&self, _: &Read<'_>, _: &SpaceId) -> Result<Option<Agent>> {
         Ok(Default::default())
     }
 
-    fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
+    fn launch_waits_to_open(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool> {
         QueueRecords::launch_waits_to_open(&Absent, db, id)
     }
 
-    fn pending_starts(&self, _: &Connection, _: &Among) -> Result<HashMap<SpaceId, PendingStart>> {
+    fn pending_starts(&self, _: &Read<'_>, _: &Among) -> Result<HashMap<SpaceId, PendingStart>> {
         Ok(HashMap::new())
     }
 
-    fn queued_launches(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+    fn queued_launches(&self, _: &Read<'_>, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
     }
 }
@@ -36,19 +36,19 @@ impl QueueRecords for Unqueued {
 pub(crate) struct Launching;
 
 impl QueueRecords for Launching {
-    fn queued_agent(&self, _: &Connection, _: &SpaceId) -> Result<Option<Agent>> {
+    fn queued_agent(&self, _: &Read<'_>, _: &SpaceId) -> Result<Option<Agent>> {
         Ok(Some("claude".parse()?))
     }
 
-    fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
+    fn launch_waits_to_open(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool> {
         QueueRecords::launch_waits_to_open(&Absent, db, id)
     }
 
-    fn pending_starts(&self, _: &Connection, _: &Among) -> Result<HashMap<SpaceId, PendingStart>> {
+    fn pending_starts(&self, _: &Read<'_>, _: &Among) -> Result<HashMap<SpaceId, PendingStart>> {
         Ok(HashMap::new())
     }
 
-    fn queued_launches(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+    fn queued_launches(&self, _: &Read<'_>, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
     }
 }

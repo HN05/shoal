@@ -11,6 +11,7 @@ use shoal_protocol::state::ExecutionState;
 use shoal_protocol::transfer::MovePhase;
 use shoal_refs::CommitId;
 use shoal_store::test_support::queries::statements_run;
+use shoal_store::test_support::read_with;
 use shoal_store::test_support::seeds;
 
 #[tokio::test]
@@ -132,10 +133,12 @@ async fn reading_more_spaces_runs_no_more_statements() {
     let records = manager.spaces.records.clone();
     let (one, all) = (&children[..1], [&[parent][..], &children].concat());
     let (_, alone) = statements_run(&mut db, |db| {
-        super::states(db, &*records, one, Decoding::Shown).unwrap()
+        let read = read_with(db, crate::migrations::TESTED).unwrap();
+        super::states(&read, &*records, one, Decoding::Shown).unwrap()
     });
     let (_, together) = statements_run(&mut db, |db| {
-        super::states(db, &*records, &all, Decoding::Shown).unwrap()
+        let read = read_with(db, crate::migrations::TESTED).unwrap();
+        super::states(&read, &*records, &all, Decoding::Shown).unwrap()
     });
     assert_eq!(together, alone);
 }

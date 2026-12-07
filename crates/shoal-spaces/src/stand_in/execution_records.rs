@@ -1,8 +1,8 @@
 //! The records of executions: those of the agents a test runs.
+use shoal_store::Read;
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -17,7 +17,7 @@ use crate::stand_in::Recorded;
 impl ExecutionRecords for Recorded {
     fn other_executions(
         &self,
-        _: &Connection,
+        _: &Read<'_>,
         space: Option<&SpaceId>,
         own: Option<&ExecutionId>,
     ) -> Result<Vec<(SpaceId, ExecutionId)>> {
@@ -26,7 +26,7 @@ impl ExecutionRecords for Recorded {
         Ok(executions)
     }
 
-    fn running_agents(&self, _: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    fn running_agents(&self, _: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
         let executions = self.agents.executions(Some(id));
         Ok(executions
             .into_iter()
@@ -37,7 +37,7 @@ impl ExecutionRecords for Recorded {
     /// Every agent a test runs has reattached.
     fn agent_states(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         among: &Among,
     ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
         let mut states = HashMap::new();
@@ -71,20 +71,20 @@ pub(crate) struct Commandless(pub(crate) Recorded);
 impl ExecutionRecords for Commandless {
     fn other_executions(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         space: Option<&SpaceId>,
         own: Option<&ExecutionId>,
     ) -> Result<Vec<(SpaceId, ExecutionId)>> {
         ExecutionRecords::other_executions(&self.0, db, space, own)
     }
 
-    fn running_agents(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
         ExecutionRecords::running_agents(&self.0, db, id)
     }
 
     fn agent_states(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         among: &Among,
     ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
         ExecutionRecords::agent_states(&self.0, db, among)
@@ -110,20 +110,20 @@ pub(crate) struct Unforgettable(pub(crate) Recorded);
 impl ExecutionRecords for Unforgettable {
     fn other_executions(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         space: Option<&SpaceId>,
         own: Option<&ExecutionId>,
     ) -> Result<Vec<(SpaceId, ExecutionId)>> {
         ExecutionRecords::other_executions(&self.0, db, space, own)
     }
 
-    fn running_agents(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
         ExecutionRecords::running_agents(&self.0, db, id)
     }
 
     fn agent_states(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         among: &Among,
     ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
         ExecutionRecords::agent_states(&self.0, db, among)
@@ -149,20 +149,20 @@ pub(crate) struct Uninterrupted(pub(crate) Recorded);
 impl ExecutionRecords for Uninterrupted {
     fn other_executions(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         space: Option<&SpaceId>,
         own: Option<&ExecutionId>,
     ) -> Result<Vec<(SpaceId, ExecutionId)>> {
         ExecutionRecords::other_executions(&self.0, db, space, own)
     }
 
-    fn running_agents(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
         ExecutionRecords::running_agents(&self.0, db, id)
     }
 
     fn agent_states(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         among: &Among,
     ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
         ExecutionRecords::agent_states(&self.0, db, among)

@@ -1,7 +1,7 @@
 //! The records of pooled claims, for the tests on a machine in no hub.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Read;
 
 use crate::daemon::PoolRecords;
 
@@ -9,7 +9,7 @@ use crate::daemon::PoolRecords;
 pub(crate) struct Unclaimed;
 
 impl PoolRecords for Unclaimed {
-    fn claimed_space_unsettled(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
+    fn claimed_space_unsettled(&self, _: &Read<'_>, _: &SpaceId) -> Result<bool> {
         Ok(false)
     }
 }
@@ -19,7 +19,7 @@ impl PoolRecords for Unclaimed {
 pub(crate) struct Unsettled;
 
 impl PoolRecords for Unsettled {
-    fn claimed_space_unsettled(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
+    fn claimed_space_unsettled(&self, _: &Read<'_>, _: &SpaceId) -> Result<bool> {
         Ok(true)
     }
 }

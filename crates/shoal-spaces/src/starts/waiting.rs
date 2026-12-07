@@ -315,7 +315,7 @@ fn end_wait(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// that agent's launch still waits to open the workspace: a stop since its
 /// gate was read keeps it waiting.
 fn claim_waiting(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Option<Claimed>> {
-    let launch_waits = records.queue().launch_waits_to_open(db, id)?;
+    let launch_waits = records.queue().launch_waits_to_open(&db.read(), id)?;
     Ok(db
         .query_row(
             "DELETE FROM waiting_preparations WHERE workspace_id=?1 AND waits IS NOT ?2

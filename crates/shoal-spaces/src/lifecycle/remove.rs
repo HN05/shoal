@@ -19,11 +19,11 @@ use crate::{
     {cleanup::Snapshot, space_processes::WorktreeTies},
 };
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::Connection;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_refs::CommitId;
+use shoal_store::Read;
 use std::collections::BTreeMap;
 
 /// Refuses when the user confirmed `removal` without one of the spaces the
@@ -370,7 +370,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
         removal: Removal<'_>,
-        guard: impl FnOnce(&Connection) -> Result<()> + Send + 'static,
+        guard: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
     ) -> Result<SpaceRemoval> {
         (self.remove_space_with(daemon, id, removal, guard, |_| Ok(()))).await
     }
@@ -393,7 +393,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
         removal: Removal<'_>,
-        guard: impl FnOnce(&Connection) -> Result<()> + Send + 'static,
+        guard: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
         checked: impl FnOnce(&Space) -> Result<()> + Send,
     ) -> Result<SpaceRemoval> {
         let reservation = self.reserve_space_guarded(id, removal, guard).await?;

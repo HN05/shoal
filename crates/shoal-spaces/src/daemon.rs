@@ -2,8 +2,8 @@
 //! capability of the subsystem that provides it.
 use shoal_core::execution::recovery::{Carried, LastSession, SavedEntry, StoppedAgent};
 use shoal_protocol::agent_ends::EndCause;
-use shoal_store::Write;
 use shoal_store::among::Among;
+use shoal_store::{Read, Write};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -1214,18 +1214,18 @@ pub trait Records: Send + Sync {
 /// The issues, PRs and CI runs each space links.
 #[interface]
 pub trait LinkRecords: Send + Sync {
-    fn space_links(&self, db: &Connection, id: &SpaceId) -> Result<SpaceLinks>;
+    fn space_links(&self, db: &Read<'_>, id: &SpaceId) -> Result<SpaceLinks>;
 
     fn assigned_items(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         id: &SpaceId,
         kind: Option<shoal_forge_types::items::link::ItemKind>,
     ) -> Result<Vec<ItemRef>>;
 
     fn recorded_items(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         id: &SpaceId,
         relation: Relation,
     ) -> Result<Vec<LinkedItem>>;
@@ -1234,15 +1234,15 @@ pub trait LinkRecords: Send + Sync {
     fn relate_assigned_prs(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     /// The spaces `among` covers that are assigned an issue.
-    fn with_assigned_issues(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>>;
+    fn with_assigned_issues(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>>;
 
     /// The spaces `among` covers that look for the CI runs of a merge, or
     /// follow one that has not finished.
-    fn awaiting_merge_runs(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>>;
+    fn awaiting_merge_runs(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>>;
 
     /// The spaces `among` covers whose cleanup waits for the PRs they
     /// watch.
-    fn watching_prs(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>>;
+    fn watching_prs(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>>;
 
     /// Forgets the logins the removed space stood for on its issues, and its
     /// issue links, and returns them.
@@ -1258,11 +1258,11 @@ pub trait LinkRecords: Send + Sync {
 #[interface]
 pub trait TurnRecords: Send + Sync {
     /// What the agents' records hold of the agent of the space `id`.
-    fn agent_record(&self, db: &Connection, id: &SpaceId) -> Result<AgentRecord>;
+    fn agent_record(&self, db: &Read<'_>, id: &SpaceId) -> Result<AgentRecord>;
 
     /// What the agents' records hold of the turn of the agent of each space
     /// `among` covers, of those that hold anything.
-    fn agent_turns(&self, db: &Connection, among: &Among) -> Result<HashMap<SpaceId, AgentTurn>>;
+    fn agent_turns(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, AgentTurn>>;
 }
 
 /// The wakes Shoal has set for spaces' agents: their timers and turn retries.
@@ -1271,7 +1271,7 @@ pub trait WakeRecords: Send + Sync {
     /// Cancels the turn retry too.
     fn cancel_wake(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
-    fn turn_retry(&self, db: &Connection, id: &SpaceId) -> Result<Option<TurnRetry>>;
+    fn turn_retry(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<TurnRetry>>;
 }
 
 /// The executions of spaces' agents and commands.
@@ -1280,19 +1280,19 @@ pub trait ExecutionRecords: Send + Sync {
     /// Of `space`, or of every space when it is `None`.
     fn other_executions(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         space: Option<&SpaceId>,
         own: Option<&ExecutionId>,
     ) -> Result<Vec<(SpaceId, ExecutionId)>>;
 
     /// Leaves out those whose restore waits in the queue.
-    fn running_agents(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>>;
+    fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>>;
 
     /// The states of the executions [`Self::running_agents`] lists, of
     /// each space `among` covers that has any.
     fn agent_states(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         among: &Among,
     ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>>;
 
@@ -1311,22 +1311,22 @@ pub trait ExecutionRecords: Send + Sync {
 #[interface]
 pub trait QueueRecords: Send + Sync {
     /// From the space's newest queue entry.
-    fn queued_agent(&self, db: &Connection, id: &SpaceId) -> Result<Option<Agent>>;
+    fn queued_agent(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<Agent>>;
 
-    fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+    fn launch_waits_to_open(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool>;
 
     /// The first start of the agent of each space `among` covers that waits
     /// in the queue or starts, or else its failed launch.
     fn pending_starts(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         among: &Among,
     ) -> Result<HashMap<SpaceId, PendingStart>>;
 
     /// The spaces `among` covers in which an agent launch, or one of a chat
     /// its scoped process queued that has not recorded the chat, waits in
     /// the queue or starts.
-    fn queued_launches(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>>;
+    fn queued_launches(&self, db: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>>;
 }
 
 /// The stopped agents and last sessions each space saved for `shoal resume`,
@@ -1335,26 +1335,22 @@ pub trait QueueRecords: Send + Sync {
 pub trait SavedRecords: Send + Sync {
     /// The stopped agents, then the last sessions, then the stopped
     /// commands the space saved.
-    fn of_space(&self, db: &Connection, id: &SpaceId) -> Result<Vec<SavedEntry>>;
+    fn of_space(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<SavedEntry>>;
 
     /// What each space `among` covers that saved anything saved, as
     /// [`Self::of_space`] lists it.
-    fn of_spaces(
-        &self,
-        db: &Connection,
-        among: &Among,
-    ) -> Result<HashMap<SpaceId, Vec<SavedEntry>>>;
+    fn of_spaces(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, Vec<SavedEntry>>>;
 
     /// What each space that saved anything saved, as [`Self::of_space`]
     /// lists it.
-    fn by_space(&self, db: &Connection) -> Result<HashMap<SpaceId, Vec<SavedEntry>>>;
+    fn by_space(&self, db: &Read<'_>) -> Result<HashMap<SpaceId, Vec<SavedEntry>>>;
 
     /// The session the running agent `execution` continues, with how its
     /// space changed since the agent that reported it ran.
-    fn continued(&self, db: &Connection, execution: &ExecutionId) -> Result<Carried>;
+    fn continued(&self, db: &Read<'_>, execution: &ExecutionId) -> Result<Carried>;
 
     /// The sessions the space's running agents continue.
-    fn running_sessions(&self, db: &Connection, id: &SpaceId) -> Result<Vec<AgentSessionId>>;
+    fn running_sessions(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<AgentSessionId>>;
 }
 
 /// The alerts queued for spaces' agents and the files they hold.
@@ -1371,7 +1367,7 @@ pub trait AlertRecords: Send + Sync {
 /// The reviews of workspaces.
 #[interface]
 pub trait ReviewRecords: Send + Sync {
-    fn latest_review(&self, db: &Connection, id: &SpaceId) -> Result<Option<ReviewStatus>>;
+    fn latest_review(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<ReviewStatus>>;
 
     /// Drops the pending reviews the removed space writes, or of it, with
     /// their comments.
@@ -1381,19 +1377,19 @@ pub trait ReviewRecords: Send + Sync {
 /// The registered repositories.
 #[interface]
 pub trait RepositoryRecords: Send + Sync {
-    fn all(&self, db: &Connection) -> Result<Vec<Repository>>;
+    fn all(&self, db: &Read<'_>) -> Result<Vec<Repository>>;
 
     fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
 
     /// The directories repository moves reserved, which a failed move
     /// deletes.
-    fn move_destinations(&self, db: &Connection) -> Result<Vec<PathBuf>>;
+    fn move_destinations(&self, db: &Read<'_>) -> Result<Vec<PathBuf>>;
 }
 
 /// The leases spaces hold.
 #[interface]
 pub trait LeaseRecords: Send + Sync {
-    fn leasing_workspaces(&self, db: &Connection, name: &str) -> Result<Vec<SpaceId>>;
+    fn leasing_workspaces(&self, db: &Read<'_>, name: &str) -> Result<Vec<SpaceId>>;
 
     /// Marks the simulator clean requests recorded as running when the
     /// daemon stopped as interrupted.
@@ -1401,7 +1397,7 @@ pub trait LeaseRecords: Send + Sync {
 
     /// The leases each space `among` covers holds that keep it, of those
     /// that hold any.
-    fn held_leases(&self, db: &Connection, among: &Among) -> Result<HashMap<SpaceId, HeldLeases>>;
+    fn held_leases(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, HeldLeases>>;
 }
 
 /// The numbers of spaces, which a hub's sequence gives.
@@ -1418,7 +1414,7 @@ pub trait PoolRecords: Send + Sync {
     /// Whether this machine's claim of the pooled start of the space `id`
     /// may remove it: one a crash cut off before its launch was queued,
     /// which a recording run again replaces.
-    fn claimed_space_unsettled(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+    fn claimed_space_unsettled(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool>;
 }
 
 /// What the agents' records hold of a space's agent, which every space's

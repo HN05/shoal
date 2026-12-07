@@ -1,5 +1,6 @@
 //! The records that claim several spaces, read at once: those of the spaces
 //! themselves, and of other subsystems through `Records`.
+use shoal_store::Read;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -31,7 +32,7 @@ pub(super) struct Claims {
 
 impl Claims {
     /// The claims on the spaces `among` covers.
-    pub(super) fn read(db: &Connection, records: &dyn Records, among: &Among) -> Result<Self> {
+    pub(super) fn read(db: &Read<'_>, records: &dyn Records, among: &Among) -> Result<Self> {
         let links = records.links();
         Ok(Self {
             task: crate::tasks::with_task_among(db, among)?,

@@ -7,7 +7,7 @@ use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{model::Workspace, state::WorkspaceState};
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
 use crate::daemon::SpaceRecords;
 
@@ -15,7 +15,7 @@ use crate::daemon::SpaceRecords;
 pub(super) struct Stored;
 
 impl SpaceRecords for Stored {
-    fn workspaces(&self, db: &Connection) -> Result<Vec<Workspace>> {
+    fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>> {
         let query = format!(
             "SELECT {} FROM spaces JOIN workspaces USING(id)",
             shoal_store::WORKSPACE_COLUMNS
@@ -81,7 +81,7 @@ impl SpaceRecords for Stored {
 pub(super) struct Unused;
 
 impl SpaceRecords for Unused {
-    fn workspaces(&self, db: &Connection) -> Result<Vec<Workspace>> {
+    fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>> {
         Stored.workspaces(db)
     }
 

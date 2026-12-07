@@ -8,6 +8,7 @@ use crate::daemon::Records;
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Read;
 
 use super::tree::{self, OwnAgents, Receiver, TrackedAgents};
 use crate::{model::Space, state::AgentState};
@@ -71,7 +72,7 @@ impl Spaces {
 }
 
 fn coordinator_state(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     id: &SpaceId,
     own: &OwnAgents,

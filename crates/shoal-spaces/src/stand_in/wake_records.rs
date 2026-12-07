@@ -1,8 +1,8 @@
 //! The records of agents' wakes, for the tests that set none.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::TurnRetry;
+use shoal_store::Read;
 use shoal_store::Write;
 
 use crate::daemon::WakeRecords;
@@ -15,7 +15,7 @@ impl WakeRecords for Unscheduled {
         Ok(())
     }
 
-    fn turn_retry(&self, _: &Connection, _: &SpaceId) -> Result<Option<TurnRetry>> {
+    fn turn_retry(&self, _: &Read<'_>, _: &SpaceId) -> Result<Option<TurnRetry>> {
         Ok(Default::default())
     }
 }

@@ -1,5 +1,6 @@
 //! The records of chats and the directories they run in. See
 //! `docs/design/chats.md`.
+use shoal_store::Read;
 mod root_moves;
 
 use crate::Spaces;
@@ -353,7 +354,7 @@ fn ensure_repository_free(tx: &Connection, repository_id: Option<&RepositoryId>)
 
 /// The space `id` when it has no worktree, without its agent.
 pub(crate) fn recorded_chat(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     owner: &Path,
     id: &SpaceId,
@@ -365,7 +366,7 @@ pub(crate) fn recorded_chat(
 /// The built-in spaces, space 0 and the system space, as a list of hidden
 /// spaces shows them, working in `workdir`, the configured `root_dir`.
 pub(crate) fn built_in_spaces(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     owner: &Path,
     workdir: &Path,
@@ -380,7 +381,7 @@ pub(crate) fn built_in_spaces(
 
 /// `owner` owns the `root_dir` of a chat without a repository.
 pub fn recorded_within(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     owner: &Path,
     root: Option<&SpaceId>,
@@ -409,7 +410,7 @@ enum Rows<'a> {
 /// daemon's state directory, marks the temporary directory of a chat without
 /// a repository in the `root_dir` it started in.
 fn recorded(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     owner: &Path,
     rows: Rows<'_>,
@@ -421,7 +422,7 @@ fn recorded(
 
 /// The spaces [`recorded`] lists, without their states.
 fn recorded_rows(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     owner: &Path,
     rows: Rows<'_>,

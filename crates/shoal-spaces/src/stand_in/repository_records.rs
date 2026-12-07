@@ -1,8 +1,8 @@
 //! The records of the repositories a test registers.
+use shoal_store::Read;
 use std::path::PathBuf;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::Repository;
@@ -13,7 +13,7 @@ use crate::stand_in::Recorded;
 
 /// The repositories a test registers.
 impl RepositoryRecords for Recorded {
-    fn all(&self, db: &Connection) -> Result<Vec<Repository>> {
+    fn all(&self, db: &Read<'_>) -> Result<Vec<Repository>> {
         super::recorded::registered(db)
     }
 
@@ -22,7 +22,7 @@ impl RepositoryRecords for Recorded {
     }
 
     /// No test of the subsystem moves a repository.
-    fn move_destinations(&self, _: &Connection) -> Result<Vec<PathBuf>> {
+    fn move_destinations(&self, _: &Read<'_>) -> Result<Vec<PathBuf>> {
         Ok(Vec::new())
     }
 }
@@ -32,7 +32,7 @@ impl RepositoryRecords for Recorded {
 pub(crate) struct Untouched(pub(crate) Recorded);
 
 impl RepositoryRecords for Untouched {
-    fn all(&self, db: &Connection) -> Result<Vec<Repository>> {
+    fn all(&self, db: &Read<'_>) -> Result<Vec<Repository>> {
         RepositoryRecords::all(&self.0, db)
     }
 
@@ -40,7 +40,7 @@ impl RepositoryRecords for Untouched {
         Ok(())
     }
 
-    fn move_destinations(&self, db: &Connection) -> Result<Vec<PathBuf>> {
+    fn move_destinations(&self, db: &Read<'_>) -> Result<Vec<PathBuf>> {
         RepositoryRecords::move_destinations(&self.0, db)
     }
 }

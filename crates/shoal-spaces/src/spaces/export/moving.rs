@@ -269,7 +269,7 @@ impl Spaces {
                 // A recording run again would replace one of them, and its
                 // start would then run here as well as where it moved.
                 for moving in std::iter::once(&recorded.space).chain(recorded.saved_before.keys()) {
-                    crate::spaces::pooled::ensure_staying(tx, &*pool, moving)?;
+                    crate::spaces::pooled::ensure_staying(&tx.read(), &*pool, moving)?;
                 }
                 records::insert(tx, &recorded)
             })

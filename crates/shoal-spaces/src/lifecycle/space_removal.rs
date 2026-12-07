@@ -9,11 +9,10 @@ use crate::follow_ups::{FollowUp, FollowUps, Notice};
 use crate::forge::items::reference::ItemRef;
 use crate::paths::StateFiles;
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::Connection;
 use shoal_daemon_base::claims;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::CloseCause;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::borrow::Cow;
 use std::collections::HashSet;
 
@@ -156,7 +155,7 @@ impl Spaces {
         &self,
         id: &SpaceId,
         removal: Removal<'_>,
-        guard: impl FnOnce(&Connection) -> Result<()> + Send + 'static,
+        guard: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
     ) -> Result<SpaceReservation<'_>> {
         // Reserve first, so no agent of it registers and nothing opens below
         // it while the removal goes on.

@@ -3,6 +3,7 @@
 //! what other subsystems record. A read of several spaces reads each record
 //! once for all of them, so a listing makes as many queries as a read of
 //! one space.
+use shoal_store::Read;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
@@ -32,7 +33,7 @@ pub enum Decoding {
 
 /// The state of the space `id`, as the store records it.
 pub fn state(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     id: &SpaceId,
     decoding: Decoding,
@@ -43,7 +44,7 @@ pub fn state(
 
 /// The state of each of the spaces `ids`, as the store records it.
 pub fn states(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     ids: &[SpaceId],
     decoding: Decoding,
@@ -68,7 +69,7 @@ struct Found {
 
 impl Found {
     fn read(
-        db: &Connection,
+        db: &Read<'_>,
         records: &dyn Records,
         ids: &[SpaceId],
         decoding: Decoding,

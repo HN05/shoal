@@ -243,7 +243,7 @@ pub fn record_completion(
     id: &SpaceId,
     completion: &Completion,
 ) -> Result<(bool, FollowUps)> {
-    super::pooled::ensure_staying(tx, records, id)?;
+    super::pooled::ensure_staying(&tx.read(), records, id)?;
     let recorded = rows::read(tx, id)?;
     rows::write(tx, id, completion, EventCause::Manual)?;
     let changed = recorded.as_ref() != Some(completion);

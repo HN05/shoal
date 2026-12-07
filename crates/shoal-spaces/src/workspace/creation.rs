@@ -431,7 +431,7 @@ impl Spaces {
                 if chosen {
                     availability::ensure_directory_free(tx, &record.path)?;
                 }
-                let destinations = records.repositories().move_destinations(tx)?;
+                let destinations = records.repositories().move_destinations(&tx.read())?;
                 availability::ensure_path_outside_moves(&destinations, &record.path)?;
                 let workspaces = tx.prepare(&format!("SELECT {} FROM spaces JOIN workspaces USING(id)", store::WORKSPACE_COLUMNS))?
                     .query_map([], store::workspace)?

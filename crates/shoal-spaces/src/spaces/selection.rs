@@ -6,6 +6,7 @@ use crate::model::EventCause;
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_store::Read;
 
 use crate::{
     model::{Space, Workspace},
@@ -166,7 +167,7 @@ impl Spaces {
 /// read where it has one. `owner` owns the `root_dir` of a space without a
 /// repository.
 fn recorded_space(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn crate::daemon::Records,
     owner: &std::path::Path,
     id: &SpaceId,

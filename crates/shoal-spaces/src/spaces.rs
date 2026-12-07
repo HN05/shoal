@@ -5,6 +5,7 @@ use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
+use shoal_store::Read;
 
 use crate::daemon::Records;
 use crate::model::Space;
@@ -22,10 +23,7 @@ pub fn space_ids(db: &rusqlite::Connection) -> Result<std::collections::HashSet<
 
 /// Fills in what every space keeps beside its row: its holds, ready marks,
 /// progress, parent, children and the worktrees it reads.
-pub fn load_shared<P: RepositoryPart>(
-    db: &rusqlite::Connection,
-    space: &mut Space<P>,
-) -> Result<()> {
+pub fn load_shared<P: RepositoryPart>(db: &Read<'_>, space: &mut Space<P>) -> Result<()> {
     space.holds = crate::holds::list(db, &space.id)?;
     space.review = crate::ready_marks::list(db, &space.id)?;
     space.progress = crate::progress::current(db, &space.id)?;
@@ -39,7 +37,7 @@ pub fn load_shared<P: RepositoryPart>(
 /// its agent's state, sleep, wake, restart and place in the queue, and its
 /// links.
 pub fn load_recorded<P: RepositoryPart>(
-    db: &rusqlite::Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     space: &mut Space<P>,
 ) -> Result<()> {
@@ -56,7 +54,7 @@ pub fn load_recorded<P: RepositoryPart>(
 /// Derives each one's state from a snapshot of its records, read through
 /// `records` once for all of them.
 pub fn load_states<P: RepositoryPart>(
-    db: &rusqlite::Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     spaces: &mut [Space<P>],
 ) -> Result<()> {

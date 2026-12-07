@@ -8,10 +8,10 @@ use crate::execution::recovery::{
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
 };
+use shoal_store::Read;
 use std::collections::BTreeSet;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::{agent::Agent, model::Space, sessions::Origin};
@@ -161,7 +161,7 @@ impl StoredAgents {
     }
 }
 
-pub fn stored_agents(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<StoredAgents> {
+pub fn stored_agents(db: &Read<'_>, records: &dyn Records, id: &SpaceId) -> Result<StoredAgents> {
     Ok(StoredAgents {
         running: crate::executions::newest_agent(db, id)?,
         saved: newest_saved_agent(&records.saved().of_space(db, id)?),

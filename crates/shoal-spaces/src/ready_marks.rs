@@ -180,7 +180,7 @@ impl Spaces {
         self.store
             .write(move |tx| {
                 require_ready_space(tx, &id)?;
-                let linked = records.links().assigned_items(tx, &id, kind)?;
+                let linked = records.links().assigned_items(&tx.read(), &id, kind)?;
                 let items = marked_items(linked, explicit, kind, &pulls)?;
                 // Linked-item marks replace a mark made while nothing was
                 // linked.

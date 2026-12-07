@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
-use rusqlite::Connection;
+use shoal_store::Read;
 
 use super::worktree::checkpointed_work;
 use crate::{
@@ -57,7 +57,7 @@ impl Spaces {
             // then, a running agent or a saved one keeps it, and the claim
             // settles it as recorded.
             let (guarded, records) = (id.clone(), self.records.clone());
-            let guard = move |db: &Connection| {
+            let guard = move |db: &Read<'_>| {
                 let started = records.queue().queued_agent(db, &guarded)?.is_some()
                     || !records
                         .executions()

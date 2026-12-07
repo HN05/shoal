@@ -108,7 +108,7 @@ impl Spaces {
                 store::require_ready(tx, &workspace.id)?;
                 ensure!(
                     (records.executions().other_executions(
-                        tx,
+                        &tx.read(),
                         Some(&workspace.id),
                         caller_execution.as_ref()
                     )?)
@@ -169,7 +169,7 @@ impl Spaces {
             .write(move |tx| {
                 ensure!(
                     (records.executions().other_executions(
-                        tx,
+                        &tx.read(),
                         Some(&id),
                         caller_execution.as_ref()
                     )?)

@@ -53,7 +53,7 @@ impl Records for RepositoryRecords {
 }
 
 impl SpaceRecords for RepositoryRecords {
-    fn workspaces(&self, db: &Connection) -> Result<Vec<Workspace>> {
+    fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>> {
         workspace::workspaces_within(db, &*self.0, None)
     }
 
