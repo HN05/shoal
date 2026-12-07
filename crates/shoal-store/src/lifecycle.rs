@@ -50,9 +50,10 @@ pub fn lifecycle(db: &Connection, id: &SpaceId) -> Result<Option<Lifecycle>> {
 /// What a reservation dropped before it ended does with its workspace,
 /// which the crate that writes the lifecycle supplies.
 pub trait Abandon: Send + Sync {
-    /// The operation that held the workspace `id` in `held` ended without
-    /// moving it on, as when its work panicked.
-    fn abandoned(&self, id: SpaceId, held: WorkspaceState);
+    /// The operation that held `reservation` ended without moving its
+    /// workspace on, as when its work panicked. It may run on any thread,
+    /// such as the store's, where a failed transaction drops it.
+    fn abandoned(&self, reservation: &Reservation);
 }
 
 /// A transient state a lifecycle operation holds a workspace in, which
@@ -65,23 +66,26 @@ pub struct Reservation {
     id: SpaceId,
     held: WorkspaceState,
     previous: WorkspaceState,
+    generation: Generation,
     abandon: Option<Arc<dyn Abandon>>,
 }
 
 impl Reservation {
     /// The reservation of the workspace `id`, which a move just took from
-    /// `previous` to `held`. Only the crate that writes the lifecycle makes
-    /// one, as it makes that move.
+    /// `previous` to `held` at `generation`. Only the crate that writes the
+    /// lifecycle makes one, as it makes that move.
     pub fn new(
         id: SpaceId,
         held: WorkspaceState,
         previous: WorkspaceState,
+        generation: Generation,
         abandon: Arc<dyn Abandon>,
     ) -> Self {
         Self {
             id,
             held,
             previous,
+            generation,
             abandon: Some(abandon),
         }
     }
@@ -100,8 +104,14 @@ impl Reservation {
         self.previous
     }
 
-    /// End the reservation once its finish moved the workspace on, or its
-    /// removal deleted it.
+    /// The workspace's generation once the reservation's move took it, so
+    /// that a later operation's hold of the same state tells apart.
+    pub fn generation(&self) -> Generation {
+        self.generation
+    }
+
+    /// End the reservation once the transaction that moved its workspace on,
+    /// or deleted it, committed.
     pub fn end(mut self) {
         self.abandon = None;
     }
@@ -110,7 +120,7 @@ impl Reservation {
 impl Drop for Reservation {
     fn drop(&mut self) {
         if let Some(abandon) = self.abandon.take() {
-            abandon.abandoned(self.id.clone(), self.held);
+            abandon.abandoned(self);
         }
     }
 }
@@ -121,6 +131,7 @@ impl std::fmt::Debug for Reservation {
             .field("id", &self.id)
             .field("held", &self.held)
             .field("previous", &self.previous)
+            .field("generation", &self.generation)
             .finish_non_exhaustive()
     }
 }

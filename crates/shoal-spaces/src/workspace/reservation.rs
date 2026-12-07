@@ -40,9 +40,12 @@ impl Spaces {
         to: WorkspaceState,
         error: Option<String>,
     ) -> Result<()> {
-        self.store
-            .write(move |tx| finish(tx, reservation, to, error.as_deref()))
-            .await
+        let finished = self.store.write(move |tx| {
+            finish(tx, &reservation, to, error.as_deref())?;
+            Ok(reservation)
+        });
+        finished.await?.end();
+        Ok(())
     }
 
     /// End the lifecycle operation that holds `reservation`, returning its

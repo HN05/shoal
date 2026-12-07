@@ -731,10 +731,11 @@ ends without a change. When another path moved it elsewhere, the operation
 fails and names the state the workspace is in. A write that ends a preparation
 or a setup leaves a workspace that a removal took meanwhile to the removal.
 
-An operation whose work ends without its finish, as when it panics, fails the
-workspace it still holds. No workspace thus stays held with no operation
-running, which commands would wait out and other operations refuse until the
-daemon restarts.
+An operation whose work ends without its finish, as when it panics or its
+finish's transaction rolls back, fails the workspace it still holds. No
+workspace thus stays held with no operation running, which commands would
+wait out and other operations refuse until the daemon restarts. Only the hold
+the operation made fails: a later operation's hold of the same state stays.
 A removal's workspace fails as when the daemon stopped it, so `shoal rm`
 finishes it.
 

@@ -39,7 +39,7 @@ fn a_held_workspace_keeps_the_state_it_had_for_its_finish() {
     let reservation = held(hold(&tx, &id, &[Ready, Failed], Stopping, kept()).unwrap());
     assert_eq!(reservation.previous(), Failed);
     assert_eq!(recorded(&tx, &id).0, Stopping);
-    finish(&tx, reservation, Failed, Some("stop failed")).unwrap();
+    finish(&tx, &reservation, Failed, Some("stop failed")).unwrap();
     assert_eq!(recorded(&tx, &id), (Failed, Some("stop failed".into())));
 }
 
@@ -58,7 +58,7 @@ fn finishing_refuses_a_workspace_another_operation_moved_elsewhere() {
     let tx = write(&mut db).unwrap();
     let reservation = held(hold(&tx, &id, &[Ready], Stopping, kept()).unwrap());
     put_workspace(&tx, &id, Failed).unwrap();
-    let error = finish(&tx, reservation, Ready, None).unwrap_err();
+    let error = finish(&tx, &reservation, Ready, None).unwrap_err();
     assert!(
         error.to_string().contains("workspace is failed"),
         "{error:#}"
@@ -72,7 +72,7 @@ fn finishing_accepts_a_workspace_another_operation_moved_where_it_goes() {
     let tx = write(&mut db).unwrap();
     let reservation = held(hold(&tx, &id, &[Ready], Stopping, kept()).unwrap());
     put_workspace(&tx, &id, Ready).unwrap();
-    finish(&tx, reservation, Ready, None).unwrap();
+    finish(&tx, &reservation, Ready, None).unwrap();
     assert_eq!(recorded(&tx, &id).0, Ready);
 }
 
@@ -83,7 +83,7 @@ fn finishing_a_workspace_that_went_does_nothing() {
     let reservation = held(hold(&tx, &id, &[Ready], Removing, kept()).unwrap());
     tx.execute("DELETE FROM workspaces WHERE id=?1", [&id])
         .unwrap();
-    finish(&tx, reservation, Ready, None).unwrap();
+    finish(&tx, &reservation, Ready, None).unwrap();
 }
 
 #[test]

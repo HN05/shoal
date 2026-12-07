@@ -57,7 +57,9 @@ impl Lifecycles for Recorded {
                             state: previous, ..
                         }) if settled.contains(&previous) => {
                             put_workspace(tx, &id, state)?;
-                            Ok(Reservation::new(id, state, previous, kept()))
+                            let moved = shoal_store::lifecycle::lifecycle(tx, &id)?;
+                            let generation = moved.context(NOT_HERE)?.generation;
+                            Ok(Reservation::new(id, state, previous, generation, kept()))
                         }
                         Some(Lifecycle { state: held, .. }) => bail!("workspace is {held}"),
                         None => bail!(NOT_HERE),

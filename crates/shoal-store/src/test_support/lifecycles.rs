@@ -8,7 +8,7 @@ use rusqlite::{Connection, ToSql, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::WorkspaceState;
 
-use crate::lifecycle::Abandon;
+use crate::lifecycle::{Abandon, Reservation};
 use crate::transitions::LifecycleColumn;
 use crate::{Schema, Write};
 
@@ -88,7 +88,7 @@ fn store(
 struct Kept;
 
 impl Abandon for Kept {
-    fn abandoned(&self, _: SpaceId, _: WorkspaceState) {}
+    fn abandoned(&self, _: &Reservation) {}
 }
 
 /// What a test's reservation does once dropped before it ended: nothing.

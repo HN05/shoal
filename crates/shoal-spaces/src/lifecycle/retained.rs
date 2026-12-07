@@ -31,13 +31,14 @@ pub(super) async fn retain_workspace(
     error: &anyhow::Error,
 ) -> Result<()> {
     let error = format!("{error:#}");
-    store
-        .write(move |tx| {
-            let id = reservation.id().clone();
-            finish(tx, reservation, state, Some(&error))?;
-            events::record(tx, &id, SpaceEvent::Retained, cause, Some(&error))
-        })
-        .await
+    let retained = store.write(move |tx| {
+        finish(tx, &reservation, state, Some(&error))?;
+        let id = reservation.id();
+        events::record(tx, id, SpaceEvent::Retained, cause, Some(&error))?;
+        Ok(reservation)
+    });
+    retained.await?.end();
+    Ok(())
 }
 
 #[cfg(test)]

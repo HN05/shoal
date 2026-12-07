@@ -2,13 +2,19 @@ use crate::lifecycle::Removal;
 use crate::lifecycle::tests::{fixture, fixture_supplying, removal_entries};
 use crate::model::EventCause;
 use crate::stand_in::{execution_records, lease_records};
+use crate::state::WorkspaceState::Stopping;
+use crate::workspace::lifecycle::{Hold, finish, hold};
 use crate::{
     events::EventKind,
     removal::{InspectionPolicy, NOTHING},
     state::WorkspaceState,
     workspace::reservation::RemovalRules,
 };
+use rusqlite::Connection;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::lifecycle::Reservation;
+use shoal_store::test_support::lifecycles::kept;
 use shoal_store::test_support::{migrated_with, seeds, write};
 
 #[tokio::test]
@@ -114,35 +120,87 @@ async fn an_operation_whose_work_ends_early_fails_its_workspace() {
             .await
             .unwrap(),
     );
-    // A command's start waits out the update.
-    let ended = manager
+    assert_failed_once_released(&manager, &workspace.id).await;
+}
+
+#[tokio::test]
+async fn an_operation_whose_finish_rolls_back_fails_its_workspace() {
+    let (manager, workspace) = fixture().await;
+    let reservation = manager
         .spaces
-        .await_reservation_end(&workspace.id, || Ok(()));
+        .reserve_lifecycle(&workspace.id, WorkspaceState::Updating)
+        .await
+        .unwrap();
+    // The finish's transaction fails after its move, and drops the
+    // reservation on the store's thread, outside the runtime.
+    let finished = manager.store.write(move |tx| -> anyhow::Result<()> {
+        finish(tx, &reservation, WorkspaceState::Ready, None)?;
+        anyhow::bail!("a later write of the finish failed")
+    });
+    finished.await.unwrap_err();
+    assert_failed_once_released(&manager, &workspace.id).await;
+}
+
+/// Wait, as a command's start does, for the workspace `id` to leave the
+/// update a dropped reservation held, and check that it failed.
+async fn assert_failed_once_released(manager: &crate::stand_in::Fixture, id: &SpaceId) {
+    let ended = manager.spaces.await_reservation_end(id, || Ok(()));
     tokio::time::timeout(std::time::Duration::from_secs(60), ended)
         .await
         .unwrap()
         .unwrap();
 
-    let failed = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
+    let failed = manager.spaces.workspace_by_id(id).await.unwrap();
     assert_eq!(failed.state, WorkspaceState::Failed);
     let error = failed.repository.worktree.error.unwrap();
     assert!(error.contains("updating ended early"), "{error}");
 }
 
-#[test]
-fn an_operation_that_ended_early_leaves_a_workspace_another_path_moved_on() {
+/// A workspace held in `Stopping` for a test of what an operation that
+/// ended early leaves.
+fn stopping() -> (Connection, SpaceId, Reservation) {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let workspace = seeds::ready_workspace(&db, "repo", "work", "fix").unwrap();
     let tx = write(&mut db).unwrap();
-    // The seed is ready, where another path moved it on.
-    super::fail_abandoned(&tx, &workspace.id, WorkspaceState::Stopping).unwrap();
+    let held = hold(
+        &tx,
+        &workspace.id,
+        &[WorkspaceState::Ready],
+        Stopping,
+        kept(),
+    );
+    let Hold::Held(reservation) = held.unwrap() else {
+        panic!("the seed was not held");
+    };
+    tx.commit().unwrap();
+    (db, workspace.id, reservation)
+}
 
-    let state: WorkspaceState = tx
-        .query_row(
-            "SELECT state FROM workspaces WHERE id=?1",
-            [&workspace.id],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(state, WorkspaceState::Ready);
+fn state(db: &Connection, id: &SpaceId) -> WorkspaceState {
+    let state = db.query_row("SELECT state FROM workspaces WHERE id=?1", [id], |row| {
+        row.get(0)
+    });
+    state.unwrap()
+}
+
+#[test]
+fn an_operation_that_ended_early_leaves_a_workspace_another_path_moved_on() {
+    let (mut db, id, reservation) = stopping();
+    let tx = write(&mut db).unwrap();
+    finish(&tx, &reservation, WorkspaceState::Ready, None).unwrap();
+    let generation = reservation.generation();
+    super::fail_abandoned(&tx, &id, Stopping, generation).unwrap();
+    assert_eq!(state(&tx, &id), WorkspaceState::Ready);
+}
+
+#[test]
+fn an_operation_that_ended_early_leaves_the_hold_of_the_next() {
+    let (mut db, id, first) = stopping();
+    let tx = write(&mut db).unwrap();
+    finish(&tx, &first, WorkspaceState::Ready, None).unwrap();
+    let next = hold(&tx, &id, &[WorkspaceState::Ready], Stopping, kept()).unwrap();
+    assert!(matches!(next, Hold::Held(_)), "{next:?}");
+
+    super::fail_abandoned(&tx, &id, Stopping, first.generation()).unwrap();
+    assert_eq!(state(&tx, &id), Stopping);
 }

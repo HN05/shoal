@@ -7,7 +7,7 @@
 use crate::Spaces;
 use crate::model::EventCause;
 use shoal_store::Write;
-use shoal_store::lifecycle::Abandon;
+use shoal_store::lifecycle::{Abandon, Generation, Reservation, lifecycle};
 use shoal_store::transitions::Transition;
 use std::sync::Arc;
 
@@ -30,25 +30,32 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 pub const STOPPED_REMOVAL: &str = "removal stopped";
 
 /// Fails the workspace of a reservation dropped before it ended.
-pub struct Abandoned(Store);
+pub struct Abandoned {
+    store: Store,
+    /// Taken where the reservation is made, since it may be dropped on the
+    /// store's thread, which runs outside the runtime. None outside one, as
+    /// while the daemon stops, and startup then fails the workspace.
+    runtime: Option<tokio::runtime::Handle>,
+}
 
 impl Abandoned {
     pub fn new(store: Store) -> Arc<dyn Abandon> {
-        Arc::new(Self(store))
+        let runtime = tokio::runtime::Handle::try_current().ok();
+        Arc::new(Self { store, runtime })
     }
 }
 
 impl Abandon for Abandoned {
-    fn abandoned(&self, id: SpaceId, held: WorkspaceState) {
-        // Without a runtime the daemon is stopping, and startup fails it.
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+    fn abandoned(&self, reservation: &Reservation) {
+        let Some(runtime) = &self.runtime else {
             return;
         };
-        let store = self.0.clone();
+        let (store, id) = (self.store.clone(), reservation.id().clone());
+        let (held, generation) = (reservation.held(), reservation.generation());
         runtime.spawn(async move {
             let failed = store.write({
                 let id = id.clone();
-                move |tx| fail_abandoned(tx, &id, held)
+                move |tx| fail_abandoned(tx, &id, held, generation)
             });
             if let Err(error) = failed.await {
                 log!("an operation that ended early left {id} {held}: {error:#}");
@@ -58,8 +65,20 @@ impl Abandon for Abandoned {
 }
 
 /// Fail the workspace `id` that an operation which ended early held in
-/// `held`. One another path moved on since stays as it is.
-pub(crate) fn fail_abandoned(tx: &Write<'_>, id: &SpaceId, held: WorkspaceState) -> Result<()> {
+/// `held` at `generation`. One another path moved on since, or held again,
+/// stays as it is.
+pub(crate) fn fail_abandoned(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    held: WorkspaceState,
+    generation: Generation,
+) -> Result<()> {
+    let Some(lifecycle) = lifecycle(tx, id)? else {
+        return Ok(());
+    };
+    if lifecycle.state != held || lifecycle.generation != generation {
+        return Ok(());
+    }
     if held == WorkspaceState::Removing {
         return fail_stopped_removal(tx, id, "its work ended early");
     }

@@ -116,30 +116,35 @@ pub fn hold(
     else {
         return Ok(Hold::Gone);
     };
-    Ok(match transition(tx, id, from, held, |_| {})? {
-        Transition::Moved => Hold::Held(Reservation::new(id.clone(), held, previous, abandon)),
-        Transition::Stale(current) => Hold::Stale(current),
-        Transition::Gone => Hold::Gone,
-    })
+    match transition(tx, id, from, held, |_| {})? {
+        Transition::Moved => {}
+        Transition::Stale(current) => return Ok(Hold::Stale(current)),
+        Transition::Gone => return Ok(Hold::Gone),
+    }
+    let Some(Lifecycle { generation, .. }) = lifecycle(tx, id)? else {
+        bail!("{id} went as it was held");
+    };
+    let reservation = Reservation::new(id.clone(), held, previous, generation, abandon);
+    Ok(Hold::Held(reservation))
 }
 
 /// Move the workspace `reservation` holds on to `to`, recording `error`. A
 /// workspace that went, or that another operation already moved to `to`,
 /// needs nothing more; one another operation moved elsewhere is refused.
+/// The caller ends `reservation` once the transaction commits, so a
+/// rollback still fails the workspace it leaves held.
 pub fn finish(
     tx: &Write<'_>,
-    reservation: Reservation,
+    reservation: &Reservation,
     to: WorkspaceState,
     error: Option<&str>,
 ) -> Result<()> {
     let held = reservation.held();
     match move_to(tx, reservation.id(), &[held], to, error)? {
-        Transition::Moved | Transition::Gone => {}
-        Transition::Stale(current) if current == to => {}
+        Transition::Moved | Transition::Gone => Ok(()),
+        Transition::Stale(current) if current == to => Ok(()),
         Transition::Stale(current) => bail!("workspace is {current}, no longer {held}"),
     }
-    reservation.end();
-    Ok(())
 }
 
 #[cfg(test)]
