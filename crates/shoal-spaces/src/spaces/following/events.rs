@@ -279,18 +279,21 @@ fn caught_up(
     if same_file.is_some_and(|read| read.to >= end.whole_to) {
         return Ok(None);
     }
-    // Read from the page's first record even when the client read past it,
-    // so the parser holds what the records before the client's cursor
-    // leave, such as the last usage told.
+    // Read from the first record of the page before, even when the client
+    // read past it, so the parser holds what the records before the
+    // client's cursor leave, such as the last usage told.
     let last_page = Page::of(end.whole_to);
-    let at = last_page.read_from();
+    let context = last_page.before().unwrap_or(last_page);
+    let at = context.read_from();
     let mut bytes = Vec::new();
     read_block(&mut opened, at, end.whole_to - at, &mut bytes)?;
-    let first = parser
-        .page_records(&end.file, last_page, (at, &bytes), true)
-        .map_or(end.whole_to, |records| records.at);
-    let skip = usize::try_from(first - at)?;
-    let mut events = parser.read(&end.file, first, bytes.get(skip..).unwrap_or_default());
+    let first_of = |page| {
+        let records = parser.page_records(&end.file, page, (at, &bytes), true);
+        records.map_or(end.whole_to, |records| records.at)
+    };
+    let (start, first) = (first_of(context), first_of(last_page));
+    let skip = usize::try_from(start - at)?;
+    let mut events = parser.read(&end.file, start, bytes.get(skip..).unwrap_or_default());
     let from = same_file.map_or(first, |read| read.to.max(first));
     events.retain(|event| event.offset >= from);
     Ok(Some(SessionEvents {

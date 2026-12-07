@@ -76,3 +76,32 @@ fn a_page_of_a_file_written_again_in_place_is_refused() {
     let refused = format!("{:#}", page.unwrap_err());
     assert!(refused.contains("written anew"), "{refused}");
 }
+
+#[test]
+fn a_page_tells_no_total_the_page_before_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("r.jsonl");
+    let count = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":5},"last_token_usage":{"input_tokens":5}}}}"#;
+    // After a quiet record, the report starts in page 0, and its copy in
+    // page 1.
+    rollouts::write(&path, 262);
+    let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+    std::io::Write::write_all(&mut file, format!("{FILLER}{count}\n{count}\n").as_bytes()).unwrap();
+    let identity = rollouts::identity(&path);
+
+    let page = read_page(
+        &path,
+        "r.jsonl".as_ref(),
+        &identity,
+        Page(1),
+        Session::new(Codex::default()),
+    )
+    .unwrap();
+
+    let copy = 262_000 + FILLER.len() as u64 + count.len() as u64 + 1;
+    assert_eq!(page.records.start, copy, "the copy starts page 1");
+    assert!(page.events.is_empty(), "{:?}", page.events);
+}
+
+/// A record that makes no event, which moves the next records along.
+const FILLER: &str = "{\"type\":\"turn_context\"}\n";

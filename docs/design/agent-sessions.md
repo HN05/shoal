@@ -101,7 +101,9 @@ A tool may report one response's usage more than once. Claude Code repeats a
 response's usage on each content block: the parser keeps the latest in file
 order, by response ID, reading forwards or a page at a time. Codex reports its
 session's total again when only its rate limits changed: the parser skips a
-total its neighbour reported.
+total its neighbour reported. A reader that starts at a page, as a page
+request, a catch-up and a feed do, first reads the page before for what it
+leaves, so a repeat across the page's start is not told again.
 
 ## The daemon's reading
 

@@ -213,8 +213,8 @@ impl Shared {
 
 impl Reading {
     /// Starts `file`, now `size` long, where it is read from: a file it
-    /// reads for the first time at its last page, unless it is new, and one
-    /// its tool wrote anew there too. For a file written anew, the empty
+    /// reads for the first time near its end, unless it is new, and one its
+    /// tool wrote anew there too. For a file written anew, the empty
     /// reset that tells the followers to catch up on it.
     fn place(
         &mut self,
@@ -231,7 +231,7 @@ impl Reading {
         }
         let start = match self.looked && !rewritten {
             true => 0,
-            false => self.last_page_start(file, &path, size)?,
+            false => self.reading_start(file, &path, size)?,
         };
         self.parser.start_over(file);
         let read = FeedFile {
@@ -252,13 +252,15 @@ impl Reading {
         Ok(rewritten.then_some(reset))
     }
 
-    /// Where the records of `file`'s last page start, the file at `path`
-    /// `size` long. Its followers catch up from there, so reading the page
-    /// first leaves the parser with the state they hold, such as the last
-    /// usage told. A record that spans the whole page starts at its own
-    /// start, which the end of the line before it tells.
-    fn last_page_start(&self, file: &Path, path: &Path, size: u64) -> Result<u64> {
-        let page = Page::of(size);
+    /// Where reading `file`, the file at `path` `size` long, starts: at the
+    /// first record of the page before its last. Its followers catch up
+    /// from there, so reading those records first leaves the parser with
+    /// the state they hold, such as the last usage told. A record that
+    /// spans those pages starts at its own start, which the end of the line
+    /// before it tells.
+    fn reading_start(&self, file: &Path, path: &Path, size: u64) -> Result<u64> {
+        let last_page = Page::of(size);
+        let page = last_page.before().unwrap_or(last_page);
         let at = page.read_from();
         let mut bytes = Vec::new();
         let mut opened = std::fs::File::open(path)?;

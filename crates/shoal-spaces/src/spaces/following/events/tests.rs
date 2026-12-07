@@ -110,7 +110,7 @@ fn a_client_resuming_between_two_reports_of_one_total_gets_no_usage_again() {
     let path = dir.path().join("r.jsonl");
     let count = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":5},"last_token_usage":{"input_tokens":5}}}}"#;
     // As Codex reports usage again when only its rate limits changed.
-    fs::write(&path, format!("{count}\n{count}\n")).unwrap();
+    fs::write(&path, format!("{FILLER}{count}\n{count}\n")).unwrap();
     let whole_to = 2 * (count.len() as u64 + 1);
     let end = FileEnd {
         file: "r.jsonl".into(),
@@ -129,3 +129,34 @@ fn a_client_resuming_between_two_reports_of_one_total_gets_no_usage_again() {
     assert!(caught.events.is_empty(), "{:?}", caught.events);
     assert_eq!((caught.from, caught.to), (count.len() as u64 + 1, whole_to));
 }
+
+#[test]
+fn a_total_reported_again_across_the_last_page_s_start_is_told_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("r.jsonl");
+    let count = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":5},"last_token_usage":{"input_tokens":5}}}}"#;
+    // Messages up to 262,000 bytes, a quiet record, then the report starting
+    // in page 0 and its copy starting in page 1, the last.
+    let before = rollouts::write(&path, 262);
+    let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+    std::io::Write::write_all(&mut file, format!("{FILLER}{count}\n{count}\n").as_bytes()).unwrap();
+    let end = FileEnd {
+        file: "r.jsonl".into(),
+        path: path.clone(),
+        identity: rollouts::identity(&path),
+        whole_to: before + FILLER.len() as u64 + 2 * (count.len() as u64 + 1),
+    };
+
+    let caught = caught_up(&end, (None, false), Session::new(Codex::default()));
+
+    let caught = caught.unwrap().unwrap();
+    assert_eq!(
+        caught.from,
+        before + count.len() as u64 + 1,
+        "the copy starts the last page"
+    );
+    assert!(caught.events.is_empty(), "{:?}", caught.events);
+}
+
+/// A record that makes no event, which moves the next records along.
+const FILLER: &str = "{\"type\":\"turn_context\"}\n";

@@ -82,16 +82,17 @@ pub fn open_as(path: &Path, expected: Option<&FileIdentity>) -> Result<(File, u6
 }
 
 /// The events of `page` of `file`, the session file at `path`, that
-/// `parser`, which read nothing, makes, newest first.
+/// `parser`, which read nothing, makes, newest first, once it read the page
+/// before for what that leaves.
 pub fn read_page(
     path: &Path,
     file: &Path,
     identity: &FileIdentity,
     page: Page,
-    parser: agent_sessions::Session,
+    mut parser: agent_sessions::Session,
 ) -> Result<SessionPage> {
     let (mut opened, size) = open_as(path, Some(identity))?;
-    let at = page.read_from();
+    let at = page.before().unwrap_or(page).read_from();
     let mut bytes = Vec::new();
     // A record past the page's end comes whole, so read on until it ends.
     let mut length = PAGE + (64 << 10);
@@ -105,6 +106,11 @@ pub fn read_page(
         }
     };
     let range = records.at..records.at + records.bytes.len() as u64;
+    let before = page.before();
+    let before = before.and_then(|before| parser.page_records(file, before, (at, &bytes), true));
+    if let Some(before) = before {
+        parser.prime(file, before);
+    }
     Ok(SessionPage {
         file: file.to_owned(),
         identity: identity.clone(),

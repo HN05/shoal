@@ -25,6 +25,12 @@ impl Page {
         Self(offset / PAGE)
     }
 
+    /// The page before it, which a reader of its records reads first for
+    /// what that page leaves, such as the last usage told; none for page 0.
+    pub fn before(self) -> Option<Self> {
+        self.0.checked_sub(1).map(Self)
+    }
+
     pub fn start(self) -> u64 {
         self.0 * PAGE
     }

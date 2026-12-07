@@ -75,10 +75,18 @@ impl Session {
         }
     }
 
+    /// Reads `records` of `file` for what they leave, such as the last
+    /// usage told, and makes no events of them: the records before those a
+    /// reader starts at, so that it tells nothing they told already.
+    pub fn prime(&mut self, file: &Path, records: PageRecords) {
+        self.read(file, records.at, records.bytes);
+    }
+
     /// The events of the records `records`, which a page of `file` holds,
     /// newest first. Of the usages of one response, it keeps the latest in
-    /// file order, as a follow's reader keeps it. Each page's events stand
-    /// alone, so it takes a session that read nothing.
+    /// file order, as a follow's reader keeps it. It takes a session that
+    /// read nothing of the file but the page before, with
+    /// [`Self::prime`].
     pub fn page(mut self, file: &Path, records: PageRecords) -> Vec<Event> {
         let lines = match self.tool.framing(file) {
             Framing::Lines => split_lines(records.at, records.bytes),
