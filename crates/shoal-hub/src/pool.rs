@@ -3,7 +3,7 @@
 //! start's only record until its claimer records the space. Each machine
 //! calls these operations, which go through the hub; the hub's own machine
 //! answers them itself.
-use std::collections::HashSet;
+use std::{collections::HashSet, time::Duration};
 
 use anyhow::{Context as _, Result, anyhow, ensure};
 use shoal_ids::{
@@ -22,7 +22,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 use shoal_schedule::placement::{
-    Balanced, Placer,
+    Balanced, Placer, Policy,
     pool::{claim_delay, job_claim_delay},
     snapshot::{Machine, Snapshot},
 };
@@ -236,7 +236,8 @@ impl Hub {
     ) -> Result<Vec<Claimable>> {
         let entries = self.local_pool_entries().await?;
         let members = self.local_hub_overview(daemon).await?.members;
-        Ok(claimable(entries, &members, machine))
+        let policy = self.config.current().machine.hub.placement;
+        Ok(claimable(entries, (&members, policy), machine))
     }
 
     /// As the hub: grant `machine` the task of `space`.
@@ -353,10 +354,15 @@ impl Hub {
 }
 
 /// The ungranted tasks of `entries` that `machine`, among `members`, may
-/// claim: those whose profile it fits, which `balanced` ranks it for among
-/// the connected machines, and every CI job, each with the delay of its
-/// claim.
-fn claimable(entries: Vec<PoolEntry>, members: &[Member], machine: &MemberId) -> Vec<Claimable> {
+/// claim under the hub's placement `policy`: those whose profile it fits,
+/// which `balanced` ranks it for among the connected machines, and every CI
+/// job, each with the delay of its claim. Under `local`, which keeps work
+/// where it is found, any machine that found a job claims it at once.
+fn claimable(
+    entries: Vec<PoolEntry>,
+    (members, policy): (&[Member], Policy),
+    machine: &MemberId,
+) -> Vec<Claimable> {
     (entries.into_iter().filter(|entry| entry.grant.is_none()))
         .filter_map(|entry| {
             let origin = entry.task.request.origin.as_deref();
@@ -366,9 +372,10 @@ fn claimable(entries: Vec<PoolEntry>, members: &[Member], machine: &MemberId) ->
                 machines,
             };
             let placement = Balanced.place(&snapshot);
-            let delay = match entry.task.job() {
-                Some(_) => job_claim_delay(&placement, machine),
-                None => claim_delay(&placement, machine)?,
+            let delay = match (entry.task.job(), policy) {
+                (Some(_), Policy::Local) => Duration::ZERO,
+                (Some(_), _) => job_claim_delay(&placement, machine),
+                (None, _) => claim_delay(&placement, machine)?,
             };
             Some(Claimable {
                 task: entry.task,

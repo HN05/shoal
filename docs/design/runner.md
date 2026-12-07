@@ -213,7 +213,9 @@ ranking with the delay for each machine ranked ahead, but when its
 [job admission](queue.md#ci-jobs) has room, apart from the heavy agents' room.
 A job is disposable, heavy work of its repository that needs no agent tool, so
 it goes first to an `intermittent` machine with room, which leaves the
-`always_on` machines' room to lasting work. The machine claims only a job its
+`always_on` machines' room to lasting work. Under the `local` placement policy,
+which keeps work where it is found, every machine that found a job claims it at
+once, and the first claim wins. The machine claims only a job its
 runner takes: its repository's runner is on, the job's labels are among the
 runner's, compared as the forge compares them, and the machine has not passed
 the job over. Reports carry labels in the form the forge compares, as GitHub
