@@ -3,8 +3,9 @@ use std::time::Duration;
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::executions::TrackedAgent;
 
-use super::{SleepFacts, sleep_gives};
+use super::{SleepFacts, command_gives, sleep_gives};
 use crate::executions::ExecutionKind;
+use crate::queue::state::{PauseState, RunningMeasured};
 use crate::stand_in::Fixture;
 
 /// Track an agent in the fixture's workspace `space`.
@@ -111,4 +112,36 @@ fn an_agent_that_keeps_running_gives_nothing() {
     for facts in kept {
         assert_eq!(sleep_gives(&facts, 2 * GIB), None, "{facts:?}");
     }
+}
+
+/// A command expected to use `expected`, which holds `using`.
+fn command(expected: u64, using: u64, pause: PauseState) -> RunningMeasured {
+    RunningMeasured {
+        id: "command".into(),
+        repository: "repo".into(),
+        space: Some("space".into()),
+        running_for: Duration::from_secs(60),
+        using,
+        expected,
+        pause,
+    }
+}
+
+#[test]
+fn a_command_gives_what_it_holds_and_has_yet_to_use() {
+    assert_eq!(
+        command_gives(&command(8 * GIB, 2 * GIB, PauseState::Running)),
+        Some(8 * GIB)
+    );
+    // Past its estimate, it gives what it holds.
+    assert_eq!(
+        command_gives(&command(GIB, 3 * GIB, PauseState::Running)),
+        Some(3 * GIB)
+    );
+    // Paused, it gives what stays in RAM, once its reclaim showed that.
+    let since = std::time::Instant::now();
+    let paused = command(8 * GIB, GIB, PauseState::Paused { since });
+    assert_eq!(command_gives(&paused), Some(GIB));
+    let reclaiming = command(8 * GIB, 6 * GIB, PauseState::Reclaiming { since });
+    assert_eq!(command_gives(&reclaiming), None);
 }

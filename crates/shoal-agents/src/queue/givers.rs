@@ -8,6 +8,7 @@ use anyhow::Result;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_schedule::stopping::{Stop, StopOrder, Work};
 
+use super::state::{PauseState, RunningMeasured};
 use super::target::{Giver, Giving};
 use crate::Agents;
 use crate::control::idle_stop::Candidate;
@@ -35,17 +36,8 @@ impl Agents {
             .collect();
         let order = self.stop_order(daemon, &turns).await;
         let owned = self.owned_memory(turns.keys().cloned().collect()).await?;
-        // A paused command gives what stays in RAM by a stop, once its
-        // reclaim has shown what it freed.
         let commands: HashMap<_, _> = (self.agent_queue.running_measured().into_iter())
-            .filter(|run| !run.reclaiming)
-            .map(|run| {
-                let cost = match run.paused {
-                    true => run.using,
-                    false => run.expected.max(run.using),
-                };
-                (run.id, cost)
-            })
+            .filter_map(|run| Some((run.id.clone(), command_gives(&run)?)))
             .collect();
         let mut givers = Vec::new();
         for stop in order.stops() {
@@ -170,6 +162,18 @@ pub(crate) struct SleepFacts {
     /// What its own processes hold, which its sleep frees; none where none
     /// were found.
     pub(crate) freed: Option<u64>,
+}
+
+/// What the admitted command `run` gives back by a pause or a stop: what
+/// it holds and has yet to use while it runs, and what stays in RAM once
+/// paused. A command whose pause has yet to show what its reclaim freed
+/// gives nothing more meanwhile.
+pub(crate) fn command_gives(run: &RunningMeasured) -> Option<u64> {
+    match run.pause {
+        PauseState::Running => Some(run.expected.max(run.using)),
+        PauseState::Reclaiming { .. } => None,
+        PauseState::Paused { .. } => Some(run.using),
+    }
 }
 
 /// What an idle agent's sleep gives back, if it may sleep for higher-ranked

@@ -99,7 +99,7 @@ struct OneShot {
 
 /// Where an admitted command stands toward a pause for higher-ranked work.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-enum PauseState {
+pub enum PauseState {
     #[default]
     Running,
     /// Paused at `since`, until its wrapper reports that the pause's
@@ -110,7 +110,7 @@ enum PauseState {
 }
 
 impl PauseState {
-    fn paused(self) -> bool {
+    pub fn paused(self) -> bool {
         self != Self::Running
     }
 
@@ -244,10 +244,8 @@ pub struct RunningMeasured {
     pub using: u64,
     /// The memory, in bytes, it is expected to use.
     pub expected: u64,
-    /// Whether higher-ranked work paused it.
-    pub paused: bool,
-    /// Whether it paused and its wrapper has yet to report the reclaim.
-    pub reclaiming: bool,
+    /// Where it stands toward a pause for higher-ranked work.
+    pub pause: PauseState,
 }
 
 /// An admitted one-shot run, as measured memory counts it.
@@ -669,8 +667,7 @@ impl AgentQueue {
                     running_for: run.admitted.borrow().as_ref()?.elapsed(),
                     using: run.using,
                     expected: measured.expected,
-                    paused: run.pause_state.paused(),
-                    reclaiming: matches!(run.pause_state, PauseState::Reclaiming { .. }),
+                    pause: run.pause_state,
                 })
             })
             .collect()

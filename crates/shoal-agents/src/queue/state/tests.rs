@@ -41,7 +41,8 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
     // where swap it held before shows.
     admission.using(6 * GIB, 5 * GIB);
     assert!(queue.waiting_oneshots().is_empty());
-    assert!(queue.running_measured()[0].reclaiming);
+    let reclaiming = queue.running_measured()[0].pause;
+    assert!(matches!(reclaiming, PauseState::Reclaiming { .. }));
     // The reclaim's end carries its readings, which count with it.
     admission.reclaimed(GIB, 5 * GIB);
     let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
