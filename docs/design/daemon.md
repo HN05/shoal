@@ -744,9 +744,16 @@ record, which the log keeps as MessagePack with named fields. A schema lists
 its kinds, and a kind refers only to its own schema's kinds and core's.
 
 Only the owner crate makes a kind's writer, a type with a private field that
-each put and remove takes, so the compiler keeps other crates from writing
-the records. A query by a value no index names reads the kind's records and
-filters them in Rust.
+each put and remove takes. For a kind of the owner's own schema, the
+compiler keeps other crates from writing the records. A query by a value no
+index names reads the kind's records and filters them in Rust.
+
+A kind that the tables of other schemas refer to lives in core, as such a
+table does under [Schemas](#schemas), while another crate owns it. Its
+declaration makes the writer public, and `scripts/table_owners.toml` names
+its owner under `[writers]`. CI's `scripts/check_table_owners.py` then
+refuses the writer anywhere but in the owner's code and in `shoal-store`'s
+test-support seeds, through which other crates' tests record such kinds.
 
 ### Writes
 

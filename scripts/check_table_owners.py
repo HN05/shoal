@@ -9,7 +9,13 @@ for tests or test support. An `INSERT`, `REPLACE`, upsert, `UPDATE` or
 declaration the table its transition moves. Each counts against the crate
 whose directory holds the file. A trigger writes no table, as
 `check_triggers.py` checks. The listing's exceptions accept a crate's writes
-to a table that break the rule today, and each must still match one."""
+to a table that break the rule today, and each must still match one.
+
+It also fails when a crate makes the writer of a core record kind that
+another crate owns, which `stored_record!` declares with `writer = pub
+Writer;` and the listing's `[writers]` names. The owner's code, tests
+included, makes it, and so do `shoal-store`'s test-support seeds, through
+which other crates' tests record such kinds."""
 import re
 import sqlite3
 import sys
@@ -41,6 +47,13 @@ TEST_MODULE = re.compile(
     r"#\[cfg\(\s*(?:" + TEST_ONLY + r")\s*\)\]\s*(?:#\[[^\]]*\]\s*)*"
     r"(?:pub(?:\([\w:\s]+\))?\s+)?mod\s+(?P<name>\w+)\s*(?:;|(?P<body>\{))")
 RUST_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
+# A core record kind's writer that any crate can make, by its name.
+PUBLIC_WRITER = re.compile(r"\bwriter\s*=\s*pub\s+(\w+)\s*;")
+# Where the seeds live that record such kinds for other crates' tests.
+SEEDS = "crates/shoal-store/src/test_support/"
+WRITER_RULE = ("only the crate that owns a record kind writes its records, and other crates' "
+               "tests record them through shoal-store's seeds; docs/design/daemon.md, under "
+               "Live state, says why")
 
 
 @dataclass(frozen=True, order=True)
@@ -208,19 +221,63 @@ def stale_exceptions(exceptions, broken):
             for table in sorted(map(str.lower, written)) if (crate, table) not in crates]
 
 
+def made_writers(workspace, path, code, writers):
+    """Each writer of *writers*, {writer: owner}, that the Rust file at
+    *path*, whose *code* has its comments blanked, makes outside its owner
+    and the seeds."""
+    crate = workspace.owner(path)
+    for writer, owner in sorted(writers.items()):
+        if crate == owner or path.startswith(SEEDS):
+            continue
+        for made in re.finditer(rf"\b{writer}::new\s*\(", code):
+            yield Problem(path, code.count("\n", 0, made.start()) + 1, writer,
+                          f"is made in {crate}, but {owner} owns its kind: change the records "
+                          f"through an operation of {owner}, or in a test through "
+                          f"shoal-store's seeds; {WRITER_RULE}")
+
+
+def writer_problems(root, every, workspace, writers):
+    """Each writer of *writers*, {writer: owner}, that a crate other than its
+    owner makes in the packages whose directories *every* lie under *root*,
+    each public writer *writers* does not name, and each it names that no
+    kind declares."""
+    found, declared = [], set()
+    for path in sources(root, every):
+        if not path.endswith(".rs"):
+            continue
+        text = (Path(root) / path).read_text()
+        code = RUST_COMMENT.sub(lambda match: blank(match.group(0)), text)
+        for public in PUBLIC_WRITER.finditer(code):
+            declared.add(public.group(1))
+            if public.group(1) not in writers:
+                found.append(Problem(path, code.count("\n", 0, public.start()) + 1,
+                                     public.group(1), "can be made by any crate: name the "
+                                     f"crate that owns its kind under [writers] in {LISTING}"))
+        found += made_writers(workspace, path, code, writers)
+    found += [Problem(LISTING, 0, writer, "is listed under [writers], but no kind declares it "
+                      "with `writer = pub`: remove its entry")
+              for writer in sorted(writers) if writer not in declared]
+    found += [Problem(LISTING, 0, writer, f"is owned by {owner}, which is no crate of the "
+                      "workspace: name the crate that owns its kind")
+              for writer, owner in sorted(writers.items()) if owner not in workspace.directories]
+    return found
+
+
 def problems(root, directories, listing):
-    """Every refused write, listing mistake and stale exception in the
-    packages whose *directories*, a {crate: directories} map, lie under
-    *root*, sorted."""
+    """Every refused write, writer made outside its owner, listing mistake
+    and stale exception in the packages whose *directories*, a {crate:
+    directories} map, lie under *root*, sorted."""
     every = [directory for owned in directories.values() for directory in owned]
     texts = production_texts(root, every)
     tables = {table: path for path, text in sorted(texts.items()) if is_schema(path)
               for table in schema_tables(text)}
     found, owners = listing_problems(listing, tables, set(directories))
     exceptions = listing.get("exceptions", {})
-    broken = violations(crate_writes(Workspace(directories, {}), texts), owners)
+    workspace = Workspace(directories, {})
+    broken = violations(crate_writes(workspace, texts), owners)
     found += [refused(write, owners) for write in broken if not excepted(write, exceptions)]
     found += stale_exceptions(exceptions, broken)
+    found += writer_problems(root, every, workspace, listing.get("writers", {}))
     return sorted(found)
 
 
@@ -230,7 +287,8 @@ def main():
     found = problems(metadata["workspace_root"], directories,
                      tomllib.loads(OWNERS.read_text()))
     for problem in found:
-        print(f"::error file={problem.path},line={problem.line}::{problem}; {RULE}",
+        rule = "" if WRITER_RULE in problem.reason else f"; {RULE}"
+        print(f"::error file={problem.path},line={problem.line}::{problem}{rule}",
               file=sys.stderr)
     if found:
         sys.exit(1)

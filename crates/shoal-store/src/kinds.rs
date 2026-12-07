@@ -360,6 +360,12 @@ pub fn put_moved(
 /// only the declaring crate makes, as `Writer::new()`, which every put and
 /// remove of the kind's records takes.
 ///
+/// A kind of core that another crate writes, since other schemas' tables
+/// refer to it, declares `writer = pub Writer;`. Any crate can then make
+/// the writer, so `scripts/table_owners.toml` names the crate that owns
+/// it, and CI refuses `Writer::new()` outside that crate and `shoal-store`'s
+/// test-support seeds.
+///
 /// Its test pins the record's schema and `$samples` in the schema's
 /// `tests/fixtures/records`, as `<name>.kind`.
 #[doc(hidden)]
@@ -367,22 +373,49 @@ pub fn put_moved(
 macro_rules! __record_kind {
     (
         $(#[$meta:meta])*
+        $vis:vis $name:ident($value:ty) kind $kind:ident { $($items:tt)* }
+        schema = $schema:path;
+        writer = pub $writer:ident;
+        samples = $samples:expr $(;)?
+    ) => {
+        $crate::__record_kind! {
+            @declare (pub) $(#[$meta])*
+            $vis $name($value) kind $kind { $($items)* }
+            schema = $schema; writer = $writer; samples = $samples;
+        }
+    };
+    (
+        $(#[$meta:meta])*
+        $vis:vis $name:ident($value:ty) kind $kind:ident { $($items:tt)* }
+        schema = $schema:path;
+        writer = $writer:ident;
+        samples = $samples:expr $(;)?
+    ) => {
+        $crate::__record_kind! {
+            @declare (pub(crate)) $(#[$meta])*
+            $vis $name($value) kind $kind { $($items)* }
+            schema = $schema; writer = $writer; samples = $samples;
+        }
+    };
+    (
+        @declare ($($made_by:tt)*)
+        $(#[$meta:meta])*
         $vis:vis $name:ident($value:ty) kind $kind:ident {
             $($items:tt)*
         }
         schema = $schema:path;
         writer = $writer:ident;
-        samples = $samples:expr $(;)?
+        samples = $samples:expr;
     ) => {
         $(#[$meta])*
         $vis enum $name {}
 
-        /// The handle that writes the kind's records, which only its crate
-        /// makes.
+        /// The handle that writes the kind's records, which only the crate
+        /// that owns the kind makes.
         $vis struct $writer(());
 
         impl $writer {
-            pub(crate) const fn new() -> Self {
+            $($made_by)* const fn new() -> Self {
                 Self(())
             }
         }
