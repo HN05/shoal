@@ -62,7 +62,7 @@
         "at": {
           "$ref": "#/$defs/UnixTime"
         },
-        "issue": {
+        "item": {
           "anyOf": [
             {
               "$ref": "#/$defs/ItemRef"

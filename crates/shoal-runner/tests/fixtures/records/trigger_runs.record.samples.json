@@ -1,21 +1,21 @@
 [
   {
     "at": 1700000000,
-    "issue": "https://forge.example/team/repo/issues/12",
+    "item": "https://forge.example/team/repo/issues/12",
     "queue_entry": null,
     "reason": null,
     "space_id": "space-1"
   },
   {
     "at": 1700000100,
-    "issue": null,
+    "item": null,
     "queue_entry": "entry-1",
     "reason": null,
     "space_id": null
   },
   {
     "at": 1700000200,
-    "issue": null,
+    "item": null,
     "queue_entry": null,
     "reason": "a run of the trigger still works",
     "space_id": null

@@ -18,8 +18,8 @@ pub(super) struct Firing {
     /// The source's input, which the filter, templates and key read.
     pub input: Input,
     pub at: UnixTime,
-    /// The issue an `unowned_issue` trigger fires for.
-    pub issue: Option<ItemRef>,
+    /// The issue or PR a polling source fires for.
+    pub item: Option<ItemRef>,
 }
 
 /// A run, with what it waits to launch while queued.
@@ -54,8 +54,8 @@ impl Runner {
     ) -> Result<Fired> {
         if let Some(condition) = filter::failing(&trigger.trigger.filter, &firing.input.document) {
             let condition = condition.to_string();
-            let issue = firing.issue.clone();
-            return Ok(Fired::Dropped { condition, issue });
+            let item = firing.item.clone();
+            return Ok(Fired::Dropped { condition, item });
         }
         let (scope, name, at) = (trigger.scope(), trigger.name.clone(), firing.at);
         self.store
@@ -328,6 +328,6 @@ pub(super) fn run(firing: &Firing, outcome: RunOutcome, reason: Option<String>) 
         reason,
         space_id: None,
         queue_entry: None,
-        issue: firing.issue.clone(),
+        item: firing.item.clone(),
     }
 }

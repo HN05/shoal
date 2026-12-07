@@ -33,21 +33,21 @@ pub(super) fn runs() -> Vec<StoredRun> {
             reason: None,
             space_id: Some(SpaceId::from("space-1")),
             queue_entry: None,
-            issue: Some("https://forge.example/team/repo/issues/12".parse().unwrap()),
+            item: Some("https://forge.example/team/repo/issues/12".parse().unwrap()),
         },
         StoredRun {
             at: UnixTime::from_seconds(1_700_000_100),
             reason: None,
             space_id: None,
             queue_entry: Some(QueueEntryId::from("entry-1")),
-            issue: None,
+            item: None,
         },
         StoredRun {
             at: UnixTime::from_seconds(1_700_000_200),
             reason: Some("a run of the trigger still works".to_owned()),
             space_id: None,
             queue_entry: None,
-            issue: None,
+            item: None,
         },
     ]
 }

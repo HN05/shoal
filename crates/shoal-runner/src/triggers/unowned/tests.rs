@@ -101,7 +101,7 @@ async fn a_labelled_issue_unowned_for_the_delay_starts_one_urgent_agent() {
     pass(fixture, start + 10 * MINUTE).await;
     let runs = runs(fixture, "fix-main").await;
     assert_eq!(outcomes(&runs), [RunOutcome::Started]);
-    assert_eq!(runs[0].issue.as_ref(), Some(&forge.issue()));
+    assert_eq!(runs[0].item.as_ref(), Some(&forge.issue()));
     let launched = fixture.recorded.launched.lock().unwrap().clone();
     let launch = &launched[0].1;
     assert_eq!(launch.priority.unwrap().to_string(), "urgent");
@@ -273,7 +273,7 @@ async fn a_manual_run_fires_at_once_for_each_unowned_issue() {
         (ran.outcome, ran.origin),
         (RunOutcome::Started, RunOrigin::Manual)
     );
-    assert_eq!(ran.issue.as_ref(), Some(&forge.issue()));
+    assert_eq!(ran.item.as_ref(), Some(&forge.issue()));
     // A sample request is a webhook trigger's.
     assert!(run(Some(WebhookRequest::default())).await.is_err());
 }
@@ -375,7 +375,7 @@ async fn a_pass_fires_for_no_issue_an_earlier_run_of_it_took() {
 
     let runs = runs(fixture, "unblock").await;
     assert_eq!(outcomes(&runs), [RunOutcome::Started]);
-    assert_eq!(runs[0].issue.as_ref(), Some(&forge.issue()));
+    assert_eq!(runs[0].item.as_ref(), Some(&forge.issue()));
 }
 
 #[tokio::test]
@@ -416,7 +416,7 @@ async fn an_issue_that_cannot_be_read_fails_alone() {
 
     let first = runs(fixture, "unblock").await;
     assert_eq!(outcomes(&first), [RunOutcome::Failed, RunOutcome::Started]);
-    assert_eq!(first[0].issue.as_ref(), Some(&gone));
+    assert_eq!(first[0].item.as_ref(), Some(&gone));
     // The failed issue waits out the delay again; the other is held a day.
     pass(fixture, start + 15 * MINUTE).await;
     pass(fixture, start + 20 * MINUTE).await;

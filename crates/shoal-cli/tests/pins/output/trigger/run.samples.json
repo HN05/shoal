@@ -4,7 +4,7 @@
       "result": "ran",
       "run": {
         "at": 1795900000,
-        "issue": "https://forge.example/team/app/issues/12",
+        "item": "https://forge.example/team/app/issues/12",
         "origin": "source",
         "outcome": "started",
         "queue_entry": "queue_entry 0",
@@ -13,7 +13,7 @@
     },
     {
       "condition": "condition 1",
-      "issue": "https://forge.example/team/app/issues/12",
+      "item": "https://forge.example/team/app/issues/12",
       "result": "dropped"
     },
     {

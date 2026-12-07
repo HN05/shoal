@@ -33,7 +33,7 @@ fn rows_name_where_each_trigger_is_and_what_its_last_run_did() {
         reason: None,
         space_id: Some("s1".into()),
         queue_entry: None,
-        issue: None,
+        item: None,
     };
     let triggers = [
         status("nightly", None, None),
@@ -102,7 +102,7 @@ fn an_unowned_issue_trigger_lists_each_issue_it_waits_to_fire_for() {
 }
 
 #[test]
-fn each_firing_names_the_issue_it_fired_for() {
+fn each_firing_names_the_item_it_fired_for() {
     let run = TriggerRun {
         at: UnixTime::now(),
         origin: RunOrigin::Manual,
@@ -110,16 +110,16 @@ fn each_firing_names_the_issue_it_fired_for() {
         reason: None,
         space_id: Some("s1".into()),
         queue_entry: None,
-        issue: Some("https://forge.example/team/repo/issues/12".parse().unwrap()),
+        item: Some("https://forge.example/team/repo/issues/12".parse().unwrap()),
     };
     let dropped = Fired::Dropped {
         condition: "issue.title".into(),
-        issue: None,
+        item: None,
     };
 
     assert_eq!(
         fired_text("fix-main", &Fired::Ran { run }),
-        "Trigger fix-main, issue https://forge.example/team/repo/issues/12: started space s1"
+        "Trigger fix-main, https://forge.example/team/repo/issues/12: started space s1"
     );
     assert!(fired_text("fix-main", &dropped).starts_with("Trigger fix-main: its filter"));
 }

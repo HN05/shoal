@@ -62,7 +62,7 @@ struct StoredRun {
     reason: Option<String>,
     space_id: Option<SpaceId>,
     queue_entry: Option<QueueEntryId>,
-    issue: Option<ItemRef>,
+    item: Option<ItemRef>,
 }
 
 impl StoredRun {
@@ -72,7 +72,7 @@ impl StoredRun {
             reason: run.reason.clone(),
             space_id: run.space_id.clone(),
             queue_entry: run.queue_entry.clone(),
-            issue: run.issue.clone(),
+            item: run.item.clone(),
         }
     }
 }
@@ -156,7 +156,7 @@ fn run(row: &Row<'_>) -> rusqlite::Result<(i64, TriggerRun)> {
         reason: stored.reason,
         space_id: stored.space_id,
         queue_entry: stored.queue_entry,
-        issue: stored.issue,
+        item: stored.item,
     };
     Ok((row.get(0)?, run))
 }
@@ -227,7 +227,7 @@ pub fn amend_run(db: &Write<'_>, id: i64, change: impl FnOnce(&mut TriggerRun)) 
 }
 
 /// Record how the queued run `id` ended, as `settled` did, keeping its
-/// time, origin and issue, and dropping what it waited to launch.
+/// time, origin and item, and dropping what it waited to launch.
 pub fn settle_run(db: &Write<'_>, id: i64, settled: &TriggerRun) -> Result<()> {
     amend_run(db, id, |run| {
         run.reason = settled.reason.clone();

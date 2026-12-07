@@ -23,7 +23,7 @@
             "condition": {
               "type": "string"
             },
-            "issue": {
+            "item": {
               "anyOf": [
                 {
                   "$ref": "#/$defs/ItemRef"
@@ -78,7 +78,7 @@
         "at": {
           "$ref": "#/$defs/UnixTime"
         },
-        "issue": {
+        "item": {
           "anyOf": [
             {
               "$ref": "#/$defs/ItemRef"

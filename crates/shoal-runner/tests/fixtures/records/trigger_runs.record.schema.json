@@ -19,7 +19,7 @@
     "at": {
       "$ref": "#/$defs/UnixTime"
     },
-    "issue": {
+    "item": {
       "anyOf": [
         {
           "$ref": "#/$defs/ItemRef"
@@ -61,7 +61,7 @@
     "reason",
     "space_id",
     "queue_entry",
-    "issue"
+    "item"
   ],
   "title": "StoredRun",
   "type": "object"

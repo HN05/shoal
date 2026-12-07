@@ -107,7 +107,7 @@ async fn fire(
     let context = trigger_context(ctx, repository).await?;
     let fired = crate::client::triggers::run(&ctx.paths, context, name.clone(), sample).await?;
     let message = match fired.is_empty() {
-        true => format!("Trigger {name}: no issue matches while unowned"),
+        true => format!("Trigger {name}: it matches no issue or PR"),
         false => (fired.iter())
             .map(|fired| fired_text(&name, fired))
             .collect::<Vec<_>>()
@@ -119,18 +119,18 @@ async fn fire(
     Ok(i32::from(failed))
 }
 
-/// What became of one firing of the trigger `name`, naming the issue it
-/// fired for.
+/// What became of one firing of the trigger `name`, naming the issue or PR
+/// it fired for.
 fn fired_text(name: &str, fired: &Fired) -> String {
-    let (issue, text) = match fired {
-        Fired::Ran { run } => (run.issue.as_ref(), run_text(run)),
-        Fired::Dropped { condition, issue } => (
-            issue.as_ref(),
+    let (item, text) = match fired {
+        Fired::Ran { run } => (run.item.as_ref(), run_text(run)),
+        Fired::Dropped { condition, item } => (
+            item.as_ref(),
             format!("its filter dropped the firing, since {condition} does not hold"),
         ),
     };
-    match issue {
-        Some(issue) => format!("Trigger {name}, issue {issue}: {text}"),
+    match item {
+        Some(item) => format!("Trigger {name}, {item}: {text}"),
         None => format!("Trigger {name}: {text}"),
     }
 }

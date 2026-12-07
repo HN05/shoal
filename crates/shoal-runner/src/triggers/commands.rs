@@ -84,7 +84,7 @@ impl Runner {
             origin: RunOrigin::Manual,
             input,
             at: now,
-            issue: None,
+            item: None,
         };
         Ok(vec![self.fire_trigger(daemon, &trigger, firing).await?])
     }

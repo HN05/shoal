@@ -64,7 +64,7 @@ pub(super) async fn fire(fixture: &Fixture, name: &str) -> Option<TriggerRun> {
         origin: RunOrigin::Manual,
         input: serde_json::json!({ "trigger": name }).into(),
         at: UnixTime::now(),
-        issue: None,
+        item: None,
     };
     match fixture.runner.fire_trigger(&daemon, &trigger, firing).await {
         Ok(Fired::Ran { run }) => Some(run),
@@ -215,7 +215,7 @@ async fn record_started(
         reason: None,
         space_id,
         queue_entry,
-        issue: None,
+        item: None,
     };
     fixture
         .runner

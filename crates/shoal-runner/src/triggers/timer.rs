@@ -101,7 +101,7 @@ impl Runner {
                 origin: RunOrigin::Source,
                 input,
                 at: now,
-                issue: None,
+                item: None,
             };
             self.fire_trigger(daemon, trigger, firing).await?;
         }
@@ -155,7 +155,7 @@ impl Runner {
             origin: RunOrigin::Source,
             input: Default::default(),
             at: now,
-            issue: None,
+            item: None,
         };
         let run = self
             .launch_trigger(daemon, trigger, &firing, queued.waiting)
@@ -197,6 +197,6 @@ fn missed_run(first: UnixTime, last: UnixTime) -> TriggerRun {
         reason: Some(reason),
         space_id: None,
         queue_entry: None,
-        issue: None,
+        item: None,
     }
 }

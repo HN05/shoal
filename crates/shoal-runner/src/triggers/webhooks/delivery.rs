@@ -208,7 +208,7 @@ impl Runner {
             origin: RunOrigin::Source,
             input: webhook::input(&trigger.name, request, at),
             at,
-            issue: None,
+            item: None,
         };
         self.fire_trigger(daemon, trigger, firing).await.map(drop)
     }

@@ -11,7 +11,7 @@ fn run(outcome: RunOutcome, space: Option<&str>) -> TriggerRun {
         reason: None,
         space_id: space.map(Into::into),
         queue_entry: None,
-        issue: None,
+        item: None,
     }
 }
 

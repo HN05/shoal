@@ -16,7 +16,7 @@ fn forgetting_a_repository_drops_its_triggers_state_alone() -> anyhow::Result<()
         reason: None,
         space_id: None,
         queue_entry: None,
-        issue: None,
+        item: None,
     };
     for scope in ["gone", "kept", "global"] {
         state(db, scope, "nightly", now)?;

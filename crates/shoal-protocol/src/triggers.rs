@@ -67,9 +67,9 @@ pub enum Fired {
     /// The filter dropped it, at the first condition that did not hold.
     Dropped {
         condition: String,
-        /// The issue an `unowned_issue` trigger fired for.
+        /// The issue or PR a polling source fired for.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        issue: Option<ItemRef>,
+        item: Option<ItemRef>,
     },
 }
 
@@ -91,9 +91,9 @@ pub struct TriggerRun {
     /// before it opened its space, or that a queued run waits for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue_entry: Option<QueueEntryId>,
-    /// The issue an `unowned_issue` trigger fired for.
+    /// The issue or PR a polling source fired for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issue: Option<ItemRef>,
+    pub item: Option<ItemRef>,
 }
 
 /// A configured trigger with its runtime state, as `shoal trigger ls`
