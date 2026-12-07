@@ -6,19 +6,14 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
-use anyhow::Result;
 use arc_swap::ArcSwap;
-use rusqlite::Connection;
 use tokio::sync::Notify;
 
 use crate::boundary::Boundary;
 use crate::kinds::KindInfo;
 use crate::log::Sequence;
 use crate::schema::Schema;
-use crate::state::{
-    State,
-    load::{self, Unknown},
-};
+use crate::state::State;
 use crate::write::Committed;
 
 /// The fewest bytes of state entries that make a snapshot due, whatever
@@ -54,11 +49,27 @@ impl Live {
         }
     }
 
+    /// A live state of `schemas` that holds no records, for a write that
+    /// touches none before the records are migrated, as opening's does.
+    pub fn unloaded(schemas: &[&'static Schema]) -> Self {
+        Self::new(schemas, State::empty(&kinds_of(schemas)), Taken::NONE, 0)
+    }
+
     /// The live state of `schemas` that `db` keeps, for a write on a test's
-    /// own connection, which leaves out the kinds `schemas` lack.
-    pub fn loaded(db: &Connection, schemas: &[&'static Schema]) -> Result<Self> {
+    /// own connection, which leaves out the kinds `schemas` lack. A
+    /// database without the change log, as a test's bare tables, holds no
+    /// records.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn loaded(db: &rusqlite::Connection, schemas: &[&'static Schema]) -> anyhow::Result<Self> {
+        use crate::state::load::{self, Unknown};
+
         let kinds = kinds_of(schemas);
-        let state = match kinds.is_empty() {
+        let state = match kinds.is_empty()
+            || !crate::exists(
+                db,
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='log'",
+                [],
+            )? {
             true => State::empty(&kinds),
             false => load::load(db, &kinds, Unknown::Skip)?,
         };

@@ -17,12 +17,12 @@ pub static CORE: Schema = Schema {
     migrations: MIGRATIONS,
     rebuilds: &[445, 446, 449],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[],
+    kinds: &[crate::kind_ids::LastIdKind::INFO],
     table_references: &[],
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 452;
+pub const SCHEMA_VERSION: i64 = 453;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -92,6 +92,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0452_step_numbers.sql"),
         Some(Step::Before(step_numbers::number_steps)),
     ),
+    (453, include_str!("migrations/0453_last_ids.sql"), None),
 ];
 
 /// The workspace a chat ran in, which the records of a removed chat and of

@@ -35,6 +35,7 @@ pub struct Write<'c> {
 impl<'c> Write<'c> {
     /// A transaction on a connection of its own, as a test's, over the
     /// records of core's kinds that `db` holds.
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn begin(db: &'c mut Connection) -> Result<Self> {
         let live = Arc::new(Live::loaded(db, &[&crate::CORE])?);
         Self::begin_live(db, live)

@@ -31,6 +31,7 @@ pub(crate) enum Unknown {
     Refuse,
     /// Leave them out, as a write on a test's own connection does, which
     /// knows only core's kinds.
+    #[cfg(any(test, feature = "test-support"))]
     Skip,
 }
 
@@ -92,11 +93,11 @@ pub(crate) fn decoded(
     for (kind, records) in kept.records {
         let Some(info) = kinds.iter().find(|info| info.name() == kind) else {
             match (unknown, records.is_empty()) {
-                (Unknown::Skip, _) | (_, true) => continue,
                 (Unknown::Refuse, false) => bail!(
                     "the store keeps records of kind {kind}, which this Shoal version lacks: \
                      a newer version wrote them"
                 ),
+                _ => continue,
             }
         };
         let target = state.kind_mut(*info);
@@ -109,6 +110,7 @@ pub(crate) fn decoded(
 }
 
 /// The state `db` keeps, of `kinds`.
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn load(
     db: &Connection,
     kinds: &[&'static dyn KindInfo],

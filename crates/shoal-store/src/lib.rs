@@ -9,6 +9,7 @@ mod executions;
 mod guards;
 pub mod jobs;
 pub mod journal;
+pub mod kind_ids;
 pub mod kinds;
 pub mod lifecycle;
 pub mod log;

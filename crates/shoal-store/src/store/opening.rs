@@ -15,7 +15,9 @@ use crate::state::load::{self, Unknown};
 /// state.
 pub(super) fn open(db: &mut Connection, schemas: &[&'static Schema]) -> Result<Live> {
     crate::schema::migrate::migrate(db, schemas).context("migrate Shoal state database")?;
-    let write = crate::Write::begin(db)?;
+    // No records: they are decoded only once `load_live` migrated them.
+    let unloaded = std::sync::Arc::new(Live::unloaded(&[&crate::CORE]));
+    let write = crate::Write::begin_live(db, unloaded)?;
     (crate::log::dictionaries::insert_shipped(&write))
         .context("insert the change log's dictionaries")?;
     write.commit()?;
