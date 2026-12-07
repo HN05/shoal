@@ -12,6 +12,7 @@ use crate::cut_off_jobs::records::HeldJobKind;
 use crate::directory::numbers::{NumberKind, ReservedKind};
 use crate::directory::overlaps::records::{DeliveryKind, OverlapKind};
 use crate::directory::records::KeptRemovedKind;
+use crate::directory::repositories::{RepositoryKind, RepositoryNumberKind};
 use crate::directory::space_claims::{RevisionKind, SpaceClaimKind};
 use crate::directory::stored::{CopyKind, ListingKind};
 use crate::escalation::EscalationKind;
@@ -33,7 +34,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 43,
+    version: 44,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -73,6 +74,8 @@ pub static SCHEMA: Schema = Schema {
         KeptRemovedKind::INFO,
         NumberKind::INFO,
         ReservedKind::INFO,
+        RepositoryKind::INFO,
+        RepositoryNumberKind::INFO,
     ],
     table_references: &[],
 };
@@ -179,6 +182,11 @@ const MIGRATIONS: &[Migration] = &[
         43,
         include_str!("migrations/0043_directory_in_records.sql"),
         Some(Step::Before(records::move_directory)),
+    ),
+    (
+        44,
+        include_str!("migrations/0044_repositories_in_records.sql"),
+        Some(Step::Before(records::move_repositories)),
     ),
 ];
 

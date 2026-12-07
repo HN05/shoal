@@ -1,6 +1,5 @@
 //! The hub's alert once a machine whose spaces had something to do stays
 //! unreachable.
-use rusqlite::Connection;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,

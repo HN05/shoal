@@ -24,7 +24,7 @@ pub(crate) mod overlaps;
 pub(crate) mod records;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use records::seed_listed;
-mod repositories;
+pub(crate) mod repositories;
 mod restore_claims;
 pub(crate) mod space_claims;
 pub(crate) mod stored;
@@ -141,7 +141,7 @@ impl Hub {
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
                 let answered_in = space_claims::next_revision(tx)?;
                 let numbering = Numbering {
-                    repositories: repositories::numbers_of(tx, &member)?,
+                    repositories: repositories::numbers_of(&tx.state(), &member),
                     ..numbers::kept_for(tx, &member, answered_in)?
                 };
                 Ok((conflicts, overlaps, numbering, arrivals))
@@ -270,7 +270,7 @@ impl Hub {
     /// that wait in its pool.
     pub(super) async fn local_repositories(&self, daemon: &dyn Daemon) -> Result<Directory> {
         let machines = self.local_machines(daemon).await?;
-        let repositories = self.store.read(|db| repositories::read(db)).await?;
+        let repositories = repositories::read(&self.store.state());
         Ok(Directory {
             machines,
             repositories,

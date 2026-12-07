@@ -9,7 +9,7 @@ use shoal_store::records::Json;
 
 shoal_store::stored_record! {
     /// A link message the hub or a machine keeps as it was sent.
-    pub KeptMessage(Kept) in hub_pool.task, hub_repositories.summary;
+    pub KeptMessage(Kept) in hub_pool.task;
     schema = crate::SCHEMA;
     samples = tests::kept();
 }

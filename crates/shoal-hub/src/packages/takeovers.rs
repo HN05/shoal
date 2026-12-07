@@ -6,7 +6,6 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail};
-use rusqlite::Connection;
 use shoal_core::fsutil::off_runtime;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
@@ -15,11 +14,11 @@ use shoal_protocol::hub::{
 };
 
 use super::handovers::records::HandoverState;
-use shoal_store::State;
 use crate::{
     Hub, daemon::Daemon, directory::takeovers::owners_package, membership, session::unexpected,
     streams::Answering, time::UnixTime,
 };
+use shoal_store::State;
 
 impl Hub {
     /// The package the hub keeps of the space `id`, whose machine is

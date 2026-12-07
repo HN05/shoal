@@ -21,7 +21,7 @@ fn of_origin(id: &str, origin: &str, number: u32) -> RegisteredRepository {
 /// The number the hub gave each of `member`'s repositories, by ID.
 fn numbers(db: &mut Connection, member: &str) -> Vec<(String, u32)> {
     let tx = crate::test_support::write(db).unwrap();
-    let mut numbers: Vec<_> = (numbers_of(&tx, &MemberId::from(member.to_owned())).unwrap())
+    let mut numbers: Vec<_> = (numbers_of(&tx.state(), &MemberId::from(member.to_owned())))
         .into_iter()
         .map(|numbering| (numbering.repository.to_string(), numbering.number.get()))
         .collect();
@@ -38,7 +38,7 @@ fn replaced(db: &mut Connection, member: &str, repositories: &[RegisteredReposit
 /// Each listed repository's machine and name.
 fn listed(db: &mut Connection) -> Vec<(String, String)> {
     let tx = crate::test_support::write(db).unwrap();
-    (read(&tx).unwrap().into_iter())
+    (read(&tx.state()).into_iter())
         .map(|listed| {
             (
                 listed.machine.to_string(),
@@ -146,12 +146,7 @@ fn a_number_stays_held_while_a_summary_another_release_wrote_holds_it() {
     let web = of_origin("web", "forge/web", 5);
     replaced(&mut db, "desk", std::slice::from_ref(&web));
     // Desk stays offline across the hub's upgrade.
-    let older = kept_messages::of_release(Some("0.1.0"), &web);
-    db.execute(
-        "UPDATE hub_repositories SET summary=?1 WHERE member_id='desk'",
-        [older],
-    )
-    .unwrap();
+    written_by_older(&mut db, |stored| stored.member_id.as_str() == "desk", &web);
     replaced(&mut db, "laptop", &[of_origin("app", "forge/app", 5)]);
     assert_eq!(numbers(&mut db, "laptop"), [("app".into(), 1)]);
 }
@@ -223,12 +218,11 @@ fn a_report_that_crossed_the_hub_s_answer_keeps_its_numbers_across_an_upgrade() 
     // Laptop lost the answer, and the hub's upgrade leaves the summaries
     // it wrote unread.
     for repository in &report {
-        let older = kept_messages::of_release(Some("0.1.0"), repository);
-        db.execute(
-            "UPDATE hub_repositories SET summary=?1 WHERE repository_id=?2",
-            params![older, repository.id],
-        )
-        .unwrap();
+        written_by_older(
+            &mut db,
+            |stored| stored.repository_id == repository.id,
+            repository,
+        );
     }
     replaced(&mut db, "laptop", &report);
     assert_eq!(numbers(&mut db, "laptop"), given);
@@ -254,4 +248,53 @@ fn forgetting_a_machine_frees_the_numbers_only_it_held() {
         numbers(&mut db, "laptop"),
         [("api".into(), 1), ("app".into(), 3)]
     );
+}
+
+/// Keep `summary` as release 0.1.0 wrote it in each record `which` takes,
+/// as an upgrade leaves the summaries a machine wrote before it.
+fn written_by_older(
+    db: &mut Connection,
+    which: impl Fn(&StoredRepository) -> bool,
+    summary: &RegisteredRepository,
+) {
+    let tx = crate::test_support::write(db).unwrap();
+    let state = tx.state();
+    for stored in state.all::<RepositoryKind>().filter(|stored| which(stored)) {
+        let older = StoredRepository {
+            summary: kept_messages::kept_by(Some("0.1.0"), summary),
+            ..stored.clone()
+        };
+        tx.put(&RepositoryWriter::new(), older);
+    }
+    tx.commit().unwrap();
+}
+
+pub(super) fn repositories() -> Vec<StoredRepository> {
+    let repository = |id: &str, number, release| StoredRepository {
+        member_id: MemberId::from("laptop".to_owned()),
+        repository_id: RepositoryId::from(id.to_owned()),
+        number,
+        summary: kept_messages::kept_by(release, &serde_json::json!({"name": "repo"})),
+    };
+    vec![
+        repository("repo-0", Some(RepositoryNumber::new(1)), Some("0.26.1")),
+        repository("repo-1", None, None),
+    ]
+}
+
+pub(super) fn held_numbers() -> Vec<HeldNumber> {
+    vec![
+        HeldNumber {
+            number: RepositoryNumber::new(1),
+            origin: Some("git@forge.example:team/repo.git".to_owned()),
+            member_id: None,
+            repository_id: None,
+        },
+        HeldNumber {
+            number: RepositoryNumber::new(2),
+            origin: None,
+            member_id: Some(MemberId::from("laptop".to_owned())),
+            repository_id: Some(RepositoryId::from("repo-1".to_owned())),
+        },
+    ]
 }

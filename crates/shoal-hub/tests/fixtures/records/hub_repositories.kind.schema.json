@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "Kept": {
+      "additionalProperties": false,
+      "properties": {
+        "message": true,
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "RepositoryNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepositoryNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "summary": {
+      "$ref": "#/$defs/Kept"
+    }
+  },
+  "required": [
+    "member_id",
+    "repository_id",
+    "summary"
+  ],
+  "title": "StoredRepository",
+  "type": "object"
+}

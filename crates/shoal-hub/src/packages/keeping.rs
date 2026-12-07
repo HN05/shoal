@@ -1,6 +1,5 @@
 //! The hub's side of packages: keeping each space's latest one, whole,
 //! before it replaces the one before.
-use rusqlite::Connection;
 use shoal_store::{State, Write};
 use std::{
     collections::HashSet,

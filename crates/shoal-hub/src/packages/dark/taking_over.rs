@@ -1,5 +1,4 @@
 //! Taking a dark machine's spaces with work over once it has stayed away.
-use rusqlite::Connection;
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,

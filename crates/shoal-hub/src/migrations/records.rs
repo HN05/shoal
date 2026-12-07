@@ -449,6 +449,39 @@ pub(super) fn move_directory(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each repository a machine registers and each number
+/// the hub holds for repositories, before their tables go.
+pub(super) fn move_repositories(db: &Connection) -> Result<()> {
+    let mut statement =
+        db.prepare("SELECT member_id,repository_id,number,summary FROM hub_repositories")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (member, repository): (String, String) = (row.get(0)?, row.get(1)?);
+        let key = Key::of(&[&member, &repository]);
+        let mut record = serde_json::json!({
+            "member_id": member, "repository_id": repository, "summary": value(row, 3)?,
+        });
+        if let Some(number) = row.get::<_, Option<i64>>(2)? {
+            record["number"] = Value::from(number);
+        }
+        put_moved(db, "hub_repositories", &key, None, &record)?;
+    }
+    let mut statement = db
+        .prepare("SELECT number,origin,member_id,repository_id FROM hub_repository_numbers")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let number: i64 = row.get(0)?;
+        let mut record = serde_json::json!({ "number": number });
+        for (at, field) in [(1, "origin"), (2, "member_id"), (3, "repository_id")] {
+            if let Some(text) = row.get::<_, Option<String>>(at)? {
+                record[field] = Value::from(text);
+            }
+        }
+        put_moved(db, "hub_repository_numbers", &Key::new(number.to_string()), None, &record)?;
+    }
+    Ok(())
+}
+
 /// The JSON that column `at` of `row` holds, null for none.
 fn value(row: &Row<'_>, at: usize) -> Result<Value> {
     let text: Option<String> = row.get(at)?;
