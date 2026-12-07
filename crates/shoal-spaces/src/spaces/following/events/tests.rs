@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{fs, path::Path};
 
 use agent_sessions::{Codex, Session};
 use shoal_protocol::transcripts::events::{EventsRead, FileIdentity};
@@ -102,4 +102,30 @@ fn a_client_that_read_past_a_file_now_shorter_catches_up_as_a_reset() {
     let caught = caught(&end, read(&end, 700_000));
 
     assert_eq!(caught, Some((525_000, 600_000, true, "000525".into())));
+}
+
+#[test]
+fn a_client_resuming_between_two_reports_of_one_total_gets_no_usage_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("r.jsonl");
+    let count = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":5},"last_token_usage":{"input_tokens":5}}}}"#;
+    // As Codex reports usage again when only its rate limits changed.
+    fs::write(&path, format!("{count}\n{count}\n")).unwrap();
+    let whole_to = 2 * (count.len() as u64 + 1);
+    let end = FileEnd {
+        file: "r.jsonl".into(),
+        path: path.clone(),
+        identity: rollouts::identity(&path),
+        whole_to,
+    };
+
+    let caught = caught_up(
+        &end,
+        (read(&end, count.len() as u64 + 1), false),
+        Session::new(Codex::default()),
+    );
+
+    let caught = caught.unwrap().unwrap();
+    assert!(caught.events.is_empty(), "{:?}", caught.events);
+    assert_eq!((caught.from, caught.to), (count.len() as u64 + 1, whole_to));
 }
