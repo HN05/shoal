@@ -54,13 +54,6 @@ fn report(polled_at: i64, jobs: Vec<ReportedJob>) -> JobReport {
     }
 }
 
-/// `report` as its machine, whose clock agrees with the hub's, sends it at
-/// `now`, as the hub reads it.
-fn sent(mut report: JobReport, now: i64) -> JobReport {
-    report.sent_at = at(now);
-    report
-}
-
 /// The handles of the pooled jobs, each with its space's number.
 fn pooled(db: &Connection) -> Vec<(String, SpaceNumber)> {
     let entries = pool::entries(db).unwrap();
@@ -109,30 +102,16 @@ fn a_report_polled_after_a_jobs_last_sighting_removes_it_with_its_space() {
 fn a_stale_report_neither_removes_a_job_nor_adds_back_a_removed_one() {
     let mut db = database();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
-    let polled = sent(report(20, vec![job("h1")]), 21);
-    merge_report(&tx, &member("desk"), &polled, at(21)).unwrap();
-    merge_report(
-        &tx,
-        &member("laptop"),
-        &sent(report(10, vec![]), 22),
-        at(22),
-    )
-    .unwrap();
+    merge_report(&tx, &member("desk"), &report(20, vec![job("h1")]), at(21)).unwrap();
+    merge_report(&tx, &member("laptop"), &report(10, vec![]), at(22)).unwrap();
     assert_eq!(
         pooled(&tx).len(),
         1,
         "a report older than the sighting removes nothing"
     );
 
-    merge_report(
-        &tx,
-        &member("laptop"),
-        &sent(report(30, vec![]), 31),
-        at(31),
-    )
-    .unwrap();
-    let stale = sent(report(25, vec![job("h1")]), 32);
-    merge_report(&tx, &member("desk"), &stale, at(32)).unwrap();
+    merge_report(&tx, &member("laptop"), &report(30, vec![]), at(31)).unwrap();
+    merge_report(&tx, &member("desk"), &report(25, vec![job("h1")]), at(32)).unwrap();
     assert!(
         pooled(&tx).is_empty(),
         "the pool remembers the job it removed"

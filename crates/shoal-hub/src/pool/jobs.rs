@@ -150,13 +150,24 @@ impl Hub {
     pub(crate) async fn record_job_report(
         &self,
         sender: &MemberId,
-        report: JobReport,
+        mut report: JobReport,
     ) -> Result<Vec<SpaceId>> {
         let sender = sender.clone();
         let now = UnixTime::now();
+        report.polled_at = self.hub_poll_time(&sender, &report, now);
         (self.store)
             .write(move |tx| merge_report(tx, &sender, &report, now))
             .await
+    }
+
+    /// When `report`, which `sender` sent and the hub read at `now`, polled,
+    /// by the hub's clock, so reports of machines whose clocks differ
+    /// compare.
+    fn hub_poll_time(&self, sender: &MemberId, report: &JobReport, now: UnixTime) -> UnixTime {
+        let mut offsets = (self.clock_offsets.lock()).unwrap_or_else(|poison| poison.into_inner());
+        let offset = decide::clock_offset(offsets.get(sender).copied(), report.sent_at, now);
+        offsets.insert(sender.clone(), offset);
+        decide::hub_poll_time(report.polled_at, offset, now)
     }
 
     /// As the hub: put the job of `space`, which `machine` claimed, back
@@ -170,20 +181,15 @@ impl Hub {
     }
 }
 
-/// Merge `sender`'s `report` into the pool at `now`: remove the jobs it
-/// leaves out, note the sighting of those it lists, and add those the pool
-/// lacks. Returns the spaces of `sender`'s own jobs it drops.
+/// Merge `sender`'s `report`, whose poll time is by the hub's clock, into
+/// the pool at `now`: remove the jobs it leaves out, note the sighting of
+/// those it lists, and add those the pool lacks. Returns the spaces of `sender`'s own jobs it drops.
 fn merge_report(
     tx: &Write<'_>,
     sender: &MemberId,
     report: &JobReport,
     now: UnixTime,
 ) -> Result<Vec<SpaceId>> {
-    // Poll times compare on the hub's clock, whatever each machine's says.
-    let report = &JobReport {
-        polled_at: decide::hub_poll_time(report.polled_at, report.sent_at, now),
-        ..report.clone()
-    };
     let origin = (report.repository.origin.as_deref())
         .context("a repository whose jobs the pool keeps has an origin")?;
     let entries = super::records::entries(tx)?;

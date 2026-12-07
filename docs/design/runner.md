@@ -197,9 +197,10 @@ keeps filling while any machine with the repository is up.
 The hub records a job's space, numbered from its sequence, when a report first
 lists the job. It removes the job and its space once a report polled after the
 job's last sighting leaves it out, as when another runner took it or its run
-was cancelled. It compares poll times on its own clock, shifting each report's by
-how far its machine's clock runs from the hub's. Only a report whose poll asked for the job's labels could list
-it, so another removes nothing. The hub remembers a removed job for an hour, so
+was cancelled. It compares poll times on its own clock, shifting each report's
+by how far its machine's clock runs behind the hub's, which it takes from the
+least gap between a report's sending and its arrival. Only a report whose poll
+asked for the job's labels could list it, so another removes nothing. The hub remembers a removed job for an hour, so
 a report polled before its removal does not add it back.
 
 A machine claims a job as it claims a pooled start, following `balanced`'s

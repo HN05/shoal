@@ -179,6 +179,10 @@ pub struct Hub {
     /// Keeps a look at the pool apart from holding this machine's claims
     /// before it goes dark, so the look lets no held launch go meanwhile.
     pool_turn: tokio::sync::Mutex<()>,
+    /// As the hub: how far each machine's clock runs behind its own, in
+    /// seconds, as the least gap its job reports have shown.
+    clock_offsets:
+        std::sync::Mutex<std::collections::HashMap<shoal_ids::member_ids::MemberId, i64>>,
 }
 
 impl Hub {
@@ -237,6 +241,7 @@ impl Hub {
             shared_polls,
             poll_relay: Default::default(),
             pool_turn: Default::default(),
+            clock_offsets: Default::default(),
         }
     }
 }

@@ -276,13 +276,23 @@ fn an_admitted_copy_replaces_a_row_no_machine_claims_and_is_never_dropped() {
 
 #[test]
 fn a_poll_time_moves_onto_the_hubs_clock() {
-    // A machine whose clock runs 100 seconds ahead polled 10 seconds before
-    // it sent its report, which the hub reads at 1_000.
-    assert_eq!(hub_poll_time(at(1_090), at(1_100), at(1_000)), at(990));
-    // One behind by 50 that polled 5 seconds before sending.
-    assert_eq!(hub_poll_time(at(945), at(950), at(1_000)), at(995));
+    // A machine whose clock runs 100 seconds ahead polled at its 1_090.
+    assert_eq!(hub_poll_time(at(1_090), -100, at(1_000)), at(990));
+    // One 50 seconds behind polled at its 945.
+    assert_eq!(hub_poll_time(at(945), 50, at(1_000)), at(995));
     // Never later than the hub's now.
-    assert_eq!(hub_poll_time(at(1_200), at(1_100), at(1_000)), at(1_000));
+    assert_eq!(hub_poll_time(at(1_200), -100, at(1_000)), at(1_000));
+}
+
+#[test]
+fn a_late_report_does_not_move_a_machines_clock_offset() {
+    // Sent at the machine's 900 and read at the hub's 1_000: 100 behind.
+    let offset = clock_offset(None, at(900), at(1_000));
+    assert_eq!(offset, 100);
+    // A report delayed 30 seconds on its way shows a longer gap.
+    assert_eq!(clock_offset(Some(offset), at(1_000), at(1_130)), 100);
+    // A shorter gap, as the clock was set forward, takes its place.
+    assert_eq!(clock_offset(Some(offset), at(1_050), at(1_140)), 90);
 }
 
 #[test]

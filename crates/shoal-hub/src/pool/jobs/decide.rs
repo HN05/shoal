@@ -231,13 +231,21 @@ pub(crate) fn lists(polled: &[String], labels: &[String]) -> bool {
     labels.iter().all(|label| polled.contains(label))
 }
 
-/// The time a report polled at `polled_at` and sent at `sent_at`, both by
-/// its machine's clock, read at `now` by the hub's: shifted by how far the
-/// machine's clock runs from the hub's, so reports of machines whose clocks
-/// differ compare, and never later than `now`.
-pub(crate) fn hub_poll_time(polled_at: UnixTime, sent_at: UnixTime, now: UnixTime) -> UnixTime {
-    let shifted = polled_at.seconds() + (now.seconds() - sent_at.seconds());
-    UnixTime::from_seconds(shifted.min(now.seconds()))
+/// How far, in seconds, a machine's clock runs behind the hub's, from
+/// `earlier`, the least gap its reports showed, and a report it sent at
+/// `sent_at` by its clock that the hub read at `now`. A report's gap holds
+/// its delivery too, which only lengthens it, so the least gap comes nearest
+/// to the clocks' own.
+pub(crate) fn clock_offset(earlier: Option<i64>, sent_at: UnixTime, now: UnixTime) -> i64 {
+    let gap = now.seconds() - sent_at.seconds();
+    earlier.map_or(gap, |earlier| earlier.min(gap))
+}
+
+/// The time a report polled at `polled_at` by its machine's clock, which
+/// runs `offset` seconds behind the hub's, by the hub's clock, never later
+/// than `now`, so reports of machines whose clocks differ compare.
+pub(crate) fn hub_poll_time(polled_at: UnixTime, offset: i64, now: UnixTime) -> UnixTime {
+    UnixTime::from_seconds((polled_at.seconds() + offset).min(now.seconds()))
 }
 
 /// Whether the pool still remembers a job it removed at `removed_at`, at
