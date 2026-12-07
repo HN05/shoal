@@ -792,11 +792,13 @@ module spaces {
     st' = { ...st, pooled: st.pooled.set(s, false) },
   }
 
-  // A machine claims the start: the hub grants it the row, and the machine
-  // records the space under the start's ID, prepares it and queues the
-  // launch for its admission, then confirms, which drops the row
-  // (`record_granted`). Only a start no machine records is claimed. From
-  // then on the space is its claimer's, as a local start's is.
+  // A machine claims the start in its admission: it bids, the hub grants
+  // it the row, and the machine records the space under the start's ID,
+  // prepares it and starts its launch in the slot its bid held, then
+  // confirms, which drops the row (`record_granted`). Only a start no
+  // machine records is claimed. From then on the space is its claimer's,
+  // as a local start's is. `crates/shoal-hub/specs/pool.qnt` models the bid
+  // and the slot it holds.
   action poolClaimed(s: str, dst: str): bool = all {
     st.pooled.get(s),
     gone(s),

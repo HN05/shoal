@@ -64,34 +64,6 @@ async fn a_running_setup_is_no_started_agent_but_an_agent_execution_is() {
 }
 
 #[tokio::test]
-async fn a_repository_at_its_limit_has_no_room_for_a_claim() {
-    let fixture = Fixture::new().await;
-    let limited = fixture.repository_named("limited").await;
-    limit_globally(&fixture, 3);
-    fixture.configure_repository(&limited.id, "agent.max_heavy_running = 1\n");
-    let daemon = &*fixture.daemon;
-    assert!(
-        fixture
-            .agents
-            .repository_has_room(daemon, &limited.id)
-            .await
-            .unwrap()
-    );
-    let workspace = fixture.workspace_in(&limited, "one").await;
-    let admission = fixture
-        .agents
-        .queue_add(daemon, launch_in(&workspace, false));
-    assert!(admitted(&admission.await.unwrap()));
-    assert!(
-        !fixture
-            .agents
-            .repository_has_room(daemon, &limited.id)
-            .await
-            .unwrap()
-    );
-}
-
-#[tokio::test]
 async fn an_admitted_launch_stands_queued_until_its_agent_starts() {
     let fixture = Fixture::new().await;
     let admitted = fixture.workspace("admitted").await;

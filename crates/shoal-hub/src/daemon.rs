@@ -463,10 +463,9 @@ pub trait Queue: Send + Sync {
     fn pooled_start<'a>(&'a self, space: &'a SpaceId)
     -> BoxFuture<'a, Result<Option<PooledStart>>>;
 
-    /// Whether admission here would start one more heavy agent in the
-    /// repository of `origin` by that repository's own limit; true for a
-    /// start outside a repository.
-    fn repository_has_room<'a>(&'a self, origin: Option<&'a str>) -> BoxFuture<'a, Result<bool>>;
+    /// Wake the queue's admission, since what it may admit changed, such as
+    /// the pooled starts the hub offers this machine.
+    fn wake_admission(&self);
 }
 
 /// Where the pooled start of a space stands on this machine.

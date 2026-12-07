@@ -208,6 +208,21 @@ impl Hub {
                 let claimed = self.record_task_claim(&member.id, &space).await?;
                 Reply::TaskClaimed(claimed.map(Box::new))
             }
+            Call::Offers => {
+                ensure_machine(member)?;
+                Reply::Offers(self.offers_for(&**daemon, &member.id).await?)
+            }
+            Call::Bid { space, capacity } => {
+                ensure_machine(member)?;
+                let bid = self.record_bid(&**daemon, &member.id, &space, capacity);
+                Reply::Bid(bid.await?)
+            }
+            Call::FollowPool => {
+                ensure_machine(member)?;
+                let (out, _) = answering.streams(false);
+                self.serve_pool_changes(out);
+                Reply::Streaming
+            }
             Call::Confirm { space, recorded } => {
                 ensure_machine(member)?;
                 self.record_confirmed(&member.id, &space, recorded).await?;

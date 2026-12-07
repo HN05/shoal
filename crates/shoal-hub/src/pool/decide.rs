@@ -1,5 +1,6 @@
-//! What a machine does about the pooled starts it claimed, and which start
-//! it claims next: decisions over what the hub lists and what the machine
+//! What a machine does about the pooled starts and CI jobs it claimed,
+//! which CI job it claims next, and which pooled starts the hub offers a
+//! machine: decisions over what the hub lists and what the machine
 //! records, without I/O.
 use std::{
     collections::{HashMap, HashSet},
@@ -8,11 +9,14 @@ use std::{
 
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::{
-    pool::{Claimable, PoolEntry},
+    pool::{Claimable, Offer, PoolEntry},
     routing::Vouched,
 };
 use shoal_protocol::space_names::SpaceName;
-use shoal_schedule::placement::snapshot::Capacity;
+use shoal_schedule::placement::{
+    pool::scarcity,
+    snapshot::{Capacity, Machine},
+};
 use shoal_schedule::priority::Priority;
 use tokio::time::Instant;
 
@@ -22,7 +26,8 @@ use crate::daemon::{ClaimedJob, PooledStart};
 /// What a machine does about a start it claimed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Settle {
-    /// Nothing: its launch waits in this machine's queue.
+    /// Nothing: its bid has yet to settle, or its launch waits in this
+    /// machine's queue.
     Keep,
     /// Forget the claim, which a crash cut off before its launch was
     /// recorded: the grant the hub still holds runs its start again.
@@ -49,7 +54,9 @@ impl Grants {
 /// none without its space.
 pub(super) fn settle(step: Step, start: Option<PooledStart>) -> Settle {
     match (step, start) {
-        (Step::Claimed | Step::Recorded, Some(PooledStart::Queued)) => Settle::Keep,
+        (Step::Bidding, _) | (Step::Claimed | Step::Recorded, Some(PooledStart::Queued)) => {
+            Settle::Keep
+        }
         (Step::Claimed, None | Some(PooledStart::Unqueued)) => Settle::Forget,
         (Step::Claimed, Some(PooledStart::Started))
         | (Step::Recorded, Some(PooledStart::Started | PooledStart::Unqueued)) => {
@@ -187,49 +194,29 @@ pub(super) enum Record {
 /// How to record a granted start whose claim here is at `step` and whose
 /// space stands here as `start`, none without it. A claim that recorded
 /// its launch needs nothing more: a launch missing then was cancelled
-/// here, which stands.
+/// here, which stands. A bid the grant settles records as a claim does.
 pub(super) fn record(step: Step, start: Option<PooledStart>) -> Record {
     match (step, start) {
         (Step::Recorded, _) => Record::Recorded,
-        (Step::Claimed, None) => Record::Run,
-        (Step::Claimed, Some(PooledStart::Unqueued)) => Record::Again,
-        (Step::Claimed, Some(PooledStart::Queued | PooledStart::Started)) => Record::Recorded,
+        (Step::Bidding | Step::Claimed, None) => Record::Run,
+        (Step::Bidding | Step::Claimed, Some(PooledStart::Unqueued)) => Record::Again,
+        (Step::Bidding | Step::Claimed, Some(PooledStart::Queued | PooledStart::Started)) => {
+            Record::Recorded
+        }
         (Step::Queued, _) => Record::Recorded,
     }
 }
 
-/// Whether a machine of `room` claims a heavy start: it admits new work,
-/// and its admission would start one beside the heavy work it has waiting.
-pub(super) fn has_room(room: &Capacity) -> bool {
-    admits(room) && room.heavy_free > room.heavy_waiting
-}
-
-/// Whether a machine of `room` admits new work.
+/// Whether a machine of `room` admits new work, and so claims CI jobs,
+/// which `machine.max_jobs` limits apart from agents: the runner says
+/// whether it has room for each.
 pub(super) fn admits(room: &Capacity) -> bool {
     room.paused.is_none() && !room.away
 }
 
-/// What a machine claims from the pool.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Claims {
-    /// Starts, which take a heavy agent's room.
-    pub(super) starts: bool,
-    /// CI jobs, which `machine.max_jobs` limits apart from agents, so the
-    /// runner says whether it has room for each.
-    pub(super) jobs: bool,
-}
-
-/// What a machine of `room` claims from the pool.
-pub(super) fn claims(room: &Capacity) -> Claims {
-    Claims {
-        starts: has_room(room),
-        jobs: admits(room),
-    }
-}
-
-/// The task among `claimable` to claim now: the highest priority, then the
-/// longest queued, of those whose delay has passed since `seen` first saw
-/// them.
+/// The CI job among `claimable` to claim now: the highest priority, then
+/// the longest queued, of those whose delay has passed since `seen` first
+/// saw them.
 pub(super) fn next_claim<'a>(
     claimable: &'a [Claimable],
     seen: &HashMap<SpaceId, Instant>,
@@ -248,7 +235,34 @@ pub(super) fn next_claim<'a>(
     })
 }
 
-/// How often a machine looks at the pool.
+/// The ungranted starts of `entries` that `machine`, as it last reported,
+/// fits by what it registered, each with how many of the `joined` machines
+/// fit it. A machine that has not reported fits none. A CI job is no
+/// offer: a machine claims it by its runner's room.
+pub(super) fn offers(
+    entries: Vec<PoolEntry>,
+    machine: Option<&Machine>,
+    joined: &[Machine],
+) -> Vec<Offer> {
+    let Some(machine) = machine else {
+        return Vec::new();
+    };
+    let offered = |entry: &PoolEntry| {
+        entry.grant.is_none()
+            && entry.task.job().is_none()
+            && entry.task.request.fits_registered(machine)
+    };
+    (entries.into_iter())
+        .filter(offered)
+        .map(|entry| Offer {
+            scarcity: scarcity(&entry.task.request, joined),
+            task: entry.task,
+        })
+        .collect()
+}
+
+/// How often a machine looks at the pool again, beside the hub's word that
+/// the pool changed.
 pub(super) const LOOK_EVERY: Duration = Duration::from_secs(5);
 
 #[cfg(test)]

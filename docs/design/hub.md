@@ -1354,26 +1354,47 @@ it to take them with it.
 
 #### Claims
 
-Machines pull pooled tasks: starts, and CI jobs, as
-[The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says. Every few
-seconds, a machine
-whose admission would start a heavy agent beside the heavy work waiting
-there asks the hub for the starts it may claim: those whose repository it
-has registered, with room under that repository's own limit, and whose
-agent it can launch. Each comes with a delay of 15 seconds for each machine
-`balanced` ranks ahead of it, counted from when this machine first could
-claim it, so the best-ranked machine with room takes it first. Of the
-starts whose delay has passed, it claims the one of highest priority, then
-the one queued longest, as the [scheduler](queue.md#order) ranks a new
-workspace's launch.
+A machine claims a pooled start in its queue's admission, under the
+queue's gate, so a claim keeps every limit there, as
+[Pooled starts](queue.md#pooled-starts) says. The hub offers each machine
+the ungranted starts it fits: those whose repository it registered, and
+whose mode and agent it can launch, by its latest report. Each offer carries
+the start's scarcity, how many joined machines fit it, which ranks it in the
+machine's queue. The machine reads its offers every few seconds, and at once
+when the hub tells it over a stream of its own that the pool changed.
 
-A claim grants the row to the claimer atomically, and the row stays until
-the claimer confirms. The claimer records the claim with the start, then
-runs the start from the row's current contents under the space's ID and
-number, which records the space and queues its launch, then confirms, and
-the hub drops the row. So a rename or a new priority on the row reaches
-the claimer. The agent then takes its turn in that machine's queue, so a
-claim keeps every limit there.
+The pool also holds CI jobs, which a machine claims by its runner's room, as
+[The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says.
+
+#### Bids
+
+When a machine's admission picks a pooled start, the machine records a claim
+that holds the start's slot, then bids for the start. The bid carries the
+machine's capacity as it bids. The hub collects the bids for a start over a
+window of two seconds and grants the start to the bidder `balanced` ranks
+first over the capacities the bids carry. A bidder holds a slot for the
+start, so it ranks as one that starts it now. The hub grants at once a
+bidder that is the only joined machine that fits the start, by last reports,
+or the machine `balanced` ranks first among all connected ones, since no
+later bid could beat it. Speed decides among machines that can start now,
+since a bid carries live capacity and no machine holds its claim back.
+
+A grant writes the row's grant as before, and every other bid of the window
+loses. A bid for a start the hub already granted the bidder wins again, so a
+bidder that lost the answer, or restarted with its claim at the bid, asks
+again to learn how its bid stands. A losing bid drops its claim and frees the
+slot, and so does one that never reached the hub. Any other failed bid keeps
+its claim and asks again, since the hub may have granted it: a slot freed
+then could go to local work before the grant's start takes it.
+
+#### Recording a grant
+
+The row stays until the claimer confirms. The claimer records the claim's
+step, then runs the start from the row's current contents under the space's
+ID and number, which records the space and queues its launch, then confirms,
+and the hub drops the row. So a rename or a new priority on the row reaches
+the claimer. The launch starts as soon as its preparation lets it, in the
+slot the claim held, whatever the limits say then.
 
 A claimer that restarts reads its unconfirmed grants from the hub and
 records each, keyed by the space's ID: it confirms one an earlier run
@@ -1388,22 +1409,21 @@ the hub.
 #### After a claim
 
 Once its claimer records it, a pooled start is that machine's, as a local
-start is. It waits its turn in that machine's queue, and the hub never
-takes it back. A [hand-over](#hand-over) or a takeover carries its waiting
-launch to another machine, as it carries any space's, and the claim then
-settles as recorded. A claim at its first step stays out of every package,
-since recovery records it again here from the hub's grant. A claimer that has room when it claims but fills up before
-admission keeps the start waiting there; a claim that admission itself
-makes would close that gap.
+start is, and the hub never takes it back. A [hand-over](#hand-over) or a
+takeover carries its waiting launch to another machine, as it carries any
+space's, and the claim then settles as recorded. A claim at its first step
+stays out of every package, since recovery records it again here from the
+hub's grant.
 
 The pool keeps a receipt of each send until its sender says it sends the
 start no more. A resend after a lost answer then adds nothing, even once a
 cancel or a claim took the start out.
 
 `crates/shoal-hub/specs/pool.qnt` models the pool's row, its grants and the
-caller's receipt, each claimer's steps, crashes and lost answers among
-them, and the claim and number the hub keeps for the space against reports
-the hub takes late, as [the spec](states.md#the-spec) describes for specs.
+caller's receipt, each claimer's bid and steps, the heavy slot its claim
+shares with the machine's own work, crashes and lost answers among them,
+and the claim and number the hub keeps for the space against reports the
+hub takes late, as [the spec](states.md#the-spec) describes for specs.
 
 With no hub, or a hub that does not answer, a start goes on on the caller's
 machine, as it would without a pool.
@@ -1414,8 +1434,8 @@ Each machine reports its capacity with its spaces, as
 [placement](../reference/hub.md#placement) lists it. The daemon measures it
 every 15 seconds, and at once as a pause starts or ends or its registered
 repositories change. It also measures a second after an agent starts or ends, so
-a burst of starts and ends makes one measurement, and the hub places and claims
-pooled starts without waiting for the next 15 seconds. It sends a report when
+a burst of starts and ends makes one measurement, and the hub places and
+offers pooled starts without waiting for the next 15 seconds. It sends a report when
 the capacity changes enough to place by. The hub places from the latest report,
 never a live query, and keeps it in memory alone.
 
@@ -1574,9 +1594,10 @@ shows what it read. The stages, in order:
 `balanced` never clones a repository onto a machine; that stays with
 `--machine`.
 
-`balanced`'s stages also rank the machines for a pooled task, a start or a
-CI job, which delays the claims of those ranked behind, as
-[The pool](#the-pool) says.
+`balanced`'s stages also rank the machines for a pooled CI job, which
+delays the claims of those ranked behind, as
+[The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says, and the
+bidders for a pooled start, as [Bids](#bids) says.
 
 `external` lets an app on the hub's machine take the decision over, registered
 as the placer. A start waits for it only briefly, and otherwise places by

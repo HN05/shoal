@@ -14,6 +14,7 @@ use crate::config::modes::ModeName;
 use crate::daemon::Daemon;
 use crate::daemon::Records;
 use crate::execution::recovery::SavedKind;
+use crate::queue::pooled::PoolClaim;
 use crate::state::ExecutionState;
 use crate::state::QueueKind;
 use crate::state::QueueState;
@@ -40,6 +41,11 @@ struct PersistedSlots {
     starting: Vec<StartingEntry>,
     /// The executions of the stopped agents each space saved.
     stopped: Vec<(SpaceId, ExecutionId)>,
+    /// The claims of pooled starts, which hold a slot from their bid until
+    /// their launch starts.
+    pool_claims: Vec<PoolClaim>,
+    /// The spaces whose launch waits to start at once.
+    waiting_at_once: HashSet<SpaceId>,
 }
 
 /// An execution in the unknown state.
@@ -108,7 +114,27 @@ fn persisted_slots(db: &rusqlite::Connection, records: &dyn Records) -> Result<P
         unknown,
         starting,
         stopped,
+        pool_claims: records.pool().pool_claims(db)?,
+        waiting_at_once: waiting_at_once(db)?,
     })
+}
+
+/// The spaces whose launch waits in the queue to start at once once its
+/// preparation lets it.
+fn waiting_at_once(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
+    let waiting = db
+        .prepare(
+            "SELECT space_id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record FROM agent_queue
+             WHERE kind=?1 AND state=?2 AND space_id IS NOT NULL",
+        )?
+        .query_map(params![QueueKind::Launch, QueueState::Queued], |row| {
+            Ok((row.get(0)?, super::store::record::of(row)?.starts_at_once))
+        })?
+        .collect::<rusqlite::Result<Vec<(SpaceId, bool)>>>()?;
+    Ok((waiting.into_iter())
+        .filter(|(_, at_once)| *at_once)
+        .map(|(space, _)| space)
+        .collect())
 }
 
 impl Agents {
@@ -130,6 +156,8 @@ impl Agents {
             unknown,
             starting,
             stopped: saved,
+            pool_claims,
+            waiting_at_once,
         } = {
             let records = self.records.clone();
             (self.store)
@@ -150,6 +178,9 @@ impl Agents {
             }
         }
         agents.retain(|execution, _| !dormant.contains(execution) && !light.execution(execution));
+        let starting_spaces: Vec<SpaceId> = (starting.iter())
+            .filter_map(|entry| entry.space.clone())
+            .collect();
         let mut launches = Vec::new();
         for entry in starting {
             let repository = entry.repository.as_ref();
@@ -161,6 +192,9 @@ impl Agents {
                 None => launches.push(entry),
             }
         }
+        let busy: HashSet<SpaceId> = (agents.values().map(|(space, _)| space.clone()))
+            .chain(starting_spaces)
+            .collect();
         let mut slots: Vec<Slot> = agents
             .into_values()
             .filter_map(|(space, activity)| {
@@ -178,6 +212,27 @@ impl Agents {
                 });
             }
         }
+        slots.extend(claimed_slots(pool_claims, &waiting_at_once, busy, &open));
         Ok(slots)
     }
+}
+
+/// The slots the `claims` of pooled starts hold, where the spaces of
+/// `waiting_at_once` have a launch that waits to start at once. A start
+/// counts once: through its claim until its agent or starting entry, whose
+/// spaces `busy` holds, takes the slot over. A claim whose space is `open`
+/// here counts toward that space's repository.
+fn claimed_slots(
+    claims: Vec<PoolClaim>,
+    waiting_at_once: &HashSet<SpaceId>,
+    mut busy: HashSet<SpaceId>,
+    open: &HashMap<SpaceId, Option<RepositoryId>>,
+) -> Vec<Slot> {
+    (claims.into_iter())
+        .filter(|claim| claim.holds_slot(waiting_at_once) && busy.insert(claim.space.clone()))
+        .map(|claim| Slot {
+            repository: (claim.repository).or_else(|| open.get(&claim.space).cloned().flatten()),
+            activity: Activity::Starting(std::time::Duration::ZERO),
+        })
+        .collect()
 }

@@ -23,7 +23,7 @@ pub use machines::Named;
 pub use migrations::SCHEMA;
 pub use owners::ClaimFailure;
 pub use placement::Registration;
-pub use pool::claimed_space_unsettled;
+pub use pool::{claimed_space_unsettled, claims::Step as ClaimStep, pool_claims};
 pub use routing::files_stay_here;
 pub use streams::{Answering, Incoming, Outgoing};
 pub use telling::Event;
@@ -186,6 +186,12 @@ pub struct Hub {
     /// The pool's latest revision this machine heard in a reply to its job
     /// reports.
     pool_revision_heard: std::sync::Mutex<Option<shoal_protocol::hub::pool::HeardRevision>>,
+    /// As a member: the pooled starts the hub last offered this machine.
+    offered: pool::offers::Offered,
+    /// As the hub: the changes to its pool, which its machines follow.
+    pool_changes: pool::offers::Changes,
+    /// As the hub: the bids that wait for its pooled starts.
+    bids: pool::bids::Bids,
 }
 
 impl Hub {
@@ -246,6 +252,9 @@ impl Hub {
             poll_relay: Default::default(),
             pool_turn: Default::default(),
             pool_revision_heard: Default::default(),
+            offered: Default::default(),
+            pool_changes: Default::default(),
+            bids: Default::default(),
         }
     }
 }

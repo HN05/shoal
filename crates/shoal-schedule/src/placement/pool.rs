@@ -1,15 +1,17 @@
 //! Which tasks wait unplaced in the hub's pool, how scarce the machines
-//! that could start one are, and which bidding machine the hub grants one;
-//! `docs/design/hub.md#the-pool` says why.
+//! that could start one are, which bidding machine the hub grants a start,
+//! and when a machine may claim a CI job; `docs/design/hub.md#the-pool`
+//! says why.
+use std::time::Duration;
+
 use super::{
-    Balanced, Placer, balanced,
+    Balanced, Placement, Placer, balanced,
     snapshot::{Capacity, Lifetime, Machine, Request, Snapshot, Weight},
 };
 use shoal_ids::member_ids::MemberId;
-use std::time::Duration;
 
-/// How long a claim waits for each machine ranked ahead of the claimer, so
-/// the best-ranked machine with room claims first.
+/// How long a job's claim waits for each machine ranked ahead of the
+/// claimer, so the best-ranked machine with room claims first.
 pub const CLAIM_STEP: Duration = Duration::from_secs(15);
 
 /// Whether the task of `snapshot` waits unplaced: it is heavy on every
@@ -104,7 +106,7 @@ fn with_bids(snapshot: &Snapshot, bids: &[Bid]) -> Snapshot {
 /// for, from when it first could claim the task: a [`CLAIM_STEP`] for each
 /// machine ranked ahead of it. None where `placement` does not rank it, so
 /// it may not claim the task.
-pub fn claim_delay(placement: &super::Placement, machine: &MemberId) -> Option<Duration> {
+pub fn claim_delay(placement: &Placement, machine: &MemberId) -> Option<Duration> {
     let ahead = (placement.ranked.iter()).position(|placed| &placed.machine == machine)?;
     Some(steps(ahead))
 }

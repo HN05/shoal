@@ -491,14 +491,33 @@ pub enum Call {
     /// it. Answered with [`Reply::Pooled`] and the number the hub keeps for
     /// the space.
     Pool { task: Box<super::pool::PooledTask> },
-    /// The pooled tasks the calling machine may claim, each with how long
-    /// it holds back its claim. Answered with [`Reply::Claimable`].
+    /// The pooled CI jobs the calling machine may claim, each with how
+    /// long it holds back its claim. Answered with [`Reply::Claimable`].
     Claimable,
-    /// The calling machine's claim of the pooled task of `space`, which
-    /// grants it the task until it confirms it recorded the space. Answered
+    /// The calling machine's claim of the pooled CI job of `space`, which
+    /// grants it the job until it confirms it queued the job. Answered
     /// with [`Reply::TaskClaimed`] and the task, none once another machine
     /// claimed it or it left the pool.
     ClaimTask { space: SpaceId },
+    /// The ungranted pooled starts the calling machine fits, each with how
+    /// many joined machines fit it. Answered with [`Reply::Offers`].
+    Offers,
+    /// The calling machine's bid for the pooled task of `space`, which its
+    /// admission picked, with the capacity it measured as it bid. The hub
+    /// grants the task to one bidder by its placement policy, so the
+    /// answer may wait for the bids' window to close. A bid for a task the
+    /// hub already granted the caller wins again. Answered with
+    /// [`Reply::Bid`].
+    Bid {
+        space: SpaceId,
+        capacity: shoal_schedule::placement::snapshot::Capacity,
+    },
+    /// The changes to the hub's pool, which the hub writes on the call's
+    /// stream as [`PoolChanged`](super::pool::PoolChanged) messages,
+    /// framed as [`Call::FollowAlerts`]'s are: one at once, then one after
+    /// each change, until the link closes. Answered with
+    /// [`Reply::Streaming`].
+    FollowPool,
     /// The calling machine's word that it is done with the task it was
     /// granted, which the hub then drops: it `recorded` the task's space,
     /// whose number the hub keeps for it until it lists the space, or it
@@ -663,6 +682,7 @@ impl Call {
             | Self::Claim { space, .. }
             | Self::ClaimRestored { space }
             | Self::ClaimTask { space }
+            | Self::Bid { space, .. }
             | Self::Confirm { space, .. }
             | Self::Sent { space }
             | Self::Unclaim { space }
@@ -707,6 +727,8 @@ impl Call {
             | Self::Place { .. }
             | Self::Claimable
             | Self::ReportJobs { .. }
+            | Self::Offers
+            | Self::FollowPool
             | Self::Grants
             | Self::PoolEntries
             | Self::App { .. }
@@ -757,6 +779,8 @@ pub enum Reply {
     Pooled(SpaceNumber),
     Claimable(Vec<super::pool::Claimable>),
     TaskClaimed(Option<Box<super::pool::PooledTask>>),
+    Offers(Vec<super::pool::Offer>),
+    Bid(super::pool::BidOutcome),
     Pool(Vec<super::pool::PoolEntry>),
     JobsMerged(super::pool::MergedJobs),
     Settled(bool),

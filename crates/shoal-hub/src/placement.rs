@@ -88,6 +88,16 @@ impl Capacities {
         on_link(&reported.capacities, member, link).cloned()
     }
 
+    /// What the machine `member` reported last, on whichever link, so a
+    /// machine that went dark keeps what it last registered.
+    pub fn last(&self, member: &MemberId) -> Option<Capacity> {
+        let reported = self.reported.lock().unwrap();
+        reported
+            .capacities
+            .get(member)
+            .map(|(_, capacity)| capacity.clone())
+    }
+
     /// Keep `unreported` as why the machine `member` could not report its
     /// capacity on its link `link`, until a report with one gets through.
     pub fn keep_unreported(
@@ -296,6 +306,20 @@ impl Hub {
             member.speeds = speeds.remove(&member.id).unwrap_or_default();
         }
         with_exclusive(members);
+    }
+}
+
+impl Hub {
+    /// Every joined machine among `members`, connected or not, as placement
+    /// reads it for a start in the repository of `origin`, by what each
+    /// last reported on whichever link.
+    pub(crate) fn last_reported(&self, members: &[Member], origin: Option<&str>) -> Vec<Machine> {
+        let joined = (members.iter()).map(|member| Member {
+            connected: true,
+            capacity: self.capacities.last(&member.id),
+            ..member.clone()
+        });
+        placed_machines(joined.collect::<Vec<_>>().iter(), origin)
     }
 }
 

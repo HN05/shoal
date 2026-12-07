@@ -92,6 +92,15 @@ impl Preparing<LaunchRequest> {
 }
 
 impl Preparing {
+    /// Start its agent at once once the preparation lets it, regardless of
+    /// the limits, as admission already gave it its slot. Its caller
+    /// authorized the start before.
+    pub fn admit_at_once(&mut self) {
+        if let Some(agent) = &mut self.agent {
+            agent.now = true;
+        }
+    }
+
     /// For what its agent waits for, or, with nothing following it, for disk
     /// space.
     pub(super) fn may_wait(&self, workspace: &Workspace) -> bool {

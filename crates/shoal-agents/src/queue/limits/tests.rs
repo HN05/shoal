@@ -1058,3 +1058,51 @@ async fn disk_admission_reads_the_directory_of_a_repository_without_workspaces()
         .unwrap();
     assert!(paths.contains(&repo.workspaces_dir), "{paths:?}");
 }
+
+/// A pooled start the hub offers, in repository `a`.
+fn pooled(id: &str) -> Waiting {
+    Waiting {
+        work: Work::Pooled,
+        ..waiting(&[(id, "a")]).remove(0)
+    }
+}
+
+#[test]
+fn a_pooled_start_waits_out_a_critical_reading_and_the_limits_as_a_launch_does() {
+    let sample = |memory| capacity::HostSample {
+        memory,
+        memory_room: Some(20 * GIB),
+        disk_free: Some(u64::MAX),
+    };
+    let measured = |memory| Limits {
+        room: Some(capacity::room(
+            sample(memory),
+            capacity::Agents::count([]),
+            &Default::default(),
+        )),
+        ..limits(None, &[])
+    };
+    let queue = [pooled("pooled")];
+    assert!(
+        admit(
+            &[],
+            &queue,
+            &measured(capacity::MemoryState::Critical),
+            false
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        admit(
+            &[],
+            &queue,
+            &measured(capacity::MemoryState::Healthy),
+            false
+        ),
+        [QueueEntryId::from("pooled")]
+    );
+    let full = limits(Some(1), &[("a", None)]);
+    assert!(admit(&["a".into()], &queue, &full, false).is_empty());
+    let repository_full = limits(Some(3), &[("a", Some(1))]);
+    assert!(admit(&["a".into()], &queue, &repository_full, false).is_empty());
+}

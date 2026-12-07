@@ -5,19 +5,22 @@ use anyhow::Result;
 use rusqlite::Connection;
 
 use crate::Agents;
+use crate::daemon::Daemon;
 
 impl Agents {
     /// Whether a pass has work: an entry in the queue, a restore a stopped
-    /// agent requested, a waiting one-shot run, or a restart whose new
-    /// wrapper starts from the queue. What adds work after this read wakes
-    /// the queue again: a write to the store, or the queue's own wake.
-    pub(crate) async fn dispatch_pending(&self) -> Result<bool> {
+    /// agent requested, a waiting one-shot run, a restart whose new wrapper
+    /// starts from the queue, or a start the hub's pool offers. What adds
+    /// work after this read wakes the queue again: a write to the store, or
+    /// the queue's own wake.
+    pub(crate) async fn dispatch_pending(&self, daemon: &dyn Daemon) -> Result<bool> {
         // A pause, its reclaim's included, ends once it lasts too long.
         let queue = &self.agent_queue;
         if !queue.waiting_oneshots().is_empty() || queue.any_paused() {
             return Ok(true);
         }
-        self.store.read(|db| stored_work(db)).await
+        Ok(self.store.read(|db| stored_work(db)).await?
+            || !daemon.pool().pooled_offers().await?.is_empty())
     }
 }
 

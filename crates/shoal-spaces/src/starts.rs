@@ -135,6 +135,11 @@ impl Spaces {
             let parent = new.parent.as_ref();
             (self.check_start_claim(&**daemon, &home, issue.as_ref(), parent)).await?;
         }
+        // A pooled start's claim held a slot for it from its bid, so its
+        // agent starts in that slot once its preparation lets it.
+        if new.pooled.is_some() {
+            preparing.admit_at_once();
+        }
         let asked = new.priority;
         let given = self.given_priority(&**daemon, caller, asked).await?;
         let agent = preparing.agent.as_deref();

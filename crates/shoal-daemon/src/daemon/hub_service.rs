@@ -555,17 +555,8 @@ impl shoal_hub::daemon::Queue for Manager {
         })
     }
 
-    fn repository_has_room<'a>(&'a self, origin: Option<&'a str>) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async move {
-            let Some(origin) = origin else {
-                return Ok(true);
-            };
-            let repositories = self.repositories.list().await?;
-            match shoal_core::repository::with_origin(&repositories, origin).await {
-                Some(repository) => self.agents.repository_has_room(self, &repository.id).await,
-                None => Ok(false),
-            }
-        })
+    fn wake_admission(&self) {
+        self.agents.agent_queue().wake();
     }
 }
 

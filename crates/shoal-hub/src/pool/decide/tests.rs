@@ -1,12 +1,18 @@
 use std::{collections::HashMap, time::Duration};
 
-use shoal_protocol::{hub::pool::Claimable, test_support::pooled_task};
-use shoal_schedule::{placement::snapshot::Capacity, priority::Priority};
+use shoal_protocol::{
+    hub::pool::{Claimable, Grant, PoolEntry, PooledWork},
+    test_support::pooled_task,
+};
+use shoal_schedule::{
+    placement::snapshot::{Capacity, Machine, Registered},
+    priority::Priority,
+};
 use tokio::time::Instant;
 
 use super::{
-    Claims, GIVE_BACK_AFTER, RECLAIM_AFTER, RecordJob, Settle, SettleJob, claims, has_room,
-    next_claim, reclaims, record_job, replayed_by, settle, settle_job,
+    GIVE_BACK_AFTER, RECLAIM_AFTER, RecordJob, Settle, SettleJob, admits, next_claim, offers,
+    reclaims, record_job, replayed_by, settle, settle_job,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -50,6 +56,82 @@ fn a_recorded_claim_whose_agent_started_or_launch_went_confirms_its_grant() {
     );
 }
 
+#[test]
+fn a_bid_stays_until_the_hub_settles_it() {
+    for start in [None, Some(PooledStart::Queued), Some(PooledStart::Unqueued)] {
+        assert_eq!(settle(Step::Bidding, start), Settle::Keep, "{start:?}");
+    }
+}
+
+/// A machine that registered the pooled tasks' repository, or none.
+fn machine(id: &str, registered: bool) -> Machine {
+    let repositories = match registered {
+        true => vec![Registered {
+            origin: "example.com/owner/repo".into(),
+            ..Registered::default()
+        }],
+        false => Vec::new(),
+    };
+    Machine {
+        id: id.to_owned().into(),
+        name: id.into(),
+        always_on: true,
+        capacity: Some(Capacity {
+            repositories,
+            ..Capacity::default()
+        }),
+        speed: None,
+        exclusive: Default::default(),
+    }
+}
+
+fn entry(space: &str, granted: bool) -> PoolEntry {
+    PoolEntry {
+        task: pooled_task(space, 3, "laptop", (None, 10)),
+        pooled_at: UnixTime::from_seconds(10),
+        grant: granted.then(|| Grant {
+            machine: "desk".to_owned().into(),
+            at: UnixTime::from_seconds(20),
+        }),
+    }
+}
+
+#[test]
+fn a_machine_is_offered_the_ungranted_tasks_it_fits_with_their_scarcity() {
+    let joined = [
+        machine("server", true),
+        machine("mac", false),
+        machine("desk", true),
+    ];
+    let entries = vec![entry("open", false), entry("granted", true)];
+    let offers = offers(entries, Some(&joined[0]), &joined);
+    let offered: Vec<_> = (offers.iter())
+        .map(|offer| (offer.task.space.as_str(), offer.scarcity))
+        .collect();
+    assert_eq!(offered, [("open", 2)]);
+}
+
+#[test]
+fn a_machine_without_the_repository_or_a_report_is_offered_nothing() {
+    let joined = [machine("server", true), machine("mac", false)];
+    assert!(offers(vec![entry("open", false)], Some(&joined[1]), &joined).is_empty());
+    assert!(offers(vec![entry("open", false)], None, &joined).is_empty());
+}
+
+#[test]
+fn a_ci_job_is_no_offer() {
+    let joined = [machine("server", true)];
+    let job = serde_json::from_value(serde_json::json!({
+        "job": {"handle": "h1", "id": 1, "run": 1, "name": "rust", "labels": ["shoal"]},
+        "run": {"url": "https://forge.example/team/repo/actions/runs/1", "commit": "abc", "trigger": "other"},
+    }))
+    .unwrap();
+    let mut job_entry = entry("job", false);
+    job_entry.task.work = PooledWork::CiJob { job: Box::new(job) };
+    let offers = offers(vec![job_entry], Some(&joined[0]), &joined);
+    assert!(offers.is_empty(), "{offers:?}");
+}
+
 fn room(heavy_free: u32, heavy_waiting: u32) -> Capacity {
     Capacity {
         heavy_free,
@@ -59,37 +141,13 @@ fn room(heavy_free: u32, heavy_waiting: u32) -> Capacity {
 }
 
 #[test]
-fn a_machine_claims_only_beside_the_heavy_work_it_has_waiting() {
-    assert!(has_room(&room(2, 1)));
-    assert!(!has_room(&room(1, 1)));
+fn a_machine_claims_jobs_while_it_admits_work_whatever_its_heavy_room() {
+    assert!(admits(&room(1, 1)), "a full machine still claims jobs");
     let paused = Capacity {
         paused: Some(UnixTime::from_seconds(1)),
         ..room(2, 0)
     };
-    assert!(!has_room(&paused));
-}
-
-#[test]
-fn a_machine_without_heavy_room_still_claims_jobs_while_it_admits_work() {
-    let full = claims(&room(1, 1));
-    assert_eq!(
-        full,
-        Claims {
-            starts: false,
-            jobs: true
-        }
-    );
-    let paused = Capacity {
-        paused: Some(UnixTime::from_seconds(1)),
-        ..room(2, 0)
-    };
-    assert_eq!(
-        claims(&paused),
-        Claims {
-            starts: false,
-            jobs: false
-        }
-    );
+    assert!(!admits(&paused), "a paused machine claims none");
 }
 
 fn claimable(space: &str, priority: Option<Priority>, queued_at: i64, delay: u64) -> Claimable {

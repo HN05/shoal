@@ -208,9 +208,13 @@ whose poll asked for the job's labels could list it, so another removes
 nothing. The hub remembers a removed job for an hour, so
 a report polled before its removal does not add it back.
 
-A machine claims a job as it claims a pooled start, following `balanced`'s
-ranking with the delay for each machine ranked ahead, but when its
-[job admission](queue.md#ci-jobs) has room, apart from the heavy agents' room.
+Every few seconds, a machine asks the hub for the jobs it may claim. It
+follows `balanced`'s ranking: each job comes with a delay of 15 seconds for
+each machine ranked ahead of it, counted from when this machine first could
+claim the job. Of the jobs whose delay has passed, it claims the one of highest
+priority, then the one queued longest. It claims when its
+[job admission](queue.md#ci-jobs) has room, apart from the heavy agents' room,
+so jobs take no part in the [bids](hub.md#bids) for pooled starts.
 A job is disposable, heavy work of its repository that needs no agent tool, so
 it goes first to an `intermittent` machine with room, which leaves the
 `always_on` machines' room to lasting work. Under the `local` placement policy,

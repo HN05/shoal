@@ -1303,6 +1303,7 @@ mod blockers;
 mod claims;
 mod failures;
 mod placements;
+mod pooled;
 mod setup_waits;
 mod stopped;
 mod weight;

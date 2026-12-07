@@ -23,6 +23,7 @@ mod link_records;
 mod links;
 mod memory;
 mod permissions;
+mod pool;
 mod ranking;
 mod removals;
 mod repositories;
@@ -148,6 +149,11 @@ pub(crate) struct State {
     pub(crate) pending_requests: Mutex<HashSet<SpaceId>>,
     /// The workspaces a CI job runs in.
     pub(crate) job_workspaces: Mutex<HashSet<SpaceId>>,
+    /// The pooled starts a test has the hub offer this machine.
+    pub(crate) pool_offers: Mutex<Vec<crate::queue::pooled::PooledOffer>>,
+    /// The claims of pooled starts this machine holds, the bids its
+    /// admission made among them.
+    pub(crate) pool_claims: Mutex<Vec<crate::queue::pooled::PoolClaim>>,
     /// The CI jobs protection may stop, each until it stops.
     pub(crate) running_jobs: Mutex<Vec<shoal_schedule::stopping::RunningJob>>,
     /// The scope tokens of the chats.
@@ -256,6 +262,7 @@ pub(crate) struct Supplied {
     handovers: Box<dyn Handovers>,
     elsewhere: Box<dyn Elsewhere>,
     ranking: Box<dyn Ranking>,
+    pool: Box<dyn Pool>,
     skills: Box<dyn Skills>,
     preparations: Arc<dyn Preparations>,
 }
@@ -294,6 +301,7 @@ impl Supplied {
             handovers: Box::new(recorded.clone()),
             elsewhere: Box::new(recorded.clone()),
             ranking: Box::new(recorded.clone()),
+            pool: Box::new(recorded.clone()),
             skills: Box::new(recorded.clone()),
             preparations: Arc::new(Absent),
         }
@@ -417,6 +425,10 @@ impl Daemon for Supplied {
         &*self.ranking
     }
 
+    fn pool(&self) -> &dyn Pool {
+        &*self.pool
+    }
+
     fn skills(&self) -> &dyn Skills {
         &*self.skills
     }
@@ -439,6 +451,7 @@ pub(crate) struct SuppliedRecords {
     approvals: Box<dyn ApprovalRecords>,
     threads: Box<dyn ThreadRecords>,
     repositories: Box<dyn RepositoryRecords>,
+    pool: Box<dyn PoolRecords>,
 }
 
 impl SuppliedRecords {
@@ -456,6 +469,7 @@ impl SuppliedRecords {
             approvals: Box::new(recorded.clone()),
             threads: Box::new(recorded.clone()),
             repositories: Box::new(Absent),
+            pool: Box::new(recorded.clone()),
         }
     }
 }
@@ -499,5 +513,9 @@ impl Records for SuppliedRecords {
 
     fn repositories(&self) -> &dyn RepositoryRecords {
         &*self.repositories
+    }
+
+    fn pool(&self) -> &dyn PoolRecords {
+        &*self.pool
     }
 }

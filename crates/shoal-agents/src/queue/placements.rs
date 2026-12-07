@@ -1,14 +1,11 @@
-//! The launches of the pooled starts this machine claimed, which it records
-//! and may return while their agents have yet to start;
-//! `docs/design/hub.md#the-pool` says why.
+//! Where the pooled starts this machine claimed stand, which its claims
+//! settle by; `docs/design/hub.md#the-pool` says why.
 use anyhow::Result;
 use rusqlite::{Connection, params};
-use std::collections::HashSet;
 
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::space_ids::SpaceId;
 
 use crate::Agents;
-use crate::daemon::Daemon;
 use crate::state::QueueKind;
 
 /// Where the pooled start of a space stands on this machine.
@@ -28,29 +25,6 @@ impl Agents {
     pub async fn pooled_start(&self, space: &SpaceId) -> Result<Option<PooledStart>> {
         let space = space.clone();
         self.store.read(move |db| pooled_start(db, &space)).await
-    }
-
-    /// Whether `agent.max_heavy_running` of `repository` lets one more heavy
-    /// agent run beside the slots used there, as a claim it admits would.
-    pub async fn repository_has_room(
-        &self,
-        daemon: &dyn Daemon,
-        repository: &RepositoryId,
-    ) -> Result<bool> {
-        let light = self.light(daemon).await?;
-        let slots = self.occupied_slots(daemon, &HashSet::new(), &light).await?;
-        let jobs = daemon.jobs().job_activities().await?;
-        let repositories = vec![repository.clone()];
-        let limits = self
-            .agent_limits(daemon, repositories, &slots, &jobs)
-            .await?;
-        let Some(Some(limit)) = limits.repositories.get(repository) else {
-            return Ok(true);
-        };
-        let used = (slots.iter())
-            .filter(|slot| slot.repository.as_ref() == Some(repository))
-            .count();
-        Ok(used < usize::try_from(*limit).unwrap_or(usize::MAX))
     }
 }
 

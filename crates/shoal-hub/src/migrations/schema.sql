@@ -289,7 +289,8 @@ CREATE TABLE hub_pool_gone_jobs (
 
 CREATE TABLE "hub_pool_claims" (
     space_id TEXT PRIMARY KEY,
-    step TEXT NOT NULL CHECK(step IN ('claimed','recorded','queued'))
+    step TEXT NOT NULL CHECK(step IN ('bidding','claimed','recorded','queued')),
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE
 );
 
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);

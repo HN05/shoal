@@ -122,3 +122,27 @@ async fn a_trigger_s_start_this_machine_claims_from_the_pool_keeps_its_source() 
         "a trigger's start is no interaction of the user's"
     );
 }
+
+#[tokio::test]
+async fn a_start_this_machine_won_from_the_pool_starts_in_the_slot_its_claim_held() {
+    let daemon = daemon().await;
+    // The claim took the machine's last slot as it bid, so nothing is left
+    // for the start but that slot.
+    daemon.manager.publish_config(global_config(
+        "[machine]\nmax_heavy_agents = 0\n[machine.overload.disk]\nenabled = false\n\
+         [agents.claude]\ncommand = ['sh']\n[modes.chat]\nweight = 'heavy'\n",
+    ));
+    let space = SpaceId::generate();
+    let launch = Launch {
+        pooled: Some(PooledSpace {
+            id: space.clone(),
+            number: SpaceNumber::new(7),
+        }),
+        ..triggered_chat(&daemon)
+    };
+
+    let launched = launched_from_elsewhere(&daemon, launch, Some(space)).await;
+
+    let entry = launched.entry.expect("the agent's queue entry");
+    assert_eq!(entry.state, shoal_protocol::state::QueueState::Starting);
+}

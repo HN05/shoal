@@ -57,7 +57,12 @@ use shoal_store::lifecycle::{Generation, Reservation};
 use shoal_store::tree::OwnAgents;
 use tokio::sync::watch;
 
-use crate::{capacity::Activity, execution_connection::RecordChange, model::QueuedJob};
+use crate::{
+    capacity::Activity,
+    execution_connection::RecordChange,
+    model::QueuedJob,
+    queue::pooled::{PoolClaim, PooledOffer},
+};
 
 /// The rest of the daemon, which each operation that reaches beyond the
 /// agents takes, as one interface per capability.
@@ -91,6 +96,7 @@ pub trait Daemon: Send + Sync {
     fn handovers(&self) -> &dyn Handovers;
     fn elsewhere(&self) -> &dyn Elsewhere;
     fn ranking(&self) -> &dyn Ranking;
+    fn pool(&self) -> &dyn Pool;
     fn skills(&self) -> &dyn Skills;
     fn preparations(self: Arc<Self>) -> Arc<dyn Preparations>;
 }
@@ -806,6 +812,19 @@ pub trait Elsewhere: Send + Sync {
     fn reaches_other_machines(&self) -> bool;
 }
 
+/// The hub's pool of unplaced starts, whose starts this machine's queue
+/// admits beside its own entries.
+#[interface]
+pub trait Pool: Send + Sync {
+    /// The pooled starts the hub last offered this machine that it has not
+    /// bid for.
+    fn pooled_offers(&self) -> BoxFuture<'_, Result<Vec<PooledOffer>>>;
+
+    /// Hold a slot for the pooled start `offer`, which admission picked,
+    /// and bid for it.
+    fn hold_pooled<'a>(&'a self, offer: &'a PooledOffer) -> BoxFuture<'a, Result<()>>;
+}
+
 /// The snapshot the agent queue ranks.
 #[interface]
 pub trait Ranking: Send + Sync {
@@ -832,6 +851,14 @@ pub trait Records: Send + Sync {
     fn approvals(&self) -> &dyn ApprovalRecords;
     fn threads(&self) -> &dyn ThreadRecords;
     fn repositories(&self) -> &dyn RepositoryRecords;
+    fn pool(&self) -> &dyn PoolRecords;
+}
+
+/// The claims of pooled starts this machine records.
+#[interface]
+pub trait PoolRecords: Send + Sync {
+    /// Every claim of a pooled start this machine holds.
+    fn pool_claims(&self, db: &Connection) -> Result<Vec<PoolClaim>>;
 }
 
 /// The spaces' records.

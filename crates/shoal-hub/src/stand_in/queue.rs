@@ -24,9 +24,7 @@ impl Queue for Idle {
         Box::pin(async { Ok(None) })
     }
 
-    fn repository_has_room<'a>(&'a self, _: Option<&'a str>) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(true) })
-    }
+    fn wake_admission(&self) {}
 }
 
 /// The [`Idle`] queue, counting how often the machine reads its room, once
@@ -50,7 +48,5 @@ impl Queue for Measured {
         Box::pin(async move { Idle.pooled_start(space).await })
     }
 
-    fn repository_has_room<'a>(&'a self, origin: Option<&'a str>) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async move { Idle.repository_has_room(origin).await })
-    }
+    fn wake_admission(&self) {}
 }

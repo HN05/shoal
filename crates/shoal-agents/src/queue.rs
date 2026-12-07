@@ -21,6 +21,7 @@ pub mod openings;
 pub mod passing;
 mod pending;
 pub mod placements;
+pub mod pooled;
 pub mod ranking;
 pub mod replay;
 pub mod restores;

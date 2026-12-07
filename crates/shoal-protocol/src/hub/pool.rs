@@ -265,7 +265,7 @@ pub struct PoolAnswer {
     pub previous_name: Option<SpaceName>,
 }
 
-/// A task a machine may claim, with how long it holds back its claim for
+/// A CI job a machine may claim, with how long it holds back its claim for
 /// the machines placement ranks ahead of it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Claimable {
@@ -277,6 +277,35 @@ impl Claimable {
     pub fn delay(&self) -> Duration {
         Duration::from_secs(self.delay_seconds)
     }
+}
+
+/// A pooled start a machine fits, as the hub offers it to that machine's
+/// queue.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct Offer {
+    pub task: PooledTask,
+    /// How many joined machines fit the task by what each last reported,
+    /// which ranks it in a machine's queue: the fewer, the sooner.
+    pub scarcity: u32,
+}
+
+/// How a machine's bid for a pooled task stands.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum BidOutcome {
+    /// The hub granted the task to the bidder, which records its space
+    /// until it confirms.
+    Won { task: Box<PooledTask> },
+    /// Another machine won the task, or it left the pool.
+    Lost,
+}
+
+/// A message on the stream of the hub's pool: the pool changed, so a
+/// machine reads its offers again.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
+pub struct PoolChanged {
+    /// Counts the changes since the hub started.
+    pub revision: u64,
 }
 
 #[cfg(test)]

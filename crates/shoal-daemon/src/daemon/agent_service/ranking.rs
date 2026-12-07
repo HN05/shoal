@@ -21,9 +21,11 @@ mod labels;
 mod spaces;
 
 impl Manager {
-    /// What ranking reads now.
+    /// What ranking reads now: this machine's own entries and the pooled
+    /// starts the hub offers it, which its queue ranks among them.
     pub(super) async fn ranking_snapshot(&self) -> Result<Snapshot> {
         let jobs = self.runner.waiting_job_spaces(self).await?;
+        let pooled = self.pooled_offers().await?;
         let oneshots = self.agents.agent_queue().waiting_oneshots();
         let leases = self.leases.waiters();
         let (mut snapshot, labelled, areas) = (self.store)
@@ -42,6 +44,10 @@ impl Manager {
         let priorities = spaces::label_priorities(labelled, &settings);
         spaces::prioritize(&mut snapshot.spaces, priorities);
         areas::place(&mut snapshot, areas, &settings);
+        let arrived = snapshot.entries.len();
+        let pooled =
+            (pooled.iter().enumerate()).map(|(index, offer)| offer.ranked(arrived + index));
+        snapshot.entries.extend(pooled);
         Ok(snapshot)
     }
 

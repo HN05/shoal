@@ -1,7 +1,8 @@
 //! The loop every machine of a hub runs over the pool: it records the
 //! starts and CI jobs the hub granted it, settles the claims whose agents
-//! have yet to start, gives back the jobs it cannot start, and claims the
-//! next task its queue has room for.
+//! have yet to start, gives back the jobs it cannot start, bids for the
+//! starts its admission picked, reads the starts the hub offers its queue,
+//! and claims the next CI job it has room for.
 use std::{collections::HashMap, sync::Arc};
 
 use anyhow::Result;
@@ -9,7 +10,7 @@ use shoal_ids::{delivery_ids::DeliveryId, queue_entry_ids::QueueEntryId, space_i
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
-        pool::{Claimable, PooledTask, PooledWork},
+        pool::{BidOutcome, Claimable, PooledTask, PooledWork},
         routing::{Forwarded, Told, ToldAbout, ToldRecord},
     },
     launches::PooledSpace,
@@ -23,7 +24,7 @@ use super::{
 };
 use crate::{Hub, daemon::Daemon, log};
 
-/// When this machine first could claim each task, which its claim's delay
+/// When this machine first could claim each CI job, which its claim's delay
 /// counts from. It keeps the time while the task stays in the pool, so the
 /// wait goes on while another machine holds the task and may give it back.
 /// A restart forgets them, so it claims at once.
@@ -50,7 +51,8 @@ impl JobTimes {
 
 impl Hub {
     /// Tend the pool until the daemon stops, while this machine is the hub
-    /// or a member of one.
+    /// or a member of one: every [`LOOK_EVERY`], and at once when the hub's
+    /// pool changed or this machine's admission picked a pooled start.
     pub(crate) async fn keep_tending_pool(&self, daemon: &Arc<dyn Daemon>) {
         let (mut seen, mut jobs) = (Seen::new(), JobTimes::default());
         let mut failing = None;
@@ -66,12 +68,16 @@ impl Hub {
                     failing = Some(message);
                 }
             }
-            tokio::time::sleep(LOOK_EVERY).await;
+            tokio::select! {
+                () = tokio::time::sleep(LOOK_EVERY) => {}
+                () = self.offered.wake.notified() => {}
+            }
         }
     }
 
     /// Settle this machine's claims, record the tasks the hub granted it,
-    /// then claim the next one its queue has room for.
+    /// bid for the starts its admission picked, read its offers again, then
+    /// claim the next CI job it has room for.
     async fn tend_pool(
         &self,
         daemon: &dyn Daemon,
@@ -79,14 +85,16 @@ impl Hub {
         jobs: &mut JobTimes,
     ) -> Result<()> {
         let _turn = self.pool_turn.lock().await;
-        // A machine that goes dark claims nothing; its hand-over carries
+        // A machine that goes dark takes nothing new; its hand-over carries
         // the starts it claimed, and it gives back the jobs that wait here.
         if self.going_dark() {
             seen.clear();
+            self.keep_offers(daemon, Vec::new());
             return self.settle_jobs(daemon, false, jobs).await;
         }
         if self.this_machine(daemon).await?.is_none() {
             seen.clear();
+            self.keep_offers(daemon, Vec::new());
             return Ok(());
         }
         let room = daemon.queue().queue_room().await?;
@@ -97,20 +105,90 @@ impl Hub {
         self.settle_jobs(daemon, decide::admits(&room), jobs)
             .await?;
         // Read again: settling confirmed some, which must not run again.
-        for granted in self.grants(daemon).await? {
-            // One grant that fails leaves the others, and this pass's claim,
-            // to go on.
-            if let Err(error) = self.record_granted(daemon, &granted.task).await {
-                let space = &granted.task.space;
-                log!("hub: could not record the pooled start of space {space}: {error:#}");
-            }
-        }
-        let claims = decide::claims(&room);
-        if !claims.starts && !claims.jobs {
+        self.record_granted_tasks(daemon).await?;
+        self.settle_bids(daemon).await?;
+        self.refresh_offers(daemon).await?;
+        if !decide::admits(&room) {
             seen.clear();
             return Ok(());
         }
-        self.claim_next(daemon, claims, jobs, seen).await
+        self.claim_next(daemon, jobs, seen).await
+    }
+
+    /// Record each task the hub granted this machine. One that fails leaves
+    /// the others, and this pass's claim, to go on.
+    async fn record_granted_tasks(&self, daemon: &dyn Daemon) -> Result<()> {
+        for granted in self.grants(daemon).await? {
+            if let Err(error) = self.record_granted(daemon, &granted.task).await {
+                let space = &granted.task.space;
+                log!("hub: could not record the pooled task of space {space}: {error:#}");
+            }
+        }
+        Ok(())
+    }
+
+    /// Bid for each start this machine's admission picked, with the
+    /// capacity it has now: record the starts it won, and free the slots
+    /// of those it lost.
+    async fn settle_bids(&self, daemon: &dyn Daemon) -> Result<()> {
+        let bidding = self.store.read(|db| claims::bidding(db)).await?;
+        if bidding.is_empty() {
+            return Ok(());
+        }
+        let capacity = daemon.queue().queue_room().await?;
+        let bids = (bidding.iter()).map(|space| self.bid(daemon, space, capacity.clone()));
+        let outcomes = futures_util::future::join_all(bids).await;
+        for (space, outcome) in bidding.iter().zip(outcomes) {
+            let settled = self.settle_bid(daemon, space, outcome).await;
+            if let Err(error) = settled {
+                log!(
+                    "hub: could not settle the bid for the pooled start of space {space}: {error:#}"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Act on how the bid for the pooled start of `space` ended.
+    async fn settle_bid(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceId,
+        outcome: Result<BidOutcome>,
+    ) -> Result<()> {
+        match outcome {
+            Ok(BidOutcome::Won { task }) => {
+                log!("hub: this machine won the pooled start of space {space}");
+                self.record_granted(daemon, &task).await
+            }
+            Ok(BidOutcome::Lost) => self.drop_bid(daemon, space).await,
+            // The hub holds no grant of a bid it never heard.
+            Err(error) if error.is::<crate::session::Unsent>() => {
+                log!(
+                    "hub: the bid for the pooled start of space {space} never reached the hub: {error:#}"
+                );
+                self.drop_bid(daemon, space).await
+            }
+            // The hub may have granted it, so the claim keeps its slot and
+            // the next pass asks again how the bid stands.
+            Err(error) => {
+                log!("hub: the bid for the pooled start of space {space} failed: {error:#}");
+                Ok(())
+            }
+        }
+    }
+
+    /// Forget the bid for the start of `space`, freeing the slot it held.
+    async fn drop_bid(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
+        let space = space.clone();
+        (self.store)
+            .write(move |tx| match claims::step_of(tx, &space)? {
+                Some(Step::Bidding) => claims::forget(tx, &space),
+                _ => Ok(()),
+            })
+            .await?;
+        daemon.queue().wake_admission();
+        Ok(())
     }
 
     /// Do what each claim this machine records needs, where the hub holds
@@ -395,31 +473,31 @@ impl Hub {
     }
 
     /// The step of this machine's claim of `task`, recording the claim
-    /// first where it has none.
+    /// first where it has none, and moving a bid the grant won on to its
+    /// recording.
     async fn claim_step(&self, task: &PooledTask) -> Result<Step> {
         let granted = task.clone();
         (self.store)
-            .write(move |tx| {
-                let claims = claims::all(tx)?;
-                match claims.into_iter().find(|c| c.space == granted.space) {
-                    Some(claimed) => Ok(claimed.step),
-                    None => claims::claim(tx, &granted.space).map(|()| Step::Claimed),
+            .write(move |tx| match claims::step_of(tx, &granted.space)? {
+                Some(Step::Bidding) => {
+                    claims::set(tx, &granted.space, Step::Claimed).map(|()| Step::Claimed)
                 }
+                Some(step) => Ok(step),
+                None => claims::claim(tx, &granted.space).map(|()| Step::Claimed),
             })
             .await
     }
 
-    /// Claim the task this machine may claim now, if any, once its delay
+    /// Claim the CI job this machine may claim now, if any, once its delay
     /// counted from when `seen` first saw it passed, and record it.
     async fn claim_next(
         &self,
         daemon: &dyn Daemon,
-        claims: decide::Claims,
         jobs: &mut JobTimes,
         seen: &mut Seen,
     ) -> Result<()> {
         let now = Instant::now();
-        let claimable = (self.claimable_now(daemon, claims, jobs, now)).await?;
+        let claimable = (self.claimable_now(daemon, jobs, now)).await?;
         self.note_sightings(daemon, &claimable, seen, now).await?;
         let Some(next) = decide::next_claim(&claimable, seen, now) else {
             return Ok(());
@@ -429,17 +507,16 @@ impl Hub {
         let Some(task) = self.claim_task(daemon, &space).await? else {
             return Ok(());
         };
-        log!("hub: this machine claimed the pooled task of space {space}");
+        log!("hub: this machine claimed the pooled job of space {space}");
         self.record_granted(daemon, &task).await
     }
 
-    /// The pooled tasks this machine may claim at `now` under `claims`:
-    /// those it fits, but for the jobs it gave back lately and the tasks it
-    /// claimed already, which are recorded here.
+    /// The pooled CI jobs this machine may claim at `now`: those its runner
+    /// takes, but for the jobs it gave back lately and those it claimed
+    /// already, which are recorded here.
     async fn claimable_now(
         &self,
         daemon: &dyn Daemon,
-        claims: decide::Claims,
         jobs: &mut JobTimes,
         now: Instant,
     ) -> Result<Vec<Claimable>> {
@@ -451,30 +528,19 @@ impl Hub {
             if held_back.contains_key(space) || claimed.contains(space) {
                 continue;
             }
-            if self.fits(daemon, claims, &task).await? {
+            if self.takes_job(daemon, &task).await? {
                 fitting.push(task);
             }
         }
         Ok(fitting)
     }
 
-    /// Whether this machine takes `task` under `claims`. A claim admits its
-    /// start, so a start keeps to the repository's limit; a job goes only
-    /// where the runner takes it.
-    async fn fits(
-        &self,
-        daemon: &dyn Daemon,
-        claims: decide::Claims,
-        task: &Claimable,
-    ) -> Result<bool> {
+    /// Whether this machine's runner takes the CI job of `task`.
+    async fn takes_job(&self, daemon: &dyn Daemon, task: &Claimable) -> Result<bool> {
         let origin = task.task.request.origin.as_deref();
         match (task.task.job(), origin) {
-            (Some(job), Some(origin)) if claims.jobs => {
-                daemon.pooled_jobs().takes_job(origin, job).await
-            }
-            (Some(_), _) => Ok(false),
-            (None, _) if claims.starts => daemon.queue().repository_has_room(origin).await,
-            (None, _) => Ok(false),
+            (Some(job), Some(origin)) => daemon.pooled_jobs().takes_job(origin, job).await,
+            _ => Ok(false),
         }
     }
 

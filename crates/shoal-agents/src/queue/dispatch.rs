@@ -16,6 +16,7 @@ use super::{
     carrier::Carrier,
     expiry,
     limits::{Admission, Waiting, Wake, Work, admit},
+    pooled::PooledOffer,
     state::OneShotWork,
     store::{QueuedRow, queued_rows},
     waits::{
@@ -125,6 +126,8 @@ struct WaitingWork {
     /// The entries a caller holds to start itself, or that wait for their
     /// chat's attach, which the pass leaves out.
     kept_out: Vec<QueueEntryId>,
+    /// The pooled starts the hub offers this machine, by entry ID.
+    pooled: HashMap<QueueEntryId, PooledOffer>,
 }
 
 impl WaitingWork {
@@ -227,7 +230,9 @@ impl WaitingWork {
         let memory = match entry.work {
             Work::Measured { expected, .. } => Some(expected),
             Work::Job { cost } => cost.memory.or(agent_memory),
-            Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } => agent_memory,
+            Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } | Work::Pooled => {
+                agent_memory
+            }
         };
         let rank = self.ranks.get(id).copied();
         Some(QueueWait::new(id.clone(), waiter, rank, memory, holds))
@@ -261,7 +266,7 @@ impl Agents {
     /// the waiting entries that fit. A pass with nothing to settle or admit
     /// claims nothing.
     pub async fn dispatch_queue(&self, daemon: &dyn Daemon) -> Result<()> {
-        if !self.dispatch_pending().await? {
+        if !self.dispatch_pending(daemon).await? {
             return Ok(());
         }
         let _gate = self.claim_admission().await?;
@@ -303,14 +308,13 @@ impl Agents {
             .await?;
         self.record_held_back(&work, &admission, published.is_some());
         self.give_memory_back(&admission.displaced, &admission.claimants);
-        if admission.admitted.is_empty() {
+        let admitted = (self.hold_pooled(daemon, &work, admission.admitted)).await;
+        if admitted.is_empty() {
             return Ok(false);
         }
-        self.tell_alerted_restores(daemon, &work, &admission.admitted)
-            .await?;
+        self.tell_alerted_restores(daemon, &work, &admitted).await?;
         let agent_memory = admission.agent_memory;
-        let Some(granted) = self.grant_admission(daemon, &work, admission.admitted, published)
-        else {
+        let Some(granted) = self.grant_admission(daemon, &work, admitted, published) else {
             return Ok(false);
         };
         let now = UnixTime::now();
@@ -319,6 +323,28 @@ impl Agents {
             .mark_starting(granted.entries, bases, waits, now)
             .await?;
         self.start_launches(daemon, starts, caller).await
+    }
+
+    /// Hold a slot for each pooled start among `admitted` of `work`, for
+    /// which this machine then bids, returning the rest. A hold that fails
+    /// leaves the start in the pool for the next pass.
+    async fn hold_pooled(
+        &self,
+        daemon: &dyn Daemon,
+        work: &WaitingWork,
+        admitted: Vec<QueueEntryId>,
+    ) -> Vec<QueueEntryId> {
+        let (pooled, admitted): (Vec<_>, Vec<_>) =
+            (admitted.into_iter()).partition(|id| work.pooled.contains_key(id));
+        for offer in pooled.iter().filter_map(|id| work.pooled.get(id)) {
+            if let Err(error) = daemon.pool().hold_pooled(offer).await {
+                let space = &offer.space;
+                crate::log!(
+                    "could not hold a slot for the pooled start of space {space}: {error:#}"
+                );
+            }
+        }
+        admitted
     }
 
     /// Tell the agent of each automatic restore in `admitted` of `work`
@@ -630,6 +656,8 @@ impl Agents {
             band: Band::Unranked,
         });
         waiting.extend(oneshots);
+        let pooled = daemon.pool().pooled_offers().await?;
+        waiting.extend(pooled.iter().map(pooled_work));
         let ranks = self.in_rank_order(daemon, &mut waiting).await?;
         Ok(WaitingWork {
             entries: waiting,
@@ -643,6 +671,9 @@ impl Agents {
             blocked: Vec::new(),
             resumes,
             kept_out,
+            pooled: (pooled.into_iter())
+                .map(|offer| (offer.entry_id(), offer))
+                .collect(),
         })
     }
 
@@ -822,6 +853,18 @@ impl Agents {
                 Ok(())
             })
             .await
+    }
+}
+
+/// The pooled start `offer` as admission weighs it: a heavy launch in its
+/// repository.
+fn pooled_work(offer: &PooledOffer) -> Waiting {
+    Waiting {
+        id: offer.entry_id(),
+        repository: offer.repository.clone(),
+        work: Work::Pooled,
+        light: false,
+        band: Band::Unranked,
     }
 }
 

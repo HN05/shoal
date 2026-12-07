@@ -93,6 +93,9 @@ pub enum Work {
     /// A stopped agent's restore. `holds_slot` says its agent keeps its slot
     /// while it waits, as one whose wrapper waits for healthy readings does.
     Restore { holds_slot: bool, wake: Wake },
+    /// A start the hub's pool offers this machine, which admission weighs
+    /// as a heavy launch and holds a slot for while the machine bids.
+    Pooled,
 }
 
 impl Work {
@@ -307,7 +310,7 @@ pub fn admit(
             // Admitted above, under their own limits.
             Work::Job { .. } | Work::Measured { .. } => continue,
             Work::OneShot { after_stop: true } if !recovered => continue,
-            Work::Launch { .. } | Work::OneShot { .. } => 0,
+            Work::Launch { .. } | Work::OneShot { .. } | Work::Pooled => 0,
             Work::Restore {
                 wake: Wake::Slot | Wake::Update { due: true },
                 ..
@@ -424,7 +427,9 @@ impl Target {
         let first = match entry.work {
             Work::Measured { .. } => self.first_measured,
             Work::Job { .. } => self.first_job,
-            Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } => self.first_agent,
+            Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } | Work::Pooled => {
+                self.first_agent
+            }
         };
         let budget = self.budget.as_mut()?;
         let claimed = budget.claim(entry.band, needed);

@@ -1,7 +1,8 @@
 // One start in the hub's pool, as docs/design/hub.md (The pool) describes
 // it: the hub's row, its grant and the receipt of the caller's send, and on
-// each machine that may claim it the claim's step, the space, its launch
-// and what keeps the space there. Each action names the code it models in
+// each machine that may claim it the claim's step, the space, its launch,
+// what keeps the space there and the local work that shares its one heavy
+// slot. Each action names the code it models in
 // `crates/shoal-hub/src/pool`: the hub's records in `records.rs` and the
 // claimer's steps in `worker.rs`, deciding as `decide.rs` does. A space
 // that leaves its machine afterwards goes by a hand-over, which
@@ -25,8 +26,10 @@ module pool {
   // The pool's row of the start (`hub_pool`).
   type Row = NoRow | Waiting | Granted(str)
 
-  // A machine's claim of the start (`claims::Step`), none without one.
-  type Step = NoClaim | Claimed | Recorded
+  // A machine's claim of the start (`claims::Step`), none without one: its
+  // admission's bid, which holds the start's slot, then the recording of a
+  // won start.
+  type Step = NoClaim | Bidding | Claimed | Recorded
 
   // The start's launch on a machine: none, waiting in the queue, or
   // admitted, which starts its agent.
@@ -93,6 +96,16 @@ module pool {
     endedUnrecorded: bool,
     // `shoal move` took the space to another place, where it lives on.
     moved: bool,
+    // Whether each machine runs heavy work of its own in its one heavy
+    // slot.
+    local: str -> bool,
+    // Whether the launch on each machine no longer starts at once: a pause
+    // lapsed its at-once start, or the user started it again, so it waits
+    // for room as any launch does.
+    lapsed: str -> bool,
+    // `shoal queue start` granted the start, which then starts regardless
+    // of the limits.
+    startedNow: bool,
   }
 
   var st: State
@@ -123,10 +136,27 @@ module pool {
       ended: false,
       endedUnrecorded: false,
       moved: false,
+      local: MACHINES.mapBy(_ => false),
+      lapsed: MACHINES.mapBy(_ => false),
+      startedNow: false,
     },
   }
 
   def grantedTo(m: str): bool = st.row == Granted(m)
+
+  // Whether the start holds `m`'s heavy slot: its agent runs there, or a
+  // claim holds the slot from its bid until the launch starts, unless that
+  // launch's at-once start lapsed (`PoolClaim::holds_slot`).
+  def startHolds(s: State, m: str): bool = or {
+    s.launch.get(m) == Admitted,
+    s.step.get(m) == Bidding,
+    s.step.get(m) == Claimed,
+    s.step.get(m) == Recorded and s.launch.get(m) == Queued and not(s.lapsed.get(m)),
+  }
+
+  // The heavy slots `m` uses: its own work's, and the start's.
+  def used(s: State, m: str): int =
+    (if (s.local.get(m)) 1 else 0) + (if (startHolds(s, m)) 1 else 0)
 
   // A start that runs on `m` adds the issue's assignee where it has none.
   def assignedOn(s: State, m: str): State =
@@ -191,19 +221,29 @@ module pool {
     st' = { ...st, row: NoRow, cancelled: true },
   }
 
-  // `claim`: the hub grants the waiting start to `m`, which admits new work
-  // and has no claim of it (`claim_next`). The machine records the grant
-  // as it reads its grants, so a lost answer changes nothing more.
-  action claim(m: str): bool = all {
+  // The hub grants the waiting start to `m`, as a won bid or as `shoal
+  // queue start` asks (`records::claim`). The machine records the grant as
+  // it reads its grants, so a lost answer changes nothing more.
+  def granted(s: State, m: str): State = { ...s,
+    row: Granted(m),
+    claimFor: m,
+    claimedIn: s.revision + 1,
+    revision: s.revision + 1,
+  }
+
+  // `arbitrate_bids`: the hub grants the start to a machine that bids for
+  // it; every other bid loses.
+  action grant(m: str): bool = all {
     st.row == Waiting,
-    st.step.get(m) == NoClaim,
-    not(st.paused.get(m)),
-    st' = { ...st,
-      row: Granted(m),
-      claimFor: m,
-      claimedIn: st.revision + 1,
-      revision: st.revision + 1,
-    },
+    st.step.get(m) == Bidding,
+    st' = granted(st, m),
+  }
+
+  // `start_pooled_now`: `shoal queue start` grants the waiting start to
+  // `m`, which starts it regardless of its limits.
+  action startNow(m: str): bool = all {
+    st.row == Waiting,
+    st' = { ...granted(st, m), startedNow: true },
   }
 
   // ---- A machine's reports (`reports.rs`)
@@ -277,12 +317,49 @@ module pool {
     st' = { ...st, callerSending: false, receipts: st.receipts.exclude(Set(CALLER)) },
   }
 
+  // ---- A claimer's bid (`dispatch::hold_pooled`, `settle_bids`)
+
+  // Its admission picks the waiting start, under its gate, where its heavy
+  // slot is free: it records a claim that holds the slot, then bids.
+  action bid(m: str): bool = all {
+    st.row == Waiting,
+    st.step.get(m) == NoClaim,
+    not(st.paused.get(m)),
+    used(st, m) == 0,
+    st' = { ...st, step: st.step.set(m, Bidding) },
+  }
+
+  // A lost bid, or one that never reached the hub, drops its claim, which
+  // frees the slot. One whose answer was lost keeps it and asks again,
+  // since the hub may have granted it.
+  action dropBid(m: str): bool = all {
+    st.step.get(m) == Bidding,
+    not(grantedTo(m)),
+    st' = { ...st, step: st.step.set(m, NoClaim) },
+  }
+
+  // ---- Its own work
+
+  // Its admission starts heavy work of its own where its slot is free.
+  action localStart(m: str): bool = all {
+    not(st.local.get(m)),
+    not(st.paused.get(m)),
+    used(st, m) == 0,
+    st' = { ...st, local: st.local.set(m, true) },
+  }
+
+  action localEnd(m: str): bool = all {
+    st.local.get(m),
+    st' = { ...st, local: st.local.set(m, false) },
+  }
+
   // ---- A claimer recording its grant (`record_granted`)
 
-  // It records its claim before anything else.
+  // It records its claim before anything else: a won bid's moves on, and
+  // a grant `shoal queue start` made records one.
   action recordClaim(m: str): bool = all {
     grantedTo(m),
-    st.step.get(m) == NoClaim,
+    st.step.get(m) == NoClaim or st.step.get(m) == Bidding,
     st' = { ...st, step: st.step.set(m, Claimed) },
   }
 
@@ -350,10 +427,13 @@ module pool {
 
   // ---- The claimer's space
 
+  // The launch starts as soon as its preparation lets it, in the slot
+  // its claim held; one whose at-once start lapsed waits for room.
   action admit(m: str): bool = all {
     st.space.get(m),
     st.launch.get(m) == Queued,
     not(st.paused.get(m)),
+    not(st.lapsed.get(m)) or not(st.local.get(m)),
     st' = { ...st, launch: st.launch.set(m, Admitted) },
   }
 
@@ -374,11 +454,16 @@ module pool {
   }
 
   // The user starts an agent in the space again, as `shoal start --in`
-  // does, once its launch is gone.
+  // does, once its launch is gone. The new launch waits for room as any
+  // does: only the launch a grant recorded starts at once.
   action startAgain(m: str): bool = all {
     st.space.get(m),
     st.launch.get(m) == NoLaunch,
-    st' = { ...assignedOn(st, m), launch: st.launch.set(m, Queued), ended: false },
+    st' = { ...assignedOn(st, m),
+      launch: st.launch.set(m, Queued),
+      lapsed: st.lapsed.set(m, true),
+      ended: false,
+    },
   }
 
   // `shoal move` takes the space, with its launch, to where it lives on,
@@ -399,9 +484,15 @@ module pool {
     },
   }
 
+  // A pause lets the at-once start of a waiting launch lapse
+  // (`lapse_at_once`).
   action pause(m: str): bool = all {
     not(st.paused.get(m)),
-    st' = { ...st, paused: st.paused.set(m, true) },
+    val waiting = st.space.get(m) and st.launch.get(m) == Queued
+    st' = { ...st,
+      paused: st.paused.set(m, true),
+      lapsed: if (waiting) st.lapsed.set(m, true) else st.lapsed,
+    },
   }
 
   action unpause(m: str): bool = all {
@@ -456,7 +547,12 @@ module pool {
     nondet m = MACHINES.oneOf()
     nondet answered = Set(true, false).oneOf()
     any {
-      claim(m),
+      bid(m),
+      grant(m),
+      startNow(m),
+      dropBid(m),
+      localStart(m),
+      localEnd(m),
       readHeld(m),
       readSpaces(m),
       restore(m),
@@ -484,6 +580,11 @@ module pool {
   }
 
   // ---- Invariants
+
+  // A claim keeps every limit of its machine: the start and the machine's
+  // own work never share its one heavy slot, save a start `shoal queue
+  // start` made regardless of the limits.
+  val slotKept = st.startedNow or MACHINES.forall(m => used(st, m) <= 1)
 
   // The start's agent runs on one machine at most.
   val oneAgent = MACHINES.filter(m => st.launch.get(m) == Admitted).size() <= 1
@@ -537,6 +638,7 @@ module pool {
   val moveKeepsClaim = st.moved implies st.claimFor == DEST
 
   val invariants = and {
+    slotKept,
     numberKept,
     moveKeepsClaim,
     keptStays,
@@ -551,10 +653,11 @@ module pool {
 
   // ---- Scenarios
 
-  // A machine claims the start, records it and runs its agent.
+  // A machine bids for the start, wins it, records it and runs its agent.
   run aClaimedStartRunsWhereItIsClaimedTest =
     init
-      .then(claim("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(runStart("m1", true))
       .then(recordRecorded("m1"))
@@ -566,7 +669,8 @@ module pool {
   // cancelled: the grant only confirms.
   run aCancelledLaunchStaysCancelledTest =
     init
-      .then(claim("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(runStart("m1", true))
       .then(recordRecorded("m1"))
@@ -579,7 +683,8 @@ module pool {
   // is not recorded again.
   run aKeptSpaceIsNotRecordedAgainTest =
     init
-      .then(claim("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(runStart("m1", false))
       .then(keep("m1"))
@@ -591,7 +696,8 @@ module pool {
   // heard an answer later than the claim.
   run aSpaceRemovedBeforeItsFirstListingReleasesItsNumberTest =
     init
-      .then(claim("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(runStart("m1", true))
       .then(recordRecorded("m1"))
@@ -611,7 +717,8 @@ module pool {
   // takes after the confirmation, releases nothing.
   run aReportWrittenBeforeTheConfirmationKeepsTheNumberTest =
     init
-      .then(claim("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(readHeld("m1"))
       .then(readSpaces("m1"))
@@ -629,7 +736,8 @@ module pool {
   // read of what it holds found the space.
   run aSpaceRemovedAndRestoredWhileAReportIsWrittenKeepsItsNumberTest =
     init
-      .then(claim("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
       .then(recordClaim("m1"))
       .then(readHeld("m1"))
       .then(readSpaces("m1"))
@@ -647,4 +755,29 @@ module pool {
       .then(restore("m1"))
       .then(takeReport("m1", true))
       .expect(st.keptFor == "m1" and st.claimFor == "m1")
+
+  // A won start prepares in the slot its bid held: the machine's own work
+  // finds no room until its agent starts.
+  run aWonStartPreparesInTheSlotItsBidHeldTest =
+    init
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(recordClaim("m1"))
+      .then(runStart("m1", true))
+      .then(recordRecorded("m1"))
+      .expect(used(st, "m1") == 1)
+      .then(admit("m1"))
+      .then(confirmRecorded("m1"))
+      .expect(used(st, "m1") == 1 and st.row == NoRow)
+
+  // A bid another machine's grant beat drops its claim, which frees its
+  // slot for the machine's own work.
+  run aLostBidFreesItsSlotTest =
+    init
+      .then(bid("m1"))
+      .then(bid("m2"))
+      .then(grant("m2"))
+      .then(dropBid("m1"))
+      .then(localStart("m1"))
+      .expect(used(st, "m1") == 1 and st.step.get("m1") == NoClaim)
 }

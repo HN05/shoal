@@ -677,12 +677,8 @@ start or a CI job that waits in the hub's [pool](hub.md#the-pool) is in no
 machine's queue until a claim, so the listing shows it after the machines'
 entries, with its space, as the hub's pool keeps it.
 
-A machine claims a pooled start only while its admission would start a heavy
-agent beside the heavy work waiting there, so a pooled start never passes the
-machine's own waiting work. Work that waits for a blocker other than its own
-setup waits for no room, so it never holds back the claim of the start it
-waits for. Among the pooled starts, priority goes first,
-then arrival, as the scheduler ranks new launches.
+Admission weighs the pooled starts beside the machine's own entries, as
+[Pooled starts](#pooled-starts) says.
 
 The caller's daemon asks each other machine for its queue through the hub, as
 the caller, and waits a few seconds at most. A machine that is offline or does
@@ -701,6 +697,16 @@ keeps coming, as the user chose.
 A space's agent sets at most its own space's priority, as it gives permissions.
 A label's priority comes from the repository config, so the labels an agent
 edits on its issues are not capped.
+
+### Scarcity
+
+Within a priority, work fewer machines could run goes first. A pooled
+start's scarcity is how many joined machines fit it by their last reports,
+and an entry of the machine's own counts 1. So a Mac takes a start only it
+can run before one a Linux machine could take. Scarcity reads last reports
+rather than who is connected, so a machine that goes dark briefly changes no
+order. Nothing reserves a slot for work that has not arrived: scarcity only
+orders what waits.
 
 ### Schedules
 
@@ -838,6 +844,38 @@ left free while work waited for memory. `scripts/replay_queue.py` copies a
 store and prints the recorded waits with the replay under each schedule it
 names. A changed policy is measured by replaying the same copy with it and
 without it.
+
+## Pooled starts
+
+Each machine sees one queue: its own entries, plus the starts in the hub's
+[pool](hub.md#the-pool) it fits. The two stay separate stores, but one
+`Scheduler` ranks them in one list, and one admission pass under the queue's
+gate admits from it. A claim made beside the queue, from a snapshot of its
+room, would disagree with what admission decides next: the start could wait
+past a critical reading in the claimer's queue, and local work admitted
+while it prepared could take the room it saw.
+
+The machine keeps the hub's offer of the pooled starts it fits in memory. It
+reads it again every few seconds, and at once when the hub says its pool
+changed, which wakes admission.
+
+When a pass admits a pooled start, it records a claim that holds the start's
+slot before it releases the gate, then the machine bids for the start at the
+hub. The claim holds the slot through the bid, the recording of the space and
+its preparation, until the agent starts there. A won start's launch starts
+as soon as its preparation lets it, since its slot is already held. A lost
+bid, or one that never reached the hub, drops the claim, which frees the
+slot and wakes admission. A machine whose bid failed otherwise, or that
+restarts with a claim at its bid, bids again, which tells it how the bid
+stands.
+
+A pooled start passes the machine's waiting work only by its rank. A pooled
+start of a higher priority goes ahead of a pinned entry that waits, so the
+heavy work waiting there gates no bid.
+
+A pooled CI job is no offer: a machine claims it by its job admission's room,
+which `machine.max_jobs` keeps apart from the agents', as
+[The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says.
 
 ## The spec
 

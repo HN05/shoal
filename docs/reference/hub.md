@@ -707,21 +707,28 @@ reached, it starts on your machine, as without a hub. When the hub may have
 kept it but did not answer, the start fails, naming the space `shoal list`
 shows should the hub have kept it.
 
-The pool survives a restart of the hub. Each machine looks at it every few
-seconds. A machine whose admission would start a heavy agent beside the heavy
-work waiting in its queue claims the pooled start of highest priority, then
-the one waiting longest, among those whose repository it has registered and
-whose agent it can launch. It waits 15 seconds for each machine that `balanced`
-ranks ahead of it, so the best-ranked machine with room claims first.
+The pool survives a restart of the hub. Each machine's queue ranks the
+pooled starts it can run, those whose repository it has registered and
+whose mode and agent it can launch, beside its own entries, as
+[Order](queue.md#queue-order) says. It reads them again every few seconds,
+and at once when the hub's pool changes.
 
-The claiming machine records the space under its number, creates the
-worktree, runs setup and queues the agent, which starts as that machine's
-queue admits it. It assigns the issue as any start does. Lists, commands and
-`shoal attach` then reach the space on that machine. A machine that crashes
-while it records a claimed start records it once it restarts.
+When a machine's admission picks a pooled start, the machine holds a slot
+for it and bids for it at the hub, with the room it has. The hub collects
+the bids for a start over about two seconds and grants it to the bidder
+`balanced` ranks first. It grants at once a bidder that is the only joined
+machine able to run the start, or the one `balanced` ranks first among all
+connected machines. Every other bid loses, and its machine frees the slot.
 
-From then on the start is that machine's, as a local start is: it waits its
-turn in that machine's queue, and the pool never takes it back.
+The winning machine records the space under its number, creates the
+worktree, runs setup and starts the agent in the slot it held, without
+waiting in its queue again. It assigns the issue as any start does. Lists,
+commands and `shoal attach` then reach the space on that machine. A machine
+that crashes while it bids asks the hub how its bid stands once it restarts,
+and one that crashes while it records a won start records it then.
+
+From then on the start is that machine's, as a local start is, and the pool
+never takes it back.
 
 The pool also keeps the CI jobs the machines report, each once with its own
 number, as [Jobs in a hub](ci.md#jobs-in-a-hub) says. Unlike a start, a job

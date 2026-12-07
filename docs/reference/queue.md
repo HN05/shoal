@@ -52,6 +52,9 @@ An agent holds none once its space is done, or while its restore waits for an
 update. `shoal done`, the agent's exit, `shoal restore --discard-agent` and the
 space's removal free its slot.
 
+A pooled start this machine's admission picked holds a slot from its bid
+until its agent starts. A lost bid frees it.
+
 ### Light agents
 
 An agent of a
@@ -667,6 +670,12 @@ is:
 
 A queued launch has the priority it was queued with, or else the highest its
 issue's labels map to, until its space exists.
+
+Within a priority, work fewer machines could run starts first. A start that
+waits in the hub's [pool](hub.md#the-pool) counts the joined machines that
+can run it, by what each last reported, and an entry of this machine's
+counts one. So a machine takes a pooled start only it can run before one
+another machine could take. The rest of the order follows.
 
 ### Schedules
 
