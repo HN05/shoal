@@ -105,8 +105,17 @@ fn a_report_sees_a_job_it_lists_but_knows_nothing_more_of() {
 #[test]
 fn a_report_removes_a_job_it_leaves_out_once_polled_after_its_last_sighting() {
     let pool = [kept("taken", 5), kept("listed", 5)];
-    let merge = merge(&report(10, &["shoal"], &["listed"]), &pool, &HashSet::new());
+    let merge = merge(&report(40, &["shoal"], &["listed"]), &pool, &HashSet::new());
     assert_eq!(merge.removed, spaces(&["taken"]));
+}
+
+#[test]
+fn a_report_polled_just_after_a_sighting_removes_nothing() {
+    // Its machine's first report may count its delivery into its clock's
+    // offset, which dates it later than it polled.
+    let pool = [kept("taken", 5)];
+    let merge = merge(&report(30, &["shoal"], &[]), &pool, &HashSet::new());
+    assert!(merge.removed.is_empty(), "{merge:?}");
 }
 
 #[test]

@@ -45,6 +45,12 @@ pub(crate) struct Linked {
     pub(crate) spaces: Vec<SpaceId>,
 }
 
+/// How long after a job's last sighting a report that leaves it out must
+/// have polled to remove it: longer than a report takes to arrive, which a
+/// machine's first report since the hub started counts into its clock's
+/// offset and so dates later than its poll.
+pub(crate) const REMOVAL_MARGIN: Duration = Duration::from_secs(30);
+
 /// What a report changes in the pool.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Merge {
@@ -93,7 +99,9 @@ pub(crate) fn merge(
             if report.polled_at > job.last_seen {
                 merge.seen.push(job.space.clone());
             }
-        } else if report.polled_at > job.last_seen && lists(&report.labels, &job.labels) {
+        } else if report.polled_at > job.last_seen + REMOVAL_MARGIN
+            && lists(&report.labels, &job.labels)
+        {
             merge.removed.push(job.space.clone());
         }
     }

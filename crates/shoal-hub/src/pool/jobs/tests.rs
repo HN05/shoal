@@ -90,8 +90,8 @@ fn a_report_polled_after_a_jobs_last_sighting_removes_it_with_its_space() {
     merge_report(
         &tx,
         &member("laptop"),
-        &report(20, vec![job("waiting")]),
-        at(21),
+        &report(50, vec![job("waiting")]),
+        at(51),
     )
     .unwrap();
     let handles: Vec<String> = pooled(&tx).into_iter().map(|(handle, _)| handle).collect();
@@ -110,8 +110,8 @@ fn a_stale_report_neither_removes_a_job_nor_adds_back_a_removed_one() {
         "a report older than the sighting removes nothing"
     );
 
-    merge_report(&tx, &member("laptop"), &report(30, vec![]), at(31)).unwrap();
-    merge_report(&tx, &member("desk"), &report(25, vec![job("h1")]), at(32)).unwrap();
+    merge_report(&tx, &member("laptop"), &report(60, vec![]), at(61)).unwrap();
+    merge_report(&tx, &member("desk"), &report(55, vec![job("h1")]), at(62)).unwrap();
     assert!(
         pooled(&tx).is_empty(),
         "the pool remembers the job it removed"
