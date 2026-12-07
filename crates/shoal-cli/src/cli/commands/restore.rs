@@ -69,7 +69,7 @@ fn report_reopened(ctx: &CommandContext<RestoreArgs>, reopened: Vec<Reopened>) -
 /// the `removed` spaces saved agents, before any opens again.
 fn ensure_one_agent(removed: &[RemovedSpace]) -> Result<()> {
     let with_agents = (removed.iter())
-        .filter(|space| !(space.agents.is_empty() && space.last_sessions.is_empty()))
+        .filter(|space| shoal_workers::reopening::saves_agents(space))
         .count();
     ensure!(with_agents == 1, "--focus resumes the agent of one space");
     Ok(())
@@ -83,3 +83,6 @@ mod targets;
 
 pub(super) use checkpoints::{checkpoint, returning, taking};
 pub(super) use discard::run as discard;
+
+#[cfg(test)]
+mod tests;
