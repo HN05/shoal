@@ -34,9 +34,11 @@ packages whose macOS code it changes. A dispatch runs everything.
 
 `ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs, as
 [space states](design/states.md#the-spec) describes, on the Docker runner,
-whose image carries Bun and Quint. A PR checks the specs it changes and those
-that import them, in parallel; pushes to `main` and dispatches check every
-spec.
+whose image carries Bun and Quint. A PR checks the specs it changes, those
+whose corpus of traces it changes, and those that import them, in parallel;
+pushes to `main` and dispatches check every spec. The
+`spec (fresh traces)` job, also not required, replays traces of new random
+seeds on pushes to `main`, as [replay](design/states.md#replay) describes.
 
 The `scripts` job runs `scripts/check_stored_json.py`. It refuses the SQL that
 [stored JSON](design/daemon.md#stored-json) rules out, in the SQL files and

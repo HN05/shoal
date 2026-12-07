@@ -386,7 +386,8 @@ A change that moves a region of a space's state, which
 guard, changes the spec that models it in the same commit.
 [`docs/design/states.md`](docs/design/states.md#the-spec) says where specs
 live. Check a spec with `python3 scripts/check_specs.py`, as CI's
-`spec (quint)` job does.
+`spec (quint)` job does. A change to a spec with a corpus of traces rewrites
+it with `python3 scripts/spec_traces.py corpus <spec>` in the same commit.
 
 `python3 scripts/affected_packages.py origin/main` names the packages a
 branch's commits can affect. `cargo nextest run -E 'package(=NAME) | …'` runs
@@ -452,6 +453,8 @@ covers.
 - A state machine whose bugs come from the order of its steps, across
   processes, machines or restarts, gets a Quint spec. No Rust test keeps a
   second model of it.
+- A spec whose actions stand for pure decisions replays its corpus of traces
+  against them. An action the spec gains gets its entry in the replay.
 - A pure function over rich data, such as a decision, a derived state, a
   parser or a round-trip, gets property tests where a rule holds for every
   input. Examples stay for the cases that pin an outcome.

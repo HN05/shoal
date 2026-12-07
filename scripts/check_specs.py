@@ -1,6 +1,7 @@
-"""Check the Quint specs a branch changes, directly or through a spec they
-import, or every spec without a base: typecheck each, run its tests, and
-simulate it against its `invariants`, the specs in parallel.
+"""Check the Quint specs a branch changes, directly, through a spec they
+import or through their corpus of traces, or every spec without a base:
+typecheck each, run its tests, simulate it against its `invariants`, and
+check that its corpus is current, the specs in parallel.
 docs/design/states.md describes the specs, and docs/ci.md the job that runs
 this."""
 import argparse
@@ -11,6 +12,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from affected_packages import changed_paths
+from spec_traces import spec_of, stale
 
 # A spec's tests are its runs whose names end in `Test`.
 TESTS = re.compile(r"^\s*run\s+\w+Test\b", re.MULTILINE)
@@ -22,8 +24,9 @@ SIMULATION = ["--max-steps", "80", "--max-samples", "20000"]
 # that a comment marker inside a string stays part of it.
 TOKEN = re.compile(r'"[^"]*"|//[^\n]*|/\*.*?\*/|\w+|\S', re.DOTALL)
 # What checks every spec when it changes: the workflow pins the CI image and
-# so Quint's version, and this script decides what the check runs.
-CHECK_INPUTS = (".forgejo/workflows/ci.yml", "scripts/check_specs.py")
+# so Quint's version, and these scripts decide what the check runs and
+# how the corpora are written.
+CHECK_INPUTS = (".forgejo/workflows/ci.yml", "scripts/check_specs.py", "scripts/spec_traces.py")
 
 
 def quint_files():
@@ -78,7 +81,8 @@ def selected(changed, files):
     check input."""
     if changed is None or any(path in CHECK_INPUTS for path in changed):
         return sorted(files)
-    return sorted(path for path in files if reads(path, files) & set(changed))
+    changed = set(changed) | {spec_of(path) for path in changed}
+    return sorted(path for path in files if reads(path, files) & changed)
 
 
 def commands(path, text):
@@ -103,7 +107,11 @@ def check(path, text):
         printed.append(ran.stdout)
         if ran.returncode != 0:
             return False, "\n".join(printed)
-    return True, "\n".join(printed)
+    outdated = stale(path)
+    if outdated:
+        printed.append(f"the spec no longer writes {', '.join(outdated)} of its corpus; "
+                       f"`python3 scripts/spec_traces.py corpus {path}` writes it anew")
+    return not outdated, "\n".join(printed)
 
 
 

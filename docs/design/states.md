@@ -202,6 +202,44 @@ repeats on every run and every machine. A failing case found with another seed
 stays in a regression file beside the test, so it is never lost when the seed
 changes back.
 
+## Replay
+
+A Rust test replays traces of a spec against the decisions its actions stand
+for, so a change that makes the code disagree with its spec fails
+`cargo nextest`. A spec gets a replay once the decisions of its actions are
+pure functions that return their record changes, so the replay only
+translates values. The executions spec, `crates/shoal-agents/specs/executions.qnt`,
+replays against the decisions of an execution's lifecycle and its connection.
+
+A spec's corpus of traces sits beside it, in `specs/traces/<spec>/`. These
+are `quint run --mbt` traces of fixed seeds, chosen so that together they
+take every action after every other one it can follow, which
+`scripts/spec_traces.py corpus` writes as generated files. The
+`spec (quint)` job refuses a corpus the spec no longer writes, so a change to
+the spec rewrites its corpus. The tests then replay the same traces on every
+run, without Quint.
+
+The replay sits in the `specs::<spec>` module of the spec's crate, on the
+driver in `shoal-core`'s `test_support::replay`:
+
+- It keeps the code's state across a trace: the records the decisions read
+  and the connection they return, which the spec leaves out. Each action of
+  the spec, by the name `--mbt` records, applies the decisions it stands for
+  to that state.
+- The replay plays what the spec models besides the code, such as the
+  wrapper, and has each effect a decision starts succeed. Where the spec
+  leaves a choice open, such as which stop pauses an agent, it picks one.
+- After each step, the driver maps the code's state to the spec's and
+  compares it with the trace's. A mismatch names the trace, the step and the
+  action, and prints both states.
+- An action without an entry fails the replay, so a new action needs its
+  decisions, and so does a corpus that never takes an action.
+
+On pushes to `main`, the `spec (fresh traces)` job replays traces of new
+random seeds. It is not a required check. A failure names the trace's seed,
+and its fix adds that trace to the corpus with
+`scripts/spec_traces.py corpus <spec> --seed <seed>`.
+
 ## Proposals
 
 These are not decided yet:
@@ -214,5 +252,3 @@ These are not decided yet:
   and refuses it with the reason the event's table gives. `TargetCheck` in
   `shoal-spaces` already says which workspace states each request accepts,
   and the table grows from it.
-- Rust tests replay traces of the spec's simulator against a temporary daemon
-  and compare the derived state after each step.

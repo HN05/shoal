@@ -488,11 +488,50 @@ jobs:
           git checkout -q FETCH_HEAD
           .forgejo/scripts/fetch-base.sh
 
-      # A PR checks the specs it changes and those that import them. A change
-      # to this workflow, which pins the image and so Quint's version, checks
+      # A PR checks the specs it changes, those whose corpus of traces it
+      # changes, and those that import them, with their corpora. A change to
+      # this workflow, which pins the image and so Quint's version, checks
       # every spec, as do pushes to main and dispatches, and a PR whose base
       # the checkout lacks.
       - name: Check the specs
         env:
           BASE: ${{ steps.checkout.outputs.base }}
         run: python3 scripts/check_specs.py --base "$BASE"
+
+  # Each spec with a corpus of traces replays traces of new random seeds
+  # against the decisions its actions stand for, on pushes to main
+  # (docs/design/states.md#replay). The job is not a required check: a
+  # failure names the seed, and its fix adds that trace to the corpus.
+  spec-fresh:
+    name: spec (fresh traces)
+    needs: gate
+    if: "!cancelled() && github.event_name == 'push'"
+    runs-on: docker
+    container:
+      image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    env:
+      # The crates job's settings, so the slots of /ci-target serve both.
+      CARGO_TARGET_DIR: /ci-target
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - name: Checkout
+        env:
+          SHA: ${{ github.sha }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
+          git checkout -q FETCH_HEAD
+
+      # One step, because the /ci-target slot lasts as long as the step's
+      # shell.
+      - name: Replay fresh traces of each spec (holding a /ci-target slot)
+        shell: bash
+        run: |
+          set -euo pipefail
+          . .forgejo/scripts/lock-target-dir.sh
+          python3 scripts/spec_traces.py fresh

@@ -16,6 +16,11 @@ class CheckSpecsTests(unittest.TestCase):
                          ["crates/core/specs/presence.qnt", "crates/daemon/specs/spaces.qnt",
                           "crates/time/specs/clock.qnt"])
 
+    def test_a_changed_trace_selects_its_spec_and_every_spec_that_imports_it(self):
+        changed = ["crates/core/specs/traces/presence/seed-3.itf.json"]
+        self.assertEqual(check.selected(changed, FILES),
+                         ["crates/core/specs/presence.qnt", "crates/daemon/specs/spaces.qnt"])
+
     def test_a_change_outside_the_specs_selects_none(self):
         self.assertEqual(check.selected(["crates/daemon/src/lib.rs", "Cargo.lock"], FILES), [])
 
