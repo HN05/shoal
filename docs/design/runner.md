@@ -93,6 +93,16 @@ each head: the default key holds the head commit, and its window outlasts a
 PR. The source skips a PR whose key is live without recording a run, since
 every pass sees the PR again.
 
+A consumed label is one request each time it is added. The firing is
+recorded and its launch queued before the label goes, so a crash in between
+leaves the label, which the next pass fires again. The default key is then
+the PR's URL alone, so that firing is a duplicate within the key window, and
+removing the label ends it. A run that fails leaves the label, so the
+request stays visible on the PR and the next pass retries it.
+
+Shoal removes the label as the agent account, which the forge shows as
+Shoal's change, not the user's.
+
 ## Running CI jobs
 
 ### Shoal runs the jobs

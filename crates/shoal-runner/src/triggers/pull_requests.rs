@@ -1,5 +1,6 @@
 //! The `pull_request` triggers: each pass reads the open PRs each matches
-//! and fires for each.
+//! and fires for each, then removes the label of a trigger that consumes
+//! it.
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
@@ -7,12 +8,20 @@ use shoal_core::triggers::{
     Source,
     pull_request::{self, Pull, PullRequest},
 };
-use shoal_forge::items::{item::ItemRequests as _, list::ListRequests as _};
+use shoal_forge::items::{
+    action::ActionRequests as _, item::ItemRequests as _, list::ListRequests as _,
+};
 use shoal_forge_types::{
     ForgeRepo,
-    items::{item::Current, link::ItemKind, list::Search, reference::ItemRef},
+    items::{
+        action::{Action, Edit},
+        item::Current,
+        link::ItemKind,
+        list::Search,
+        reference::ItemRef,
+    },
 };
-use shoal_protocol::triggers::{Fired, RunOrigin};
+use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome};
 
 use super::{Configured, firing::Firing};
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
@@ -101,8 +110,11 @@ impl Runner {
         })
     }
 
-    /// Fire the trigger for the PR `matched` names. The source skips a PR
-    /// whose key a run holds. None for a firing the source skipped.
+    /// Fire the trigger for the PR `matched` names, then remove the label
+    /// it consumes once a run took the request. The source skips a PR whose
+    /// key a run holds, unless the trigger consumes its label: a label left
+    /// after a crash then fires a duplicate run, which removes it. None for
+    /// a firing the source skipped.
     async fn fire_pull(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -113,7 +125,7 @@ impl Runner {
     ) -> Result<Option<Fired>> {
         let (trigger, source) = (polled.trigger, polled.source);
         let input = pull_request::input(&trigger.name, source, &pull);
-        let held = origin == RunOrigin::Source;
+        let held = origin == RunOrigin::Source && !source.consume;
         if held && self.input_key_is_live(trigger, &input, now).await? {
             return Ok(None);
         }
@@ -121,9 +133,21 @@ impl Runner {
             origin,
             input,
             at: now,
-            item: Some(item),
+            item: Some(item.clone()),
         };
-        Ok(Some(self.fire_trigger(daemon, trigger, firing).await?))
+        let fired = self.fire_trigger(daemon, trigger, firing).await?;
+        let consumed = source
+            .consumed_label(&pull)
+            .filter(|_| took_request(&fired));
+        if let Some(label) = consumed
+            && let Err(error) = self.remove_label(&polled.forge, pull.number, label).await
+        {
+            log!(
+                "{} did not remove {label} from {item}: {error:#}",
+                trigger.label()
+            );
+        }
+        Ok(Some(fired))
     }
 
     /// The open PRs that `polled` matches, oldest first. A listing shows
@@ -156,6 +180,34 @@ impl Runner {
         // Oldest first, so the pass fires in the same order each time.
         matched.sort_by_key(|matched| matched.pull.number);
         Ok(matched)
+    }
+
+    /// Remove `label` from the PR `number` as the agent account.
+    async fn remove_label(&self, forge: &ForgeRepo, number: u64, label: &str) -> Result<()> {
+        let edit = Edit {
+            remove_labels: vec![label.to_owned()],
+            ..Edit::default()
+        };
+        let account = self.forges.agent_account();
+        let action = Action::Edit(Box::new(edit));
+        forge.apply(&account, ItemKind::Pr, number, &action).await?;
+        Ok(())
+    }
+}
+
+/// Whether `fired` took the PR's request, so its label can go: a run
+/// started, continued or queued for it, or one had already. A run that
+/// failed or was skipped leaves the label, and the next pass fires again.
+fn took_request(fired: &Fired) -> bool {
+    match fired {
+        Fired::Ran { run } => match run.outcome {
+            RunOutcome::Started
+            | RunOutcome::Continued
+            | RunOutcome::Queued
+            | RunOutcome::Duplicate => true,
+            RunOutcome::Skipped | RunOutcome::Failed => false,
+        },
+        Fired::Dropped { .. } => false,
     }
 }
 

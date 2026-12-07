@@ -1,5 +1,5 @@
 //! `pull_request` triggers firing through the daemon's launch for the PRs a
-//! stand-in forge lists.
+//! stand-in forge lists, and removing the label they consume.
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -8,6 +8,7 @@ use shoal_daemon_base::callers::Caller;
 use shoal_forge::test_support::{Received, Server};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_protocol::launches::StartTarget;
+use shoal_protocol::test_support;
 use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome};
 
 use crate::{
@@ -18,12 +19,17 @@ use crate::{
 
 const MINUTE: Duration = Duration::from_secs(60);
 
+const CONSUMED: &str = "[triggers.review]\non = 'pull_request'\nlabel = 'review'\nconsume = true\n\
+                        mode = 'review'\nagent = 'claude'\n";
+
 const KEPT: &str = "[triggers.review]\non = 'pull_request'\nlabel = 'review'\nagent = 'claude'\n";
 
 /// PR #7 as the stand-in forge holds it.
 struct Pull {
     labelled: bool,
     head: &'static str,
+    /// Whether the next change of its labels fails.
+    refuse_edit: bool,
 }
 
 /// A repository on a stand-in Forgejo whose one open PR is #7, with the
@@ -40,13 +46,14 @@ impl Forge {
         let pull = Arc::new(Mutex::new(Pull {
             labelled: true,
             head: "abc",
+            refuse_edit: false,
         }));
         let held = pull.clone();
         let server = Server::start(move |request| reply(&held, request));
         let url = format!("http://{}/team/repo", server.host);
         fixture.place_on_forge(&url);
         fixture.configure(&format!(
-            "[machine.forges.\"{}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n",
+            "[machine.forges.\"{}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\nagent_token = \"agent\"\n",
             server.host
         ));
         Self {
@@ -70,6 +77,19 @@ impl Forge {
         self.pull.lock().unwrap().labelled
     }
 
+    /// The token each change of the PR's labels was sent with.
+    fn label_tokens(&self) -> Vec<String> {
+        (self.server.received().iter())
+            .filter(|request| request.line.starts_with("PUT "))
+            .map(|request| {
+                request
+                    .header("authorization")
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect()
+    }
+
     /// The PR the launch of each run starts on.
     fn launched_prs(&self) -> Vec<Option<ItemRef>> {
         let launched = self.fixture.recorded.launched.lock().unwrap().clone();
@@ -83,9 +103,9 @@ impl Forge {
 }
 
 /// The forge's answer: PR #7 alone in a listing of the label while it
-/// carries it, and read on its own.
+/// carries it, read on its own, and its labels replaced.
 fn reply(pull: &Mutex<Pull>, request: &Received) -> (u16, Vec<String>, Vec<u8>) {
-    let pull = pull.lock().unwrap();
+    let mut pull = pull.lock().unwrap();
     let labels_of = |pull: &Pull| match pull.labelled {
         true => json!([{"name": "review"}]),
         false => json!([]),
@@ -103,10 +123,73 @@ fn reply(pull: &Mutex<Pull>, request: &Received) -> (u16, Vec<String>, Vec<u8>) 
                "labels": labels_of(&pull), "draft": false, "user": {"login": "alice"},
                "head": {"ref": "topic", "sha": pull.head}, "base": {"ref": "main"},
                "requested_reviewers": []})
+    } else if request.line == "PUT /api/v1/repos/team/repo/issues/7/labels" {
+        if std::mem::take(&mut pull.refuse_edit) {
+            return (500, Vec::new(), b"{}".to_vec());
+        }
+        pull.labelled = false;
+        labels_of(&pull)
     } else {
         return (404, Vec::new(), b"{}".to_vec());
     };
     (200, Vec::new(), body.to_string().into_bytes())
+}
+
+#[tokio::test]
+async fn a_consumed_label_starts_one_reviewer_per_addition_and_goes() {
+    let forge = Forge::new(CONSUMED).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+
+    pass(fixture, start).await;
+    assert!(!forge.labelled());
+    pass(fixture, start + MINUTE).await;
+    forge.change(|pull| pull.labelled = true);
+    pass(fixture, start + 20 * MINUTE).await;
+
+    let runs = runs(fixture, "review").await;
+    assert_eq!(outcomes(&runs), [RunOutcome::Started, RunOutcome::Started]);
+    assert_eq!(runs[0].item.as_ref(), Some(&forge.pr()));
+    assert!(!forge.labelled());
+    assert_eq!(forge.label_tokens(), ["token agent", "token agent"]);
+    let launched = fixture.recorded.launched.lock().unwrap().clone();
+    assert_eq!(launched[0].1.mode.as_ref().unwrap().as_str(), "review");
+}
+
+#[tokio::test]
+async fn a_label_a_crash_left_fires_a_duplicate_that_removes_it() {
+    let forge = Forge::new(CONSUMED).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+    forge.change(|pull| pull.refuse_edit = true);
+
+    pass(fixture, start).await;
+    assert!(forge.labelled());
+    pass(fixture, start + MINUTE).await;
+
+    let runs = runs(fixture, "review").await;
+    assert_eq!(
+        outcomes(&runs),
+        [RunOutcome::Started, RunOutcome::Duplicate]
+    );
+    assert!(!forge.labelled());
+    assert_eq!(fixture.recorded.opened_spaces().len(), 1);
+}
+
+#[tokio::test]
+async fn a_failed_run_leaves_the_label_for_the_next_pass() {
+    let config = format!("{CONSUMED}task = 'Review {{{{ pull_request.missing }}}}'\n");
+    let forge = Forge::new(&config).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+
+    pass(fixture, start).await;
+    pass(fixture, start + MINUTE).await;
+
+    let runs = runs(fixture, "review").await;
+    assert_eq!(outcomes(&runs), [RunOutcome::Failed, RunOutcome::Failed]);
+    assert!(forge.labelled());
+    assert!(forge.label_tokens().is_empty());
 }
 
 #[tokio::test]
@@ -125,6 +208,29 @@ async fn a_kept_label_starts_one_run_for_each_head() {
     assert_eq!(outcomes(&runs), [RunOutcome::Started, RunOutcome::Started]);
     assert_eq!(forge.launched_prs(), [Some(forge.pr()), Some(forge.pr())]);
     assert!(forge.labelled());
+}
+
+#[tokio::test]
+async fn a_continuing_trigger_wakes_the_reviewer_it_started_for_the_pr() {
+    let forge = Forge::new(&format!("{CONSUMED}continue = true\n")).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+    pass(fixture, start).await;
+    let space = runs(fixture, "review").await[0].space_id.clone().unwrap();
+    let chat = test_support::chat(space.as_str(), Some("repo"), "chat", "/repo".as_ref());
+    fixture.recorded.spaces.lock().unwrap().push(chat);
+
+    forge.change(|pull| pull.labelled = true);
+    pass(fixture, start + 20 * MINUTE).await;
+
+    let runs = runs(fixture, "review").await;
+    assert_eq!(
+        outcomes(&runs),
+        [RunOutcome::Started, RunOutcome::Continued]
+    );
+    assert_eq!(runs[1].space_id.as_ref(), Some(&space));
+    assert!(!forge.labelled());
+    assert_eq!(fixture.recorded.messages.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]
