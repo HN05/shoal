@@ -1,13 +1,11 @@
 //! What the hub holds for a joined machine while it is offline, delivered
 //! in order once it connects.
-use rusqlite::Connection;
 use shoal_daemon_base::claims::ClaimKind;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
-use rusqlite::{OptionalExtension as _, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -22,7 +20,7 @@ use super::session::{Calls, Unanswered, Unsent};
 use crate::{
     Hub,
     daemon::Daemon,
-    kept_messages::{self, KeptMessage},
+    kept_messages::{self, Kept},
     log,
     time::UnixTime,
 };
@@ -44,33 +42,55 @@ pub(super) struct Held {
 }
 
 shoal_store::stored_record! {
-    /// Who sent a call the hub holds, what it is, and when the hub took it.
-    HeldRecord(StoredHeld) in hub_queue.record;
+    /// A call the hub holds for an offline machine, kept as its sender's
+    /// release sent it, with who sent it, what it is and when it expires.
+    pub(crate) HeldKind(StoredHeld) kind hub_queue {
+        const REFERENCES: &'static [Reference<StoredHeld>] = &[Reference::table(
+            "member",
+            ("hub_members", "id"),
+            |held| Some(Key::new(held.member_id.as_str())),
+            OnRemove::Refuse,
+        )];
+        const INDEXES: &'static [Index<StoredHeld>] = &[BY_MEMBER];
+
+        fn key(held: &StoredHeld) -> Key {
+            held_key(held.seq)
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![
-        StoredHeld {
-            sender: MemberId::from("desk".to_owned()),
-            sender_space: Some(SpaceId::from("space-0".to_owned())),
-            summary: "a call".to_owned(),
-            queued_at: UnixTime::from_seconds(1),
-        },
-        StoredHeld {
-            sender: MemberId::from("desk".to_owned()),
-            sender_space: None,
-            summary: "a call".to_owned(),
-            queued_at: UnixTime::from_seconds(2),
-        },
-    ];
+    writer = HeldWriter;
+    samples = tests::stored();
 }
 
-#[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredHeld {
+/// The calls held for each machine.
+const BY_MEMBER: Index<StoredHeld> = Index {
+    name: "by_member",
+    key: |held| Some(Key::new(held.member_id.as_str())),
+};
+
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredHeld {
+    /// Its place in the queue, after every call held before.
+    seq: i64,
+    /// The machine it is held for.
+    member_id: MemberId,
+    call: Kept,
     sender: MemberId,
     /// The space that sent it, none for its machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sender_space: Option<SpaceId>,
     summary: String,
     queued_at: UnixTime,
+    expires_at: UnixTime,
+    /// Whether the hub sent it and waits to hear back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    delivering: bool,
+}
+
+/// The key of the call held at `seq`, whose digits pad it so that the
+/// queue holds its calls in order.
+fn held_key(seq: i64) -> Key {
+    Key::new(format!("{seq:020}"))
 }
 
 /// A held call that expired, or that the hub delivered, with the machine
@@ -192,7 +212,11 @@ impl Hub {
             if let Some(outcome) = outcome {
                 self.tell_sender(daemon, lapsed, outcome).await;
             }
-            if let Err(error) = self.store.write(move |tx| remove(tx, seq)).await {
+            let removed = self.store.write(move |tx| {
+                remove(tx, seq);
+                Ok(())
+            });
+            if let Err(error) = removed.await {
                 return log!("hub: could not drop a delivered call: {error:#}");
             }
         }
@@ -200,7 +224,11 @@ impl Hub {
 
     /// Let the held call `seq`, which never left, go with the next link.
     async fn release_claim(&self, seq: i64) {
-        let released = self.store.write(move |tx| release(tx, seq)).await;
+        let released = self.store.write(move |tx| {
+            release(tx, seq);
+            Ok(())
+        });
+        let released = released.await;
         if let Err(error) = released {
             log!("hub: could not keep a held call for the next link: {error:#}");
         }
@@ -317,140 +345,124 @@ pub(super) fn push(
     now: UnixTime,
     expires_at: UnixTime,
 ) -> Result<()> {
+    let state = tx.state();
+    let last = state.all::<HeldKind>().map(|held| held.seq).last();
     let stored = StoredHeld {
+        seq: last.unwrap_or(0) + 1,
+        member_id: to.clone(),
+        call: kept_messages::keep(&held.call)?,
         sender: held.sender.clone(),
         sender_space: held.sender_space.clone(),
         summary: held.summary.clone(),
         queued_at: now,
+        expires_at,
+        delivering: false,
     };
-    tx.execute(
-        "INSERT INTO hub_queue (member_id, call, record, expires_at) VALUES (?1, ?2, ?3, ?4)",
-        params![
-            to,
-            kept_messages::column(&held.call)?,
-            Json::<HeldRecord>::new(stored),
-            expires_at,
-        ],
-    )?;
+    tx.put(&HeldWriter::new(), stored);
     Ok(())
 }
 
 /// Claim the oldest call held for `member` that the hub has not sent and
 /// that has not expired by `now`, with its place in the queue.
 fn claim_first(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<Option<(i64, Lapsed)>> {
-    while let Some(row) = oldest_unsent(tx, member, now)? {
-        let seq = row.0;
-        match decode(row) {
-            Ok((seq, lapsed)) => {
-                mark_delivering(tx, seq)?;
+    while let Some(stored) = oldest_unsent(&tx.state(), member, now) {
+        let seq = stored.seq;
+        match decode(&stored) {
+            Ok(lapsed) => {
+                let delivering = StoredHeld {
+                    delivering: true,
+                    ..stored
+                };
+                tx.put(&HeldWriter::new(), delivering);
                 return Ok(Some((seq, lapsed)));
             }
             Err(error) => {
                 log!("hub: dropped a held call: {error:#}");
-                remove(tx, seq)?;
+                remove(tx, seq);
             }
         }
     }
     Ok(None)
 }
 
-/// The oldest call held for `member` that the hub has not sent and that
-/// has not expired by `now`.
-fn oldest_unsent(tx: &Connection, member: &MemberId, now: UnixTime) -> Result<Option<Row>> {
-    Ok(tx
-        .query_row(
-            &format!("SELECT {COLUMNS} FROM hub_queue WHERE member_id=?1 AND NOT delivering AND expires_at > ?2 ORDER BY seq LIMIT 1"),
-            params![member, now],
-            row,
-        )
-        .optional()?)
+/// The calls held for `member`, oldest first.
+fn held_by(state: &State, member: &MemberId) -> Vec<StoredHeld> {
+    let mut held: Vec<StoredHeld> =
+        (state.find::<HeldKind>(&BY_MEMBER, &Key::new(member.as_str()))).cloned().collect();
+    held.sort_by_key(|held| held.seq);
+    held
 }
 
-fn mark_delivering(tx: &Write<'_>, seq: i64) -> Result<()> {
-    tx.execute("UPDATE hub_queue SET delivering=1 WHERE seq=?1", [seq])?;
-    Ok(())
+/// The oldest call held for `member` that the hub has not sent and that
+/// has not expired by `now`.
+fn oldest_unsent(state: &State, member: &MemberId, now: UnixTime) -> Option<StoredHeld> {
+    (held_by(state, member).into_iter()).find(|held| !held.delivering && held.expires_at > now)
 }
 
 /// Take the calls held for `member` that the hub sent without hearing
 /// back, oldest first, as when it stopped meanwhile.
 fn take_claimed(tx: &Write<'_>, member: &MemberId) -> Result<Vec<Lapsed>> {
-    Ok(readable(remove_claimed(tx, member)?))
+    let claimed = (held_by(&tx.state(), member).into_iter()).filter(|held| held.delivering);
+    Ok(readable(take(tx, claimed)))
 }
 
-/// Remove the calls held for `member` that the hub sent, returning them
-/// oldest first.
-fn remove_claimed(tx: &Write<'_>, member: &MemberId) -> Result<Vec<Row>> {
-    let rows = tx
-        .prepare(&format!(
-            "DELETE FROM hub_queue WHERE member_id=?1 AND delivering RETURNING {COLUMNS}"
-        ))?
-        .query_map([member], row)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(oldest_first(rows))
+/// Remove `held` from the queue, returning it.
+fn take(tx: &Write<'_>, held: impl Iterator<Item = StoredHeld>) -> Vec<StoredHeld> {
+    let taken: Vec<StoredHeld> = held.collect();
+    for held in &taken {
+        remove(tx, held.seq);
+    }
+    taken
 }
 
-fn release(tx: &Write<'_>, seq: i64) -> Result<()> {
-    tx.execute("UPDATE hub_queue SET delivering=0 WHERE seq=?1", [seq])?;
-    Ok(())
+fn release(tx: &Write<'_>, seq: i64) {
+    let state = tx.state();
+    if let Some(held) = state.get::<HeldKind>(&held_key(seq)) {
+        let released = StoredHeld {
+            delivering: false,
+            ..held.clone()
+        };
+        tx.put(&HeldWriter::new(), released);
+    }
 }
 
-/// The columns [`row`] reads.
-const COLUMNS: &str = "seq, member_id, call, record";
-
-type Row = (i64, MemberId, Json<KeptMessage>, StoredHeld);
-
-fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
-    let stored = row.get::<_, Json<HeldRecord>>(3)?.into_inner();
-    Ok((row.get(0)?, row.get(1)?, row.get(2)?, stored))
-}
-
-/// The held call `row` holds, with its place in the queue.
-fn decode(row: Row) -> Result<(i64, Lapsed)> {
-    let (seq, machine, call, stored) = row;
+/// The held call `stored` holds.
+fn decode(stored: &StoredHeld) -> Result<Lapsed> {
+    let seq = stored.seq;
     let held = Held {
-        sender: stored.sender,
-        sender_space: stored.sender_space,
-        call: kept_messages::read(call).with_context(|| format!("the call held as {seq}"))?,
-        summary: stored.summary,
+        sender: stored.sender.clone(),
+        sender_space: stored.sender_space.clone(),
+        call: kept_messages::take(&stored.call)
+            .with_context(|| format!("the call held as {seq}"))?,
+        summary: stored.summary.clone(),
     };
-    let lapsed = Lapsed {
-        machine,
+    Ok(Lapsed {
+        machine: stored.member_id.clone(),
         held,
         queued_at: stored.queued_at,
-    };
-    Ok((seq, lapsed))
+    })
 }
 
-/// The held calls `rows` hold, leaving out and logging those this release
+/// The held calls `held` holds, leaving out and logging those this release
 /// no longer reads.
-fn readable(rows: Vec<Row>) -> Vec<Lapsed> {
-    let decoded = rows.into_iter().map(decode);
+fn readable(held: Vec<StoredHeld>) -> Vec<Lapsed> {
+    let decoded = held.iter().map(decode);
     let readable = decoded.filter_map(|decoded| {
         decoded
             .inspect_err(|error| log!("hub: dropped a held call: {error:#}"))
             .ok()
     });
-    readable.map(|(_, lapsed)| lapsed).collect()
+    readable.collect()
 }
 
 /// The calls the hub holds for `member` that it took since `since`, but
 /// those this release no longer reads.
-pub(super) fn held_since(tx: &Connection, member: &MemberId, since: UnixTime) -> Result<Vec<Call>> {
-    let calls = taken_since(held_calls(tx, member)?, since);
-    Ok(calls
-        .into_iter()
-        .filter_map(|call| kept_messages::read(call).ok())
-        .collect())
-}
-
-/// Each call the hub holds for `member`, with when it took it.
-fn held_calls(tx: &Connection, member: &MemberId) -> Result<Vec<(Json<KeptMessage>, UnixTime)>> {
-    let mut statement = tx.prepare("SELECT call, record FROM hub_queue WHERE member_id=?1")?;
-    let rows = statement.query_map([member], |row| {
-        let stored = row.get::<_, Json<HeldRecord>>(1)?.into_inner();
-        Ok((row.get(0)?, stored.queued_at))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+pub(super) fn held_since(state: &State, member: &MemberId, since: UnixTime) -> Vec<Call> {
+    let held = (held_by(state, member).into_iter()).map(|held| (held.call, held.queued_at));
+    let calls = taken_since(held.collect(), since);
+    (calls.iter())
+        .filter_map(|call| kept_messages::take(call).ok())
+        .collect()
 }
 
 /// The calls of `held` the hub took since `since`, in their order.
@@ -461,32 +473,18 @@ fn taken_since<T>(held: Vec<(T, UnixTime)>, since: UnixTime) -> Vec<T> {
         .collect()
 }
 
-fn remove(tx: &Write<'_>, seq: i64) -> Result<()> {
-    tx.execute("DELETE FROM hub_queue WHERE seq=?1", [seq])?;
-    Ok(())
+fn remove(tx: &Write<'_>, seq: i64) {
+    tx.remove(&HeldWriter::new(), &held_key(seq));
 }
 
-/// Take the calls held past `now`, oldest first.
+/// Take the calls held past `now` that the hub is not sending, oldest
+/// first.
 fn take_expired(tx: &Write<'_>, now: UnixTime) -> Result<Vec<Lapsed>> {
-    Ok(readable(remove_expired(tx, now)?))
-}
-
-/// Remove the calls held past `now` that the hub is not sending, returning
-/// them oldest first.
-fn remove_expired(tx: &Write<'_>, now: UnixTime) -> Result<Vec<Row>> {
-    let rows = tx
-        .prepare(&format!(
-            "DELETE FROM hub_queue WHERE expires_at <= ?1 AND NOT delivering RETURNING {COLUMNS}"
-        ))?
-        .query_map([now], row)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(oldest_first(rows))
-}
-
-/// `rows` in the order the hub queued them, which `RETURNING` does not keep.
-fn oldest_first(mut rows: Vec<Row>) -> Vec<Row> {
-    rows.sort_by_key(|row| row.0);
-    rows
+    let state = tx.state();
+    let expired = (state.all::<HeldKind>())
+        .filter(|held| held.expires_at <= now && !held.delivering)
+        .cloned();
+    Ok(readable(take(tx, expired)))
 }
 
 /// The space the held `call` is for, an event's or a request's, none for
@@ -502,44 +500,42 @@ pub(super) fn held_for(call: &Call) -> Option<&SpaceId> {
 /// Hold for `to` the events and requests the hub holds for the space `id`
 /// on `from`, which `to` took over, but one it is sending now.
 pub(super) fn redirect(tx: &Write<'_>, id: &SpaceId, from: &MemberId, to: &MemberId) -> Result<()> {
-    for seq in held_for_space(unsent_calls(tx, from)?, id) {
-        move_to(tx, seq, to)?;
+    let unsent = (held_by(&tx.state(), from).into_iter()).filter(|held| !held.delivering);
+    for held in held_for_space(unsent.collect(), id) {
+        let moved = StoredHeld {
+            member_id: to.clone(),
+            ..held
+        };
+        tx.put(&HeldWriter::new(), moved);
     }
     Ok(())
 }
 
-/// Each call held for `member` that the hub is not sending, with its place
-/// in the queue.
-fn unsent_calls(tx: &Connection, member: &MemberId) -> Result<Vec<(i64, Json<KeptMessage>)>> {
-    let mut statement =
-        tx.prepare("SELECT seq, call FROM hub_queue WHERE member_id=?1 AND NOT delivering")?;
-    let rows = statement.query_map([member], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The places of the calls of `calls` held for the space `id`.
-fn held_for_space(calls: Vec<(i64, Json<KeptMessage>)>, id: &SpaceId) -> Vec<i64> {
+/// The calls of `held` held for the space `id`.
+fn held_for_space(held: Vec<StoredHeld>, id: &SpaceId) -> Vec<StoredHeld> {
     // A call this release no longer reads stays, for its delivery to drop.
-    let readable = (calls.into_iter())
-        .filter_map(|(seq, call)| Some((seq, kept_messages::read::<Call>(call).ok()?)));
-    readable
-        .filter(|(_, call)| held_for(call) == Some(id))
-        .map(|(seq, _)| seq)
+    (held.into_iter())
+        .filter(|held| {
+            let call = kept_messages::take::<Call>(&held.call);
+            call.is_ok_and(|call| held_for(&call) == Some(id))
+        })
         .collect()
 }
 
-/// Hold the call at `seq` for `member` instead.
-fn move_to(tx: &Write<'_>, seq: i64, member: &MemberId) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_queue SET member_id=?2 WHERE seq=?1",
-        params![seq, member],
-    )?;
-    Ok(())
+/// Each call the hub holds, oldest first, with the machine it holds it
+/// for, but those this release no longer reads.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn held_calls(state: &State) -> Vec<(MemberId, Call)> {
+    let held = (state.all::<HeldKind>()).filter_map(|held| {
+        let call = kept_messages::take(&held.call).ok()?;
+        Some((held.member_id.clone(), call))
+    });
+    held.collect()
 }
 
 /// Drop what the hub holds for `member`, which it revoked.
 pub(super) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    tx.execute("DELETE FROM hub_queue WHERE member_id=?1", [member])?;
+    take(tx, held_by(&tx.state(), member).into_iter());
     Ok(())
 }
 

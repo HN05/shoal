@@ -238,6 +238,50 @@ pub(super) fn move_identities(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for what each dark machine lagged, had busy and had
+/// tried, and for each call the hub holds, before their tables go.
+pub(super) fn move_dark_and_queue(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,member_id,record FROM hub_dark_lags")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (space, member): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut record = object(row, 2)?;
+        let key = Key::new(space.as_str());
+        record.insert("space_id".into(), Value::from(space));
+        record.insert("member_id".into(), Value::from(member));
+        put_moved(db, "hub_dark_lags", &key, None, &record)?;
+    }
+    for table in ["hub_dark_busy", "hub_dark_tried"] {
+        let mut statement = db.prepare(&format!("SELECT space_id,member_id FROM {table}"))?;
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            let (space, member): (String, String) = (row.get(0)?, row.get(1)?);
+            let key = match table {
+                "hub_dark_busy" => Key::new(space.as_str()),
+                _ => Key::of(&[&member, &space]),
+            };
+            let record = serde_json::json!({ "space_id": space, "member_id": member });
+            put_moved(db, table, &key, None, &record)?;
+        }
+    }
+    let mut statement =
+        db.prepare("SELECT seq,member_id,call,record,expires_at,delivering FROM hub_queue")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let seq: i64 = row.get(0)?;
+        let mut record = object(row, 3)?;
+        record.insert("seq".into(), Value::from(seq));
+        record.insert("member_id".into(), Value::from(row.get::<_, String>(1)?));
+        record.insert("call".into(), value(row, 2)?);
+        record.insert("expires_at".into(), Value::from(row.get::<_, i64>(4)?));
+        if row.get::<_, bool>(5)? {
+            record.insert("delivering".into(), Value::from(true));
+        }
+        put_moved(db, "hub_queue", &Key::new(format!("{seq:020}")), None, &record)?;
+    }
+    Ok(())
+}
+
 /// The JSON that column `at` of `row` holds, null for none.
 fn value(row: &Row<'_>, at: usize) -> Result<Value> {
     let text: Option<String> = row.get(at)?;

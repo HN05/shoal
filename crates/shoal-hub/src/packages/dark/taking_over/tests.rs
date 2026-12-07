@@ -184,19 +184,12 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
     (hub.redirect_held(&daemon, &id("plan"), (&laptop, &own))).await;
     // The call moved to the hub's own machine and was answered there, which
     // refused it; the sender, asleep, is held word of the refusal.
-    let held: Vec<(MemberId, String)> = (hub.store)
-        .read(move |tx| {
-            let mut rows = tx.prepare("SELECT member_id, call FROM hub_queue ORDER BY seq")?;
-            let rows = rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-            Ok(rows.collect::<rusqlite::Result<_>>()?)
-        })
-        .await
-        .unwrap();
+    let held = crate::test_support::held_calls(&hub.store.state());
     let [(to, call)] = &held[..] else {
         panic!("the hub held {} calls", held.len());
     };
     assert_eq!(*to, laptop);
-    let Call::Expired { expired } = crate::test_support::kept_message(call) else {
+    let Call::Expired { expired } = call.clone() else {
         panic!("the hub held another call for the sender");
     };
     assert!(
@@ -242,7 +235,8 @@ async fn a_tried_takeover_outlasts_a_restart_until_no_machine_could_take_the_spa
     (hub.store)
         .write(move |tx| {
             super::super::record(tx, &member, UnixTime::from_seconds(10_000), (&[], &[]))?;
-            record_tried(tx, &member, &[id("fix"), id("talk")])
+            super::super::record_tried(tx, &member, &[id("fix"), id("talk")]);
+            Ok(())
         })
         .await
         .unwrap();
@@ -253,10 +247,7 @@ async fn a_tried_takeover_outlasts_a_restart_until_no_machine_could_take_the_spa
     hub.try_again(&desk, vec![id("fix")]).await;
     assert_eq!(tried(&hub, &desk).await, [id("talk")].into());
     hub.hear_back(&desk).await;
-    let left: i64 = (hub.store)
-        .read(|tx| Ok(tx.query_row("SELECT COUNT(*) FROM hub_dark_tried", [], |row| row.get(0))?))
-        .await
-        .unwrap();
+    let left = hub.store.state().all::<super::super::TriedKind>().count();
     assert_eq!(left, 0);
 }
 

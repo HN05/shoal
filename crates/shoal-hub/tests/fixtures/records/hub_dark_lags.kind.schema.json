@@ -1,5 +1,11 @@
 {
   "$defs": {
+    "MemberId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -7,6 +13,9 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
     "since": {
       "anyOf": [
         {
@@ -16,8 +25,15 @@
           "type": "null"
         }
       ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
+  "required": [
+    "space_id",
+    "member_id"
+  ],
   "title": "StoredLag",
   "type": "object"
 }

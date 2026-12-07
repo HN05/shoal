@@ -2,35 +2,111 @@
 //! sleep or shutdown, or a link that dropped while at risk, kept in its
 //! store so a restart of the hub's daemon changes nothing.
 use rusqlite::Connection;
-use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::params;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{availability::Availability, dark::Lagging, directory::Directory};
-use shoal_store::records::Json;
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 use tokio::sync::Notify;
 
 use crate::{Hub, daemon::Daemon, log, members::record, time::UnixTime};
 
 shoal_store::stored_record! {
-    /// Since when a dark machine's space had changes its package lacks,
-    /// none when that is unknown.
-    LagRecord(StoredLag) in hub_dark_lags.record;
+    /// A space of a dark machine whose package lacked changes as it went
+    /// dark, with since when, none when that is unknown.
+    pub(crate) LagKind(StoredLag) kind hub_dark_lags {
+        const REFERENCES: &'static [Reference<StoredLag>] = &[Reference::table(
+            "member",
+            ("hub_members", "id"),
+            |lag| Some(Key::new(lag.member_id.as_str())),
+            OnRemove::Refuse,
+        )];
+        const INDEXES: &'static [Index<StoredLag>] = &[LAGS_BY_MEMBER];
+
+        fn key(lag: &StoredLag) -> Key {
+            Key::new(lag.space_id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![
-        StoredLag { since: Some(UnixTime::from_seconds(1_700_000_000)) },
-        StoredLag { since: None },
-    ];
+    writer = LagWriter;
+    samples = tests::lags();
 }
 
+shoal_store::stored_record! {
+    /// A space of a dark machine that had something to do before its
+    /// shutdown's stop, as its notice named it.
+    pub(crate) BusyKind(DarkSpace) kind hub_dark_busy {
+        const REFERENCES: &'static [Reference<DarkSpace>] = &[Reference::table(
+            "member",
+            ("hub_members", "id"),
+            |busy| Some(Key::new(busy.member_id.as_str())),
+            OnRemove::Refuse,
+        )];
+        const INDEXES: &'static [Index<DarkSpace>] = &[BUSY_BY_MEMBER];
+
+        fn key(busy: &DarkSpace) -> Key {
+            Key::new(busy.space_id.as_str())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = BusyWriter;
+    samples = tests::dark_spaces();
+}
+
+shoal_store::stored_record! {
+    /// A space of a dark machine the hub tried to take over, which it does
+    /// not try again while the machine stays dark.
+    pub(crate) TriedKind(DarkSpace) kind hub_dark_tried {
+        const REFERENCES: &'static [Reference<DarkSpace>] = &[Reference::table(
+            "member",
+            ("hub_members", "id"),
+            |tried| Some(Key::new(tried.member_id.as_str())),
+            OnRemove::Refuse,
+        )];
+        const INDEXES: &'static [Index<DarkSpace>] = &[TRIED_BY_MEMBER];
+
+        fn key(tried: &DarkSpace) -> Key {
+            Key::of(&[tried.member_id.as_str(), tried.space_id.as_str()])
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = TriedWriter;
+    samples = tests::dark_spaces();
+}
+
+/// The lags of each dark machine.
+const LAGS_BY_MEMBER: Index<StoredLag> = Index {
+    name: "by_member",
+    key: |lag| Some(Key::new(lag.member_id.as_str())),
+};
+
+const BUSY_BY_MEMBER: Index<DarkSpace> = Index {
+    name: "by_member",
+    key: |busy| Some(Key::new(busy.member_id.as_str())),
+};
+
+const TRIED_BY_MEMBER: Index<DarkSpace> = Index {
+    name: "by_member",
+    key: |tried| Some(Key::new(tried.member_id.as_str())),
+};
+
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub(super) struct StoredLag {
+pub(crate) struct StoredLag {
+    space_id: SpaceId,
+    member_id: MemberId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<UnixTime>,
+}
+
+/// A space of a dark machine.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct DarkSpace {
+    space_id: SpaceId,
+    member_id: MemberId,
 }
 
 /// What the hub keeps in memory of the machines that went dark.
@@ -142,24 +218,35 @@ fn write_lags(
     member: &MemberId,
     (lagging, busy): (&[Lagging], &[SpaceId]),
 ) -> Result<()> {
-    tx.execute("DELETE FROM hub_dark_lags WHERE member_id=?1", [member])?;
-    tx.execute("DELETE FROM hub_dark_busy WHERE member_id=?1", [member])?;
-    let mut insert = tx.prepare(
-        "INSERT INTO hub_dark_lags(space_id, member_id, record) VALUES (?1,?2,?3)
-         ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id, record=excluded.record",
-    )?;
+    forget_lags_and_busy(tx, member);
     for lag in lagging {
-        let since = Json::<LagRecord>::new(StoredLag { since: lag.since });
-        insert.execute(params![lag.space, member, since])?;
+        let stored = StoredLag {
+            space_id: lag.space.clone(),
+            member_id: member.clone(),
+            since: lag.since,
+        };
+        tx.put(&LagWriter::new(), stored);
     }
-    let mut insert = tx.prepare(
-        "INSERT INTO hub_dark_busy(space_id, member_id) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id",
-    )?;
     for id in busy {
-        insert.execute(params![id, member])?;
+        let busy = DarkSpace {
+            space_id: id.clone(),
+            member_id: member.clone(),
+        };
+        tx.put(&BusyWriter::new(), busy);
     }
     Ok(())
+}
+
+/// Forget what `member` reported lagging and busy as it went dark.
+fn forget_lags_and_busy(tx: &Write<'_>, member: &MemberId) {
+    let state = tx.state();
+    let key = Key::new(member.as_str());
+    for lag in state.find::<LagKind>(&LAGS_BY_MEMBER, &key) {
+        tx.remove(&LagWriter::new(), &Key::new(lag.space_id.as_str()));
+    }
+    for busy in state.find::<BusyKind>(&BUSY_BY_MEMBER, &key) {
+        tx.remove(&BusyWriter::new(), &Key::new(busy.space_id.as_str()));
+    }
 }
 
 /// Record what [`record`] records, unless `member` went dark already.
@@ -177,10 +264,47 @@ fn record_unless_dark(
 
 /// The spaces of `member` that its shutdown's notice named as having had
 /// something to do before the stop, while it is dark.
-pub(super) fn busy_of(tx: &Connection, member: &MemberId) -> Result<HashSet<SpaceId>> {
-    let mut statement = tx.prepare("SELECT space_id FROM hub_dark_busy WHERE member_id=?1")?;
-    let ids = statement.query_map([member], |row| row.get(0))?;
-    Ok(ids.collect::<rusqlite::Result<_>>()?)
+pub(super) fn busy_of(state: &State, member: &MemberId) -> HashSet<SpaceId> {
+    (state.find::<BusyKind>(&BUSY_BY_MEMBER, &Key::new(member.as_str())))
+        .map(|busy| busy.space_id.clone())
+        .collect()
+}
+
+/// The spaces of `member` the hub tried to take over while it is dark.
+pub(super) fn tried_of(state: &State, member: &MemberId) -> HashSet<SpaceId> {
+    (state.find::<TriedKind>(&TRIED_BY_MEMBER, &Key::new(member.as_str())))
+        .map(|tried| tried.space_id.clone())
+        .collect()
+}
+
+/// Since when each space `member` reported lagging as it went dark lags.
+pub(super) fn lags_of(
+    state: &State,
+    member: &MemberId,
+) -> std::collections::HashMap<SpaceId, Option<UnixTime>> {
+    (state.find::<LagKind>(&LAGS_BY_MEMBER, &Key::new(member.as_str())))
+        .map(|lag| (lag.space_id.clone(), lag.since))
+        .collect()
+}
+
+/// Record that the hub tried to take the spaces `ids` of `member` over,
+/// which it does not try again while `member` is dark.
+pub(super) fn record_tried(tx: &Write<'_>, member: &MemberId, ids: &[SpaceId]) {
+    for id in ids {
+        let tried = DarkSpace {
+            space_id: id.clone(),
+            member_id: member.clone(),
+        };
+        tx.put(&TriedWriter::new(), tried);
+    }
+}
+
+/// Record that no machine could take the spaces `ids` of `member`, so the
+/// next look tries again.
+pub(super) fn forget_tried(tx: &Write<'_>, member: &MemberId, ids: &[SpaceId]) {
+    for id in ids {
+        tx.remove(&TriedWriter::new(), &Key::of(&[member.as_str(), id.as_str()]));
+    }
 }
 
 pub(super) fn dark_members(tx: &Connection) -> Result<HashSet<MemberId>> {
@@ -227,9 +351,9 @@ pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
 /// Forget what `member` reported going dark and what the hub tried of its
 /// spaces.
 fn forget_lags(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    tx.execute("DELETE FROM hub_dark_lags WHERE member_id=?1", [member])?;
-    tx.execute("DELETE FROM hub_dark_busy WHERE member_id=?1", [member])?;
-    tx.execute("DELETE FROM hub_dark_tried WHERE member_id=?1", [member])?;
+    forget_lags_and_busy(tx, member);
+    let tried: Vec<SpaceId> = tried_of(&tx.state(), member).into_iter().collect();
+    forget_tried(tx, member, &tried);
     Ok(())
 }
 
@@ -252,10 +376,11 @@ pub(super) fn caught_up(
 
 /// Forget that `member`'s space `id` lags behind its last package.
 fn forget_lag(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM hub_dark_lags WHERE space_id=?1 AND member_id=?2",
-        params![id, member],
-    )?;
+    let key = Key::new(id.as_str());
+    let state = tx.state();
+    if (state.get::<LagKind>(&key)).is_some_and(|lag| &lag.member_id == member) {
+        tx.remove(&LagWriter::new(), &key);
+    }
     Ok(())
 }
 

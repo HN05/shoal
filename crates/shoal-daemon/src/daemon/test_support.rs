@@ -381,16 +381,9 @@ pub async fn away_with_worktree_on_offline_machine(
 
 /// The requests the hub holds for offline machines, as their JSON.
 pub async fn held_calls(manager: &Manager) -> Vec<String> {
-    let kept: Vec<String> = (manager.store)
-        .read(|tx| {
-            let mut rows = tx.prepare("SELECT call FROM hub_queue")?;
-            let calls = rows.query_map([], |row| row.get(0))?;
-            Ok(calls.collect::<Result<_, _>>()?)
-        })
-        .await
-        .unwrap();
-    (kept.iter())
-        .map(|kept| shoal_hub::test_support::kept_message::<serde_json::Value>(kept).to_string())
+    let held = shoal_hub::test_support::held_calls(&manager.store.state());
+    (held.iter())
+        .map(|(_, call)| serde_json::to_value(call).unwrap().to_string())
         .collect()
 }
 

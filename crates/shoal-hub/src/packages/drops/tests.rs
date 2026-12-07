@@ -145,9 +145,6 @@ async fn a_space_busy_before_a_shutdown_counts_as_having_something_to_do() {
     let notice = (Vec::new(), vec![talk.clone()]);
     hub.hear_going_dark(&laptop, notice).await.unwrap();
     let since = UnixTime::from_seconds(0);
-    let held = (hub.store)
-        .read(move |tx| held(tx, &laptop, since))
-        .await
-        .unwrap();
+    let held = held(&hub.store.state(), &laptop, since).unwrap();
     assert_eq!(held.spaces, HashSet::from([talk]));
 }

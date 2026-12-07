@@ -47,7 +47,7 @@ fn a_machine_gets_what_the_hub_held_for_it_oldest_first() {
     // Claimed, it is not handed out again.
     let (_, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
     assert_eq!(message(&call.held.call), "second");
-    remove(&tx, seq).unwrap();
+    remove(&tx, seq);
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn a_claim_that_never_left_goes_again_and_one_left_by_a_stop_never_does() {
     push(&tx, &laptop, &held("unsent"), now, expires).unwrap();
     push(&tx, &laptop, &held("uncertain"), now, expires).unwrap();
     let (unsent, _) = claim_first(&tx, &laptop, now).unwrap().unwrap();
-    release(&tx, unsent).unwrap();
+    release(&tx, unsent);
     let (_, again) = claim_first(&tx, &laptop, now).unwrap().unwrap();
     assert_eq!(message(&again.held.call), "unsent");
     claim_first(&tx, &laptop, now).unwrap().unwrap();
@@ -82,7 +82,7 @@ fn the_hub_drops_only_what_expired_with_whom_it_was_for() {
     // Expired, it is never handed out, though not yet dropped.
     let (_, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
     assert_eq!(message(&call.held.call), "new");
-    release(&tx, 2).unwrap();
+    release(&tx, 2);
     let lapsed = take_expired(&tx, now).unwrap();
     assert_eq!(lapsed.len(), 1);
     assert_eq!(lapsed[0].machine, laptop);
@@ -175,37 +175,29 @@ fn a_call_another_release_held_is_dropped_and_the_next_one_claimed() {
     let (now, expires) = (UnixTime::now(), UnixTime::now() + LIFETIME);
     push(&tx, &laptop, &held("stale"), now, expires).unwrap();
     push(&tx, &laptop, &held("current"), now, expires).unwrap();
-    let stale = crate::kept_messages::of_release(Some("0.0.1"), &held("stale").call);
-    (tx.execute(
-        "UPDATE hub_queue SET call=?1 WHERE seq=(SELECT MIN(seq) FROM hub_queue)",
-        [stale],
-    ))
-    .unwrap();
+    let stale = crate::kept_messages::kept_by(Some("0.0.1"), &held("stale").call);
+    let first = tx.state().all::<HeldKind>().next().unwrap().clone();
+    tx.put(
+        &HeldWriter::new(),
+        StoredHeld {
+            call: stale,
+            ..first
+        },
+    );
 
     let (_, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
     assert_eq!(message(&call.held.call), "current");
-    let left: Vec<String> = (tx.prepare("SELECT record FROM hub_queue").unwrap())
-        .query_map([], |row| {
-            Ok(row.get::<_, Json<HeldRecord>>(0)?.into_inner().summary)
-        })
-        .unwrap()
-        .collect::<rusqlite::Result<_>>()
-        .unwrap();
+    let left: Vec<String> = (tx.state().all::<HeldKind>())
+        .map(|held| held.summary.clone())
+        .collect();
     assert_eq!(left, ["current"]);
 }
 
 /// Whether the calls the hub holds for `member` were each sent.
 async fn sent(hub: &Hub, member: &MemberId) -> Vec<bool> {
-    let member = member.clone();
-    (hub.store)
-        .read(move |tx| {
-            let mut rows =
-                tx.prepare("SELECT delivering FROM hub_queue WHERE member_id=?1 ORDER BY seq")?;
-            let rows = rows.query_map([&member], |row| row.get(0))?;
-            Ok(rows.collect::<rusqlite::Result<_>>()?)
-        })
-        .await
-        .unwrap()
+    (held_by(&hub.store.state(), member).iter())
+        .map(|held| held.delivering)
+        .collect()
 }
 
 #[tokio::test]
@@ -267,4 +259,23 @@ fn the_calls_taken_since_a_time_include_those_taken_then() {
         taken_since(calls, UnixTime::from_seconds(5)),
         ["then", "after"]
     );
+}
+
+/// Calls as the hub holds them, sent and not.
+pub(super) fn stored() -> Vec<StoredHeld> {
+    let held = |seq, sender_space: Option<&str>, delivering| StoredHeld {
+        seq,
+        member_id: MemberId::from("laptop".to_owned()),
+        call: crate::kept_messages::kept_by(
+            sender_space.map(|_| "0.26.1"),
+            &json!({"tell": {"told": {}}}),
+        ),
+        sender: MemberId::from("desk".to_owned()),
+        sender_space: sender_space.map(|space| SpaceId::from(space.to_owned())),
+        summary: "a call".to_owned(),
+        queued_at: UnixTime::from_seconds(1),
+        expires_at: UnixTime::from_seconds(604_801),
+        delivering,
+    };
+    vec![held(1, Some("space-0"), false), held(2, None, true)]
 }

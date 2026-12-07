@@ -7,7 +7,6 @@ use std::{
 };
 
 use anyhow::Result;
-use rusqlite::params;
 use shoal_daemon_base::{alerts::About, log::elapsed};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -21,9 +20,8 @@ use shoal_protocol::{
 use shoal_schedule::placement::snapshot::Request;
 
 use super::super::{Continuation, drops};
-use super::LagRecord;
 use crate::{Hub, daemon::Daemon, kept_messages, log, members, queue, time::UnixTime};
-use shoal_store::{Write, records::Json};
+use shoal_store::{Read, State, Write, records::Json};
 
 /// How much older than the notice a space's oldest change its package
 /// lacks may be for the hub to take the space over from that package.
@@ -59,45 +57,25 @@ pub(super) struct DarkMachine {
 
 /// The dark machines the store records, each with the wait it last
 /// reported, else the default one.
-pub(super) fn dark_machines(tx: &Connection) -> Result<Vec<DarkMachine>> {
-    let dark = super::dark(members::record::rows(tx)?);
-    (dark.into_iter())
-        .map(|dark| dark_machine(tx, dark))
-        .collect()
+pub(super) fn dark_machines(read: &Read<'_>) -> Result<Vec<DarkMachine>> {
+    let dark = super::dark(members::record::rows(read)?);
+    Ok((dark.into_iter())
+        .map(|dark| dark_machine(read.state(), dark))
+        .collect())
 }
 
 /// The machine `dark`, with what the store records of its spaces.
-fn dark_machine(tx: &Connection, dark: super::Dark) -> Result<DarkMachine> {
+fn dark_machine(state: &State, dark: super::Dark) -> DarkMachine {
     let wait = (dark.takeover_after_minutes)
         .map_or_else(TakeoverAfter::default, TakeoverAfter::from_minutes);
-    Ok(DarkMachine {
-        lags: lags_of(tx, &dark.member)?,
-        busy: spaces_in(tx, "hub_dark_busy", &dark.member)?,
-        tried: spaces_in(tx, "hub_dark_tried", &dark.member)?,
+    DarkMachine {
+        lags: super::lags_of(state, &dark.member),
+        busy: super::busy_of(state, &dark.member),
+        tried: super::tried_of(state, &dark.member),
         member: dark.member,
         dark_at: dark.dark_at,
         wait: wait.duration(),
-    })
-}
-
-/// Since when each space `member` reported lagging as it went dark lags.
-fn lags_of(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, Option<UnixTime>>> {
-    let mut statement =
-        tx.prepare_cached("SELECT space_id, record FROM hub_dark_lags WHERE member_id=?1")?;
-    let rows = statement.query_map([member], |row| {
-        let lag = row.get::<_, Json<LagRecord>>(1)?.into_inner();
-        Ok((row.get(0)?, lag.since))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The spaces `table`, the dark machines' busy or tried spaces, holds for
-/// `member`.
-fn spaces_in(tx: &Connection, table: &str, member: &MemberId) -> Result<HashSet<SpaceId>> {
-    let mut statement =
-        tx.prepare_cached(&format!("SELECT space_id FROM {table} WHERE member_id=?1"))?;
-    let rows = statement.query_map([member], |row| row.get(0))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
 }
 
 /// Those of `dark` that have stayed away their wait by `now`, their links
@@ -129,42 +107,20 @@ fn try_takeovers(
         ..Directory::default()
     };
     let mut taking = Vec::new();
-    for machine in due(dark_machines(tx)?, connected, now) {
+    for machine in due(dark_machines(&tx.read())?, connected, now) {
         let kept = kept_starts(tx, &machine.member)?;
-        let held = drops::held(tx, &machine.member, machine.dark_at)?.spaces;
+        let held = drops::held(&tx.state(), &machine.member, machine.dark_at)?.spaces;
         let takeovers = movable(&directory, &machine, &kept, &held);
         let ids: Vec<SpaceId> = (takeovers.iter())
             .map(|takeover| takeover.space.clone())
             .collect();
-        record_tried(tx, &machine.member, &ids)?;
+        super::record_tried(tx, &machine.member, &ids);
         for takeover in takeovers {
             let label = label(&directory, &takeover.space);
             taking.push((machine.clone(), takeover, label));
         }
     }
     Ok(taking)
-}
-
-/// Record that the hub tried to take the spaces `ids` of `member` over,
-/// which it does not try again while `member` is dark.
-fn record_tried(tx: &Write<'_>, member: &MemberId, ids: &[SpaceId]) -> Result<()> {
-    let mut insert = tx.prepare(
-        "INSERT INTO hub_dark_tried(member_id, space_id) VALUES (?1,?2) ON CONFLICT DO NOTHING",
-    )?;
-    for id in ids {
-        insert.execute(params![member, id])?;
-    }
-    Ok(())
-}
-
-/// Record that no machine could take the spaces `ids` of `member`, so the
-/// next look tries again.
-fn forget_tried(tx: &Write<'_>, member: &MemberId, ids: &[SpaceId]) -> Result<()> {
-    let mut delete = tx.prepare("DELETE FROM hub_dark_tried WHERE member_id=?1 AND space_id=?2")?;
-    for id in ids {
-        delete.execute(params![member, id])?;
-    }
-    Ok(())
 }
 
 impl Hub {
@@ -272,7 +228,10 @@ impl Hub {
     /// machine could take.
     async fn try_again(&self, from: &MemberId, ids: Vec<SpaceId>) {
         let member = from.clone();
-        let forgot = (self.store).write(move |tx| forget_tried(tx, &member, &ids));
+        let forgot = (self.store).write(move |tx| {
+            super::forget_tried(tx, &member, &ids);
+            Ok(())
+        });
         if let Err(error) = forgot.await {
             log!("hub: could not try the spaces of dark machine {from} again: {error:#}");
         }

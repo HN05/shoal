@@ -2,7 +2,7 @@
 //! hub keeps so another machine can continue the space while its own is
 //! gone.
 mod announcing;
-mod dark;
+pub(crate) mod dark;
 mod drops;
 mod handing_over;
 pub(crate) mod handovers;

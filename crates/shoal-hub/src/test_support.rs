@@ -211,7 +211,8 @@ pub(crate) fn with_machines(ids: &[&str]) -> rusqlite::Connection {
     db
 }
 
-/// The message `text`, a row's kept message, holds.
-pub fn kept_message<T: serde::de::DeserializeOwned>(text: &str) -> T {
-    crate::kept_messages::from_text(text)
+/// Each call the hub holds for an offline machine, oldest first, with the
+/// machine it holds it for.
+pub fn held_calls(state: &shoal_store::State) -> Vec<(MemberId, Call)> {
+    crate::queue::held_calls(state)
 }

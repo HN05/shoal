@@ -89,17 +89,10 @@ async fn queue_comment(manager: &Manager, id: &SpaceId, url: &str, message: Stri
 
 /// What the hub holds for the offline machine `desk` to tell, oldest first.
 async fn held(manager: &Manager) -> Vec<Told> {
-    let calls = (manager.store)
-        .write(|db| {
-            let mut statement =
-                db.prepare("SELECT call FROM hub_queue WHERE member_id='desk' ORDER BY seq")?;
-            let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
-            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
-        })
-        .await
-        .unwrap();
-    (calls.iter())
-        .map(|call| match shoal_hub::test_support::kept_message(call) {
+    let calls = shoal_hub::test_support::held_calls(&manager.store.state());
+    (calls.into_iter())
+        .filter(|(member, _)| member.as_str() == "desk")
+        .map(|(_, call)| match call {
             Call::Tell { told } => told,
             call => panic!("the hub held {call:?}"),
         })

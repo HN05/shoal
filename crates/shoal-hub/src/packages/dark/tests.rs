@@ -19,20 +19,15 @@ fn id(id: &str) -> SpaceId {
 /// since when, and when it recorded `member` dark.
 async fn recorded(hub: &Hub, member: &str) -> (Option<UnixTime>, Vec<(String, Option<UnixTime>)>) {
     let member = MemberId::from(member.to_owned());
-    (hub.store)
-        .read(move |tx| {
-            let dark = dark_at(tx, &member)?;
-            let mut lags = tx.prepare(
-                "SELECT space_id, record FROM hub_dark_lags WHERE member_id=?1 ORDER BY space_id",
-            )?;
-            let lags = lags.query_map([&member], |row| {
-                let lag = row.get::<_, Json<LagRecord>>(1)?.into_inner();
-                Ok((row.get(0)?, lag.since))
-            })?;
-            Ok((dark, lags.collect::<rusqlite::Result<_>>()?))
-        })
+    let (dark, lags) = (hub.store)
+        .read(move |read| Ok((dark_at(read, &member)?, lags_of(read.state(), &member))))
         .await
-        .unwrap()
+        .unwrap();
+    let mut lags: Vec<(String, Option<UnixTime>)> = (lags.into_iter())
+        .map(|(space, since)| (space.to_string(), since))
+        .collect();
+    lags.sort();
+    (dark, lags)
 }
 
 #[tokio::test]
@@ -75,10 +70,7 @@ async fn a_package_sent_after_the_notice_catches_its_space_up_until_the_link_ope
     assert_eq!(lags, [("fix".to_owned(), Some(behind))]);
     hub.hear_back(&laptop).await;
     assert_eq!(recorded(&hub, "laptop").await, (None, Vec::new()));
-    let busy: i64 = (hub.store)
-        .read(|tx| Ok(tx.query_row("SELECT COUNT(*) FROM hub_dark_busy", [], |row| row.get(0))?))
-        .await
-        .unwrap();
+    let busy = hub.store.state().all::<BusyKind>().count();
     assert_eq!(busy, 0);
 }
 
@@ -198,4 +190,20 @@ fn a_package_catches_its_space_up_once_it_arrived_since_its_machine_went_dark() 
     assert!(catches_up(dark_at, UnixTime::from_seconds(5)));
     assert!(!catches_up(dark_at, UnixTime::from_seconds(4)));
     assert!(!catches_up(None, UnixTime::from_seconds(9)));
+}
+
+pub(super) fn lags() -> Vec<StoredLag> {
+    let lag = |space: &str, since| StoredLag {
+        space_id: id(space),
+        member_id: MemberId::from("laptop".to_owned()),
+        since,
+    };
+    vec![lag("behind", Some(UnixTime::from_seconds(1_700_000_000))), lag("unknown", None)]
+}
+
+pub(super) fn dark_spaces() -> Vec<DarkSpace> {
+    vec![DarkSpace {
+        space_id: id("busy"),
+        member_id: MemberId::from("laptop".to_owned()),
+    }]
 }

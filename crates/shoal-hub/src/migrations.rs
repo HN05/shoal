@@ -15,6 +15,8 @@ use crate::identity::HubKeyKind;
 use crate::known_tree::KnownTree;
 use crate::membership::MembershipKind;
 use crate::numbering::{HubNumberingKind, KeptNumberKind, SpareKind, SpentKind};
+use crate::packages::dark::{BusyKind, LagKind, TriedKind};
+use crate::queue::HeldKind;
 use crate::sharing::{agreed::AgreedKind, copies::HubCopyKind};
 use crate::telling::OutboxKind;
 
@@ -24,7 +26,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 38,
+    version: 39,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -48,6 +50,10 @@ pub static SCHEMA: Schema = Schema {
         KeptNumberKind::INFO,
         HubKeyKind::INFO,
         MembershipKind::INFO,
+        LagKind::INFO,
+        BusyKind::INFO,
+        TriedKind::INFO,
+        HeldKind::INFO,
     ],
     table_references: &[],
 };
@@ -129,6 +135,11 @@ const MIGRATIONS: &[Migration] = &[
         38,
         include_str!("migrations/0038_identities_in_records.sql"),
         Some(Step::Before(records::move_identities)),
+    ),
+    (
+        39,
+        include_str!("migrations/0039_dark_and_queue_in_records.sql"),
+        Some(Step::Before(records::move_dark_and_queue)),
     ),
 ];
 

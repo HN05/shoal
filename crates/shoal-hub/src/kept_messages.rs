@@ -9,7 +9,7 @@ use shoal_store::records::Json;
 
 shoal_store::stored_record! {
     /// A link message the hub or a machine keeps as it was sent.
-    pub KeptMessage(Kept) in hub_queue.call, hub_pool.task,
+    pub KeptMessage(Kept) in hub_pool.task,
         hub_repositories.summary, hub_spaces.summary, hub_space_copies.summary;
     schema = crate::SCHEMA;
     samples = tests::kept();
@@ -56,12 +56,6 @@ pub fn column<T: Serialize>(message: &T) -> Result<Json<KeptMessage>> {
 /// wrote it.
 pub fn read<T: DeserializeOwned>(kept: Json<KeptMessage>) -> Result<T> {
     take(&kept.into_inner())
-}
-
-/// The message the JSON text of a kept row holds.
-#[cfg(any(test, feature = "test-support"))]
-pub fn from_text<T: DeserializeOwned>(text: &str) -> T {
-    read(Json::new(Json::<KeptMessage>::decode(text).unwrap())).unwrap()
 }
 
 /// `message` kept as `release` wrote it, or as a row written before

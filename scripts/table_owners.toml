@@ -77,9 +77,6 @@ shoal-demos = [
     "demos",
 ]
 shoal-hub = [
-    "hub_dark_busy",
-    "hub_dark_lags",
-    "hub_dark_tried",
     "hub_directory_operations",
     "hub_kept_removed",
     "hub_machine_operations",
@@ -92,7 +89,6 @@ shoal-hub = [
     "hub_pool_jobs",
     "hub_pool_receipts",
     "hub_presence",
-    "hub_queue",
     "hub_repositories",
     "hub_repository_numbers",
     "hub_reserved_numbers",

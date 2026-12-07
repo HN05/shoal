@@ -1,5 +1,21 @@
 {
   "$defs": {
+    "Kept": {
+      "additionalProperties": false,
+      "properties": {
+        "message": true,
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
     "MemberId": {
       "type": "string"
     },
@@ -13,6 +29,18 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "call": {
+      "$ref": "#/$defs/Kept"
+    },
+    "delivering": {
+      "type": "boolean"
+    },
+    "expires_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
     "queued_at": {
       "$ref": "#/$defs/UnixTime"
     },
@@ -29,14 +57,22 @@
         }
       ]
     },
+    "seq": {
+      "format": "int64",
+      "type": "integer"
+    },
     "summary": {
       "type": "string"
     }
   },
   "required": [
+    "seq",
+    "member_id",
+    "call",
     "sender",
     "summary",
-    "queued_at"
+    "queued_at",
+    "expires_at"
   ],
   "title": "StoredHeld",
   "type": "object"

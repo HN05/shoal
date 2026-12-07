@@ -22,6 +22,7 @@ use shoal_protocol::{
 
 use super::kept;
 use crate::{Hub, daemon::Daemon, log, queue, time::UnixTime};
+use shoal_store::State;
 
 /// How long a machine stays unreachable before the hub alerts the user.
 const UNREACHABLE_FOR: Duration = Duration::from_secs(30 * 60);
@@ -63,7 +64,7 @@ impl Hub {
         let dark = self.store.read(|db| super::dark::dark_members(db)).await?;
         for (machine, dropped_at) in dropped(&directory, now, &dark) {
             let id = machine.id.clone();
-            let held = self.store.read(move |tx| held(tx, &id, dropped_at)).await?;
+            let held = held(&self.store.state(), &id, dropped_at)?;
             let busy = busy_spaces(&directory, &machine.id, &held.spaces);
             // An idle machine's drop alerts once something waits for it.
             if busy.is_empty() && held.others == 0 {
@@ -124,15 +125,15 @@ fn dropped<'a>(
 
 /// What the hub holds for `member` since `since`, counting among the spaces
 /// with an event those its shutdown's notice named as having had work.
-pub(super) fn held(tx: &Connection, member: &MemberId, since: UnixTime) -> Result<Held> {
+pub(super) fn held(state: &State, member: &MemberId, since: UnixTime) -> Result<Held> {
     let mut held = Held::default();
-    for call in queue::held_since(tx, member, since)? {
+    for call in queue::held_since(state, member, since) {
         match queue::held_for(&call) {
             Some(space) => drop(held.spaces.insert(space.clone())),
             None => held.others += 1,
         }
     }
-    held.spaces.extend(super::dark::busy_of(tx, member)?);
+    held.spaces.extend(super::dark::busy_of(state, member));
     Ok(held)
 }
 
