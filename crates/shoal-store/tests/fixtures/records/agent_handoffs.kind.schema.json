@@ -38,6 +38,9 @@
         "none"
       ],
       "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -45,14 +48,34 @@
     "from": {
       "$ref": "#/$defs/HandedOverSession"
     },
+    "number": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "session": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AgentSessionId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
     "to": {
       "$ref": "#/$defs/HandedOverSession"
     }
   },
   "required": [
+    "space_id",
+    "number",
     "from",
     "to"
   ],
-  "title": "Sides",
+  "title": "StoredHandoff",
   "type": "object"
 }

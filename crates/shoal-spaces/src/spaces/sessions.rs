@@ -102,10 +102,7 @@ impl Spaces {
         let mut sessions = self.execution_sessions(id).await?;
         let saved = self.saved_entries(id).await?;
         sessions.extend(saved_sessions(&saved));
-        let space = id.to_owned();
-        let mut handed_over = (self.store)
-            .read(move |db| crate::store::agent_handoffs::continued_from(db, &space))
-            .await?;
+        let mut handed_over = crate::store::agent_handoffs::continued_from(&self.store.state(), id);
         let mut seen = BTreeSet::new();
         Ok(sessions
             .into_iter()

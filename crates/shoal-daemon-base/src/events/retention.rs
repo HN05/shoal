@@ -69,12 +69,17 @@ pub async fn bound(store: &Store) -> Result<Vec<bound::Reached>> {
             store.write(move |tx| bound::drop_past(tx, &batch)).await?;
         }
     }
-    store.read(|db| bound::unalerted(db)).await
+    Ok(bound::unalerted(&store.state()))
 }
 
 /// Record that the user heard that the space `id` reached the bound.
 pub async fn alerted(store: &Store, id: SpaceId) -> Result<()> {
-    store.write(move |tx| bound::mark_alerted(tx, &id)).await
+    store
+        .write(move |tx| {
+            bound::mark_alerted(tx, &id);
+            Ok(())
+        })
+        .await
 }
 
 /// The IDs of the `gone` spaces whose retention after their removal has

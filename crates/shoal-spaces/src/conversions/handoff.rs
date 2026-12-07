@@ -130,7 +130,10 @@ impl Spaces {
         if let Some((from, to)) = sides {
             let space = space.id;
             (self.store)
-                .write(move |tx| crate::store::agent_handoffs::record(tx, &space, &from, &to))
+                .write(move |tx| {
+                    crate::store::agent_handoffs::record(tx, &space, &from, &to);
+                    Ok(())
+                })
                 .await?;
         }
         Ok(execution)

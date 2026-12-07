@@ -63,6 +63,14 @@ pub fn seeded<T>(db: &mut Connection, seed: impl FnOnce(&Write<'_>) -> Result<T>
     Ok(seeded)
 }
 
+/// [`write`] over a database of a test's own tables, without the store's
+/// log, which holds no records.
+#[cfg(test)]
+pub(crate) fn write_tables(db: &mut Connection) -> Result<Write<'_>> {
+    let live = std::sync::Arc::new(crate::store::Live::loaded(db, &[])?);
+    Write::begin_live(db, live)
+}
+
 /// [`write`], over the records of the kinds of `schemas` as well as
 /// core's, which the database holds.
 pub fn write_with<'c>(db: &'c mut Connection, schemas: Schemas) -> Result<Write<'c>> {

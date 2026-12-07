@@ -14,19 +14,6 @@ CREATE TABLE schema_versions (
     version INTEGER NOT NULL
 );
 
-CREATE TABLE applied_reports (
-    id TEXT PRIMARY KEY,
-    applied_at INTEGER NOT NULL DEFAULT (unixepoch())
-) WITHOUT ROWID;
-
-CREATE TABLE "agent_handoffs" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    space_id TEXT NOT NULL,
-    agent TEXT NOT NULL,
-    session TEXT,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE "demos" (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -275,12 +262,6 @@ CREATE TABLE log_block_kinds (
     PRIMARY KEY(block, kind)
 ) WITHOUT ROWID;
 
-CREATE TABLE journal_bounds (
-    space_id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL CHECK(kind IN ('agent_state','progress_changed','item_activity')),
-    alerted INTEGER NOT NULL CHECK(alerted IN (0,1))
-) WITHOUT ROWID;
-
 CREATE TABLE space_reads (
     reader_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
     read_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -359,8 +340,6 @@ CREATE TABLE "space_number_holds" (
     repository_id TEXT NOT NULL,
     number INTEGER NOT NULL
 );
-
-CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
 
@@ -474,12 +453,6 @@ INSERT INTO "dictionaries" VALUES (4, 'edit', X'37a430ec0400000052107057a53930cc
 INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 0, NULL, NULL, 0, '{"name":"user","mode":"root","created_at":0,"hidden":true}', NULL);
 
 INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000001', NULL, NULL, NULL, NULL, 0, '{"name":"system","mode":"system","created_at":0,"hidden":true}', NULL);
-
-CREATE TRIGGER agent_handoff_started AFTER UPDATE OF session ON agent_handoffs
-WHEN OLD.session IS NULL AND NEW.session IS NOT NULL BEGIN
-    SELECT journal_append('converted', NEW.space_id,
-        json_object('record', json(NEW.record), 'session', NEW.session));
-END;
 
 CREATE TRIGGER workspace_base_recorded AFTER UPDATE OF base_ref ON workspaces
 WHEN OLD.base_ref IS NULL AND NEW.base_ref IS NOT NULL BEGIN

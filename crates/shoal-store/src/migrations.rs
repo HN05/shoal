@@ -2,11 +2,15 @@
 //! tables reference, with the migrations that bring an older database to
 //! this build's version. They live apart from the rest of the store so that
 //! two changes that each add a migration conflict here.
+use crate::agent_handoffs::HandoffKind;
+use crate::applied_reports::AppliedKind;
+use crate::journal::bound::ReachedKind;
 use crate::kinds::OnRemove::Cascade;
 use crate::repositories::{RepositoryKind, table_reference};
 use crate::schema::{EACH, FieldEdit, Migration, Schema, Step, TableReference};
 
 mod journal_in_log;
+mod records;
 mod removal_parents;
 mod removed_worktrees;
 mod repository_records;
@@ -21,12 +25,18 @@ pub static CORE: Schema = Schema {
     migrations: MIGRATIONS,
     rebuilds: &[445, 446, 449, 460],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[crate::kind_ids::LastIdKind::INFO, RepositoryKind::INFO],
+    kinds: &[
+        crate::kind_ids::LastIdKind::INFO,
+        RepositoryKind::INFO,
+        HandoffKind::INFO,
+        AppliedKind::INFO,
+        ReachedKind::INFO,
+    ],
     table_references: TABLE_REFERENCES,
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 460;
+pub const SCHEMA_VERSION: i64 = 461;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -131,6 +141,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         460,
         include_str!("migrations/0460_repository_records.sql"),
         Some(Step::Before(repository_records::move_into_records)),
+    ),
+    (
+        461,
+        include_str!("migrations/0461_own_tables_in_records.sql"),
+        Some(Step::Before(records::move_into_records)),
     ),
 ];
 

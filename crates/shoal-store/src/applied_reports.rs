@@ -1,13 +1,35 @@
 //! The reports the daemon applied, kept by the ID their sender gave them so
 //! that a report sent again applies once, as docs/design/daemon.md describes.
-use crate::Write;
+use crate::{Key, Write};
 use anyhow::Result;
-use rusqlite::params;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::report_ids::ReportId;
+use shoal_protocol::time::UnixTime;
+use std::time::Duration;
 
-/// How long, in seconds, a report's ID is kept after the daemon applied it:
-/// longer than any sender goes on sending a report again.
-const KEPT_FOR: i64 = 24 * 60 * 60;
+crate::stored_record! {
+    /// A report the daemon applied, by its ID.
+    pub(crate) AppliedKind(AppliedReport) kind applied_reports {
+        fn key(report: &AppliedReport) -> Key {
+            Key::new(report.id.as_str())
+        }
+    }
+    schema = crate::CORE;
+    writer = AppliedWriter;
+    samples = tests::samples();
+}
+
+/// A report the daemon applied, and when.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct AppliedReport {
+    id: ReportId,
+    applied_at: UnixTime,
+}
+
+/// How long a report's ID is kept after the daemon applied it: longer than
+/// any sender goes on sending a report again.
+const KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Apply the report `report` names with `apply`, in the caller's
 /// transaction, unless the daemon applied it before; `None` then. A failure
@@ -18,18 +40,36 @@ pub fn apply_once<T>(
     report: &ReportId,
     apply: impl FnOnce(&Write<'_>) -> Result<T>,
 ) -> Result<Option<T>> {
-    db.execute(
-        "DELETE FROM applied_reports WHERE applied_at < unixepoch() - ?1",
-        [KEPT_FOR],
-    )?;
-    let first = db.execute(
-        "INSERT INTO applied_reports(id) VALUES (?1) ON CONFLICT DO NOTHING",
-        params![report],
-    )?;
-    if first == 0 {
+    apply_once_at(db, report, UnixTime::now(), apply)
+}
+
+/// [`apply_once`] at `now`.
+fn apply_once_at<T>(
+    db: &Write<'_>,
+    report: &ReportId,
+    now: UnixTime,
+    apply: impl FnOnce(&Write<'_>) -> Result<T>,
+) -> Result<Option<T>> {
+    forget_before(db, now - KEPT_FOR);
+    let key = Key::new(report.as_str());
+    if db.state().get::<AppliedKind>(&key).is_some() {
         return Ok(None);
     }
+    let applied = AppliedReport {
+        id: report.clone(),
+        applied_at: now,
+    };
+    db.put(&AppliedWriter::new(), applied);
     apply(db).map(Some)
+}
+
+/// Forget the reports applied before `before`.
+fn forget_before(db: &Write<'_>, before: UnixTime) {
+    let state = db.state();
+    let expired = (state.all::<AppliedKind>()).filter(|report| report.applied_at < before);
+    for report in expired {
+        db.remove(&AppliedWriter::new(), &Key::new(report.id.as_str()));
+    }
 }
 
 #[cfg(test)]

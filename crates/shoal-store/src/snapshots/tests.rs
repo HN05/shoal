@@ -310,7 +310,14 @@ async fn an_upgrade_migrates_the_snapshot_and_the_tail_before_decoding_them() ->
         .collect();
     assert_eq!(bodies, ["text of a", "text of b"]);
     let versions = upgraded
-        .read(|db| Ok(latest(db)?.map(|snapshot| snapshot.kinds[0].version)))
+        .read(|db| {
+            let snapshot = latest(db)?;
+            let items = snapshot.and_then(|snapshot| {
+                let mut kinds = snapshot.kinds.into_iter();
+                kinds.find(|kind| kind.kind == "items")
+            });
+            Ok(items.map(|items| items.version))
+        })
         .await?;
     assert_eq!(versions, Some(2));
     Ok(())

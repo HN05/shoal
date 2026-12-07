@@ -50,6 +50,8 @@ pub(super) fn event(
         // drops them; the simulators' records journal these events
         // themselves.
         EventKind::SimulatorAcquired | EventKind::SimulatorReleased => built::<Simulator>,
+        // The handoff trigger that core's migrations make until 461 drops
+        // it; the handoffs' records journal the event themselves.
         EventKind::Converted => built::<Conversion>,
         other => bail!("no trigger records {other}"),
     };

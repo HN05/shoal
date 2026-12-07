@@ -5,6 +5,8 @@
       "integration": "claude",
       "session": "before"
     },
+    "number": 1,
+    "space_id": "chat",
     "to": {
       "agent": "codex",
       "integration": "codex"
@@ -15,6 +17,9 @@
       "agent": "pi",
       "integration": "none"
     },
+    "number": 2,
+    "session": "started",
+    "space_id": "chat",
     "to": {
       "agent": "claude",
       "integration": "claude",

@@ -218,16 +218,6 @@ fn cases() -> Vec<Case> {
             ],
         ),
         case(
-            "agent_handoff_started",
-            r#"INSERT INTO agent_handoffs(space_id,agent,record) VALUES ('work','codex',
-                '{"from":{"agent":"claude","session":"before","integration":"claude"},
-                  "to":{"agent":"codex","integration":"codex"}}')"#,
-            "UPDATE agent_handoffs SET session='after'",
-            vec![json!({"space_id": "work", "kind": "converted", "handoff": {
-                "from": {"agent": "claude", "session": "before", "integration": "claude"},
-                "to": {"agent": "codex", "session": "after", "integration": "codex"}}})],
-        ),
-        case(
             "file_added",
             "",
             FILE,

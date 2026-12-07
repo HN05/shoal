@@ -52,7 +52,7 @@ fn started(tx: &Write<'_>, subject: &str, kind: QueueState) -> OperationId {
 #[test]
 fn an_operation_reads_back_as_started_among_its_subjects() {
     let mut db = database();
-    let tx = crate::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write_tables(&mut db).unwrap();
     let first = started(&tx, "a", QueueState::Queued);
     started(&tx, "b", QueueState::Queued);
     let of_a = of_subject::<Tested>(&tx, &"a".to_owned()).unwrap();
@@ -69,7 +69,7 @@ fn an_operation_reads_back_as_started_among_its_subjects() {
 #[test]
 fn a_state_its_kind_does_not_know_is_refused_when_read() {
     let mut db = database();
-    let tx = crate::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write_tables(&mut db).unwrap();
     let id = started(&tx, "a", QueueState::Queued);
     let read = get::<Tested>(&tx, id).unwrap().unwrap();
     let error = read.state::<QueueState>().unwrap_err();
@@ -82,7 +82,7 @@ fn a_state_its_kind_does_not_know_is_refused_when_read() {
 #[test]
 fn a_released_claim_leaves_the_operation_unclaimed() {
     let mut db = database();
-    let tx = crate::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write_tables(&mut db).unwrap();
     let id = started(&tx, "a", QueueState::Queued);
     claim::<Tested>(&tx, id, &7).unwrap();
     assert!(get::<Tested>(&tx, id).unwrap().unwrap().claimed);
@@ -93,7 +93,7 @@ fn a_released_claim_leaves_the_operation_unclaimed() {
 #[test]
 fn a_rewritten_record_reads_back_and_a_finished_operation_is_gone() {
     let mut db = database();
-    let tx = crate::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write_tables(&mut db).unwrap();
     let id = started(&tx, "a", QueueState::Queued);
     rewrite::<Tested>(&tx, id, serde_json::json!({ "held": true })).unwrap();
     let read = get::<Tested>(&tx, id).unwrap().unwrap();
@@ -105,7 +105,7 @@ fn a_rewritten_record_reads_back_and_a_finished_operation_is_gone() {
 #[test]
 fn an_operation_goes_with_its_subject() {
     let mut db = database();
-    let tx = crate::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write_tables(&mut db).unwrap();
     started(&tx, "a", QueueState::Queued);
     tx.execute("DELETE FROM subjects WHERE id='a'", []).unwrap();
     assert!(all::<Tested>(&tx).unwrap().is_empty());
@@ -120,7 +120,7 @@ fn an_operation_goes_with_a_subject_named_by_its_key_column() {
         "space_id"
     ))
     .unwrap();
-    let tx = crate::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write_tables(&mut db).unwrap();
     started(&tx, "a", QueueState::Queued);
     tx.execute("DELETE FROM subjects WHERE space_id='a'", [])
         .unwrap();

@@ -4,6 +4,14 @@ use rusqlite::Connection;
 use super::*;
 use crate::test_support::{migrated, write};
 
+/// Reports as their records keep them.
+pub(super) fn samples() -> Vec<AppliedReport> {
+    vec![AppliedReport {
+        id: ReportId::from("report"),
+        applied_at: UnixTime::from_seconds(1_795_721_037),
+    }]
+}
+
 /// Apply `report` in a transaction of its own, counting it in `applied`.
 fn apply(db: &mut Connection, report: &ReportId, applied: &mut u32) -> Result<Option<()>> {
     let tx = write(db)?;
@@ -44,17 +52,14 @@ fn a_report_whose_application_failed_applies_when_sent_again() -> Result<()> {
 fn a_report_applied_longer_ago_than_kept_is_forgotten() -> Result<()> {
     let mut db = migrated()?;
     let (old, new) = (ReportId::from("old"), ReportId::from("new"));
-    let mut applied = 0;
-    apply(&mut db, &old, &mut applied)?;
-    db.execute(
-        "UPDATE applied_reports SET applied_at = unixepoch() - ?1",
-        [KEPT_FOR + 1],
-    )?;
-    apply(&mut db, &new, &mut applied)?;
-    let kept: Vec<String> = db
-        .prepare("SELECT id FROM applied_reports")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let tx = write(&mut db)?;
+    let then = UnixTime::now();
+    apply_once_at(&tx, &old, then, |_| Ok(()))?;
+    let later = then + KEPT_FOR + Duration::from_secs(1);
+    apply_once_at(&tx, &new, later, |_| Ok(()))?;
+    let kept: Vec<_> = (tx.state().all::<AppliedKind>())
+        .map(|report| report.id.to_string())
+        .collect();
     assert_eq!(kept, ["new"]);
     Ok(())
 }

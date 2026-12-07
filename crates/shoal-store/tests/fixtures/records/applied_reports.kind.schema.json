@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "ReportId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "applied_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "$ref": "#/$defs/ReportId"
+    }
+  },
+  "required": [
+    "id",
+    "applied_at"
+  ],
+  "title": "AppliedReport",
+  "type": "object"
+}

@@ -1,0 +1,15 @@
+[
+  {
+    "kind": "agent_state",
+    "space_id": "busy"
+  },
+  {
+    "alerted": true,
+    "kind": "item_activity",
+    "space_id": "heard"
+  },
+  {
+    "kind": "progress_changed",
+    "space_id": "chatty"
+  }
+]

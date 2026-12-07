@@ -9,6 +9,27 @@ use shoal_protocol::events::{
 use shoal_protocol::forge::{items::link::LinkKind, updates::UpdateKind};
 use shoal_protocol::time::UnixTime;
 
+/// Spaces that reached the bound, as their records keep them.
+pub(super) fn reached() -> Vec<StoredReached> {
+    vec![
+        StoredReached {
+            space_id: "busy".into(),
+            kind: BoundedKind::AgentState,
+            alerted: false,
+        },
+        StoredReached {
+            space_id: "heard".into(),
+            kind: BoundedKind::ItemActivity,
+            alerted: true,
+        },
+        StoredReached {
+            space_id: "chatty".into(),
+            kind: BoundedKind::ProgressChanged,
+            alerted: false,
+        },
+    ]
+}
+
 /// The bound of these tests.
 const KEPT: i64 = 3;
 
@@ -67,7 +88,7 @@ fn a_space_past_the_bound_drops_its_oldest_events_of_that_kind() -> Result<()> {
         past,
         [PastBound {
             space: "busy".into(),
-            kind: EventKind::AgentState,
+            kind: BoundedKind::AgentState,
             dropped: turns[..2].to_vec(),
         }]
     );
@@ -112,7 +133,7 @@ fn a_space_that_reaches_the_bound_waits_for_its_alert_once() -> Result<()> {
     let past = past_bound(db, KEPT)?;
     let reached = Reached {
         space: "busy".into(),
-        kind: EventKind::AgentState,
+        kind: BoundedKind::AgentState,
     };
 
     // The write that drops events records the space, before any alert.
@@ -120,18 +141,18 @@ fn a_space_that_reaches_the_bound_waits_for_its_alert_once() -> Result<()> {
         anyhow::bail!("two events past the bound: {past:?}");
     };
     drop_past(db, first)?;
-    assert_eq!(unalerted(db)?, std::slice::from_ref(&reached));
-    mark_alerted(db, &reached.space)?;
+    assert_eq!(unalerted(&db.state()), std::slice::from_ref(&reached));
+    mark_alerted(db, &reached.space);
     drop_past(db, second)?;
-    assert_eq!(unalerted(db)?, []);
+    assert_eq!(unalerted(&db.state()), []);
 
     // Once its events go, a space reaching the bound again is new.
-    forget_reached(db, &reached.space)?;
+    forget_reached(db, &reached.space);
     for _ in 0..KEPT + 1 {
         journaled(db, "busy", turn(), now)?;
     }
     let past = past_bound(db, KEPT)?;
     drop_past(db, &past[0])?;
-    assert_eq!(unalerted(db)?, [reached]);
+    assert_eq!(unalerted(&db.state()), [reached]);
     Ok(())
 }

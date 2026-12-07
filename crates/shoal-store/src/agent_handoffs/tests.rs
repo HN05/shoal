@@ -5,18 +5,24 @@ use shoal_ids::{
 };
 use shoal_protocol::{integrations::IntegrationKind, transcripts::HandedOverSession};
 
-use super::{Sides, continued_from, forget, record, started};
+use super::{HandoffKind, StoredHandoff, continued_from, forget, record, started};
 
-/// Handoffs as their rows keep them, which take every part of their shape.
-pub(super) fn samples() -> Vec<Sides> {
+/// Handoffs as their records keep them, which take every part of their
+/// shape.
+pub(super) fn samples() -> Vec<StoredHandoff> {
     let samples = serde_json::json!([
         {
+            "space_id": "chat",
+            "number": 1,
             "from": {"agent": "claude", "session": "before", "integration": "claude"},
             "to": {"agent": "codex", "integration": "codex"},
         },
         {
+            "space_id": "chat",
+            "number": 2,
             "from": {"agent": "pi", "integration": "none"},
             "to": {"agent": "claude", "session": "after", "integration": "claude"},
+            "session": "started",
         },
     ]);
     serde_json::from_value(samples).unwrap()
@@ -48,16 +54,20 @@ fn space() -> SpaceId {
 #[test]
 fn the_new_tools_first_session_completes_the_handoff_and_journals_it() -> Result<()> {
     let mut db = chat()?;
-    let db = &crate::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db)?;
     let from = side("claude", Some("before"), IntegrationKind::Claude);
     let to = side("codex", None, IntegrationKind::Codex);
-    record(db, &space(), &from, &to)?;
+    record(&tx, &space(), &from, &to);
     let execution = ExecutionId::from("codex-run".to_owned());
-    started(db, &space(), &execution, &AgentSessionId::from("after"))?;
+    started(&tx, &space(), &execution, &AgentSessionId::from("after"))?;
+    tx.commit()?;
     // A later session of the same agent starts nothing.
-    started(db, &space(), &execution, &AgentSessionId::from("later"))?;
+    let tx = crate::test_support::write(&mut db)?;
+    started(&tx, &space(), &execution, &AgentSessionId::from("later"))?;
+    tx.commit()?;
+    let db = &crate::test_support::write(&mut db)?;
 
-    let continued = continued_from(db, &space())?;
+    let continued = continued_from(&db.state(), &space());
     assert_eq!(continued.len(), 1);
     assert_eq!(continued[&AgentSessionId::from("after")], from);
     let events: Vec<_> = (crate::test_support::journal::records(db, &space())?.into_iter())
@@ -89,7 +99,7 @@ fn the_new_tools_first_session_completes_the_handoff_and_journals_it() -> Result
 #[test]
 fn a_session_of_another_agent_leaves_the_handoff_waiting() -> Result<()> {
     let mut db = chat()?;
-    let db = &crate::test_support::write(&mut db).unwrap();
+    let db = &crate::test_support::write(&mut db)?;
     db.execute(
         "INSERT INTO executions(id,space_id,state,record)
          VALUES ('claude-run','chat','running','{\"agent\":\"claude\"}')",
@@ -101,50 +111,47 @@ fn a_session_of_another_agent_leaves_the_handoff_waiting() -> Result<()> {
         &space(),
         &from,
         &side("codex", None, IntegrationKind::Codex),
-    )?;
+    );
     let claude = ExecutionId::from("claude-run".to_owned());
     started(db, &space(), &claude, &AgentSessionId::from("other"))?;
-    assert!(continued_from(db, &space())?.is_empty());
+    assert!(continued_from(&db.state(), &space()).is_empty());
     Ok(())
 }
 
 #[test]
 fn a_new_handoff_drops_one_that_never_started_a_session() -> Result<()> {
     let mut db = chat()?;
-    let db = &crate::test_support::write(&mut db).unwrap();
+    let db = &crate::test_support::write(&mut db)?;
     let claude = side("claude", Some("before"), IntegrationKind::Claude);
     let gemini = side("gemini", None, IntegrationKind::None);
-    record(db, &space(), &claude, &gemini)?;
+    record(db, &space(), &claude, &gemini);
     record(
         db,
         &space(),
         &claude,
         &side("codex", None, IntegrationKind::Codex),
-    )?;
-    let count: i64 = db.query_row("SELECT COUNT(*) FROM agent_handoffs", [], |row| row.get(0))?;
-    assert_eq!(count, 1);
+    );
+    let agents: Vec<_> = (db.state().all::<HandoffKind>())
+        .map(|handoff| handoff.to.agent.to_string())
+        .collect();
+    assert_eq!(agents, ["codex"]);
     Ok(())
 }
 
 #[test]
 fn forgetting_a_space_deletes_its_handoffs_alone() -> Result<()> {
     let mut db = chat()?;
-    let db = &crate::test_support::write(&mut db).unwrap();
-    db.execute(
-        "INSERT INTO spaces(id,record) VALUES ('other','{\"name\":\"other\",\"created_at\":0}')",
-        [],
-    )?;
+    let db = &crate::test_support::write(&mut db)?;
     let other = SpaceId::from("other".to_owned());
     let from = side("claude", Some("before"), IntegrationKind::Claude);
     let to = side("codex", None, IntegrationKind::Codex);
     for space in [space(), other.clone()] {
-        record(db, &space, &from, &to)?;
+        record(db, &space, &from, &to);
     }
-    forget(db, &space())?;
-    let left: Vec<SpaceId> = db
-        .prepare("SELECT space_id FROM agent_handoffs")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    forget(db, &space());
+    let left: Vec<SpaceId> = (db.state().all::<HandoffKind>())
+        .map(|handoff| handoff.space_id.clone())
+        .collect();
     assert_eq!(left, [other]);
     Ok(())
 }

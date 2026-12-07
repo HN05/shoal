@@ -1,0 +1,33 @@
+{
+  "$defs": {
+    "BoundedKind": {
+      "enum": [
+        "agent_state",
+        "progress_changed",
+        "item_activity"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "alerted": {
+      "type": "boolean"
+    },
+    "kind": {
+      "$ref": "#/$defs/BoundedKind"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "kind"
+  ],
+  "title": "StoredReached",
+  "type": "object"
+}

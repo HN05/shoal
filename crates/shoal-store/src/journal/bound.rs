@@ -5,29 +5,77 @@
 //! stay whatever the bound.
 use anyhow::{Context, Result};
 use rusqlite::{Connection, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::{EventKind, SpaceEvent};
 
 use super::{JournalRecord, pruning};
-use crate::Write;
 use crate::log::{self, EntryClass, Query, Sequence};
+use crate::{Key, State, Write};
+
+crate::stored_record! {
+    /// A space whose journal reached the bound, by the space.
+    pub(crate) ReachedKind(StoredReached) kind journal_bounds {
+        fn key(reached: &StoredReached) -> Key {
+            Key::new(reached.space_id.as_str())
+        }
+
+        fn space(reached: &StoredReached) -> Option<SpaceId> {
+            Some(reached.space_id.clone())
+        }
+    }
+    schema = crate::CORE;
+    writer = ReachedWriter;
+    samples = tests::reached();
+}
+
+/// A space whose journal reached the bound, the kind of event it passed it
+/// in, and whether its user heard of it.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredReached {
+    space_id: SpaceId,
+    kind: BoundedKind,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    alerted: bool,
+}
 
 /// The most events of each high-volume kind a space keeps.
 pub const BOUND: i64 = 100_000;
 
-/// The kinds the bound applies to.
-const BOUNDED: [EventKind; 3] = [
-    EventKind::AgentState,
-    EventKind::ProgressChanged,
-    EventKind::ItemActivity,
-];
+/// A kind of event the bound applies to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BoundedKind {
+    AgentState,
+    ProgressChanged,
+    ItemActivity,
+}
+
+impl BoundedKind {
+    const ALL: [Self; 3] = [Self::AgentState, Self::ProgressChanged, Self::ItemActivity];
+
+    fn event_kind(self) -> EventKind {
+        match self {
+            Self::AgentState => EventKind::AgentState,
+            Self::ProgressChanged => EventKind::ProgressChanged,
+            Self::ItemActivity => EventKind::ItemActivity,
+        }
+    }
+}
+
+impl std::fmt::Display for BoundedKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.event_kind().fmt(f)
+    }
+}
 
 /// The events of one kind of a space past the bound, which retention
 /// drops: its oldest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PastBound {
     pub space: SpaceId,
-    pub kind: EventKind,
+    pub kind: BoundedKind,
     pub dropped: Vec<Sequence>,
 }
 
@@ -68,7 +116,7 @@ pub fn past_bound(db: &Connection, bound: i64) -> Result<Vec<PastBound>> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reached {
     pub space: SpaceId,
-    pub kind: EventKind,
+    pub kind: BoundedKind,
 }
 
 /// Remove the events of `past`, a batch of those [`past_bound`] found, and
@@ -78,46 +126,53 @@ pub struct Reached {
 pub fn drop_past(tx: &Write<'_>, past: &PastBound) -> Result<()> {
     log::remove(tx, &past.dropped)?;
     pruning::mark_pruned(tx, past.dropped.iter().copied().max())?;
-    tx.execute(
-        "INSERT OR IGNORE INTO journal_bounds(space_id,kind,alerted) VALUES (?1,?2,0)",
-        params![past.space, past.kind],
-    )?;
+    let key = Key::new(past.space.as_str());
+    if tx.state().get::<ReachedKind>(&key).is_none() {
+        let reached = StoredReached {
+            space_id: past.space.clone(),
+            kind: past.kind,
+            alerted: false,
+        };
+        tx.put(&ReachedWriter::new(), reached);
+    }
     Ok(())
 }
 
-/// The spaces that reached the bound whose user has not heard of it yet.
-pub fn unalerted(db: &Connection) -> Result<Vec<Reached>> {
-    let mut statement =
-        db.prepare("SELECT space_id,kind FROM journal_bounds WHERE alerted=0 ORDER BY space_id")?;
-    let rows = statement.query_map([], |row| {
-        Ok(Reached {
-            space: row.get(0)?,
-            kind: row.get(1)?,
+/// The spaces that reached the bound whose user has not heard of it yet,
+/// by space.
+pub fn unalerted(state: &State) -> Vec<Reached> {
+    (state.all::<ReachedKind>())
+        .filter(|reached| !reached.alerted)
+        .map(|reached| Reached {
+            space: reached.space_id.clone(),
+            kind: reached.kind,
         })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+        .collect()
 }
 
 /// Record that the user heard that the space `id` reached the bound.
-pub fn mark_alerted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "UPDATE journal_bounds SET alerted=1 WHERE space_id=?1",
-        [id],
-    )?;
-    Ok(())
+pub fn mark_alerted(tx: &Write<'_>, id: &SpaceId) {
+    let state = tx.state();
+    if let Some(reached) = state.get::<ReachedKind>(&Key::new(id.as_str())) {
+        let alerted = StoredReached {
+            alerted: true,
+            ..reached.clone()
+        };
+        tx.put(&ReachedWriter::new(), alerted);
+    }
 }
 
 /// Forget that the space `id` reached the bound, as its events go.
-pub(super) fn forget_reached(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute("DELETE FROM journal_bounds WHERE space_id=?1", [id])?;
-    Ok(())
+pub(super) fn forget_reached(tx: &Write<'_>, id: &SpaceId) {
+    tx.remove(&ReachedWriter::new(), &Key::new(id.as_str()));
 }
 
 /// The spaces and kinds whose events, counted by the log's headers, pass
 /// `bound`. The count takes an item's closing, merging and reopening too,
 /// which [`oldest_past`] leaves out.
-fn over(db: &Connection, bound: i64) -> Result<Vec<(SpaceId, EventKind)>> {
-    let kinds = serde_json::Value::from(BOUNDED.map(|kind| kind.as_str())).to_string();
+fn over(db: &Connection, bound: i64) -> Result<Vec<(SpaceId, BoundedKind)>> {
+    let kinds = serde_json::Value::from(BoundedKind::ALL.map(|kind| kind.event_kind().as_str()));
+    let kinds = kinds.to_string();
     let mut statement = db.prepare(
         "SELECT space, kind FROM (
             SELECT space, kind, COUNT(*) AS entries FROM log
@@ -138,7 +193,9 @@ fn over(db: &Connection, bound: i64) -> Result<Vec<(SpaceId, EventKind)>> {
     let mut over = Vec::new();
     for row in rows {
         let (space, kind) = row?;
-        let kind = BOUNDED.into_iter().find(|bounded| bounded.as_str() == kind);
+        let kind = BoundedKind::ALL
+            .into_iter()
+            .find(|bounded| bounded.event_kind().as_str() == kind);
         over.extend(kind.map(|kind| (space, kind)));
     }
     Ok(over)
@@ -149,13 +206,13 @@ fn over(db: &Connection, bound: i64) -> Result<Vec<(SpaceId, EventKind)>> {
 fn oldest_past(
     db: &Connection,
     space: &SpaceId,
-    kind: EventKind,
+    kind: BoundedKind,
     bound: i64,
 ) -> Result<Vec<Sequence>> {
     let all = Query {
         space: Some(space.clone()),
         class: Some(EntryClass::Journal),
-        kinds: Some(vec![kind.as_str().to_owned()]),
+        kinds: Some(vec![kind.event_kind().as_str().to_owned()]),
         ..Query::after(Sequence::START, u32::MAX)
     };
     let mut droppable = Vec::new();

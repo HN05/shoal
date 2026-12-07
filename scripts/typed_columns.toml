@@ -5,7 +5,5 @@
 # shrinks, as each table's values move into its record.
 
 [columns]
-agent_handoffs = ["agent"]
-applied_reports = ["applied_at"]
 journal_pruned = ["id"]
 schema_versions = ["version"]
