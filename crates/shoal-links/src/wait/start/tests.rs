@@ -286,16 +286,41 @@ async fn a_poll_that_reads_after_a_restart_records_after_it() {
     served.link_in_store().await;
     assert!(served.poll(UnixTime::now()).await.is_empty());
 
-    // The restart reads the issue open, and its read waits.
+    // The restart reads the issue open, and its read waits. It runs
+    // beside the test's steps in this task, so its future need not be
+    // `Send`, which rustc proves past its default recursion limit.
     *hold.0.lock().unwrap() = Hold::Next;
-    let served = Arc::new(served);
-    let restarting = {
-        let served = served.clone();
-        tokio::spawn(async move { served.restart().await })
+    let restarting = served.restart();
+    let polling = async {
+        restart_read_arrived(hold.clone()).await;
+        // No poll records the issue while the restart reads it.
+        let claimed = (served.links.claims)
+            .is_claimed(ClaimKind::SpaceItems, served.workspace.as_str())
+            .await;
+        assert!(claimed.unwrap(), "the restart claims the space's items");
+        // A poll that begins afterwards reads the issue closed.
+        closed.store(true, Ordering::SeqCst);
+        let polling = served.poll(UnixTime::now());
+        let released = async {
+            *hold.0.lock().unwrap() = Hold::None;
+            hold.1.notify_all();
+        };
+        tokio::join!(polling, released).0
     };
-    let arrived = hold.clone();
+    let ((), updates) = tokio::join!(restarting, polling);
+    let kinds: Vec<_> = updates.iter().map(|update| update.kind).collect();
+    assert_eq!(kinds, [UpdateKind::Closed]);
+    // Nothing reports the issue open again.
+    served.acknowledge(updates).await;
+    let pending = served.pending().await;
+    assert!(pending.is_empty(), "{pending:?}");
+    assert!(served.poll(UnixTime::now()).await.is_empty());
+}
+
+/// Wait until the forge holds the read that `hold` set it to hold.
+async fn restart_read_arrived(hold: Arc<(Mutex<Hold>, Condvar)>) {
     tokio::task::spawn_blocking(move || {
-        let (held, released) = &*arrived;
+        let (held, released) = &*hold;
         let guard = std::time::Duration::from_secs(60);
         let held = held.lock().unwrap();
         let held = released.wait_timeout_while(held, guard, |held| *held != Hold::Arrived);
@@ -306,28 +331,6 @@ async fn a_poll_that_reads_after_a_restart_records_after_it() {
     })
     .await
     .unwrap();
-    // No poll records the issue while the restart reads it.
-    let claimed = (served.links.claims)
-        .is_claimed(ClaimKind::SpaceItems, served.workspace.as_str())
-        .await;
-    assert!(claimed.unwrap(), "the restart claims the space's items");
-    // A poll that begins afterwards reads the issue closed.
-    closed.store(true, Ordering::SeqCst);
-    let polling = {
-        let served = served.clone();
-        tokio::spawn(async move { served.poll(UnixTime::now()).await })
-    };
-    *hold.0.lock().unwrap() = Hold::None;
-    hold.1.notify_all();
-    restarting.await.unwrap();
-    let updates = polling.await.unwrap();
-    let kinds: Vec<_> = updates.iter().map(|update| update.kind).collect();
-    assert_eq!(kinds, [UpdateKind::Closed]);
-    // Nothing reports the issue open again.
-    served.acknowledge(updates).await;
-    let pending = served.pending().await;
-    assert!(pending.is_empty(), "{pending:?}");
-    assert!(served.poll(UnixTime::now()).await.is_empty());
 }
 
 /// The follow-ups of starting every watch of a workspace that links issue 3
