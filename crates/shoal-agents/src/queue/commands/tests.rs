@@ -243,7 +243,7 @@ async fn a_command_admission_grants_holds_the_displacement_it_was_among() {
     crate::queue::tests::dispatch(&fixture).await;
     assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
     // The run never claims again, so it holds the agent's displacement.
-    assert_eq!(queue.take_displaced_agents().admitted, [id].into());
+    assert_eq!(queue.displaced_agents().admitted, [id].into());
 }
 
 #[tokio::test]

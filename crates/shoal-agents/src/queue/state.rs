@@ -43,7 +43,7 @@ pub struct AgentQueue {
     /// the hub, which wait until it does.
     hub_waits: StdMutex<HashSet<QueueEntryId>>,
     /// The idle agents admission passes found outside the target set,
-    /// which the idle sweep has yet to take.
+    /// which the idle sweep has yet to acknowledge.
     displaced_agents: StdMutex<Displaced>,
     /// Wakes the idle sweep once a pass displaced an agent.
     displaced: Notify,
@@ -124,8 +124,9 @@ impl OneShot {
     }
 }
 
-/// The idle agents admission passes displaced, which the idle sweep takes.
-#[derive(Debug, Default, PartialEq, Eq)]
+/// The idle agents admission passes displaced, which the idle sweep puts
+/// to sleep.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Displaced {
     /// Each agent, with the entries of a higher band whose claims displaced
     /// it, one list per pass.
@@ -350,7 +351,7 @@ impl AgentQueue {
     }
 
     /// Record that admission granted the `admitted` entries, of which those
-    /// that displaced an agent live on until the sweep takes it.
+    /// that displaced an agent live on until the sweep acknowledges it.
     pub fn claims_admitted(&self, admitted: &[QueueEntryId]) {
         let mut displaced = self.displaced_agents.lock().unwrap();
         let claimants: HashSet<&QueueEntryId> =
@@ -362,18 +363,39 @@ impl AgentQueue {
         displaced.admitted.extend(granted);
     }
 
-    /// Whether a pass displaced an agent the idle sweep has yet to take.
+    /// Whether a pass displaced an agent the idle sweep has yet to
+    /// acknowledge.
     pub fn any_displaced(&self) -> bool {
         !self.displaced_agents.lock().unwrap().agents.is_empty()
     }
 
-    /// Take the displaced agents for the idle sweep to put to sleep.
-    pub fn take_displaced_agents(&self) -> Displaced {
-        std::mem::take(&mut *self.displaced_agents.lock().unwrap())
+    /// The displaced agents, for the idle sweep to put to sleep. They stay
+    /// until the sweep acknowledges them, so a sweep that fails first
+    /// leaves them to the next.
+    pub fn displaced_agents(&self) -> Displaced {
+        self.displaced_agents.lock().unwrap().clone()
     }
 
-    /// Resolves once a pass displaced an agent the idle sweep has yet to
-    /// take.
+    /// Drop the displacements the idle sweep acted on, as it read them,
+    /// `seen`: the passes it read of each agent, which come before any a
+    /// later pass added, and the grants that no pass left names.
+    pub fn acknowledge_displaced(&self, seen: &Displaced) {
+        let mut displaced = self.displaced_agents.lock().unwrap();
+        for (agent, passes) in &seen.agents {
+            if let Some(pending) = displaced.agents.get_mut(agent) {
+                pending.drain(..passes.len().min(pending.len()));
+            }
+        }
+        displaced.agents.retain(|_, passes| !passes.is_empty());
+        let named: HashSet<QueueEntryId> = (displaced.agents.values())
+            .flatten()
+            .flatten()
+            .cloned()
+            .collect();
+        (displaced.admitted).retain(|id| !seen.admitted.contains(id) || named.contains(id));
+    }
+
+    /// Resolves once a pass displaced an agent.
     pub fn agents_displaced(&self) -> Notified<'_> {
         self.displaced.notified()
     }

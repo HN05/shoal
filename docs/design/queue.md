@@ -219,6 +219,8 @@ of the work it was for, which never claims again. Otherwise the agent
 sleeps only while all of that work lives. Where some of it was cancelled,
 the rest may fit without the agent's memory, so the agent waits for a pass
 to displace it again.
+A displacement stays until a sweep has asked for the sleeps it calls for,
+so a sweep that fails leaves it to the next.
 
 ### Paused commands
 

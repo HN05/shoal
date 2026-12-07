@@ -60,22 +60,22 @@ impl Agents {
     /// The idle agents, besides those already `chosen`, to put to sleep at
     /// `now` for queued work: those admission passes displaced, and for
     /// each entry waiting for a slot, in queue order, the lowest-ranked of
-    /// the idle `candidates` that serves it.
+    /// the idle `candidates` that serves it. Returns them with the
+    /// displacements it read, which the sweep acknowledges once it asked
+    /// for the sleeps.
     pub async fn make_room(
         &self,
         daemon: &dyn Daemon,
         candidates: &[Candidate],
         chosen: &HashMap<ExecutionId, Chosen>,
         now: UnixTime,
-    ) -> Result<HashMap<ExecutionId, Chosen>> {
+    ) -> Result<(HashMap<ExecutionId, Chosen>, Displaced)> {
         let (claims, entries) = self.displacements_and_entries(daemon).await?;
         let live: HashSet<QueueEntryId> = entries.iter().map(|entry| entry.id.clone()).collect();
-        let mut room = self
-            .displaced_sleepers(daemon, chosen, (&claims, &live))
-            .await?;
+        let mut room = (self.displaced_sleepers(daemon, chosen, (&claims, &live))).await?;
         let waiting = self.waiting_for_slots(entries);
         if waiting.is_empty() {
-            return Ok(room);
+            return Ok((room, claims));
         }
         let taken: HashSet<&ExecutionId> = chosen.keys().chain(room.keys()).collect();
         let mut sleepers = self.sleepers(daemon, candidates, &taken, now).await?;
@@ -87,7 +87,7 @@ impl Agents {
             let candidate = sleeper.candidate;
             room.insert(candidate.execution.clone(), making_room(candidate));
         }
-        Ok(room)
+        Ok((room, claims))
     }
 
     /// Resolves once an admission pass displaced an idle agent, which the
@@ -96,10 +96,10 @@ impl Agents {
         self.agent_queue.agents_displaced()
     }
 
-    /// Take the displacements admission passes left for the sweep, and read
-    /// the queue's entries, under the admission gate: no pass may displace
-    /// an agent for an entry queued after the read, or grant a claim after
-    /// the take, in between. A sweep with none to take claims no gate, which
+    /// Read the displacements admission passes left for the sweep, and the
+    /// queue's entries, under the admission gate: no pass may displace an
+    /// agent for an entry queued after one read, or grant a claim after the
+    /// other, in between. A sweep with none to read claims no gate, which
     /// writes the store; a pass that displaces an agent after the check
     /// wakes the sweep again.
     async fn displacements_and_entries(
@@ -110,7 +110,7 @@ impl Agents {
             return Ok((Displaced::default(), self.queue_entries(daemon).await?));
         }
         let _gate = self.claim_admission().await?;
-        let claims = self.agent_queue.take_displaced_agents();
+        let claims = self.agent_queue.displaced_agents();
         let entries = self.queue_entries(daemon).await?;
         Ok((claims, entries))
     }
@@ -119,10 +119,10 @@ impl Agents {
     /// admission passes displaced since the last sweep, as `claims` holds
     /// them beside the entries `live` in the queue, leaving out one the
     /// user has engaged with since, or below which an agent has started
-    /// running. The sweep takes every displacement, so an agent it leaves
-    /// awake waits for a pass to displace it again. It reads the idle
-    /// agents after the take, as the sweep's own read may predate the pass
-    /// that found an agent idle.
+    /// running. The sweep acknowledges every displacement it read, so an
+    /// agent it leaves awake waits for a pass to displace it again. It reads
+    /// the idle agents after the displacements, as the sweep's own read may
+    /// predate the pass that found an agent idle.
     async fn displaced_sleepers(
         &self,
         daemon: &dyn Daemon,

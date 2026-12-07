@@ -67,15 +67,26 @@ impl Agents {
                 Err(error) => failed.push(&candidate.workspace_id, &candidate.workspace, &error),
             }
         }
-        match self.make_room(daemon, &candidates, &chosen, now).await {
-            Ok(room) => chosen.extend(room),
-            Err(error) => crate::log!("no room made for queued work: {error:#}"),
-        }
+        let displaced = match self.make_room(daemon, &candidates, &chosen, now).await {
+            Ok((room, displaced)) => {
+                chosen.extend(room);
+                Some(displaced)
+            }
+            Err(error) => {
+                crate::log!("no room made for queued work: {error:#}");
+                None
+            }
+        };
         self.sleep_for_waiting_retries(&candidates, &mut chosen)
             .await;
         if !chosen.is_empty() {
             let turns = self.agent_turns().await?;
             self.stop_idle(daemon, turns, chosen).await;
+        }
+        // Only once the sleeps were asked for: a sweep that fails first
+        // leaves the displacements to the next.
+        if let Some(displaced) = displaced {
+            self.agent_queue.acknowledge_displaced(&displaced);
         }
         failed.into_result()
     }

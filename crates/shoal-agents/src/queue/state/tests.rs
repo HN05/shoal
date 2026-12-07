@@ -157,14 +157,33 @@ fn a_displacement_waits_for_the_idle_sweep_whatever_later_passes_find() {
     // Granting the job, whose entry its start may consume, keeps it a
     // claimant; an entry that displaced nothing is no claimant.
     queue.claims_admitted(&[job.clone(), "other".into()]);
-    let taken = queue.take_displaced_agents();
+    let seen = queue.displaced_agents();
     let passes = vec![vec![job.clone()], vec![review]];
-    assert_eq!(taken.agents.get(&ExecutionId::from("idle")), Some(&passes));
-    assert_eq!(taken.admitted, [job].into());
-    assert_eq!(
-        queue.take_displaced_agents(),
-        Displaced::default(),
-        "the sweep took it"
-    );
+    assert_eq!(seen.agents.get(&ExecutionId::from("idle")), Some(&passes));
+    assert_eq!(seen.admitted, [job].into());
+    // A sweep that failed acknowledges nothing, so the next reads it all.
+    assert_eq!(queue.displaced_agents(), seen);
+    queue.acknowledge_displaced(&seen);
+    assert_eq!(queue.displaced_agents(), Displaced::default());
     assert!(!queue.any_displaced());
+}
+
+#[test]
+fn a_sweep_acknowledges_only_the_displacements_it_read() {
+    let queue = AgentQueue::default();
+    let (job, review) = (QueueEntryId::from("job"), QueueEntryId::from("review"));
+    let idle = ExecutionId::from("idle");
+    queue.displace_agents([(idle.clone(), vec![job.clone()])].into());
+    queue.claims_admitted(std::slice::from_ref(&job));
+    let seen = queue.displaced_agents();
+    // A pass displaces the agent again, for the job and a review, while
+    // the sweep acts.
+    queue.displace_agents([(idle.clone(), vec![job.clone(), review.clone()])].into());
+    queue.acknowledge_displaced(&seen);
+    let left = queue.displaced_agents();
+    assert_eq!(
+        left.agents.get(&idle),
+        Some(&vec![vec![job.clone(), review]])
+    );
+    assert_eq!(left.admitted, [job].into(), "the later pass names the job");
 }
