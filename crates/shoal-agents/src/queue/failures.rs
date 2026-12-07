@@ -50,7 +50,7 @@ pub fn end_start(
     id: &QueueEntryId,
     error: &str,
 ) -> Result<(Option<Failed>, FollowUps)> {
-    end_launch(tx, id, QueueState::Starting, error)
+    end_launch(tx, id, QueueState::Starting, Ended::Failed(error))
 }
 
 /// End the waiting launch `id`, which can never start for `error`, as
@@ -65,16 +65,15 @@ fn end_waiting(
     if super::dispatch::entry_space_moving(tx, id)? {
         return Ok((None, FollowUps::default()));
     }
-    end_launch(tx, id, QueueState::Queued, error)
+    end_launch(tx, id, QueueState::Queued, Ended::Failed(error))
 }
 
-/// End the entry `id` in `state`, which failed with `error`, as
-/// [`end_start`] says.
+/// End the entry `id` in `state` as `ended` says, as [`end_start`] says.
 fn end_launch(
     tx: &Write<'_>,
     id: &QueueEntryId,
     expected: QueueState,
-    error: &str,
+    ended: Ended<'_>,
 ) -> Result<(Option<Failed>, FollowUps)> {
     let found: Option<(SpaceName, QueueState, Option<SpaceId>)> = tx
         .query_row(
@@ -88,7 +87,7 @@ fn end_launch(
     };
     anyhow::ensure!(state == expected, "queue entry is no longer {expected}");
     let kept = match &space {
-        Some(space) => keep(tx, id, space, error)?,
+        Some(space) => keep(tx, id, space, ended)?,
         None => false,
     };
     super::store::delete_entries(
@@ -100,10 +99,10 @@ fn end_launch(
     Ok((Some(failed), FollowUps::wake_queue()))
 }
 
-/// Keep the launch `id` as the failed launch, with `error`, of `space`,
+/// Keep the launch `id` as the failed launch, as `ended` says, of `space`,
 /// the space it starts its agent in, replacing the one it had, returning
 /// whether that space is recorded.
-fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, error: &str) -> Result<bool> {
+fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, ended: Ended<'_>) -> Result<bool> {
     if shoal_store::spaces::facts(tx, space)?.is_none() {
         return Ok(false);
     }
@@ -124,16 +123,15 @@ fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, error: &str) -> Resu
         created_at: launch.entry.created_at,
         env: launch.env.clone(),
         priority: launch.priority,
-        error,
+        ended,
     };
     insert(tx, failure, launch.planned())
 }
 
-/// Keep `start`, the launch of the agent of `space` that another machine
-/// carried with the space, as the space's failed launch until a resume
-/// queues it, as the resume of a restored space's agents does: once the
-/// space is prepared here, or as `shoal resume` asks. The daemon starts it
-/// in `env`.
+/// Keep `start`, the launch of the agent of `space` that the space's removal
+/// record kept, as the space's failed launch until a resume queues it, as
+/// the resume of a restored space's agents does: once the space is prepared
+/// here, or as `shoal resume` asks. The daemon starts it in `env`.
 pub fn keep_carried(
     tx: &Write<'_>,
     space: &SpaceId,
@@ -152,14 +150,58 @@ pub fn keep_carried(
         created_at: UnixTime::now(),
         env,
         priority: None,
-        error: CARRIED,
+        ended: Ended::SetAside(SetAside::Restored),
     };
     insert(tx, failure, Planned::of(start))?;
     Ok(())
 }
 
-/// Why a launch another machine carried waits as its space's failed launch.
-const CARRIED: &str = "it came with its space from another machine and waits for its resume";
+/// Why a launch leaves the queue for its space's failed launch.
+#[derive(Clone, Copy)]
+enum Ended<'a> {
+    /// Its start failed with this error.
+    Failed(&'a str),
+    /// It never failed, and waits there for a resume.
+    SetAside(SetAside),
+}
+
+impl Ended<'_> {
+    /// The error its failed launch shows.
+    fn error(&self) -> &str {
+        match self {
+            Self::Failed(error) => error,
+            Self::SetAside(set_aside) => set_aside.error(),
+        }
+    }
+
+    fn set_aside(&self) -> Option<SetAside> {
+        match self {
+            Self::Failed(_) => None,
+            Self::SetAside(set_aside) => Some(*set_aside),
+        }
+    }
+}
+
+/// Why a launch that never failed waits as its space's failed launch, which
+/// each later package of the space carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SetAside {
+    /// A hand-over set it aside as its space left this machine.
+    Left,
+    /// The restore of its space kept it from the space's removal record, and
+    /// it waits for the resume of the space's agents.
+    Restored,
+}
+
+impl SetAside {
+    fn error(self) -> &'static str {
+        match self {
+            Self::Left => "its space left this machine, where shoal resume queues it again",
+            Self::Restored => "it waits for the resume of its restored space's agents",
+        }
+    }
+}
 
 /// What a failed launch keeps beside the start it plans.
 struct Failure<'a> {
@@ -171,7 +213,7 @@ struct Failure<'a> {
     created_at: UnixTime,
     env: std::collections::BTreeMap<String, String>,
     priority: Option<shoal_schedule::priority::Priority>,
-    error: &'a str,
+    ended: Ended<'a>,
 }
 
 /// Record `failure`, whose launch plans `planned`, replacing the failed
@@ -191,7 +233,8 @@ fn insert(tx: &Write<'_>, failure: Failure<'_>, planned: Planned) -> Result<bool
         mode: fields.mode,
         issue_title: fields.issue_title,
         scope: failure.scope,
-        error: failure.error.to_owned(),
+        error: failure.ended.error().to_owned(),
+        set_aside: failure.ended.set_aside(),
         failed_at: UnixTime::now(),
     };
     let kept = tx.execute(
@@ -230,10 +273,6 @@ pub fn give(
     Ok(())
 }
 
-/// Why a waiting launch stands aside as its space's failed launch once the
-/// space leaves this machine.
-const LEFT: &str = "its space left this machine, where shoal resume queues it again";
-
 /// Set each launch that waits in the queue to start the agent of `space`,
 /// which leaves this machine, aside as that space's failed launch: no boot
 /// here starts it, and `shoal resume` queues it again if the space stays.
@@ -247,7 +286,8 @@ fn set_waiting_aside(tx: &Write<'_>, space: &SpaceId) -> Result<FollowUps> {
         .collect::<rusqlite::Result<_>>()?;
     let mut follow_ups = FollowUps::default();
     for id in waiting {
-        let (_, ended) = end_launch(tx, &id, QueueState::Queued, LEFT)?;
+        let left = Ended::SetAside(SetAside::Left);
+        let (_, ended) = end_launch(tx, &id, QueueState::Queued, left)?;
         follow_ups = follow_ups.and(ended);
     }
     Ok(follow_ups)
@@ -271,7 +311,8 @@ shoal_store::stored_record! {
             mode: Some("worker".into()),
             issue_title: Some("Fix the login".into()),
             scope: Some("coordinator".into()),
-            error: "setup failed".into(),
+            error: SetAside::Left.error().into(),
+            set_aside: Some(SetAside::Left),
             failed_at: UnixTime::from_seconds(1_795_721_040),
         },
         StoredFailure {
@@ -282,6 +323,18 @@ shoal_store::stored_record! {
             issue_title: None,
             scope: None,
             error: "setup failed".into(),
+            set_aside: None,
+            failed_at: UnixTime::from_seconds(1_795_721_040),
+        },
+        StoredFailure {
+            name: "fix-login".into(),
+            agent: "claude".into(),
+            created_at: UnixTime::from_seconds(1_795_721_037),
+            mode: None,
+            issue_title: None,
+            scope: None,
+            error: SetAside::Restored.error().into(),
+            set_aside: Some(SetAside::Restored),
             failed_at: UnixTime::from_seconds(1_795_721_040),
         },
     ];
@@ -313,6 +366,10 @@ pub struct StoredFailure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     scope: Option<SpaceId>,
     error: String,
+    /// Why a launch that never failed waits here; none for one whose start
+    /// failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    set_aside: Option<SetAside>,
     failed_at: UnixTime,
 }
 
@@ -438,7 +495,7 @@ pub fn kept_launch(db: &rusqlite::Connection, space: &SpaceId) -> Result<Option<
     let rows = statement.query_map([space], failed_start)?;
     for row in rows {
         let (failure, start) = row?;
-        if [LEFT, CARRIED].contains(&failure.error.as_str()) {
+        if failure.set_aside.is_some() {
             return Ok(Some(start));
         }
     }

@@ -6,6 +6,18 @@
     "ModeName": {
       "type": "string"
     },
+    "SetAside": {
+      "oneOf": [
+        {
+          "const": "left",
+          "type": "string"
+        },
+        {
+          "const": "restored",
+          "type": "string"
+        }
+      ]
+    },
     "SpaceId": {
       "type": "string"
     },
@@ -54,6 +66,16 @@
       "anyOf": [
         {
           "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "set_aside": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SetAside"
         },
         {
           "type": "null"

@@ -2,12 +2,13 @@
   {
     "agent": "claude",
     "created_at": 1795721037,
-    "error": "setup failed",
+    "error": "its space left this machine, where shoal resume queues it again",
     "failed_at": 1795721040,
     "issue_title": "Fix the login",
     "mode": "worker",
     "name": "fix-login",
-    "scope": "coordinator"
+    "scope": "coordinator",
+    "set_aside": "left"
   },
   {
     "agent": "claude",
@@ -15,5 +16,13 @@
     "error": "setup failed",
     "failed_at": 1795721040,
     "name": "fix-login"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "error": "it waits for the resume of its restored space's agents",
+    "failed_at": 1795721040,
+    "name": "fix-login",
+    "set_aside": "restored"
   }
 ]
