@@ -10,6 +10,7 @@ use shoal_protocol::state::WorkspaceState;
 
 use crate::records::Json;
 use crate::workspace_records::WorkspaceRecord;
+use crate::write::{CommitFlag, Write};
 
 /// How many times a workspace's lifecycle state has changed, which the
 /// store counts on each change.
@@ -58,23 +59,27 @@ pub trait Abandon: Send + Sync {
 
 /// A transient state a lifecycle operation holds a workspace in, which
 /// only the operation's finish moves it out of again. A removal that
-/// deletes the workspace ends it instead. Dropped before it ends, it hands
-/// the workspace to its [`Abandon`], so that none stays held with no
-/// operation running.
+/// deletes the workspace ends it instead. Dropped before it ends, once the
+/// transaction that made it committed, it hands the workspace to its
+/// [`Abandon`], so that none stays held with no operation running.
 #[must_use = "the workspace stays in its transient state until its finish moves it on"]
 pub struct Reservation {
     id: SpaceId,
     held: WorkspaceState,
     previous: WorkspaceState,
     generation: Generation,
+    /// Whether the transaction that made it committed. One that rolled back
+    /// held nothing, and its generation may come back on a later hold.
+    made: CommitFlag,
     abandon: Option<Arc<dyn Abandon>>,
 }
 
 impl Reservation {
-    /// The reservation of the workspace `id`, which a move just took from
-    /// `previous` to `held` at `generation`. Only the crate that writes the
-    /// lifecycle makes one, as it makes that move.
+    /// The reservation of the workspace `id`, which a move in `tx` just
+    /// took from `previous` to `held` at `generation`. Only the crate that
+    /// writes the lifecycle makes one, as it makes that move.
     pub fn new(
+        tx: &Write<'_>,
         id: SpaceId,
         held: WorkspaceState,
         previous: WorkspaceState,
@@ -86,6 +91,7 @@ impl Reservation {
             held,
             previous,
             generation,
+            made: tx.committed(),
             abandon: Some(abandon),
         }
     }
@@ -119,7 +125,9 @@ impl Reservation {
 
 impl Drop for Reservation {
     fn drop(&mut self) {
-        if let Some(abandon) = self.abandon.take() {
+        if let Some(abandon) = self.abandon.take()
+            && self.made.get()
+        {
             abandon.abandoned(self);
         }
     }

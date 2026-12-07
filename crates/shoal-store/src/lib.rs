@@ -59,7 +59,7 @@ pub use schema::{Schema, Schemas, state_version};
 pub use sql::{exists, json_column};
 pub use state::State;
 pub use store::Store;
-pub use write::Write;
+pub use write::{CommitFlag, Write};
 
 #[doc(hidden)]
 pub mod __private {

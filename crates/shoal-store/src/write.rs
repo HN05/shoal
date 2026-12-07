@@ -2,6 +2,7 @@
 //! overlays the live state with the record changes its operation makes,
 //! and its commit checks them, appends them to the log and publishes the
 //! new state.
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{cell::RefCell, ops::Deref, sync::Arc};
 
 use anyhow::Result;
@@ -27,6 +28,7 @@ pub struct Write<'c> {
     tx: Transaction<'c>,
     overlay: RefCell<Overlay>,
     live: Arc<Live>,
+    made: CommitFlag,
 }
 
 impl<'c> Write<'c> {
@@ -43,7 +45,13 @@ impl<'c> Write<'c> {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         crate::boundary::clear(&tx)?;
         let overlay = RefCell::new(Overlay::new(live.state()));
-        Ok(Self { tx, overlay, live })
+        let made = CommitFlag::default();
+        Ok(Self {
+            tx,
+            overlay,
+            live,
+            made,
+        })
     }
 
     /// The records as this transaction leaves them so far. The copy is
@@ -70,13 +78,25 @@ impl<'c> Write<'c> {
     /// commit and publish the new state. Dropping the transaction instead
     /// rolls them back.
     pub fn commit(self) -> Result<()> {
-        let Self { tx, overlay, live } = self;
+        let Self {
+            tx,
+            overlay,
+            live,
+            made,
+        } = self;
         let committed = commit::settle(&tx, overlay.into_inner(), &live)?;
         tx.commit()?;
         if let Some(committed) = committed {
             live.publish(committed);
         }
+        made.0.store(true, Ordering::Release);
         Ok(())
+    }
+
+    /// Whether this transaction committed, which a value it made can ask
+    /// once the transaction ended.
+    pub fn committed(&self) -> CommitFlag {
+        self.made.clone()
     }
 }
 
@@ -85,6 +105,17 @@ impl Deref for Write<'_> {
 
     fn deref(&self) -> &Connection {
         &self.tx
+    }
+}
+
+/// Whether a [`Write`] committed: false while it runs, and for good once it
+/// rolled back.
+#[derive(Clone, Debug, Default)]
+pub struct CommitFlag(Arc<AtomicBool>);
+
+impl CommitFlag {
+    pub fn get(&self) -> bool {
+        self.0.load(Ordering::Acquire)
     }
 }
 

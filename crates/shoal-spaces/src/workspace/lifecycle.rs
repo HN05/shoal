@@ -124,7 +124,7 @@ pub fn hold(
     let Some(Lifecycle { generation, .. }) = lifecycle(tx, id)? else {
         bail!("{id} went as it was held");
     };
-    let reservation = Reservation::new(id.clone(), held, previous, generation, abandon);
+    let reservation = Reservation::new(tx, id.clone(), held, previous, generation, abandon);
     Ok(Hold::Held(reservation))
 }
 

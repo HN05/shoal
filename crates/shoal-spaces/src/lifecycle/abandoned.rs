@@ -54,7 +54,7 @@ impl Abandon for Abandoned {
             generation: reservation.generation(),
         };
         // Queued before the drop returns, so a hold queued after it finds
-        // the workspace failed, or never held when its hold rolled back.
+        // the workspace failed.
         let queued = self.store.try_queue_write(failing.write());
         let Some(runtime) = &self.runtime else {
             if queued.is_none() {

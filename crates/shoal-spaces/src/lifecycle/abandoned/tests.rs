@@ -2,7 +2,7 @@ use crate::lifecycle::Removal;
 use crate::lifecycle::tests::{fixture, fixture_supplying, removal_entries};
 use crate::model::EventCause;
 use crate::stand_in::{execution_records, lease_records};
-use crate::state::WorkspaceState::Stopping;
+use crate::state::WorkspaceState::{Stopping, Updating};
 use crate::workspace::lifecycle::{Hold, finish, hold};
 use crate::{
     events::EventKind,
@@ -139,6 +139,37 @@ async fn an_operation_whose_finish_rolls_back_fails_its_workspace() {
     });
     finished.await.unwrap_err();
     assert_failed_once_released(&manager, &workspace.id).await;
+}
+
+#[tokio::test]
+async fn a_hold_that_rolled_back_leaves_the_hold_queued_before_its_end() {
+    let (manager, workspace) = fixture().await;
+    let (store, id) = (manager.store.clone(), workspace.id.clone());
+    let (first, next) = (manager.spaces.abandoned(), manager.spaces.abandoned());
+    let (send, receive) = std::sync::mpsc::channel();
+    // The next hold queues while the first one's transaction runs, so it
+    // runs before anything the first one's end queues, and takes the
+    // generation its rollback gives back.
+    let rolled_back = manager.store.write(move |tx| -> anyhow::Result<()> {
+        let held = hold(tx, &id, &[WorkspaceState::Ready], Updating, first)?;
+        assert!(matches!(held, Hold::Held(_)), "{held:?}");
+        send.send(
+            store
+                .try_queue_write(move |tx| hold(tx, &id, &[WorkspaceState::Ready], Updating, next)),
+        )
+        .unwrap();
+        anyhow::bail!("the first hold's commit failed")
+    });
+    rolled_back.await.unwrap_err();
+    let next = receive.recv().unwrap().expect("the store's queue had room");
+    let Hold::Held(_next) = next.await.unwrap() else {
+        panic!("the next hold found the workspace held");
+    };
+    // Whatever the first hold's end queued has run once this write has.
+    manager.store.write(|_| Ok(())).await.unwrap();
+
+    let current = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
+    assert_eq!(current.state, Updating);
 }
 
 /// Wait, as a command's start does, for the workspace `id` to leave the
