@@ -210,6 +210,13 @@ reporting.
 Of the work of one band that gives memory back, the work whose stop loses
 least goes first, as the [stop order](protection.md#rank) orders it.
 
+An admission pass hands each idle agent it displaces to the idle sweep, and
+wakes it. Later passes never take that back: work admitted on the agent's
+memory claims it no more, so they would keep the agent. The sweep puts the
+agent to sleep only while all the higher-ranked work that displaced it lives.
+Where some of it was cancelled, the rest may fit without the agent's memory,
+so the agent waits for a pass to displace it again.
+
 ### Paused commands
 
 Pausing a command freezes its scope. On Linux, Shoal then writes to the

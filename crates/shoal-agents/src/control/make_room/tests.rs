@@ -48,12 +48,11 @@ fn an_agent_of_a_done_space_frees_no_slot() {
 }
 
 #[test]
-fn a_displacement_stands_while_any_work_it_made_room_for_lives() {
+fn a_displacement_stands_while_all_the_work_it_made_room_for_lives() {
     let claimants = [QueueEntryId::from("review"), QueueEntryId::from("command")];
-    // A review waiting, or a command running on the admission it took.
-    assert!(claim_stands(&claimants, |id| id.as_str() == "review"));
-    assert!(claim_stands(&claimants, |id| id.as_str() == "command"));
-    // All of it was cancelled or ended.
-    assert!(!claim_stands(&claimants, |_| false));
+    // A review waiting, and a command running on the admission it took.
+    assert!(claim_stands(&claimants, |_| true));
+    // The command was cancelled: the review may fit without the agent.
+    assert!(!claim_stands(&claimants, |id| id.as_str() == "review"));
     assert!(!claim_stands(&[], |_| true));
 }

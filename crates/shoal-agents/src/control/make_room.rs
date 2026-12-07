@@ -89,13 +89,17 @@ impl Agents {
         Ok(room)
     }
 
+    /// Resolves once an admission pass displaced an idle agent, which the
+    /// idle sweep then puts to sleep without waiting for its interval.
+    pub fn agents_displaced(&self) -> tokio::sync::futures::Notified<'_> {
+        self.agent_queue.agents_displaced()
+    }
+
     /// The sleeps of the `candidates`, besides those already `chosen`, that
-    /// the last admission pass displaced, leaving out one the user has
-    /// engaged with since, or below which an agent has started running.
-    /// The pass that displaced an agent may be older than a cancel of the
-    /// work it made room for, which the dispatcher clears only later, so
-    /// an agent sleeps only while work that displaced it lives: an entry
-    /// `live` in the queue, or a one-shot run that holds its request.
+    /// admission passes displaced since the last sweep, leaving out one the
+    /// user has engaged with since, or below which an agent has started
+    /// running. The sweep takes every displacement, so an agent it leaves
+    /// awake waits for a pass to displace it again.
     async fn displaced_sleepers(
         &self,
         daemon: &dyn Daemon,
@@ -103,14 +107,12 @@ impl Agents {
         live: &HashSet<QueueEntryId>,
     ) -> Result<HashMap<ExecutionId, Chosen>> {
         let lives = |id: &QueueEntryId| live.contains(id) || self.agent_queue.oneshot_lives(id);
+        let claims = self.agent_queue.take_displaced_agents();
         let displaced: Vec<&Candidate> = (candidates.iter())
             .filter(|candidate| !chosen.contains_key(&candidate.execution))
-            .filter(|candidate| self.agent_queue.displaced_agent(&candidate.execution))
             .filter(|candidate| {
-                let claimants = self
-                    .agent_queue
-                    .displacement_claimants(&candidate.execution);
-                claim_stands(&claimants, lives)
+                (claims.get(&candidate.execution))
+                    .is_some_and(|claimants| claim_stands(claimants, lives))
             })
             .collect();
         let mut room = HashMap::new();
@@ -209,10 +211,12 @@ impl Agents {
     }
 }
 
-/// Whether a displacement still stands: any of the `claimants` it made
+/// Whether a displacement still stands: each of the `claimants` it made
 /// room for still `lives`, waiting, starting or running on its admission.
+/// Where one was cancelled, the rest may fit without the agent's memory,
+/// which only the next pass can tell.
 fn claim_stands(claimants: &[QueueEntryId], lives: impl Fn(&QueueEntryId) -> bool) -> bool {
-    claimants.iter().any(lives)
+    !claimants.is_empty() && claimants.iter().all(lives)
 }
 
 /// The sleep of `candidate` to make room for queued work.

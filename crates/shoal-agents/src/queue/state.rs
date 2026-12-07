@@ -42,10 +42,12 @@ pub struct AgentQueue {
     /// Restores whose last start failed because this machine did not reach
     /// the hub, which wait until it does.
     hub_waits: StdMutex<HashSet<QueueEntryId>>,
-    /// The idle agents the last admission pass found outside the target
-    /// set, which the idle sweep puts to sleep, each with the entries of a
+    /// The idle agents admission passes found outside the target set,
+    /// which the idle sweep has yet to take, each with the entries of a
     /// higher band whose claims displaced it.
     displaced_agents: StdMutex<HashMap<ExecutionId, Vec<QueueEntryId>>>,
+    /// Wakes the idle sweep once a pass displaced an agent.
+    displaced: Notify,
     wake: Notify,
     /// Admission waits while the system shuts down.
     suspended: AtomicBool,
@@ -321,17 +323,34 @@ impl AgentQueue {
         *self.held_back.lock().unwrap() = held;
     }
 
-    /// Replace the idle agents the last admission pass displaced.
-    /// Each agent comes with the entries whose claims displaced it: its
-    /// displacement stands while any of them lives.
-    pub fn set_displaced_agents(&self, agents: HashMap<ExecutionId, Vec<QueueEntryId>>) {
-        *self.displaced_agents.lock().unwrap() = agents;
+    /// Hand the idle sweep the idle `agents` an admission pass displaced,
+    /// each with the entries whose claims displaced it, and wake it. A
+    /// later pass adds to them and never clears them: work admitted on an
+    /// agent's memory claims it no more, so that pass would keep the agent.
+    pub fn displace_agents(&self, agents: HashMap<ExecutionId, Vec<QueueEntryId>>) {
+        if agents.is_empty() {
+            return;
+        }
+        self.displaced_agents.lock().unwrap().extend(agents);
+        self.displaced.notify_one();
     }
 
-    /// The entries whose claims displaced the agent of `execution`.
-    pub fn displacement_claimants(&self, execution: &ExecutionId) -> Vec<QueueEntryId> {
-        let agents = self.displaced_agents.lock().unwrap();
-        agents.get(execution).cloned().unwrap_or_default()
+    /// Drop the displaced agents the idle sweep has yet to take, as nothing
+    /// starts while admission is held.
+    pub fn forget_displaced_agents(&self) {
+        self.displaced_agents.lock().unwrap().clear();
+    }
+
+    /// Take the displaced agents, each with the entries whose claims
+    /// displaced it, for the idle sweep to put to sleep.
+    pub fn take_displaced_agents(&self) -> HashMap<ExecutionId, Vec<QueueEntryId>> {
+        std::mem::take(&mut *self.displaced_agents.lock().unwrap())
+    }
+
+    /// Resolves once a pass displaced an agent the idle sweep has yet to
+    /// take.
+    pub fn agents_displaced(&self) -> Notified<'_> {
+        self.displaced.notified()
     }
 
     /// Whether the one-shot run `id`, waiting or admitted, still holds its
@@ -341,15 +360,6 @@ impl AgentQueue {
             return false;
         };
         self.oneshots.lock().unwrap().runs.contains_key(&number)
-    }
-
-    /// Whether the last admission pass displaced the idle agent of
-    /// `execution`, which then sleeps to give its memory back.
-    pub fn displaced_agent(&self, execution: &ExecutionId) -> bool {
-        self.displaced_agents
-            .lock()
-            .unwrap()
-            .contains_key(execution)
     }
 
     /// What held back the entry `id` at the last admission pass.
@@ -761,13 +771,6 @@ impl AgentQueue {
                 id
             })
             .collect()
-    }
-
-    /// Whether the last admission pass displaced an idle agent, which the
-    /// next pass confirms or clears, as the work it made room for may be
-    /// gone.
-    pub fn any_displaced(&self) -> bool {
-        !self.displaced_agents.lock().unwrap().is_empty()
     }
 
     /// Whether a command is paused, which the dispatcher's passes end once

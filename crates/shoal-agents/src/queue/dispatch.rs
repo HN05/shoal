@@ -214,7 +214,7 @@ impl Agents {
     ) -> Result<bool> {
         if self.agent_queue.holds_admission() {
             // Nothing starts, so nothing needs the memory of an idle agent.
-            self.agent_queue.set_displaced_agents(HashMap::new());
+            self.agent_queue.forget_displaced_agents();
             return Ok(false);
         }
         let mut work = self.waiting_work(daemon, caller).await?;
@@ -325,7 +325,7 @@ impl Agents {
                 }
             }
         }
-        self.agent_queue.set_displaced_agents(agents);
+        self.agent_queue.displace_agents(agents);
     }
 
     /// The entries of `work` that fit beside the slots in use, and what holds

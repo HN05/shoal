@@ -144,14 +144,16 @@ fn a_command_paused_past_the_limit_stops() {
 }
 
 #[test]
-fn a_displacement_is_work_for_the_next_pass_until_it_clears() {
+fn a_displacement_waits_for_the_idle_sweep_whatever_later_passes_find() {
     let queue = AgentQueue::default();
-    assert!(!queue.any_displaced());
     let job = QueueEntryId::from("job");
-    queue.set_displaced_agents([(ExecutionId::from("idle"), vec![job.clone()])].into());
-    assert!(queue.any_displaced());
-    assert_eq!(queue.displacement_claimants(&"idle".into()), [job]);
-    // A pass that finds no waiting work displaces nothing.
-    queue.set_displaced_agents(Default::default());
-    assert!(!queue.any_displaced());
+    queue.displace_agents([(ExecutionId::from("idle"), vec![job.clone()])].into());
+    // The next pass, which admitted the job, displaces nothing.
+    queue.displace_agents(Default::default());
+    let taken = queue.take_displaced_agents();
+    assert_eq!(taken.get(&ExecutionId::from("idle")), Some(&vec![job]));
+    assert!(
+        queue.take_displaced_agents().is_empty(),
+        "the sweep took it"
+    );
 }
