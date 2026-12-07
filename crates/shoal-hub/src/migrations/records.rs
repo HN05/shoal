@@ -339,6 +339,47 @@ pub(super) fn move_space_claims(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each operation of the hub's operations tables, with
+/// the last ID each table gave, before the tables go.
+pub(super) fn move_operations(db: &Connection) -> Result<()> {
+    for table in [
+        "hub_member_operations",
+        "hub_directory_operations",
+        "hub_machine_operations",
+    ] {
+        let mut statement = db.prepare(&format!(
+            "SELECT id,subject,kind,state,claim,record,created_at FROM {table}"
+        ))?;
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            let id: i64 = row.get(0)?;
+            let mut operation = serde_json::json!({
+                "id": id,
+                "subject": row.get::<_, String>(1)?,
+                "kind": row.get::<_, String>(2)?,
+                "state": row.get::<_, String>(3)?,
+                "record": value(row, 5)?,
+                "created_at": row.get::<_, i64>(6)?,
+            });
+            if let Some(claim) = row.get::<_, Option<i64>>(4)? {
+                operation["claim"] = Value::from(claim);
+            }
+            put_moved(db, table, &Key::new(format!("{id:020}")), None, &operation)?;
+        }
+        let last: Option<i64> = db
+            .query_row(
+                "SELECT seq FROM sqlite_sequence WHERE name=?1",
+                [table],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(last) = last {
+            shoal_store::kind_ids::moved(db, table, last)?;
+        }
+    }
+    Ok(())
+}
+
 /// The JSON that column `at` of `row` holds, null for none.
 fn value(row: &Row<'_>, at: usize) -> Result<Value> {
     let text: Option<String> = row.get(at)?;

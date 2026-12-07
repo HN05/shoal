@@ -18,12 +18,12 @@ fn a_hand_over_records_its_state_by_space_and_ends_once_the_machine_is_back() {
     }
     change(&tx, &space("plan"), Event::Stays).unwrap();
     assert_eq!(
-        state(&tx, &space("fix")).unwrap(),
+        state(&tx.state(), &space("fix")).unwrap(),
         Some(HandingState::Packaging)
     );
-    let stayed = spaces(&tx, |state| state == HandingState::Stayed).unwrap();
+    let stayed = spaces(&tx.state(), |state| state == HandingState::Stayed).unwrap();
     assert_eq!(stayed, HashSet::from([space("plan")]));
     let back = change_each(&tx, |_| true, Event::Back).unwrap();
     assert_eq!(back.len(), 2);
-    assert_eq!(state(&tx, &space("plan")).unwrap(), None);
+    assert_eq!(state(&tx.state(), &space("plan")).unwrap(), None);
 }

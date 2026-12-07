@@ -53,10 +53,7 @@ impl Hub {
         member: &MemberId,
         ask: impl AsyncFnOnce(Call) -> Result<Reply>,
     ) -> Result<()> {
-        let from = member.clone();
-        let spaces = (self.store)
-            .read(move |tx| claims::taken_from(tx, &from))
-            .await?;
+        let spaces = claims::taken_from(&self.store.state(), member)?;
         if spaces.is_empty() {
             return Ok(());
         }
@@ -112,9 +109,8 @@ impl Hub {
     /// Whether `space` changed after the last package of it the hub kept,
     /// which a takeover went by, or cannot tell.
     async fn diverged(&self, daemon: &dyn Daemon, space: &Space) -> bool {
-        let id = space.id.clone();
-        let sent = self.store.read(move |tx| sending::sent_state(tx, &id));
-        match (sent.await, daemon.packages().package_state(space).await) {
+        let sent = sending::sent_state(&self.store.state(), &space.id);
+        match (sent, daemon.packages().package_state(space).await) {
             (Ok(Some(sent)), Ok(now)) => sent != now,
             _ => true,
         }

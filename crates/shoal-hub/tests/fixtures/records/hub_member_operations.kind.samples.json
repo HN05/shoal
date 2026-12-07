@@ -1,0 +1,33 @@
+[
+  {
+    "created_at": 1796480509,
+    "id": 1,
+    "kind": "package",
+    "record": {
+      "sent": "state-1",
+      "tried_at": 1700000000,
+      "unsent_since": 1700000060
+    },
+    "state": "changed",
+    "subject": "fix"
+  },
+  {
+    "created_at": 1796480509,
+    "id": 2,
+    "kind": "package",
+    "record": {},
+    "state": "current",
+    "subject": "plan"
+  },
+  {
+    "claim": 7,
+    "created_at": 1796480509,
+    "id": 3,
+    "kind": "handover",
+    "record": {
+      "began_at": 1700000000
+    },
+    "state": "unconfirmed",
+    "subject": "talk"
+  }
+]

@@ -16,6 +16,7 @@ use crate::identity::HubKeyKind;
 use crate::known_tree::KnownTree;
 use crate::membership::MembershipKind;
 use crate::numbering::{HubNumberingKind, KeptNumberKind, SpareKind, SpentKind};
+use crate::operations::{DirectoryOperations, MachineOperations, MemberOperations};
 use crate::packages::dark::{BusyKind, LagKind, TriedKind};
 use crate::presence::SpanKind;
 use crate::queue::HeldKind;
@@ -29,7 +30,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 41,
+    version: 42,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -61,6 +62,9 @@ pub static SCHEMA: Schema = Schema {
         FetchKind::INFO,
         SpaceClaimKind::INFO,
         RevisionKind::INFO,
+        MemberOperations::INFO,
+        DirectoryOperations::INFO,
+        MachineOperations::INFO,
     ],
     table_references: &[],
 };
@@ -157,6 +161,11 @@ const MIGRATIONS: &[Migration] = &[
         41,
         include_str!("migrations/0041_space_claims_in_records.sql"),
         Some(Step::Before(records::move_space_claims)),
+    ),
+    (
+        42,
+        include_str!("migrations/0042_operations_in_records.sql"),
+        Some(Step::Before(records::move_operations)),
     ),
 ];
 

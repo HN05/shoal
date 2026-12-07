@@ -1,20 +1,22 @@
 //! What a machine records of handing each of its spaces over: one
-//! operation of its operations table per space, whose state says where the
+//! operation of its operations kind per space, whose state says where the
 //! hand-over stands, recorded before each step that reaches the hub.
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
-use shoal_store::operations::{self, Operation, OperationId};
+use shoal_store::operation_kinds;
+use shoal_store::operations::OperationId;
 use shoal_store::transitions::Transition;
+use shoal_store::{State, Write};
 
 use super::decide::{Event, Step, decide};
-use crate::operations::{MemberOperation, MemberOperationKind, MemberOperations};
+use crate::operations::{
+    MemberOperation, MemberOperationKind, MemberOperationRecord, MemberOperations,
+};
 use crate::time::UnixTime;
 
 shoal_states::states! {
@@ -38,16 +40,15 @@ shoal_states::states! {
     }
 }
 
-shoal_store::lifecycle! {
+shoal_store::operation_lifecycle! {
     /// Handing one of this machine's spaces over.
-    pub(crate) HandingStates(HandingState) in hub_member_operations.state by id: OperationId
+    pub(crate) HandingStates(HandingState) of MemberOperations
     where kind = MemberOperationKind::Handover {
         Packaging => Placing, Unconfirmed, Stayed;
         Placing => Packaging, Unconfirmed, Stayed;
         Unconfirmed => Released, Stayed;
         Stayed => Packaging;
     }
-    schema = crate::SCHEMA;
 }
 
 /// What a machine records of handing one of its spaces over beside its
@@ -74,25 +75,25 @@ struct Recorded {
     claimed: bool,
 }
 
-fn read(operation: Operation<MemberOperations>) -> Result<Recorded> {
+fn read(operation: &MemberOperationRecord) -> Result<Recorded> {
     Ok(Recorded {
         id: operation.id,
         state: operation.state()?,
-        claimed: operation.claimed,
+        claimed: operation.claimed(),
     })
 }
 
 /// The hand-overs of this machine's spaces, each with its space.
-fn all(tx: &Connection) -> Result<Vec<(SpaceId, Recorded)>> {
+fn all(state: &State) -> Result<Vec<(SpaceId, Recorded)>> {
     let kind = MemberOperationKind::Handover;
-    (operations::of_kind::<MemberOperations>(tx, kind)?.into_iter())
+    (operation_kinds::of_kind::<MemberOperations>(state, kind).into_iter())
         .map(|operation| Ok((operation.subject.clone(), read(operation)?)))
         .collect()
 }
 
 /// The hand-over of the space `id`, none while none runs.
-fn of_space(tx: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
-    let operations = operations::of_subject::<MemberOperations>(tx, id)?.into_iter();
+fn of_space(state: &State, id: &SpaceId) -> Result<Option<Recorded>> {
+    let operations = operation_kinds::of_subject::<MemberOperations>(state, id).into_iter();
     let mut handing =
         operations.filter(|operation| operation.kind == MemberOperationKind::Handover);
     let recorded = handing.next().map(read).transpose()?;
@@ -105,16 +106,16 @@ fn of_space(tx: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
 
 /// The state the hand-over of the space `id` stands in, none while none
 /// runs.
-pub(crate) fn state(tx: &Connection, id: &SpaceId) -> Result<Option<HandingState>> {
-    Ok(of_space(tx, id)?.map(|recorded| recorded.state))
+pub(crate) fn state(state: &State, id: &SpaceId) -> Result<Option<HandingState>> {
+    Ok(of_space(state, id)?.map(|recorded| recorded.state))
 }
 
 /// The spaces whose hand-over stands in a state `which` takes.
 pub(crate) fn spaces(
-    tx: &Connection,
+    state: &State,
     which: impl Fn(HandingState) -> bool,
 ) -> Result<HashSet<SpaceId>> {
-    Ok((all(tx)?.into_iter())
+    Ok((all(state)?.into_iter())
         .filter(|(_, recorded)| which(recorded.state))
         .map(|(id, _)| id)
         .collect())
@@ -123,8 +124,8 @@ pub(crate) fn spaces(
 /// The spaces whose release this machine recorded as unconfirmed while no
 /// claim of this daemon run carries the hand-over on: none still forgets
 /// its restores, so the hub's answer about them may bring them back.
-pub(crate) fn unconfirmed(tx: &Connection) -> Result<Vec<SpaceId>> {
-    Ok((all(tx)?.into_iter())
+pub(crate) fn unconfirmed(state: &State) -> Result<Vec<SpaceId>> {
+    Ok((all(state)?.into_iter())
         .filter(|(_, recorded)| recorded.state == HandingState::Unconfirmed && !recorded.claimed)
         .map(|(id, _)| id)
         .collect())
@@ -133,28 +134,28 @@ pub(crate) fn unconfirmed(tx: &Connection) -> Result<Vec<SpaceId>> {
 /// Record that `claim`, a claim of this daemon run, carries out the step
 /// the hand-over of the space `id` stands at.
 pub(crate) fn claim(tx: &Write<'_>, id: &SpaceId, claim: ClaimId) -> Result<()> {
-    let recorded = of_space(tx, id)?;
+    let recorded = of_space(&tx.state(), id)?;
     let Some(recorded) = recorded else {
         anyhow::bail!("no hand-over of space {id} is recorded");
     };
-    operations::claim::<MemberOperations>(tx, recorded.id, &claim)
+    MemberOperations::claim(tx, recorded.id, claim.into())
 }
 
 /// Decide what `event` does to the hand-over of the space `id`, record it,
 /// and return it.
 pub(crate) fn change(tx: &Write<'_>, id: &SpaceId, event: Event) -> Result<Step> {
-    let recorded = of_space(tx, id)?;
+    let recorded = of_space(&tx.state(), id)?;
     let step = decide(recorded.as_ref().map(|recorded| recorded.state), event);
     match (step, recorded) {
         (Step::Unchanged, _) | (Step::Finish, None) => {}
         (Step::Finish, Some(recorded)) => {
-            operations::finish::<MemberOperations>(tx, recorded.id)?;
+            MemberOperations::finish(tx, recorded.id);
         }
         (Step::Record(state), None) => {
             let began_at = began_at(event).unwrap_or_else(UnixTime::now);
             let record = MemberOperation::Handover(HandingOver { began_at });
             let kind = MemberOperationKind::Handover;
-            operations::start::<MemberOperations>(tx, id, kind, &state, record)?;
+            MemberOperations::start(tx, id, kind, state, record);
         }
         (Step::Record(state), Some(recorded)) => {
             if state != recorded.state {
@@ -166,7 +167,7 @@ pub(crate) fn change(tx: &Write<'_>, id: &SpaceId, event: Event) -> Result<Step>
             }
             if let Some(began_at) = began_at(event) {
                 let record = MemberOperation::Handover(HandingOver { began_at });
-                operations::rewrite::<MemberOperations>(tx, recorded.id, record)?;
+                MemberOperations::rewrite(tx, recorded.id, record)?;
             }
         }
     }
@@ -189,7 +190,7 @@ pub(crate) fn change_each(
     event: Event,
 ) -> Result<Vec<SpaceId>> {
     let mut changed = Vec::new();
-    for (id, recorded) in all(tx)? {
+    for (id, recorded) in all(&tx.state())? {
         if which(recorded.state) {
             change(tx, &id, event)?;
             changed.push(id);

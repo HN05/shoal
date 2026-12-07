@@ -130,7 +130,7 @@ impl Hub {
             .filter(|space| packages_hold(space, &recording))
             .collect();
         let unsent = match intermittent {
-            true => Some(self.store.read(|db| sending::unsent(db)).await?),
+            true => Some(sending::unsent(&self.store.state())?),
             false => None,
         };
         let lagging = lags(spaces.iter().map(|space| &space.id), unsent.as_ref());

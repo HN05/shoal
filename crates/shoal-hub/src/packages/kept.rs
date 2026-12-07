@@ -1,18 +1,20 @@
 //! What the hub records of each package it keeps: one operation of its
-//! directory's operations table per space, whose state says whether a
+//! directory's operations kind per space, whose state says whether a
 //! hand-over sent the package, and whose record says which machine sent
 //! it, when it was built and what continues its space.
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_store::Write;
-use shoal_store::operations::{self, Operation, OperationId};
+use shoal_store::operation_kinds;
+use shoal_store::operations::OperationId;
 use shoal_store::transitions::Transition;
+use shoal_store::{State, Write};
 
 use crate::kept_messages::Kept as KeptMessage;
-use crate::operations::{DirectoryOperation, DirectoryOperationKind, DirectoryOperations};
+use crate::operations::{
+    DirectoryOperation, DirectoryOperationKind, DirectoryOperationRecord, DirectoryOperations,
+};
 use crate::time::UnixTime;
 
 mod decide;
@@ -32,17 +34,16 @@ shoal_states::states! {
     }
 }
 
-shoal_store::lifecycle! {
+shoal_store::operation_lifecycle! {
     /// Keeping a space's package on the hub.
-    pub(crate) KeptPackages(KeptState) in hub_directory_operations.state by id: OperationId
+    pub(crate) KeptPackages(KeptState) of DirectoryOperations
     where kind = DirectoryOperationKind::Package {
         Kept => HandedOver;
     }
-    schema = crate::SCHEMA;
 }
 
 /// What the hub keeps of a package beside its file.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct KeptPackage {
     /// The machine that sent it, which the directory lists its space under.
     pub member: MemberId,
@@ -69,7 +70,7 @@ pub(crate) fn kept_samples() -> Vec<KeptPackage> {
     };
     let start = |release| {
         let message = serde_json::json!({"name": "repo"});
-        Some(crate::kept_messages::of_release(release, &message).into_inner())
+        Some(crate::kept_messages::kept_by(release, &message))
     };
     vec![
         package(None),
@@ -87,20 +88,20 @@ pub(crate) struct Recorded {
     pub package: KeptPackage,
 }
 
-fn read(operation: Operation<DirectoryOperations>) -> Result<Recorded> {
+fn read(operation: &DirectoryOperationRecord) -> Result<Recorded> {
     let state = operation.state()?;
-    let DirectoryOperation::Package(package) = operation.record;
+    let DirectoryOperation::Package(package) = &operation.record;
     Ok(Recorded {
         id: operation.id,
-        space: operation.subject,
+        space: operation.subject.clone(),
         state,
-        package,
+        package: package.clone(),
     })
 }
 
 /// The package the hub keeps of the space `id`.
-pub(crate) fn of_space(tx: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
-    let operations = operations::of_subject::<DirectoryOperations>(tx, id)?;
+pub(crate) fn of_space(state: &State, id: &SpaceId) -> Result<Option<Recorded>> {
+    let operations = operation_kinds::of_subject::<DirectoryOperations>(state, id);
     let mut packages = (operations.into_iter())
         .filter(|operation| operation.kind == DirectoryOperationKind::Package);
     let recorded = packages.next().map(read).transpose()?;
@@ -112,16 +113,16 @@ pub(crate) fn of_space(tx: &Connection, id: &SpaceId) -> Result<Option<Recorded>
 }
 
 /// Every package the hub keeps.
-pub(crate) fn all(tx: &Connection) -> Result<Vec<Recorded>> {
+pub(crate) fn all(state: &State) -> Result<Vec<Recorded>> {
     let kind = DirectoryOperationKind::Package;
-    (operations::of_kind::<DirectoryOperations>(tx, kind)?.into_iter())
+    (operation_kinds::of_kind::<DirectoryOperations>(state, kind).into_iter())
         .map(read)
         .collect()
 }
 
 /// The packages the hub keeps that `member` sent.
-pub(crate) fn of_member(tx: &Connection, member: &MemberId) -> Result<Vec<Recorded>> {
-    let all = all(tx)?.into_iter();
+pub(crate) fn of_member(state: &State, member: &MemberId) -> Result<Vec<Recorded>> {
+    let all = all(state)?.into_iter();
     Ok(all.filter(|kept| &kept.package.member == member).collect())
 }
 
@@ -134,7 +135,7 @@ pub(crate) fn keep(
     package: KeptPackage,
     handed_over: bool,
 ) -> Result<()> {
-    let kept = of_space(tx, id)?;
+    let kept = of_space(&tx.state(), id)?;
     let before = (kept.as_ref()).map(|kept| (kept.state, &kept.package));
     let state = arrived(before, (&package.member, package.built_at), handed_over)?;
     let member = package.member.clone();
@@ -143,11 +144,11 @@ pub(crate) fn keep(
         Some(kept) if kept.package.member == member => kept,
         other => {
             if let Some(other) = other {
-                operations::finish::<DirectoryOperations>(tx, other.id)?;
+                DirectoryOperations::finish(tx, other.id);
             }
             let kind = DirectoryOperationKind::Package;
-            return operations::start::<DirectoryOperations>(tx, id, kind, &state, record)
-                .map(drop);
+            DirectoryOperations::start(tx, id, kind, state, record);
+            return Ok(());
         }
     };
     if kept.state != state {
@@ -157,13 +158,13 @@ pub(crate) fn keep(
             "the package of space {id} changed while the hub kept another"
         );
     }
-    operations::rewrite::<DirectoryOperations>(tx, kept.id, record)
+    DirectoryOperations::rewrite(tx, kept.id, record)
 }
 
 /// Drop the package the hub keeps of the space `id` when `change` ends it,
 /// returning whether it did.
 pub(crate) fn change(tx: &Write<'_>, id: &SpaceId, change: Change<'_>) -> Result<bool> {
-    match of_space(tx, id)? {
+    match of_space(&tx.state(), id)? {
         Some(kept) => settle(tx, &kept, change),
         None => Ok(false),
     }
@@ -180,7 +181,7 @@ pub(crate) fn listed(tx: &Write<'_>, id: &SpaceId, owner: Option<&MemberId>) -> 
 /// it, returning how many it dropped.
 pub(crate) fn change_of(tx: &Write<'_>, member: &MemberId, change: Change<'_>) -> Result<usize> {
     let mut dropped = 0;
-    for kept in of_member(tx, member)? {
+    for kept in of_member(&tx.state(), member)? {
         dropped += usize::from(settle(tx, &kept, change)?);
     }
     Ok(dropped)
@@ -191,7 +192,7 @@ fn settle(tx: &Write<'_>, kept: &Recorded, change: Change<'_>) -> Result<bool> {
     if keeps(kept.state, &kept.package, change) {
         return Ok(false);
     }
-    operations::finish::<DirectoryOperations>(tx, kept.id)?;
+    DirectoryOperations::finish(tx, kept.id);
     Ok(true)
 }
 

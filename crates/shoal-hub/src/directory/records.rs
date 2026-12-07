@@ -187,7 +187,7 @@ fn record(
             // A copy taken over from the machine conflicts with nothing,
             // as that machine retires it.
             let new = !has_copy(tx, &space.id, member)?
-                && !crate::packages::handovers::claims::taken_over_from(tx, &space.id, member)?;
+                && !crate::packages::handovers::claims::taken_over_from(&tx.state(), &space.id, member)?;
             keep_copy(tx, member, &space.id, &summary, now)?;
             Ok(new.then(|| Conflict {
                 space: space.id.clone(),

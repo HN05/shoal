@@ -1,0 +1,112 @@
+{
+  "$defs": {
+    "Handover": {
+      "properties": {
+        "space": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MemberId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "space"
+      ],
+      "type": "object"
+    },
+    "MachineOperation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ticket"
+        },
+        {
+          "$ref": "#/$defs/Handover"
+        }
+      ]
+    },
+    "MachineOperationKind": {
+      "enum": [
+        "move_ticket",
+        "handover"
+      ],
+      "type": "string"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "MoveTicket": {
+      "type": "string"
+    },
+    "OperationId": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "Ticket": {
+      "properties": {
+        "space": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "ticket": {
+          "$ref": "#/$defs/MoveTicket"
+        }
+      },
+      "required": [
+        "ticket",
+        "space"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "claim": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "$ref": "#/$defs/OperationId"
+    },
+    "kind": {
+      "$ref": "#/$defs/MachineOperationKind"
+    },
+    "record": {
+      "$ref": "#/$defs/MachineOperation"
+    },
+    "state": {
+      "type": "string"
+    },
+    "subject": {
+      "$ref": "#/$defs/MemberId"
+    }
+  },
+  "required": [
+    "id",
+    "subject",
+    "kind",
+    "state",
+    "record",
+    "created_at"
+  ],
+  "title": "StoredOperation",
+  "type": "object"
+}

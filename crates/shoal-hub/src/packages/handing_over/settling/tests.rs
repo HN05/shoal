@@ -26,10 +26,7 @@ async fn unconfirmed(hub: &Hub, ids: &[&str]) {
 
 async fn state(hub: &Hub, id: &str) -> Option<HandingState> {
     let id = SpaceId::from(id.to_owned());
-    hub.store
-        .read(move |tx| records::state(tx, &id))
-        .await
-        .unwrap()
+    records::state(&hub.store.state(), &id).unwrap()
 }
 
 #[tokio::test]

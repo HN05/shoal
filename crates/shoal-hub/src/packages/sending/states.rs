@@ -4,17 +4,19 @@
 use std::collections::HashMap;
 
 use anyhow::{Result, bail, ensure};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
-use shoal_store::operations::{self, Operation, OperationId};
+use shoal_store::operation_kinds;
+use shoal_store::operations::OperationId;
 use shoal_store::transitions::Transition;
+use shoal_store::{State, Write};
 
 use super::decide::{Event, Standing, decide};
-use crate::operations::{MemberOperation, MemberOperationKind, MemberOperations};
+use crate::operations::{
+    MemberOperation, MemberOperationKind, MemberOperationRecord, MemberOperations,
+};
 use crate::time::UnixTime;
 
 shoal_states::states! {
@@ -34,16 +36,14 @@ shoal_states::states! {
     }
 }
 
-shoal_store::lifecycle! {
+shoal_store::operation_lifecycle! {
     /// Sending a space's packages to the hub.
-    pub(crate) PackageSends(SendState) in hub_member_operations.state by id: OperationId
-    where kind = MemberOperationKind::Package {
+    pub(crate) PackageSends(SendState) of MemberOperations where kind = MemberOperationKind::Package {
         Current => Changed, Sending;
         Changed => Current, Sending;
         Sending => Current, Changed, Retrying;
         Retrying => Current, Sending;
     }
-    schema = crate::SCHEMA;
 }
 
 /// What a machine recorded of sending the packages of one of its spaces.
@@ -82,8 +82,8 @@ struct Recorded {
 
 /// The operation of sending the packages of the space `id`, none before
 /// anything was recorded of it.
-fn recorded(tx: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
-    let operations = operations::of_subject::<MemberOperations>(tx, id)?;
+fn recorded(state: &State, id: &SpaceId) -> Result<Option<Recorded>> {
+    let operations = operation_kinds::of_subject::<MemberOperations>(state, id);
     let mut packages =
         (operations.into_iter()).filter(|operation| operation.kind == MemberOperationKind::Package);
     let recorded = packages.next().map(read).transpose()?;
@@ -94,25 +94,25 @@ fn recorded(tx: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
     Ok(recorded)
 }
 
-fn read(operation: Operation<MemberOperations>) -> Result<Recorded> {
+fn read(operation: &MemberOperationRecord) -> Result<Recorded> {
     let state = operation.state()?;
-    let MemberOperation::Package(sends) = operation.record else {
+    let MemberOperation::Package(sends) = &operation.record else {
         bail!("operation {} records no package sends", operation.id);
     };
     Ok(Recorded {
         id: operation.id,
         standing: Standing {
             state,
-            sends,
-            claimed: operation.claimed,
+            sends: sends.clone(),
+            claimed: operation.claimed(),
         },
     })
 }
 
 /// Where the sends of the space `id` stand.
 #[cfg(test)]
-pub(super) fn standing(tx: &Connection, id: &SpaceId) -> Result<Standing> {
-    Ok((recorded(tx, id)?).map_or_else(Standing::default, |recorded| recorded.standing))
+pub(super) fn standing(state: &State, id: &SpaceId) -> Result<Standing> {
+    Ok((recorded(state, id)?).map_or_else(Standing::default, |recorded| recorded.standing))
 }
 
 /// Decide where `event` moves the sends of the space `id`, record it, and
@@ -127,7 +127,7 @@ pub(super) fn change(tx: &Write<'_>, id: &SpaceId, event: Event<'_>) -> Result<S
 /// meanwhile has no row to record it on.
 pub(super) fn lacking(tx: &Write<'_>, ids: &[SpaceId], now: UnixTime) -> Result<()> {
     for id in ids {
-        if recorded(tx, id)?.is_some() {
+        if recorded(&tx.state(), id)?.is_some() {
             change(tx, id, Event::Lacking { now })?;
         }
     }
@@ -145,7 +145,7 @@ pub(super) fn begin(
     let Some(operation) = record(tx, id, Event::Began { now })?.0 else {
         bail!("space {id} began a send it did not record");
     };
-    operations::claim::<MemberOperations>(tx, operation, &claim)?;
+    MemberOperations::claim(tx, operation, claim.into())?;
     Ok(operation)
 }
 
@@ -159,7 +159,7 @@ pub(super) fn end(
     operation: OperationId,
     event: Event<'_>,
 ) -> Result<()> {
-    if recorded(tx, id)?.is_some_and(|recorded| recorded.id == operation) {
+    if recorded(&tx.state(), id)?.is_some_and(|recorded| recorded.id == operation) {
         change(tx, id, event)?;
     }
     Ok(())
@@ -172,7 +172,7 @@ fn record(
     id: &SpaceId,
     event: Event<'_>,
 ) -> Result<(Option<OperationId>, Standing)> {
-    let recorded = recorded(tx, id)?;
+    let recorded = recorded(&tx.state(), id)?;
     let before =
         (recorded.as_ref()).map_or_else(Standing::default, |recorded| recorded.standing.clone());
     let after = decide(&before, event);
@@ -192,7 +192,13 @@ fn record(
 fn start(tx: &Write<'_>, id: &SpaceId, standing: &Standing) -> Result<OperationId> {
     let record = MemberOperation::Package(standing.sends.clone());
     let kind = MemberOperationKind::Package;
-    operations::start::<MemberOperations>(tx, id, kind, &standing.state, record)
+    Ok(MemberOperations::start(
+        tx,
+        id,
+        kind,
+        standing.state,
+        record,
+    ))
 }
 
 /// Record that the sends of `recorded` stand at `after`.
@@ -207,21 +213,22 @@ fn apply(tx: &Write<'_>, recorded: &Recorded, after: &Standing) -> Result<()> {
     }
     if after.sends != before.sends {
         let record = MemberOperation::Package(after.sends.clone());
-        operations::rewrite::<MemberOperations>(tx, id, record)?;
+        MemberOperations::rewrite(tx, id, record)?;
     }
     Ok(())
 }
 
 /// The state the last package of the space `id` that reached the hub
 /// holds, none before one did.
-pub(in crate::packages) fn sent_state(tx: &Connection, id: &SpaceId) -> Result<Option<String>> {
-    Ok(recorded(tx, id)?.and_then(|recorded| recorded.standing.sends.sent))
+pub(in crate::packages) fn sent_state(state: &State, id: &SpaceId) -> Result<Option<String>> {
+    Ok(recorded(state, id)?.and_then(|recorded| recorded.standing.sends.sent))
 }
 
 /// Since when each space has changes the hub's package lacks, of those
 /// that have.
-pub(in crate::packages) fn unsent(tx: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
-    let operations = operations::of_kind::<MemberOperations>(tx, MemberOperationKind::Package)?;
+pub(in crate::packages) fn unsent(state: &State) -> Result<HashMap<SpaceId, UnixTime>> {
+    let operations =
+        operation_kinds::of_kind::<MemberOperations>(state, MemberOperationKind::Package);
     let sends = (operations.into_iter()).map(|operation| {
         let subject = operation.subject.clone();
         Ok((subject, read(operation)?.standing.sends))

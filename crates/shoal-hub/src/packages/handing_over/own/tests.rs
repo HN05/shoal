@@ -61,8 +61,8 @@ async fn only_the_machine_the_hub_s_own_handed_a_space_to_takes_it_over_until_it
         .unwrap();
     // Unpaused, the hub retires its copy and forgets the takeover.
     hub.stay_own(&StandIn::default().without_spaces()).await;
-    let taken = hub.store.read(move |tx| claims::taken_from(tx, &own));
-    assert!(taken.await.unwrap().is_empty());
+    let taken = claims::taken_from(&hub.store.state(), &own);
+    assert!(taken.unwrap().is_empty());
     assert_eq!(kept(&hub, "plan"), None);
 }
 
@@ -105,11 +105,10 @@ async fn the_hub_continues_its_own_machine_s_release_while_that_machine_awaits_i
     // The desk is not connected, so the space stays here once asked.
     let asked = tokio::time::timeout(crate::stand_in::HANG, async {
         loop {
-            let (own, plan) = (own.clone(), plan.clone());
-            let read = hub
-                .store
-                .read(move |tx| handovers::of_space(tx, &own, &plan));
-            if read.await.unwrap().is_none() {
+            if handovers::of_space(&hub.store.state(), &own, &plan)
+                .unwrap()
+                .is_none()
+            {
                 return;
             }
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;

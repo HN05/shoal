@@ -17,7 +17,6 @@ use shoal_protocol::{
     },
 };
 use shoal_schedule::placement::snapshot::Request;
-use shoal_store::records::Json;
 
 use super::{
     decide::{self, Event, Standing, Step},
@@ -71,7 +70,7 @@ impl Hub {
     /// whose step no claim carries out. A chat waits for the workspace it
     /// follows, whose hand-over moves it on.
     async fn continue_released(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) -> Result<()> {
-        let unclaimed = self.store.read(|db| records::all(db)).await?.into_iter();
+        let unclaimed = records::all(&self.store.state())?.into_iter();
         let waiting = unclaimed
             .filter(|recorded| !recorded.claimed && decide::carried_on(&recorded.standing));
         for recorded in waiting {
@@ -154,10 +153,7 @@ impl Hub {
 
     /// The hand-over of `space` from `from`, as the store records it.
     async fn handover(&self, from: &MemberId, space: &SpaceId) -> Result<Option<Recorded>> {
-        let (from, space) = (from.clone(), space.clone());
-        (self.store)
-            .read(move |tx| records::of_space(tx, &from, &space))
-            .await
+        records::of_space(&self.store.state(), from, space)
     }
 
     /// The machine that continues the space `space`, which `from` released:
@@ -222,11 +218,10 @@ impl Hub {
     /// The start its agent would make that the hub keeps with the package
     /// of `space`.
     async fn kept_start(&self, space: &SpaceId) -> Result<Request> {
-        let id = space.clone();
-        let kept = self.store.read(move |tx| kept::of_space(tx, &id)).await?;
+        let kept = kept::of_space(&self.store.state(), space)?;
         let start = kept.and_then(|kept| kept.package.start);
         let start = start.ok_or_else(|| anyhow!("the hub keeps no start with its package"))?;
-        kept_messages::read(Json::new(start))
+        kept_messages::take(&start)
     }
 
     /// Have the machine `to` continue the space `space`, which the machine

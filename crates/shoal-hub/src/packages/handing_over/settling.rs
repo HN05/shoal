@@ -76,11 +76,11 @@ impl Hub {
     /// for the hub's answer.
     async fn claim_unconfirmed(&self) -> Result<Vec<(SpaceId, Claim)>> {
         let mut claimed = Vec::new();
-        for space in self.store.read(|db| records::unconfirmed(db)).await? {
+        for space in records::unconfirmed(&self.store.state())? {
             let id = space.clone();
             let taken =
                 (self.claims).try_take_recorded(leaving::release_step(&space), move |tx, claim| {
-                    if records::state(tx, &id)? != Some(HandingState::Unconfirmed) {
+                    if records::state(&tx.state(), &id)? != Some(HandingState::Unconfirmed) {
                         return Ok(None);
                     }
                     records::claim(tx, &id, claim).map(Some)

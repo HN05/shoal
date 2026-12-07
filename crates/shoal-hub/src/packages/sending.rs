@@ -339,8 +339,7 @@ impl Hub {
                     );
                 }
             };
-            let id = space.id.clone();
-            let sent = self.store.read(move |tx| sent_state(tx, &id)).await;
+            let sent = sent_state(&self.store.state(), &space.id);
             if every || sent.ok().flatten().as_ref() != Some(&state) {
                 self.send_package(daemon, calls, space, &state).await;
             }
@@ -355,7 +354,7 @@ impl Hub {
         if !self.member.has_availability(Availability::Intermittent) {
             return Ok(HashMap::new());
         }
-        self.store.read(|db| unsent(db)).await
+        unsent(&self.store.state())
     }
 }
 

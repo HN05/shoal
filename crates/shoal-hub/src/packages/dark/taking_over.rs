@@ -21,7 +21,7 @@ use shoal_schedule::placement::snapshot::Request;
 
 use super::super::{Continuation, drops};
 use crate::{Hub, daemon::Daemon, kept_messages, log, members, queue, time::UnixTime};
-use shoal_store::{Read, State, Write, records::Json};
+use shoal_store::{Read, State, Write};
 
 /// How much older than the notice a space's oldest change its package
 /// lacks may be for the hub to take the space over from that package.
@@ -108,7 +108,7 @@ fn try_takeovers(
     };
     let mut taking = Vec::new();
     for machine in due(dark_machines(&tx.read())?, connected, now) {
-        let kept = kept_starts(tx, &machine.member)?;
+        let kept = kept_starts(&tx.state(), &machine.member)?;
         let held = drops::held(&tx.state(), &machine.member, machine.dark_at)?.spaces;
         let takeovers = movable(&directory, &machine, &kept, &held);
         let ids: Vec<SpaceId> = (takeovers.iter())
@@ -337,13 +337,13 @@ fn current_enough(machine: &DarkMachine, id: &SpaceId) -> bool {
 }
 
 /// The start the hub keeps with each package `member` sent.
-fn kept_starts(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, Continuation>> {
+fn kept_starts(state: &State, member: &MemberId) -> Result<HashMap<SpaceId, Continuation>> {
     let mut kept = HashMap::new();
-    for recorded in super::super::kept::of_member(tx, member)? {
+    for recorded in super::super::kept::of_member(state, member)? {
         let (id, package) = (recorded.space, recorded.package);
         // A start this release no longer reads is lost: the space restarts
         // without one.
-        let start = (package.start).and_then(|start| match kept_messages::read(Json::new(start)) {
+        let start = (package.start).and_then(|start| match kept_messages::take(&start) {
             Ok(start) => Some(start),
             Err(error) => {
                 log!("hub: the start kept with the package of {id}: {error:#}");

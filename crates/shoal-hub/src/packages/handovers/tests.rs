@@ -87,10 +87,7 @@ fn keep_continuing(hub: &Arc<Hub>) {
 /// The state of the hand-over of `id` from the laptop, none once it ended.
 async fn state(hub: &Hub, id: &str) -> Option<HandoverState> {
     let id = space(id);
-    let recorded = (hub.store)
-        .read(move |tx| records::of_space(tx, &member("laptop"), &id))
-        .await
-        .unwrap();
+    let recorded = records::of_space(&hub.store.state(), &member("laptop"), &id).unwrap();
     recorded.map(|recorded| recorded.standing.state)
 }
 
@@ -394,10 +391,7 @@ async fn an_import_whose_answer_was_lost_ends_once_its_machine_reports_the_space
     // The desk's report drops the package an ask again would import, and
     // ends the import in the same write.
     report(&hub, "desk", &["plan"]).await;
-    let kept = (hub.store)
-        .read(move |tx| crate::packages::kept::of_space(tx, &plan))
-        .await
-        .unwrap();
+    let kept = crate::packages::kept::of_space(&hub.store.state(), &plan).unwrap();
     assert!(
         kept.is_none(),
         "the hub keeps the package of a reported space"

@@ -11,8 +11,7 @@ use crate::{
 /// Each space taken over from the laptop.
 async fn takeovers(hub: &Hub) -> Vec<SpaceId> {
     let laptop = MemberId::from("laptop".to_owned());
-    let taken = hub.store.read(move |tx| taken_from(tx, &laptop));
-    taken.await.unwrap()
+    taken_from(&hub.store.state(), &laptop).unwrap()
 }
 
 #[tokio::test]

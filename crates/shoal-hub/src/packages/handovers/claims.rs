@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use anyhow::{Result, anyhow, bail, ensure};
 use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_store::Write;
+use shoal_store::{Read, State, Write};
 
 use super::decide::{ClaimRefused, Event, decide_claim};
 use super::records::{self as handovers, HandoverState};
@@ -42,11 +42,11 @@ pub(crate) fn record_takeover(
     claimer: &MemberId,
     connected: Connected<'_>,
 ) -> Result<FollowUps> {
-    let Some((owner, _)) = takeovers::owners_package(tx, id)? else {
+    let Some((owner, _)) = takeovers::owners_package(&tx.read(), id)? else {
         bail!("the hub keeps no package of space {id} to take it over from");
     };
     ensure!(&owner != claimer, "space {id} is already this machine's");
-    let recorded = handovers::of_space(tx, &owner, id)?;
+    let recorded = handovers::of_space(&tx.state(), &owner, id)?;
     let standing = recorded.as_ref().map(|recorded| &recorded.standing);
     let connected = connected.holds(tx, &owner)?;
     let step = match decide_claim(id, standing, claimer, connected) {
@@ -67,7 +67,7 @@ pub(crate) fn record_arrivals(
     reported: &HashSet<SpaceId>,
 ) -> Result<FollowUps> {
     let mut follow_ups = FollowUps::default();
-    for recorded in handovers::all(tx)? {
+    for recorded in handovers::all(&tx.state())? {
         let space = &recorded.standing.handover.space;
         if !reported.contains(space) || directory::owner(tx, space)?.as_ref() != Some(member) {
             continue;
@@ -82,17 +82,17 @@ pub(crate) fn record_arrivals(
 /// Refuse `claimer`'s claim of the space `id`, which takes nothing over,
 /// while the hub hands the space over to another machine.
 pub(crate) fn ensure_not_handed_elsewhere(
-    tx: &Connection,
+    read: &Read<'_>,
     id: &SpaceId,
     claimer: &MemberId,
 ) -> Result<()> {
-    let Some(owner) = directory::owner(tx, id)? else {
+    let Some(owner) = directory::owner(read, id)? else {
         return Ok(());
     };
-    let recorded = handovers::of_space(tx, &owner, id)?;
+    let recorded = handovers::of_space(read.state(), &owner, id)?;
     let standing = recorded.as_ref().map(|recorded| &recorded.standing);
     match decide_claim(id, standing, claimer, false) {
-        Err(refused @ ClaimRefused::HandedTo(_)) => Err(refusal(tx, id, refused)),
+        Err(refused @ ClaimRefused::HandedTo(_)) => Err(refusal(read, id, refused)),
         _ => Ok(()),
     }
 }
@@ -115,8 +115,8 @@ fn refusal(tx: &Connection, id: &SpaceId, refused: ClaimRefused) -> anyhow::Erro
 
 /// The spaces other machines took over from `member`, which it has yet
 /// to retire.
-pub(crate) fn taken_from(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
-    let handed = handovers::of_member(tx, member)?.into_iter();
+pub(crate) fn taken_from(state: &State, member: &MemberId) -> Result<Vec<SpaceId>> {
+    let handed = handovers::of_member(state, member)?.into_iter();
     Ok(
         (handed.filter(|recorded| recorded.standing.state == HandoverState::Claimed))
             .map(|recorded| recorded.standing.handover.space)
@@ -126,8 +126,8 @@ pub(crate) fn taken_from(tx: &Connection, member: &MemberId) -> Result<Vec<Space
 
 /// Whether another machine took the space `id` over from `member`, which
 /// has yet to retire its copy.
-pub(crate) fn taken_over_from(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
-    let recorded = handovers::of_space(tx, member, id)?;
+pub(crate) fn taken_over_from(state: &State, id: &SpaceId, member: &MemberId) -> Result<bool> {
+    let recorded = handovers::of_space(state, member, id)?;
     Ok(recorded.is_some_and(|recorded| recorded.standing.state == HandoverState::Claimed))
 }
 
@@ -135,7 +135,7 @@ pub(crate) fn taken_over_from(tx: &Connection, id: &SpaceId, member: &MemberId) 
 /// as once the hub revoked it.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<FollowUps> {
     let mut follow_ups = FollowUps::default();
-    for recorded in handovers::of_member(tx, member)? {
+    for recorded in handovers::of_member(&tx.state(), member)? {
         let space = recorded.standing.handover.space;
         let (_, forgot) = handovers::change(tx, (member, &space), Event::Revoked)?;
         follow_ups = follow_ups.and(forgot);

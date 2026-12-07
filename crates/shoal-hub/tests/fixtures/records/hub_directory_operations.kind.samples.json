@@ -1,0 +1,53 @@
+[
+  {
+    "claim": 7,
+    "created_at": 1796480509,
+    "id": 1,
+    "kind": "package",
+    "record": {
+      "built_at": 1700000000,
+      "kept_at": 1700000060,
+      "member": "laptop",
+      "size": 4096
+    },
+    "state": "kept",
+    "subject": "space-0"
+  },
+  {
+    "created_at": 1796480509,
+    "id": 2,
+    "kind": "package",
+    "record": {
+      "built_at": 1700000000,
+      "kept_at": 1700000060,
+      "member": "laptop",
+      "size": 4096,
+      "start": {
+        "message": {
+          "name": "repo"
+        },
+        "release": "0.22.1"
+      }
+    },
+    "state": "handed_over",
+    "subject": "space-1"
+  },
+  {
+    "created_at": 1796480509,
+    "id": 3,
+    "kind": "package",
+    "record": {
+      "built_at": 1700000000,
+      "kept_at": 1700000060,
+      "member": "laptop",
+      "size": 4096,
+      "start": {
+        "message": {
+          "name": "repo"
+        }
+      }
+    },
+    "state": "kept",
+    "subject": "space-2"
+  }
+]

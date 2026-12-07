@@ -166,6 +166,13 @@ impl ClaimId {
     }
 }
 
+/// The claim's ID as its row keeps it, which an operation's record names.
+impl From<ClaimId> for i64 {
+    fn from(claim: ClaimId) -> Self {
+        claim.0
+    }
+}
+
 impl rusqlite::ToSql for ClaimId {
     fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
         self.0.to_sql()

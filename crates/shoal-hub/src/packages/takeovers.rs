@@ -15,6 +15,7 @@ use shoal_protocol::hub::{
 };
 
 use super::handovers::records::HandoverState;
+use shoal_store::State;
 use crate::{
     Hub, daemon::Daemon, directory::takeovers::owners_package, membership, session::unexpected,
     streams::Answering, time::UnixTime,
@@ -135,7 +136,7 @@ impl Hub {
                     return Ok(None);
                 };
                 let handed = match &taker {
-                    Some(taker) => handed_to(tx, (&owner, &space), taker)?,
+                    Some(taker) => handed_to(tx.state(), (&owner, &space), taker)?,
                     None => false,
                 };
                 Ok(Some((owner, built_at, handed)))
@@ -151,11 +152,11 @@ impl Hub {
 /// Whether the machine `owner` handed the space `space` over to `taker`,
 /// which may then take it over while `owner` is still connected.
 fn handed_to(
-    tx: &Connection,
+    state: &State,
     (owner, space): (&MemberId, &SpaceId),
     taker: &MemberId,
 ) -> Result<bool> {
-    let recorded = super::handovers::records::of_space(tx, owner, space)?;
+    let recorded = super::handovers::records::of_space(state, owner, space)?;
     Ok(recorded.is_some_and(|recorded| {
         let standing = recorded.standing;
         let continuing = matches!(

@@ -86,10 +86,7 @@ impl Hub {
     /// The spaces a hand-over sent or sends, whose packages a sleep's or a
     /// shutdown's announcement leaves to it; none when unreadable.
     pub(in crate::packages) async fn handed_spaces(&self) -> HashSet<SpaceId> {
-        let gone = self
-            .store
-            .read(|tx| records::spaces(tx, decide::gone))
-            .await;
+        let gone = records::spaces(&self.store.state(), decide::gone);
         gone.unwrap_or_else(|error| {
             log!("hub: could not read the spaces handed over: {error:#}");
             HashSet::new()
@@ -99,10 +96,7 @@ impl Hub {
     /// The spaces a hand-over may have sent to other machines, which a later
     /// one leaves out until this machine is back; none when unreadable.
     pub(super) async fn went_spaces(&self) -> HashSet<SpaceId> {
-        let went = self
-            .store
-            .read(|tx| records::spaces(tx, decide::went))
-            .await;
+        let went = records::spaces(&self.store.state(), decide::went);
         went.unwrap_or_else(|error| {
             log!("hub: could not read the spaces handed over: {error:#}");
             HashSet::new()

@@ -1,0 +1,112 @@
+{
+  "$defs": {
+    "HandingOver": {
+      "properties": {
+        "began_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "began_at"
+      ],
+      "type": "object"
+    },
+    "MemberOperation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HandingOver"
+        },
+        {
+          "$ref": "#/$defs/Sends"
+        }
+      ]
+    },
+    "MemberOperationKind": {
+      "enum": [
+        "package",
+        "handover"
+      ],
+      "type": "string"
+    },
+    "OperationId": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "Sends": {
+      "properties": {
+        "sent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tried_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unsent_since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "claim": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "$ref": "#/$defs/OperationId"
+    },
+    "kind": {
+      "$ref": "#/$defs/MemberOperationKind"
+    },
+    "record": {
+      "$ref": "#/$defs/MemberOperation"
+    },
+    "state": {
+      "type": "string"
+    },
+    "subject": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "id",
+    "subject",
+    "kind",
+    "state",
+    "record",
+    "created_at"
+  ],
+  "title": "StoredOperation",
+  "type": "object"
+}

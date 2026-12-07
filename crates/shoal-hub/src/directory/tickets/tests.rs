@@ -109,12 +109,18 @@ fn a_claim_forgets_the_outcomes_older_than_they_are_kept() {
     let tx = crate::test_support::write(&mut db).unwrap();
     record_claim(&tx, &laptop, &space, &old).unwrap();
     let aged = UnixTime::now() - KEPT - Duration::from_secs(60);
-    tx.execute("UPDATE hub_machine_operations SET created_at=?1", [aged])
-        .unwrap();
+    let state = tx.state();
+    for operation in shoal_store::operation_kinds::all::<MachineOperations>(&state) {
+        let aged = operation.begun_at(aged);
+        tx.put(&crate::operations::MachineOperationWriter::new(), aged);
+    }
 
     record_claim(&tx, &laptop, &space, &new).unwrap();
 
-    assert_eq!(outcome(&tx, &laptop, &space, &old).unwrap(), None);
+    assert_eq!(outcome(&tx.state(), &laptop, &space, &old).unwrap(), None);
     let claimed = Some(TicketOutcome::Claimed);
-    assert_eq!(outcome(&tx, &laptop, &space, &new).unwrap(), claimed);
+    assert_eq!(
+        outcome(&tx.state(), &laptop, &space, &new).unwrap(),
+        claimed
+    );
 }

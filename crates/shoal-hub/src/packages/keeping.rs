@@ -1,7 +1,7 @@
 //! The hub's side of packages: keeping each space's latest one, whole,
 //! before it replaces the one before.
 use rusqlite::Connection;
-use shoal_store::Write;
+use shoal_store::{Read, State, Write};
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -14,7 +14,6 @@ use std::{
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_schedule::placement::snapshot::Request;
-use shoal_store::records::Json;
 use tokio::sync::OwnedRwLockReadGuard;
 
 use shoal_core::fsutil::off_runtime;
@@ -194,11 +193,7 @@ impl Hub {
             continuation,
             handed_over,
         } = sent;
-        let (id, from) = (space.clone(), member.clone());
-        let kept = self
-            .store
-            .read(move |tx| built_at_of(tx, &id, &from))
-            .await?;
+        let kept = built_at_of(&self.store.state(), space, member)?;
         if kept.is_some_and(|kept| kept > built_at) {
             bail!("the hub keeps a newer package of space {space} from this machine");
         }
@@ -250,8 +245,7 @@ impl Hub {
     /// machine keeps packages on the hub only while it is at risk. Those
     /// that came with a hand-over stay, which may continue a space later.
     pub(crate) async fn forget_packages_out_of_risk(&self, member: &MemberId) {
-        let id = member.clone();
-        let kept = self.store.read(move |tx| keeps_any(tx, &id)).await;
+        let kept = keeps_any(&self.store.state(), member);
         if !kept.unwrap_or(false) {
             return;
         }
@@ -280,7 +274,7 @@ impl Hub {
         let directory = self.package_directory();
         let _files = self.packages.files.lock().await;
         let deleted = async {
-            let kept = self.store.read(|db| kept_spaces(db)).await?;
+            let kept = kept_spaces(&self.store.state())?;
             off_runtime::run(move || delete_files_without(&directory, &kept)).await
         };
         if let Err(error) = deleted.await {
@@ -318,42 +312,42 @@ fn record(
         "space {id} ended on this machine while its package came"
     );
     let start = (continuation.start.as_ref())
-        .map(crate::kept_messages::column)
+        .map(crate::kept_messages::keep)
         .transpose()?;
     let package = KeptPackage {
         member: member.clone(),
         built_at,
         size,
         kept_at: UnixTime::now(),
-        start: start.map(Json::into_inner),
+        start,
     };
     kept::keep(tx, id, package, handed_over)
 }
 
 /// The spaces the directory lists under `member` whose package of that
 /// machine the hub does not keep.
-fn lacking_of(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
-    let kept: HashSet<SpaceId> = (kept::of_member(tx, member)?.into_iter())
+fn lacking_of(read: &Read<'_>, member: &MemberId) -> Result<Vec<SpaceId>> {
+    let kept: HashSet<SpaceId> = (kept::of_member(read.state(), member)?.into_iter())
         .map(|kept| kept.space)
         .collect();
-    let listed = directory::listed_under(tx, member)?.into_iter();
+    let listed = directory::listed_under(read, member)?.into_iter();
     Ok(listed.filter(|id| !kept.contains(id)).collect())
 }
 
 /// When `member` built the package the hub keeps of the space `id`, none
 /// while it keeps none of `member`'s.
 pub(crate) fn built_at_of(
-    tx: &Connection,
+    state: &State,
     id: &SpaceId,
     member: &MemberId,
 ) -> Result<Option<UnixTime>> {
-    let kept = kept::of_space(tx, id)?.filter(|kept| &kept.package.member == member);
+    let kept = kept::of_space(state, id)?.filter(|kept| &kept.package.member == member);
     Ok(kept.map(|kept| kept.package.built_at))
 }
 
 /// Whether the hub keeps any package `member` sent but with a hand-over.
-fn keeps_any(tx: &Connection, member: &MemberId) -> Result<bool> {
-    let mut kept = kept::of_member(tx, member)?.into_iter();
+fn keeps_any(state: &State, member: &MemberId) -> Result<bool> {
+    let mut kept = kept::of_member(state, member)?.into_iter();
     Ok(kept.any(|kept| kept.state == KeptState::Kept))
 }
 
@@ -377,8 +371,8 @@ pub(crate) fn revoked(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     kept::change_of(tx, member, Change::Revoked).map(drop)
 }
 
-fn kept_spaces(tx: &Connection) -> Result<HashSet<String>> {
-    let kept = kept::all(tx)?.into_iter();
+fn kept_spaces(state: &State) -> Result<HashSet<String>> {
+    let kept = kept::all(state)?.into_iter();
     Ok(kept.map(|kept| kept.space.to_string()).collect())
 }
 

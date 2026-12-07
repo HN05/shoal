@@ -2,12 +2,11 @@
 //! destination claimed the space with it, or fenced, once the source
 //! settled the move before any such claim. A fenced ticket refuses later
 //! claims that carry it, so the space never runs on both machines.
-use shoal_store::Write;
-use shoal_store::operations::{self, OperationId};
+use shoal_store::operation_kinds;
+use shoal_store::{State, Write};
 use std::time::Duration;
 
 use anyhow::{Result, bail};
-use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, move_tickets::MoveTicket, space_ids::SpaceId};
 
 use super::records;
@@ -29,11 +28,10 @@ shoal_states::states! {
     }
 }
 
-shoal_store::lifecycle! {
+shoal_store::operation_lifecycle! {
     /// A move's ticket, whose outcome never changes once recorded.
-    pub(super) TicketSteps(TicketOutcome) in hub_machine_operations.state by id: OperationId
+    pub(super) TicketSteps(TicketOutcome) of MachineOperations
     where kind = MachineOperationKind::MoveTicket {}
-    schema = crate::SCHEMA;
 }
 
 /// What a claim with a ticket whose outcome is `recorded` records: a
@@ -68,8 +66,8 @@ pub(super) fn record_claim(
     id: &SpaceId,
     ticket: &MoveTicket,
 ) -> Result<()> {
-    expire(tx)?;
-    let recorded = outcome(tx, member, id, ticket)?;
+    expire(tx);
+    let recorded = outcome(&tx.state(), member, id, ticket)?;
     if let Some(outcome) = claimed(recorded)? {
         start(tx, member, id, ticket, outcome)?;
     }
@@ -85,8 +83,8 @@ pub(super) fn settle(
     member: &MemberId,
     ticket: &MoveTicket,
 ) -> Result<bool> {
-    expire(tx)?;
-    let recorded = outcome(tx, member, id, ticket)?;
+    expire(tx);
+    let recorded = outcome(&tx.state(), member, id, ticket)?;
     let holds = super::space_claims::claimed_by(&tx.state(), id, member)
         || records::owner(tx, id)?.as_ref() == Some(member);
     let (arrived, outcome) = settled(recorded, holds);
@@ -100,13 +98,13 @@ pub(super) fn settle(
 /// `id`: a package's records share its ticket, and each has an outcome of
 /// its own.
 fn outcome(
-    db: &Connection,
+    state: &State,
     member: &MemberId,
     id: &SpaceId,
     ticket: &MoveTicket,
 ) -> Result<Option<TicketOutcome>> {
     let mut found = None;
-    for operation in operations::of_subject::<MachineOperations>(db, member)? {
+    for operation in operation_kinds::of_subject::<MachineOperations>(state, member) {
         let MachineOperation::MoveTicket(recorded) = &operation.record else {
             continue;
         };
@@ -129,23 +127,19 @@ fn start(
         ticket: ticket.clone(),
         space: id.clone(),
     });
-    operations::start::<MachineOperations>(
-        tx,
-        member,
-        MachineOperationKind::MoveTicket,
-        &outcome,
-        record,
-    )?;
+    let kind = MachineOperationKind::MoveTicket;
+    MachineOperations::start(tx, member, kind, outcome, record);
     Ok(())
 }
 
 /// Forget the outcomes recorded longer than [`KEPT`] ago.
-fn expire(tx: &Write<'_>) -> Result<()> {
-    tx.execute(
-        "DELETE FROM hub_machine_operations WHERE kind=?1 AND created_at<?2",
-        rusqlite::params![MachineOperationKind::MoveTicket, UnixTime::now() - KEPT],
-    )?;
-    Ok(())
+fn expire(tx: &Write<'_>) {
+    let before = UnixTime::now() - KEPT;
+    let state = tx.state();
+    let tickets = operation_kinds::of_kind::<MachineOperations>(&state, MachineOperationKind::MoveTicket);
+    for ticket in tickets.into_iter().filter(|ticket| ticket.created_at < before) {
+        MachineOperations::finish(tx, ticket.id);
+    }
 }
 
 #[cfg(test)]

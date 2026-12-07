@@ -147,7 +147,7 @@ fn keep_if_unchosen(
     member: &MemberId,
     space: &SpaceId,
 ) -> Result<(bool, FollowUps)> {
-    let recorded = records::of_space(tx, member, space)?;
+    let recorded = records::of_space(&tx.state(), member, space)?;
     let standing = recorded.as_ref().map(|recorded| &recorded.standing);
     let listed_here = directory::owner(tx, space)?.as_ref() == Some(member);
     let own = decide::unchosen(standing, listed_here);
@@ -162,7 +162,7 @@ fn keep_if_unchosen(
 /// spaces the hub kept for want of a machine that stay on it.
 fn keep_spaces(tx: &Write<'_>, member: &MemberId) -> Result<(Vec<SpaceId>, FollowUps)> {
     let (mut stay, mut follow_ups) = (Vec::new(), FollowUps::default());
-    for recorded in records::of_member(tx, member)? {
+    for recorded in records::of_member(&tx.state(), member)? {
         let space = recorded.standing.handover.space.clone();
         let (step, back) = records::change(tx, (member, &space), Event::Back)?;
         follow_ups = follow_ups.and(back);

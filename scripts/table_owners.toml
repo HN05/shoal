@@ -77,11 +77,8 @@ shoal-demos = [
     "demos",
 ]
 shoal-hub = [
-    "hub_directory_operations",
     "hub_kept_removed",
-    "hub_machine_operations",
     "hub_members",
-    "hub_member_operations",
     "hub_numbers",
     "hub_pool",
     "hub_pool_claims",

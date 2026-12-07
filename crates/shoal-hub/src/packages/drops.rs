@@ -74,7 +74,7 @@ impl Hub {
                 continue;
             }
             let id = machine.id.clone();
-            let kept = self.store.read(move |tx| packaged(tx, &id)).await?;
+            let kept = packaged(&self.store.state(), &id)?;
             let away = now.duration_since(dropped_at);
             let went_dark = dark.contains(&machine.id);
             let away = (dropped_at, away, went_dark);
@@ -138,8 +138,8 @@ pub(super) fn held(state: &State, member: &MemberId, since: UnixTime) -> Result<
 }
 
 /// When `member` built the package the hub keeps of each of its spaces.
-fn packaged(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, UnixTime>> {
-    let kept = kept::of_member(tx, member)?.into_iter();
+fn packaged(state: &State, member: &MemberId) -> Result<HashMap<SpaceId, UnixTime>> {
+    let kept = kept::of_member(state, member)?.into_iter();
     Ok(kept
         .map(|kept| (kept.space, kept.package.built_at))
         .collect())

@@ -47,7 +47,7 @@ pub(super) fn claim(
         }
         None => {}
     }
-    claims::ensure_not_handed_elsewhere(tx, id, member)?;
+    claims::ensure_not_handed_elsewhere(&tx.read(), id, member)?;
     space_claims::claim(tx, member, id)?;
     numbers::keep_for_claim(tx, member, id)
 }

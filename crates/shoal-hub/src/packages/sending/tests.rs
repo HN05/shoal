@@ -17,9 +17,8 @@ async fn recorded_space(hub: &Hub, id: &str) -> SpaceId {
 
 /// What the machine recorded of sending the packages of the space `id`.
 async fn recorded_of(hub: &Hub, id: &SpaceId) -> Sends {
-    let id = id.clone();
-    let standing = hub.store.read(move |tx| states::standing(tx, &id));
-    standing.await.unwrap().sends
+    let standing = states::standing(&hub.store.state(), id);
+    standing.unwrap().sends
 }
 
 /// Record that the hub kept a package of the space `id` that holds `state`.

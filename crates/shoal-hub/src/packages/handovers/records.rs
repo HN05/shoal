@@ -1,21 +1,23 @@
 //! What the hub records of each space that leaves a machine, handed over or
-//! taken over: one operation of its operations table of machines, whose
+//! taken over: one operation of its operations kind of machines, whose
 //! subject is the machine the space leaves and whose state says where the
 //! space stands, until that machine retired its copy.
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::packages::Destination;
-use shoal_store::Write;
-use shoal_store::operations::{self, Operation, OperationId};
+use shoal_store::operation_kinds;
+use shoal_store::operations::OperationId;
 use shoal_store::transitions::Transition;
+use shoal_store::{State, Write};
 
 use super::decide::{Event, Standing, Step, decide};
 use crate::follow_ups::FollowUps;
-use crate::operations::{MachineOperation, MachineOperationKind, MachineOperations};
+use crate::operations::{
+    MachineOperation, MachineOperationKind, MachineOperationRecord, MachineOperations,
+};
 
 shoal_states::states! {
     /// Where a space that leaves a machine stands on the hub.
@@ -46,9 +48,9 @@ shoal_states::states! {
     }
 }
 
-shoal_store::lifecycle! {
+shoal_store::operation_lifecycle! {
     /// A space leaving a machine.
-    pub(crate) HandoverStates(HandoverState) in hub_machine_operations.state by id: OperationId
+    pub(crate) HandoverStates(HandoverState) of MachineOperations
     where kind = MachineOperationKind::Handover {
         Placed => Released, Claimed;
         Kept => Released, Claimed;
@@ -56,7 +58,6 @@ shoal_store::lifecycle! {
         Continuing => Importing, Claimed;
         Importing => Claimed;
     }
-    schema = crate::SCHEMA;
 }
 
 /// What the hub records of a space that leaves a machine.
@@ -129,30 +130,33 @@ pub(crate) struct Recorded {
     pub claimed: bool,
 }
 
-fn read(operation: Operation<MachineOperations>) -> Result<Recorded> {
+fn read(operation: &MachineOperationRecord) -> Result<Recorded> {
     let state = operation.state()?;
-    let MachineOperation::Handover(handover) = operation.record else {
+    let MachineOperation::Handover(handover) = &operation.record else {
         anyhow::bail!("operation {} records no hand-over", operation.id);
     };
     Ok(Recorded {
         id: operation.id,
-        from: operation.subject,
-        standing: Standing { state, handover },
-        claimed: operation.claimed,
+        from: operation.subject.clone(),
+        standing: Standing {
+            state,
+            handover: handover.clone(),
+        },
+        claimed: operation.claimed(),
     })
 }
 
 /// Every space leaving a machine.
-pub(crate) fn all(tx: &Connection) -> Result<Vec<Recorded>> {
+pub(crate) fn all(state: &State) -> Result<Vec<Recorded>> {
     let kind = MachineOperationKind::Handover;
-    (operations::of_kind::<MachineOperations>(tx, kind)?.into_iter())
+    (operation_kinds::of_kind::<MachineOperations>(state, kind).into_iter())
         .map(read)
         .collect()
 }
 
 /// The spaces leaving the machine `from`.
-pub(crate) fn of_member(tx: &Connection, from: &MemberId) -> Result<Vec<Recorded>> {
-    let operations = operations::of_subject::<MachineOperations>(tx, from)?.into_iter();
+pub(crate) fn of_member(state: &State, from: &MemberId) -> Result<Vec<Recorded>> {
+    let operations = operation_kinds::of_subject::<MachineOperations>(state, from).into_iter();
     (operations.filter(|operation| operation.kind == MachineOperationKind::Handover))
         .map(read)
         .collect()
@@ -160,11 +164,11 @@ pub(crate) fn of_member(tx: &Connection, from: &MemberId) -> Result<Vec<Recorded
 
 /// The hand-over of the space `space` from the machine `from`.
 pub(crate) fn of_space(
-    tx: &Connection,
+    state: &State,
     from: &MemberId,
     space: &SpaceId,
 ) -> Result<Option<Recorded>> {
-    let mut found = (of_member(tx, from)?.into_iter())
+    let mut found = (of_member(state, from)?.into_iter())
         .filter(|recorded| &recorded.standing.handover.space == space);
     let recorded = found.next();
     ensure!(
@@ -181,7 +185,7 @@ pub(crate) fn change(
     (from, space): (&MemberId, &SpaceId),
     event: Event,
 ) -> Result<(Step, FollowUps)> {
-    let recorded = of_space(tx, from, space)?;
+    let recorded = of_space(&tx.state(), from, space)?;
     let step = decide(
         space,
         recorded.as_ref().map(|recorded| &recorded.standing),
@@ -218,10 +222,13 @@ fn record_step(
 ) -> Result<()> {
     match (step, recorded) {
         (Step::Unchanged, _) | (Step::Finish, None) => Ok(()),
-        (Step::Finish, Some(recorded)) => operations::finish::<MachineOperations>(tx, recorded.id),
+        (Step::Finish, Some(recorded)) => {
+            MachineOperations::finish(tx, recorded.id);
+            Ok(())
+        }
         (Step::Record(after) | Step::Replace(after), None) => start(tx, from, after),
         (Step::Replace(after), Some(recorded)) => {
-            operations::finish::<MachineOperations>(tx, recorded.id)?;
+            MachineOperations::finish(tx, recorded.id);
             start(tx, from, after)
         }
         (Step::Record(after), Some(recorded)) if after.state == recorded.standing.state => {
@@ -242,18 +249,19 @@ fn record_step(
 fn start(tx: &Write<'_>, from: &MemberId, standing: &Standing) -> Result<()> {
     let record = MachineOperation::Handover(standing.handover.clone());
     let kind = MachineOperationKind::Handover;
-    operations::start::<MachineOperations>(tx, from, kind, &standing.state, record).map(drop)
+    MachineOperations::start(tx, from, kind, standing.state, record);
+    Ok(())
 }
 
 fn rewrite(tx: &Write<'_>, id: OperationId, standing: &Standing) -> Result<()> {
     let record = MachineOperation::Handover(standing.handover.clone());
-    operations::rewrite::<MachineOperations>(tx, id, record)
+    MachineOperations::rewrite(tx, id, record)
 }
 
 /// Record that `claim`, a claim of this daemon run, carries out the step
 /// the hand-over `id` stands at.
 pub(crate) fn claim(tx: &Write<'_>, id: OperationId, claim: ClaimId) -> Result<()> {
-    operations::claim::<MachineOperations>(tx, id, &claim)
+    MachineOperations::claim(tx, id, claim.into())
 }
 
 #[cfg(test)]

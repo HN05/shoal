@@ -1,0 +1,46 @@
+[
+  {
+    "created_at": 1796480509,
+    "id": 1,
+    "kind": "move_ticket",
+    "record": {
+      "space": "space-0",
+      "ticket": "ticket-0"
+    },
+    "state": "claimed",
+    "subject": "laptop"
+  },
+  {
+    "created_at": 1796480509,
+    "id": 2,
+    "kind": "move_ticket",
+    "record": {
+      "space": "space-1",
+      "ticket": "ticket-1"
+    },
+    "state": "fenced",
+    "subject": "laptop"
+  },
+  {
+    "created_at": 1796480509,
+    "id": 3,
+    "kind": "handover",
+    "record": {
+      "space": "plan"
+    },
+    "state": "claimed",
+    "subject": "laptop"
+  },
+  {
+    "claim": 7,
+    "created_at": 1796480509,
+    "id": 4,
+    "kind": "handover",
+    "record": {
+      "space": "talk",
+      "to": "desk"
+    },
+    "state": "released",
+    "subject": "laptop"
+  }
+]

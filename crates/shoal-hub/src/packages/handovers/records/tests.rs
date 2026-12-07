@@ -11,8 +11,8 @@ fn space(id: &str) -> SpaceId {
 }
 
 /// The state the hand-over of `id` from the laptop stands in.
-fn state(tx: &Connection, id: &str) -> Option<HandoverState> {
-    let recorded = of_space(tx, &member("laptop"), &space(id)).unwrap();
+fn state(tx: &Write<'_>, id: &str) -> Option<HandoverState> {
+    let recorded = of_space(&tx.state(), &member("laptop"), &space(id)).unwrap();
     recorded.map(|recorded| recorded.standing.state)
 }
 
@@ -34,7 +34,7 @@ fn a_hand_over_moves_through_its_recorded_states_until_its_copy_is_retired() {
     assert_eq!(moved, FollowUps::handovers());
     // Each space of the machine has its own hand-over.
     let _ = change(&tx, (&laptop, &space("fix")), Event::Retired).unwrap();
-    assert_eq!(of_member(&tx, &laptop).unwrap().len(), 1);
+    assert_eq!(of_member(&tx.state(), &laptop).unwrap().len(), 1);
     // A step that changes nothing wakes nothing.
     let (_, unchanged) = change(&tx, (&laptop, &plan), Event::Retired).unwrap();
     assert_eq!(state(&tx, "plan"), Some(HandoverState::Continuing));
@@ -57,7 +57,7 @@ fn a_placement_its_machine_did_not_release_starts_again_in_its_place() {
         ..Handover::of(&plan)
     };
     let _ = change(&tx, (&laptop, &plan), Event::Placed { handover: placed }).unwrap();
-    let recorded = of_space(&tx, &laptop, &plan).unwrap().unwrap();
+    let recorded = of_space(&tx.state(), &laptop, &plan).unwrap().unwrap();
     assert_eq!(recorded.standing.state, HandoverState::Placed);
     assert_eq!(recorded.standing.handover.to, Some(member("desk")));
 }

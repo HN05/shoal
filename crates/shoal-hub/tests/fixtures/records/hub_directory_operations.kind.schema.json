@@ -1,5 +1,18 @@
 {
   "$defs": {
+    "DirectoryOperation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/KeptPackage"
+        }
+      ]
+    },
+    "DirectoryOperationKind": {
+      "enum": [
+        "package"
+      ],
+      "type": "string"
+    },
     "Kept": {
       "additionalProperties": false,
       "properties": {
@@ -54,16 +67,54 @@
     "MemberId": {
       "type": "string"
     },
+    "OperationId": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "anyOf": [
-    {
-      "$ref": "#/$defs/KeptPackage"
+  "properties": {
+    "claim": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "$ref": "#/$defs/OperationId"
+    },
+    "kind": {
+      "$ref": "#/$defs/DirectoryOperationKind"
+    },
+    "record": {
+      "$ref": "#/$defs/DirectoryOperation"
+    },
+    "state": {
+      "type": "string"
+    },
+    "subject": {
+      "$ref": "#/$defs/SpaceId"
     }
+  },
+  "required": [
+    "id",
+    "subject",
+    "kind",
+    "state",
+    "record",
+    "created_at"
   ],
-  "title": "DirectoryOperation"
+  "title": "StoredOperation",
+  "type": "object"
 }

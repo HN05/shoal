@@ -208,7 +208,7 @@ impl Hub {
                         claims::record_takeover(tx, &id, &member, connected)?
                     }
                     false => {
-                        claims::ensure_not_handed_elsewhere(tx, &id, &member)?;
+                        claims::ensure_not_handed_elsewhere(&tx.read(), &id, &member)?;
                         FollowUps::default()
                     }
                 };
