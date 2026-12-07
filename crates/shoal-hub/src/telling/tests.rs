@@ -15,7 +15,7 @@ fn told(files: &[&str]) -> Told {
 #[test]
 fn the_outbox_sends_in_the_order_events_came() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     for message in ["first", "second"] {
         let mut event = told(&[]);
         event.record = ToldRecord::Alert {
@@ -123,7 +123,7 @@ async fn files_relayed_back_to_the_machine_keeping_them_show_their_path() {
 #[test]
 fn the_outbox_drops_an_event_another_release_kept_and_sends_the_next() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let event = |message: &str| {
         let mut event = told(&[]);
         event.record = ToldRecord::Alert {

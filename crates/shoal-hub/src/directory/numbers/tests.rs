@@ -17,7 +17,7 @@ fn space(id: &str, number: u32) -> SpaceSummary {
 /// hub answers it with.
 fn report(db: &mut Connection, member: &str, spaces: Vec<SpaceSummary>) -> Numbering {
     let member = MemberId::from(member.to_owned());
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     let changes = Report::Changes {
         changed: spaces,
         removed: Vec::new(),
@@ -32,7 +32,7 @@ fn report(db: &mut Connection, member: &str, spaces: Vec<SpaceSummary>) -> Numbe
 /// numbering the hub answers it with.
 fn report_reserved(db: &mut Connection, member: &str, reserved: &[u32]) -> Numbering {
     let member = MemberId::from(member.to_owned());
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     reserve_held(&tx, &member, &numbers(reserved)).unwrap();
     replace_held(&tx, &member).unwrap();
     settle_reserved(&tx, &member).unwrap();
@@ -109,7 +109,7 @@ fn a_space_that_ends_frees_the_number_kept_for_it() {
     let mut db = database();
     report(&mut db, "desk", vec![space("a", 1)]);
     report(&mut db, "laptop", vec![space("b", 1)]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let removed = Report::Changes {
         changed: Vec::new(),
         removed: vec![SpaceId::from("b".to_owned())],
@@ -130,7 +130,7 @@ fn a_claimed_space_keeps_its_number_on_the_machine_that_claims_it() {
     let mut db = database();
     report(&mut db, "laptop", vec![space("a", 2)]);
     let (desk, id) = (MemberId::from("desk".to_owned()), SpaceId::from("a"));
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     super::super::space_claims::claim(&tx, &desk, &id).unwrap();
     assert_eq!(keep_for_claim(&tx, &desk, &id).unwrap(), Some(2.into()));
     // The machine it moves from may end it before the claiming machine
@@ -168,7 +168,7 @@ fn a_space_that_takes_its_machines_spare_ends_its_renumbering() {
 #[test]
 fn a_number_a_machine_holds_without_a_space_goes_to_no_other() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let desk = MemberId::from("desk".to_owned());
     reserve_held(&tx, &desk, &numbers(&[1, 2])).unwrap();
     tx.commit().unwrap();
@@ -191,7 +191,7 @@ fn what_the_hub_kept_for_a_machine_that_it_holds_without_a_space_is_replaced() {
     // The laptop numbered spaces with 5 and 6 before it heard of them, and
     // removed them, which kept the numbers for their issue proposals.
     let member = MemberId::from("laptop".to_owned());
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     reserve_held(&tx, &member, &numbers(&[5, 6])).unwrap();
     replace_held(&tx, &member).unwrap();
     let laptop = kept_for(&tx, &member, Revision::default()).unwrap();
@@ -206,7 +206,7 @@ fn a_copy_that_takes_its_ids_place_with_a_held_number_is_renumbered() {
     // The desk's spares are 2 to 4, and the laptop's copy of a has 2.
     let laptop = report(&mut db, "laptop", vec![space("a", 2)]);
     assert_eq!(laptop.renumbered, []);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let removed = Report::Changes {
         changed: Vec::new(),
         removed: vec![SpaceId::from("a")],
@@ -225,7 +225,7 @@ fn a_number_a_machine_holds_for_its_copy_goes_to_none_of_its_spaces() {
     // The laptop's own b, reported first, takes the hub's new number 5
     // before the laptop's copy of a turns out to hold it.
     let member = MemberId::from("laptop".to_owned());
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let changes = Report::Changes {
         changed: vec![space("b", 1), space("a", 5)],
         removed: Vec::new(),
@@ -268,7 +268,7 @@ fn a_reservation_that_ends_frees_the_number_kept_for_it() {
     // The proposals that held the number were decided.
     let laptop = report_reserved(&mut db, "laptop", &[]);
     assert_eq!(laptop.reserved, []);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     assert_eq!(
         Holders::read(&tx).unwrap().smallest_free(),
         SpaceNumber::new(5)
@@ -279,7 +279,7 @@ fn a_reservation_that_ends_frees_the_number_kept_for_it() {
 fn a_pooled_task_sent_before_its_machine_heard_its_spares_takes_a_free_number() {
     let mut db = database();
     report(&mut db, "desk", vec![space("a", 1)]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
     let pooled = SpaceId::from("pooled".to_owned());
     let free = Holders::read(&tx).unwrap().smallest_free();

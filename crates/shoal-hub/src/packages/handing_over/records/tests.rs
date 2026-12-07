@@ -8,7 +8,7 @@ fn space(id: &str) -> SpaceId {
 #[test]
 fn a_hand_over_records_its_state_by_space_and_ends_once_the_machine_is_back() {
     let mut db = with_machines(&[]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     for id in ["fix", "plan"] {
         shoal_store::test_support::seeds::bare_space(&tx, &space(id)).unwrap();
     }

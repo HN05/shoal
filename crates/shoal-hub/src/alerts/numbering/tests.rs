@@ -4,7 +4,7 @@ use crate::stand_in::SuppliedRecords;
 /// A machine the hub numbers, with an unconfirmed alert 6 and the read
 /// alerts `read`, each numbered and recorded at the time it pairs.
 fn numbered(db: &mut rusqlite::Connection, read: &[(i64, UnixTime)]) -> AlertsReport {
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     tx.execute_batch(
         "INSERT INTO alerts(id,created_at,sender,recipient_id,record)
              VALUES (6,0,'user','00000000-0000-0000-0000-000000000000','{\"kind\":\"message\",\"message\":\"hi\"}');
@@ -40,7 +40,7 @@ fn a_renumbered_alert_leaves_the_spares_below_its_number_to_later_ones() {
         renumbered: vec![AlertRenumbering { from: 6, to: 25 }],
         ..AlertNumbering::default()
     };
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     take(&tx, &SuppliedRecords, &reported, &answer, UnixTime::now()).unwrap();
     let next = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
     assert_eq!(next, Some(2));
@@ -62,7 +62,7 @@ fn a_number_given_again_displaces_the_read_alert_that_had_it_before() {
         confirmed: vec![6],
         ..AlertNumbering::default()
     };
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     take(&tx, &SuppliedRecords, &reported, &answer, now).unwrap();
     // The alert recorded since the quiet period began took 3 after the
     // hub gave it, so it stays, and 3 is no spare any longer.
@@ -73,7 +73,7 @@ fn a_number_given_again_displaces_the_read_alert_that_had_it_before() {
 #[test]
 fn a_spare_used_while_a_report_was_on_its_way_is_not_taken_again() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     tx.execute_batch(
         "INSERT INTO hub_alert_numbering(id,record) VALUES (1,'{\"taken\":0,\"seen\":0}');
          INSERT INTO hub_alert_numbering_spares(number) VALUES (5),(6);",
@@ -96,7 +96,7 @@ fn a_spare_used_while_a_report_was_on_its_way_is_not_taken_again() {
 #[test]
 fn a_number_taken_on_its_own_while_a_report_was_on_its_way_is_not_taken_again() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     tx.execute(
         "INSERT INTO hub_alert_numbering(id,record) VALUES (1,'{\"taken\":20,\"seen\":0}')",
         [],
@@ -120,7 +120,7 @@ fn a_number_taken_on_its_own_while_a_report_was_on_its_way_is_not_taken_again() 
 fn a_new_number_an_alert_here_took_meanwhile_waits_for_the_next_report() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let reported = numbered(&mut db, &[]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     // With no spare left, an alert takes 7 on its own and is withdrawn
     // before the hub's answer, which renumbers alert 6 to 7.
     let used = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
@@ -137,7 +137,7 @@ fn a_new_number_an_alert_here_took_meanwhile_waits_for_the_next_report() {
 #[test]
 fn a_number_the_store_gave_while_the_first_report_was_on_its_way_is_not_a_spare() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let reported = reported(&tx).unwrap();
     // Before the hub numbers this machine, an alert takes 1 from the store
     // and is withdrawn before the hub's first answer, which gives 1.
@@ -160,7 +160,7 @@ fn a_number_the_store_gave_while_the_first_report_was_on_its_way_is_not_a_spare(
 #[test]
 fn numbering_on_its_own_after_a_first_answer_passes_every_number_the_store_gave() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let reported = reported(&tx).unwrap();
     // The store gives 1 to 3 while the first report is on its way, and
     // their alerts are withdrawn; the answer's spares are all among them.

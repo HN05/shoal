@@ -1,5 +1,16 @@
 {
   "$defs": {
+    "ItemRef": {
+      "type": "string"
+    },
+    "JobId": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "MemberId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -10,14 +21,26 @@
     "cut_off_by": {
       "type": "string"
     },
+    "job": {
+      "$ref": "#/$defs/JobId"
+    },
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
     "name": {
       "type": "string"
+    },
+    "run": {
+      "$ref": "#/$defs/ItemRef"
     },
     "stopped_at": {
       "$ref": "#/$defs/UnixTime"
     }
   },
   "required": [
+    "run",
+    "job",
+    "member_id",
     "name",
     "cut_off_by",
     "stopped_at"

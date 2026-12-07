@@ -67,7 +67,10 @@ impl Hub {
     pub(crate) async fn hear_cut_off(&self, member: &MemberId, jobs: Vec<CutOffJob>) -> Result<()> {
         let member = member.clone();
         (self.store)
-            .write(move |tx| keep(tx, &member, &jobs))
+            .write(move |tx| {
+                keep(tx, &member, &jobs);
+                Ok(())
+            })
             .await?;
         self.cut_off_jobs.notify_one();
         Ok(())
@@ -97,7 +100,7 @@ impl Hub {
     /// Try the rerun of each job the hub keeps, forgetting those rerun,
     /// settled or given up by `now`, and tell the user of those it reran.
     async fn rerun_cut_off_jobs(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<()> {
-        let held = self.store.read(|db| held_jobs(db)).await?;
+        let held = held_jobs(&self.store.state());
         if held.is_empty() {
             return Ok(());
         }
@@ -112,7 +115,12 @@ impl Hub {
                 Outcome::GivenUp(reason) => self.alert_given_up(daemon, &held, &reason).await,
             }
             let job = held.job;
-            (self.store).write(move |tx| forget(tx, &job)).await?;
+            (self.store)
+                .write(move |tx| {
+                    forget(tx, &job);
+                    Ok(())
+                })
+                .await?;
         }
         self.notify_reran(daemon, &reran).await;
         Ok(())
@@ -234,6 +242,6 @@ fn outcome(job: &CutOffJob, rerun: Result<CutOffRerun>, now: UnixTime) -> Outcom
     Outcome::GivenUp(reason)
 }
 
-mod records;
+pub(crate) mod records;
 #[cfg(test)]
 mod tests;

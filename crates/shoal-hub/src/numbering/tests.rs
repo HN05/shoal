@@ -6,7 +6,7 @@ use super::{keep_spares, next, spend, take_for_pool};
 #[test]
 fn a_number_sent_to_the_pool_is_taken_from_the_spares_before_the_answer() {
     let mut db = crate::test_support::with_machines(&["desk"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let numbering = Numbering {
         spares: vec![4.into(), 5.into()],
         ..Numbering::default()
@@ -21,7 +21,7 @@ fn a_number_sent_to_the_pool_is_taken_from_the_spares_before_the_answer() {
 #[test]
 fn an_answer_written_before_the_pool_took_a_spare_keeps_it_spent() {
     let mut db = crate::test_support::with_machines(&["desk"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let spares = |numbers: &[u32]| Numbering {
         spares: numbers.iter().map(|&number| number.into()).collect(),
         ..Numbering::default()
@@ -44,7 +44,7 @@ fn an_answer_written_before_the_pool_took_a_spare_keeps_it_spent() {
 #[test]
 fn a_space_here_takes_a_number_above_one_spent_on_the_pool_once_spares_run_out() {
     let mut db = crate::test_support::with_machines(&["desk"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let numbering = Numbering {
         spares: vec![11.into()],
         ..Numbering::default()
@@ -59,7 +59,7 @@ fn a_space_here_takes_a_number_above_one_spent_on_the_pool_once_spares_run_out()
 #[test]
 fn a_number_taken_above_the_spares_stays_spent_across_a_stale_answer() {
     let mut db = crate::test_support::with_machines(&["desk"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let none = Numbering::default();
     keep_spares(&tx, &none).unwrap();
     let pooled = take_for_pool(&tx, &SpaceId::from("pooled".to_owned())).unwrap();
@@ -72,7 +72,7 @@ fn a_number_taken_above_the_spares_stays_spent_across_a_stale_answer() {
 #[test]
 fn a_returned_space_s_number_stays_held_after_its_record_goes() {
     let mut db = crate::test_support::with_machines(&["desk"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     keep_spares(&tx, &Numbering::default()).unwrap();
     spend(&tx, 7.into()).unwrap();
     let local = next(&tx, &SpaceId::from("local".to_owned())).unwrap();

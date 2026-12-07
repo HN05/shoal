@@ -1,6 +1,5 @@
 //! The hub's forwarding of signed HTTP requests to the local servers
 //! `[machine.hub] forward` names.
-use shoal_store::Write;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result, anyhow, ensure};
@@ -11,12 +10,35 @@ use hyper::{
     header::{self, HeaderMap, HeaderValue},
 };
 use hyper_util::rt::TokioIo;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{Nonce, Signature, app_servers};
+use shoal_store::{Key, Write};
 use tokio::sync::OwnedSemaphorePermit;
 
 use super::{identity::verify, members};
-use crate::{Hub, log};
+use crate::{Hub, log, time::UnixTime};
+
+shoal_store::stored_record! {
+    /// The nonce of a forwarded request the hub took, which no later
+    /// request may take again.
+    pub(crate) NonceKind(TakenNonce) kind hub_forward_nonces {
+        fn key(taken: &TakenNonce) -> Key {
+            Key::new(taken.nonce.as_str())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = NonceWriter;
+    samples = tests::nonces();
+}
+
+/// A nonce a request took, until no request signed with it is taken.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct TakenNonce {
+    nonce: String,
+    expires_at: UnixTime,
+}
 
 /// The body of a response the listener sends.
 pub(super) type Body = BoxBody<Bytes, hyper::Error>;
@@ -105,16 +127,19 @@ impl Hub {
 /// Take `nonce`, unless a request took it before, keeping it until
 /// `expires_at`, when no request signed with it is taken any longer.
 fn take_nonce(tx: &Write<'_>, nonce: &Nonce, expires_at: u64) -> Result<bool> {
-    let now = crate::time::UnixTime::now();
-    tx.execute(
-        "DELETE FROM hub_forward_nonces WHERE expires_at < ?1",
-        [now],
-    )?;
-    let taken = tx.execute(
-        "INSERT OR IGNORE INTO hub_forward_nonces(nonce, expires_at) VALUES (?1, ?2)",
-        rusqlite::params![nonce, expires_at as i64],
-    )?;
-    Ok(taken == 1)
+    let now = UnixTime::now();
+    let writer = NonceWriter::new();
+    let state = tx.state();
+    for expired in (state.all::<NonceKind>()).filter(|taken| taken.expires_at < now) {
+        tx.remove(&writer, &Key::new(expired.nonce.as_str()));
+    }
+    let nonce = nonce.to_string();
+    if state.get::<NonceKind>(&Key::new(nonce.as_str())).is_some() {
+        return Ok(false);
+    }
+    let expires_at = UnixTime::from_seconds(expires_at as i64);
+    tx.put(&writer, TakenNonce { nonce, expires_at });
+    Ok(true)
 }
 
 /// What a request's headers claim of who signed it.

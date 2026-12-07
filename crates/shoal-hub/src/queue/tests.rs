@@ -34,7 +34,7 @@ fn message(call: &Call) -> String {
 #[test]
 fn a_machine_gets_what_the_hub_held_for_it_oldest_first() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
     let (now, expires) = (UnixTime::now(), UnixTime::now() + LIFETIME);
     push(&tx, &laptop, &held("first"), now, expires).unwrap();
@@ -53,7 +53,7 @@ fn a_machine_gets_what_the_hub_held_for_it_oldest_first() {
 #[test]
 fn a_claim_that_never_left_goes_again_and_one_left_by_a_stop_never_does() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
     let (now, expires) = (UnixTime::now(), UnixTime::now() + LIFETIME);
     push(&tx, &laptop, &held("unsent"), now, expires).unwrap();
@@ -73,7 +73,7 @@ fn a_claim_that_never_left_goes_again_and_one_left_by_a_stop_never_does() {
 #[test]
 fn the_hub_drops_only_what_expired_with_whom_it_was_for() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
     let now = UnixTime::now();
     let lapsed_at = now - Duration::from_secs(60);
@@ -124,7 +124,7 @@ fn request(summary: &str, space: Option<&str>) -> Held {
 #[test]
 fn a_takeover_passes_what_the_hub_held_for_its_space_to_the_machine_that_took_it() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let (laptop, desk) = (
         MemberId::from("laptop".to_owned()),
         MemberId::from("desk".to_owned()),
@@ -170,7 +170,7 @@ fn the_sender_of_a_request_it_does_not_hear_of_is_told_nothing() {
 #[test]
 fn a_call_another_release_held_is_dropped_and_the_next_one_claimed() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
     let (now, expires) = (UnixTime::now(), UnixTime::now() + LIFETIME);
     push(&tx, &laptop, &held("stale"), now, expires).unwrap();

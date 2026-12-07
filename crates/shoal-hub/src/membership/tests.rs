@@ -19,7 +19,7 @@ fn joined() -> rusqlite::Connection {
         key,
         revoked: false,
     };
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     save(&tx, &joined).unwrap();
     tx.commit().unwrap();
     db
@@ -27,7 +27,7 @@ fn joined() -> rusqlite::Connection {
 
 /// What `change` leaves of the membership's number and name.
 fn after(db: &mut rusqlite::Connection, change: impl FnOnce(&Write<'_>)) -> (u32, String) {
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     change(&tx);
     let membership = load(&tx).unwrap().unwrap().membership;
     (membership.number.get(), membership.name)

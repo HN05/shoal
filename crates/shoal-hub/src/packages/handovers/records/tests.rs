@@ -19,7 +19,7 @@ fn state(tx: &Connection, id: &str) -> Option<HandoverState> {
 #[test]
 fn a_hand_over_moves_through_its_recorded_states_until_its_copy_is_retired() {
     let mut db = with_machines(&["laptop"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let (laptop, plan) = (member("laptop"), space("plan"));
     let handover = Handover {
         to: Some(member("desk")),
@@ -48,7 +48,7 @@ fn a_hand_over_moves_through_its_recorded_states_until_its_copy_is_retired() {
 #[test]
 fn a_placement_its_machine_did_not_release_starts_again_in_its_place() {
     let mut db = with_machines(&["laptop"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let (laptop, plan) = (member("laptop"), space("plan"));
     let kept = Handover::of(&plan);
     let _ = change(&tx, (&laptop, &plan), Event::Placed { handover: kept }).unwrap();

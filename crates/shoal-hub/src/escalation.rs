@@ -1,14 +1,13 @@
 //! Passing a thread or approval request past a coordinator on a machine
 //! that is offline or lost its agent.
-use rusqlite::Connection;
-use shoal_store::Write;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
 };
 
 use anyhow::Result;
-use rusqlite::params;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
@@ -22,6 +21,40 @@ use shoal_protocol::{
 
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 use shoal_daemon_base::alerts::{About, NewAlert};
+use shoal_store::{Key, State, Write};
+
+shoal_store::stored_record! {
+    /// A thread passed on past its offline holder for the post it waits
+    /// on since.
+    pub(crate) EscalationKind(Escalated) kind hub_escalated_threads {
+        fn key(escalated: &Escalated) -> Key {
+            escalated.key()
+        }
+
+        fn space(escalated: &Escalated) -> Option<SpaceId> {
+            Some(escalated.space_id.clone())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = EscalationWriter;
+    samples = tests::escalations();
+}
+
+/// A thread's escalation: its space, its number in the space and when the
+/// post it was passed on for was made.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Escalated {
+    space_id: SpaceId,
+    number: u32,
+    created_at: UnixTime,
+}
+
+impl Escalated {
+    fn key(&self) -> Key {
+        let (number, created_at) = (self.number.to_string(), self.created_at.to_string());
+        Key::of(&[self.space_id.as_str(), &number, &created_at])
+    }
+}
 
 /// How often a machine looks for what waits for an offline coordinator,
 /// besides once its stored state settles after a change.
@@ -105,7 +138,7 @@ impl Hub {
             let Some(holder) = waiting.thread.holder.space() else {
                 continue;
             };
-            if waited(waiting.since, &holder.id) && !self.escalated(&waiting).await? {
+            if waited(waiting.since, &holder.id) && !self.escalated(&waiting) {
                 self.pass_thread_on(daemon, &waiting).await?;
             }
         }
@@ -152,22 +185,9 @@ impl Hub {
     }
 
     /// Whether `waiting` went on past its offline holder already.
-    async fn escalated(&self, waiting: &Waiting) -> Result<bool> {
-        let waiting = waiting.clone();
-        self.store
-            .read(move |tx| {
-                shoal_store::exists(
-                    tx,
-                    "SELECT 1 FROM hub_escalated_threads
-                        WHERE space_id=?1 AND number=?2 AND created_at=?3",
-                    params![
-                        waiting.thread.space_id,
-                        waiting.thread.number.item,
-                        waiting.since
-                    ],
-                )
-            })
-            .await
+    fn escalated(&self, waiting: &Waiting) -> bool {
+        let key = waiting.escalation().key();
+        (self.store.state()).get::<EscalationKind>(&key).is_some()
     }
 }
 
@@ -185,12 +205,12 @@ impl Waiting {
     }
 
     /// The escalation that passes the thread on for its latest post.
-    fn escalation(&self) -> Escalation {
-        (
-            self.thread.space_id.clone(),
-            self.thread.number.item,
-            self.since,
-        )
+    fn escalation(&self) -> Escalated {
+        Escalated {
+            space_id: self.thread.space_id.clone(),
+            number: self.thread.number.item,
+            created_at: self.since,
+        }
     }
 }
 
@@ -238,15 +258,7 @@ fn offline_since(directory: &Directory) -> HashMap<SpaceId, UnixTime> {
 }
 
 fn record_escalated(tx: &Write<'_>, waiting: &Waiting) -> Result<()> {
-    tx.execute(
-        "INSERT OR IGNORE INTO hub_escalated_threads (space_id, number, created_at)
-            VALUES (?1, ?2, ?3)",
-        params![
-            waiting.thread.space_id,
-            waiting.thread.number.item,
-            waiting.since
-        ],
-    )?;
+    tx.put(&EscalationWriter::new(), waiting.escalation());
     Ok(())
 }
 
@@ -254,31 +266,15 @@ fn record_escalated(tx: &Write<'_>, waiting: &Waiting) -> Result<()> {
 /// post they were passed on for.
 fn forget_answered(tx: &Write<'_>, waiting: &[Waiting]) -> Result<()> {
     let waiting: HashSet<_> = waiting.iter().map(Waiting::escalation).collect();
-    for answered in escalations(tx)?.difference(&waiting) {
-        forget_escalation(tx, answered)?;
+    for answered in escalations(&tx.state()).difference(&waiting) {
+        tx.remove(&EscalationWriter::new(), &answered.key());
     }
     Ok(())
 }
 
-fn forget_escalation(tx: &Write<'_>, (space_id, number, created_at): &Escalation) -> Result<()> {
-    tx.execute(
-        "DELETE FROM hub_escalated_threads
-            WHERE space_id=?1 AND number=?2 AND created_at=?3",
-        params![space_id, number, created_at],
-    )?;
-    Ok(())
-}
-
-/// A thread's escalation: its space, its number in the space and when the
-/// post it was passed on for was made.
-type Escalation = (SpaceId, u32, UnixTime);
-
 /// Every recorded escalation.
-fn escalations(tx: &Connection) -> Result<HashSet<Escalation>> {
-    let mut statement =
-        tx.prepare("SELECT space_id, number, created_at FROM hub_escalated_threads")?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+fn escalations(state: &State) -> HashSet<Escalated> {
+    state.all::<EscalationKind>().cloned().collect()
 }
 
 #[cfg(test)]

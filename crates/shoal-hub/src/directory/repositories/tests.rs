@@ -20,7 +20,7 @@ fn of_origin(id: &str, origin: &str, number: u32) -> RegisteredRepository {
 
 /// The number the hub gave each of `member`'s repositories, by ID.
 fn numbers(db: &mut Connection, member: &str) -> Vec<(String, u32)> {
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     let mut numbers: Vec<_> = (numbers_of(&tx, &MemberId::from(member.to_owned())).unwrap())
         .into_iter()
         .map(|numbering| (numbering.repository.to_string(), numbering.number.get()))
@@ -30,14 +30,14 @@ fn numbers(db: &mut Connection, member: &str) -> Vec<(String, u32)> {
 }
 
 fn replaced(db: &mut Connection, member: &str, repositories: &[RegisteredRepository]) {
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     replace(&tx, &MemberId::from(member.to_owned()), repositories).unwrap();
     tx.commit().unwrap();
 }
 
 /// Each listed repository's machine and name.
 fn listed(db: &mut Connection) -> Vec<(String, String)> {
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     (read(&tx).unwrap().into_iter())
         .map(|listed| {
             (
@@ -72,7 +72,7 @@ fn forgetting_a_machine_drops_its_repositories() {
     let mut db = database();
     replaced(&mut db, "desk", &[registered("1", "web")]);
     replaced(&mut db, "laptop", &[registered("1", "web")]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     crate::directory::forget(&tx, &MemberId::from("desk".to_owned())).unwrap();
     tx.commit().unwrap();
     assert_eq!(listed(&mut db), [("laptop".into(), "web".into())]);
@@ -238,7 +238,7 @@ fn a_report_that_crossed_the_hub_s_answer_keeps_its_numbers_across_an_upgrade() 
 fn forgetting_a_machine_frees_the_numbers_only_it_held() {
     let mut db = database();
     replaced(&mut db, "desk", &[of_origin("web", "forge/web", 1)]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     crate::directory::forget(&tx, &MemberId::from("desk".to_owned())).unwrap();
     tx.commit().unwrap();
     replaced(&mut db, "laptop", &[of_origin("app", "forge/app", 3)]);

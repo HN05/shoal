@@ -260,7 +260,7 @@ fn queue_cancel_takes_a_pooled_start_out_as_a_removal_does() {
 #[test]
 fn a_rename_changes_the_pooled_record_and_gives_the_name_before() {
     let mut db = crate::test_support::with_machines(&["desk", "laptop", "server"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(
         &tx,
         &MemberId::from("laptop".to_owned()),
@@ -288,7 +288,7 @@ fn a_rename_changes_the_pooled_record_and_gives_the_name_before() {
 #[test]
 fn a_removal_takes_the_start_out_of_the_pool_unless_a_machine_records_it() {
     let mut db = crate::test_support::with_machines(&["desk", "laptop", "server"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
     put(&tx, &laptop, &task(), UnixTime::from_seconds(10)).unwrap();
     let server = MemberId::from("server".to_owned());
@@ -322,7 +322,7 @@ fn a_removal_takes_the_start_out_of_the_pool_unless_a_machine_records_it() {
 #[test]
 fn a_pooled_space_reports_its_status_as_the_pool_keeps_it() {
     let mut db = crate::test_support::with_machines(&["desk", "laptop", "server"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(
         &tx,
         &MemberId::from("laptop".to_owned()),
@@ -341,7 +341,7 @@ fn a_pooled_space_reports_its_status_as_the_pool_keeps_it() {
 #[test]
 fn a_pooled_space_with_spaces_below_it_is_not_taken_out_alone() {
     let mut db = crate::test_support::with_machines(&["desk", "laptop", "server"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(
         &tx,
         &MemberId::from("laptop".to_owned()),

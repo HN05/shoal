@@ -86,3 +86,12 @@ fn a_decider_elsewhere_that_lost_its_agent_or_went_passes_its_requests_on() {
     assert!(unavailable("away", 0));
     assert!(!unavailable("away", 500));
 }
+
+/// The records the pin samples.
+pub(super) fn escalations() -> Vec<Escalated> {
+    vec![Escalated {
+        space_id: "space-1".into(),
+        number: 2,
+        created_at: UnixTime::from_seconds(1_700_000_000),
+    }]
+}

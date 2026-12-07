@@ -43,7 +43,7 @@ fn hub() -> shoal_protocol::hub::Member {
 #[test]
 fn a_former_caller_has_nothing_of_the_start_to_run_again() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
     let claimed = claim(&tx, &task().space, &member("server"), at(20)).unwrap();
     claims::claim(&tx, &claimed.unwrap().space).unwrap();
@@ -62,7 +62,7 @@ fn a_former_caller_has_nothing_of_the_start_to_run_again() {
 #[test]
 fn a_grant_a_crash_left_unrecorded_is_recorded_on_restart() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
     claim(&tx, &task().space, &member("server"), at(20)).unwrap();
     // The crash: nothing recorded on the server.
@@ -91,7 +91,7 @@ fn a_grant_a_crash_left_unrecorded_is_recorded_on_restart() {
 #[test]
 fn a_rename_while_the_start_waits_reaches_its_claimer() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
     let rename = Command::Rename("renamed".parse().unwrap());
     answer(&tx, &hub(), &task().space, rename).unwrap();
@@ -107,7 +107,7 @@ fn a_rename_while_the_start_waits_reaches_its_claimer() {
 #[test]
 fn a_space_is_unsettled_while_its_claim_may_remove_it() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     claims::claim(&tx, &task().space).unwrap();
     let steps = [
         (claims::Step::Claimed, true),
@@ -129,7 +129,7 @@ fn a_space_is_unsettled_while_its_claim_may_remove_it() {
 #[test]
 fn a_space_its_claimer_reported_is_the_claimer_s_before_it_confirms() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
     claim(&tx, &task().space, &member("server"), at(20)).unwrap();
     assert_eq!(

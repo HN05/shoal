@@ -16,7 +16,7 @@ fn report(db: &mut Connection, member: &str, id: &str) {
         "id": id, "number": 1, "name": "moving", "kind": "chat", "status": "working",
     }))
     .unwrap();
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     let member = MemberId::from(member.to_owned());
     records::apply(&tx, &member, Report::Whole(vec![space])).unwrap();
     tx.commit().unwrap();
@@ -51,7 +51,7 @@ fn a_move_settled_unclaimed_refuses_the_later_claims_of_its_ticket_alone() {
     let mut db = database();
     let (space, laptop) = ids();
     let (settled, next) = (MoveTicket::generate(), MoveTicket::generate());
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     assert!(!settle(&tx, &space, &laptop, &settled).unwrap());
     assert!(record_claim(&tx, &laptop, &space, &settled).is_err());
     record_claim(&tx, &laptop, &space, &next).unwrap();
@@ -62,7 +62,7 @@ fn a_move_settles_as_arrived_once_its_destination_claimed_with_the_ticket() {
     let mut db = database();
     let (space, laptop) = ids();
     let ticket = MoveTicket::generate();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     record_claim(&tx, &laptop, &space, &ticket).unwrap();
     // A claim repeated after its answer went missing still stands.
     record_claim(&tx, &laptop, &space, &ticket).unwrap();
@@ -74,7 +74,7 @@ fn a_move_settles_as_arrived_once_its_destination_claimed_with_the_ticket() {
 fn a_move_settles_as_arrived_once_its_destination_owns_the_space() {
     let mut db = database();
     let (space, laptop) = ids();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     super::super::space_claims::claim(&tx, &laptop, &space).unwrap();
     let ticket = MoveTicket::generate();
     assert!(settle(&tx, &space, &laptop, &ticket).unwrap());
@@ -83,7 +83,7 @@ fn a_move_settles_as_arrived_once_its_destination_owns_the_space() {
     tx.commit().unwrap();
     // Its report spends the claim, and it owns the space from then on.
     report(&mut db, "laptop", "a");
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     assert!(settle(&tx, &space, &laptop, &MoveTicket::generate()).unwrap());
 }
 
@@ -93,7 +93,7 @@ fn each_space_a_ticket_carries_settles_by_its_own_claim() {
     let (parent, laptop) = ids();
     let child: SpaceId = "b".to_owned().into();
     let ticket = MoveTicket::generate();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     record_claim(&tx, &laptop, &parent, &ticket).unwrap();
 
     assert!(settle(&tx, &parent, &laptop, &ticket).unwrap());
@@ -106,7 +106,7 @@ fn a_claim_forgets_the_outcomes_older_than_they_are_kept() {
     let (space, laptop) = ids();
     let mut db = database();
     let (old, new) = (MoveTicket::generate(), MoveTicket::generate());
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     record_claim(&tx, &laptop, &space, &old).unwrap();
     let aged = UnixTime::now() - KEPT - Duration::from_secs(60);
     tx.execute("UPDATE hub_machine_operations SET created_at=?1", [aged])

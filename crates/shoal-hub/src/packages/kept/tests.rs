@@ -18,7 +18,7 @@ fn package(of: &str, built_at: i64) -> KeptPackage {
 /// joined too.
 fn database() -> rusqlite::Connection {
     let mut db = crate::test_support::with_machines(&["laptop", "desk"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let fields = serde_json::json!({"name": "plan"});
     crate::test_support::record_listed_space(&tx, "laptop", ("plan", 1), &fields).unwrap();
     tx.commit().unwrap();
@@ -28,7 +28,7 @@ fn database() -> rusqlite::Connection {
 #[test]
 fn a_package_of_its_space_s_machine_is_kept_and_replaced_by_its_later_ones() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     keep(&tx, &space(), package("laptop", 1), false).unwrap();
     keep(&tx, &space(), package("laptop", 2), true).unwrap();
     let kept = of_space(&tx, &space()).unwrap().unwrap();
@@ -43,7 +43,7 @@ fn a_package_of_its_space_s_machine_is_kept_and_replaced_by_its_later_ones() {
 #[test]
 fn a_package_goes_with_its_space_s_listing() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     keep(&tx, &space(), package("laptop", 1), false).unwrap();
     tx.execute("DELETE FROM hub_spaces WHERE space_id='plan'", [])
         .unwrap();
@@ -53,7 +53,7 @@ fn a_package_goes_with_its_space_s_listing() {
 #[test]
 fn a_listing_under_another_machine_drops_the_package_and_another_keeps_it() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     keep(&tx, &space(), package("laptop", 1), false).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
     assert!(!listed(&tx, &space(), Some(&laptop)).unwrap());

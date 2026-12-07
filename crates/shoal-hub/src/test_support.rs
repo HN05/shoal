@@ -191,12 +191,19 @@ pub(crate) fn joined(member: &str, revoked: bool) -> Joined {
     }
 }
 
+/// A write on `db`, a connection of the hub's tests, over the records of
+/// the hub's kinds as well as core's.
+#[cfg(test)]
+pub(crate) fn write(db: &mut rusqlite::Connection) -> anyhow::Result<shoal_store::Write<'_>> {
+    shoal_store::test_support::write_with(db, crate::migrations::TESTED)
+}
+
 /// A database of the hub's tests whose members are the machines `ids`,
 /// each with a key of its own.
 #[cfg(test)]
 pub(crate) fn with_machines(ids: &[&str]) -> rusqlite::Connection {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = write(&mut db).unwrap();
     for (index, id) in ids.iter().enumerate() {
         record_machine(&tx, id, &format!("k{}", index + 1)).unwrap();
     }

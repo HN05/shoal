@@ -26,14 +26,14 @@ fn desk_reports(db: &mut Connection, phase: Option<MovePhase>) {
         space_state: Some(SpaceState::of(&snapshot)),
         ..space
     };
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     records::apply(&tx, &member("desk"), Report::Whole(vec![space])).unwrap();
     tx.commit().unwrap();
 }
 
 /// `machine`'s restore claim of the space `a`, committed when granted.
 fn restore_claim(db: &mut Connection, machine: &str) -> Result<()> {
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     claim(&tx, &member(machine), &SpaceId::from("a".to_owned()))?;
     tx.commit().unwrap();
     Ok(())
@@ -44,7 +44,7 @@ fn a_restore_claims_a_space_its_listed_machine_moved_away() {
     let mut db = crate::test_support::with_machines(&["desk", "laptop", "spare"]);
     desk_reports(&mut db, Some(MovePhase::Delivered));
     restore_claim(&mut db, "laptop").unwrap();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let a = SpaceId::from("a".to_owned());
     assert_eq!(
         space_claims::claimant(&tx, &a).unwrap(),

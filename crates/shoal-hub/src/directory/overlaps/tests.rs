@@ -70,7 +70,7 @@ fn due(
     ids: &[&str],
     now: UnixTime,
 ) -> Vec<Overlap> {
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     let overlaps = due_overlaps(&tx, listed, &reported(ids), now).unwrap();
     tx.commit().unwrap();
     overlaps
@@ -118,7 +118,7 @@ fn a_told_pair_is_never_due_again() {
         listed("desktop", "b", None, &[ISSUE]),
     ];
     let overlaps = found(&mut db, &spaces, &["a"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     record_told(&tx, &overlaps[0]).unwrap();
     tx.commit().unwrap();
 
@@ -211,7 +211,7 @@ fn a_recipient_that_received_its_alert_is_left_out_of_a_retry() {
         listed("desktop", "b", None, &[ISSUE]),
     ];
     let overlaps = found(&mut db, &spaces, &["a"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     record_delivered(&tx, &overlaps[0], "space a").unwrap();
     tx.commit().unwrap();
 
@@ -256,7 +256,7 @@ fn of_two_attempts_on_a_pair_only_one_claims_it() {
     let late = start + RETRY_AFTER + std::time::Duration::from_secs(1);
     let retry = due(&mut db, &spaces, &[], late).remove(0);
 
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     assert!(claim(&tx, &retry, late).unwrap());
     assert!(!claim(&tx, &first, late).unwrap());
     assert!(!claim(&tx, &retry, late).unwrap());

@@ -142,9 +142,6 @@ pub struct Hub {
     dark: packages::DarkMachines,
     /// As a member: what may take this machine dark soon.
     risk: risk::Risk,
-    /// As a member: the tree across machines it last learned, as its store
-    /// keeps it.
-    known_tree: std::sync::Mutex<Option<known_tree::Known>>,
     /// As a member: the threads spaces opened on other machines that wait,
     /// as last read.
     waiting: opened_elsewhere::Waiting,
@@ -235,7 +232,6 @@ impl Hub {
             handovers: Default::default(),
             dark: Default::default(),
             risk: Default::default(),
-            known_tree: Default::default(),
             waiting: Default::default(),
             above_elsewhere: Default::default(),
             reported_permissions: Default::default(),

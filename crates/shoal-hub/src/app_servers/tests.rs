@@ -14,7 +14,7 @@ use tokio::{
     sync::Semaphore,
 };
 
-use super::as_http1;
+use super::{TakenNonce, as_http1};
 use crate::{
     Hub,
     config::Config,
@@ -375,4 +375,12 @@ fn an_http_2_body_of_known_length_that_names_trailers_goes_chunked() {
         .unwrap();
     as_http1(&mut request).unwrap();
     assert_eq!(request.headers()[header::TRANSFER_ENCODING], "chunked");
+}
+
+/// The records the pin samples.
+pub(super) fn nonces() -> Vec<TakenNonce> {
+    vec![TakenNonce {
+        nonce: "AAECAwQFBgcICQoLDA0ODw".to_owned(),
+        expires_at: UnixTime::from_seconds(1_700_000_300),
+    }]
 }

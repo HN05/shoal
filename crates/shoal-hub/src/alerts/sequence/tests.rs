@@ -15,7 +15,7 @@ struct Report<'a> {
 /// `member`'s `report` as of `now`, and the numbering the hub answers it
 /// with.
 fn report(db: &mut Connection, member: &str, report: Report<'_>, now: UnixTime) -> AlertNumbering {
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     let report = AlertsReport {
         spares: report.left.to_vec(),
         unconfirmed: report.unconfirmed.to_vec(),
@@ -183,7 +183,7 @@ fn a_revoked_machine_s_numbers_wait_out_their_quiet_period() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let now = UnixTime::now();
     report(&mut db, "desk", Report::default(), now);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     forget(&tx, &MemberId::from("desk".to_owned()), now).unwrap();
     tx.commit().unwrap();
     let laptop = report(&mut db, "laptop", Report::default(), now + DAY);

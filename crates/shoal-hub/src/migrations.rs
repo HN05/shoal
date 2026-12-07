@@ -3,16 +3,28 @@
 //! of the hub so that two changes that each add a migration conflict here.
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
+use crate::app_servers::NonceKind;
+use crate::cut_off_jobs::records::HeldJobKind;
+use crate::escalation::EscalationKind;
+use crate::known_tree::KnownTree;
+
+mod records;
+
 /// The hub's schema.
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 31,
+    version: 32,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[],
+    kinds: &[
+        EscalationKind::INFO,
+        NonceKind::INFO,
+        KnownTree::INFO,
+        HeldJobKind::INFO,
+    ],
     table_references: &[],
 };
 
@@ -59,6 +71,11 @@ const MIGRATIONS: &[Migration] = &[
         None,
     ),
     (31, include_str!("migrations/0031_pool_bids.sql"), None),
+    (
+        32,
+        include_str!("migrations/0032_leaves_in_records.sql"),
+        Some(Step::Before(records::move_leaves)),
+    ),
 ];
 
 #[cfg(test)]

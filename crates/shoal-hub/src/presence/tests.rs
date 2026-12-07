@@ -17,13 +17,13 @@ fn at(minutes: u64) -> UnixTime {
 }
 
 fn mark_at(db: &mut Connection, minutes: u64) {
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     mark(&tx, &laptop(), at(minutes)).unwrap();
     tx.commit().unwrap();
 }
 
 fn history_at(db: &mut Connection, minutes: u64) -> History {
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     history(&tx, &laptop(), at(minutes)).unwrap()
 }
 
@@ -52,7 +52,7 @@ fn spans_that_ended_a_week_ago_go() {
     mark_at(&mut db, 0);
     let week = KEPT.as_secs() / 60;
     mark_at(&mut db, week + 10);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     prune(&tx, at(week + 10)).unwrap();
     tx.commit().unwrap();
     let history = history_at(&mut db, week + 10);

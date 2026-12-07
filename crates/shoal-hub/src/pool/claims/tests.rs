@@ -5,7 +5,7 @@ use super::{Step, all, bid, bidding, claim, forget, forget_bidding, recording, s
 #[test]
 fn a_claim_keeps_its_step_until_it_is_forgotten() {
     let mut db = crate::test_support::with_machines(&["laptop"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let space = pooled_task("pooled", 7, "laptop", (None, 10)).space;
     claim(&tx, &space).unwrap();
     assert_eq!(step_of(&tx, &space).unwrap(), Some(Step::Claimed));
@@ -23,7 +23,7 @@ fn a_claim_keeps_its_step_until_it_is_forgotten() {
 #[test]
 fn only_a_claim_at_its_first_step_may_be_recorded_again() {
     let mut db = crate::test_support::with_machines(&["laptop"]);
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let [cut_off, recorded] = ["cut-off", "recorded"].map(|space| {
         let space = pooled_task(space, 7, "laptop", (None, 10)).space;
         claim(&tx, &space).unwrap();

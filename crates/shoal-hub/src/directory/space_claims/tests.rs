@@ -61,7 +61,7 @@ fn a_claim_whose_removal_record_or_grant_the_machine_keeps_is_not_abandoned() {
 /// listed it.
 fn removed_before_its_first_listing(db: &mut Connection, after: bool) {
     let (laptop, id) = (MemberId::from("laptop"), SpaceId::from("a"));
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     crate::directory::claim_space(&tx, &laptop, &id).unwrap();
     let confirm =
         || crate::directory::keep_number_for_claim(&tx, &laptop, &id, SpaceNumber::new(4));
@@ -87,7 +87,7 @@ fn removed_before_its_first_listing(db: &mut Connection, after: bool) {
 /// number for on laptop.
 fn kept_for_laptop(db: &mut Connection) -> (bool, Vec<SpaceId>) {
     let (laptop, id) = (MemberId::from("laptop"), SpaceId::from("a"));
-    let tx = shoal_store::test_support::write(db).unwrap();
+    let tx = crate::test_support::write(db).unwrap();
     let numbering = super::super::numbers::kept_for(&tx, &laptop, Revision::default()).unwrap();
     let renumbered = numbering.renumbered.into_iter().map(|kept| kept.space);
     (claimed_by(&tx, &id, &laptop).unwrap(), renumbered.collect())
@@ -115,7 +115,7 @@ fn a_confirmation_leaves_the_claim_of_a_machine_the_space_moved_to() {
         MemberId::from("laptop"),
         SpaceId::from("a"),
     );
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     crate::directory::claim_space(&tx, &laptop, &id).unwrap();
     claim(&tx, &desk, &id).unwrap();
     crate::directory::keep_number_for_claim(&tx, &laptop, &id, SpaceNumber::new(4)).unwrap();
@@ -129,7 +129,7 @@ fn a_confirmation_leaves_the_claim_of_a_machine_the_space_moved_to() {
 #[test]
 fn each_revision_is_later_than_those_before_it() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let revisions: Vec<_> = (0..3).map(|_| next_revision(&tx).unwrap()).collect();
     assert!(revisions.is_sorted_by(|a, b| a < b), "{revisions:?}");
 }

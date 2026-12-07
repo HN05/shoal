@@ -1,0 +1,23 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "expires_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "nonce": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "nonce",
+    "expires_at"
+  ],
+  "title": "TakenNonce",
+  "type": "object"
+}

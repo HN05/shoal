@@ -4,8 +4,6 @@
 //! elsewhere it cannot reach.
 use crate::log;
 use anyhow::Result;
-use rusqlite::Connection;
-use rusqlite::OptionalExtension as _;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
@@ -21,23 +19,30 @@ use shoal_protocol::{
     model::{HiddenSpaces, RefWorktree},
     space_names::SpaceName,
 };
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::{Key, State, Write};
 
 use crate::{Hub, daemon::Daemon, time::UnixTime};
 
 shoal_store::stored_record! {
     /// The tree of the hub's machines and spaces, as this machine last
     /// learned it.
-    KnownTree(Known) in hub_known_tree.tree;
+    pub(crate) KnownTree(Known) kind hub_known_tree {
+        fn key(_: &Known) -> Key {
+            Key::new(TREE)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = KnownTreeWriter;
     samples = tests::trees();
 }
+
+/// The key of the one record of [`KnownTree`].
+const TREE: &str = "tree";
 
 /// The tree as a machine keeps it: its own ID at the hub, the machines,
 /// and every space with the machine it runs on and the space above it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub(super) struct Known {
+pub(crate) struct Known {
     machine: MemberId,
     machines: Vec<KnownMachine>,
     spaces: Vec<KnownSpace>,
@@ -169,16 +174,10 @@ impl Hub {
     /// `machine`, with, holds of the tree, when it changed.
     pub(super) async fn remember_tree(&self, machine: &MemberId, directory: &Directory) {
         let known = Known::of(machine, directory);
-        let changed = {
-            let mut last = self.known_tree.lock().unwrap();
-            let changed = last.as_ref() != Some(&known);
-            *last = Some(known.clone());
-            changed
-        };
-        if !changed {
+        if load(&self.store.state()) == Some(&known) {
             return;
         }
-        if let Err(error) = self.store.write(move |tx| store(tx, &known)).await {
+        if let Err(error) = self.store.write(move |tx| store(tx, known)).await {
             log!("hub: could not keep the tree across machines: {error:#}");
         }
     }
@@ -194,7 +193,7 @@ impl Hub {
         match self.hub_directory(daemon).await {
             Ok(directory) => Ok(directory),
             Err(error) => {
-                let last = self.recall_tree().await?;
+                let last = self.recall_tree();
                 let going_by = match last.is_some() {
                     true => "the tree it last learned",
                     false => "no other machine's spaces",
@@ -207,32 +206,18 @@ impl Hub {
 
     /// This machine's ID at the hub and the directory the tree it last
     /// learned holds, if it learned one.
-    pub(super) async fn recall_tree(&self) -> Result<Option<(MemberId, Directory)>> {
-        let last = self.known_tree.lock().unwrap().clone();
-        let known = match last {
-            Some(known) => Some(known),
-            None => self.store.read(|db| load(db)).await?,
-        };
-        Ok(known.map(Known::directory))
+    pub(super) fn recall_tree(&self) -> Option<(MemberId, Directory)> {
+        load(&self.store.state()).cloned().map(Known::directory)
     }
 }
 
-fn store(tx: &Write<'_>, known: &Known) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_known_tree (id, tree) VALUES (1, ?1)
-            ON CONFLICT(id) DO UPDATE SET tree=excluded.tree",
-        [Json::<KnownTree>::new(known.clone())],
-    )?;
+fn store(tx: &Write<'_>, known: Known) -> Result<()> {
+    tx.put(&KnownTreeWriter::new(), known);
     Ok(())
 }
 
-fn load(tx: &Connection) -> Result<Option<Known>> {
-    let tree = tx
-        .query_row("SELECT tree FROM hub_known_tree WHERE id=1", [], |row| {
-            row.get::<_, Json<KnownTree>>(0)
-        })
-        .optional()?;
-    Ok(tree.map(Json::into_inner))
+fn load(state: &State) -> Option<&Known> {
+    state.get::<KnownTree>(&Key::new(TREE))
 }
 
 #[cfg(test)]

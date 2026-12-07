@@ -32,7 +32,7 @@ fn granted_to(db: &Connection) -> Option<MemberId> {
 #[test]
 fn one_machine_is_granted_a_task_and_another_finds_it_taken() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     let first = claim(&tx, &task().space, &member("server"), at(30)).unwrap();
     assert_eq!(first.unwrap().number, 7);
@@ -45,7 +45,7 @@ fn one_machine_is_granted_a_task_and_another_finds_it_taken() {
 #[test]
 fn a_granted_task_comes_back_to_its_claimer_after_a_lost_answer() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
     let again = claim(&tx, &task().space, &member("server"), at(40)).unwrap();
@@ -60,7 +60,7 @@ fn a_granted_task_comes_back_to_its_claimer_after_a_lost_answer() {
 #[test]
 fn a_confirmation_drops_the_task_only_for_its_claimer() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
     confirm(&tx, &task().space, &member("desk"), true).unwrap();
@@ -72,7 +72,7 @@ fn a_confirmation_drops_the_task_only_for_its_claimer() {
 #[test]
 fn a_send_of_a_task_another_machine_was_granted_adds_nothing() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
     let renamed = task().named("renamed".parse().unwrap());
@@ -84,7 +84,7 @@ fn a_send_of_a_task_another_machine_was_granted_adds_nothing() {
 #[test]
 fn a_change_or_removal_waits_while_a_machine_is_granted_the_task() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     let renamed = change(&tx, &task().space, |task| {
         Some(task.named("renamed".parse().unwrap()))
@@ -118,7 +118,7 @@ fn the_pool_lists_its_tasks_oldest_first() {
 #[test]
 fn a_send_its_caller_retries_after_a_claim_adds_nothing() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
     confirm(&tx, &task().space, &member("server"), true).unwrap();
@@ -130,7 +130,7 @@ fn a_send_its_caller_retries_after_a_claim_adds_nothing() {
 #[test]
 fn a_send_retried_after_a_cancel_stays_cancelled() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     take(&tx, &task().space).unwrap();
     let again = put(&tx, &member("laptop"), &task(), at(30)).unwrap();
@@ -148,7 +148,7 @@ fn a_send_retried_after_a_cancel_stays_cancelled() {
 #[test]
 fn a_send_of_a_space_another_machine_records_adds_nothing() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("desk"), at(30)).unwrap();
     confirm(&tx, &task().space, &member("desk"), true).unwrap();
@@ -159,7 +159,7 @@ fn a_send_of_a_space_another_machine_records_adds_nothing() {
 #[test]
 fn a_refused_start_leaves_no_number_kept_for_its_claimer() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
     confirm(&tx, &task().space, &member("server"), false).unwrap();
@@ -171,7 +171,7 @@ fn a_refused_start_leaves_no_number_kept_for_its_claimer() {
 #[test]
 fn a_grant_hands_the_space_to_its_claimer_and_a_refusal_takes_it_back() {
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     let claimer = |tx: &rusqlite::Connection| -> Option<String> {
         tx.query_row(
             "SELECT member_id FROM hub_space_claims WHERE space_id=?1",
@@ -216,7 +216,7 @@ fn working(
 fn a_second_sole_claim_of_a_pooled_issue_is_refused() {
     use shoal_protocol::links::issue::Claim;
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(
         &tx,
         &member("laptop"),
@@ -254,7 +254,7 @@ fn a_second_sole_claim_of_a_pooled_issue_is_refused() {
 fn a_sole_claim_below_a_recorded_space_of_the_worker_s_line_is_kept() {
     use shoal_protocol::links::issue::Claim;
     let mut db = database();
-    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
     put(
         &tx,
         &member("laptop"),
