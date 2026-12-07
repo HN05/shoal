@@ -16,6 +16,7 @@ use shoal_protocol::hub::pool::{Grant, PoolEntry, PooledTask, PooledWork};
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
+use crate::members::record::HubMemberKind;
 use crate::{
     kept_messages::{self, Kept},
     log,
@@ -26,9 +27,8 @@ shoal_store::stored_record! {
     /// A pooled task, with the number the pool holds for its space and the
     /// machine it is granted to.
     pub(crate) PoolKind(Pooled) kind hub_pool {
-        const REFERENCES: &'static [Reference<Pooled>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<Pooled>] = &[Reference::kind::<HubMemberKind>(
             "granted_to",
-            ("hub_members", "id"),
             |pooled| (pooled.grant.as_ref()).map(|grant| Key::new(grant.machine.as_str())),
             OnRemove::Refuse,
         )];
@@ -52,9 +52,8 @@ shoal_store::stored_record! {
     /// A machine's send of a pooled task as its caller, until it confirms
     /// a claim of it.
     pub(crate) ReceiptKind(Receipt) kind hub_pool_receipts {
-        const REFERENCES: &'static [Reference<Receipt>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<Receipt>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |receipt| Some(Key::new(receipt.member_id.as_str())),
             OnRemove::Refuse,
         )];
@@ -239,7 +238,9 @@ fn keep(tx: &Write<'_>, sender: &MemberId, task: &PooledTask, now: UnixTime) -> 
 /// Whether `sender` sent the task of `space` before, since it last
 /// confirmed a claim of it.
 fn sent_before(state: &State, sender: &MemberId, space: &SpaceId) -> bool {
-    state.get::<ReceiptKind>(&receipt_key(space, sender)).is_some()
+    state
+        .get::<ReceiptKind>(&receipt_key(space, sender))
+        .is_some()
 }
 
 /// Drop the receipt of what `member` sent of the task of `space`, which it
@@ -319,7 +320,11 @@ pub(super) fn claim(
     machine: &MemberId,
     now: UnixTime,
 ) -> Result<Option<PooledTask>> {
-    let Some(mut pooled) = tx.state().get::<PoolKind>(&Key::new(space.as_str())).cloned() else {
+    let Some(mut pooled) = tx
+        .state()
+        .get::<PoolKind>(&Key::new(space.as_str()))
+        .cloned()
+    else {
         return Ok(None);
     };
     match &pooled.grant {
@@ -355,7 +360,11 @@ pub(super) fn ungrant(tx: &Write<'_>, space: &SpaceId, machine: &MemberId) -> bo
     let Some(pooled) = state.get::<PoolKind>(&Key::new(space.as_str())) else {
         return false;
     };
-    if !pooled.grant.as_ref().is_some_and(|grant| &grant.machine == machine) {
+    if !pooled
+        .grant
+        .as_ref()
+        .is_some_and(|grant| &grant.machine == machine)
+    {
         return false;
     }
     let mut pooled = pooled.clone();
@@ -381,7 +390,12 @@ pub(super) fn confirm(
     }
     let key = Key::new(space.as_str());
     let number = (tx.state().get::<PoolKind>(&key))
-        .filter(|pooled| pooled.grant.as_ref().is_some_and(|grant| &grant.machine == machine))
+        .filter(|pooled| {
+            pooled
+                .grant
+                .as_ref()
+                .is_some_and(|grant| &grant.machine == machine)
+        })
         .map(|pooled| pooled.number);
     if number.is_some() {
         tx.remove(&PoolWriter::new(), &key);

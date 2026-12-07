@@ -431,9 +431,7 @@ impl Hub {
     /// The member `id`, refused once the hub revoked it.
     async fn admitted_member(&self, id: &MemberId) -> Result<Member> {
         let own = self.hub_identity().await?.public.clone();
-        let id = id.clone();
-        let recorded = self.store.read(move |tx| members::find(tx, &id, &own));
-        match recorded.await? {
+        match members::find(&self.store.state(), id, &own) {
             Some(recorded) if recorded.revoked_at.is_none() => Ok(recorded.member),
             _ => Err(anyhow!("the hub revoked this machine's credential")),
         }
@@ -444,9 +442,11 @@ impl Hub {
         self.own_member().await?;
         let own = self.hub_identity().await?.public.clone();
         let now = UnixTime::now();
-        let (mut members, revoked) = (self.store)
-            .read(move |tx| Ok((members::list(tx, &own)?, members::revoked(tx, &own, now)?)))
-            .await?;
+        let state = self.store.state();
+        let (mut members, revoked) = (
+            members::list(&state, &own),
+            members::revoked(&state, &own, now),
+        );
         let connected = self.links.connected();
         for member in &mut members {
             member.connected = member.hub || connected.contains(&member.id);
@@ -477,7 +477,7 @@ impl Hub {
         let (revoked, follow_ups) = self
             .store
             .write(move |tx| {
-                let member = members::select(tx, &selector, &own)?;
+                let member = members::select(&tx.state(), &selector, &own)?;
                 if member.hub {
                     return Err(Refusal::new(
                         Reason::NotReady,
@@ -493,7 +493,7 @@ impl Hub {
                 packages::forget_dark(tx, &member.id)?;
                 packages::revoked(tx, &member.id)?;
                 super::pool::forget(tx, &member.id)?;
-                let fetched = super::value_fetches::of(&tx.read(), &member.id)?;
+                let fetched = super::value_fetches::of(&tx.state(), &member.id);
                 Ok((Revoked { member, fetched }, follow_ups))
             })
             .await?;

@@ -2,9 +2,8 @@
 //! a decision reads in its own write whether a machine is back.
 //! `docs/design/hub.md` (Taking over a space) says why.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::member_ids::MemberId;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use super::record::{self, OpenLink};
 
@@ -40,11 +39,9 @@ pub(crate) fn closed(tx: &Write<'_>, id: &MemberId, link: &OpenLink) -> Result<(
 
 /// Whether a link of the member `id` that the daemon run `run` registered
 /// is open.
-pub(crate) fn is_open(tx: &Connection, id: &MemberId, run: &str) -> Result<bool> {
-    let stored = record::stored(tx, id)?;
-    Ok(stored
-        .and_then(|stored| stored.link)
-        .is_some_and(|link| link.run == run))
+pub(crate) fn is_open(state: &State, id: &MemberId, run: &str) -> bool {
+    let stored = record::stored(state, id);
+    (stored.and_then(|stored| stored.link.as_ref())).is_some_and(|link| link.run == run)
 }
 
 /// Record whether the member `id` is leaving: it hands its spaces over, or
@@ -55,8 +52,8 @@ pub(crate) fn set_leaving(tx: &Write<'_>, id: &MemberId, leaving: bool) -> Resul
 }
 
 /// Whether the member `id` is leaving.
-pub(crate) fn is_leaving(tx: &Connection, id: &MemberId) -> Result<bool> {
-    Ok(record::stored(tx, id)?.is_some_and(|stored| stored.leaving))
+pub(crate) fn is_leaving(state: &State, id: &MemberId) -> bool {
+    record::stored(state, id).is_some_and(|stored| stored.leaving)
 }
 
 #[cfg(test)]

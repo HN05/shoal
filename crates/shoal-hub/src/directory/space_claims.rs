@@ -11,14 +11,14 @@ use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
 use super::{numbers, records::ensure_admitted};
+use crate::members::record::HubMemberKind;
 
 shoal_store::stored_record! {
     /// A machine's claim of a space ID, with the revision the hub took it
     /// in.
     pub(crate) SpaceClaimKind(StoredClaim) kind hub_space_claims {
-        const REFERENCES: &'static [Reference<StoredClaim>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredClaim>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |claim| Some(Key::new(claim.member_id.as_str())),
             OnRemove::Refuse,
         )];
@@ -97,7 +97,7 @@ pub(super) struct Kept<'a> {
 /// Record that `member` claims the space `id` from this revision, unless
 /// the hub revoked it meanwhile. A claim taken again counts from this one.
 pub(super) fn claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
-    ensure_admitted(tx, member)?;
+    ensure_admitted(&tx.state(), member)?;
     let claim = StoredClaim {
         space_id: id.clone(),
         member_id: member.clone(),
@@ -185,7 +185,10 @@ pub(super) fn abandoned(claims: Vec<Claim>, kept: &Kept<'_>) -> Vec<SpaceId> {
 
 /// The next revision, later than every one taken before it committed.
 pub(super) fn next_revision(tx: &Write<'_>) -> Result<Revision> {
-    let latest = tx.state().get::<RevisionKind>(&Key::new(LATEST)).map(|last| last.revision);
+    let latest = tx
+        .state()
+        .get::<RevisionKind>(&Key::new(LATEST))
+        .map(|last| last.revision);
     let revision = latest.unwrap_or_default().next();
     tx.put(&RevisionWriter::new(), LastRevision { revision });
     Ok(revision)

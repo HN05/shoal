@@ -2,7 +2,6 @@
 //! reported the space moved away, granted in the transaction that reads the
 //! listing and the other claims.
 use anyhow::{Result, bail};
-use rusqlite::Connection;
 use shoal_ids::{
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
@@ -41,9 +40,9 @@ pub(super) fn claim(
     id: &SpaceId,
 ) -> Result<Option<SpaceNumber>> {
     match refusal(member, &held(&tx.state(), id)) {
-        Some(Refused::Runs(owner)) => bail!("machine {} runs the space", name(tx, &owner)?),
+        Some(Refused::Runs(owner)) => bail!("machine {} runs the space", name(&tx.state(), &owner)),
         Some(Refused::Claims(claimant)) => {
-            bail!("machine {} claims the space", name(tx, &claimant)?)
+            bail!("machine {} claims the space", name(&tx.state(), &claimant))
         }
         None => {}
     }
@@ -75,8 +74,8 @@ pub(super) fn refusal(member: &MemberId, held: &Held) -> Option<Refused> {
 }
 
 /// The name of the machine `id`, else its ID.
-fn name(tx: &Connection, id: &MemberId) -> Result<String> {
-    Ok(members::name(tx, id)?.unwrap_or_else(|| id.to_string()))
+fn name(state: &State, id: &MemberId) -> String {
+    members::name(state, id).unwrap_or_else(|| id.to_string())
 }
 
 #[cfg(test)]

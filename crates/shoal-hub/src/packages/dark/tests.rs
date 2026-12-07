@@ -19,10 +19,8 @@ fn id(id: &str) -> SpaceId {
 /// since when, and when it recorded `member` dark.
 async fn recorded(hub: &Hub, member: &str) -> (Option<UnixTime>, Vec<(String, Option<UnixTime>)>) {
     let member = MemberId::from(member.to_owned());
-    let (dark, lags) = (hub.store)
-        .read(move |read| Ok((dark_at(read, &member)?, lags_of(read.state(), &member))))
-        .await
-        .unwrap();
+    let state = hub.store.state();
+    let (dark, lags) = (dark_at(&state, &member), lags_of(&state, &member));
     let mut lags: Vec<(String, Option<UnixTime>)> = (lags.into_iter())
         .map(|(space, since)| (space.to_string(), since))
         .collect();
@@ -50,11 +48,7 @@ async fn a_package_sent_after_the_notice_catches_its_space_up_until_the_link_ope
     hub.hear_going_dark(&laptop, (lagging, vec![id("plan")]))
         .await
         .unwrap();
-    let dark_machines = hub
-        .store
-        .read(|db| taking_over::dark_machines(db))
-        .await
-        .unwrap();
+    let dark_machines = taking_over::dark_machines(&hub.store.state());
     assert_eq!(dark_machines[0].busy, [id("plan")].into());
     let (dark, lags) = recorded(&hub, "laptop").await;
     assert!(dark.is_some());
@@ -162,20 +156,22 @@ fn a_drop_at_risk_lags_as_the_last_report_said_and_unknown_where_no_package_is_k
 
 #[test]
 fn only_a_member_with_a_dark_time_is_dark() {
-    let row = |id: &str, dark_at: Option<i64>| crate::members::record::MemberRow {
+    let row = |id: &str, dark_at: Option<i64>| crate::members::record::HubMember {
         id: MemberId::from(id.to_owned()),
         number: None,
         kind: shoal_protocol::hub::MemberKind::Machine,
         key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             .parse()
             .unwrap(),
+        battery: None,
+        availability: Default::default(),
         stored: crate::members::record::StoredMember {
             dark_at: dark_at.map(UnixTime::from_seconds),
             takeover_after_minutes: Some(30),
             ..crate::members::record::StoredMember::new(id, UnixTime::from_seconds(0))
         },
     };
-    let dark = dark(vec![row("laptop", Some(5)), row("desk", None)]);
+    let dark = dark(&[row("laptop", Some(5)), row("desk", None)]);
     let laptop = Dark {
         member: MemberId::from("laptop".to_owned()),
         dark_at: UnixTime::from_seconds(5),
@@ -198,7 +194,10 @@ pub(super) fn lags() -> Vec<StoredLag> {
         member_id: MemberId::from("laptop".to_owned()),
         since,
     };
-    vec![lag("behind", Some(UnixTime::from_seconds(1_700_000_000))), lag("unknown", None)]
+    vec![
+        lag("behind", Some(UnixTime::from_seconds(1_700_000_000))),
+        lag("unknown", None),
+    ]
 }
 
 pub(super) fn dark_spaces() -> Vec<DarkSpace> {

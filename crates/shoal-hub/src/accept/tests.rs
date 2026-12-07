@@ -132,7 +132,7 @@ async fn hub_with_laptop(
     let laptop = (hub.store)
         .write(move |tx| {
             let id = members::join(tx, kind, "laptop", &key)?;
-            Ok(members::find(tx, &id, &own)?.unwrap().member)
+            Ok(members::find(&tx.state(), &id, &own).unwrap().member)
         })
         .await
         .unwrap();

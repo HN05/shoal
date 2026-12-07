@@ -1,8 +1,20 @@
 use super::*;
 
-pub(super) fn members() -> Vec<StoredMember> {
+pub(super) fn members() -> Vec<HubMember> {
+    let member = |(id, number, key): (&str, Option<u32>, u8), stored| HubMember {
+        id: MemberId::from(id.to_owned()),
+        number: number.map(MemberNumber::new),
+        kind: MemberKind::Machine,
+        key: PublicKey::try_from([key; 32].as_slice()).unwrap(),
+        battery: (key == 3).then_some(true),
+        availability: match key {
+            3 => AvailabilitySetting::Intermittent,
+            _ => AvailabilitySetting::Auto,
+        },
+        stored,
+    };
     let at = UnixTime::from_seconds;
-    vec![
+    let [laptop, desk, server] = [
         StoredMember::new("laptop", at(1)),
         StoredMember {
             name: "desk".to_owned(),
@@ -24,6 +36,16 @@ pub(super) fn members() -> Vec<StoredMember> {
             }),
             leaving: true,
             ..StoredMember::new("server", at(8))
+        },
+    ];
+    vec![
+        member(("laptop", Some(1), 1), laptop),
+        member(("desk", None, 2), desk),
+        member(("server", None, 3), server),
+        HubMember {
+            kind: MemberKind::Device,
+            availability: AvailabilitySetting::AlwaysOn,
+            ..member(("phone", Some(2), 4), StoredMember::new("phone", at(9)))
         },
     ]
 }

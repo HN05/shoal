@@ -94,10 +94,7 @@ impl Hub {
             claim.time
         );
         let own = self.hub_identity().await?.public.clone();
-        let member = claim.member.clone();
-        let recorded = (self.store)
-            .read(move |tx| members::find(tx, &member, &own))
-            .await?;
+        let recorded = members::find(&self.store.state(), &claim.member, &own);
         let key = match recorded {
             Some(recorded) if recorded.revoked_at.is_none() => recorded.key,
             _ => return Err(anyhow!("no paired member {}", claim.member)),

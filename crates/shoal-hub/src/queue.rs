@@ -17,6 +17,7 @@ use shoal_protocol::hub::{
 use shoal_protocol::protocol::{Body, Response};
 
 use super::session::{Calls, Unanswered, Unsent};
+use crate::members::record::HubMemberKind;
 use crate::{
     Hub,
     daemon::Daemon,
@@ -45,9 +46,8 @@ shoal_store::stored_record! {
     /// A call the hub holds for an offline machine, kept as its sender's
     /// release sent it, with who sent it, what it is and when it expires.
     pub(crate) HeldKind(StoredHeld) kind hub_queue {
-        const REFERENCES: &'static [Reference<StoredHeld>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredHeld>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |held| Some(Key::new(held.member_id.as_str())),
             OnRemove::Refuse,
         )];
@@ -387,8 +387,10 @@ fn claim_first(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<Optio
 
 /// The calls held for `member`, oldest first.
 fn held_by(state: &State, member: &MemberId) -> Vec<StoredHeld> {
-    let mut held: Vec<StoredHeld> =
-        (state.find::<HeldKind>(&BY_MEMBER, &Key::new(member.as_str()))).cloned().collect();
+    let mut held: Vec<StoredHeld> = (state
+        .find::<HeldKind>(&BY_MEMBER, &Key::new(member.as_str())))
+    .cloned()
+    .collect();
     held.sort_by_key(|held| held.seq);
     held
 }

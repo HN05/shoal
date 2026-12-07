@@ -15,16 +15,16 @@ fn a_link_reads_open_only_in_the_run_that_registered_it_until_it_ends() {
     let tx = crate::test_support::write(&mut db).unwrap();
     set_leaving(&tx, &laptop, true).unwrap();
     opened(&tx, &laptop, link(1, "now")).unwrap();
-    assert!(is_open(&tx, &laptop, "now").unwrap());
-    assert!(!is_open(&tx, &laptop, "later").unwrap());
+    assert!(is_open(&tx.state(), &laptop, "now"));
+    assert!(!is_open(&tx.state(), &laptop, "later"));
     // A link opened again is back, so no longer leaving.
-    assert!(!is_leaving(&tx, &laptop).unwrap());
+    assert!(!is_leaving(&tx.state(), &laptop));
     // The end of a link a newer one replaced leaves the newer open.
     opened(&tx, &laptop, link(2, "now")).unwrap();
     closed(&tx, &laptop, &link(1, "now")).unwrap();
-    assert!(is_open(&tx, &laptop, "now").unwrap());
+    assert!(is_open(&tx.state(), &laptop, "now"));
     closed(&tx, &laptop, &link(2, "now")).unwrap();
-    assert!(!is_open(&tx, &laptop, "now").unwrap());
+    assert!(!is_open(&tx.state(), &laptop, "now"));
 }
 
 #[test]
@@ -36,8 +36,8 @@ fn an_older_link_recorded_after_a_newer_one_leaves_the_newer_open() {
     opened(&tx, &laptop, link(2, "now")).unwrap();
     opened(&tx, &laptop, link(1, "now")).unwrap();
     closed(&tx, &laptop, &link(1, "now")).unwrap();
-    assert!(is_open(&tx, &laptop, "now").unwrap());
+    assert!(is_open(&tx.state(), &laptop, "now"));
     // A link of a later run replaces one of an earlier run, whatever its token.
     opened(&tx, &laptop, link(1, "later")).unwrap();
-    assert!(is_open(&tx, &laptop, "later").unwrap());
+    assert!(is_open(&tx.state(), &laptop, "later"));
 }

@@ -13,11 +13,12 @@ fn joined(db: &mut Connection, name: &str, byte: u8) -> MemberId {
     id
 }
 
-fn number(db: &Connection, id: &MemberId) -> Option<u32> {
-    db.query_row("SELECT number FROM hub_members WHERE id=?1", [id], |row| {
-        row.get(0)
-    })
-    .unwrap()
+fn number(db: &mut Connection, id: &MemberId) -> Option<u32> {
+    let tx = crate::test_support::write(db).unwrap();
+    let member = record::get(&tx.state(), id).cloned();
+    member
+        .and_then(|member| member.number)
+        .map(MemberNumber::get)
 }
 
 /// Record that the hub revoked `id` `days` days ago.
@@ -35,13 +36,14 @@ fn a_member_takes_the_smallest_number_no_member_holds() {
     let desk = joined(&mut db, "desk", 2);
     let laptop = joined(&mut db, "laptop", 3);
     assert_eq!(
-        [&hub, &desk, &laptop].map(|id| number(&db, id)),
+        [&hub, &desk, &laptop].map(|id| number(&mut db, id)),
         [Some(1), Some(2), Some(3)]
     );
-    db.execute("UPDATE hub_members SET number=NULL WHERE id=?1", [&desk])
-        .unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    record::release_number(&tx, &desk);
+    tx.commit().unwrap();
     let phone = joined(&mut db, "phone", 4);
-    assert_eq!(number(&db, &phone), Some(2));
+    assert_eq!(number(&mut db, &phone), Some(2));
 }
 
 #[test]
@@ -51,9 +53,9 @@ fn a_revoked_member_holds_its_number_through_the_quiet_period() {
     let desk = joined(&mut db, "desk", 2);
     revoked_days_ago(&mut db, &desk, 6);
     let laptop = joined(&mut db, "laptop", 3);
-    assert_eq!(number(&db, &laptop), Some(3));
+    assert_eq!(number(&mut db, &laptop), Some(3));
     let tx = crate::test_support::write(&mut db).unwrap();
-    let listed = revoked(&tx, &key(1), UnixTime::now()).unwrap();
+    let listed = revoked(&tx.state(), &key(1), UnixTime::now());
     assert_eq!(
         (listed.iter())
             .map(|revoked| (revoked.member.name.as_str(), revoked.member.number.get()))
@@ -64,10 +66,10 @@ fn a_revoked_member_holds_its_number_through_the_quiet_period() {
 
     revoked_days_ago(&mut db, &desk, 8);
     let phone = joined(&mut db, "phone", 4);
-    assert_eq!(number(&db, &phone), Some(2));
-    assert_eq!(number(&db, &desk), None);
+    assert_eq!(number(&mut db, &phone), Some(2));
+    assert_eq!(number(&mut db, &desk), None);
     let tx = crate::test_support::write(&mut db).unwrap();
-    assert!(revoked(&tx, &key(1), UnixTime::now()).unwrap().is_empty());
+    assert!(revoked(&tx.state(), &key(1), UnixTime::now()).is_empty());
 }
 
 #[test]
@@ -77,11 +79,11 @@ fn a_selector_of_digits_selects_by_number_and_never_by_name() {
     let desk = joined(&mut db, "desk", 2);
     joined(&mut db, "3", 3);
     let tx = crate::test_support::write(&mut db).unwrap();
-    assert_eq!(select(&tx, "2", &key(1)).unwrap().id, desk);
-    assert_eq!(select(&tx, "desk", &key(1)).unwrap().id, desk);
-    assert_eq!(select(&tx, "3", &key(1)).unwrap().name, "3");
-    assert!(select(&tx, "4", &key(1)).is_err());
-    assert!(select(&tx, "99999999999", &key(1)).is_err());
+    assert_eq!(select(&tx.state(), "2", &key(1)).unwrap().id, desk);
+    assert_eq!(select(&tx.state(), "desk", &key(1)).unwrap().id, desk);
+    assert_eq!(select(&tx.state(), "3", &key(1)).unwrap().name, "3");
+    assert!(select(&tx.state(), "4", &key(1)).is_err());
+    assert!(select(&tx.state(), "99999999999", &key(1)).is_err());
 }
 
 #[test]
@@ -109,18 +111,20 @@ fn own_name(host: &str) -> String {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = crate::test_support::write(&mut db).unwrap();
     record_own(&tx, &key(1), host).unwrap();
-    let own = list(&tx, &key(1)).unwrap();
+    let own = list(&tx.state(), &key(1));
     assert_eq!(own[0].number.get(), 1);
     own[0].name.clone()
 }
 
 /// A machine's row, named as its ID, with its own key.
-fn row(id: &str, number: Option<u32>, revoked_at: Option<i64>) -> MemberRow {
-    MemberRow {
+fn row(id: &str, number: Option<u32>, revoked_at: Option<i64>) -> HubMember {
+    HubMember {
         id: MemberId::from(id.to_owned()),
         number: number.map(MemberNumber::new),
         kind: MemberKind::Machine,
         key: key(id.as_bytes()[0]),
+        battery: None,
+        availability: AvailabilitySetting::Auto,
         stored: StoredMember {
             revoked_at: revoked_at.map(UnixTime::from_seconds),
             ..StoredMember::new(id, UnixTime::from_seconds(0))
@@ -136,7 +140,7 @@ fn only_a_numbered_member_revoked_before_the_quiet_period_gives_its_number_up() 
         row("released", None, Some(5)),
         row("admitted", Some(3), None),
     ];
-    let quiet = quiet_numbers(&rows, UnixTime::from_seconds(10));
+    let quiet = quiet_numbers(&rows.each_ref(), UnixTime::from_seconds(10));
     assert_eq!(quiet, [&MemberId::from("quiet".to_owned())]);
 }
 
@@ -149,7 +153,7 @@ fn the_hub_s_own_machine_comes_first_then_the_others_by_number() {
         row("gone", Some(4), Some(1)),
     ];
     let own = key(b's');
-    let admitted = in_order(rows, &own, |recorded| recorded.revoked_at.is_none());
+    let admitted = in_order(&rows, &own, |recorded| recorded.revoked_at.is_none());
     let ids: Vec<_> = admitted
         .iter()
         .map(|recorded| recorded.member.id.as_str())

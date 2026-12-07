@@ -4,7 +4,6 @@
 use std::collections::HashSet;
 
 use anyhow::{Result, anyhow, bail, ensure};
-use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_store::{State, Write};
 
@@ -24,8 +23,8 @@ pub(crate) struct Connected<'a> {
 
 impl Connected<'_> {
     /// Whether `member` counts as connected, as the store records its link.
-    fn holds(&self, tx: &Connection, member: &MemberId) -> Result<bool> {
-        Ok(member == self.own || members::links::is_open(tx, member, self.run)?)
+    fn holds(&self, state: &State, member: &MemberId) -> bool {
+        member == self.own || members::links::is_open(state, member, self.run)
     }
 }
 
@@ -48,7 +47,7 @@ pub(crate) fn record_takeover(
     ensure!(&owner != claimer, "space {id} is already this machine's");
     let recorded = handovers::of_space(&tx.state(), &owner, id)?;
     let standing = recorded.as_ref().map(|recorded| &recorded.standing);
-    let connected = connected.holds(tx, &owner)?;
+    let connected = connected.holds(&tx.state(), &owner);
     let step = match decide_claim(id, standing, claimer, connected) {
         Ok(step) => step,
         Err(refused) => return Err(refusal(&tx.state(), id, refused)),
@@ -69,7 +68,9 @@ pub(crate) fn record_arrivals(
     let mut follow_ups = FollowUps::default();
     for recorded in handovers::all(&tx.state())? {
         let space = &recorded.standing.handover.space;
-        if !reported.contains(space) || directory::owner(&tx.state(), space).as_ref() != Some(member) {
+        if !reported.contains(space)
+            || directory::owner(&tx.state(), space).as_ref() != Some(member)
+        {
             continue;
         }
         let arrived = Event::Arrived { on: member.clone() };

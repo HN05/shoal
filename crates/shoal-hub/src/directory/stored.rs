@@ -12,14 +12,14 @@ use shoal_store::Key;
 use shoal_store::kinds::{Index, OnRemove, Reference};
 
 use crate::kept_messages::{self, Kept};
+use crate::members::record::HubMemberKind;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
     /// A space the directory lists, under the machine that owns it.
     pub(crate) ListingKind(StoredListing) kind hub_spaces {
-        const REFERENCES: &'static [Reference<StoredListing>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredListing>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |listing| Some(Key::new(listing.member_id.as_str())),
             OnRemove::Refuse,
         )];
@@ -41,9 +41,8 @@ shoal_store::stored_record! {
 shoal_store::stored_record! {
     /// A copy of a space that a machine reports while another owns its ID.
     pub(crate) CopyKind(StoredCopy) kind hub_space_copies {
-        const REFERENCES: &'static [Reference<StoredCopy>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredCopy>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |copy| Some(Key::new(copy.member_id.as_str())),
             OnRemove::Refuse,
         )];

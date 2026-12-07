@@ -108,8 +108,7 @@ impl Hub {
     async fn own_identity(&self, daemon: &dyn Daemon) -> Result<(MemberId, String)> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
-            let id = own.clone();
-            let name = self.store.read(move |tx| members::name(tx, &id)).await?;
+            let name = members::name(&self.store.state(), &own);
             let name = name.ok_or_else(|| anyhow!("the hub's own machine is not recorded"))?;
             return Ok((own, name));
         }
@@ -188,10 +187,7 @@ impl Hub {
     /// command.
     async fn value_machine(&self, named: &str) -> Result<Member> {
         let own = self.hub_identity().await?.public.clone();
-        let selector = named.to_owned();
-        let member = (self.store)
-            .read(move |tx| members::select(tx, &selector, &own))
-            .await?;
+        let member = members::select(&self.store.state(), named, &own)?;
         ensure!(
             member.kind == MemberKind::Machine,
             "{named} is a device, which runs no command"

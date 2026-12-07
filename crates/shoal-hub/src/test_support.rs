@@ -144,14 +144,9 @@ pub fn save_membership(
 /// member of the hub without a number.
 pub fn record_machine(tx: &shoal_store::Write<'_>, id: &str, key: &str) -> anyhow::Result<()> {
     let stored = crate::members::record::StoredMember::new(id, UnixTime::from_seconds(0));
-    tx.execute(
-        "INSERT INTO hub_members(id, kind, public_key, record) VALUES (?1,'machine',?2,?3)",
-        rusqlite::params![
-            id,
-            key,
-            shoal_store::records::Json::<crate::members::record::MemberRecord>::new(stored)
-        ],
-    )?;
+    let member = (&MemberId::from(id.to_owned()), None);
+    let kind = shoal_protocol::hub::MemberKind::Machine;
+    crate::members::record::insert(tx, member, kind, &key.parse()?, stored);
     Ok(())
 }
 
@@ -205,7 +200,8 @@ pub(crate) fn with_machines(ids: &[&str]) -> rusqlite::Connection {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write(&mut db).unwrap();
     for (index, id) in ids.iter().enumerate() {
-        record_machine(&tx, id, &format!("k{}", index + 1)).unwrap();
+        let key = shoal_protocol::hub::PublicKey::try_from([index as u8 + 1; 32].as_slice());
+        record_machine(&tx, id, &key.unwrap().to_string()).unwrap();
     }
     tx.commit().unwrap();
     db

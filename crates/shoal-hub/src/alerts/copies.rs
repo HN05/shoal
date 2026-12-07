@@ -104,8 +104,8 @@ pub(crate) fn record(
     member: &MemberId,
     users: UsersAlerts,
 ) -> Result<Option<AlertCopies>> {
-    let name =
-        members::name(tx, member)?.ok_or_else(|| anyhow!("the hub has no member {member}"))?;
+    let name = members::name(&tx.state(), member)
+        .ok_or_else(|| anyhow!("the hub has no member {member}"))?;
     let machine = Machine {
         id: member.clone(),
         name,
@@ -267,7 +267,10 @@ pub(crate) fn others(state: &State, except: &MemberId) -> Vec<Alert> {
         .filter(|copy| &copy.member_id != except && !copy.deleted)
         .collect();
     copies.sort_by(|a, b| (&a.member_id, a.id).cmp(&(&b.member_id, b.id)));
-    copies.into_iter().filter_map(|copy| readable(&copy.alert)).collect()
+    copies
+        .into_iter()
+        .filter_map(|copy| readable(&copy.alert))
+        .collect()
 }
 
 /// Drop `member`'s alerts, as once the hub revoked it.
@@ -323,8 +326,8 @@ fn cleared(state: &State, member: &MemberId, id: i64) -> bool {
 /// The hub's copy of `member`'s alert `marked`, unless another machine
 /// cleared it.
 fn shown(state: &State, member: &MemberId, marked: MarkedAlert) -> Option<Alert> {
-    let copy = copy_of(state, member, marked.id)
-        .filter(|copy| copy.seq == marked.seq && !copy.deleted)?;
+    let copy =
+        copy_of(state, member, marked.id).filter(|copy| copy.seq == marked.seq && !copy.deleted)?;
     readable(&copy.alert)
 }
 
@@ -345,7 +348,10 @@ struct Marks {
 }
 
 fn kept_numbers(state: &State, member: &MemberId) -> Vec<i64> {
-    copies_of(state, member).iter().map(|copy| copy.id).collect()
+    copies_of(state, member)
+        .iter()
+        .map(|copy| copy.id)
+        .collect()
 }
 
 #[cfg(test)]

@@ -282,7 +282,7 @@ impl Hub {
     /// own machine, else over its link.
     async fn retire_after_continuing(self: &Arc<Self>, daemon: &dyn Daemon, from: &MemberId) {
         match self.own_member().await {
-            Ok(own) if &own == from && !self.is_leaving(from).await => {
+            Ok(own) if &own == from && !self.is_leaving(from) => {
                 self.retire_own(daemon, from).await;
             }
             Ok(own) if &own == from => {}

@@ -1,7 +1,6 @@
 //! The hub's record of the machines that went dark, as by an announced
 //! sleep or shutdown, or a link that dropped while at risk, kept in its
 //! store so a restart of the hub's daemon changes nothing.
-use rusqlite::Connection;
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -13,15 +12,15 @@ use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 use tokio::sync::Notify;
 
+use crate::members::record::HubMemberKind;
 use crate::{Hub, daemon::Daemon, log, members::record, time::UnixTime};
 
 shoal_store::stored_record! {
     /// A space of a dark machine whose package lacked changes as it went
     /// dark, with since when, none when that is unknown.
     pub(crate) LagKind(StoredLag) kind hub_dark_lags {
-        const REFERENCES: &'static [Reference<StoredLag>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredLag>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |lag| Some(Key::new(lag.member_id.as_str())),
             OnRemove::Refuse,
         )];
@@ -40,9 +39,8 @@ shoal_store::stored_record! {
     /// A space of a dark machine that had something to do before its
     /// shutdown's stop, as its notice named it.
     pub(crate) BusyKind(DarkSpace) kind hub_dark_busy {
-        const REFERENCES: &'static [Reference<DarkSpace>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<DarkSpace>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |busy| Some(Key::new(busy.member_id.as_str())),
             OnRemove::Refuse,
         )];
@@ -61,9 +59,8 @@ shoal_store::stored_record! {
     /// A space of a dark machine the hub tried to take over, which it does
     /// not try again while the machine stays dark.
     pub(crate) TriedKind(DarkSpace) kind hub_dark_tried {
-        const REFERENCES: &'static [Reference<DarkSpace>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<DarkSpace>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |tried| Some(Key::new(tried.member_id.as_str())),
             OnRemove::Refuse,
         )];
@@ -256,7 +253,7 @@ fn record_unless_dark(
     at: UnixTime,
     lagging: &[Lagging],
 ) -> Result<()> {
-    match dark_at(tx, member)? {
+    match dark_at(&tx.state(), member) {
         Some(_) => Ok(()),
         None => record(tx, member, at, (lagging, &[])),
     }
@@ -303,14 +300,17 @@ pub(super) fn record_tried(tx: &Write<'_>, member: &MemberId, ids: &[SpaceId]) {
 /// next look tries again.
 pub(super) fn forget_tried(tx: &Write<'_>, member: &MemberId, ids: &[SpaceId]) {
     for id in ids {
-        tx.remove(&TriedWriter::new(), &Key::of(&[member.as_str(), id.as_str()]));
+        tx.remove(
+            &TriedWriter::new(),
+            &Key::of(&[member.as_str(), id.as_str()]),
+        );
     }
 }
 
-pub(super) fn dark_members(tx: &Connection) -> Result<HashSet<MemberId>> {
-    Ok((dark(record::rows(tx)?).into_iter())
+pub(super) fn dark_members(state: &State) -> HashSet<MemberId> {
+    (dark(record::all(state)).into_iter())
         .map(|dark| dark.member)
-        .collect())
+        .collect()
 }
 
 /// A member that went dark, as the hub records it.
@@ -324,21 +324,21 @@ struct Dark {
 }
 
 /// The members of `rows` that are dark.
-fn dark(rows: Vec<record::MemberRow>) -> Vec<Dark> {
-    (rows.into_iter())
-        .filter_map(|row| {
+fn dark<'a>(members: impl IntoIterator<Item = &'a record::HubMember>) -> Vec<Dark> {
+    (members.into_iter())
+        .filter_map(|member| {
             Some(Dark {
-                dark_at: row.stored.dark_at?,
-                takeover_after_minutes: row.stored.takeover_after_minutes,
-                member: row.id,
+                dark_at: member.stored.dark_at?,
+                takeover_after_minutes: member.stored.takeover_after_minutes,
+                member: member.id.clone(),
             })
         })
         .collect()
 }
 
 /// When `member` went dark, none while it is not dark.
-pub(crate) fn dark_at(tx: &Connection, member: &MemberId) -> Result<Option<UnixTime>> {
-    Ok(record::stored(tx, member)?.and_then(|stored| stored.dark_at))
+pub(crate) fn dark_at(state: &State, member: &MemberId) -> Option<UnixTime> {
+    record::stored(state, member).and_then(|stored| stored.dark_at)
 }
 
 /// Forget that `member` went dark, as once its link opened or the hub
@@ -368,7 +368,7 @@ pub(super) fn caught_up(
     id: &SpaceId,
     arrived_at: UnixTime,
 ) -> Result<()> {
-    if catches_up(dark_at(tx, member)?, arrived_at) {
+    if catches_up(dark_at(&tx.state(), member), arrived_at) {
         forget_lag(tx, member, id)?;
     }
     Ok(())

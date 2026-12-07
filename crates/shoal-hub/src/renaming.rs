@@ -6,7 +6,6 @@ use std::{
 };
 
 use anyhow::{Result, bail, ensure};
-use rusqlite::Connection;
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
@@ -22,6 +21,7 @@ use crate::{
     session::{Calls, unexpected},
     value_fetches,
 };
+use shoal_store::State;
 
 /// The most characters a member's name holds.
 const MAX_NAME_CHARS: usize = 40;
@@ -70,10 +70,10 @@ impl Hub {
         let _telling = self.claim(ClaimKind::MemberName, id.as_str()).await?;
         let renamed = (self.store)
             .write(move |tx| {
-                let mut member = members::select(tx, id.as_str(), &own)?;
-                ensure_free(tx, &name, &member.id)?;
+                let mut member = members::select(&tx.state(), id.as_str(), &own)?;
+                ensure_free(&tx.state(), &name, &member.id)?;
                 members::rename(tx, &member.id, &name)?;
-                let fetched_from = value_fetches::from(&tx.read(), &member.id)?;
+                let fetched_from = value_fetches::from(&tx.state(), &member.id);
                 let previous = std::mem::replace(&mut member.name, name);
                 Ok(Renamed {
                     previous,
@@ -88,10 +88,7 @@ impl Hub {
 
     /// The ID of the member `selector` names.
     async fn selected_member(&self, selector: &str, own: &PublicKey) -> Result<MemberId> {
-        let (selector, own) = (selector.to_owned(), own.clone());
-        (self.store)
-            .read(move |tx| Ok(members::select(tx, &selector, &own)?.id))
-            .await
+        Ok(members::select(&self.store.state(), selector, own)?.id)
     }
 
     /// As the hub: tell the machine `welcomed`, whose link now serves the
@@ -187,17 +184,13 @@ impl Hub {
     }
 
     /// The member `id` as the hub records it, none once it is gone or the
-    /// store cannot be read, which the log says.
+    /// hub's identity cannot be read, which the log says.
     async fn recorded_member(&self, id: &MemberId) -> Option<Member> {
-        let recorded = async {
-            let own = self.hub_identity().await?.public.clone();
-            let id = id.clone();
-            self.store
-                .read(move |tx| members::find(tx, &id, &own))
-                .await
-        };
-        match recorded.await {
-            Ok(recorded) => recorded.map(|recorded| recorded.member),
+        match self.hub_identity().await {
+            Ok(identity) => {
+                let recorded = members::find(&self.store.state(), id, &identity.public);
+                recorded.map(|recorded| recorded.member)
+            }
             Err(error) => {
                 log!("hub: could not read {id}'s name: {error:#}");
                 None
@@ -255,12 +248,12 @@ fn checked_name(name: &str) -> Result<String> {
 
 /// Refuse `name` for the member `id` when it would select another member:
 /// it is a member's ID, or another member the hub has not revoked has it.
-fn ensure_free(tx: &Connection, name: &str, id: &MemberId) -> Result<()> {
+fn ensure_free(state: &State, name: &str, id: &MemberId) -> Result<()> {
     ensure!(
-        !members::is_id(tx, name)?,
+        !members::is_id(state, name),
         "{name} is a member's ID, which selects that member"
     );
-    if members::name_held(tx, name, id)? {
+    if members::name_held(state, name, id) {
         let message = format!(
             "another machine or device is named {name}; rename that one first, or choose another name"
         );

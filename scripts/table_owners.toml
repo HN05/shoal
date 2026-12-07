@@ -76,9 +76,6 @@ shoal-daemon-base = [
 shoal-demos = [
     "demos",
 ]
-shoal-hub = [
-    "hub_members",
-]
 shoal-leases = [
     "container_projects",
     "ports",

@@ -60,7 +60,7 @@ impl Hub {
     /// spaces had something to do, and was not alerted for that drop yet.
     async fn alert_drops(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<()> {
         let directory = self.local_directory(daemon).await?;
-        let dark = self.store.read(|db| super::dark::dark_members(db)).await?;
+        let dark = super::dark::dark_members(&self.store.state());
         for (machine, dropped_at) in dropped(&directory, now, &dark) {
             let id = machine.id.clone();
             let held = held(&self.store.state(), &id, dropped_at)?;

@@ -34,7 +34,8 @@ shoal_store::operations_kind! {
 }
 
 /// An operation a machine runs on one of its spaces.
-pub(crate) type MemberOperationRecord = StoredOperation<SpaceId, MemberOperationKind, MemberOperation>;
+pub(crate) type MemberOperationRecord =
+    StoredOperation<SpaceId, MemberOperationKind, MemberOperation>;
 
 /// An operation's record. Its kind is a field beside it, and its fields
 /// tell the kinds apart: a hand-over's names when it began, which a package's
@@ -98,7 +99,7 @@ shoal_store::operations_kind! {
     /// retires its copy after the space ended elsewhere too.
     pub(crate) MachineOperations(MemberId, MachineOperationKind, MachineOperation)
         kind hub_machine_operations;
-    subjects = table("hub_members", "id");
+    subjects = kind(crate::members::record::HubMemberKind);
     schema = crate::SCHEMA;
     writer = MachineOperationWriter;
     samples = tests::machine_operations();

@@ -165,9 +165,9 @@ async fn the_hub_keeps_a_handed_over_package_and_answers_where_its_space_goes() 
     ended(&hub, "plan").await;
     // The laptop is shutting down, so it retires nothing until it says it
     // stays, as once its shutdown was cancelled.
-    assert!(hub.is_leaving(&laptop).await);
+    assert!(hub.is_leaving(&laptop));
     hub.hear_stay(&StandIn::default(), &laptop).await;
-    assert!(!hub.is_leaving(&laptop).await);
+    assert!(!hub.is_leaving(&laptop));
 }
 
 #[tokio::test]

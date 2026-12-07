@@ -228,12 +228,7 @@ impl Hub {
         if !self.is_hub(daemon) {
             return Ok(Err(not_hub()));
         }
-        let id = member.id.clone();
-        match self
-            .store
-            .read(move |tx| members::admitted(tx, &id))
-            .await?
-        {
+        match members::admitted(&self.store.state(), &member.id) {
             true => Ok(Ok(registration)),
             false => Ok(Err(revoked(member))),
         }
@@ -292,9 +287,7 @@ impl Hub {
             Intent::Join(joining) => Claimant::New(joining),
             Intent::Connect { member } => {
                 let own = self.hub_identity().await?.public.clone();
-                let id = member.clone();
-                let recorded = self.store.read(move |tx| members::find(tx, &id, &own));
-                match recorded.await? {
+                match members::find(&self.store.state(), member, &own) {
                     Some(recorded) => Claimant::Paired(Box::new(recorded)),
                     None => {
                         return Ok(Err(refusal(
@@ -356,7 +349,7 @@ impl Hub {
         self.store
             .write(move |tx| {
                 let id = members::join(tx, kind, &name, &key)?;
-                let recorded = members::find(tx, &id, &own)?;
+                let recorded = members::find(&tx.state(), &id, &own);
                 Ok(recorded.context("a member just recorded")?.member)
             })
             .await
@@ -423,12 +416,8 @@ impl Hub {
         let Ok(own) = (self.hub_identity().await).map(|identity| identity.public.clone()) else {
             return joining;
         };
-        let found = self.store.read({
-            let id = id.clone();
-            move |tx| members::find(tx, &id, &own)
-        });
-        match found.await {
-            Ok(Some(recorded)) => {
+        match members::find(&self.store.state(), &id, &own) {
+            Some(recorded) => {
                 let name = format!("{} {}", recorded.member.kind, recorded.member.name);
                 (Some(id), name)
             }

@@ -1,5 +1,28 @@
 {
   "$defs": {
+    "AvailabilitySetting": {
+      "enum": [
+        "auto",
+        "always_on",
+        "intermittent"
+      ],
+      "type": "string"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "MemberKind": {
+      "enum": [
+        "machine",
+        "device"
+      ],
+      "type": "string"
+    },
+    "MemberNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
     "OpenLink": {
       "properties": {
         "run": {
@@ -17,6 +40,9 @@
       ],
       "type": "object"
     },
+    "PublicKey": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -24,6 +50,16 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "availability": {
+      "$ref": "#/$defs/AvailabilitySetting",
+      "default": "auto"
+    },
+    "battery": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "dark_at": {
       "anyOf": [
         {
@@ -44,8 +80,14 @@
         }
       ]
     },
+    "id": {
+      "$ref": "#/$defs/MemberId"
+    },
     "joined_at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "kind": {
+      "$ref": "#/$defs/MemberKind"
     },
     "last_seen": {
       "anyOf": [
@@ -73,6 +115,16 @@
     "name": {
       "type": "string"
     },
+    "number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MemberNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "present_since": {
       "anyOf": [
         {
@@ -82,6 +134,9 @@
           "type": "null"
         }
       ]
+    },
+    "public_key": {
+      "$ref": "#/$defs/PublicKey"
     },
     "revoked_at": {
       "anyOf": [
@@ -109,9 +164,13 @@
     }
   },
   "required": [
+    "id",
+    "kind",
+    "public_key",
+    "availability",
     "name",
     "joined_at"
   ],
-  "title": "StoredMember",
+  "title": "HubMember",
   "type": "object"
 }

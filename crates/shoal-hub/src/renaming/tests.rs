@@ -38,10 +38,7 @@ async fn hub() -> (tempfile::TempDir, Arc<Hub>) {
 /// The hub's members, as the hub lists them.
 async fn listed(hub: &Hub) -> Vec<Member> {
     let own = hub.hub_identity().await.unwrap().public.clone();
-    (hub.store)
-        .read(move |tx| members::list(tx, &own))
-        .await
-        .unwrap()
+    members::list(&hub.store.state(), &own)
 }
 
 async fn named(hub: &Hub, name: &str) -> Member {
@@ -89,8 +86,8 @@ async fn renaming_changes_the_name_the_hub_lists_and_selects() {
     );
     assert_eq!(named(&hub, "desk").await.id, laptop.id);
     let own = hub.hub_identity().await.unwrap().public.clone();
-    let selected = (hub.store).read(move |tx| members::select(tx, "desk", &own));
-    assert_eq!(selected.await.unwrap().id, laptop.id);
+    let selected = members::select(&hub.store.state(), "desk", &own);
+    assert_eq!(selected.unwrap().id, laptop.id);
 }
 
 #[tokio::test]

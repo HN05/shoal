@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -22,15 +21,15 @@ use super::{
         Stored, StoredCopy, StoredListing, copy_key,
     },
 };
+use crate::members::record::HubMemberKind;
 use crate::{log, time::UnixTime};
 
 shoal_store::stored_record! {
     /// What a machine keeps of a removed space, which a restore lists
     /// again.
     pub(crate) KeptRemovedKind(StoredKept) kind hub_kept_removed {
-        const REFERENCES: &'static [Reference<StoredKept>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredKept>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |kept| Some(Key::new(kept.member_id.as_str())),
             OnRemove::Refuse,
         )];
@@ -63,7 +62,7 @@ pub(crate) struct StoredKept {
 /// IDs it reported that another machine owns. A member the hub revoked
 /// meanwhile, whose spaces left the directory, is refused.
 pub(super) fn apply(tx: &Write<'_>, member: &MemberId, report: Report) -> Result<Vec<Conflict>> {
-    ensure_admitted(tx, member)?;
+    ensure_admitted(&tx.state(), member)?;
     let (changed, removed) = match report {
         Report::Whole(spaces) => {
             let reported: HashSet<&SpaceId> = spaces.iter().map(|space| &space.id).collect();
@@ -158,7 +157,13 @@ pub(super) fn kept(state: &State) -> Vec<Kept> {
         })
         .collect();
     kept.sort_by(|a, b| {
-        let key = |kept: &Kept| (kept.space.clone(), kept.machine.clone(), kept.keeps.as_str());
+        let key = |kept: &Kept| {
+            (
+                kept.space.clone(),
+                kept.machine.clone(),
+                kept.keeps.as_str(),
+            )
+        };
         key(a).cmp(&key(b))
     });
     kept
@@ -185,7 +190,10 @@ pub(crate) fn listed_under(state: &State, member: &MemberId) -> Vec<SpaceId> {
 fn held(state: &State, member: &MemberId) -> Vec<SpaceId> {
     let copies = (state.find::<CopyKind>(&COPIES_ON, &Key::new(member.as_str())))
         .map(|copy| copy.space_id.clone());
-    let held: HashSet<SpaceId> = listed_under(state, member).into_iter().chain(copies).collect();
+    let held: HashSet<SpaceId> = listed_under(state, member)
+        .into_iter()
+        .chain(copies)
+        .collect();
     held.into_iter().collect()
 }
 
@@ -211,7 +219,11 @@ fn record(
             // A copy taken over from the machine conflicts with nothing,
             // as that machine retires it.
             let new = copy(&tx.state(), &space.id, member).is_none()
-                && !crate::packages::handovers::claims::taken_over_from(&tx.state(), &space.id, member)?;
+                && !crate::packages::handovers::claims::taken_over_from(
+                    &tx.state(),
+                    &space.id,
+                    member,
+                )?;
             keep_copy(tx, member, &space.id, &summary, now)?;
             Ok(new.then(|| Conflict {
                 space: space.id.clone(),
@@ -317,7 +329,10 @@ pub(super) fn listed_moved_away(state: &State, id: &SpaceId) -> bool {
     match listing.stored().summary(id) {
         Ok(space) => (space.space_state).is_some_and(|state| state.presence.moved_away()),
         Err(error) => {
-            log!("hub: read space {id} of {} as staying: {error:#}", listing.member_id);
+            log!(
+                "hub: read space {id} of {} as staying: {error:#}",
+                listing.member_id
+            );
             false
         }
     }
@@ -471,9 +486,9 @@ pub(crate) fn seed_listed(
 
 /// Refuse what `member` records once the hub revoked it, in the
 /// transaction that records it, so nothing of it outlasts the revocation.
-pub(super) fn ensure_admitted(tx: &Connection, member: &MemberId) -> Result<()> {
+pub(super) fn ensure_admitted(state: &State, member: &MemberId) -> Result<()> {
     anyhow::ensure!(
-        members::admitted(tx, member)?,
+        members::admitted(state, member),
         "the hub revoked this machine's credential"
     );
     Ok(())

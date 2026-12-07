@@ -77,7 +77,8 @@ pub(super) fn move_overlaps(db: &Connection) -> Result<()> {
         db.prepare("SELECT url,first_id,second_id,told,record FROM hub_issue_overlaps")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
-        let (url, first, second): (String, String, String) = (row.get(0)?, row.get(1)?, row.get(2)?);
+        let (url, first, second): (String, String, String) =
+            (row.get(0)?, row.get(1)?, row.get(2)?);
         let mut record = object(row, 4)?;
         let key = Key::of(&[&url, &first, &second]);
         record.insert("url".into(), Value::from(url));
@@ -113,7 +114,13 @@ pub(super) fn move_shared_items(db: &Connection) -> Result<()> {
         let record = serde_json::json!({
             "kind": kind, "key": key, "value": value(row, 2)?, "revision": row.get::<_, i64>(3)?,
         });
-        put_moved(db, "hub_shared_items", &Key::of(&[&kind, &key]), None, &record)?;
+        put_moved(
+            db,
+            "hub_shared_items",
+            &Key::of(&[&kind, &key]),
+            None,
+            &record,
+        )?;
     }
     let mut statement = db.prepare("SELECT kind,key,value,record FROM shared_items")?;
     let mut rows = statement.query([])?;
@@ -136,22 +143,34 @@ pub(super) fn move_alerts(db: &Connection) -> Result<()> {
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         let number: i64 = row.get(0)?;
-        let mut record = serde_json::json!({ "number": number, "member_id": row.get::<_, String>(1)? });
+        let mut record =
+            serde_json::json!({ "number": number, "member_id": row.get::<_, String>(1)? });
         if row.get::<_, bool>(2)? {
             record["spare"] = Value::from(true);
         }
-        put_moved(db, "hub_alert_numbers", &Key::new(number.to_string()), None, &record)?;
+        put_moved(
+            db,
+            "hub_alert_numbers",
+            &Key::new(number.to_string()),
+            None,
+            &record,
+        )?;
     }
     let mut statement = db.prepare("SELECT number,freed_at FROM hub_freed_alert_numbers")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         let (number, freed_at): (i64, i64) = (row.get(0)?, row.get(1)?);
         let record = serde_json::json!({ "number": number, "freed_at": freed_at });
-        put_moved(db, "hub_freed_alert_numbers", &Key::new(number.to_string()), None, &record)?;
+        put_moved(
+            db,
+            "hub_freed_alert_numbers",
+            &Key::new(number.to_string()),
+            None,
+            &record,
+        )?;
     }
-    let mut statement = db.prepare(
-        "SELECT member_id,id,alert,read_marked,deleted,record FROM hub_user_alerts",
-    )?;
+    let mut statement =
+        db.prepare("SELECT member_id,id,alert,read_marked,deleted,record FROM hub_user_alerts")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         let (member, id): (String, i64) = (row.get(0)?, row.get(1)?);
@@ -177,7 +196,13 @@ pub(super) fn move_outbox(db: &Connection) -> Result<()> {
     while let Some(row) = rows.next()? {
         let seq: i64 = row.get(0)?;
         let record = serde_json::json!({ "seq": seq, "call": value(row, 1)? });
-        put_moved(db, "hub_outbox", &Key::new(format!("{seq:020}")), None, &record)?;
+        put_moved(
+            db,
+            "hub_outbox",
+            &Key::new(format!("{seq:020}")),
+            None,
+            &record,
+        )?;
     }
     Ok(())
 }
@@ -187,7 +212,13 @@ pub(super) fn move_outbox(db: &Connection) -> Result<()> {
 /// for an import, before their tables go.
 pub(super) fn move_numbering(db: &Connection) -> Result<()> {
     if shoal_store::exists(db, "SELECT 1 FROM hub_numbering", [])? {
-        put_moved(db, "hub_numbering", &Key::new("numbering"), None, &serde_json::json!({}))?;
+        put_moved(
+            db,
+            "hub_numbering",
+            &Key::new("numbering"),
+            None,
+            &serde_json::json!({}),
+        )?;
     }
     for table in ["hub_numbering_spares", "hub_numbering_spent"] {
         let mut statement = db.prepare(&format!("SELECT number FROM {table}"))?;
@@ -205,7 +236,13 @@ pub(super) fn move_numbering(db: &Connection) -> Result<()> {
         let mut record = object(row, 1)?;
         record.insert("space_id".into(), Value::from(space.as_str()));
         let key = Key::new(space.as_str());
-        put_moved(db, "hub_kept_numbers", &key, Some(&SpaceId::from(space)), &record)?;
+        put_moved(
+            db,
+            "hub_kept_numbers",
+            &key,
+            Some(&SpaceId::from(space)),
+            &record,
+        )?;
     }
     Ok(())
 }
@@ -277,7 +314,13 @@ pub(super) fn move_dark_and_queue(db: &Connection) -> Result<()> {
         if row.get::<_, bool>(5)? {
             record.insert("delivering".into(), Value::from(true));
         }
-        put_moved(db, "hub_queue", &Key::new(format!("{seq:020}")), None, &record)?;
+        put_moved(
+            db,
+            "hub_queue",
+            &Key::new(format!("{seq:020}")),
+            None,
+            &record,
+        )?;
     }
     Ok(())
 }
@@ -323,7 +366,13 @@ pub(super) fn move_space_claims(db: &Connection) -> Result<()> {
         let key = Key::new(space.as_str());
         record.insert("space_id".into(), Value::from(space.as_str()));
         record.insert("member_id".into(), Value::from(member));
-        put_moved(db, "hub_space_claims", &key, Some(&SpaceId::from(space)), &record)?;
+        put_moved(
+            db,
+            "hub_space_claims",
+            &key,
+            Some(&SpaceId::from(space)),
+            &record,
+        )?;
     }
     let last: Option<i64> = db
         .query_row(
@@ -395,9 +444,8 @@ pub(super) fn move_directory(db: &Connection) -> Result<()> {
         let key = Key::new(space.as_str());
         put_moved(db, "hub_spaces", &key, Some(&SpaceId::from(space)), &record)?;
     }
-    let mut statement = db.prepare(
-        "SELECT space_id,member_id,summary,handed_over,record FROM hub_space_copies",
-    )?;
+    let mut statement =
+        db.prepare("SELECT space_id,member_id,summary,handed_over,record FROM hub_space_copies")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         let (space, member): (String, String) = (row.get(0)?, row.get(1)?);
@@ -409,7 +457,13 @@ pub(super) fn move_directory(db: &Connection) -> Result<()> {
         if row.get::<_, bool>(3)? {
             record.insert("handed_over".into(), Value::from(true));
         }
-        put_moved(db, "hub_space_copies", &key, Some(&SpaceId::from(space)), &record)?;
+        put_moved(
+            db,
+            "hub_space_copies",
+            &key,
+            Some(&SpaceId::from(space)),
+            &record,
+        )?;
     }
     let mut statement = db.prepare("SELECT space_id,member_id,keeps FROM hub_kept_removed")?;
     let mut rows = statement.query([])?;
@@ -422,8 +476,7 @@ pub(super) fn move_directory(db: &Connection) -> Result<()> {
         });
         put_moved(db, "hub_kept_removed", &key, None, &record)?;
     }
-    let mut statement =
-        db.prepare("SELECT number,member_id,space_id,reserved FROM hub_numbers")?;
+    let mut statement = db.prepare("SELECT number,member_id,space_id,reserved FROM hub_numbers")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         let number: i64 = row.get(0)?;
@@ -436,7 +489,13 @@ pub(super) fn move_directory(db: &Connection) -> Result<()> {
         if let Some(reserved) = row.get::<_, Option<i64>>(3)? {
             record["reserved"] = Value::from(reserved);
         }
-        put_moved(db, "hub_numbers", &Key::new(number.to_string()), None, &record)?;
+        put_moved(
+            db,
+            "hub_numbers",
+            &Key::new(number.to_string()),
+            None,
+            &record,
+        )?;
     }
     let mut statement = db.prepare("SELECT member_id,number FROM hub_reserved_numbers")?;
     let mut rows = statement.query([])?;
@@ -466,8 +525,8 @@ pub(super) fn move_repositories(db: &Connection) -> Result<()> {
         }
         put_moved(db, "hub_repositories", &key, None, &record)?;
     }
-    let mut statement = db
-        .prepare("SELECT number,origin,member_id,repository_id FROM hub_repository_numbers")?;
+    let mut statement =
+        db.prepare("SELECT number,origin,member_id,repository_id FROM hub_repository_numbers")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         let number: i64 = row.get(0)?;
@@ -477,7 +536,13 @@ pub(super) fn move_repositories(db: &Connection) -> Result<()> {
                 record[field] = Value::from(text);
             }
         }
-        put_moved(db, "hub_repository_numbers", &Key::new(number.to_string()), None, &record)?;
+        put_moved(
+            db,
+            "hub_repository_numbers",
+            &Key::new(number.to_string()),
+            None,
+            &record,
+        )?;
     }
     Ok(())
 }
@@ -495,7 +560,10 @@ pub(super) fn move_pool(db: &Connection) -> Result<()> {
         record.insert("number".into(), Value::from(row.get::<_, i64>(1)?));
         let granted: (Option<String>, Option<i64>) = (row.get(2)?, row.get(3)?);
         if let (Some(machine), Some(at)) = granted {
-            record.insert("grant".into(), serde_json::json!({ "machine": machine, "at": at }));
+            record.insert(
+                "grant".into(),
+                serde_json::json!({ "machine": machine, "at": at }),
+            );
         }
         record.insert("task".into(), value(row, 4)?);
         let key = Key::new(space.as_str());
@@ -507,7 +575,13 @@ pub(super) fn move_pool(db: &Connection) -> Result<()> {
         let (space, member): (String, String) = (row.get(0)?, row.get(1)?);
         let key = Key::of(&[&space, &member]);
         let record = serde_json::json!({ "space_id": space, "member_id": member });
-        put_moved(db, "hub_pool_receipts", &key, Some(&SpaceId::from(space)), &record)?;
+        put_moved(
+            db,
+            "hub_pool_receipts",
+            &key,
+            Some(&SpaceId::from(space)),
+            &record,
+        )?;
     }
     let mut statement = db.prepare("SELECT space_id,step,repository_id FROM hub_pool_claims")?;
     let mut rows = statement.query([])?;
@@ -518,7 +592,13 @@ pub(super) fn move_pool(db: &Connection) -> Result<()> {
             record["repository_id"] = Value::from(repository);
         }
         let key = Key::new(space.as_str());
-        put_moved(db, "hub_pool_claims", &key, Some(&SpaceId::from(space)), &record)?;
+        put_moved(
+            db,
+            "hub_pool_claims",
+            &key,
+            Some(&SpaceId::from(space)),
+            &record,
+        )?;
     }
     let mut statement = db.prepare("SELECT space_id,origin,handle,record FROM hub_pool_jobs")?;
     let mut rows = statement.query([])?;
@@ -529,7 +609,13 @@ pub(super) fn move_pool(db: &Connection) -> Result<()> {
         record.insert("origin".into(), Value::from(row.get::<_, String>(1)?));
         record.insert("handle".into(), Value::from(row.get::<_, String>(2)?));
         let key = Key::new(space.as_str());
-        put_moved(db, "hub_pool_jobs", &key, Some(&SpaceId::from(space)), &record)?;
+        put_moved(
+            db,
+            "hub_pool_jobs",
+            &key,
+            Some(&SpaceId::from(space)),
+            &record,
+        )?;
     }
     let mut statement = db.prepare("SELECT origin,handle,record FROM hub_pool_gone_jobs")?;
     let mut rows = statement.query([])?;
@@ -544,10 +630,36 @@ pub(super) fn move_pool(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each member, before its table goes.
+pub(super) fn move_members(db: &Connection) -> Result<()> {
+    let mut statement = db
+        .prepare("SELECT id,number,kind,public_key,battery,availability,record FROM hub_members")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let mut record = object(row, 6)?;
+        record.insert("id".into(), Value::from(id.as_str()));
+        if let Some(number) = row.get::<_, Option<i64>>(1)? {
+            record.insert("number".into(), Value::from(number));
+        }
+        record.insert("kind".into(), Value::from(row.get::<_, String>(2)?));
+        record.insert("public_key".into(), Value::from(row.get::<_, String>(3)?));
+        if let Some(battery) = row.get::<_, Option<bool>>(4)? {
+            record.insert("battery".into(), Value::from(battery));
+        }
+        record.insert("availability".into(), Value::from(row.get::<_, String>(5)?));
+        put_moved(db, "hub_members", &Key::new(id), None, &record)?;
+    }
+    Ok(())
+}
+
 /// The JSON that column `at` of `row` holds, null for none.
 fn value(row: &Row<'_>, at: usize) -> Result<Value> {
     let text: Option<String> = row.get(at)?;
-    Ok(text.map(|text| serde_json::from_str(&text)).transpose()?.unwrap_or(Value::Null))
+    Ok(text
+        .map(|text| serde_json::from_str(&text))
+        .transpose()?
+        .unwrap_or(Value::Null))
 }
 
 /// The JSON object column `at` of `row` holds.

@@ -9,8 +9,9 @@ use shoal_protocol::{
     time::UnixTime,
 };
 use shoal_store::kinds::{Index, OnRemove, Reference};
-use shoal_store::{Key, Read, State, Write};
+use shoal_store::{Key, State, Write};
 
+use crate::members::record::HubMemberKind;
 use crate::members::{self, record::StoredMember};
 
 /// A machine's fetch of a setting's value from the machine `machine`.
@@ -26,15 +27,13 @@ shoal_store::stored_record! {
     /// command.
     pub(crate) FetchKind(StoredFetch) kind hub_value_fetches {
         const REFERENCES: &'static [Reference<StoredFetch>] = &[
-            Reference::table(
+            Reference::kind::<HubMemberKind>(
                 "requester",
-                ("hub_members", "id"),
                 |fetch| Some(Key::new(fetch.requester.as_str())),
                 OnRemove::Refuse,
             ),
-            Reference::table(
+            Reference::kind::<HubMemberKind>(
                 "machine",
-                ("hub_members", "id"),
                 |fetch| Some(Key::new(fetch.machine.as_str())),
                 OnRemove::Refuse,
             ),
@@ -101,28 +100,28 @@ pub fn record(tx: &Write<'_>, fetch: &Fetch) -> Result<()> {
 
 /// The settings `requester` fetched, each from the machine that ran its
 /// command, by setting.
-pub fn of(read: &Read<'_>, requester: &MemberId) -> Result<Vec<Fetched>> {
-    let rows = fetches(read.state(), &BY_REQUESTER, requester);
-    Ok(fetched(named(read, rows, |(_, machine)| machine)?))
+pub fn of(state: &State, requester: &MemberId) -> Vec<Fetched> {
+    let rows = fetches(state, &BY_REQUESTER, requester);
+    fetched(named(state, rows, |(_, machine)| machine))
 }
 
 /// The settings the machines the hub has not revoked fetched from
 /// `machine`'s commands, each with the machine that asked, by setting.
-pub fn from(read: &Read<'_>, machine: &MemberId) -> Result<Vec<FetchedFrom>> {
-    let rows = fetches(read.state(), &BY_MACHINE, machine);
-    Ok(fetched_from(named(read, rows, |(requester, _)| requester)?))
+pub fn from(state: &State, machine: &MemberId) -> Vec<FetchedFrom> {
+    let rows = fetches(state, &BY_MACHINE, machine);
+    fetched_from(named(state, rows, |(requester, _)| requester))
 }
 
 /// Each fetch's setting, what the hub keeps of the machine `other` picks
 /// of its requester and machine, none for no member, and when it happened.
 fn named(
-    read: &Read<'_>,
+    state: &State,
     rows: Vec<Row>,
     other: impl Fn(&(MemberId, MemberId)) -> &MemberId,
-) -> Result<Vec<Named>> {
+) -> Vec<Named> {
     let named = rows.into_iter().map(|(setting, members, stored)| {
-        let member = members::record::stored(read, other(&members))?;
-        Ok((setting, member, stored))
+        let member = members::record::stored(state, other(&members)).cloned();
+        (setting, member, stored)
     });
     named.collect()
 }

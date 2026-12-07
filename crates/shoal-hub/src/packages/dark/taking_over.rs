@@ -20,7 +20,7 @@ use shoal_schedule::placement::snapshot::Request;
 
 use super::super::{Continuation, drops};
 use crate::{Hub, daemon::Daemon, kept_messages, log, members, queue, time::UnixTime};
-use shoal_store::{Read, State, Write};
+use shoal_store::{State, Write};
 
 /// How much older than the notice a space's oldest change its package
 /// lacks may be for the hub to take the space over from that package.
@@ -56,11 +56,11 @@ pub(super) struct DarkMachine {
 
 /// The dark machines the store records, each with the wait it last
 /// reported, else the default one.
-pub(super) fn dark_machines(read: &Read<'_>) -> Result<Vec<DarkMachine>> {
-    let dark = super::dark(members::record::rows(read)?);
-    Ok((dark.into_iter())
-        .map(|dark| dark_machine(read.state(), dark))
-        .collect())
+pub(super) fn dark_machines(state: &State) -> Vec<DarkMachine> {
+    let dark = super::dark(members::record::all(state));
+    (dark.into_iter())
+        .map(|dark| dark_machine(state, dark))
+        .collect()
 }
 
 /// The machine `dark`, with what the store records of its spaces.
@@ -106,7 +106,7 @@ fn try_takeovers(
         ..Directory::default()
     };
     let mut taking = Vec::new();
-    for machine in due(dark_machines(&tx.read())?, connected, now) {
+    for machine in due(dark_machines(&tx.state()), connected, now) {
         let kept = kept_starts(&tx.state(), &machine.member)?;
         let held = drops::held(&tx.state(), &machine.member, machine.dark_at)?.spaces;
         let takeovers = movable(&directory, &machine, &kept, &held);
@@ -159,7 +159,7 @@ impl Hub {
         now: UnixTime,
     ) -> Result<()> {
         let connected = self.links.connected();
-        let dark = self.store.read(|db| dark_machines(db)).await?;
+        let dark = dark_machines(&self.store.state());
         if due(dark, &connected, now).is_empty() {
             return Ok(());
         }

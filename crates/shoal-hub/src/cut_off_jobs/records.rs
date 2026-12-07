@@ -1,21 +1,21 @@
 //! The hub's records of the cut-off jobs it keeps to rerun.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_protocol::forge::{items::reference::ItemRef, numbers::JobId};
 use shoal_ids::member_ids::MemberId;
+use shoal_protocol::forge::{items::reference::ItemRef, numbers::JobId};
 use shoal_protocol::hub::reruns::CutOffJob;
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
+use crate::members::record::HubMemberKind;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
     /// A cut-off job the hub keeps to rerun, with the machine that cut it
     /// off.
     pub(crate) HeldJobKind(StoredJob) kind hub_ci_job_reruns {
-        const REFERENCES: &'static [Reference<StoredJob>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredJob>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |job| Some(Key::new(job.member_id.as_str())),
             OnRemove::Refuse,
         )];

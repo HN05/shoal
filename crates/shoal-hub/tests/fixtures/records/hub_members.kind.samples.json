@@ -1,0 +1,49 @@
+[
+  {
+    "availability": "auto",
+    "id": "laptop",
+    "joined_at": 1,
+    "kind": "machine",
+    "name": "laptop",
+    "number": 1,
+    "public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+  },
+  {
+    "availability": "auto",
+    "dark_at": 7,
+    "drop_alerted": 6,
+    "id": "desk",
+    "joined_at": 2,
+    "kind": "machine",
+    "last_seen": 3,
+    "name": "desk",
+    "present_since": 5,
+    "public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+    "revoked_at": 4,
+    "takeover_after_minutes": 30,
+    "version": "0.21.0"
+  },
+  {
+    "availability": "intermittent",
+    "battery": true,
+    "id": "server",
+    "joined_at": 8,
+    "kind": "machine",
+    "leaving": true,
+    "link": {
+      "run": "run",
+      "token": 8
+    },
+    "name": "server",
+    "public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+  },
+  {
+    "availability": "always_on",
+    "id": "phone",
+    "joined_at": 9,
+    "kind": "device",
+    "name": "phone",
+    "number": 2,
+    "public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
+  }
+]

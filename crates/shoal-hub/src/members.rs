@@ -1,18 +1,17 @@
 //! The hub's record of its members.
 use anyhow::{Result, bail};
-use rusqlite::Connection;
 use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::hub::{
     Member, MemberKind, PublicKey, RevokedMember,
     availability::{AvailabilitySetting, Description},
 };
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use shoal_core::refusal::{Reason, Refusal};
 use shoal_protocol::time::UnixTime;
 
 use crate::held_back;
-use record::{MemberRow, StoredMember};
+use record::{HubMember, StoredMember};
 
 /// A member as the store holds it.
 #[derive(Debug)]
@@ -22,14 +21,15 @@ pub struct Recorded {
     pub revoked_at: Option<UnixTime>,
 }
 
-fn recorded(row: MemberRow, own: &PublicKey) -> Recorded {
-    let MemberRow {
+fn recorded(member: &HubMember, own: &PublicKey) -> Recorded {
+    let HubMember {
         id,
         number,
         kind,
         key,
         stored,
-    } = row;
+        ..
+    } = member.clone();
     Recorded {
         member: Member {
             id,
@@ -68,7 +68,7 @@ pub fn unselectable_name(name: &str) -> Option<&'static str> {
 /// A host name that [`unselectable_name`] refuses takes a suffix, so it
 /// reads as a name.
 pub fn record_own(tx: &Write<'_>, own: &PublicKey, name: &str) -> Result<()> {
-    if !holds(tx, own)? {
+    if !record::holds(&tx.state(), own) {
         let name = match unselectable_name(name) {
             Some(_) => format!("{name}-1"),
             None => name.to_owned(),
@@ -81,41 +81,42 @@ pub fn record_own(tx: &Write<'_>, own: &PublicKey, name: &str) -> Result<()> {
 /// Record a new member of `kind` named `name`, which proves `key`, under a
 /// new ID and the smallest number free.
 pub fn join(tx: &Write<'_>, kind: MemberKind, name: &str, key: &PublicKey) -> Result<MemberId> {
-    if holds(tx, key)? {
+    if record::holds(&tx.state(), key) {
         bail!("this key is paired already; a joining machine or device makes a key of its own");
     }
     let id = MemberId::generate();
     let now = UnixTime::now();
-    let number = free_number(tx, now)?;
-    record::insert(tx, (&id, number), kind, key, StoredMember::new(name, now))?;
+    let number = free_number(tx, now);
+    record::insert(
+        tx,
+        (&id, Some(number)),
+        kind,
+        key,
+        StoredMember::new(name, now),
+    );
     Ok(id)
-}
-
-/// Whether a member proves `key`.
-fn holds(tx: &Connection, key: &PublicKey) -> Result<bool> {
-    shoal_store::exists(tx, "SELECT 1 FROM hub_members WHERE public_key=?1", [key])
 }
 
 /// The smallest number no member holds, once each revoked member whose
 /// quiet period ended by `now` gave its number up.
-fn free_number(tx: &Write<'_>, now: UnixTime) -> Result<MemberNumber> {
-    release_quiet_numbers(tx, now)?;
-    record::smallest_free_number(tx)
+fn free_number(tx: &Write<'_>, now: UnixTime) -> MemberNumber {
+    release_quiet_numbers(tx, now);
+    record::smallest_free_number(&tx.state())
 }
 
 /// Have each revoked member whose number's quiet period ended by `now`
 /// give the number up.
-fn release_quiet_numbers(tx: &Write<'_>, now: UnixTime) -> Result<()> {
-    let rows = record::rows(tx)?;
-    for id in quiet_numbers(&rows, held_back::quiet_since(now)) {
-        record::release_number(tx, id)?;
+fn release_quiet_numbers(tx: &Write<'_>, now: UnixTime) {
+    let state = tx.state();
+    let members: Vec<&HubMember> = record::all(&state).collect();
+    for id in quiet_numbers(&members, held_back::quiet_since(now)) {
+        record::release_number(tx, id);
     }
-    Ok(())
 }
 
 /// The members of `rows` that hold a number the hub revoked them before
 /// `quiet_since`, which ends their quiet period.
-fn quiet_numbers(rows: &[MemberRow], quiet_since: UnixTime) -> Vec<&MemberId> {
+fn quiet_numbers<'a>(rows: &[&'a HubMember], quiet_since: UnixTime) -> Vec<&'a MemberId> {
     (rows.iter())
         .filter(|row| row.number.is_some())
         .filter(|row| (row.stored.revoked_at).is_some_and(|revoked| revoked < quiet_since))
@@ -124,35 +125,34 @@ fn quiet_numbers(rows: &[MemberRow], quiet_since: UnixTime) -> Vec<&MemberId> {
 }
 
 /// The member `id`, revoked or not.
-pub fn find(tx: &Connection, id: &MemberId, own: &PublicKey) -> Result<Option<Recorded>> {
-    let row = record::row(tx, id)?;
-    Ok(row.map(|row| recorded(row, own)))
+pub fn find(state: &State, id: &MemberId, own: &PublicKey) -> Option<Recorded> {
+    record::get(state, id).map(|member| recorded(member, own))
 }
 
 /// The name of the member `id`, revoked or not.
-pub fn name(tx: &Connection, id: &MemberId) -> Result<Option<String>> {
-    Ok(record::stored(tx, id)?.map(|stored| stored.name))
+pub fn name(state: &State, id: &MemberId) -> Option<String> {
+    record::stored(state, id).map(|stored| stored.name.clone())
 }
 
 /// Every member the hub has not revoked, its own machine first.
-pub fn list(tx: &Connection, own: &PublicKey) -> Result<Vec<Member>> {
-    let recorded = members(tx, own, |recorded| recorded.revoked_at.is_none())?;
-    Ok(recorded
+pub fn list(state: &State, own: &PublicKey) -> Vec<Member> {
+    let recorded = members(state, own, |recorded| recorded.revoked_at.is_none());
+    recorded
         .into_iter()
         .map(|recorded| recorded.member)
-        .collect())
+        .collect()
 }
 
 /// The members the hub revoked whose numbers wait out their quiet period
 /// as of `now`, by number.
-pub fn revoked(tx: &Connection, own: &PublicKey, now: UnixTime) -> Result<Vec<RevokedMember>> {
+pub fn revoked(state: &State, own: &PublicKey, now: UnixTime) -> Vec<RevokedMember> {
     let since = held_back::quiet_since(now);
     let quiet = |recorded: &Recorded| {
         let numbered = recorded.member.number != MemberNumber::default();
         numbered && recorded.revoked_at.is_some_and(|revoked| revoked >= since)
     };
-    let recorded = members(tx, own, quiet)?;
-    Ok((recorded.into_iter())
+    let recorded = members(state, own, quiet);
+    (recorded.into_iter())
         .filter_map(|recorded| {
             let revoked_at = recorded.revoked_at?;
             Some(RevokedMember {
@@ -160,28 +160,24 @@ pub fn revoked(tx: &Connection, own: &PublicKey, now: UnixTime) -> Result<Vec<Re
                 revoked_at,
             })
         })
-        .collect())
+        .collect()
 }
 
 /// The members `picked` picks, the hub's own machine, which holds `own`,
 /// first, then by number.
-fn members(
-    tx: &Connection,
-    own: &PublicKey,
-    picked: impl Fn(&Recorded) -> bool,
-) -> Result<Vec<Recorded>> {
-    Ok(in_order(record::rows(tx)?, own, picked))
+fn members(state: &State, own: &PublicKey, picked: impl Fn(&Recorded) -> bool) -> Vec<Recorded> {
+    in_order(record::all(state), own, picked)
 }
 
 /// The members of `rows` that `picked` picks, the hub's own machine first,
 /// then by number, join time and ID.
-fn in_order(
-    rows: Vec<MemberRow>,
+fn in_order<'a>(
+    rows: impl IntoIterator<Item = &'a HubMember>,
     own: &PublicKey,
     picked: impl Fn(&Recorded) -> bool,
 ) -> Vec<Recorded> {
     let mut members: Vec<_> = (rows.into_iter())
-        .map(|row| recorded(row, own))
+        .map(|member| recorded(member, own))
         .filter(|recorded| picked(recorded))
         .collect();
     members.sort_by(|a, b| {
@@ -201,8 +197,8 @@ fn in_order(
 
 /// The member that `selector`, its number, its ID or a name only one
 /// member has, names among those the hub has not revoked.
-pub fn select(tx: &Connection, selector: &str, own: &PublicKey) -> Result<Member> {
-    let members = list(tx, own)?;
+pub fn select(state: &State, selector: &str, own: &PublicKey) -> Result<Member> {
+    let members = list(state, own);
     if MemberNumber::selects(selector) {
         let number = selector.parse::<MemberNumber>().ok();
         return (members.into_iter())
@@ -251,20 +247,24 @@ pub fn rename(tx: &Write<'_>, id: &MemberId, name: &str) -> Result<()> {
 
 /// Whether a member other than `except` that the hub has not revoked is
 /// named `name`.
-pub fn name_held(tx: &Connection, name: &str, except: &MemberId) -> Result<bool> {
-    Ok(holds_name(&record::rows(tx)?, name, except))
+pub fn name_held(state: &State, name: &str, except: &MemberId) -> bool {
+    holds_name(record::all(state), name, except)
 }
 
 /// Whether a member of `rows` but `except` that the hub has not revoked is
 /// named `name`.
-fn holds_name(rows: &[MemberRow], name: &str, except: &MemberId) -> bool {
-    (rows.iter())
+fn holds_name<'a>(
+    rows: impl IntoIterator<Item = &'a HubMember>,
+    name: &str,
+    except: &MemberId,
+) -> bool {
+    (rows.into_iter())
         .any(|row| &row.id != except && row.stored.name == name && row.stored.revoked_at.is_none())
 }
 
 /// Whether `text` is the ID of a member, revoked or not.
-pub fn is_id(tx: &Connection, text: &str) -> Result<bool> {
-    shoal_store::exists(tx, "SELECT 1 FROM hub_members WHERE id=?1", [text])
+pub fn is_id(state: &State, text: &str) -> bool {
+    record::get(state, &MemberId::from(text.to_owned())).is_some()
 }
 
 /// Record that `id` connected now, or its link ended now, with `version`.
@@ -278,13 +278,13 @@ pub fn seen(tx: &Write<'_>, id: &MemberId, version: &str) -> Result<()> {
 }
 
 /// Whether `id` names a member the hub has not revoked.
-pub fn admitted(tx: &Connection, id: &MemberId) -> Result<bool> {
-    let stored = record::stored(tx, id)?;
-    Ok(stored.is_some_and(|stored| stored.revoked_at.is_none()))
+pub fn admitted(state: &State, id: &MemberId) -> bool {
+    let stored = record::stored(state, id);
+    stored.is_some_and(|stored| stored.revoked_at.is_none())
 }
 
 pub fn describe(tx: &Write<'_>, id: &MemberId, description: Description) -> Result<()> {
-    record::describe(tx, id, description.battery, description.availability)?;
+    record::describe(tx, id, description.battery, description.availability);
     let takeover_after = description.takeover_after_minutes.minutes();
     record::update(tx, id, |stored| {
         stored.takeover_after_minutes = Some(takeover_after);
@@ -293,13 +293,9 @@ pub fn describe(tx: &Write<'_>, id: &MemberId, description: Description) -> Resu
 }
 
 /// What the machine `id` last said of itself: whether it has a battery,
-/// none before it said, and its setting.
-pub fn description(tx: &Connection, id: &MemberId) -> Result<(Option<bool>, AvailabilitySetting)> {
-    Ok(tx.query_row(
-        "SELECT battery, availability FROM hub_members WHERE id=?1",
-        [id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?)
+/// none before it said, and its setting; none for no member.
+pub fn description(state: &State, id: &MemberId) -> Option<(Option<bool>, AvailabilitySetting)> {
+    record::get(state, id).map(|member| (member.battery, member.availability))
 }
 
 pub(crate) mod links;

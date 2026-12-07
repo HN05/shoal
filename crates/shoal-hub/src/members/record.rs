@@ -1,26 +1,63 @@
-//! The hub's row of each member: the columns SQL keys or checks, and the
-//! record of the rest, which the hub's modules read and change through
-//! this one.
+//! The hub's record of each member, which the hub's modules read and
+//! change through this one.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::hub::{MemberKind, PublicKey, availability::AvailabilitySetting};
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::Index;
+use shoal_store::{Key, State, Write};
 
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// What the hub keeps of a member beside its ID, number, kind, key and
-    /// what it said of its battery and availability.
-    pub(crate) MemberRecord(StoredMember) in hub_members.record;
+    /// A machine or device of the hub, revoked or not.
+    pub(crate) HubMemberKind(HubMember) kind hub_members {
+        const UNIQUE: &'static [Index<HubMember>] = &[BY_KEY, BY_NUMBER];
+
+        fn key(member: &HubMember) -> Key {
+            Key::new(member.id.as_str())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = HubMemberWriter;
     samples = tests::members();
 }
 
-/// What the hub keeps of a member in its record.
+/// The member that proves each key.
+const BY_KEY: Index<HubMember> = Index {
+    name: "by_key",
+    key: |member| Some(Key::new(member.key.to_string())),
+};
+
+/// The member that holds each number.
+const BY_NUMBER: Index<HubMember> = Index {
+    name: "by_number",
+    key: |member| (member.number).map(|number| Key::new(number.to_string())),
+};
+
+/// What the hub keeps of a member: its ID, number, kind and key, what it
+/// said of its battery and availability, and the rest.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct HubMember {
+    pub id: MemberId,
+    /// None once a member the hub revoked gave its number up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<MemberNumber>,
+    pub kind: MemberKind,
+    #[serde(rename = "public_key")]
+    pub key: PublicKey,
+    /// Whether it has a battery; none before it said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery: Option<bool>,
+    #[serde(default)]
+    pub availability: AvailabilitySetting,
+    #[serde(flatten)]
+    pub stored: StoredMember,
+}
+
+/// What the hub keeps of a member beside its ID, number, kind, key and
+/// what it said of its battery and availability.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredMember {
     pub name: String,
@@ -84,64 +121,46 @@ impl StoredMember {
     }
 }
 
-/// A member's row.
-pub(crate) struct MemberRow {
-    pub id: MemberId,
-    /// None once a member the hub revoked gave its number up.
-    pub number: Option<MemberNumber>,
-    pub kind: MemberKind,
-    pub key: PublicKey,
-    pub stored: StoredMember,
-}
-
-const COLUMNS: &str = "id, number, kind, public_key, record";
-
-fn member_row(row: &Row<'_>) -> rusqlite::Result<MemberRow> {
-    Ok(MemberRow {
-        id: row.get("id")?,
-        number: row.get("number")?,
-        kind: row.get("kind")?,
-        key: row.get("public_key")?,
-        stored: row.get::<_, Json<MemberRecord>>("record")?.into_inner(),
-    })
-}
-
-/// Record the member `id` of `kind`, which proves `key`, under `number`.
+/// Record the member `id` of `kind`, which proves `key`, under `number`,
+/// if any.
 pub(crate) fn insert(
     tx: &Write<'_>,
-    (id, number): (&MemberId, MemberNumber),
+    (id, number): (&MemberId, Option<MemberNumber>),
     kind: MemberKind,
     key: &PublicKey,
     stored: StoredMember,
-) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_members(id, number, kind, public_key, record) VALUES (?1,?2,?3,?4,?5)",
-        params![id, number, kind, key, Json::<MemberRecord>::new(stored)],
-    )?;
-    Ok(())
+) {
+    let member = HubMember {
+        id: id.clone(),
+        number,
+        kind,
+        key: key.clone(),
+        battery: None,
+        availability: AvailabilitySetting::default(),
+        stored,
+    };
+    tx.put(&HubMemberWriter::new(), member);
 }
 
-/// The row of the member `id`, revoked or not.
-pub(crate) fn row(tx: &Connection, id: &MemberId) -> Result<Option<MemberRow>> {
-    let query = format!("SELECT {COLUMNS} FROM hub_members WHERE id=?1");
-    Ok(tx.query_row(&query, [id], member_row).optional()?)
+/// The member `id`, revoked or not.
+pub(crate) fn get<'a>(state: &'a State, id: &MemberId) -> Option<&'a HubMember> {
+    state.get::<HubMemberKind>(&Key::new(id.as_str()))
 }
 
-/// The row of every member, revoked or not.
-pub(crate) fn rows(tx: &Connection) -> Result<Vec<MemberRow>> {
-    let mut statement = tx.prepare_cached(&format!("SELECT {COLUMNS} FROM hub_members"))?;
-    let rows = statement.query_map([], member_row)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+/// Every member, revoked or not.
+pub(crate) fn all(state: &State) -> impl Iterator<Item = &HubMember> {
+    state.all::<HubMemberKind>()
 }
 
 /// What the hub keeps of the member `id`, none for no member.
-pub(crate) fn stored(tx: &Connection, id: &MemberId) -> Result<Option<StoredMember>> {
-    let stored: Option<Json<MemberRecord>> = tx
-        .query_row("SELECT record FROM hub_members WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?;
-    Ok(stored.map(Json::into_inner))
+pub(crate) fn stored<'a>(state: &'a State, id: &MemberId) -> Option<&'a StoredMember> {
+    get(state, id).map(|member| &member.stored)
+}
+
+/// Whether a member proves `key`.
+pub(crate) fn holds(state: &State, key: &PublicKey) -> bool {
+    let holders = state.find::<HubMemberKind>(&BY_KEY, &Key::new(key.to_string()));
+    holders.count() > 0
 }
 
 /// Change what the hub keeps of the member `id` as `change` does,
@@ -151,25 +170,24 @@ pub(crate) fn update(
     id: &MemberId,
     change: impl FnOnce(&mut StoredMember),
 ) -> Result<bool> {
-    let Some(before) = stored(tx, id)? else {
-        return Ok(false);
+    Ok(change_member(tx, id, |member| change(&mut member.stored)))
+}
+
+/// Change the member `id` as `change` does, returning whether that changed
+/// it: never for no member.
+fn change_member(tx: &Write<'_>, id: &MemberId, change: impl FnOnce(&mut HubMember)) -> bool {
+    let Some(before) = get(&tx.state(), id).cloned() else {
+        return false;
     };
     let mut after = before.clone();
     change(&mut after);
-    if after == before {
-        return Ok(false);
+    let changed = (after.stored != before.stored)
+        || (after.number, after.battery, after.availability)
+            != (before.number, before.battery, before.availability);
+    if changed {
+        tx.put(&HubMemberWriter::new(), after);
     }
-    write(tx, id, after)?;
-    Ok(true)
-}
-
-/// Keep `stored` as what the hub keeps of the member `id`.
-fn write(tx: &Write<'_>, id: &MemberId, stored: StoredMember) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_members SET record=?2 WHERE id=?1",
-        params![id, Json::<MemberRecord>::new(stored)],
-    )?;
-    Ok(())
+    changed
 }
 
 /// Record what the machine `id` said of its battery and availability.
@@ -178,27 +196,21 @@ pub(crate) fn describe(
     id: &MemberId,
     battery: bool,
     availability: AvailabilitySetting,
-) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_members SET battery=?2, availability=?3 WHERE id=?1",
-        params![id, battery, availability],
-    )?;
-    Ok(())
+) {
+    change_member(tx, id, |member| {
+        member.battery = Some(battery);
+        member.availability = availability;
+    });
 }
 
 /// The smallest number no member holds.
-pub(crate) fn smallest_free_number(tx: &Connection) -> Result<MemberNumber> {
-    let held = tx
-        .prepare("SELECT number FROM hub_members WHERE number IS NOT NULL")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(MemberNumber::smallest_free(held))
+pub(crate) fn smallest_free_number(state: &State) -> MemberNumber {
+    MemberNumber::smallest_free(all(state).filter_map(|member| member.number))
 }
 
 /// Have the member `id` give its number up.
-pub(crate) fn release_number(tx: &Write<'_>, id: &MemberId) -> Result<()> {
-    tx.execute("UPDATE hub_members SET number=NULL WHERE id=?1", [id])?;
-    Ok(())
+pub(crate) fn release_number(tx: &Write<'_>, id: &MemberId) {
+    change_member(tx, id, |member| member.number = None);
 }
 
 #[cfg(test)]

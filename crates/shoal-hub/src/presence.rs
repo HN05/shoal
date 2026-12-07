@@ -8,18 +8,18 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 use shoal_store::kinds::{Index, OnRemove, Reference};
-use shoal_store::{Key, Read, State, Write};
+use shoal_store::{Key, State, Write};
 
 use shoal_protocol::time::UnixTime;
 
 use crate::members::record;
+use crate::members::record::HubMemberKind;
 
 shoal_store::stored_record! {
     /// A time a machine was there, from its start to its end.
     pub(crate) SpanKind(StoredSpan) kind hub_presence {
-        const REFERENCES: &'static [Reference<StoredSpan>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredSpan>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |span| Some(Key::new(span.member_id.as_str())),
             OnRemove::Refuse,
         )];
@@ -110,25 +110,33 @@ fn extend_span(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
 
 pub fn prune(tx: &Write<'_>, now: UnixTime) -> Result<()> {
     let state = tx.state();
-    for span in state.all::<SpanKind>().filter(|span| span.ended_at < now - KEPT) {
-        tx.remove(&SpanWriter::new(), &span_key(&span.member_id, span.started_at));
+    for span in state
+        .all::<SpanKind>()
+        .filter(|span| span.ended_at < now - KEPT)
+    {
+        tx.remove(
+            &SpanWriter::new(),
+            &span_key(&span.member_id, span.started_at),
+        );
     }
     Ok(())
 }
 
 /// When the hub has seen `member` there, with its spans that end within
 /// [`KEPT`] of `now`.
-pub fn history(read: &Read<'_>, member: &MemberId, now: UnixTime) -> Result<History> {
-    Ok(History {
-        since: record::stored(read, member)?.and_then(|stored| stored.present_since),
-        spans: spans(read.state(), member, now - KEPT),
-    })
+pub fn history(state: &State, member: &MemberId, now: UnixTime) -> History {
+    History {
+        since: record::stored(state, member).and_then(|stored| stored.present_since),
+        spans: spans(state, member, now - KEPT),
+    }
 }
 
 /// `member`'s spans, earliest first.
 fn stored_spans(state: &State, member: &MemberId) -> Vec<StoredSpan> {
-    let mut spans: Vec<StoredSpan> =
-        (state.find::<SpanKind>(&BY_MEMBER, &Key::new(member.as_str()))).cloned().collect();
+    let mut spans: Vec<StoredSpan> = (state
+        .find::<SpanKind>(&BY_MEMBER, &Key::new(member.as_str())))
+    .cloned()
+    .collect();
     spans.sort_by_key(|span| span.started_at);
     spans
 }

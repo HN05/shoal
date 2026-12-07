@@ -1,9 +1,9 @@
 //! Each machine's availability, which the hub works out and tells the
 //! machine.
-use shoal_store::Read;
+use shoal_store::State;
 use std::{collections::HashMap, convert::Infallible, sync::Arc, time::Duration};
 
-use anyhow::{Result, anyhow};
+use anyhow::{Context as _, Result, anyhow};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
     MemberKind,
@@ -104,20 +104,21 @@ fn there_for(spans: &[presence::Span], window: UnixTime, now: UnixTime) -> Durat
 }
 
 /// The availability of the machine `member` at `now`.
-pub(crate) fn of_member(read: &Read<'_>, member: &MemberId, now: UnixTime) -> Result<Classified> {
-    let (battery, setting) = members::description(read, member)?;
-    let history = presence::history(read, member, now)?;
+pub(crate) fn of_member(state: &State, member: &MemberId, now: UnixTime) -> Result<Classified> {
+    let (battery, setting) = (members::description(state, member))
+        .with_context(|| format!("the hub has no member {member}"))?;
+    let history = presence::history(state, member, now);
     Ok(classify(battery, setting, &history, now))
 }
 
 /// The availability of each of `machines` at `now`.
 pub(super) fn of_machines(
-    read: &Read<'_>,
+    state: &State,
     machines: impl IntoIterator<Item = MemberId>,
     now: UnixTime,
 ) -> Result<HashMap<MemberId, Classified>> {
     (machines.into_iter())
-        .map(|member| Ok((member.clone(), of_member(read, &member, now)?)))
+        .map(|member| Ok((member.clone(), of_member(state, &member, now)?)))
         .collect()
 }
 
@@ -183,7 +184,7 @@ impl Hub {
             .store
             .write(move |tx| {
                 members::describe(tx, &id, description)?;
-                of_member(&tx.read(), &id, UnixTime::now())
+                of_member(&tx.state(), &id, UnixTime::now())
             })
             .await?;
         self.links.told(member, classified);
@@ -198,10 +199,8 @@ impl Hub {
             return;
         }
         let machines: Vec<MemberId> = described.keys().cloned().collect();
-        let now = self
-            .store
-            .read(move |tx| of_machines(tx, machines, UnixTime::now()));
-        let now = match now.await {
+        let now = of_machines(&self.store.state(), machines, UnixTime::now());
+        let now = match now {
             Ok(now) => now,
             Err(error) => {
                 log!("hub: could not work out the machines' availability: {error:#}");
@@ -222,9 +221,7 @@ impl Hub {
     /// The hub's own machine's availability.
     pub(super) async fn own_availability(&self) -> Result<Classified> {
         let own = self.own_member().await?;
-        (self.store)
-            .read(move |tx| of_member(tx, &own, UnixTime::now()))
-            .await
+        of_member(&self.store.state(), &own, UnixTime::now())
     }
 
     /// Give each machine among `members` its availability.
@@ -236,9 +233,7 @@ impl Hub {
             .filter(|member| member.kind == MemberKind::Machine)
             .map(|member| member.id.clone())
             .collect();
-        let mut classified = (self.store)
-            .read(move |tx| of_machines(tx, machines, UnixTime::now()))
-            .await?;
+        let mut classified = of_machines(&self.store.state(), machines, UnixTime::now())?;
         for member in members {
             member.availability = classified.remove(&member.id);
         }

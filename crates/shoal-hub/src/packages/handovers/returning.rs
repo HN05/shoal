@@ -101,24 +101,16 @@ impl Hub {
             .await
     }
 
-    /// Whether `member` is leaving; so when the store cannot tell, which
-    /// retires nothing early.
-    pub(in crate::packages) async fn is_leaving(&self, member: &MemberId) -> bool {
-        let id = member.clone();
-        let leaving = self
-            .store
-            .read(move |tx| members::links::is_leaving(tx, &id));
-        leaving.await.unwrap_or_else(|error| {
-            log!("hub: could not read whether machine {member} is leaving: {error:#}");
-            true
-        })
+    /// Whether `member` is leaving.
+    pub(in crate::packages) fn is_leaving(&self, member: &MemberId) -> bool {
+        members::links::is_leaving(&self.store.state(), member)
     }
 
     /// Have `member` retire the spaces taken over from it now. While a
     /// hand-over of it is under way or its link is down, it retires them once
     /// its link opens.
     pub(in crate::packages) async fn retire_while_staying(self: &Arc<Self>, member: &MemberId) {
-        if self.is_leaving(member).await {
+        if self.is_leaving(member) {
             return;
         }
         if let Some(calls) = self.links.calls(member) {

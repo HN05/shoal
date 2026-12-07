@@ -11,15 +11,15 @@ use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
 use super::stored::ListingKind;
+use crate::members::record::HubMemberKind;
 use holders::Holders;
 
 shoal_store::stored_record! {
     /// A number the hub keeps for a machine: a space's new one, one in
     /// place of a number the machine reserves, or a spare.
     pub(crate) NumberKind(KeptNumber) kind hub_numbers {
-        const REFERENCES: &'static [Reference<KeptNumber>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<KeptNumber>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |kept| Some(Key::new(kept.member_id.as_str())),
             OnRemove::Refuse,
         )];
@@ -39,9 +39,8 @@ shoal_store::stored_record! {
     /// A number a machine holds without a space, as for a removed space's
     /// requests.
     pub(crate) ReservedKind(Reserved) kind hub_reserved_numbers {
-        const REFERENCES: &'static [Reference<Reserved>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<Reserved>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |reserved| Some(Key::new(reserved.member_id.as_str())),
             OnRemove::Refuse,
         )];
@@ -115,7 +114,9 @@ fn reserved_key(member: &MemberId, number: SpaceNumber) -> Key {
 
 /// The numbers the hub keeps for `member`.
 fn kept_for_member<'s>(state: &'s State, member: &MemberId) -> Vec<&'s KeptNumber> {
-    state.find::<NumberKind>(&KEPT_FOR, &Key::new(member.as_str())).collect()
+    state
+        .find::<NumberKind>(&KEPT_FOR, &Key::new(member.as_str()))
+        .collect()
 }
 
 /// How many spare numbers the hub keeps for each machine.
@@ -202,7 +203,9 @@ fn keep_for_space(tx: &Write<'_>, member: &MemberId, id: &SpaceId, number: Space
 /// directory lists it or the hub keeps its number.
 pub(super) fn recorded_elsewhere(state: &State, member: &MemberId, id: &SpaceId) -> bool {
     let key = Key::new(id.as_str());
-    let kept = state.find::<NumberKind>(&FOR_SPACE, &key).any(|kept| &kept.member_id != member);
+    let kept = state
+        .find::<NumberKind>(&FOR_SPACE, &key)
+        .any(|kept| &kept.member_id != member);
     let listed = state.get::<ListingKind>(&key);
     kept || listed.is_some_and(|listing| &listing.member_id != member)
 }
@@ -275,7 +278,10 @@ pub(super) fn reserve_held(
 fn forget_reserved(tx: &Write<'_>, member: &MemberId) {
     let state = tx.state();
     for reserved in state.find::<ReservedKind>(&RESERVED_BY, &Key::new(member.as_str())) {
-        tx.remove(&ReservedWriter::new(), &reserved_key(member, reserved.number));
+        tx.remove(
+            &ReservedWriter::new(),
+            &reserved_key(member, reserved.number),
+        );
     }
 }
 
@@ -378,12 +384,15 @@ fn reserve_in_place_of(
 /// holds without a space.
 fn drop_ended_reservations(tx: &Write<'_>, member: &MemberId) {
     let state = tx.state();
-    let held: std::collections::HashSet<SpaceNumber> =
-        (state.find::<ReservedKind>(&RESERVED_BY, &Key::new(member.as_str())))
-            .map(|reserved| reserved.number)
-            .collect();
+    let held: std::collections::HashSet<SpaceNumber> = (state
+        .find::<ReservedKind>(&RESERVED_BY, &Key::new(member.as_str())))
+    .map(|reserved| reserved.number)
+    .collect();
     for kept in kept_for_member(&state, member) {
-        if kept.reserved.is_some_and(|reserved| !held.contains(&reserved)) {
+        if kept
+            .reserved
+            .is_some_and(|reserved| !held.contains(&reserved))
+        {
             forget_kept(tx, kept.number);
         }
     }

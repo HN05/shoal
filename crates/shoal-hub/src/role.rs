@@ -104,7 +104,7 @@ impl Hub {
         self.store
             .write(move |tx| {
                 members::record_own(tx, &own, &name)?;
-                members::list(tx, &own)?
+                members::list(&tx.state(), &own)
                     .into_iter()
                     .find(|member| member.hub)
                     .map(|member| member.id)

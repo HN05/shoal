@@ -17,6 +17,7 @@ use crate::log;
 
 mod numbering;
 
+use crate::members::record::HubMemberKind;
 use numbering::{Checkout, Key, Numbered};
 
 shoal_store::stored_record! {
@@ -24,9 +25,8 @@ shoal_store::stored_record! {
     /// the number the hub gives it.
     pub(crate) RepositoryKind(StoredRepository) kind hub_repositories {
         const REFERENCES: &'static [Reference<StoredRepository>] = &[
-            Reference::table(
+            Reference::kind::<HubMemberKind>(
                 "member",
-                ("hub_members", "id"),
                 |repository| Some(shoal_store::Key::new(repository.member_id.as_str())),
                 OnRemove::Refuse,
             ),
@@ -51,9 +51,8 @@ shoal_store::stored_record! {
     /// A number the hub gives a repository: to every checkout of one
     /// origin, or to one machine's repository without an origin.
     pub(crate) RepositoryNumberKind(HeldNumber) kind hub_repository_numbers {
-        const REFERENCES: &'static [Reference<HeldNumber>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<HeldNumber>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            ("hub_members", "id"),
             |held| held.member_id.as_ref().map(|member| shoal_store::Key::new(member.as_str())),
             OnRemove::Refuse,
         )];
@@ -126,7 +125,9 @@ fn repository_key(member: &MemberId, repository: &RepositoryId) -> shoal_store::
 /// The repositories `member` registers.
 fn registered_by<'s>(state: &'s State, member: &MemberId) -> Vec<&'s StoredRepository> {
     let member = shoal_store::Key::new(member.as_str());
-    state.find::<RepositoryKind>(&REGISTERED_BY, &member).collect()
+    state
+        .find::<RepositoryKind>(&REGISTERED_BY, &member)
+        .collect()
 }
 
 /// Replace what the hub had of `member`'s repositories with `repositories`,

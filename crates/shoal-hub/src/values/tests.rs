@@ -24,10 +24,7 @@ async fn hub() -> (tempfile::TempDir, Arc<Hub>, Member, Member) {
             .unwrap();
     }
     let own = hub.hub_identity().await.unwrap().public.clone();
-    let members = (hub.store)
-        .read(move |tx| members::list(tx, &own))
-        .await
-        .unwrap();
+    let members = members::list(&hub.store.state(), &own);
     let named = |name: &str| (members.iter().find(|member| member.name == name)).cloned();
     let (laptop, phone) = (named("laptop").unwrap(), named("phone").unwrap());
     (root, hub, laptop, phone)
