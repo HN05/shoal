@@ -254,9 +254,9 @@ These commands act on the agent of a workspace or a chat alike:
 - `restore --discard-agent` discards a stopped agent with its last sessions,
   stopped commands and failed launch. The files stay.
 
-`--all` acts on every space below yours on this machine, and `--machine
-<number>` on those of another joined machine. `stop --yes` confirms that an
-execution Shoal cannot prove ended did end. A space outside your scope is
+`--all` acts on every space your scope reaches on this machine but your own,
+and `--machine <number>` on those of another joined machine. `stop --yes`
+confirms that an execution Shoal cannot prove ended did end. A space outside your scope is
 refused.
 
 `absorb` takes a done child's work into your space, or into the space in your

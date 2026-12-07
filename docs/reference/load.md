@@ -663,7 +663,8 @@ updated agent binary runs.
 ### Select agents
 
 - A named space is restarted on whichever [joined machine](hub.md) runs it.
-- `--all` selects every workspace and chat of this machine.
+- `--all` selects every workspace and chat of this machine that the caller's
+  scope reaches, but its own. A space it only reads is left out.
 - `--machine <number, name or ID>`, repeatable, selects every space of that machine
   instead. It skips an offline machine and names it.
 - `--agent <name>` selects only the agents of that name, on any machine.
@@ -769,8 +770,8 @@ the same way.
 
 A [removed](removal.md#restore-a-removed-space) space is `shoal restore`'s.
 
-`--all` selects every space whose assignment is not done. It never reopens
-removed spaces.
+`--all` selects every space whose assignment is not done among those
+[restart's `--all`](#select-agents) selects. It never reopens removed spaces.
 
 Several spaces, each with stopped work or a last session, restore together. The
 command reports the stopped commands no agent receives. A failure is reported

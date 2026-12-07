@@ -153,6 +153,46 @@ async fn a_scope_stops_every_space_it_reaches_but_its_own() {
     );
 }
 
+/// `--all` selects a space its caller reads where its scope also reaches
+/// it, through `control_any_space`, and leaves out one it only reads.
+#[tokio::test]
+async fn selecting_every_reached_space_takes_a_read_space_only_where_the_scope_reaches_it() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let audit = (manager.create_workspace(&repo.id, "audit".into(), None, None, None))
+        .await
+        .unwrap();
+    let reader = chat(&manager, "reader", "chat", Some(&repo), None).await;
+    let given = control_any_space(Acting::Direct);
+    let reaching = given_chat(&manager, "reaching", "chat", Some(&repo), None, given).await;
+    let read = [SpaceSelector::id(&audit.id)];
+    for space in [&reader.id, &reaching.id] {
+        (manager.spaces.read(&*manager, space, &read))
+            .await
+            .unwrap();
+    }
+    let selected = async |space: &SpaceId| {
+        let reached = (manager.spaces.reached_here(&*manager, &caller(space))).await;
+        let mut names: Vec<String> = (reached.unwrap().into_iter())
+            .map(|located| match located {
+                shoal_protocol::model::Located::Here(space) => space.name.to_string(),
+                shoal_protocol::model::Located::Elsewhere { space, .. } => {
+                    space.space.name.to_string()
+                }
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(selected(&reader.id).await, Vec::<String>::new());
+    assert_eq!(selected(&reaching.id).await, ["audit", "reader"]);
+}
+
 /// The permissions that give `control_any_space` the value `value`.
 fn control_any_space(value: Acting) -> PermissionsConfig {
     PermissionsConfig {

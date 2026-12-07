@@ -240,9 +240,8 @@ impl Target {
 }
 
 async fn in_reach(ctx: &Context) -> Result<Vec<ResumableSpace>> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
-    let scoping = ctx.scoping();
-    resumable(ctx, &Spaces(scoping.reached_below(spaces, &ctx.env))).await
+    let reached = space_selection::reached_here(ctx).await?;
+    resumable(ctx, &Spaces(reached)).await
 }
 
 /// A failed launch queues again only for its space named or picked, and a done

@@ -15,7 +15,7 @@ use crate::{
         context::Context,
         ui::Acting,
     },
-    model::{RunningAgent, Space, Spaces},
+    model::{RunningAgent, Space},
     sessions::Origin,
     time::UnixTime,
 };
@@ -50,20 +50,13 @@ pub(super) async fn spaces(
     acting: &Acting,
 ) -> Result<Chosen> {
     if targets.all {
-        let spaces = crate::client::spaces::list(&ctx.paths).await?;
         return Ok(Chosen {
-            here: reached(ctx, spaces),
+            here: space_selection::reached_here(ctx).await?,
             elsewhere: Vec::new(),
         });
     }
     let located = space_selection::located(ctx, targets, false, acting).await?;
     Ok(Chosen::of(located))
-}
-
-/// The spaces of `spaces` that `--all` selects: every one the caller's
-/// scope reaches but its own.
-fn reached(ctx: &Context, spaces: Spaces) -> Vec<Space> {
-    ctx.scoping().reached_below(spaces, &ctx.env)
 }
 
 /// The daemon tells why it skips a named space; one that runs no `agent` agent
