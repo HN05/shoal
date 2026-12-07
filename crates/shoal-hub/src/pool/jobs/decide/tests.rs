@@ -244,3 +244,16 @@ fn a_report_releases_a_recorded_grant_it_holds_neither_as_a_job_nor_a_claim() {
     let held = merge(&queued, &[granted], &HashSet::new());
     assert!(held.released.is_empty(), "{held:?}");
 }
+
+#[test]
+fn an_admitted_copy_replaces_a_row_no_machine_claims_and_is_never_dropped() {
+    let admitted = queued_here(report(10, &["shoal"], &["pooled"]), "pooled", "here", true);
+    let replaces = merge(&admitted, &[kept("pooled", 5)], &HashSet::new());
+    assert_eq!(replaces.replaced, spaces(&["pooled"]));
+    assert_eq!(replaces.added, ["pooled"]);
+
+    let mut claimed = kept("pooled", 5);
+    claimed.claimer = Some("laptop".to_owned().into());
+    let runs = merge(&admitted, &[claimed], &HashSet::new());
+    assert!(runs.dropped.is_empty(), "{runs:?}");
+}

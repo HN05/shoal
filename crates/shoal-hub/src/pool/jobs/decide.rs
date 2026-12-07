@@ -135,7 +135,8 @@ fn linked_spaces(report: &JobReport, kept: &[Kept]) -> Vec<(SpaceId, Vec<SpaceId
 }
 
 /// Add to `merge` what becomes of each job `sender`'s `report` says it
-/// queued itself and has yet to admit.
+/// queued itself. One it admitted runs there already, so it replaces a row
+/// no machine claims but is never dropped.
 fn merge_own_copies(
     merge: &mut Merge,
     (sender, report): (&MemberId, &JobReport),
@@ -143,7 +144,7 @@ fn merge_own_copies(
     gone: &HashSet<String>,
 ) {
     for reported in &report.jobs {
-        let Some(local) = reported.local.as_ref().filter(|local| !local.admitted) else {
+        let Some(local) = reported.local.as_ref() else {
             continue;
         };
         let handle = &reported.job.job.handle;
@@ -154,6 +155,7 @@ fn merge_own_copies(
                 merge.replaced.push(space);
                 merge.added.push(handle.clone());
             }
+            OwnCopy::Dropped if local.admitted => {}
             OwnCopy::Dropped => merge.dropped.push(local.space.clone()),
         }
     }
