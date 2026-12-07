@@ -1,7 +1,9 @@
 //! Following a space's agent session as the events the daemon parses from
 //! its files, reading a file's earlier events by page, and fetching the
 //! bodies the events name.
-use std::{collections::BTreeMap, ops::Range, path::PathBuf};
+mod cursor;
+
+use std::{ops::Range, path::PathBuf};
 
 use agent_sessions::Page;
 use anyhow::Result;
@@ -11,7 +13,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     transcripts::{
         FollowedSession,
-        events::{EventsRead, EventsStart, FileIdentity, SessionEvents, SessionPage},
+        events::{EventsStart, FileIdentity, SessionEvents, SessionPage},
     },
 };
 use tokio::{io::BufReader, net::UnixStream};
@@ -20,6 +22,7 @@ use crate::{
     connection::{self, Daemon, open_buffered, request},
     files::FileRead,
 };
+use cursor::Cursor;
 
 /// A follow of an agent's session's events, on a connection of its own
 /// until it is dropped. A daemon restart closes the connection; the follow
@@ -33,7 +36,7 @@ pub struct EventFollow<D> {
     /// The session it follows now.
     session: FollowedSession,
     /// Where it read each of the session's files to.
-    read: BTreeMap<PathBuf, EventsRead>,
+    cursor: Cursor,
     /// The session followed, until [`Self::next`] returns it.
     first: Option<FollowedSession>,
 }
@@ -58,7 +61,11 @@ pub async fn follow_session_events<D: Daemon>(
     session: Option<AgentSessionId>,
     start: EventsStart,
 ) -> Result<EventFollow<D>> {
-    let (responses, followed) = open(&daemon, &space, &session, &start, false).await?;
+    let mut cursor = Cursor::holding(start.from);
+    let bounded = EventsStart {
+        from: cursor.resume(),
+    };
+    let (responses, followed) = open(&daemon, &space, &session, &bounded, false).await?;
     Ok(EventFollow {
         daemon,
         // Its number may name another space by the time it follows again.
@@ -66,7 +73,7 @@ pub async fn follow_session_events<D: Daemon>(
         named: session,
         responses: Some(responses),
         session: followed.clone(),
-        read: start.from,
+        cursor,
         first: Some(followed),
     })
 }
@@ -119,7 +126,11 @@ impl<D: Daemon> EventFollow<D> {
             match response.body.into_result() {
                 // As while the space's machine or the hub restarts.
                 Err(error) if connection::machine_unreachable(&error) => self.responses = None,
-                body => return self.take(body?),
+                body => {
+                    if let Some(followed) = self.take(body?)? {
+                        return Ok(followed);
+                    }
+                }
             }
         }
     }
@@ -129,7 +140,7 @@ impl<D: Daemon> EventFollow<D> {
     /// follows when it is another.
     async fn follow_again(&mut self) -> Result<Option<FollowedSession>> {
         let start = EventsStart {
-            from: self.read.clone(),
+            from: self.cursor.resume(),
         };
         let (daemon, space, named) = (&self.daemon, &self.space, &self.named);
         let (responses, followed) =
@@ -141,28 +152,21 @@ impl<D: Daemon> EventFollow<D> {
         Ok(Some(self.went_on_in(followed)))
     }
 
-    /// What `body`, a frame of the follow, brings, keeping where the events
-    /// it carries end.
-    fn take(&mut self, body: Body) -> Result<FollowedEvents> {
+    /// What `body`, a frame of the follow, brings that it has not read
+    /// yet, keeping where the events it carries end.
+    fn take(&mut self, body: Body) -> Result<Option<FollowedEvents>> {
         match body {
             Body::FollowedSession(followed) => {
-                Ok(FollowedEvents::Session(self.went_on_in(followed)))
+                Ok(Some(FollowedEvents::Session(self.went_on_in(followed))))
             }
-            Body::SessionEvents(events) => {
-                let read = EventsRead {
-                    identity: events.identity.clone(),
-                    to: events.to,
-                };
-                self.read.insert(events.file.clone(), read);
-                Ok(FollowedEvents::Events(events))
-            }
+            Body::SessionEvents(events) => Ok(self.cursor.take(events).map(FollowedEvents::Events)),
             body => Err(body.unexpected("SessionEvents")),
         }
     }
 
     /// `followed`, another session, which its offsets do not hold for.
     fn went_on_in(&mut self, followed: FollowedSession) -> FollowedSession {
-        self.read.clear();
+        self.cursor = Cursor::default();
         self.session = followed.clone();
         followed
     }

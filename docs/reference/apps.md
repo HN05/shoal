@@ -74,8 +74,10 @@ the events.
 The follow starts each file at its last page, which still grows. An app that
 already read part of a file gives, in the start's `from`, the file's identity
 and where it read the file to. The follow goes on from there when that lies in
-the file's last page, and otherwise from that page. A batch whose start lies
-past where the app read to leaves out the records between, which earlier pages
+the file's last page, and otherwise from that page. A request carries as many
+of these as fit well within a frame, those read furthest; the client passes on
+only what it had not read of the others. A batch whose start lies past where
+the app read to leaves out the records between, which earlier pages
 hold. A batch marked as a reset comes of a file its tool wrote anew, so the
 app drops what it holds of the file.
 
