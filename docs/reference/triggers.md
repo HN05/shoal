@@ -135,15 +135,14 @@ the trigger's `key_window`, 30 days unless it sets one, fires nothing and
 leaves no trace. Forgejo keeps a reviewer requested after the review, so a
 `requested_reviewer` trigger there reviews each new head.
 
-With `consume = true`, the trigger removes its label from the PR, acting as
-the agent account, once a run takes the request: it starts, continues or
-queues, or is a duplicate of one that did. The run is recorded and its launch
-queued before the label goes. A run that fails or is skipped, and a firing the
-filter drops, leave the label, and the next pass fires again. Each addition of
-the label is one request, so the key is the PR's URL alone, and removing the
-label releases it: adding the label again starts a new run at once. A label
-left behind, as after a crash, fires a duplicate run within the trigger's
-`key_window`, 10 minutes by default, which removes it.
+With `consume = true`, each addition of the label is one request, so the
+trigger takes no default key. It removes the label from the PR, acting as the
+agent account, once a run takes the request: it starts, continues or queues,
+or is a duplicate of one that did. The run is recorded and its launch queued
+before the label goes. A run that fails or is skipped, and a firing the filter
+drops, leave the label, and the next pass fires again. A label left behind
+after a run took it, as after a crash, goes at the next pass without another
+run. Once a pass sees the label gone, adding it again starts a new run.
 
 ```toml
 [triggers.review]

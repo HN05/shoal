@@ -1,33 +1,25 @@
 //! The `pull_request` triggers: each pass reads the open PRs each matches
 //! and fires for each, then removes the label of a trigger that consumes
 //! it.
-use std::sync::Arc;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 use shoal_core::triggers::{
     Source,
     pull_request::{self, Pull, PullRequest},
 };
-use shoal_forge::items::{
-    action::ActionRequests as _, item::ItemRequests as _, list::ListRequests as _,
-};
-use shoal_forge_types::{
-    ForgeRepo,
-    items::{
-        action::{Action, Edit},
-        item::Current,
-        link::ItemKind,
-        list::Search,
-        reference::ItemRef,
-    },
-};
-use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome};
+use shoal_forge_types::{ForgeRepo, items::reference::ItemRef};
+use shoal_protocol::triggers::{Fired, RunOrigin};
 
-use super::{
-    Configured,
-    firing::{Firing, firing_key},
-};
+use super::{Configured, firing::Firing, state};
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
+use consuming::Step;
+
+mod consuming;
+mod forge;
 
 /// A `pull_request` trigger with the forge repository whose PRs it matches.
 struct Polled<'a> {
@@ -44,7 +36,7 @@ struct Matched {
 
 impl Runner {
     /// Fire each of `triggers` that is an active `pull_request` trigger for
-    /// each PR it matches, unless a run for the PR's key holds it.
+    /// each PR it matches, unless a run holds it.
     pub(super) async fn fire_pull_requests(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -92,10 +84,49 @@ impl Runner {
             return Ok(());
         }
         let polled = self.polled(&**daemon, trigger, source).await?;
-        for matched in self.matched_pulls(&polled).await? {
-            (self.fire_pull(daemon, &polled, matched, RunOrigin::Source, now)).await?;
+        let matched = self.matched_pulls(&polled).await?;
+        let steps = self.consuming_steps(&polled, &matched).await?;
+        for matched in matched {
+            match steps.get(&matched.item).copied().unwrap_or(Step::Fire) {
+                Step::Fire => {
+                    (self.fire_pull(daemon, &polled, matched, RunOrigin::Source, now)).await?;
+                }
+                Step::Remove => self.consume(&polled, &matched).await,
+            }
         }
         Ok(())
+    }
+
+    /// What the pass does for each of the PRs `matched`, which carry the
+    /// label a trigger consumes: fire, or only remove a label a run took.
+    /// Those whose label went are forgotten first. None for a trigger
+    /// that keeps its label.
+    async fn consuming_steps(
+        &self,
+        polled: &Polled<'_>,
+        matched: &[Matched],
+    ) -> Result<HashMap<ItemRef, Step>> {
+        if !polled.source.consume {
+            return Ok(HashMap::new());
+        }
+        let (scope, name) = (polled.trigger.scope(), polled.trigger.name.clone());
+        let labelled: HashSet<_> = matched.iter().map(|matched| matched.item.clone()).collect();
+        let (consuming, runs) = self
+            .store
+            .write(move |tx| {
+                let consuming = consuming::settle(tx, &scope, &name, &labelled)?;
+                Ok((consuming, state::runs(tx, &scope, &name)?))
+            })
+            .await?;
+        Ok((matched.iter())
+            .map(|matched| {
+                let since = consuming.get(&matched.item).copied();
+                (
+                    matched.item.clone(),
+                    consuming::step(&matched.item, since, &runs),
+                )
+            })
+            .collect())
     }
 
     /// `trigger`'s source with the forge repository whose PRs it matches.
@@ -113,151 +144,87 @@ impl Runner {
         })
     }
 
-    /// Fire the trigger for the PR `matched` names, then consume its label
-    /// once a run took the request. The source skips a PR whose key a run
-    /// holds, unless the trigger consumes its label: a label left after a
-    /// crash then fires a duplicate run, which removes it. None for a
-    /// firing the source skipped.
+    /// Fire the trigger for the PR `matched` names. The source skips a PR
+    /// whose key a run holds, unless the trigger consumes its label, whose
+    /// duplicate run then removes it. Such a trigger records the PR before
+    /// it fires, and removes the label once a run took the request. None
+    /// for a firing the source skipped.
     async fn fire_pull(
         &self,
         daemon: &Arc<dyn Daemon>,
         polled: &Polled<'_>,
-        Matched { item, pull }: Matched,
+        matched: Matched,
         origin: RunOrigin,
         now: UnixTime,
     ) -> Result<Option<Fired>> {
         let (trigger, source) = (polled.trigger, polled.source);
-        let input = pull_request::input(&trigger.name, source, &pull);
-        // A key that fails to render fails the firing, which records why.
-        let key = firing_key(trigger, &input).ok().flatten();
+        let input = pull_request::input(&trigger.name, source, &matched.pull);
         let held = origin == RunOrigin::Source && !source.consume;
-        if held
-            && let Some(key) = &key
-            && self.key_is_live(trigger, key, now).await?
-        {
+        if held && self.input_key_is_live(trigger, &input, now).await? {
             return Ok(None);
+        }
+        if source.consume {
+            self.begin_consuming(trigger, &matched.item, now).await?;
         }
         let firing = Firing {
             origin,
             input,
             at: now,
-            item: Some(item.clone()),
+            item: Some(matched.item.clone()),
         };
         let fired = self.fire_trigger(daemon, trigger, firing).await?;
-        let consumed = source
-            .consumed_label(&pull)
-            .filter(|_| took_request(&fired));
-        if let Some(label) = consumed
-            && let Err(error) = self
-                .consume(polled, pull.number, label, key.as_deref())
-                .await
-        {
-            log!(
-                "{} did not remove {label} from {item}: {error:#}",
-                trigger.label()
-            );
+        if source.consume && took_request(&fired) {
+            self.consume(polled, &matched).await;
         }
         Ok(Some(fired))
     }
 
-    /// The open PRs that `polled` matches, oldest first. A listing shows
-    /// labels and drafts, so only the PRs it matches are read for their head
-    /// and requested reviewers.
-    async fn matched_pulls(&self, polled: &Polled<'_>) -> Result<Vec<Matched>> {
-        let (forge, source) = (&polled.forge, polled.source);
-        let account = self.forges.user_account();
-        let search = match &source.label {
-            Some(label) => Search::labelled(label),
-            None => Search::every_open(),
-        };
-        let listed = forge.list(&account, ItemKind::Pr, &search).await?;
-        let mut matched = Vec::new();
-        for item in listed {
-            let draft = item.pr.as_ref().is_some_and(|pr| pr.draft);
-            if !source.matches_listed(&item.labels, draft) {
-                continue;
-            }
-            let read = forge.read(&account, ItemKind::Pr, item.number).await;
-            match read.and_then(pull_of) {
-                Ok(pull) if source.matches(&pull) => matched.push(Matched {
-                    item: item.url,
-                    pull,
-                }),
-                Ok(_) => {}
-                Err(error) => log!("cannot read {}: {error:#}", item.url),
-            }
-        }
-        // Oldest first, so the pass fires in the same order each time.
-        matched.sort_by_key(|matched| matched.pull.number);
-        Ok(matched)
-    }
-
-    /// Remove `label` from the PR `number`, then forget the firing's `key`,
-    /// so the label's next addition is a request of its own. A crash
-    /// before the label goes keeps the key, so the next pass's firing is a
-    /// duplicate that only removes it.
-    async fn consume(
+    /// Record that `trigger` consumes the label of the PR `item` from `now`
+    /// on: a crash after its run is recorded then leaves the label for the
+    /// next pass to remove without firing again.
+    async fn begin_consuming(
         &self,
-        polled: &Polled<'_>,
-        number: u64,
-        label: &str,
-        key: Option<&str>,
+        trigger: &Configured,
+        item: &ItemRef,
+        now: UnixTime,
     ) -> Result<()> {
-        self.remove_label(&polled.forge, number, label).await?;
-        match key {
-            Some(key) => self.forget_trigger_key(polled.trigger, key).await,
-            None => Ok(()),
+        let (scope, name, item) = (trigger.scope(), trigger.name.clone(), item.clone());
+        self.store
+            .write(move |tx| consuming::begin(tx, &scope, &name, &item, now))
+            .await
+    }
+
+    /// Remove the label the trigger consumes from the PR `matched` names,
+    /// then forget the PR, so the label's next addition is a request of its
+    /// own. A failure leaves the PR recorded: the next pass forgets it once
+    /// the label is gone, and otherwise removes the label again.
+    async fn consume(&self, polled: &Polled<'_>, matched: &Matched) {
+        let Some(label) = polled.source.consumed_label(&matched.pull) else {
+            return;
+        };
+        let removed = self.remove_label(&polled.forge, matched.pull.number, label);
+        let ended = match removed.await {
+            Ok(()) => self.end_consuming(polled.trigger, &matched.item).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = ended {
+            let (trigger, item) = (polled.trigger.label(), &matched.item);
+            log!("{trigger} did not remove {label} from {item}: {error:#}");
         }
     }
 
-    /// Remove `label` from the PR `number` as the agent account.
-    async fn remove_label(&self, forge: &ForgeRepo, number: u64, label: &str) -> Result<()> {
-        let edit = Edit {
-            remove_labels: vec![label.to_owned()],
-            ..Edit::default()
-        };
-        let account = self.forges.agent_account();
-        let action = Action::Edit(Box::new(edit));
-        forge.apply(&account, ItemKind::Pr, number, &action).await?;
-        Ok(())
+    /// Forget the PR `item`, whose label `trigger` removed.
+    async fn end_consuming(&self, trigger: &Configured, item: &ItemRef) -> Result<()> {
+        let (scope, name, item) = (trigger.scope(), trigger.name.clone(), item.clone());
+        self.store
+            .write(move |tx| consuming::end(tx, &scope, &name, &item))
+            .await
     }
 }
 
-/// Whether `fired` took the PR's request, so its label can go: a run
-/// started, continued or queued for it, or one had already. A run that
-/// failed or was skipped leaves the label, and the next pass fires again.
+/// Whether `fired` is a run that took the PR's request.
 fn took_request(fired: &Fired) -> bool {
-    match fired {
-        Fired::Ran { run } => match run.outcome {
-            RunOutcome::Started
-            | RunOutcome::Continued
-            | RunOutcome::Queued
-            | RunOutcome::Duplicate => true,
-            RunOutcome::Skipped | RunOutcome::Failed => false,
-        },
-        Fired::Dropped { .. } => false,
-    }
-}
-
-/// The PR `current` reads, as the source matches it.
-fn pull_of(current: Current) -> Result<Pull> {
-    let item = current.item;
-    let pr = item.pr.context("the forge read no PR")?;
-    let head_sha = current
-        .head_sha
-        .context("the forge reported no head commit")?;
-    Ok(Pull {
-        number: item.number,
-        url: item.url.to_string(),
-        title: item.title,
-        labels: item.labels,
-        draft: pr.draft,
-        head: pr.head.to_string(),
-        head_sha: head_sha.to_string(),
-        base: pr.base.to_string(),
-        author: current.author,
-        requested_reviewers: current.reviewers,
-    })
+    matches!(fired, Fired::Ran { run } if consuming::took_request(run.outcome))
 }
 
 #[cfg(test)]

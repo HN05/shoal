@@ -86,7 +86,7 @@ impl Source {
     fn key_window(&self) -> Span {
         match self {
             Self::UnownedIssue(_) => unowned_issue::KEY_WINDOW,
-            Self::PullRequest(pull_request) => pull_request.key_window(),
+            Self::PullRequest(_) => pull_request::KEY_WINDOW,
             Self::Timer(_) | Self::Webhook(_) => KEY_WINDOW,
         }
     }

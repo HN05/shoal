@@ -30,6 +30,11 @@ struct Pull {
     head: &'static str,
     /// Whether the next change of its labels fails.
     refuse_edit: bool,
+    /// Whether the next change of its labels succeeds but the read after it
+    /// fails.
+    refuse_read_after_edit: bool,
+    /// Whether the next read fails.
+    refuse_read: bool,
 }
 
 /// A repository on a stand-in Forgejo whose one open PR is #7, with the
@@ -47,6 +52,8 @@ impl Forge {
             labelled: true,
             head: "abc",
             refuse_edit: false,
+            refuse_read_after_edit: false,
+            refuse_read: false,
         }));
         let held = pull.clone();
         let server = Server::start(move |request| reply(&held, request));
@@ -119,6 +126,9 @@ fn reply(pull: &Mutex<Pull>, request: &Received) -> (u16, Vec<String>, Vec<u8>) 
             false => json!([]),
         }
     } else if request.line == "GET /api/v1/repos/team/repo/pulls/7" {
+        if std::mem::take(&mut pull.refuse_read) {
+            return (500, Vec::new(), b"{}".to_vec());
+        }
         json!({"number": 7, "title": "Cache the listing", "state": "open",
                "labels": labels_of(&pull), "draft": false, "user": {"login": "alice"},
                "head": {"ref": "topic", "sha": pull.head}, "base": {"ref": "main"},
@@ -128,6 +138,7 @@ fn reply(pull: &Mutex<Pull>, request: &Received) -> (u16, Vec<String>, Vec<u8>) 
             return (500, Vec::new(), b"{}".to_vec());
         }
         pull.labelled = false;
+        pull.refuse_read = std::mem::take(&mut pull.refuse_read_after_edit);
         labels_of(&pull)
     } else {
         return (404, Vec::new(), b"{}".to_vec());
@@ -158,7 +169,7 @@ async fn a_consumed_label_starts_one_reviewer_per_addition_and_goes() {
 }
 
 #[tokio::test]
-async fn a_label_a_crash_left_fires_a_duplicate_that_removes_it() {
+async fn a_label_left_after_its_run_goes_without_another_run() {
     let forge = Forge::new(CONSUMED).await;
     let fixture = &forge.fixture;
     let start = UnixTime::now();
@@ -168,13 +179,56 @@ async fn a_label_a_crash_left_fires_a_duplicate_that_removes_it() {
     assert!(forge.labelled());
     pass(fixture, start + MINUTE).await;
 
-    let runs = runs(fixture, "review").await;
     assert_eq!(
-        outcomes(&runs),
-        [RunOutcome::Started, RunOutcome::Duplicate]
+        outcomes(&runs(fixture, "review").await),
+        [RunOutcome::Started]
     );
     assert!(!forge.labelled());
-    assert_eq!(fixture.recorded.opened_spaces().len(), 1);
+    assert_eq!(forge.launched_prs(), [Some(forge.pr())]);
+}
+
+#[tokio::test]
+async fn a_label_that_went_despite_an_error_leaves_the_next_addition_its_run() {
+    let forge = Forge::new(CONSUMED).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+    forge.change(|pull| pull.refuse_read_after_edit = true);
+
+    pass(fixture, start).await;
+    assert!(!forge.labelled());
+    pass(fixture, start + MINUTE).await;
+    forge.change(|pull| pull.labelled = true);
+    pass(fixture, start + 2 * MINUTE).await;
+
+    let runs = runs(fixture, "review").await;
+    assert_eq!(outcomes(&runs), [RunOutcome::Started, RunOutcome::Started]);
+    assert!(!forge.labelled());
+}
+
+#[tokio::test]
+async fn a_queued_run_leaves_the_next_addition_its_run() {
+    let forge = Forge::new(&format!("{CONSUMED}overlap = 'queue'\n")).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+    pass(fixture, start).await;
+    let first = runs(fixture, "review").await[0].space_id.clone().unwrap();
+    fixture.recorded.run_agent(&first);
+
+    forge.change(|pull| pull.labelled = true);
+    pass(fixture, start + MINUTE).await;
+    assert!(!forge.labelled());
+    // The queued run launches once the first reviewer stops.
+    fixture.recorded.stop_agent(&first);
+    pass(fixture, start + 2 * MINUTE).await;
+    forge.change(|pull| pull.labelled = true);
+    pass(fixture, start + 3 * MINUTE).await;
+
+    // The third addition waits for the second reviewer, which still runs,
+    // instead of counting as a duplicate of it.
+    let runs = runs(fixture, "review").await;
+    let queued = [RunOutcome::Started, RunOutcome::Started, RunOutcome::Queued];
+    assert_eq!(outcomes(&runs), queued);
+    assert!(!forge.labelled());
 }
 
 #[tokio::test]

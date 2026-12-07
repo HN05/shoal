@@ -8,7 +8,7 @@ use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 8,
+    version: 9,
     floor: 5,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -47,6 +47,11 @@ const MIGRATIONS: &[Migration] = &[
             &["issue"],
             "item",
         )])),
+    ),
+    (
+        9,
+        include_str!("migrations/0009_trigger_consumptions.sql"),
+        None,
     ),
 ];
 

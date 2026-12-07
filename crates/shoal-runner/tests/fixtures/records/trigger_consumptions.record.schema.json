@@ -1,0 +1,19 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "since": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "since"
+  ],
+  "title": "StoredConsuming",
+  "type": "object"
+}

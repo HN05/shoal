@@ -1095,9 +1095,9 @@ outlive restarts until their window ends. A webhook trigger without `key` takes
 the request's `X-Forgejo-Delivery`, `X-Gitea-Delivery` or `X-GitHub-Delivery`
 header. An `unowned_issue` trigger without one takes the issue's URL, and its
 `key_window` is 24h unless it sets one. A `pull_request` trigger without one
-takes the PR's URL and head commit, with a `key_window` of 30 days, or with
-`consume = true` the URL alone, with the usual 10 minutes. Any other trigger
-without one never drops a firing as a duplicate.
+takes the PR's URL and head commit, with a `key_window` of 30 days, and none
+with `consume = true`. Any other trigger without one never drops a firing as
+a duplicate.
 
 ## Terminal
 

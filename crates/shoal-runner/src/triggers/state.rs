@@ -167,6 +167,12 @@ pub fn record(
     Ok(())
 }
 
+/// The trigger's runs, newest first.
+pub fn runs(db: &Connection, scope: &str, name: &str) -> Result<Vec<TriggerRun>> {
+    let runs = records::runs(db, scope, name)?;
+    Ok(runs.into_iter().map(|(_, run)| run).collect())
+}
+
 pub fn last_run(db: &Connection, scope: &str, name: &str) -> Result<Option<TriggerRun>> {
     Ok(records::last_run(db, scope, name)?.map(|(_, run)| run))
 }
@@ -214,7 +220,7 @@ pub fn key_is_live(
 ) -> Result<bool> {
     let kept = records::keys(db)?;
     for expired in keys::expired(&kept, now) {
-        records::forget_key(db, &expired.scope, &expired.name, &expired.key)?;
+        records::forget_key(db, expired)?;
     }
     Ok(keys::is_live(&kept, (scope, name, key), now))
 }
@@ -228,11 +234,6 @@ pub fn keep_key(
     expires_at: UnixTime,
 ) -> Result<()> {
     records::keep_key(db, scope, name, key, expires_at)
-}
-
-/// Forget `key`, so the trigger's next firing with it runs.
-pub fn forget_key(db: &Write<'_>, scope: &str, name: &str, key: &str) -> Result<()> {
-    records::forget_key(db, scope, name, key)
 }
 
 /// The spaces the trigger last started for each subject, by the subject's
@@ -277,6 +278,7 @@ pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
     db.execute("DELETE FROM trigger_keys WHERE scope=?1", [id])?;
     db.execute("DELETE FROM trigger_issues WHERE scope=?1", [id])?;
     db.execute("DELETE FROM trigger_subjects WHERE scope=?1", [id])?;
+    db.execute("DELETE FROM trigger_consumptions WHERE scope=?1", [id])?;
     Ok(())
 }
 

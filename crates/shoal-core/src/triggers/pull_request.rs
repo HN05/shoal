@@ -1,8 +1,8 @@
 //! The `pull_request` source: open PRs of a repository that carry a label,
 //! request a reviewer or are ready for review. Its input document names the
 //! PR. A trigger that sets no key keys a firing by the PR's URL and head
-//! commit, so each head starts one run. One that consumes its label keys it
-//! by the URL alone, since each addition of the label is one request.
+//! commit, so each head starts one run. One that consumes its label has no
+//! default key, since each addition of the label is one request.
 use anyhow::{Result, ensure};
 use serde_json::json;
 
@@ -10,9 +10,8 @@ use super::{input::Input, launch::LaunchKeys, template::Template};
 use crate::span::Span;
 
 /// How long a run for a PR's head keeps another from starting for it, when
-/// the trigger sets no `key_window` and keeps its label: as long as a PR
-/// commonly stays open.
-const KEY_WINDOW: Span = Span::from_secs(30 * 24 * 3600);
+/// the trigger sets no `key_window`: as long as a PR commonly stays open.
+pub(crate) const KEY_WINDOW: Span = Span::from_secs(30 * 24 * 3600);
 
 /// The launch's `pr` when the trigger names no issue, PR or workspace.
 const MATCHED_PR: &str = "{{ pull_request.url }}";
@@ -66,17 +65,6 @@ impl PullRequest {
             self.draft,
             self.consume.then_some(true),
         )
-    }
-
-    /// How long a key keeps a repeat from running when the trigger sets no
-    /// `key_window`: a head's key for as long as a PR stays open, and a
-    /// consumed label's for the trigger default, which covers a crash
-    /// before the label goes.
-    pub(crate) fn key_window(&self) -> Span {
-        match self.consume {
-            true => super::KEY_WINDOW,
-            false => KEY_WINDOW,
-        }
     }
 
     /// Whether a PR with `labels`, a draft or not, meets the conditions a
@@ -154,13 +142,10 @@ pub fn input(name: &str, source: &PullRequest, pull: &Pull) -> Input {
             "requested_reviewers": pull.requested_reviewers,
         },
     });
-    let default_key = match source.consume {
-        true => pull.url.clone(),
-        false => format!("{}@{}", pull.url, pull.head_sha),
-    };
+    let default_key = (!source.consume).then(|| format!("{}@{}", pull.url, pull.head_sha));
     Input {
         document,
-        default_key: Some(default_key),
+        default_key,
         request: None,
     }
 }

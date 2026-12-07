@@ -39,17 +39,16 @@ fn pull() -> Pull {
 }
 
 #[test]
-fn a_consuming_trigger_starts_on_the_pr_once_per_label() {
+fn a_consuming_trigger_starts_on_the_pr_without_a_default_key() {
     let trigger = trigger(
         "[triggers.review]\non = 'pull_request'\nlabel = 'review'\nconsume = true\nmode = 'review'",
     );
     let source = source(&trigger);
     assert!(source.consume);
     assert_eq!(trigger.overlap, Overlap::Parallel);
-    assert_eq!(trigger.key_window.duration(), Duration::from_secs(600));
 
     let input = input("review", source, &pull());
-    assert_eq!(input.default_key.as_deref(), Some(URL));
+    assert_eq!(input.default_key, None);
     assert_eq!(source.consumed_label(&pull()), Some("Review"));
     let launch = trigger.launch.launch(&input, Some("repo".into())).unwrap();
     assert!(launch.issue.is_none() && launch.target.is_some());

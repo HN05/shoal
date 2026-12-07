@@ -69,4 +69,12 @@ CREATE TABLE "trigger_runs" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE trigger_consumptions (
+    scope TEXT NOT NULL,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(scope, name, url)
+);
+
 CREATE INDEX trigger_runs_by_trigger ON trigger_runs(scope, name, id);
