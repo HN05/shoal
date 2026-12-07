@@ -68,7 +68,7 @@ fn rows(db: &Read) -> Result<Vec<Row>> {
 /// The space `row` records, with its PRs and plan steps.
 fn space(db: &Read, row: &Row) -> Result<Space> {
     let tier = tier(&seen_prs(db.state(), &row.id)?, row.started);
-    let steps = progress::current(db, &row.id)?.map(|progress| Steps {
+    let steps = progress::current(db.state(), &row.id).map(|progress| Steps {
         done: progress.done(),
         total: progress.steps.len(),
     });

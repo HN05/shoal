@@ -20,24 +20,6 @@ CREATE TABLE "waiting_preparations" (
     waits TEXT NOT NULL CHECK (json_valid(waits))
 );
 
-CREATE TABLE "space_progress" (
-    space_id TEXT PRIMARY KEY,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    published INTEGER NOT NULL DEFAULT 0
-    CHECK(published IN (0, 1)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
-CREATE TABLE "space_blockers" (
-    space_id TEXT NOT NULL REFERENCES space_progress(space_id) ON DELETE CASCADE,
-    position INTEGER NOT NULL,
-    step_key TEXT,
-    step_name TEXT CHECK(step_key IS NULL OR step_name IS NULL),
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    PRIMARY KEY(space_id, position)
-);
-
 CREATE TABLE "merges" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,

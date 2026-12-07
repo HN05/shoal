@@ -22,6 +22,27 @@
     "ItemRef": {
       "type": "string"
     },
+    "PlanStep": {
+      "properties": {
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/StepState"
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "type": "object"
+    },
     "Recording": {
       "oneOf": [
         {
@@ -116,45 +137,108 @@
           "type": "string"
         }
       ]
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StepState": {
+      "enum": [
+        "pending",
+        "active",
+        "done"
+      ],
+      "type": "string"
+    },
+    "StoredBlocker": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/BlockerKind"
+        },
+        "lookup_failed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "recorded": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Recording"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "step_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "step_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "target",
+        "name",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "kind": {
-      "$ref": "#/$defs/BlockerKind"
+    "blockers": {
+      "items": {
+        "$ref": "#/$defs/StoredBlocker"
+      },
+      "type": "array"
     },
-    "lookup_failed": {
+    "published": {
+      "type": "boolean"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "status": {
       "type": [
         "string",
         "null"
       ]
     },
-    "name": {
-      "type": "string"
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/PlanStep"
+      },
+      "type": "array"
     },
-    "reason": {
-      "type": "string"
-    },
-    "recorded": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Recording"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "target": {
-      "type": "string"
+    "updated_at": {
+      "$ref": "#/$defs/UnixTime"
     }
   },
   "required": [
-    "kind",
-    "target",
-    "name",
-    "reason"
+    "space_id",
+    "updated_at"
   ],
-  "title": "Blocker",
+  "title": "StoredProgress",
   "type": "object"
 }

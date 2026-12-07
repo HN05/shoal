@@ -26,7 +26,7 @@ pub fn space_ids(db: &rusqlite::Connection) -> Result<std::collections::HashSet<
 pub fn load_shared<P: RepositoryPart>(db: &Read<'_>, space: &mut Space<P>) -> Result<()> {
     space.holds = crate::holds::list(db.state(), &space.id);
     space.review = crate::ready_marks::list(db, &space.id)?;
-    space.progress = crate::progress::current(db, &space.id)?;
+    space.progress = crate::progress::current(db.state(), &space.id);
     space.parent = crate::tree::parent(db, &space.id)?;
     space.children = crate::tree::children(db, &space.id)?;
     space.reads = crate::reads::records::of(db, &space.id)?;

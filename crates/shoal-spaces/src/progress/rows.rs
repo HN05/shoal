@@ -1,14 +1,15 @@
-//! The rows of a space's progress: its plan's status and steps as JSON,
-//! and its blockers in a table of their own, which queries read.
-use anyhow::Result;
-use rusqlite::{Connection, Row, params};
+//! The record of a space's progress: its plan's status and steps, with
+//! its blockers in order, each beside the step it blocks.
+use std::collections::{BTreeSet, HashMap};
+
+use anyhow::{Result, bail};
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_store::Write;
 use shoal_store::among::Among;
-
-use std::collections::{BTreeSet, HashMap};
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 use super::Plan;
 use super::blocker_sections::Listed;
@@ -16,32 +17,123 @@ use super::blockers::{StepRef, Stored};
 use super::dependencies::Pair;
 use crate::{state::BlockerKind, time::UnixTime};
 use shoal_protocol::progress::{DependencyState, RecordedBlocker, Recording};
-use shoal_store::records::Json;
 
 shoal_store::stored_record! {
-    /// A space's plan without its blockers, as its progress row keeps it.
-    PlanRecord(StoredPlan) in space_progress.record;
+    /// A space's progress, which goes with the space.
+    pub(crate) ProgressKind(StoredProgress) kind space_progress {
+        const REFERENCES: &'static [Reference<StoredProgress>] = &[Reference::table(
+            "space",
+            ("spaces", "id"),
+            |progress| Some(Key::new(progress.space_id.as_str())),
+            OnRemove::Cascade,
+        )];
+
+        fn key(progress: &StoredProgress) -> Key {
+            Key::new(progress.space_id.as_str())
+        }
+
+        fn space(progress: &StoredProgress) -> Option<SpaceId> {
+            Some(progress.space_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = tests::plans();
+    writer = ProgressWriter;
+    samples = tests::progress();
 }
 
-/// What a progress row's record holds.
+/// A space's progress record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub(super) struct StoredPlan {
+pub(crate) struct StoredProgress {
+    space_id: SpaceId,
     #[serde(flatten)]
     plan: Plan,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    blockers: Vec<StoredBlocker>,
     /// When the plan last changed.
     updated_at: UnixTime,
+    /// The PRs show the plan.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    published: bool,
 }
 
-shoal_store::stored_record! {
-    /// A blocker as its row keeps it, beside the step it blocks.
-    BlockerRecord(Blocker) in space_blockers.record;
-    schema = crate::SCHEMA;
-    samples = tests::blockers();
+impl StoredProgress {
+    /// The plan with its blockers, and when it last changed.
+    fn plan(&self) -> (Plan, UnixTime) {
+        let mut plan = self.plan.clone();
+        plan.blockers = self.blockers.iter().map(StoredBlocker::stored).collect();
+        (plan, self.updated_at)
+    }
 }
 
-/// What a blocker's record holds.
+/// A blocker, with the step it blocks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "BlockerFields", into = "BlockerFields")]
+pub(super) struct StoredBlocker {
+    blocker: Blocker,
+    step: Option<StepRef>,
+}
+
+/// A blocker as its record keeps it, naming its step by key or by name.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct BlockerFields {
+    #[serde(flatten)]
+    blocker: Blocker,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    step_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    step_name: Option<String>,
+}
+
+impl TryFrom<BlockerFields> for StoredBlocker {
+    type Error = anyhow::Error;
+
+    fn try_from(fields: BlockerFields) -> Result<Self> {
+        let step = match (fields.step_key, fields.step_name) {
+            (Some(key), None) => Some(StepRef::Key(key)),
+            (None, Some(name)) => Some(StepRef::Name(name)),
+            (None, None) => None,
+            (Some(_), Some(_)) => bail!("a blocker names its step by key or by name, not both"),
+        };
+        let blocker = fields.blocker;
+        Ok(Self { blocker, step })
+    }
+}
+
+impl From<StoredBlocker> for BlockerFields {
+    fn from(stored: StoredBlocker) -> Self {
+        let (step_key, step_name) = match stored.step {
+            Some(StepRef::Key(key)) => (Some(key), None),
+            Some(StepRef::Name(name)) => (None, Some(name)),
+            None => (None, None),
+        };
+        let blocker = stored.blocker;
+        Self {
+            blocker,
+            step_key,
+            step_name,
+        }
+    }
+}
+
+impl StoredBlocker {
+    fn of(stored: &Stored) -> Self {
+        Self {
+            blocker: Blocker::from(&stored.blocker),
+            step: stored.step.clone(),
+        }
+    }
+
+    fn stored(&self) -> Stored {
+        let blocker = RecordedBlocker::from(self.blocker.clone());
+        Stored {
+            item: Stored::item_of(&blocker),
+            blocker,
+            step: self.step.clone(),
+        }
+    }
+}
+
+/// What a blocker's record holds beside its step.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(super) struct Blocker {
     kind: BlockerKind,
@@ -97,128 +189,87 @@ impl From<Blocker> for RecordedBlocker {
 }
 
 /// The plan with its blockers, and when it last changed.
-pub(super) fn stored(db: &Connection, id: &SpaceId) -> Result<Option<(Plan, UnixTime)>> {
-    Ok(stored_among(db, &Among::new([id]))?.remove(id))
+pub(super) fn stored(state: &State, id: &SpaceId) -> Option<(Plan, UnixTime)> {
+    let progress = state.get::<ProgressKind>(&Key::new(id.as_str()))?;
+    Some(progress.plan())
 }
 
 /// The plans [`stored`] reads, of each space `among` covers that has one.
-pub(super) fn stored_among(
-    db: &Connection,
-    among: &Among,
-) -> Result<HashMap<SpaceId, (Plan, UnixTime)>> {
-    let condition = Among::condition("space_id");
-    let sql = format!("SELECT space_id,record FROM space_progress WHERE {condition}");
-    let mut plans = HashMap::new();
-    let mut statement = db.prepare_cached(&sql)?;
-    let rows = statement.query_map([among], |row| {
-        Ok((
-            row.get::<_, SpaceId>(0)?,
-            row.get::<_, Json<PlanRecord>>(1)?,
-        ))
-    })?;
-    for row in rows {
-        let (space, record) = row?;
-        let StoredPlan { plan, updated_at } = record.into_inner();
-        plans.insert(space, (plan, updated_at));
-    }
-    let sql = format!(
-        "SELECT space_id,record,step_key,step_name FROM space_blockers WHERE {condition}
-            ORDER BY position"
-    );
-    let mut statement = db.prepare_cached(&sql)?;
-    let rows = statement.query_map([among], |row| {
-        Ok((row.get::<_, SpaceId>(0)?, blocker(row)?))
-    })?;
-    for row in rows {
-        let (space, blocker) = row?;
-        if let Some((plan, _)) = plans.get_mut(&space) {
-            plan.blockers.push(blocker);
-        }
-    }
-    Ok(plans)
+pub(super) fn stored_among(state: &State, among: &Among) -> HashMap<SpaceId, (Plan, UnixTime)> {
+    (among.ids().iter())
+        .filter_map(|id| Some((id.clone(), stored(state, id)?)))
+        .collect()
+}
+
+/// The plan of every space that has one.
+pub(super) fn every(state: &State) -> Vec<(SpaceId, (Plan, UnixTime))> {
+    (state.all::<ProgressKind>())
+        .map(|progress| (progress.space_id.clone(), progress.plan()))
+        .collect()
 }
 
 /// Replaces the plan, which changed at `now` and is yet to be published.
-pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) -> Result<()> {
-    let stored = StoredPlan {
-        plan: plan.clone(),
+pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) {
+    let progress = StoredProgress {
+        space_id: id.clone(),
+        plan: Plan {
+            blockers: Vec::new(),
+            ..plan.clone()
+        },
+        blockers: plan.blockers.iter().map(StoredBlocker::of).collect(),
         updated_at: now,
+        published: false,
     };
-    db.execute(
-        "INSERT INTO space_progress(space_id,record,published) VALUES (?1,?2,0)
-         ON CONFLICT(space_id) DO UPDATE SET record=excluded.record,published=0",
-        params![id, Json::<PlanRecord>::new(stored)],
-    )?;
-    db.execute("DELETE FROM space_blockers WHERE space_id=?1", [id])?;
-    let mut inserting = db.prepare_cached(
-        "INSERT INTO space_blockers(space_id,position,step_key,step_name,record)
-         VALUES (?1,?2,?3,?4,?5)",
-    )?;
-    for (position, stored) in (0_i64..).zip(&plan.blockers) {
-        let record = Json::<BlockerRecord>::new(Blocker::from(&stored.blocker));
-        let (key, step_name) = match &stored.step {
-            Some(StepRef::Key(key)) => (Some(key), None),
-            Some(StepRef::Name(name)) => (None, Some(name)),
-            None => (None, None),
-        };
-        inserting.execute(params![id, position, key, step_name, record])?;
-    }
-    Ok(())
+    db.put(&ProgressWriter::new(), progress);
 }
 
 /// The dependencies that blockers of any space tie.
-pub(super) fn tied_dependencies(db: &Connection) -> Result<BTreeSet<Pair>> {
-    Ok((dependencies(db)?.into_iter())
+pub(super) fn tied_dependencies(state: &State) -> BTreeSet<Pair> {
+    (dependencies(state).into_iter())
         .map(|(pair, _)| pair)
-        .collect())
+        .collect()
 }
 
 /// The dependencies that blockers of any space wait to be written.
-pub(super) fn waiting_dependencies(db: &Connection) -> Result<BTreeSet<Pair>> {
-    Ok((dependencies(db)?.into_iter())
+pub(super) fn waiting_dependencies(state: &State) -> BTreeSet<Pair> {
+    (dependencies(state).into_iter())
         .filter(|(_, state)| *state == DependencyState::Writing)
         .map(|(pair, _)| pair)
-        .collect())
+        .collect()
 }
 
 /// Each blocker's dependency, of every space, with where Shoal's part in
 /// it stands.
-fn dependencies(db: &Connection) -> Result<Vec<(Pair, DependencyState)>> {
-    let records = db
-        .prepare_cached("SELECT record FROM space_blockers")?
-        .query_map([], |row| row.get::<_, Json<BlockerRecord>>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok((records.into_iter())
-        .map(Json::into_inner)
-        .filter_map(|record| {
-            let blocker = RecordedBlocker::from(record);
+fn dependencies(state: &State) -> Vec<(Pair, DependencyState)> {
+    let blockers = state
+        .all::<ProgressKind>()
+        .flat_map(|progress| &progress.blockers);
+    blockers
+        .filter_map(|stored| {
+            let blocker = RecordedBlocker::from(stored.blocker.clone());
             let item = Stored::item_of(&blocker)?;
             match blocker.recorded? {
                 Recording::Dependency { issue, state } => Some((Pair::of(&issue, &item), state)),
                 Recording::Section { .. } | Recording::ShoalOnly { .. } => None,
             }
         })
-        .collect())
+        .collect()
 }
 
 /// The blockers of every space that a "Blocked by" section lists, each
 /// space's in order.
-pub(super) fn listed_blockers(db: &Connection) -> Result<Vec<Listed>> {
-    let rows = db
-        .prepare_cached(
-            "SELECT space_id,record,step_key,step_name FROM space_blockers
-             ORDER BY space_id,position",
-        )?
-        .query_map([], |row| {
-            Ok(Listed {
-                space: row.get("space_id")?,
-                stored: blocker(row)?,
+pub(super) fn listed_blockers(state: &State) -> Vec<Listed> {
+    let mut spaces: Vec<_> = state.all::<ProgressKind>().collect();
+    spaces.sort_by(|a, b| a.space_id.cmp(&b.space_id));
+    (spaces.into_iter())
+        .flat_map(|progress| {
+            (progress.blockers.iter()).map(|blocker| Listed {
+                space: progress.space_id.clone(),
+                stored: blocker.stored(),
             })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok((rows.into_iter())
+        })
         .filter(|listed| listed.stored.section().is_some())
-        .collect())
+        .collect()
 }
 
 /// The number of each space that has one.
@@ -229,36 +280,31 @@ pub(super) fn space_numbers(db: &Connection) -> Result<HashMap<SpaceId, SpaceNum
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// Record that the PRs show the plan the space's row keeps.
-pub(super) fn mark_published(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute(
-        "UPDATE space_progress SET published=1 WHERE space_id=?1",
-        [id],
-    )?;
-    Ok(())
+/// Record that the PRs show the plan the space's record keeps.
+pub(super) fn mark_published(db: &Write<'_>, id: &SpaceId) {
+    let Some(progress) = db
+        .state()
+        .get::<ProgressKind>(&Key::new(id.as_str()))
+        .cloned()
+    else {
+        return;
+    };
+    let published = true;
+    db.put(
+        &ProgressWriter::new(),
+        StoredProgress {
+            published,
+            ..progress
+        },
+    );
 }
 
 /// The spaces whose PRs do not yet show their latest plan.
-pub(super) fn unpublished(db: &Connection) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare("SELECT space_id FROM space_progress WHERE published=0")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-fn blocker(row: &Row<'_>) -> rusqlite::Result<Stored> {
-    let step = match (row.get("step_key")?, row.get("step_name")?) {
-        (Some(key), _) => Some(StepRef::Key(key)),
-        (None, Some(name)) => Some(StepRef::Name(name)),
-        (None, None) => None,
-    };
-    let record: Json<BlockerRecord> = row.get("record")?;
-    let blocker: RecordedBlocker = record.into_inner().into();
-    Ok(Stored {
-        item: Stored::item_of(&blocker),
-        blocker,
-        step,
-    })
+pub(super) fn unpublished(state: &State) -> Vec<SpaceId> {
+    (state.all::<ProgressKind>())
+        .filter(|progress| !progress.published)
+        .map(|progress| progress.space_id.clone())
+        .collect()
 }
 
 #[cfg(test)]

@@ -103,7 +103,7 @@ pub(super) fn start(db: &Write<'_>, pair: &Pair) -> Result<Start> {
     else {
         return Ok(Start::Gone);
     };
-    let tied = rows::tied_dependencies(db)?.contains(pair);
+    let tied = rows::tied_dependencies(&db.state()).contains(pair);
     let started = !tied;
     db.put(&RemovalWriter::new(), Removal { started, ..queued });
     Ok(if tied { Start::Tied } else { Start::Removing })

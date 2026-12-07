@@ -1,0 +1,21 @@
+-- Rows as v0.26.1, the floor, wrote them.
+BEGIN;
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-0',NULL,1,NULL,NULL,NULL,0,'{"name":"space-0","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('space-1',NULL,2,NULL,NULL,NULL,0,'{"name":"space-1","created_at":0}',NULL);
+INSERT INTO space_progress(space_id,record,published) VALUES ('space-0','{"status":"Reproduced","steps":[{"key":"1","name":"Read","state":"done"},{"name":"Fix","state":"active"},{"name":"Test","state":"pending"}],"updated_at":1}',1);
+INSERT INTO space_progress(space_id,record,published) VALUES ('space-1','{"updated_at":1}',0);
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',0,NULL,NULL,'{"kind":"issue","target":"https://example.com/o/r/issues/1","name":"https://example.com/o/r/issues/1","reason":"waits"}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',1,'1',NULL,'{"kind":"pr","target":"https://example.com/o/r/pulls/2","name":"https://example.com/o/r/pulls/2","reason":"waits","lookup_failed":"503"}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',2,NULL,'Fix','{"kind":"space","target":"t","name":"n","reason":"r"}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',3,NULL,NULL,'{"kind":"launch","target":"t","name":"n","reason":"r"}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',4,NULL,NULL,'{"kind":"ci_run","target":"t","name":"n","reason":"r"}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',5,NULL,NULL,'{"kind":"setup","target":"t","name":"n","reason":"r"}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',6,NULL,NULL,'{"kind":"issue","target":"https://example.com/o/r/issues/1","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"dependency":{"issue":"https://example.com/o/r/issues/42","state":"writing"}}}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',7,NULL,NULL,'{"kind":"issue","target":"https://example.com/o/r/issues/1","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"dependency":{"issue":"https://example.com/o/r/issues/42","state":"written"}}}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',8,NULL,NULL,'{"kind":"issue","target":"https://example.com/o/r/issues/1","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"dependency":{"issue":"https://example.com/o/r/issues/42","state":"existing"}}}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',9,NULL,NULL,'{"kind":"issue","target":"https://example.com/o/r/issues/1","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"section":{"issue":"https://example.com/o/r/issues/42","state":"listing"}}}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',10,NULL,NULL,'{"kind":"issue","target":"https://example.com/o/r/issues/1","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"section":{"issue":"https://example.com/o/r/issues/42","state":"listed"}}}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',11,NULL,NULL,'{"kind":"issue","target":"https://example.com/o/r/issues/1","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":"setting"}}}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',12,NULL,NULL,'{"kind":"issue","target":"https://example.com/o/r/issues/1","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":"unassigned"}}}');
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record) VALUES ('space-0',13,NULL,NULL,'{"kind":"issue","target":"https://example.com/o/r/issues/1","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":"own_issue"}}}');
+COMMIT;

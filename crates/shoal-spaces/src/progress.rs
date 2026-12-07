@@ -3,12 +3,11 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
 use shoal_store::among::Among;
+use shoal_store::{State, Write};
 use std::collections::HashSet;
 
 use super::notifications::AlertKind;
@@ -30,7 +29,7 @@ pub mod dependencies;
 mod naming;
 pub mod publish;
 mod recording;
-mod rows;
+pub(crate) mod rows;
 pub mod section;
 
 pub use clearing::Cleared;
@@ -43,7 +42,7 @@ pub struct Plan {
     pub status: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<PlanStep>,
-    /// Kept in rows of their own, which queries read.
+    /// The progress record keeps them, each beside its step.
     #[serde(skip)]
     pub blockers: Vec<blockers::Stored>,
 }
@@ -158,16 +157,23 @@ impl Plan {
 }
 
 /// None before the agent reported any, and once it cleared all of it.
-pub fn current(db: &Connection, id: &SpaceId) -> Result<Option<Progress>> {
-    Ok(stored(db, id)?.and_then(shown))
+pub fn current(state: &State, id: &SpaceId) -> Option<Progress> {
+    stored(state, id).and_then(shown)
+}
+
+/// Each space's [`current`] progress, of every space that shows one.
+pub fn of_every_space(state: &State) -> Vec<(SpaceId, Progress)> {
+    (rows::every(state).into_iter())
+        .filter_map(|(space, plan)| Some((space, shown(plan)?)))
+        .collect()
 }
 
 /// The spaces `among` covers whose [`current`] progress is blocked.
-pub fn blocked_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    let plans = rows::stored_among(db, among)?.into_iter();
-    Ok(plans
+pub fn blocked_among(state: &State, among: &Among) -> HashSet<SpaceId> {
+    let plans = rows::stored_among(state, among).into_iter();
+    plans
         .filter_map(|(space, plan)| shown(plan)?.blocked().then_some(space))
-        .collect())
+        .collect()
 }
 
 /// The progress `plan` shows, none for an empty one.
@@ -177,8 +183,8 @@ fn shown((plan, updated_at): (Plan, UnixTime)) -> Option<Progress> {
 
 /// Records nothing when the plan changed after the PRs were written.
 fn mark_published(tx: &Write<'_>, id: &SpaceId, plan: &Plan) -> Result<()> {
-    if stored(tx, id)?.is_some_and(|(stored, _)| stored == *plan) {
-        rows::mark_published(tx, id)?;
+    if stored(&tx.state(), id).is_some_and(|(stored, _)| stored == *plan) {
+        rows::mark_published(tx, id);
     }
     Ok(())
 }
@@ -186,7 +192,9 @@ fn mark_published(tx: &Write<'_>, id: &SpaceId, plan: &Plan) -> Result<()> {
 /// Runs in the caller's transaction and journals the change. Returns what
 /// follows it, with the forge work its blockers' dependencies take.
 fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<FollowUps> {
-    let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
+    let before = stored(&tx.state(), id)
+        .map(|(plan, _)| plan)
+        .unwrap_or_default();
     let (after, events) = before.clone().applied(change)?;
     let (after, dependencies) = settle(tx, id, &before, after)?;
     let (_, written) = write(tx, id, &before, after, &events, now)?;
@@ -233,7 +241,7 @@ fn write(
     }
     let sections = blocker_sections::changed_items(&before.blockers, &after.blockers);
     blocker_sections::queue(tx, &sections);
-    rows::write(tx, id, &after, now)?;
+    rows::write(tx, id, &after, now);
     let progress = after.progress(now);
     super::events::record_progress(tx, id, &progress)?;
     let published = FollowUps::call(FollowUp::PublishProgress(id.clone()));
@@ -279,7 +287,9 @@ pub fn record_status(
         return Ok((false, FollowUps::default()));
     };
     // A status line leaves the blockers, and so their dependencies, alone.
-    let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
+    let before = stored(&tx.state(), id)
+        .map(|(plan, _)| plan)
+        .unwrap_or_default();
     let after = (before.clone()).changed(ProgressChange::Status(Some(status.to_owned())));
     write(tx, id, &before, after, &[], now)
 }
@@ -292,7 +302,7 @@ fn blocked(progress: Option<&Progress>) -> bool {
 /// removal. Returns whether any blocker went, with what follows and the
 /// forge work its dependencies take.
 pub fn remove_blockers(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<(bool, FollowUps)> {
-    let Some((before, _)) = stored(tx, id)? else {
+    let Some((before, _)) = stored(&tx.state(), id) else {
         return Ok((false, FollowUps::default()));
     };
     let (after, removed) = before.clone().unblocked();
@@ -357,18 +367,16 @@ impl Spaces {
             .await?;
         // The answer shows where a new blocker's dependency ended up.
         self.follow_up(daemon, follow_ups).await?;
-        self.store.read(move |db| current(db, &id)).await
+        Ok(current(&self.store.state(), &id))
     }
 
     pub async fn space_blocked(&self, id: &SpaceId) -> Result<bool> {
-        let id = id.to_owned();
-        let progress = self.store.read(move |db| current(db, &id)).await?;
-        Ok(blocked(progress.as_ref()))
+        Ok(blocked(current(&self.store.state(), id).as_ref()))
     }
 
     pub async fn space_progress(&self, selector: &SpaceSelector) -> Result<Option<Progress>> {
-        let id = self.space(selector).await?.id.to_owned();
-        self.store.read(move |db| current(db, &id)).await
+        let space = self.space(selector).await?;
+        Ok(current(&self.store.state(), &space.id))
     }
 }
 

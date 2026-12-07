@@ -59,7 +59,7 @@ impl Spaces {
         (self.store)
             .write(move |tx| {
                 queue::start(tx, &item);
-                Ok((rows::listed_blockers(tx)?, rows::space_numbers(tx)?))
+                Ok((rows::listed_blockers(&tx.state()), rows::space_numbers(tx)?))
             })
             .await
     }
@@ -208,7 +208,7 @@ fn mark_listed(
         .collect();
     let mut follow_ups = FollowUps::default();
     for id in spaces {
-        let Some((before, _)) = stored(tx, &id)? else {
+        let Some((before, _)) = stored(&tx.state(), &id) else {
             continue;
         };
         let mut after = before.clone();

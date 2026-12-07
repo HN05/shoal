@@ -1,0 +1,161 @@
+[
+  {
+    "blockers": [
+      {
+        "kind": "issue",
+        "name": "https://example.com/o/r/issues/1",
+        "reason": "waits",
+        "target": "https://example.com/o/r/issues/1"
+      },
+      {
+        "kind": "pr",
+        "lookup_failed": "503",
+        "name": "https://example.com/o/r/pulls/2",
+        "reason": "waits",
+        "step_key": "1",
+        "target": "https://example.com/o/r/pulls/2"
+      },
+      {
+        "kind": "space",
+        "name": "n",
+        "reason": "r",
+        "step_name": "Fix",
+        "target": "t"
+      },
+      {
+        "kind": "launch",
+        "name": "n",
+        "reason": "r",
+        "target": "t"
+      },
+      {
+        "kind": "ci_run",
+        "name": "n",
+        "reason": "r",
+        "target": "t"
+      },
+      {
+        "kind": "setup",
+        "name": "n",
+        "reason": "r",
+        "target": "t"
+      },
+      {
+        "kind": "issue",
+        "name": "https://example.com/o/r/issues/1",
+        "reason": "waits",
+        "recorded": {
+          "dependency": {
+            "issue": "https://example.com/o/r/issues/42",
+            "state": "writing"
+          }
+        },
+        "target": "https://example.com/o/r/issues/1"
+      },
+      {
+        "kind": "issue",
+        "name": "https://example.com/o/r/issues/1",
+        "reason": "waits",
+        "recorded": {
+          "dependency": {
+            "issue": "https://example.com/o/r/issues/42",
+            "state": "written"
+          }
+        },
+        "target": "https://example.com/o/r/issues/1"
+      },
+      {
+        "kind": "issue",
+        "name": "https://example.com/o/r/issues/1",
+        "reason": "waits",
+        "recorded": {
+          "dependency": {
+            "issue": "https://example.com/o/r/issues/42",
+            "state": "existing"
+          }
+        },
+        "target": "https://example.com/o/r/issues/1"
+      },
+      {
+        "kind": "issue",
+        "name": "https://example.com/o/r/issues/1",
+        "reason": "waits",
+        "recorded": {
+          "section": {
+            "issue": "https://example.com/o/r/issues/42",
+            "state": "listing"
+          }
+        },
+        "target": "https://example.com/o/r/issues/1"
+      },
+      {
+        "kind": "issue",
+        "name": "https://example.com/o/r/issues/1",
+        "reason": "waits",
+        "recorded": {
+          "section": {
+            "issue": "https://example.com/o/r/issues/42",
+            "state": "listed"
+          }
+        },
+        "target": "https://example.com/o/r/issues/1"
+      },
+      {
+        "kind": "issue",
+        "name": "https://example.com/o/r/issues/1",
+        "reason": "waits",
+        "recorded": {
+          "shoal_only": {
+            "reason": "setting"
+          }
+        },
+        "target": "https://example.com/o/r/issues/1"
+      },
+      {
+        "kind": "issue",
+        "name": "https://example.com/o/r/issues/1",
+        "reason": "waits",
+        "recorded": {
+          "shoal_only": {
+            "reason": "unassigned"
+          }
+        },
+        "target": "https://example.com/o/r/issues/1"
+      },
+      {
+        "kind": "issue",
+        "name": "https://example.com/o/r/issues/1",
+        "reason": "waits",
+        "recorded": {
+          "shoal_only": {
+            "reason": "own_issue"
+          }
+        },
+        "target": "https://example.com/o/r/issues/1"
+      }
+    ],
+    "published": true,
+    "space_id": "space-0",
+    "status": "Reproduced",
+    "steps": [
+      {
+        "key": "1",
+        "name": "Read",
+        "state": "done"
+      },
+      {
+        "name": "Fix",
+        "state": "active"
+      },
+      {
+        "name": "Test",
+        "state": "pending"
+      }
+    ],
+    "updated_at": 1
+  },
+  {
+    "space_id": "space-1",
+    "updated_at": 1
+  }
+]

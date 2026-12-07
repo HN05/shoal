@@ -81,7 +81,7 @@ impl Found {
             worktrees: worktree_states(db, &among)?,
             moving: super::export::records::carrying_phases(db, &among)?,
             completions: completions(db, &around, decoding)?,
-            blocked: crate::progress::blocked_among(db, &among)?,
+            blocked: crate::progress::blocked_among(db.state(), &among),
             agents: agents::Agents::read(db, records, &around)?,
             claims: claims::Claims::read(db, records, &among)?,
             ancestors,

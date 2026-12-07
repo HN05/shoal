@@ -49,7 +49,7 @@ impl Spaces {
     /// which a failed forge request or a crash left; the blocker check
     /// runs it.
     pub async fn sync_dependencies(&self, daemon: &dyn Daemon) -> Result<()> {
-        let blocked = self.store.read(|db| blocked_plans(db)).await?;
+        let blocked = self.store.read(blocked_plans).await?;
         let waiting = (blocked.into_iter()).filter(|blocked| {
             (blocked.plan.dependencies()).any(|(_, state)| state == DependencyState::Writing)
         });
@@ -123,8 +123,7 @@ impl Spaces {
 
     /// The dependencies blockers of the space `id` wait for.
     async fn waiting_dependencies(&self, id: &SpaceId) -> Result<BTreeSet<Pair>> {
-        let query = id.clone();
-        let plan = self.store.read(move |db| stored(db, &query)).await?;
+        let plan = stored(&self.store.state(), id);
         Ok((plan.into_iter())
             .flat_map(|(plan, _)| plan.dependencies().collect::<Vec<_>>())
             .filter(|(_, state)| *state == DependencyState::Writing)
@@ -367,7 +366,9 @@ pub(super) fn record_written(
     now: UnixTime,
 ) -> Result<FollowUps> {
     writes::forget(tx, outcomes.keys());
-    let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
+    let before = stored(&tx.state(), id)
+        .map(|(plan, _)| plan)
+        .unwrap_or_default();
     let (after, orphans) = before.clone().written(outcomes);
     removals::queue(tx, &orphans);
     let (_, follow_ups) = write(tx, id, &before, after, &[], now)?;

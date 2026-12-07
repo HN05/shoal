@@ -286,11 +286,11 @@ fn a_started_removal_is_no_blockers_to_take_over() -> anyhow::Result<()> {
         blocker(12, written_on(42, DependencyState::Existing)),
         None,
     )]);
-    crate::progress::rows::write(db, &id, &tied, crate::time::UnixTime::EPOCH)?;
+    crate::progress::rows::write(db, &id, &tied, crate::time::UnixTime::EPOCH);
     assert_eq!(removals::start(db, &pair(42, 12))?, Start::Tied);
     assert_eq!(removals::queued(&db.state()), queued);
     // Once none does, its removal starts, and no new blocker takes it.
-    crate::progress::rows::write(db, &id, &plan(Vec::new()), crate::time::UnixTime::EPOCH)?;
+    crate::progress::rows::write(db, &id, &plan(Vec::new()), crate::time::UnixTime::EPOCH);
     assert_eq!(removals::start(db, &pair(42, 12))?, Start::Removing);
     assert!(removals::queued(&db.state()).is_empty());
     removals::forget(db, &queued);
@@ -320,7 +320,7 @@ fn an_attempt_no_blocker_waits_for_is_queued_for_removal() -> anyhow::Result<()>
         blocker(12, written_on(42, DependencyState::Writing)),
         None,
     )]);
-    crate::progress::rows::write(db, &id, &waiting, crate::time::UnixTime::EPOCH)?;
+    crate::progress::rows::write(db, &id, &waiting, crate::time::UnixTime::EPOCH);
     writes::attempt(db, &pair(42, 12));
     writes::attempt(db, &pair(42, 13));
     assert_eq!(writes::orphans(&db.read())?, BTreeSet::from([pair(42, 13)]));
@@ -348,12 +348,12 @@ fn a_write_that_found_the_dependency_there_leaves_it_after_its_blocker_went() ->
         blocker(12, written_on(42, DependencyState::Writing)),
         None,
     )]);
-    crate::progress::rows::write(db, &id, &waiting, now)?;
+    crate::progress::rows::write(db, &id, &waiting, now);
     writes::attempt(db, &pair(42, 12));
     // The blocker goes while its write asks the forge.
     let (gone, _) = waiting.clone().unblocked();
     let (gone, _) = crate::progress::settle(db, &id, &waiting, gone)?;
-    crate::progress::rows::write(db, &id, &gone, now)?;
+    crate::progress::rows::write(db, &id, &gone, now);
     assert!(removals::queued(&db.state()).is_empty());
     // Someone added it meanwhile, so the forge had it already.
     let outcomes = HashMap::from([(pair(42, 12), Ok(Recorded::Existing))]);

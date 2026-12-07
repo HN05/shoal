@@ -138,15 +138,8 @@ fn queue_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
 /// Spaces on the blockers of their progress, those of steps not done among
 /// them.
 fn progress_blockers(db: &Read, blocking: &Blocking) -> Result<Vec<Edge>> {
-    let ids: Vec<SpaceId> = db
-        .prepare("SELECT space_id FROM space_progress")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
     let mut edges = Vec::new();
-    for id in ids {
-        let Some(progress) = progress::current(db, &id)? else {
-            continue;
-        };
+    for (id, progress) in progress::of_every_space(db.state()) {
         let waiting = Node::Space(id);
         for (step, blocker) in progress.all_blockers() {
             if step.is_some_and(|step| step.done) {

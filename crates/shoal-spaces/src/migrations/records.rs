@@ -210,6 +210,48 @@ fn move_dependency_writes(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each space's progress, with its blockers in order,
+/// before the progress and blocker tables go.
+pub(super) fn move_progress(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,record,published FROM space_progress")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let space: String = row.get(0)?;
+        let mut progress = object(row, 1)?;
+        progress.insert("space_id".into(), Value::from(space.as_str()));
+        if row.get::<_, bool>(2)? {
+            progress.insert("published".into(), Value::from(true));
+        }
+        let blockers = blockers_of(db, &space)?;
+        if !blockers.is_empty() {
+            progress.insert("blockers".into(), Value::Array(blockers));
+        }
+        put_space(db, "space_progress", space, &progress)?;
+    }
+    Ok(())
+}
+
+/// The blockers of the space `space` in order, each with the step it
+/// blocks.
+fn blockers_of(db: &Connection, space: &str) -> Result<Vec<Value>> {
+    let mut statement = db.prepare(
+        "SELECT record,step_key,step_name FROM space_blockers WHERE space_id=?1 ORDER BY position",
+    )?;
+    let mut rows = statement.query([space])?;
+    let mut blockers = Vec::new();
+    while let Some(row) = rows.next()? {
+        let mut blocker = object(row, 0)?;
+        if let Some(key) = row.get::<_, Option<String>>(1)? {
+            blocker.insert("step_key".into(), Value::from(key));
+        }
+        if let Some(name) = row.get::<_, Option<String>>(2)? {
+            blocker.insert("step_name".into(), Value::from(name));
+        }
+        blockers.push(Value::Object(blocker));
+    }
+    Ok(blockers)
+}
+
 /// Append `record` as the record of `kind` that the space `space` keys.
 fn put_space(
     db: &Connection,

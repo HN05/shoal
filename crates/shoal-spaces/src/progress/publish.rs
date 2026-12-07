@@ -182,7 +182,7 @@ impl Spaces {
         let (stored, urls) = (self.store)
             .read(move |db| {
                 Ok((
-                    stored(db, &query)?,
+                    stored(db.state(), &query),
                     publishing_pulls(db.state(), &*records, &query)?,
                 ))
             })
@@ -225,7 +225,7 @@ impl Spaces {
     }
 
     pub async fn unpublished_progress(&self) -> Result<Vec<SpaceId>> {
-        self.store.read(|db| super::rows::unpublished(db)).await
+        Ok(super::rows::unpublished(&self.store.state()))
     }
 
     /// Writes only to a draft, and removes the section for `None` or a PR out

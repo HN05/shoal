@@ -63,7 +63,7 @@ pub(super) fn orphans(db: &Read<'_>) -> Result<BTreeSet<Pair>> {
     let attempts: BTreeSet<Pair> = (db.state().all::<AttemptKind>())
         .map(|attempt| Pair::read(attempt.issue.clone(), attempt.blocker.clone()))
         .collect();
-    Ok(&attempts - &rows::waiting_dependencies(db)?)
+    Ok(&attempts - &rows::waiting_dependencies(db.state()))
 }
 
 /// Forget the attempt at `pair` while it is still an orphan and queue the
