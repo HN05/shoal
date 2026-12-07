@@ -1,9 +1,9 @@
 use super::*;
 
+/// Numberings as their records keep them.
 pub(super) fn numberings() -> Vec<Numbering> {
-    vec![Numbering {
-        last: CheckpointNumber::new(3),
-    }]
+    let numberings = serde_json::json!([{"workspace_id": "work", "last": 3}]);
+    serde_json::from_value(numberings).unwrap()
 }
 
 #[test]

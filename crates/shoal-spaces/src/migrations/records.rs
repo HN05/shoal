@@ -11,7 +11,8 @@ use shoal_store::{Key, kinds::put_moved};
 /// Append a record for each row of the first tables to move into records,
 /// before those tables go.
 pub(super) fn move_first_records(db: &Connection) -> Result<()> {
-    move_graces(db)
+    move_graces(db)?;
+    move_numberings(db)
 }
 
 /// Each grace period. Whether a pass claimed it stays behind: the pass
@@ -24,6 +25,19 @@ fn move_graces(db: &Connection) -> Result<()> {
         let mut grace = object(row, 1)?;
         grace.insert("space_id".into(), Value::from(space.as_str()));
         put_space(db, "cleanup_grace", space, &grace)?;
+    }
+    Ok(())
+}
+
+/// Each workspace's checkpoint numbering.
+fn move_numberings(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT workspace_id,record FROM checkpoint_numbers")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let workspace: String = row.get(0)?;
+        let mut numbering = object(row, 1)?;
+        numbering.insert("workspace_id".into(), Value::from(workspace.as_str()));
+        put_space(db, "checkpoint_numbers", workspace, &numbering)?;
     }
     Ok(())
 }

@@ -87,11 +87,6 @@ CREATE TABLE "kept_branches" (
     PRIMARY KEY(repository_id, branch)
 );
 
-CREATE TABLE "checkpoint_numbers" (
-    workspace_id TEXT PRIMARY KEY,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE "merges" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,

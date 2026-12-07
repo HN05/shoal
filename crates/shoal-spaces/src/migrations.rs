@@ -5,6 +5,7 @@
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
 use crate::cleanup::grace::GraceKind;
+use crate::workspace::checkpoints::numbers::NumberingKind;
 
 mod records;
 
@@ -17,7 +18,7 @@ pub static SCHEMA: Schema = Schema {
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[GraceKind::INFO],
+    kinds: &[GraceKind::INFO, NumberingKind::INFO],
     table_references: &[],
 };
 

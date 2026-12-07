@@ -553,7 +553,7 @@ fn branch_label(branch: Option<&BranchName>) -> String {
 
 /// Runs in the caller's transaction.
 pub fn insert_numbered(tx: &Write<'_>, checkpoint: &Checkpoint) -> Result<CheckpointNumber> {
-    let number = numbers::take(tx, &checkpoint.workspace_id)?;
+    let number = numbers::take(tx, &checkpoint.workspace_id);
     let record = Checkpoint {
         number,
         ..checkpoint.clone()
@@ -576,7 +576,7 @@ fn extend(db: &Write<'_>, checkpoint: &Checkpoint) -> Result<bool> {
 }
 
 pub fn reassign(db: &Write<'_>, from: &SpaceId, to: &SpaceId) -> Result<()> {
-    numbers::reassign(db, from, to)?;
+    numbers::reassign(db, from, to);
     for checkpoint in workspace_checkpoints(db, from)? {
         db.execute(
             "UPDATE checkpoints SET workspace_id=?3 WHERE workspace_id=?1 AND number=?2",
@@ -596,13 +596,15 @@ fn delete_expired_removals(db: &Write<'_>) -> Result<()> {
 /// Deletes the checkpoint numbering of workspaces that neither exist nor
 /// have a removal record or checkpoint left.
 fn delete_unowned_numbering(db: &Write<'_>) -> Result<()> {
-    db.execute(
-        "DELETE FROM checkpoint_numbers WHERE workspace_id NOT IN (SELECT id FROM workspaces)
-            AND workspace_id NOT IN (SELECT space_id FROM removed_spaces)
-            AND workspace_id NOT IN (SELECT workspace_id FROM checkpoints)",
-        [],
-    )?;
-    Ok(())
+    numbers::forget_unless(db, |id| {
+        shoal_store::exists(
+            db,
+            "SELECT 1 FROM workspaces WHERE id=?1
+             UNION ALL SELECT 1 FROM removed_spaces WHERE space_id=?1
+             UNION ALL SELECT 1 FROM checkpoints WHERE workspace_id=?1",
+            [id],
+        )
+    })
 }
 
 /// Read at once, so a pass over thousands of refs does not query the store
@@ -645,7 +647,7 @@ fn page(checkpoints: Vec<Checkpoint>) -> Result<Vec<Checkpoint>> {
     Ok(page)
 }
 
-mod numbers;
+pub(crate) mod numbers;
 mod retention;
 pub(crate) mod rows;
 
