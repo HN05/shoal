@@ -26,7 +26,7 @@ use crate::{
     protocol::{Control, ExecutionEvent, timing},
     releases::{Releases, Replacement},
     sessions::Origin,
-    workers::{Worker, internal_command},
+    workers::{Worker, internal_arguments},
 };
 
 /// The binary the wrapper continues from: the installed one, once an
@@ -121,7 +121,9 @@ fn continue_with(
         Mode::Detached { log, .. } => Some(log.as_path()),
         _ => None,
     };
-    let argv = internal_command(
+    // Not `internal_command`: its program is this process's executable,
+    // which the update that brought `installed` may have removed.
+    let arguments = internal_arguments(
         paths,
         false,
         Worker::TakeOver {
@@ -132,11 +134,11 @@ fn continue_with(
             log,
             first_launch: handover.first_launch,
         },
-    )?;
+    );
     // The replacement holds the new copy's lock open until the exec.
     let replacement = replacement(paths, installed)?;
     let mut command = running(replacement.as_ref(), installed);
-    command.args(&argv[1..]);
+    command.args(arguments);
     if handover.ends_session {
         command.env(env::ENDS_SESSION, "1");
     }

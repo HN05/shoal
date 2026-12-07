@@ -3,6 +3,27 @@ use super::*;
 
 #[test]
 fn restart_in_place_continues_an_upgraded_wrapper_from_the_installed_binary() {
+    // The wrapper starts from an installed link to an earlier release, which
+    // stays where the link pointed.
+    continues_from_the_installed_binary(|releases, installed| {
+        let earlier = releases.join("shoal");
+        support::copy_shoal_binary(&earlier);
+        std::os::unix::fs::symlink(&earlier, installed).unwrap();
+    });
+}
+
+#[test]
+fn restart_in_place_continues_a_wrapper_whose_binary_the_upgrade_removed() {
+    // The wrapper starts from the installed file itself, so the upgrade's
+    // rename leaves it running a deleted file.
+    continues_from_the_installed_binary(|_, installed| support::copy_shoal_binary(installed));
+}
+
+/// Start the agent of a workspace from the binary `install` puts at its
+/// path, given a directory for earlier releases; upgrade that path to the
+/// daemon's release, then check that `restart --in-place` continues the
+/// wrapper's process from it.
+fn continues_from_the_installed_binary(install: impl FnOnce(&Path, &Path)) {
     let fixture = Fixture::with_config(Some(
         "[agents.claude]\ncommand = ['sh', './agent.sh']\nresume_command = ['sh', './resume.sh']\n",
     ));
@@ -10,15 +31,13 @@ fn restart_in_place_continues_an_upgraded_wrapper_from_the_installed_binary() {
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     install_fake_agent(&path);
     fs::write(path.join("resume.sh"), fake_agent_script("restored")).unwrap();
-    // The wrapper starts from an installed link to an earlier release, a copy
-    // of the daemon's binary in the target directory, where it may be cloned.
+    // Copies of the daemon's binary go in the target directory, where they
+    // may be cloned.
     let target = Path::new(support::shoal_binary()).parent().unwrap();
     let releases = tempfile::tempdir_in(target).unwrap();
-    let earlier = releases.path().join("shoal");
-    support::copy_shoal_binary(&earlier);
-    let installed = fixture.root.path().join("installed/shoal");
+    let installed = releases.path().join("installed/shoal");
     fs::create_dir_all(installed.parent().unwrap()).unwrap();
-    std::os::unix::fs::symlink(&earlier, &installed).unwrap();
+    install(releases.path(), &installed);
     let mut agent = Stopped {
         fixture: &fixture,
         agent: support::isolated(fixture.root.path(), &installed)

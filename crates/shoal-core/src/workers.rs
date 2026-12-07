@@ -310,8 +310,21 @@ pub(crate) fn internal_command_for(
     json: bool,
     worker: Worker<'_>,
 ) -> Result<Vec<OsString>> {
+    let mut argv = vec![program(state, &worker)?.into_os_string()];
+    argv.extend(arguments(state, json, worker));
+    Ok(argv)
+}
+
+/// The arguments of [`internal_command`] after its program, for a caller
+/// that runs another binary, such as a wrapper that continues from the
+/// installed one once an update removed the file this process runs.
+pub fn internal_arguments(paths: &Paths, json: bool, worker: Worker<'_>) -> Vec<OsString> {
+    arguments(&paths.state, json, worker)
+}
+
+/// The arguments that run `worker` with the state directory `state`.
+fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
     let mut args = vec![
-        program(state, &worker)?.into_os_string(),
         "--state-dir".into(),
         state.as_os_str().to_owned(),
         if json { "--json" } else { "--text" }.into(),
@@ -581,7 +594,7 @@ pub(crate) fn internal_command_for(
             }
         }
     }
-    Ok(args)
+    args
 }
 
 #[cfg(test)]
