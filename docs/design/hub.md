@@ -268,15 +268,15 @@ them:
   user;
 - the start kept with a package.
 
-Each row records the release that wrote it beside the message. A reader
-takes only its own release's rows, and leaves out and logs another's. A
+Each record keeps the release that wrote it beside the message. A reader
+takes only its own release's messages, and leaves out and logs another's. A
 changed shape can still decode with defaults, so the release decides, not
 whether the message decodes. A wire
 change thus drops what an earlier release kept, as the link refuses another
 release's messages. A machine's next report replaces its copies, and a call
-it kept is lost. The store pins these rows only as JSON, so the wire changes
-freely without a migration; [the daemon](daemon.md#stored-json) says how the
-store pins its other records.
+it kept is lost. The store pins such a message only as JSON, so the wire
+changes freely without a migration; [the daemon](daemon.md#stored-json) says
+how the store pins its other records.
 
 ## The directory of spaces
 
@@ -403,9 +403,9 @@ whose number another takes then moves to its machine's smallest free one,
 until the hub numbers it too.
 
 The hub frees a number once no machine registers its origin, as when the
-last one removes it or leaves. Each machine's repository row names the
-number it holds, so a number stays held while an offline machine's row
-does, even when another release wrote that row's summary.
+last one removes it or leaves. Each machine's repository record names the
+number it holds, so a number stays held while an offline machine's record
+does, even when another release wrote that record's summary.
 
 A number the hub gave never changes while what it stands for stays the
 same, so only a number the hub has not confirmed moves. A checkout's
@@ -416,12 +416,12 @@ for an origin. It keeps its own when no other machine registers the
 origin, since the origin's number is then free to give up.
 
 A machine may report its own numbers again after it lost the hub's answer.
-The hub then keeps the numbers it gave, which it reads from its rows
+The hub then keeps the numbers it gave, which it reads from its records
 before it replaces them, and the checkout it gave an origin's number keeps
 standing for the origin.
 
 `crates/shoal-hub/specs/repositories.qnt` models each machine's numbers,
-the hub's numbers and rows, and reports whose answers are lost, as
+the hub's numbers and records, and reports whose answers are lost, as
 [the spec](states.md#the-spec) describes for specs.
 
 ### Alert numbers
@@ -870,7 +870,7 @@ machine's below. A space another machine took over is listed under that
 machine, so the record that its retirement compares the copy with stays.
 
 The machine records where sending each space's package stands as one state,
-an operation of its operations table:
+an operation of its operations kind:
 
 - **current**: the hub keeps a package that holds what the space had at the
   last look;
@@ -907,7 +907,7 @@ same second. It refuses new packages while its disk is below the overload
 warning threshold.
 
 The hub records each package it keeps as one state, an operation of its
-directory's operations table that goes with the space's listing: **kept**, or
+directory's operations kind that goes with the space's listing: **kept**, or
 **handed over** for a package a hand-over sent and the later ones of the same
 machine. One decision drops a package, as its space or machine changes:
 
@@ -1011,7 +1011,7 @@ link opens, as after any takeover.
 ### The hub's record of a hand-over
 
 The hub records each space that leaves a machine, handed over or taken over,
-as one state, an operation of its operations table of machines whose subject
+as one state, an operation of its operations kind of machines whose subject
 is the machine the space leaves:
 
 - **placed**: the hub placed it on a machine, wrote that back, and waits for
@@ -1057,7 +1057,7 @@ is a field of its member record.
 ### The machine's record of a hand-over
 
 The machine records each space's hand-over as one state, an operation of its
-operations table, before each step that reaches the hub:
+operations kind, before each step that reaches the hub:
 
 - **packaging**: its final package is on its way, recorded before its stream
   starts;
@@ -1672,3 +1672,9 @@ The `Hub` service keeps the links, pairing codes, vouches and outbox. It reads
 the spaces, permissions, messages and approvals it routes across machines
 through the crate's interface. Request dispatch, which answers what the hub
 forwards to this machine, stays with the daemon.
+
+The hub keeps what it records as record kinds of its schema, which the
+store holds in memory and keeps in its change log, as
+[the daemon](daemon.md#live-state) describes. So each change of them
+reaches subscribers, replicas and history through the log, and a read of
+them waits for no queue.
