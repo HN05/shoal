@@ -142,10 +142,14 @@ impl Store {
     /// `Drop` that cannot wait needs. None when the queue is full or shut
     /// down; the result arrives once the write ran.
     #[track_caller]
-    pub fn try_queue_write<T: Send + 'static>(
+    pub fn try_queue_write<T, F>(
         &self,
-        operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
-    ) -> Option<impl Future<Output = Result<T>> + Send + 'static> {
+        operation: F,
+    ) -> Option<impl Future<Output = Result<T>> + Send + 'static + use<T, F>>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
+    {
         self.try_queue(Location::caller(), Announce::Changes, operation)
     }
 
@@ -154,19 +158,29 @@ impl Store {
     /// after, as a `Drop` that cannot wait needs. None when the queue is
     /// full or shut down; the result arrives once the write ran.
     #[track_caller]
-    pub fn try_queue_write_unannounced<T: Send + 'static>(
+    pub fn try_queue_write_unannounced<T, F>(
         &self,
-        operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
-    ) -> Option<impl Future<Output = Result<T>> + Send + 'static> {
+        operation: F,
+    ) -> Option<impl Future<Output = Result<T>> + Send + 'static + use<T, F>>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
+    {
         self.try_queue(Location::caller(), Announce::Nothing, operation)
     }
 
-    fn try_queue<T: Send + 'static>(
+    /// The future borrows nothing of the store, so the write it waits for
+    /// may outlive the store's handle.
+    fn try_queue<T, F>(
         &self,
         caller: &'static Location<'static>,
         announce: Announce,
-        operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
-    ) -> Option<impl Future<Output = Result<T>> + Send + 'static> {
+        operation: F,
+    ) -> Option<impl Future<Output = Result<T>> + Send + 'static + use<T, F>>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
+    {
         let live = self.live.clone();
         let write = |db: &mut Connection| write_transaction(db, live, operation);
         let receive = (self.worker).try_run(announce, write)?;
