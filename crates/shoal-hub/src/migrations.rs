@@ -5,13 +5,14 @@ use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
 use crate::alerts::{
     copies::AlertCopyKind,
-    sequence::{FreedNumberKind, KeptNumberKind},
+    sequence::{FreedNumberKind, KeptNumberKind as KeptAlertNumberKind},
 };
 use crate::app_servers::NonceKind;
 use crate::cut_off_jobs::records::HeldJobKind;
 use crate::directory::overlaps::records::{DeliveryKind, OverlapKind};
 use crate::escalation::EscalationKind;
 use crate::known_tree::KnownTree;
+use crate::numbering::{HubNumberingKind, KeptNumberKind, SpareKind, SpentKind};
 use crate::sharing::{agreed::AgreedKind, copies::HubCopyKind};
 use crate::telling::OutboxKind;
 
@@ -21,7 +22,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 36,
+    version: 37,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -35,10 +36,14 @@ pub static SCHEMA: Schema = Schema {
         DeliveryKind::INFO,
         HubCopyKind::INFO,
         AgreedKind::INFO,
-        KeptNumberKind::INFO,
+        KeptAlertNumberKind::INFO,
         FreedNumberKind::INFO,
         AlertCopyKind::INFO,
         OutboxKind::INFO,
+        HubNumberingKind::INFO,
+        SpareKind::INFO,
+        SpentKind::INFO,
+        KeptNumberKind::INFO,
     ],
     table_references: &[],
 };
@@ -110,6 +115,11 @@ const MIGRATIONS: &[Migration] = &[
         36,
         include_str!("migrations/0036_outbox_in_records.sql"),
         Some(Step::Before(records::move_outbox)),
+    ),
+    (
+        37,
+        include_str!("migrations/0037_numbering_in_records.sql"),
+        Some(Step::Before(records::move_numbering)),
     ),
 ];
 

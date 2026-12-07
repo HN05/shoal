@@ -1,0 +1,27 @@
+{
+  "$defs": {
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "number": {
+      "$ref": "#/$defs/SpaceNumber"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "number"
+  ],
+  "title": "KeptNumber",
+  "type": "object"
+}

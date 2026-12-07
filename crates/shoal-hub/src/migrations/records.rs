@@ -182,6 +182,34 @@ pub(super) fn move_outbox(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record of whether this machine numbers its spaces from the
+/// hub's sequence, of each spare and spent number and of each number kept
+/// for an import, before their tables go.
+pub(super) fn move_numbering(db: &Connection) -> Result<()> {
+    if shoal_store::exists(db, "SELECT 1 FROM hub_numbering", [])? {
+        put_moved(db, "hub_numbering", &Key::new("numbering"), None, &serde_json::json!({}))?;
+    }
+    for table in ["hub_numbering_spares", "hub_numbering_spent"] {
+        let mut statement = db.prepare(&format!("SELECT number FROM {table}"))?;
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            let number: i64 = row.get(0)?;
+            let record = serde_json::json!({ "number": number });
+            put_moved(db, table, &Key::new(number.to_string()), None, &record)?;
+        }
+    }
+    let mut statement = db.prepare("SELECT space_id,record FROM hub_kept_numbers")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let space: String = row.get(0)?;
+        let mut record = object(row, 1)?;
+        record.insert("space_id".into(), Value::from(space.as_str()));
+        let key = Key::new(space.as_str());
+        put_moved(db, "hub_kept_numbers", &key, Some(&SpaceId::from(space)), &record)?;
+    }
+    Ok(())
+}
+
 /// The JSON that column `at` of `row` holds, null for none.
 fn value(row: &Row<'_>, at: usize) -> Result<Value> {
     let text: Option<String> = row.get(at)?;

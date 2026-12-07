@@ -2,7 +2,6 @@
 //! the spares the hub keeps for it, so a new space never waits for the hub.
 use anyhow::Result;
 use rusqlite::Connection;
-use rusqlite::{OptionalExtension as _, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::notifications::About;
@@ -12,20 +11,85 @@ use shoal_protocol::{
     hub::numbering::{Numbering, Renumbering, ReservedRenumbering},
     space_names::SpaceName,
 };
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::{Key, State, Write};
 
 use crate::{Hub, daemon::Daemon, daemon::Records, log};
 
 shoal_store::stored_record! {
-    /// The number the hub keeps for a space this machine imports.
-    KeptNumberRecord(KeptNumber) in hub_kept_numbers.record;
+    /// That this machine numbers its spaces from the hub's sequence.
+    pub(crate) HubNumberingKind(HubNumbering) kind hub_numbering {
+        fn key(_: &HubNumbering) -> Key {
+            Key::new(NUMBERING)
+        }
+    }
     schema = crate::SCHEMA;
-    samples = vec![KeptNumber { number: SpaceNumber::new(7) }];
+    writer = HubNumberingWriter;
+    samples = vec![HubNumbering {}];
+}
+
+shoal_store::stored_record! {
+    /// A spare number the hub keeps for this machine's new spaces.
+    pub(crate) SpareKind(Spare) kind hub_numbering_spares {
+        fn key(spare: &Spare) -> Key {
+            Key::new(spare.number.to_string())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = SpareWriter;
+    samples = vec![Spare { number: SpaceNumber::new(4) }];
+}
+
+shoal_store::stored_record! {
+    /// A number this machine spent on a space it sent to the hub's pool,
+    /// which no space here takes.
+    pub(crate) SpentKind(Spent) kind hub_numbering_spent {
+        fn key(spent: &Spent) -> Key {
+            Key::new(spent.number.to_string())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = SpentWriter;
+    samples = vec![Spent { number: SpaceNumber::new(9) }];
+}
+
+shoal_store::stored_record! {
+    /// The number the hub keeps for a space this machine imports.
+    pub(crate) KeptNumberKind(KeptNumber) kind hub_kept_numbers {
+        fn key(kept: &KeptNumber) -> Key {
+            Key::new(kept.space_id.as_str())
+        }
+
+        fn space(kept: &KeptNumber) -> Option<SpaceId> {
+            Some(kept.space_id.clone())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = KeptNumberWriter;
+    samples = vec![KeptNumber {
+        space_id: SpaceId::from("imported".to_owned()),
+        number: SpaceNumber::new(7),
+    }];
+}
+
+/// The key of the one record of [`HubNumberingKind`].
+const NUMBERING: &str = "numbering";
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct HubNumbering {}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Spare {
+    number: SpaceNumber,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct KeptNumber {
+pub(crate) struct Spent {
+    number: SpaceNumber,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct KeptNumber {
+    space_id: SpaceId,
     number: SpaceNumber,
 }
 
@@ -99,7 +163,10 @@ impl Hub {
     pub async fn keep_imported_number(&self, id: &SpaceId, number: SpaceNumber) -> Result<()> {
         let id = id.clone();
         (self.store)
-            .write(move |tx| keep_imported(tx, &id, number))
+            .write(move |tx| {
+                keep_imported(tx, &id, number);
+                Ok(())
+            })
             .await
     }
 
@@ -138,74 +205,68 @@ pub fn next(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     if let Some(kept) = take_kept(tx, id)? {
         return Ok(Some(kept));
     }
-    if !numbered_by_hub(tx)? {
+    let state = tx.state();
+    if !numbered_by_hub(&state) {
         return Ok(None);
     }
-    match free_spare(tx)? {
+    match free_spare(tx, &state)? {
         Some(spare) => Ok(Some(spare)),
-        None => above_highest(tx).map(Some),
+        None => above_highest(tx, &state).map(Some),
     }
 }
 
-fn numbered_by_hub(tx: &Connection) -> Result<bool> {
-    Ok(
-        tx.query_row("SELECT EXISTS(SELECT 1 FROM hub_numbering)", [], |row| {
-            row.get(0)
-        })?,
-    )
+fn numbered_by_hub(state: &State) -> bool {
+    state.get::<HubNumberingKind>(&Key::new(NUMBERING)).is_some()
 }
 
 /// The smallest spare the hub keeps for this machine that no space here
-/// holds.
-fn free_spare(tx: &Connection) -> Result<Option<SpaceNumber>> {
-    Ok(tx.query_row(
-        "SELECT MIN(number) FROM hub_numbering_spares
-            WHERE number NOT IN (SELECT number FROM space_numbers)",
-        [],
-        |row| row.get(0),
-    )?)
+/// holds, by the spaces `db` holds and the spares `state` holds.
+fn free_spare(db: &Connection, state: &State) -> Result<Option<SpaceNumber>> {
+    let mut spares: Vec<SpaceNumber> = state.all::<SpareKind>().map(|spare| spare.number).collect();
+    spares.sort_unstable();
+    for spare in spares {
+        if !held(db, spare)? {
+            return Ok(Some(spare));
+        }
+    }
+    Ok(None)
 }
 
 /// The number above the highest any space here holds.
-fn above_highest(tx: &Connection) -> Result<SpaceNumber> {
+fn above_highest(db: &Connection, state: &State) -> Result<SpaceNumber> {
+    let highest: Option<SpaceNumber> =
+        db.query_row("SELECT MAX(number) FROM space_numbers", [], |row| row.get(0))?;
     // A number spent on a pooled start counts as held here, since the
     // answer that tells this machine the hub took it may not have come.
-    Ok(tx.query_row(
-        "SELECT COALESCE(MAX(number), 0) + 1 FROM
-            (SELECT number FROM space_numbers UNION ALL SELECT number FROM hub_numbering_spent)",
-        [],
-        |row| row.get(0),
-    )?)
+    let spent = state.all::<SpentKind>().map(|spent| spent.number);
+    let highest = highest.into_iter().chain(spent).max();
+    Ok(SpaceNumber::new(highest.map_or(0, SpaceNumber::get) + 1))
 }
 
 /// Keep `number` for the imported space `id`.
-fn keep_imported(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result<()> {
-    tx.execute(
-        "INSERT OR REPLACE INTO hub_kept_numbers(space_id, record) VALUES (?1,?2)",
-        params![id, Json::<KeptNumberRecord>::new(KeptNumber { number })],
-    )?;
-    Ok(())
+fn keep_imported(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) {
+    let kept = KeptNumber {
+        space_id: id.clone(),
+        number,
+    };
+    tx.put(&KeptNumberWriter::new(), kept);
 }
 
 /// The number the hub keeps for the imported space `id`, which this
 /// spends, unless a space here holds it.
 fn take_kept(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
-    match remove_kept(tx, id)? {
+    match remove_kept(tx, id) {
         Some(number) if !held(tx, number)? => Ok(Some(number)),
         _ => Ok(None),
     }
 }
 
 /// Remove the number kept for the space `id`, returning it.
-fn remove_kept(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
-    let kept: Option<Json<KeptNumberRecord>> = tx
-        .query_row(
-            "DELETE FROM hub_kept_numbers WHERE space_id=?1 RETURNING record",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(kept.map(|kept| kept.into_inner().number))
+fn remove_kept(tx: &Write<'_>, id: &SpaceId) -> Option<SpaceNumber> {
+    let key = Key::new(id.as_str());
+    let number = tx.state().get::<KeptNumberKind>(&key).map(|kept| kept.number)?;
+    tx.remove(&KeptNumberWriter::new(), &key);
+    Some(number)
 }
 
 /// The number of the space `id`, which this machine sends to the hub's
@@ -222,46 +283,43 @@ pub fn take_for_pool(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>
 /// Spend `number`, which the hub keeps for a space this machine sent to
 /// its pool, so no space here takes it.
 pub fn spend(tx: &Write<'_>, number: SpaceNumber) -> Result<()> {
-    tx.execute("DELETE FROM hub_numbering_spares WHERE number=?1", [number])?;
-    tx.execute(
-        "INSERT OR IGNORE INTO hub_numbering_spent(number) VALUES (?1)",
-        [number],
-    )?;
+    tx.remove(&SpareWriter::new(), &Key::new(number.to_string()));
+    tx.put(&SpentWriter::new(), Spent { number });
     Ok(())
 }
 
 /// Keep the spares `numbering` brings as those new spaces here take.
 pub fn keep_spares(tx: &Write<'_>, numbering: &Numbering) -> Result<()> {
-    replace_spares(tx, &numbering.spares)?;
-    keep_spent(tx)
+    replace_spares(tx, &numbering.spares);
+    keep_spent(tx);
+    Ok(())
 }
 
 /// Number new spaces from the hub's sequence, from `spares` in place of
 /// any spares kept before.
-fn replace_spares(tx: &Write<'_>, spares: &[SpaceNumber]) -> Result<()> {
-    tx.execute_batch(
-        "INSERT OR IGNORE INTO hub_numbering(id) VALUES (1);
-        DELETE FROM hub_numbering_spares;",
-    )?;
-    let mut insert =
-        tx.prepare("INSERT OR IGNORE INTO hub_numbering_spares(number) VALUES (?1)")?;
-    for spare in spares {
-        insert.execute([spare])?;
+fn replace_spares(tx: &Write<'_>, spares: &[SpaceNumber]) {
+    tx.put(&HubNumberingWriter::new(), HubNumbering {});
+    forget_spares(tx);
+    for &number in spares {
+        tx.put(&SpareWriter::new(), Spare { number });
     }
-    Ok(())
+}
+
+/// Drop every spare the hub keeps for this machine.
+fn forget_spares(tx: &Write<'_>) {
+    for spare in tx.state().all::<SpareKind>() {
+        tx.remove(&SpareWriter::new(), &Key::new(spare.number.to_string()));
+    }
 }
 
 /// Keep the numbers spent on pooled starts out of the spares an answer
 /// brings. An answer that leaves one out proves nothing, since it may have
 /// been written before the pool took it, or the number came from above
 /// the spares, so a spent number stays spent.
-fn keep_spent(tx: &Write<'_>) -> Result<()> {
-    tx.execute(
-        "DELETE FROM hub_numbering_spares
-            WHERE number IN (SELECT number FROM hub_numbering_spent)",
-        [],
-    )?;
-    Ok(())
+fn keep_spent(tx: &Write<'_>) {
+    for spent in tx.state().all::<SpentKind>() {
+        tx.remove(&SpareWriter::new(), &Key::new(spent.number.to_string()));
+    }
 }
 
 /// Give each space `renumbered` names the number the hub gave it, with
@@ -361,7 +419,8 @@ fn joined(tx: &Connection) -> Result<bool> {
 
 /// Stop numbering spaces from a hub's sequence, dropping its spares.
 fn forget_numbering(tx: &Write<'_>) -> Result<()> {
-    tx.execute_batch("DELETE FROM hub_numbering; DELETE FROM hub_numbering_spares;")?;
+    tx.remove(&HubNumberingWriter::new(), &Key::new(NUMBERING));
+    forget_spares(tx);
     Ok(())
 }
 

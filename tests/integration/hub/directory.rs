@@ -54,11 +54,8 @@ fn numbers_from_hub(machine: &Base) -> bool {
     let database =
         shoal_store::test_support::open_database(machine.root.path().join("state/state.db"))
             .unwrap();
-    database
-        .query_row("SELECT EXISTS(SELECT 1 FROM hub_numbering)", [], |row| {
-            row.get(0)
-        })
-        .unwrap()
+    let numbering = shoal_store::test_support::kept_keys(&database, "hub_numbering");
+    !numbering.unwrap().is_empty()
 }
 
 pub(super) fn hub_machine(hub: &Base) -> String {

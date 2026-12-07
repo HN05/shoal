@@ -15,6 +15,6 @@
   "required": [
     "number"
   ],
-  "title": "KeptNumber",
+  "title": "Spent",
   "type": "object"
 }
