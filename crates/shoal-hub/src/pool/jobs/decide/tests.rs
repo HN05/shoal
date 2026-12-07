@@ -130,7 +130,7 @@ fn a_stale_report_removes_nothing_and_sees_nothing() {
 fn a_report_that_could_not_list_a_job_leaves_it() {
     let mut other = kept("other-labels", 5);
     other.labels = labels(&["gpu"]);
-    let merge = merge(&report(10, &["shoal"], &[]), &[other], &HashSet::new());
+    let merge = merge(&report(40, &["shoal"], &[]), &[other], &HashSet::new());
     assert!(merge.removed.is_empty(), "{merge:?}");
 }
 
