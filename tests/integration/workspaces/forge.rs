@@ -2219,22 +2219,7 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
             "url": format!("{api}/repos/team/project/pulls/2"),
         })]
     );
-    // A PR activity lookup that failed around the restart may report
-    // before the update the restack queued.
-    let updates = fixture.ok(&[
-        "watch",
-        "pr",
-        "--space",
-        &fixture.id("upper"),
-        "--timeout",
-        "1",
-    ]);
-    let update = updates["updates"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|update| update["kind"] == "base_merged")
-        .unwrap_or_else(|| panic!("{updates}"));
+    let update = watch_for_update(&fixture, "upper", "base_merged");
     let message = update["message"].as_str().unwrap();
     assert!(message.contains(head), "{message}");
     let events = fixture
@@ -2250,6 +2235,34 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
             event["kind"] == "base_changed" && event["name"] == "upper" && event["cause"] == "pr"
         });
     assert!(restacked);
+}
+
+/// Watch `space`'s PRs until an update of `kind` arrives. Each watch ends at
+/// the first update, and a PR activity lookup that failed around a restart
+/// may report before the update awaited.
+fn watch_for_update(fixture: &Fixture, space: &str, kind: &str) -> Value {
+    let hang_guard = support::HANG_GUARD.as_secs().to_string();
+    let mut earlier = Vec::new();
+    loop {
+        let result = fixture.ok(&[
+            "watch",
+            "pr",
+            "--space",
+            &fixture.id(space),
+            "--timeout",
+            &hang_guard,
+        ]);
+        let updates = result["updates"].as_array().unwrap();
+        if let Some(update) = updates.iter().find(|update| update["kind"] == kind) {
+            return update.clone();
+        }
+        assert!(
+            !updates.is_empty(),
+            "no {kind} update after {}: {result}",
+            Value::Array(earlier.clone())
+        );
+        earlier.extend(updates.iter().cloned());
+    }
 }
 
 #[test]
