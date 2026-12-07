@@ -340,9 +340,9 @@ it, and `shoal queue` lists it after the machines' queues. The hub removes a
 job once a report read after its last sighting no longer lists it, which frees
 its number.
 
-A machine claims a job from the pool once its queue has room for a heavy
-agent, its runner takes the job's repository and labels, and it has not
-passed the job over. It waits 15 seconds for each machine the hub's placement
+A machine claims a job from the pool once its [job admission](#job-admission)
+has room, which it counts apart from the heavy agents' room, its runner takes
+the job's repository and labels, and it has not passed the job over. It waits 15 seconds for each machine the hub's placement
 ranks ahead of it, which may claim the job first: an `intermittent` machine
 with room ranks before an `always_on` one. The claim queues the job on that
 machine under the same space and number, and no other machine lists it.
