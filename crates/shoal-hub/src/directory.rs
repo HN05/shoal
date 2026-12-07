@@ -43,13 +43,16 @@ pub(crate) fn claim_space(
     space_claims::claim(tx, member, id)
 }
 
-/// Drop `member`'s claim of the space `id`, which it will not record.
+/// Drop `member`'s claim of the space `id`, which it will not record, with
+/// the number the hub kept for it there, which no later report of `member`
+/// releases once the claim is gone.
 pub(crate) fn release_space_claim(
     tx: &shoal_store::Write<'_>,
     member: &MemberId,
     id: &SpaceId,
 ) -> Result<()> {
-    space_claims::take_claim(tx, id, member).map(drop)
+    space_claims::take_claim(tx, id, member)?;
+    numbers::release(tx, member, id)
 }
 
 /// Keep `number` for the pooled space `id`, which `member` claimed and

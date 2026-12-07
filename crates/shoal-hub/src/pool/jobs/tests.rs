@@ -156,6 +156,23 @@ fn an_unclaimed_job_waits_again_with_its_number() {
 }
 
 #[test]
+fn a_job_given_back_keeps_its_number_for_its_claimer_no_more() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    merge_report(&tx, &member("desk"), &report(0, vec![job("h1")]), at(11)).unwrap();
+    let space = space_of(&tx, "h1");
+    pool::claim(&tx, &space, &member("laptop"), at(12)).unwrap();
+    let row = records::of_space(&tx, &space).unwrap().unwrap();
+    confirm(&tx, row, &member("laptop"), true).unwrap();
+    let kept_for_laptop = || crate::directory::recorded_elsewhere(&tx, &member("desk"), &space);
+    assert!(kept_for_laptop().unwrap(), "the confirmation keeps it");
+
+    // Given back before laptop listed the space in a report.
+    unclaim(&tx, &member("laptop"), &space).unwrap();
+    assert!(!kept_for_laptop().unwrap());
+}
+
+#[test]
 fn only_its_claimer_gives_a_job_back() {
     let mut db = database();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
