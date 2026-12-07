@@ -426,7 +426,7 @@ response_bodies! {
     AgentSwitch(Box<super::AgentSwitch>),
     StoppedProcesses(crate::processes::Stopped),
     ExportedSpace(crate::transfer::ExportedSpace),
-    ImportedPackage(crate::transfer::ImportedPackage),
+    ImportedPackage(Box<crate::transfer::ImportedPackage>),
     ImportedMove(crate::transfer::ImportedMove),
     MoveSettled(crate::transfer::MoveSettled),
     RemovedDelivered(crate::transfer::RemovedDelivery),

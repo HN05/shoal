@@ -251,7 +251,9 @@ pub fn copy(
 /// Import the package `import` names: the daemon records its spaces as
 /// removed and opens its own again.
 pub async fn import(daemon: &impl Daemon, import: PackageImport) -> Result<ImportedPackage> {
-    request(daemon, RemovalMethod::ImportPackage(Box::new(import))).await
+    let imported: Box<ImportedPackage> =
+        request(daemon, RemovalMethod::ImportPackage(Box::new(import))).await?;
+    Ok(*imported)
 }
 
 /// [`import`] the package `package` holds as `import` says otherwise:
@@ -269,7 +271,9 @@ pub async fn import_streamed(
     let (stream, asked) = open_buffered(daemon, method).await?;
     <()>::try_from(asked)?;
     let (read, answer) = exchange(package, stream).await;
-    let imported = answer.and_then(|response| ImportedPackage::try_from(response.body));
+    let imported = answer
+        .and_then(|response| Box::<ImportedPackage>::try_from(response.body))
+        .map(|imported| *imported);
     match read {
         Ok(()) => imported,
         Err(read) => imported.map_err(|refused| refused.context(format!("{read:#}"))),

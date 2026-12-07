@@ -403,7 +403,7 @@ async fn import_package(
         .spaces
         .import_package(&**manager, &import, input, caller)
         .await?;
-    Ok(Answer::Body(Body::ImportedPackage(imported)))
+    Ok(Answer::Body(Body::ImportedPackage(Box::new(imported))))
 }
 
 /// Ask the client on `stream` for the package `import` streams, then answer
@@ -425,7 +425,7 @@ async fn import_streamed(
     replying.set_nonblocking(true)?;
     let mut stream = UnixStream::from_std(replying)?;
     let body = match imported {
-        Ok(imported) => Body::ImportedPackage(imported),
+        Ok(imported) => Body::ImportedPackage(Box::new(imported)),
         Err(error) => answer::failure(&error),
     };
     answer::reply(&mut stream, request_id, body).await
