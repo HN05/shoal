@@ -296,6 +296,18 @@ fn a_report_releases_a_recorded_grant_it_holds_neither_as_a_job_nor_a_claim() {
 }
 
 #[test]
+fn a_report_releases_a_lost_grant_its_poll_could_not_list() {
+    // The machine's runner labels changed since the hub granted it the job,
+    // so its poll no longer lists it, and its copy went with that poll.
+    let mut granted = kept("relabelled", 5);
+    granted.claimer = Some(desk());
+    granted.recorded_at = Some(at(5));
+    granted.labels = labels(&["gpu"]);
+    let relabelled = merge(&report(40, &["shoal"], &[]), &[granted], &HashSet::new());
+    assert_eq!(relabelled.released, spaces(&["relabelled"]));
+}
+
+#[test]
 fn a_report_polled_before_a_grant_was_recorded_leaves_it() {
     // A report a timeout left in flight read its machine's claims before
     // the machine claimed the job and confirmed it, which the hub recorded

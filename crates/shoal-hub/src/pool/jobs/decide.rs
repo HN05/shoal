@@ -66,9 +66,10 @@ pub(crate) struct Merge {
     /// each, or its run was cancelled.
     pub(crate) removed: Vec<SpaceId>,
     /// The kept jobs the hub recorded as the reporting machine's before it
-    /// polled and the forge lists still, which it holds neither as a job nor
-    /// as a claim: the claim went with a reply that never came, or a start
-    /// that failed, so each waits in the pool again.
+    /// polled, which the forge lists still or its poll could not list, and
+    /// which it holds neither as a job nor as a claim: the claim went with a
+    /// reply that never came, or a start that failed, so each waits in the
+    /// pool again.
     pub(crate) released: Vec<SpaceId>,
     /// The spaces of the jobs the reporting machine queued itself that it
     /// drops, as another machine claims each, or the pool removed it
@@ -111,8 +112,10 @@ pub(crate) fn merge(
     merge
 }
 
-/// The kept jobs of `kept` that `sender` recorded as its own and `report`
-/// lists among `listed`, but holds neither as a job nor as a claim. A grant
+/// The kept jobs of `kept` that `sender` recorded as its own, which
+/// `report` lists among `listed` or could not list, but holds neither as a
+/// job nor as a claim. One it could list but leaves out is gone, which its
+/// removal settles. A grant
 /// recorded since its poll is none: the report, which a timeout may have
 /// left in flight, read the machine's claims before that grant.
 fn lost_grants(
@@ -128,7 +131,8 @@ fn lost_grants(
     (kept.iter())
         .filter(|job| job.claimer.as_ref() == Some(sender))
         .filter(|job| (job.recorded_at).is_some_and(|at| polled_after(report, at)))
-        .filter(|job| listed.contains(job.handle.as_str()) && !held.contains(&job.space))
+        .filter(|job| listed.contains(job.handle.as_str()) || !lists(&report.labels, &job.labels))
+        .filter(|job| !held.contains(&job.space))
         .map(|job| job.space.clone())
         .collect()
 }

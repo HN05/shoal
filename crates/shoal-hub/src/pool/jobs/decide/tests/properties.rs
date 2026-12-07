@@ -6,7 +6,7 @@ use shoal_core::test_support::properties::config;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::pool::{JobReport, LocalJob};
 
-use super::super::{Kept, merge};
+use super::super::{Kept, lists, merge};
 use super::{at, desk, kept, labels, report};
 use crate::pool::jobs::records::RunLinks;
 
@@ -126,7 +126,8 @@ proptest! {
     #![proptest_config(config())]
 
     /// A report releases only a grant the pool recorded as its machine's
-    /// before it polled, and never one it holds as a job or a claim.
+    /// before it polled, of a job it lists or could not list, and never one
+    /// it holds as a job or a claim.
     #[test]
     fn a_report_releases_no_grant_it_holds_or_heard_of_too_late(
         (pool, gone) in pool_and_gone(),
@@ -137,6 +138,8 @@ proptest! {
         for space in &merged.released {
             let job = find(&pool, space);
             prop_assert!(!held.contains(space), "{merged:?}");
+            let could_list = lists(&report.labels, &job.labels);
+            prop_assert!(report.listed.contains(&job.handle) || !could_list);
             prop_assert_eq!(job.claimer.as_ref(), Some(&desk()));
             let recorded = job.recorded_at.unwrap();
             prop_assert!(report.polled_after.is_some_and(|after| after > recorded));
