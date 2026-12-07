@@ -77,12 +77,14 @@ impl Hub {
             // this delivery rather than the batch's, and one that started
             // meanwhile keeps the pair.
             let (key, begun) = (overlap.clone(), UnixTime::now());
-            if !(self.store).write(move |tx| claim(tx, &key, begun)).await? {
+            if !(self.store)
+                .write(move |tx| Ok(claim(tx, &key, begun)))
+                .await?
+            {
                 continue;
             }
             let pending = deliveries(&overlap, &machines);
-            let key = overlap.clone();
-            let delivered = (self.store).read(move |db| delivered(db, &key)).await?;
+            let delivered = delivered(&self.store.state(), &overlap);
             let mut all = true;
             for delivery in pending {
                 if delivered.contains(&delivery.recipient) {
@@ -92,14 +94,20 @@ impl Hub {
                 if went {
                     let (overlap, recipient) = (overlap.clone(), delivery.recipient);
                     (self.store)
-                        .write(move |tx| record_delivered(tx, &overlap, &recipient))
+                        .write(move |tx| {
+                            record_delivered(tx, &overlap, &recipient);
+                            Ok(())
+                        })
                         .await?;
                 }
                 all &= went;
             }
             if all {
                 (self.store)
-                    .write(move |tx| record_told(tx, &overlap))
+                    .write(move |tx| {
+                        record_told(tx, &overlap);
+                        Ok(())
+                    })
                     .await?;
             }
         }
@@ -285,14 +293,14 @@ pub(super) fn due_overlaps(
         for url in space.space.worked_issues() {
             for other in listed {
                 if let Some(overlap) = tree.overlap(url.url(), space, other, now)
-                    && reserve_new(tx, &overlap)?
+                    && reserve_new(tx, &overlap)
                 {
                     overlaps.push(overlap);
                 }
             }
         }
     }
-    for (url, first, second) in stale_pending(tx, now - RETRY_AFTER)? {
+    for (url, first, second) in stale_pending(&tx.state(), now - RETRY_AFTER) {
         let find = |id: &SpaceId| listed.iter().find(|listed| &listed.space.id == id);
         let overlap = match (find(&first), find(&second)) {
             (Some(a), Some(b)) => tree.overlap(&url, a, b, now),
@@ -303,7 +311,7 @@ pub(super) fn due_overlaps(
                 (overlap.attempt, overlap.found_at) = retry(tx, &overlap, now)?;
                 overlaps.push(overlap);
             }
-            None => forget(tx, &url, &first, &second)?,
+            None => forget(tx, &url, &first, &second),
         }
     }
     Ok(overlaps)
@@ -379,6 +387,6 @@ fn ordered<'a>(a: &'a SpaceId, b: &'a SpaceId) -> (&'a SpaceId, &'a SpaceId) {
     if a <= b { (a, b) } else { (b, a) }
 }
 
-mod records;
+pub(crate) mod records;
 #[cfg(test)]
 mod tests;

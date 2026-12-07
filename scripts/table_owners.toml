@@ -84,8 +84,6 @@ shoal-hub = [
     "hub_directory_operations",
     "hub_freed_alert_numbers",
     "hub_identity",
-    "hub_issue_overlap_deliveries",
-    "hub_issue_overlaps",
     "hub_kept_numbers",
     "hub_kept_removed",
     "hub_machine_operations",

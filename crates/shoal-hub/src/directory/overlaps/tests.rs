@@ -119,7 +119,7 @@ fn a_told_pair_is_never_due_again() {
     ];
     let overlaps = found(&mut db, &spaces, &["a"]);
     let tx = crate::test_support::write(&mut db).unwrap();
-    record_told(&tx, &overlaps[0]).unwrap();
+    record_told(&tx, &overlaps[0]);
     tx.commit().unwrap();
 
     let late = UnixTime::now() + RETRY_AFTER * 2;
@@ -212,13 +212,16 @@ fn a_recipient_that_received_its_alert_is_left_out_of_a_retry() {
     ];
     let overlaps = found(&mut db, &spaces, &["a"]);
     let tx = crate::test_support::write(&mut db).unwrap();
-    record_delivered(&tx, &overlaps[0], "space a").unwrap();
+    record_delivered(&tx, &overlaps[0], "space a");
     tx.commit().unwrap();
 
     let late = UnixTime::now() + RETRY_AFTER * 2;
     let retried = due(&mut db, &spaces, &[], late);
 
-    let done = delivered(&db, &retried[0]).unwrap();
+    let done = delivered(
+        &crate::test_support::write(&mut db).unwrap().state(),
+        &retried[0],
+    );
     let outstanding: Vec<_> = (recipients(&retried[0]).into_iter())
         .filter(|recipient| !done.contains(recipient))
         .collect();
@@ -257,9 +260,9 @@ fn of_two_attempts_on_a_pair_only_one_claims_it() {
     let retry = due(&mut db, &spaces, &[], late).remove(0);
 
     let tx = crate::test_support::write(&mut db).unwrap();
-    assert!(claim(&tx, &retry, late).unwrap());
-    assert!(!claim(&tx, &first, late).unwrap());
-    assert!(!claim(&tx, &retry, late).unwrap());
+    assert!(claim(&tx, &retry, late));
+    assert!(!claim(&tx, &first, late));
+    assert!(!claim(&tx, &retry, late));
 }
 
 /// The IDs of the deliveries of `overlap`'s alerts that the hub routes.

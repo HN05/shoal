@@ -70,6 +70,39 @@ fn move_job_reruns(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each overlapping pair and each of its deliveries,
+/// before their tables go.
+pub(super) fn move_overlaps(db: &Connection) -> Result<()> {
+    let mut statement =
+        db.prepare("SELECT url,first_id,second_id,told,record FROM hub_issue_overlaps")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (url, first, second): (String, String, String) = (row.get(0)?, row.get(1)?, row.get(2)?);
+        let mut record = object(row, 4)?;
+        let key = Key::of(&[&url, &first, &second]);
+        record.insert("url".into(), Value::from(url));
+        record.insert("first_id".into(), Value::from(first));
+        record.insert("second_id".into(), Value::from(second));
+        if row.get::<_, bool>(3)? {
+            record.insert("told".into(), Value::from(true));
+        }
+        put_moved(db, "hub_issue_overlaps", &key, None, &record)?;
+    }
+    let mut statement =
+        db.prepare("SELECT url,first_id,second_id,recipient FROM hub_issue_overlap_deliveries")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let parts: [String; 4] = [row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?];
+        let key = Key::of(&parts.each_ref().map(String::as_str));
+        let [url, first_id, second_id, recipient] = parts;
+        let record = serde_json::json!({
+            "url": url, "first_id": first_id, "second_id": second_id, "recipient": recipient,
+        });
+        put_moved(db, "hub_issue_overlap_deliveries", &key, None, &record)?;
+    }
+    Ok(())
+}
+
 /// The JSON object column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let value: Value = serde_json::from_str(&row.get::<_, String>(at)?)?;

@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "SpaceId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -14,15 +17,30 @@
     "attempted_at": {
       "$ref": "#/$defs/UnixTime"
     },
+    "first_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
     "found_at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "second_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "told": {
+      "type": "boolean"
+    },
+    "url": {
+      "type": "string"
     }
   },
   "required": [
+    "url",
+    "first_id",
+    "second_id",
     "attempt",
     "attempted_at",
     "found_at"
   ],
-  "title": "Attempt",
+  "title": "StoredOverlap",
   "type": "object"
 }

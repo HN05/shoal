@@ -20,7 +20,7 @@ use crate::packages::handovers::claims;
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
 mod numbers;
-mod overlaps;
+pub(crate) mod overlaps;
 mod records;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use records::seed_listed;

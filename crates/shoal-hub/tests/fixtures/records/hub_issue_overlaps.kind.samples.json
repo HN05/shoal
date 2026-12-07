@@ -1,0 +1,19 @@
+[
+  {
+    "attempt": 2,
+    "attempted_at": 1700000000,
+    "first_id": "space-a",
+    "found_at": 1700000000,
+    "second_id": "space-b",
+    "url": "https://forge.example/team/repo/issues/4"
+  },
+  {
+    "attempt": 2,
+    "attempted_at": 1700000000,
+    "first_id": "space-a",
+    "found_at": 1700000000,
+    "second_id": "space-c",
+    "told": true,
+    "url": "https://forge.example/team/repo/issues/4"
+  }
+]

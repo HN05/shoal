@@ -5,6 +5,7 @@ use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
 use crate::app_servers::NonceKind;
 use crate::cut_off_jobs::records::HeldJobKind;
+use crate::directory::overlaps::records::{DeliveryKind, OverlapKind};
 use crate::escalation::EscalationKind;
 use crate::known_tree::KnownTree;
 
@@ -14,7 +15,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 32,
+    version: 33,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -24,6 +25,8 @@ pub static SCHEMA: Schema = Schema {
         NonceKind::INFO,
         KnownTree::INFO,
         HeldJobKind::INFO,
+        OverlapKind::INFO,
+        DeliveryKind::INFO,
     ],
     table_references: &[],
 };
@@ -75,6 +78,11 @@ const MIGRATIONS: &[Migration] = &[
         32,
         include_str!("migrations/0032_leaves_in_records.sql"),
         Some(Step::Before(records::move_leaves)),
+    ),
+    (
+        33,
+        include_str!("migrations/0033_overlaps_in_records.sql"),
+        Some(Step::Before(records::move_overlaps)),
     ),
 ];
 

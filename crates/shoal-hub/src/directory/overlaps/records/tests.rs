@@ -1,10 +1,26 @@
 use super::*;
 
-pub(super) fn attempts() -> Vec<Attempt> {
-    vec![Attempt {
-        attempt: 2,
-        attempted_at: UnixTime::from_seconds(1_700_000_000),
-        found_at: UnixTime::from_seconds(1_700_000_000),
+pub(super) fn overlaps() -> Vec<StoredOverlap> {
+    let overlap = |second: &str, told| StoredOverlap {
+        url: "https://forge.example/team/repo/issues/4".to_owned(),
+        first_id: "space-a".into(),
+        second_id: second.into(),
+        told,
+        attempt: Attempt {
+            attempt: 2,
+            attempted_at: UnixTime::from_seconds(1_700_000_000),
+            found_at: UnixTime::from_seconds(1_700_000_000),
+        },
+    };
+    vec![overlap("space-b", false), overlap("space-c", true)]
+}
+
+pub(super) fn deliveries() -> Vec<Delivered> {
+    vec![Delivered {
+        url: "https://forge.example/team/repo/issues/4".to_owned(),
+        first_id: "space-a".into(),
+        second_id: "space-b".into(),
+        recipient: "laptop".to_owned(),
     }]
 }
 
