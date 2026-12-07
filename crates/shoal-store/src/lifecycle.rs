@@ -62,7 +62,7 @@ pub trait Abandon: Send + Sync {
 /// deletes the workspace ends it instead. Dropped before it ends, once the
 /// transaction that made it committed, it hands the workspace to its
 /// [`Abandon`], so that none stays held with no operation running.
-#[must_use = "the workspace stays in its transient state until its finish moves it on"]
+#[must_use = "dropped before it ends, the reservation fails its workspace"]
 pub struct Reservation {
     id: SpaceId,
     held: WorkspaceState,
