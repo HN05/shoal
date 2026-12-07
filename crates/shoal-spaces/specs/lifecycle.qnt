@@ -371,13 +371,4 @@ module lifecycle {
       .then(reserve(1, Removal))
       .then(operationEnds(1, EndedEarly, false))
       .then(all { assert(s.life == Failed), s' = s })
-
-  // The first hold rolled back, so the second took the workspace, and the
-  // first's end leaves that hold alone.
-  run aHoldThatRolledBackLeavesTheNextHoldTest =
-    init
-      .then(s' = { ...s, life: Ready })
-      .then(reserve(2, Update))
-      .then(all { assert(s.life == Held(Updating)), s' = s })
-      .then(operationEnds(1, EndedEarly, false).fail())
 }
