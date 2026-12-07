@@ -107,15 +107,14 @@ impl Agents {
         live: &HashSet<QueueEntryId>,
     ) -> Result<HashMap<ExecutionId, Chosen>> {
         let claims = self.agent_queue.take_displaced_agents();
-        let lives = |id: &QueueEntryId| {
-            live.contains(id) || claims.admitted.contains(id) || self.agent_queue.oneshot_lives(id)
-        };
+        let lives = |id: &QueueEntryId| live.contains(id) || self.agent_queue.oneshot_lives(id);
+        let stands =
+            |claimants: &Vec<QueueEntryId>| claim_stands(claimants, (&claims.admitted, &lives));
         let displaced: Vec<&Candidate> = (candidates.iter())
             .filter(|candidate| !chosen.contains_key(&candidate.execution))
             .filter(|candidate| {
-                (claims.agents.get(&candidate.execution)).is_some_and(|passes| {
-                    (passes.iter()).any(|claimants| claim_stands(claimants, &lives))
-                })
+                (claims.agents.get(&candidate.execution))
+                    .is_some_and(|passes| passes.iter().any(stands))
             })
             .collect();
         let mut room = HashMap::new();
@@ -214,13 +213,18 @@ impl Agents {
     }
 }
 
-/// Whether one pass's displacement still stands: each of the `claimants`
-/// it made room for still `lives`, waiting, starting or running on its
-/// admission. Where one was cancelled, the rest may fit without the
-/// agent's memory, which only the next pass can tell. Each pass that
-/// displaced an agent stands on its own.
-fn claim_stands(claimants: &[QueueEntryId], lives: &impl Fn(&QueueEntryId) -> bool) -> bool {
-    !claimants.is_empty() && claimants.iter().all(lives)
+/// Whether one pass's displacement still stands: admission granted one of
+/// the `claimants` it made room for, among those `admitted`, or each of them
+/// still `lives` in the queue. Granted work never claims again, so no later
+/// pass can tell whether it needs the agent's memory. Where waiting work
+/// was cancelled, the rest may fit without that memory, which the next
+/// pass tells. Each pass that displaced an agent stands on its own.
+fn claim_stands(
+    claimants: &[QueueEntryId],
+    (admitted, lives): (&HashSet<QueueEntryId>, &impl Fn(&QueueEntryId) -> bool),
+) -> bool {
+    let granted = claimants.iter().any(|id| admitted.contains(id));
+    granted || (!claimants.is_empty() && claimants.iter().all(lives))
 }
 
 /// The sleep of `candidate` to make room for queued work.

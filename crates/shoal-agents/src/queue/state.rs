@@ -130,9 +130,8 @@ pub struct Displaced {
     /// Each agent, with the entries of a higher band whose claims displaced
     /// it, one list per pass.
     pub agents: HashMap<ExecutionId, Vec<Vec<QueueEntryId>>>,
-    /// Those entries that admission granted since: each lives on as the
-    /// work it started, such as an agent whose registration consumed its
-    /// entry, until the sweep takes them.
+    /// Those entries that admission granted since, which never claim
+    /// again, so each holds the displacements it was among.
     pub admitted: HashSet<QueueEntryId>,
 }
 
