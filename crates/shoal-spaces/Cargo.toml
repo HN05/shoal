@@ -15,6 +15,7 @@ workspace = true
 test-support = []
 
 [dependencies]
+agent-sessions.workspace = true
 anyhow.workspace = true
 futures-util.workspace = true
 hex.workspace = true

@@ -1,7 +1,8 @@
 //! Where agent tools keep their sessions' files on this machine, such as a
-//! session's transcript. Shoal finds them by name and never parses them.
+//! session's transcript, and what a follow of them carries.
 mod claude;
 mod codex;
+pub mod events;
 
 use shoal_ids::execution_ids::ExecutionId;
 use std::{

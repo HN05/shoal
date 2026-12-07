@@ -66,7 +66,7 @@ dependencies = [
 ]
 
 [shoal-client]
-dependencies = ["shoal-forge-types", "shoal-ids", "shoal-protocol", "shoal-schedule", "shoal-states"]
+dependencies = ["agent-sessions", "shoal-forge-types", "shoal-ids", "shoal-protocol", "shoal-schedule", "shoal-states"]
 dev-dependencies = ["shoal-core", "shoal-daemon", "shoal-refs"]
 
 [shoal-config-derive]
@@ -297,6 +297,7 @@ dev-dependencies = ["shoal-store"]
 
 [shoal-spaces]
 dependencies = [
+    "agent-sessions",
     "shoal-coordination",
     "shoal-core",
     "shoal-daemon-base",

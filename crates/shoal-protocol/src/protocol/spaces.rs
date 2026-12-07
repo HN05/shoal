@@ -105,6 +105,31 @@ pub enum SpaceMethod {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         again: bool,
     },
+    /// The events of `page` of `file`, a file of `session` of an agent of
+    /// the space, answered with [`super::Body::SessionPage`]. Refused once
+    /// the file is no longer the one `identity` names.
+    ReadSessionPage {
+        space: SpaceSelector,
+        session: shoal_ids::agent_session_ids::AgentSessionId,
+        file: std::path::PathBuf,
+        identity: crate::transcripts::events::FileIdentity,
+        #[schemars(with = "u64")]
+        page: agent_sessions::Page,
+    },
+    /// A body an event of `session` names: the bytes of `file` in `range`,
+    /// or all of them without one, answered with
+    /// [`super::Body::FileBytes`] frames as the daemon reads them, the last
+    /// [`crate::files::FileBytes::End`]. With `identity`, refused once the
+    /// file is no longer the one it names.
+    ReadSessionBody {
+        space: SpaceSelector,
+        session: shoal_ids::agent_session_ids::AgentSessionId,
+        file: std::path::PathBuf,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        identity: Option<crate::transcripts::events::FileIdentity>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        range: Option<std::ops::Range<u64>>,
+    },
     /// Up to `length` bytes of `file`, a file of `session` of an agent of
     /// the space, from `offset`, answered with
     /// [`super::Body::SessionBytes`].
@@ -152,6 +177,8 @@ impl SpaceMethod {
             | Self::EnterSpace { .. }
             | Self::SpaceSessions { .. }
             | Self::FollowSession { .. }
+            | Self::ReadSessionPage { .. }
+            | Self::ReadSessionBody { .. }
             | Self::ReadSessionFile { .. }
             | Self::SpaceLog { .. } => true,
             Self::RenameSpace { .. }
@@ -177,6 +204,8 @@ impl SpaceMethod {
             | Self::EnterSpace { .. }
             | Self::SpaceSessions { .. }
             | Self::FollowSession { .. }
+            | Self::ReadSessionPage { .. }
+            | Self::ReadSessionBody { .. }
             | Self::ReadSessionFile { .. }
             | Self::SpaceLog { .. }
             | Self::SpaceEnvironment { .. }
@@ -197,6 +226,7 @@ impl SpaceMethod {
         match self {
             Self::WatchSpaceEvents { .. }
             | Self::FollowSession { .. }
+            | Self::ReadSessionBody { .. }
             | Self::AttachSession { .. } => Lifetime::Open,
             Self::ListSpaces
             | Self::JudgeSpaces { .. }
@@ -214,6 +244,7 @@ impl SpaceMethod {
             | Self::EnterSpace { .. }
             | Self::SpaceSessions { .. }
             | Self::ReadSessionFile { .. }
+            | Self::ReadSessionPage { .. }
             | Self::SpaceLog { .. } => Lifetime::Reply,
         }
     }
@@ -226,9 +257,11 @@ impl SpaceMethod {
             | Self::ReadWorktrees { .. }
             | Self::UnreadWorktrees { .. }
             | Self::SpaceLog { .. }
-            | Self::ReadSessionFile { .. } => Forwarding::Online,
+            | Self::ReadSessionFile { .. }
+            | Self::ReadSessionPage { .. } => Forwarding::Online,
             Self::SpaceStatus { .. } => Forwarding::Reported,
-            Self::FollowSession { .. } => Forwarding::Streamed,
+            // A body streams on a call of its own, beside the follow.
+            Self::FollowSession { .. } | Self::ReadSessionBody { .. } => Forwarding::Streamed,
             Self::AttachSession { .. } => Forwarding::Duplex,
             // Each machine judges its own spaces, which a caller's daemon
             // asks every joined machine for.
@@ -259,6 +292,8 @@ impl SpaceMethod {
             | Self::EnterSpace { space }
             | Self::SpaceSessions { space }
             | Self::FollowSession { space, .. }
+            | Self::ReadSessionPage { space, .. }
+            | Self::ReadSessionBody { space, .. }
             | Self::ReadSessionFile { space, .. }
             | Self::AttachSession { space, .. } => Some(Target::Space(space)),
             Self::SpaceLog { space, .. } => space.as_ref().map(Target::Space),

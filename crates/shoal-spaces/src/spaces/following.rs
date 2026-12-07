@@ -1,7 +1,12 @@
 //! Following a space's agent session: the bytes of its files where its tool
 //! keeps them, copied unread, from where the client asks and then as the
-//! tool appends them, and the earlier ranges of a file a client reads.
+//! tool appends them, and the earlier ranges of a file a client reads; and
+//! the events of a file's page, and the bodies they name.
+pub mod bodies;
+mod pages;
 mod reading;
+#[cfg(test)]
+mod rollouts;
 
 use crate::Spaces;
 use crate::daemon::Daemon;

@@ -126,7 +126,12 @@ pub fn read_range(path: &Path, range: Range<u64>) -> std::io::Result<(u64, Vec<u
 
 /// Up to `length` bytes from `at` into `block`; fewer where the file now
 /// ends sooner, as one its tool wrote again.
-fn read_block(file: &mut File, at: u64, length: u64, block: &mut Vec<u8>) -> std::io::Result<()> {
+pub(super) fn read_block(
+    file: &mut File,
+    at: u64,
+    length: u64,
+    block: &mut Vec<u8>,
+) -> std::io::Result<()> {
     block.clear();
     file.seek(SeekFrom::Start(at))?;
     file.by_ref().take(length).read_to_end(block)?;

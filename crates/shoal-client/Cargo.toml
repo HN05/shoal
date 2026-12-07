@@ -11,6 +11,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+agent-sessions.workspace = true
 anyhow.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
 schemars.workspace = true

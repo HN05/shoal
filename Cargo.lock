@@ -3499,6 +3499,7 @@ dependencies = [
 name = "shoal-client"
 version = "0.1.0"
 dependencies = [
+ "agent-sessions",
  "anyhow",
  "futures-util",
  "proptest",
@@ -4071,6 +4072,7 @@ dependencies = [
 name = "shoal-spaces"
 version = "0.26.2"
 dependencies = [
+ "agent-sessions",
  "anyhow",
  "futures-util",
  "hex",

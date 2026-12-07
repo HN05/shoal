@@ -1,6 +1,8 @@
 //! Finding and following the files of a space's agent sessions, such as
-//! transcripts. Shoal never parses them: an app reads them with
-//! `agent-sessions`.
+//! transcripts: their bytes as their tools wrote them, and pages of their
+//! [`events`] as the daemon parses them.
+pub mod events;
+
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::env::Environment;
 use shoal_protocol::transcripts::{

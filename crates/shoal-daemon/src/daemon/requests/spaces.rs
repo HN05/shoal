@@ -15,6 +15,7 @@ use crate::protocol::{self, Body, ErrorCode, Response, SpaceMethod};
 use shoal_protocol::{
     events::EventCursor, model::Everywhere, scope_tokens::ScopeToken, space_names::SpaceSelector,
 };
+use shoal_spaces::spaces::following::bodies::BodyAt;
 
 pub(super) async fn handle(
     manager: &Arc<Manager>,
@@ -149,6 +150,48 @@ pub(super) async fn handle(
                 },
             ));
         }
+        SpaceMethod::ReadSessionPage {
+            space,
+            session,
+            file,
+            identity,
+            page,
+        } => {
+            let read = manager.spaces.read_session_page(
+                &**manager,
+                &space,
+                session,
+                (file, identity),
+                page,
+            );
+            Body::SessionPage(read.await?)
+        }
+        SpaceMethod::ReadSessionBody {
+            space,
+            session,
+            file,
+            identity,
+            range,
+        } => {
+            let at = BodyAt {
+                file,
+                identity,
+                range,
+            };
+            let body = manager
+                .spaces
+                .open_session_body(&**manager, &space, session, at)
+                .await?;
+            let manager = manager.clone();
+            return Ok(Answer::connection(
+                move |stream, request_id, guard| async move {
+                    manager
+                        .spaces
+                        .stream_session_body(stream, request_id, body, guard)
+                        .await
+                },
+            ));
+        }
         SpaceMethod::ReadSessionFile {
             space,
             session,
@@ -185,6 +228,8 @@ impl Checked for SpaceMethod {
             | Self::SpaceEnvironment { .. }
             | Self::SpaceSessions { .. }
             | Self::FollowSession { .. }
+            | Self::ReadSessionPage { .. }
+            | Self::ReadSessionBody { .. }
             | Self::ReadSessionFile { .. } => Some(TargetCheck::Space),
             Self::SpaceStatus { .. } | Self::SpaceLog { .. } => Some(TargetCheck::AnySpace),
             Self::AttachSession { .. } => Some(TargetCheck::SessionSpace),
@@ -234,6 +279,8 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::EnterSpace { space }
             | SpaceMethod::SpaceSessions { space }
             | SpaceMethod::FollowSession { space, .. }
+            | SpaceMethod::ReadSessionPage { space, .. }
+            | SpaceMethod::ReadSessionBody { space, .. }
             | SpaceMethod::ReadSessionFile { space, .. } => Some(space),
             // A token for a space its scope reaches acts for no more than
             // the caller's own.

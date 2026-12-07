@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use shoal_protocol::files::{AttachedFile, FetchedDirectory, NewFile};
-use shoal_protocol::protocol::{Body, FileMethod, Responses};
+use shoal_protocol::protocol::{Body, FileMethod, Method, Responses};
 use shoal_protocol::space_names::SpaceSelector;
 use tokio::{io::BufReader, net::UnixStream};
 
@@ -67,14 +67,20 @@ pub struct FileRead {
 /// copy. Fails at once when the daemon refuses, as for a file outside the
 /// caller's scope or one kept on a machine that is offline.
 pub async fn read(daemon: &impl Daemon, space: SpaceSelector, id: i64) -> Result<FileRead> {
-    let (stream, first) = open_buffered(daemon, FileMethod::ReadFile { space, id }).await?;
-    Ok(FileRead {
-        responses: Responses::new(stream),
-        first: Some(first.into_result()?),
-    })
+    FileRead::open(daemon, FileMethod::ReadFile { space, id }).await
 }
 
 impl FileRead {
+    /// The bytes `method` asks for, which the daemon answers with
+    /// [`Body::FileBytes`] frames.
+    pub(crate) async fn open(daemon: &impl Daemon, method: impl Into<Method>) -> Result<Self> {
+        let (stream, first) = open_buffered(daemon, method).await?;
+        Ok(Self {
+            responses: Responses::new(stream),
+            first: Some(first.into_result()?),
+        })
+    }
+
     /// The next bytes of the file; none once it has all come.
     pub async fn next(&mut self) -> Result<Option<Vec<u8>>> {
         let body = match self.first.take() {
