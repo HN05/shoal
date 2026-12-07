@@ -67,10 +67,10 @@ impl Spaces {
         carrying: &Carrying,
     ) -> Result<Prepared> {
         let carried = self.carried_by(daemon, &space.id, carrying).await?;
-        let copied = self.record_now(daemon, &space, number).await?;
+        let copied = without_launch(self.record_now(daemon, &space, number).await?);
         let mut records = Vec::new();
         for below in &carried {
-            records.push(self.record_now(daemon, below, None).await?);
+            records.push(without_launch(self.record_now(daemon, below, None).await?));
         }
         // Each one's own config may describe its agents, and goes with it.
         let settings = self
@@ -124,6 +124,13 @@ impl Spaces {
         }
         Ok(agents)
     }
+}
+
+/// `record` without the launch waiting to start its agent, which stays the
+/// original's to start: a copy would start the same task again.
+fn without_launch(mut record: RemovedSpace) -> RemovedSpace {
+    record.launch = None;
+    record
 }
 
 /// `None` for an execution without an agent.

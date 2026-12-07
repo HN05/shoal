@@ -228,6 +228,20 @@ async fn a_removal_keeps_a_launch_waiting_for_its_resume() {
     assert_eq!(kept_prompt(record), Some(PROMPT));
 }
 
+/// A copy of a space whose launch waits leaves the launch to the original,
+/// so the task starts once.
+#[tokio::test]
+async fn a_copy_leaves_the_waiting_launch_to_the_original() {
+    let imported = imported_with_launch().await;
+    let importing = &imported.importing;
+    let file = imported.directory.path().join("copy.shoal");
+    let selector = SpaceSelector::id(&imported.fix);
+    let carrying = crate::transfer::Carrying::default();
+    let copying = (importing.spaces).copy_space(&**importing, &selector, None, file, &carrying);
+    let copy = copying.await.unwrap();
+    assert_eq!(kept_prompt(&copy.manifest.space.record), None);
+}
+
 #[tokio::test]
 async fn a_retired_chat_keeps_its_agent_s_session_in_its_removal_record() {
     let (_source, manager, repo, _) = exporter().await;
