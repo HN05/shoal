@@ -487,9 +487,14 @@ pub enum PooledStart {
 #[interface]
 pub trait PooledJobs: Send + Sync {
     /// Whether this machine's runner takes `job` of the repository of
-    /// `origin`: it registers the repository, runs its jobs, has the job's
-    /// labels and did not pass the job over.
+    /// `origin` now: it runs the job, as [`Self::runs_job`] says, and has
+    /// room for it.
     fn takes_job<'a>(&'a self, origin: &'a str, job: &'a QueuedJob) -> BoxFuture<'a, Result<bool>>;
+
+    /// Whether this machine's runner runs `job` of the repository of
+    /// `origin` at all, whatever room it has: it registers the repository,
+    /// runs its jobs, has the job's labels and did not pass the job over.
+    fn runs_job<'a>(&'a self, origin: &'a str, job: &'a QueuedJob) -> BoxFuture<'a, Result<bool>>;
 
     /// Queue the job of `task`, which this machine claimed, in the task's
     /// space under its number, unless an earlier run here queued it.

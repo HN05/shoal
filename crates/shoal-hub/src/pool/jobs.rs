@@ -120,14 +120,23 @@ impl Hub {
 
     /// Claim the CI job of `space`, which waits in the hub's pool, for this
     /// machine now, as `shoal queue start` asks, and queue it here,
-    /// returning its entry.
+    /// returning its entry. The start overrides the limits but not what the
+    /// runner runs: a job this machine's runner does not run is refused.
     pub async fn claim_pooled_job(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
     ) -> Result<QueueEntryId> {
         let _turn = self.pool_turn.lock().await;
-        self.pooled_job(daemon, space).await?;
+        let pooled = self.pooled_job(daemon, space).await?;
+        let runs = match (pooled.request.origin.as_deref(), pooled.job()) {
+            (Some(origin), Some(job)) => daemon.pooled_jobs().runs_job(origin, job).await?,
+            _ => false,
+        };
+        anyhow::ensure!(
+            runs,
+            "this machine's runner does not run the job of space {space}: it lacks the repository, its runner or the job's labels, or passed the job over"
+        );
         let task = (self.claim_task(daemon, space).await?)
             .with_context(|| format!("another machine claimed space {space} meanwhile"))?;
         (self.record_granted_job(daemon, &task).await?)

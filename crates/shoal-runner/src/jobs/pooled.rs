@@ -27,10 +27,9 @@ pub enum ClaimedHere {
 
 impl Runner {
     /// Whether this machine's runner takes `job` of the repository of
-    /// `origin` now: a job could start beside those in use, and it
-    /// registers the repository, runs its jobs, has every label of the job,
-    /// did not pass the job over and did not just find the repository's
-    /// permit pool full, which holds its jobs back here.
+    /// `origin` now: a job could start beside those in use, the runner runs
+    /// it, as [`Self::runs_pooled_job`] says, and did not just find the
+    /// repository's permit pool full, which holds its jobs back here.
     pub async fn takes_pooled_job(
         &self,
         daemon: &dyn Daemon,
@@ -46,6 +45,31 @@ impl Runner {
         if self.jobs.permits_busy(&repository.id) {
             return Ok(false);
         }
+        self.runs_job_of(daemon, &repository, job).await
+    }
+
+    /// Whether this machine's runner runs `job` of the repository of
+    /// `origin` at all, whatever room it has: it registers the repository,
+    /// runs its jobs, has every label of the job and did not pass the job
+    /// over.
+    pub async fn runs_pooled_job(
+        &self,
+        daemon: &dyn Daemon,
+        origin: &str,
+        job: &QueuedJob,
+    ) -> Result<bool> {
+        let Some(repository) = repository_of(daemon, origin).await? else {
+            return Ok(false);
+        };
+        self.runs_job_of(daemon, &repository, job).await
+    }
+
+    async fn runs_job_of(
+        &self,
+        daemon: &dyn Daemon,
+        repository: &Repository,
+        job: &QueuedJob,
+    ) -> Result<bool> {
         let settings = daemon
             .settings()
             .repository_settings_from(&self.config(), &repository.id)
@@ -57,7 +81,7 @@ impl Runner {
         if !(job.job.labels.iter()).all(|label| labels.contains(label)) {
             return Ok(false);
         }
-        let (id, handle) = (repository.id, job.job.handle.clone());
+        let (id, handle) = (repository.id.clone(), job.job.handle.clone());
         let passed = (self.store)
             .read(move |db| super::queue::passed_over(db, &id, &handle))
             .await?;

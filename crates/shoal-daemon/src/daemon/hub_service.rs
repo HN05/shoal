@@ -491,6 +491,14 @@ impl shoal_hub::daemon::PooledJobs for Manager {
         Box::pin(self.runner.takes_pooled_job(self, origin, job))
     }
 
+    fn runs_job<'a>(
+        &'a self,
+        origin: &'a str,
+        job: &'a crate::model::QueuedJob,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.runner.runs_pooled_job(self, origin, job))
+    }
+
     fn queue_claimed_job<'a>(
         &'a self,
         task: &'a shoal_protocol::hub::pool::PooledTask,
