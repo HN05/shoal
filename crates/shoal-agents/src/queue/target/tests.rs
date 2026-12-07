@@ -88,6 +88,19 @@ fn a_higher_band_takes_back_what_a_lower_claim_left_placed() {
 }
 
 #[test]
+fn the_first_start_takes_back_what_a_lower_claim_left_placed() {
+    // A lower claim that did not fit placed the idle agent first.
+    let started = band(Priority::NORMAL, Tier::Started);
+    let new = band(Priority::NORMAL, Tier::New);
+    let mut budget = Budget::new((GIB, 0), vec![agent("idle", started, 8 * GIB)]);
+    assert_eq!(budget.claim(new, 20 * GIB), Err(GIB));
+    // The first command, too large for all of it, takes it anyway.
+    assert_eq!(budget.claim(finishing(), 10 * GIB), Err(GIB));
+    budget.claim_all(finishing());
+    assert_eq!(displaced(budget), [Giving::Agent("idle".into())]);
+}
+
+#[test]
 fn a_displacement_answers_only_to_claims_of_a_higher_band() {
     let claimants = [
         (QueueEntryId::from("job"), checking()),

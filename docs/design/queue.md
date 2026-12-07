@@ -161,7 +161,8 @@ so idle agents give memory back while no command runs too. Reservations that
 pass what is free count against what the givers hold. The first command
 where none runs, or the first job or agent on an idle machine, takes all that
 is left when it does not fit, and starts even where reservations leave nothing, as it
-starts whatever its estimate.
+starts whatever its estimate. Every giver below its band then gives its memory
+back, those an earlier claim kept included.
 
 Displacement waits for memory to read healthy, as starts do. Past a warning,
 higher-ranked work could not start in the memory it took.

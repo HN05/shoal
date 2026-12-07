@@ -109,9 +109,14 @@ impl Budget {
 
     /// Take all that is left for a waiting entry of `band`, as the first
     /// start that does not fit does, which starts even where nothing is
-    /// left.
+    /// left. The givers below its band that an earlier claim placed fall
+    /// out too, as those not yet placed will.
     pub fn claim_all(&mut self, band: Band) {
         self.place_givers(|giver| giver.band >= band);
+        let (below, kept) = (std::mem::take(&mut self.placed).into_iter())
+            .partition::<Vec<_>, _>(|giver| giver.band < band);
+        self.placed = kept;
+        self.displaced.extend(below);
         self.left = self.left.min(0);
     }
 
