@@ -147,7 +147,7 @@ async fn a_repository_registered_here_measures_the_capacity_again() {
     let (counted, _) = watch::channel(0);
     let (agents, watched) = watch::channel(0);
     let daemon = std::sync::Arc::new(StandIn::reporting(watched, counted));
-    let mut reported = hub.reported.0.subscribe();
+    let mut reported = hub.reported.taken.subscribe();
     let (_measuring, measured) = watch::channel(Measured::default());
     let mut reporting = tokio::spawn({
         let (hub, daemon) = (hub.clone(), daemon.clone());
