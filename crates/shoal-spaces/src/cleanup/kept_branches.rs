@@ -52,7 +52,7 @@ impl State {
 /// A failure in one repository does not skip the others.
 pub async fn sweep(daemon: &dyn Daemon, state: &mut State) -> Result<()> {
     let mut failed = Vec::new();
-    for repository_id in daemon.spaces().kept_branch_repositories().await? {
+    for repository_id in daemon.spaces().kept_branch_repositories() {
         match checkout_answers(daemon, &repository_id).await {
             Ok(true) => {}
             Ok(false) => continue,

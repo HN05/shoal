@@ -74,11 +74,13 @@ impl SpaceRecords for RepositoryRecords {
         workspace::repository_move::restore(tx, id, state)
     }
 
-    fn spaces_kept(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+    fn spaces_kept(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
+        if workspace::kept_branches::kept_in(db.state(), id) {
+            return Ok(true);
+        }
         store::exists(
             db,
             "SELECT 1 FROM spaces WHERE repository_id=?1
-            UNION ALL SELECT 1 FROM kept_branches WHERE repository_id=?1
             UNION ALL SELECT 1 FROM checkpoints
                 WHERE repository_id=?1 AND expires_at > unixepoch()
             UNION ALL SELECT 1 FROM removed_spaces

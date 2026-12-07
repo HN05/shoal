@@ -11,6 +11,7 @@ use crate::progress::blocker_sections::queue::QueuedKind;
 use crate::spaces::priority::PriorityKind;
 use crate::workspace::checkpoints::numbers::NumberingKind;
 use crate::workspace::conflicts::between_spaces::reported::PairKind;
+use crate::workspace::kept_branches::records::KeptKind;
 
 mod records;
 
@@ -31,6 +32,7 @@ pub static SCHEMA: Schema = Schema {
         PairKind::INFO,
         PriorityKind::INFO,
         HoldKind::INFO,
+        KeptKind::INFO,
     ],
     table_references: &[],
 };

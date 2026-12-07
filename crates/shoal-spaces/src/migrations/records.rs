@@ -17,7 +17,8 @@ pub(super) fn move_first_records(db: &Connection) -> Result<()> {
     move_section_items(db)?;
     move_pair_checks(db)?;
     move_priorities(db)?;
-    move_holds(db)
+    move_holds(db)?;
+    move_kept_branches(db)
 }
 
 /// Each grace period. Whether a pass claimed it stays behind: the pass
@@ -123,6 +124,21 @@ fn move_holds(db: &Connection) -> Result<()> {
         hold.insert("placed_by".into(), Value::from(row.get::<_, String>(2)?));
         let key = Key::of(&[&space, &name]);
         put_moved(db, "space_holds", &key, Some(&SpaceId::from(space)), &hold)?;
+    }
+    Ok(())
+}
+
+/// Each branch removal kept, with its repository and name.
+fn move_kept_branches(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT repository_id,branch,record FROM kept_branches")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (repository, branch): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut kept = object(row, 2)?;
+        kept.insert("repository_id".into(), Value::from(repository.as_str()));
+        kept.insert("branch".into(), Value::from(branch.as_str()));
+        let key = Key::of(&[&repository, &branch]);
+        put_moved(db, "kept_branches", &key, None, &kept)?;
     }
     Ok(())
 }

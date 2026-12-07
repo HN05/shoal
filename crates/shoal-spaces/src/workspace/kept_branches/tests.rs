@@ -68,12 +68,10 @@ async fn kept(manager: &Fixture, repo: &Repository, name: &str) -> String {
     git(&repo.path, &["rev-parse", name]).trim().to_owned()
 }
 
-async fn remembered(manager: &Fixture, repo: &Repository) -> Vec<String> {
+fn remembered(manager: &Fixture, repo: &Repository) -> Vec<String> {
     manager
         .spaces
         .kept_records(&repo.id)
-        .await
-        .unwrap()
         .into_iter()
         .map(|kept| kept.branch.into())
         .collect()
@@ -107,7 +105,7 @@ fn commit_on(path: &std::path::Path, name: &str) {
 async fn a_kept_branch_goes_once_a_remote_has_its_commits() {
     let (manager, repo, _other) = fixture().await;
     kept(&manager, &repo, "topic").await;
-    assert_eq!(remembered(&manager, &repo).await, ["topic"]);
+    assert_eq!(remembered(&manager, &repo), ["topic"]);
 
     sweep_kept(&manager, &repo).await;
     assert!(branch_exists(&repo, "topic"));
@@ -115,7 +113,7 @@ async fn a_kept_branch_goes_once_a_remote_has_its_commits() {
     git(&repo.path, &["push", "-q", "-u", "origin", "topic"]);
     sweep_kept(&manager, &repo).await;
     assert!(!branch_exists(&repo, "topic"));
-    assert!(remembered(&manager, &repo).await.is_empty());
+    assert!(remembered(&manager, &repo).is_empty());
     // A branch created later under the name starts without the old upstream.
     let config = git(&repo.path, &["config", "--local", "--list", "--name-only"]);
     assert!(!config.contains("branch.topic."), "{config}");
@@ -139,7 +137,7 @@ async fn a_moved_reopened_or_deleted_branch_is_forgotten_and_left_alone() {
     git(&repo.path, &["push", "-q", "origin", "moved", "reopened"]);
 
     sweep_kept(&manager, &repo).await;
-    assert!(remembered(&manager, &repo).await.is_empty());
+    assert!(remembered(&manager, &repo).is_empty());
     assert!(branch_exists(&repo, "moved"));
     assert!(branch_exists(&repo, "reopened"));
     assert!(reopened.workspace.path.is_dir());
@@ -165,7 +163,7 @@ async fn a_branch_checked_out_elsewhere_stays_remembered() {
 
     sweep_kept(&manager, &repo).await;
     assert!(branch_exists(&repo, "topic"));
-    assert_eq!(remembered(&manager, &repo).await, ["topic"]);
+    assert_eq!(remembered(&manager, &repo), ["topic"]);
 
     git(
         &repo.path,
@@ -248,7 +246,7 @@ async fn deletion_checks_every_branch_before_deleting_any() {
     assert_eq!(names, ["first", "second"]);
     assert!(!branch_exists(&repo, "first"));
     assert!(!branch_exists(&repo, "second"));
-    assert_eq!(remembered(&manager, &repo).await, ["busy"]);
+    assert_eq!(remembered(&manager, &repo), ["busy"]);
 }
 
 #[tokio::test]
@@ -296,7 +294,7 @@ async fn a_kept_branch_made_symbolic_is_forgotten_without_touching_its_target() 
     );
 
     sweep_kept(&manager, &repo).await;
-    assert!(remembered(&manager, &repo).await.is_empty());
+    assert!(remembered(&manager, &repo).is_empty());
     assert!(branch_exists(&repo, "side"));
 }
 
@@ -350,7 +348,7 @@ async fn a_ref_outside_the_fetch_mapping_does_not_approve_deletion() {
     manager.sweep(&mut Default::default()).await.unwrap();
     assert!(!git(&repo.path, &["rev-parse", "refs/remotes/origin/topic"]).is_empty());
     assert!(branch_exists(&repo, "topic"));
-    assert_eq!(remembered(&manager, &repo).await, ["topic"]);
+    assert_eq!(remembered(&manager, &repo), ["topic"]);
     // The stale ref hides its commits from the count, not the branch from
     // shoal cleanup branches.
     let listed = manager

@@ -31,7 +31,7 @@ impl SpaceRecords for Stored {
         Absent.removal_depth(db, id)
     }
 
-    fn spaces_kept(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+    fn spaces_kept(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
         Absent.spaces_kept(db, id)
     }
 
@@ -89,7 +89,7 @@ impl SpaceRecords for Unused {
         Absent.removal_depth(db, id)
     }
 
-    fn spaces_kept(&self, _: &Connection, _: &RepositoryId) -> Result<bool> {
+    fn spaces_kept(&self, _: &Read<'_>, _: &RepositoryId) -> Result<bool> {
         Ok(false)
     }
 

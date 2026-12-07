@@ -1,6 +1,12 @@
 {
   "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
     "CommitId": {
+      "type": "string"
+    },
+    "RepositoryId": {
       "type": "string"
     },
     "UnixTime": {
@@ -10,17 +16,25 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "branch": {
+      "$ref": "#/$defs/BranchName"
+    },
     "head": {
       "$ref": "#/$defs/CommitId"
     },
     "kept_at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
     }
   },
   "required": [
+    "repository_id",
+    "branch",
     "head",
     "kept_at"
   ],
-  "title": "Kept",
+  "title": "Record",
   "type": "object"
 }

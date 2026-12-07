@@ -1,10 +1,11 @@
 use super::*;
+use shoal_refs::CommitId;
 
-pub(super) fn kept() -> Vec<Kept> {
-    vec![Kept {
-        head: CommitId::from("a".repeat(40)),
-        kept_at: UnixTime::from_seconds(1),
-    }]
+use crate::time::UnixTime;
+
+/// Kept branches as their records keep them.
+pub(super) fn kept() -> Vec<Record> {
+    vec![record("topic", 1)]
 }
 
 fn record(branch: &str, kept_at: i64) -> Record {

@@ -68,12 +68,10 @@ async fn kept(manager: &Manager, repo: &Repository, name: &str) -> String {
     git(&repo.path, &["rev-parse", name]).trim().to_owned()
 }
 
-async fn remembered(manager: &Manager, repo: &Repository) -> Vec<String> {
+fn remembered(manager: &Manager, repo: &Repository) -> Vec<String> {
     manager
         .spaces
         .kept_records(&repo.id)
-        .await
-        .unwrap()
         .into_iter()
         .map(|kept| kept.branch.into())
         .collect()
@@ -130,7 +128,7 @@ async fn a_kept_branch_goes_once_the_default_branch_has_its_changes() {
         .await
         .unwrap();
     assert!(!branch_exists(&repo, "topic"));
-    assert!(remembered(&manager, &repo).await.is_empty());
+    assert!(remembered(&manager, &repo).is_empty());
 }
 
 #[tokio::test]
@@ -161,5 +159,5 @@ async fn a_stale_ref_of_another_remote_does_not_approve_deletion() {
         .await
         .unwrap();
     assert!(branch_exists(&repo, "topic"));
-    assert_eq!(remembered(&manager, &repo).await, ["topic"]);
+    assert_eq!(remembered(&manager, &repo), ["topic"]);
 }

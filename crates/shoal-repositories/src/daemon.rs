@@ -288,7 +288,7 @@ pub trait SpaceRecords: Send + Sync {
 
     /// Whether the repository `id` still has a space, a kept branch, or an
     /// unexpired checkpoint, removal record or removed space's files.
-    fn spaces_kept(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+    fn spaces_kept(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool>;
 
     /// Forget the removal records of the repository `id`'s spaces, with
     /// what they kept, as the repository goes.

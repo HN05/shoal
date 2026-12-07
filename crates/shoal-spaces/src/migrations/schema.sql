@@ -51,13 +51,6 @@ CREATE TABLE blocker_dependency_writes (
     PRIMARY KEY(issue, blocker)
 );
 
-CREATE TABLE "kept_branches" (
-    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    branch TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    PRIMARY KEY(repository_id, branch)
-);
-
 CREATE TABLE "merges" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,

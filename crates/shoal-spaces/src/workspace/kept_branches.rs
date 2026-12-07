@@ -7,6 +7,8 @@ use shoal_ids::repository_ids::RepositoryId;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 
 use crate::{
@@ -19,9 +21,12 @@ use crate::{
     time::UnixTime,
 };
 
-mod records;
+pub(crate) mod records;
 
-#[derive(Debug, Clone)]
+pub use records::kept_in;
+
+/// A branch removal kept, with the commit it kept it at.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Record {
     pub repository_id: RepositoryId,
     pub branch: BranchName,
@@ -84,8 +89,8 @@ impl Spaces {
     }
 
     /// In a stable order.
-    pub async fn kept_branch_repositories(&self) -> Result<Vec<RepositoryId>> {
-        self.store.read(|db| records::repositories(db)).await
+    pub fn kept_branch_repositories(&self) -> Vec<RepositoryId> {
+        records::repositories(&self.store.state())
     }
 
     /// `heads` is what the remotes advertise now. The caller has fetched the
@@ -143,7 +148,7 @@ impl Spaces {
             None => None,
         };
         let mut listed = Vec::new();
-        for repository_id in self.kept_branch_repositories().await? {
+        for repository_id in self.kept_branch_repositories() {
             if only.as_ref().is_some_and(|only| *only != repository_id) {
                 continue;
             }
@@ -245,7 +250,7 @@ impl Spaces {
     ) -> Result<Vec<(Record, Status)>> {
         let workspaces = self.workspace_branches(&repo.id).await?;
         let mut statuses = Vec::new();
-        for record in self.kept_records(&repo.id).await? {
+        for record in self.kept_records(&repo.id) {
             let status = kept_status(&repo.path, &record, default, &workspaces, evidence).await?;
             if status == Status::Released {
                 self.forget_kept_branch(&record).await?;
@@ -257,20 +262,25 @@ impl Spaces {
 
     /// Replaces an earlier record of the same branch.
     async fn save_kept_branch(&self, record: Record) -> Result<()> {
-        self.store.write(move |db| records::save(db, &record)).await
+        self.store
+            .write(move |db| {
+                records::save(db, record);
+                Ok(())
+            })
+            .await
     }
 
-    pub async fn kept_records(&self, repository_id: &RepositoryId) -> Result<Vec<Record>> {
-        let repository_id = repository_id.to_owned();
-        self.store
-            .read(move |db| records::list(db, &repository_id))
-            .await
+    pub fn kept_records(&self, repository_id: &RepositoryId) -> Vec<Record> {
+        records::list(&self.store.state(), repository_id)
     }
 
     async fn forget_kept_branch(&self, record: &Record) -> Result<()> {
         let (repository_id, branch) = (record.repository_id.clone(), record.branch.clone());
         self.store
-            .write(move |db| records::forget(db, &repository_id, &branch))
+            .write(move |db| {
+                records::forget(db, &repository_id, &branch);
+                Ok(())
+            })
             .await
     }
 

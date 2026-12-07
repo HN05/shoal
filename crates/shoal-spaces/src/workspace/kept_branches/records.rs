@@ -1,54 +1,56 @@
-//! The rows of `kept_branches`: each repository's branch, and the record of
+//! The records of the branches removal kept: each repository's branch, with
 //! the commit removal kept it at.
-use anyhow::Result;
-use rusqlite::{Connection, Row, params};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_refs::{BranchName, CommitId};
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_refs::BranchName;
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 use super::Record;
-use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// What a kept branch keeps beside its repository and name.
-    KeptRecord(Kept) in kept_branches.record;
+    /// A branch removal kept, which goes with its repository.
+    pub(crate) KeptKind(Record) kind kept_branches {
+        const REFERENCES: &'static [Reference<Record>] = &[Reference::table(
+            "repository",
+            ("repositories", "id"),
+            |kept| Some(Key::new(kept.repository_id.as_str())),
+            OnRemove::Cascade,
+        )];
+        const INDEXES: &'static [Index<Record>] = &[BY_REPOSITORY];
+
+        fn key(kept: &Record) -> Key {
+            key(&kept.repository_id, &kept.branch)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = KeptWriter;
     samples = tests::kept();
 }
 
-/// What a kept branch's record holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-struct Kept {
-    head: CommitId,
-    kept_at: UnixTime,
+/// The kept branches of each repository.
+const BY_REPOSITORY: Index<Record> = Index {
+    name: "by_repository",
+    key: |kept| Some(Key::new(kept.repository_id.as_str())),
+};
+
+fn key(repository_id: &RepositoryId, branch: &BranchName) -> Key {
+    Key::of(&[repository_id.as_str(), branch.as_str()])
 }
 
 /// Record `record`, replacing an earlier record of the same branch.
-pub(super) fn save(db: &Write<'_>, record: &Record) -> Result<()> {
-    let kept = Json::<KeptRecord>::new(Kept {
-        head: record.head.clone(),
-        kept_at: record.kept_at,
-    });
-    db.execute(
-        "INSERT INTO kept_branches(repository_id,branch,record) VALUES (?1,?2,?3)
-            ON CONFLICT(repository_id,branch) DO UPDATE SET record=excluded.record",
-        params![record.repository_id, record.branch, kept],
-    )?;
-    Ok(())
+pub(super) fn save(db: &Write<'_>, record: Record) {
+    db.put(&KeptWriter::new(), record);
 }
 
 /// The kept branches of the repository `repository_id`, oldest first.
-pub(super) fn list(db: &Connection, repository_id: &RepositoryId) -> Result<Vec<Record>> {
-    let mut statement = db.prepare_cached(
-        "SELECT repository_id,branch,record FROM kept_branches WHERE repository_id=?1",
-    )?;
-    let records = statement
-        .query_map([repository_id], row)?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(oldest_first(records))
+pub(super) fn list(state: &State, repository_id: &RepositoryId) -> Vec<Record> {
+    let key = Key::new(repository_id.as_str());
+    oldest_first(
+        state
+            .find::<KeptKind>(&BY_REPOSITORY, &key)
+            .cloned()
+            .collect(),
+    )
 }
 
 /// `records` by when removal kept them, then by branch.
@@ -58,34 +60,27 @@ fn oldest_first(mut records: Vec<Record>) -> Vec<Record> {
 }
 
 /// Forget the kept branch `branch` of the repository `repository_id`.
-pub(super) fn forget(
-    db: &Write<'_>,
-    repository_id: &RepositoryId,
-    branch: &BranchName,
-) -> Result<()> {
-    db.execute(
-        "DELETE FROM kept_branches WHERE repository_id=?1 AND branch=?2",
-        params![repository_id, branch],
-    )?;
-    Ok(())
+pub(super) fn forget(db: &Write<'_>, repository_id: &RepositoryId, branch: &BranchName) {
+    db.remove(&KeptWriter::new(), &key(repository_id, branch));
 }
 
 /// The repositories with a kept branch, in a stable order.
-pub(super) fn repositories(db: &Connection) -> Result<Vec<RepositoryId>> {
-    let mut statement =
-        db.prepare("SELECT DISTINCT repository_id FROM kept_branches ORDER BY repository_id")?;
-    let ids = statement.query_map([], |row| row.get(0))?;
-    Ok(ids.collect::<rusqlite::Result<_>>()?)
+pub(super) fn repositories(state: &State) -> Vec<RepositoryId> {
+    let mut ids: Vec<_> = (state.all::<KeptKind>())
+        .map(|kept| kept.repository_id.clone())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
 }
 
-fn row(row: &Row<'_>) -> rusqlite::Result<Record> {
-    let Kept { head, kept_at } = row.get::<_, Json<KeptRecord>>("record")?.into_inner();
-    Ok(Record {
-        repository_id: row.get("repository_id")?,
-        branch: row.get("branch")?,
-        head,
-        kept_at,
-    })
+/// Whether the repository `repository_id` has a kept branch.
+pub fn kept_in(state: &State, repository_id: &RepositoryId) -> bool {
+    let key = Key::new(repository_id.as_str());
+    state
+        .find::<KeptKind>(&BY_REPOSITORY, &key)
+        .next()
+        .is_some()
 }
 
 #[cfg(test)]
