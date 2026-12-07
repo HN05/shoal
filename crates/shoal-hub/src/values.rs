@@ -113,7 +113,7 @@ impl Hub {
             let name = name.ok_or_else(|| anyhow!("the hub's own machine is not recorded"))?;
             return Ok((own, name));
         }
-        let joined = self.store.read(|db| crate::membership::load(db)).await?;
+        let joined = crate::membership::load(&self.store.state());
         let joined = joined.ok_or_else(|| anyhow!("this machine is joined to no hub"))?;
         Ok((joined.membership.member, joined.membership.name))
     }

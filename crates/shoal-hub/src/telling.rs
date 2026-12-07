@@ -142,7 +142,7 @@ impl Hub {
                 .await)
                 .map(drop);
         }
-        if self.store.read(|db| membership::load(db)).await?.is_none() {
+        if membership::load(&self.store.state()).is_none() {
             anyhow::bail!("this machine joined no hub to pass the event to");
         }
         self.call_or_hold(Call::Tell { told }).await.map(drop)

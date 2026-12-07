@@ -327,7 +327,7 @@ impl Hub {
         let Some(settings) = self.hub_settings(daemon).filter(|hub| !hub.enabled) else {
             return Ok(Attempt::Idle(None));
         };
-        let Some(joined) = self.store.read(|db| membership::load(db)).await? else {
+        let Some(joined) = membership::load(&self.store.state()) else {
             return Ok(Attempt::Idle(None));
         };
         if self.member.asleep() {
@@ -592,14 +592,14 @@ impl Hub {
         if let Some(calls) = self.member.calls() {
             return Ok(calls);
         }
-        let joined = self.store.read(|db| membership::load(db)).await?;
+        let joined = membership::load(&self.store.state());
         let problem = self.member.state.borrow().problem.clone();
         Err(unlinked(joined.is_some(), problem).into())
     }
 
     /// This machine's membership, for `shoal status`.
     pub(super) async fn membership_role(&self) -> Result<Option<HubRole>> {
-        let Some(joined) = self.store.read(|db| membership::load(db)).await? else {
+        let Some(joined) = membership::load(&self.store.state()) else {
             return Ok(None);
         };
         let connect = self.config.current().machine.hub.connect.clone();

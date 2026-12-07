@@ -29,7 +29,7 @@ fn joined() -> rusqlite::Connection {
 fn after(db: &mut rusqlite::Connection, change: impl FnOnce(&Write<'_>)) -> (u32, String) {
     let tx = crate::test_support::write(db).unwrap();
     change(&tx);
-    let membership = load(&tx).unwrap().unwrap().membership;
+    let membership = load(&tx.state()).unwrap().membership;
     (membership.number.get(), membership.name)
 }
 
@@ -57,8 +57,9 @@ fn a_rename_changes_only_the_membership_it_names() {
     assert_eq!(renamed, (0, "desk".into()));
 }
 
+/// Memberships through a URL and through a command, the latter revoked.
 pub(super) fn memberships() -> Vec<StoredMembership> {
-    vec![StoredMembership {
+    let through_url = StoredMembership {
         member: MemberId::from("laptop".to_owned()),
         number: MemberNumber::new(2),
         name: "laptop".into(),
@@ -67,7 +68,27 @@ pub(super) fn memberships() -> Vec<StoredMembership> {
         hub_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             .parse()
             .unwrap(),
+        url: Some("https://hub.example.com".parse().unwrap()),
+        connect: None,
+        revoked: false,
         name_link: Some(4),
         name_revision: 3,
-    }]
+    };
+    let through_command = StoredMembership {
+        member: MemberId::from("desk".to_owned()),
+        number: MemberNumber::new(0),
+        name: "desk".into(),
+        key: KeyPair::from(vec![0]),
+        url: None,
+        connect: Some(
+            ["ssh", "hub", "shoal", "hub", "relay"]
+                .map(String::from)
+                .into(),
+        ),
+        revoked: true,
+        name_link: None,
+        name_revision: 0,
+        ..through_url.clone()
+    };
+    vec![through_url, through_command]
 }

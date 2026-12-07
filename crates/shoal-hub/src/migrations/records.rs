@@ -210,6 +210,34 @@ pub(super) fn move_numbering(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record of the hub's key pair and of this machine's membership,
+/// before their tables go.
+pub(super) fn move_identities(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT record FROM hub_identity")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let record = Value::Object(object(row, 0)?);
+        put_moved(db, "hub_identity", &Key::new("hub_key"), None, &record)?;
+    }
+    let mut statement = db.prepare("SELECT url,connect,revoked,record FROM hub_membership")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let mut record = object(row, 3)?;
+        if let Some(url) = row.get::<_, Option<String>>(0)? {
+            record.insert("url".into(), Value::from(url));
+        }
+        let connect = value(row, 1)?;
+        if !connect.is_null() {
+            record.insert("connect".into(), connect);
+        }
+        if row.get::<_, bool>(2)? {
+            record.insert("revoked".into(), Value::from(true));
+        }
+        put_moved(db, "hub_membership", &Key::new("membership"), None, &record)?;
+    }
+    Ok(())
+}
+
 /// The JSON that column `at` of `row` holds, null for none.
 fn value(row: &Row<'_>, at: usize) -> Result<Value> {
     let text: Option<String> = row.get(at)?;

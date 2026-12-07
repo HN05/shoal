@@ -36,7 +36,7 @@ impl Hub {
             let (id, name) = (own.id, own.name);
             return Ok(Some(Machine { id, name }));
         }
-        let joined = self.store.read(|db| crate::membership::load(db)).await?;
+        let joined = crate::membership::load(&self.store.state());
         Ok(joined.map(|joined| Machine {
             id: joined.membership.member,
             name: joined.membership.name,

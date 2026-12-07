@@ -202,7 +202,7 @@ async fn told(machine: &Arc<Hub>, calls: &Arc<Calls>, name: &str, revision: u64)
 }
 
 async fn own_name(machine: &Hub) -> String {
-    let joined = machine.store.read(|db| membership::load(db)).await.unwrap();
+    let joined = membership::load(&machine.store.state());
     joined.unwrap().membership.name
 }
 

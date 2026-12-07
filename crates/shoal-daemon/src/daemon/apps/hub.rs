@@ -29,7 +29,7 @@ impl Manager {
         if self.hub.is_hub(self) {
             return Ok(false);
         }
-        Ok(self.store.read(|db| membership::load(db)).await?.is_some())
+        Ok(membership::load(&self.store.state()).is_some())
     }
 
     /// The stream the hub answers `method` on, a write with `bytes`.

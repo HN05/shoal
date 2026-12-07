@@ -49,7 +49,7 @@ impl Hub {
         if jobs.is_empty() || self.is_hub(daemon) {
             return Ok(false);
         }
-        if self.store.read(|db| membership::load(db)).await?.is_none() {
+        if membership::load(&self.store.state()).is_none() {
             return Ok(false);
         }
         let call = Call::CutOff {

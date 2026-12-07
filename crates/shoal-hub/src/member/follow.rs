@@ -187,7 +187,7 @@ impl Hub {
             // that hold sees every join and leave, and none starts until the
             // release is in place.
             let _membership = self.hold_membership().await?;
-            let joined = self.store.read(|db| membership::load(db)).await?;
+            let joined = membership::load(&self.store.state());
             if !still_follows(joined.as_ref(), member) {
                 log!(
                     "hub: left Shoal {version} uninstalled, since this machine is no longer the member the hub refused"

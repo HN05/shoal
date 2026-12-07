@@ -116,7 +116,7 @@ impl Hub {
     /// the hub or a machine that joined one, and keep the number the hub
     /// keeps for it, if any.
     async fn claim_if_joined(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
-        if !self.is_hub(daemon) && self.store.read(|db| membership::load(db)).await?.is_none() {
+        if !self.is_hub(daemon) && membership::load(&self.store.state()).is_none() {
             return Ok(());
         }
         if let Some(number) = self.claim_at_hub(daemon, id, (None, false)).await? {
@@ -231,7 +231,7 @@ impl Hub {
             let owner = self.local_space_owner(daemon, id, &own).await?;
             (own, owner)
         } else {
-            let Some(joined) = self.store.read(|db| membership::load(db)).await? else {
+            let Some(joined) = membership::load(&self.store.state()) else {
                 return Ok(None);
             };
             let owner = match self.through_hub(Call::Owner { space: id.clone() }).await? {

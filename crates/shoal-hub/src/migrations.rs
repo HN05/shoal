@@ -11,7 +11,9 @@ use crate::app_servers::NonceKind;
 use crate::cut_off_jobs::records::HeldJobKind;
 use crate::directory::overlaps::records::{DeliveryKind, OverlapKind};
 use crate::escalation::EscalationKind;
+use crate::identity::HubKeyKind;
 use crate::known_tree::KnownTree;
+use crate::membership::MembershipKind;
 use crate::numbering::{HubNumberingKind, KeptNumberKind, SpareKind, SpentKind};
 use crate::sharing::{agreed::AgreedKind, copies::HubCopyKind};
 use crate::telling::OutboxKind;
@@ -22,7 +24,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 37,
+    version: 38,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -44,6 +46,8 @@ pub static SCHEMA: Schema = Schema {
         SpareKind::INFO,
         SpentKind::INFO,
         KeptNumberKind::INFO,
+        HubKeyKind::INFO,
+        MembershipKind::INFO,
     ],
     table_references: &[],
 };
@@ -120,6 +124,11 @@ const MIGRATIONS: &[Migration] = &[
         37,
         include_str!("migrations/0037_numbering_in_records.sql"),
         Some(Step::Before(records::move_numbering)),
+    ),
+    (
+        38,
+        include_str!("migrations/0038_identities_in_records.sql"),
+        Some(Step::Before(records::move_identities)),
     ),
 ];
 

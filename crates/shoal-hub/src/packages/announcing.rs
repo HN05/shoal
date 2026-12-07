@@ -55,10 +55,7 @@ impl Hub {
         deadline: Instant,
         busy: &HashSet<SpaceId>,
     ) {
-        let joined = matches!(
-            self.store.read(|db| membership::load(db)).await,
-            Ok(Some(_))
-        );
+        let joined = membership::load(&self.store.state()).is_some();
         if !self.is_hub(daemon)
             && joined
             && let Some(calls) = self.member.calls()

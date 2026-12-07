@@ -329,7 +329,7 @@ impl Hub {
         if own {
             return Ok(self.hub_identity().await?.public.clone());
         }
-        let joined = self.store.read(|db| membership::load(db)).await?;
+        let joined = membership::load(&self.store.state());
         let joined = joined.ok_or_else(|| anyhow!("this machine joined no hub"))?;
         Ok(joined.hub_key)
     }
@@ -339,7 +339,7 @@ impl Hub {
         if self.is_hub(daemon) {
             return self.shared_hub_key(true).await.map(Some);
         }
-        let joined = self.store.read(|db| membership::load(db)).await?;
+        let joined = membership::load(&self.store.state());
         Ok(joined.map(|joined| joined.hub_key))
     }
 
@@ -455,7 +455,12 @@ impl Hub {
     ) -> Result<Vec<Copy<S>>> {
         self.links.share_with(from, S::NAME);
         let (changed, copies) = (self.store)
-            .write(move |tx| Ok((copies::record::<S>(tx, edits)?, copies::list::<S>(&tx.state())?)))
+            .write(move |tx| {
+                Ok((
+                    copies::record::<S>(tx, edits)?,
+                    copies::list::<S>(&tx.state())?,
+                ))
+            })
             .await?;
         if !changed.is_empty() {
             self.send_copies::<S>(daemon, from, changed).await?;

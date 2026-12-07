@@ -94,7 +94,7 @@ fn copied(machine: &Base) -> Home {
         .execute("VACUUM INTO ?1", [copied.to_str().unwrap()])
         .unwrap();
     let copied = shoal_store::test_support::open_database(Path::new(&copied)).unwrap();
-    copied.execute("DELETE FROM hub_membership", []).unwrap();
+    shoal_store::test_support::remove_kept(&copied, "hub_membership", "membership").unwrap();
     copy
 }
 

@@ -216,7 +216,9 @@ pub fn next(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
 }
 
 fn numbered_by_hub(state: &State) -> bool {
-    state.get::<HubNumberingKind>(&Key::new(NUMBERING)).is_some()
+    state
+        .get::<HubNumberingKind>(&Key::new(NUMBERING))
+        .is_some()
 }
 
 /// The smallest spare the hub keeps for this machine that no space here
@@ -235,7 +237,9 @@ fn free_spare(db: &Connection, state: &State) -> Result<Option<SpaceNumber>> {
 /// The number above the highest any space here holds.
 fn above_highest(db: &Connection, state: &State) -> Result<SpaceNumber> {
     let highest: Option<SpaceNumber> =
-        db.query_row("SELECT MAX(number) FROM space_numbers", [], |row| row.get(0))?;
+        db.query_row("SELECT MAX(number) FROM space_numbers", [], |row| {
+            row.get(0)
+        })?;
     // A number spent on a pooled start counts as held here, since the
     // answer that tells this machine the hub took it may not have come.
     let spent = state.all::<SpentKind>().map(|spent| spent.number);
@@ -264,7 +268,10 @@ fn take_kept(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
 /// Remove the number kept for the space `id`, returning it.
 fn remove_kept(tx: &Write<'_>, id: &SpaceId) -> Option<SpaceNumber> {
     let key = Key::new(id.as_str());
-    let number = tx.state().get::<KeptNumberKind>(&key).map(|kept| kept.number)?;
+    let number = tx
+        .state()
+        .get::<KeptNumberKind>(&key)
+        .map(|kept| kept.number)?;
     tx.remove(&KeptNumberWriter::new(), &key);
     Some(number)
 }
@@ -400,7 +407,7 @@ fn held(tx: &Connection, number: SpaceNumber) -> Result<bool> {
 /// machine is an unrevoked member of a hub. This applies once it leaves a
 /// hub or gives up the hub role. Returns whether it stopped.
 pub fn forget_unless_joined(tx: &Write<'_>) -> Result<bool> {
-    let joined = joined(tx)?;
+    let joined = joined(&tx.state());
     if !joined {
         forget_numbering(tx)?;
         shoal_daemon_base::alerts::numbering::forget(tx)?;
@@ -409,12 +416,8 @@ pub fn forget_unless_joined(tx: &Write<'_>) -> Result<bool> {
 }
 
 /// Whether this machine is an unrevoked member of a hub.
-fn joined(tx: &Connection) -> Result<bool> {
-    Ok(tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM hub_membership WHERE revoked=0)",
-        [],
-        |row| row.get(0),
-    )?)
+fn joined(state: &State) -> bool {
+    crate::membership::load(state).is_some_and(|joined| !joined.revoked)
 }
 
 /// Stop numbering spaces from a hub's sequence, dropping its spares.

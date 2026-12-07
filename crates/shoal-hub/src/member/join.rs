@@ -97,7 +97,7 @@ impl Hub {
     /// Refuse a join of a daemon an update `updated` the binary of, or that
     /// [`joinable`] refuses as it stands.
     async fn ensure_joinable(&self, daemon: &dyn Daemon, updated: bool) -> Result<()> {
-        let joined = self.store.read(|db| membership::load(db)).await?;
+        let joined = membership::load(&self.store.state());
         joinable(updated, self.is_hub(daemon), joined.as_ref())?;
         Ok(())
     }
@@ -148,7 +148,7 @@ impl Hub {
     /// machines printed for it.
     pub async fn leave_hub(&self) -> Result<Left> {
         let _change = self.claim(ClaimKind::Membership, MEMBERSHIP).await?;
-        let Some(joined) = self.store.read(|db| membership::load(db)).await? else {
+        let Some(joined) = membership::load(&self.store.state()) else {
             return Err(Refusal::new(Reason::NotFound, "this machine joined no hub").into());
         };
         let member = &joined.membership.member;

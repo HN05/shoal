@@ -21,7 +21,7 @@ impl Hub {
         if self.is_hub(daemon) {
             return Ok(false);
         }
-        Ok(self.store.read(|db| membership::load(db)).await?.is_some())
+        Ok(membership::load(&self.store.state()).is_some())
     }
 
     /// Take the open items of the repository whose origin is `origin`, as

@@ -1,26 +1,32 @@
 //! The key pairs links prove: the hub's own, and one per membership. Both
 //! stay in the store, never leaving it.
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Result, anyhow};
 use ring::{
     rand::{SecureRandom as _, SystemRandom},
     signature::{ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublicKey},
 };
-use rusqlite::OptionalExtension as _;
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use shoal_protocol::hub::{Nonce, PublicKey, Signature};
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::{Key, Write};
 
 shoal_store::stored_record! {
     /// The hub's own key pair.
-    HubKeyRecord(StoredHubKey) in hub_identity.record;
+    pub(crate) HubKeyKind(StoredHubKey) kind hub_identity {
+        fn key(_: &StoredHubKey) -> Key {
+            Key::new(HUB_KEY)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = HubKeyWriter;
     samples = vec![StoredHubKey { key: KeyPair(vec![0x30, 0x51, 0x02]) }];
 }
 
+/// The key of the one record of [`HubKeyKind`].
+const HUB_KEY: &str = "hub_key";
+
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredHubKey {
+pub(crate) struct StoredHubKey {
     #[schemars(with = "String")]
     key: KeyPair,
 }
@@ -112,20 +118,10 @@ pub fn random<const N: usize>() -> [u8; N] {
 /// The hub's key pair the store keeps, after keeping a new one when it has
 /// none.
 pub fn stored_or_new_key(tx: &Write<'_>) -> Result<KeyPair> {
-    let stored: Option<Json<HubKeyRecord>> = tx
-        .query_row("SELECT record FROM hub_identity WHERE id=1", [], |row| {
-            row.get(0)
-        })
-        .optional()?;
-    if let Some(stored) = stored {
-        return Ok(stored.into_inner().key);
+    if let Some(stored) = tx.state().get::<HubKeyKind>(&Key::new(HUB_KEY)) {
+        return Ok(stored.key.clone());
     }
     let key = KeyPair::generate()?;
-    let record = Json::<HubKeyRecord>::new(StoredHubKey { key: key.clone() });
-    tx.execute(
-        "INSERT INTO hub_identity(id, record) VALUES (1, ?1)",
-        [record],
-    )
-    .context("keep the hub key pair")?;
+    tx.put(&HubKeyWriter::new(), StoredHubKey { key: key.clone() });
     Ok(key)
 }

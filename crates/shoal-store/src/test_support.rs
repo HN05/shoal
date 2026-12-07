@@ -71,6 +71,27 @@ pub fn read_with(db: &Connection, schemas: Schemas) -> Result<Read<'_>> {
     Ok(Read::new(db, (*live.state()).clone()))
 }
 
+/// The keys of the records of `kind` the store in `db` keeps, read
+/// without their types, for a test whose package links none of the kind's.
+pub fn kept_keys(db: &Connection, kind: &str) -> Result<Vec<String>> {
+    let kept = crate::state::load::kept(db)?;
+    let records = kept
+        .records
+        .get(kind)
+        .into_iter()
+        .flat_map(|records| records.keys());
+    Ok(records.map(|key| key.as_str().to_owned()).collect())
+}
+
+/// Remove the record `key` of `kind` from the store in `db`, which no
+/// store holds open, for a test whose package links none of the kind's
+/// types. Nothing checks what refers to the record.
+pub fn remove_kept(db: &Connection, kind: &str, key: &str) -> Result<()> {
+    let now = shoal_protocol::time::UnixTime::now();
+    crate::log::append_state(db, now, None, kind, key, crate::log::Packed::Remove)?;
+    Ok(())
+}
+
 /// The store at `path` with core alone, as [`Store::open`] opens it but
 /// with [`skip_syncs`] on its connection.
 pub async fn unsynced_store(path: PathBuf) -> Result<Store> {
