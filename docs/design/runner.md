@@ -210,7 +210,9 @@ A job is disposable, heavy work of its repository that needs no agent tool, so
 it goes first to an `intermittent` machine with room, which leaves the
 `always_on` machines' room to lasting work. The machine claims only a job its
 runner takes: its repository's runner is on, the job's labels are among the
-runner's, and the machine has not passed the job over. The claim queues the
+runner's, compared as the forge compares them, and the machine has not passed
+the job over. Reports carry labels in the form the forge compares, as GitHub
+does whatever their case, so the hub compares them as the forge does. The claim queues the
 job on that machine in the same space under the same number. The hub keeps the
 job's row, granted to that machine, while the forge lists the job, so no report
 adds it back meanwhile.

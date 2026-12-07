@@ -31,6 +31,11 @@ impl Runners for GitHub {
         Ok(PROGRAM)
     }
 
+    /// GitHub matches labels whatever their case.
+    fn runner_label(&self, label: &str) -> String {
+        label.to_ascii_lowercase()
+    }
+
     async fn waiting_jobs(
         &self,
         repo: &ForgeRepo,

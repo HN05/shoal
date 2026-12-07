@@ -10,7 +10,7 @@ use shoal_protocol::{
     state::QueueState,
 };
 
-use super::host_labels;
+use super::{host_labels, reports::labels_as_matched};
 use crate::{Runner, daemon::Daemon};
 
 /// Where a job this machine claimed from the pool stands here.
@@ -74,11 +74,17 @@ impl Runner {
             .settings()
             .repository_settings_from(&self.config(), &repository.id)
             .await?;
-        if !settings.runner.enabled || self.runner_registration(&repository.id).await?.is_none() {
+        if !settings.runner.enabled {
             return Ok(false);
         }
-        let labels = host_labels(&settings.runner.labels);
-        if !(job.job.labels.iter()).all(|label| labels.contains(label)) {
+        let Some(registration) = self.runner_registration(&repository.id).await? else {
+            return Ok(false);
+        };
+        // Compared as the forge matches them, as the reports keep them.
+        let forge = self.forges.forge(&registration.forge_repository).await?;
+        let labels = labels_as_matched(&forge, &host_labels(&settings.runner.labels));
+        let wanted = labels_as_matched(&forge, &job.job.labels);
+        if !wanted.iter().all(|label| labels.contains(label)) {
             return Ok(false);
         }
         let (id, handle) = (repository.id.clone(), job.job.handle.clone());

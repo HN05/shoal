@@ -35,6 +35,12 @@ pub(crate) trait Runners: JobShapes {
         Err(capability::unsupported(self, Capability::RunJobs))
     }
 
+    /// The runner label `label` as the forge matches it against a job's:
+    /// one spelling for every label it takes for the same.
+    fn runner_label(&self, label: &str) -> String {
+        label.to_owned()
+    }
+
     /// The jobs waiting for a runner with `labels`.
     async fn waiting_jobs(
         &self,
@@ -209,6 +215,12 @@ impl ForgeRepo {
     /// Refuse running jobs where the repository's server cannot.
     pub async fn require_runner(&self, account: &Account) -> Result<()> {
         self.require_on_server(account, Capability::RunJobs).await
+    }
+
+    /// The runner label `label` as the forge matches it against a job's,
+    /// so labels compare as the forge compares them.
+    pub fn runner_label(&self, label: &str) -> String {
+        self.kind().runner_label(label)
     }
 
     /// The jobs waiting for a runner with `labels`, oldest first.

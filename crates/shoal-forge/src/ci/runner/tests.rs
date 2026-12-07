@@ -66,3 +66,12 @@ async fn gitea_and_older_forgejo_run_no_jobs_and_other_forges_refuse_before_aski
     assert_eq!(server.received().len(), received);
     Ok(())
 }
+
+#[test]
+fn runner_labels_compare_as_each_forge_matches_them() {
+    let on = |kind| ForgeRepo::on(kind, "forge.example".into(), "team/repo", "https").unwrap();
+    let github = on(ForgeKind::GitHub);
+    assert_eq!(github.runner_label("Shoal"), github.runner_label("SHOAL"));
+    let forgejo = on(ForgeKind::Forgejo);
+    assert_ne!(forgejo.runner_label("Shoal"), forgejo.runner_label("SHOAL"));
+}

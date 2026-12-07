@@ -17,7 +17,8 @@ use shoal_protocol::{
     model::{QueuedJob, Repository},
 };
 
-use shoal_forge_types::ci::runner::WaitingJob;
+use shoal_forge::ci::runner::RunnerRequests;
+use shoal_forge_types::{ForgeRepo, ci::runner::WaitingJob};
 
 use super::lock;
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
@@ -29,6 +30,8 @@ pub const HUB_WAIT: Duration = Duration::from_secs(3);
 /// One poll of a repository's waiting jobs.
 pub(super) struct Poll<'a> {
     pub(super) repository: &'a Repository,
+    /// The forge it read, whose label matching the report keeps.
+    pub(super) forge: &'a ForgeRepo,
     /// When it read the forge's list.
     pub(super) polled_at: UnixTime,
     /// The labels it asked for.
@@ -161,6 +164,7 @@ impl Runner {
                 continue;
             };
             self.relink_job(&present, &repository.id, &mut job).await;
+            job.job.labels = labels_as_matched(poll.forge, &job.job.labels);
             jobs.push(ReportedJob {
                 job,
                 local: here.and_then(|(_, local)| local.clone()),
@@ -175,7 +179,7 @@ impl Runner {
             repository,
             polled_at: poll.polled_at,
             sent_at: UnixTime::now(),
-            labels: poll.labels.to_vec(),
+            labels: labels_as_matched(poll.forge, poll.labels),
             listed: poll.listed.iter().cloned().collect(),
             jobs,
             claimed: Vec::new(),
@@ -229,4 +233,10 @@ fn local_job(
         number,
         admitted,
     }))
+}
+
+/// `labels` as `forge` matches runner labels against a job's, so the hub,
+/// which knows no forge, compares them as the forge does.
+pub(super) fn labels_as_matched(forge: &ForgeRepo, labels: &[String]) -> Vec<String> {
+    labels.iter().map(|label| forge.runner_label(label)).collect()
 }

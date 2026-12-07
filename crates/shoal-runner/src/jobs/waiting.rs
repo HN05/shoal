@@ -90,6 +90,7 @@ impl Runner {
         let fresh = (self.read_new_jobs(daemon, (repository, &forge), new)).await?;
         let poll = Poll {
             repository,
+            forge: &forge,
             polled_at,
             labels,
             listed: &listed,
