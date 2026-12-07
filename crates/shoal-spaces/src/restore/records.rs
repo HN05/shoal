@@ -77,6 +77,7 @@ impl Spaces {
             None => daemon.hub().parent_elsewhere(&workspace.id).await?,
         };
         let (agents, last_sessions) = self.saved_agents(&workspace.id, carried_on).await?;
+        let launch = daemon.queue().carried_launch(&workspace.id).await?;
         // The agents carrying on in the chat keep the session files.
         let session_files = match carried_on {
             Some(_) => Vec::new(),
@@ -92,7 +93,7 @@ impl Spaces {
             agents,
             last_sessions,
             session_files,
-            launch: None,
+            launch,
             cause,
             removed_at: UnixTime::now(),
             kind: kept_workspace(&workspace.repository.worktree, checkpoint),
@@ -122,8 +123,8 @@ impl Spaces {
         Ok(removed)
     }
 
-    /// Records nothing. Holds the stopped agents and last sessions, and a
-    /// workspace at `checkpoint`, which the caller took, until that expires,
+    /// Records nothing. Holds the stopped agents and last sessions, the
+    /// launch waiting to start its agent, and a workspace at `checkpoint`, which the caller took, until that expires,
     /// or how and where a chat's agent ran, for the retention its files
     /// have.
     pub async fn present_removal_record(
@@ -135,6 +136,7 @@ impl Spaces {
     ) -> Result<RemovedSpace> {
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
         let (agents, last_sessions) = self.saved_agents(&space.id, None).await?;
+        let launch = daemon.queue().carried_launch(&space.id).await?;
         let session_files = self.unplaced_sessions(daemon, &space).await;
         let (kind, expires_at) = match (space.worktree(), checkpoint) {
             (Some(worktree), Some(checkpoint)) => {
@@ -162,7 +164,7 @@ impl Spaces {
             agents,
             last_sessions,
             session_files,
-            launch: None,
+            launch,
             cause,
             removed_at: UnixTime::now(),
             expires_at,

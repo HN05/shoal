@@ -26,7 +26,6 @@ impl Spaces {
         file: PathBuf,
     ) -> Result<ExportedSpace> {
         let mut record = self.record_now(daemon, space, None).await?;
-        record.launch = daemon.queue().carried_launch(&space.id).await?;
         super::carried::carry_review(daemon, &mut record).await?;
         let settings = self.agent_settings_of(daemon, std::iter::once(space)).await;
         let prepared = Prepared::of(daemon, record, Vec::new(), settings).await?;
