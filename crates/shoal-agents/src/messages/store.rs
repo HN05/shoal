@@ -51,7 +51,7 @@ fn insert_new(
     for_user: bool,
     copied: Option<&RecordCopies>,
 ) -> Result<Queued> {
-    records.spaces().ensure_takes_alerts(tx, space_id)?;
+    records.spaces().ensure_takes_alerts(&tx.read(), space_id)?;
     let wakes = delivery == Delivery::Wake;
     let pending = identical_unread(tx, space_id, alert)?;
     if let Some(copied) = copied {

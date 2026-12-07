@@ -7,9 +7,8 @@ use crate::{
     model::PreparationWait,
 };
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
 impl SetupRecords for AgentRecords {
     fn reserve_setup(&self, tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
@@ -20,7 +19,7 @@ impl SetupRecords for AgentRecords {
         workspace::setup::end(tx, id, error)
     }
 
-    fn preparation_waits(&self, db: &Connection, id: &SpaceId) -> Result<Option<PreparationWait>> {
+    fn preparation_waits(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<PreparationWait>> {
         workspace::preparation_waits(db, id)
     }
 

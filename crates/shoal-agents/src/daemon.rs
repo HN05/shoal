@@ -868,17 +868,17 @@ pub trait PoolRecords: Send + Sync {
 #[interface]
 pub trait SpaceRecords: Send + Sync {
     /// The ID of the space `selector` names, while it exists.
-    fn selected_space(&self, db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>>;
+    fn selected_space(&self, db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>>;
 
-    fn parent_ids(&self, db: &Connection) -> Result<std::collections::HashMap<SpaceId, SpaceId>>;
+    fn parent_ids(&self, db: &Read<'_>) -> Result<std::collections::HashMap<SpaceId, SpaceId>>;
 
     /// Refuse an alert for the agent of the space `id` once the space is
     /// gone or being removed, since its removal decides from the alerts it
     /// has.
-    fn ensure_takes_alerts(&self, db: &Connection, id: &SpaceId) -> Result<()>;
+    fn ensure_takes_alerts(&self, db: &Read<'_>, id: &SpaceId) -> Result<()>;
 
     /// Whether `shoal done` recorded the work of the space `id` complete.
-    fn space_done(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+    fn space_done(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool>;
 
     /// Record `mode` and `narrowing` as the space `id`'s agent's.
     fn record_space_mode(
@@ -891,7 +891,7 @@ pub trait SpaceRecords: Send + Sync {
 
     /// The workspaces in which a chat's agent has yet to restart after a
     /// conversion into them.
-    fn converting_to_workspaces(&self, db: &Connection) -> Result<HashSet<SpaceId>>;
+    fn converting_to_workspaces(&self, db: &Read<'_>) -> Result<HashSet<SpaceId>>;
 
     /// What the space `id` records that its agent's terminal shows, with
     /// `pushing` telling which operations still push what the user
@@ -916,7 +916,7 @@ pub trait SetupRecords: Send + Sync {
     fn end_setup(&self, tx: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()>;
 
     /// What the preparation of the workspace `id` waits for, while it waits.
-    fn preparation_waits(&self, db: &Connection, id: &SpaceId) -> Result<Option<PreparationWait>>;
+    fn preparation_waits(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<PreparationWait>>;
 
     /// Record that the preparation of the workspace `id` waits for its
     /// agent, which stopped.

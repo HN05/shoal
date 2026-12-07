@@ -4,7 +4,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
@@ -58,7 +58,9 @@ pub fn record(
             Blocker::Issue(url) => (BlockerKind::Issue, url.to_string()),
             Blocker::Pr(url) => (BlockerKind::Pr, url.to_string()),
             Blocker::CiRun(url) => (BlockerKind::CiRun, url.to_string()),
-            Blocker::Space(selector) => space(db, records, Some(entry), repository, selector)?,
+            Blocker::Space(selector) => {
+                space(&db.read(), records, Some(entry), repository, selector)?
+            }
         };
         db.execute(
             "INSERT OR IGNORE INTO agent_queue_blockers(entry_id,kind,target) VALUES (?1,?2,?3)",
@@ -71,7 +73,7 @@ pub fn record(
 /// Refuse the workspaces and queued launches of `blockers` that `repository`
 /// lacks, or that do not exist for a launch in none.
 fn ensure_spaces_exist(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     repository: Option<&RepositoryId>,
     blockers: &[Blocker],
@@ -89,7 +91,7 @@ fn ensure_spaces_exist(
 /// own blockers are. A launch that already opened its workspace stands for
 /// that workspace.
 fn space(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     entry: Option<&QueueEntryId>,
     repository: Option<&RepositoryId>,

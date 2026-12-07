@@ -2,7 +2,6 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
@@ -13,7 +12,7 @@ use super::Recorded;
 use crate::daemon::{SpaceRecords, SpaceStatus};
 
 impl SpaceRecords for Recorded {
-    fn selected_space(&self, db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
+    fn selected_space(&self, db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
         let Some(id) = selector.given_id() else {
             return Ok(None);
         };
@@ -21,7 +20,7 @@ impl SpaceRecords for Recorded {
         Ok(exists.then(|| id.to_owned()))
     }
 
-    fn parent_ids(&self, db: &Connection) -> Result<HashMap<SpaceId, SpaceId>> {
+    fn parent_ids(&self, db: &Read<'_>) -> Result<HashMap<SpaceId, SpaceId>> {
         Ok(db
             .prepare(&format!(
                 "SELECT space_id, parent_id FROM {}",
@@ -31,14 +30,14 @@ impl SpaceRecords for Recorded {
             .collect::<rusqlite::Result<_>>()?)
     }
 
-    fn ensure_takes_alerts(&self, db: &Connection, id: &SpaceId) -> Result<()> {
+    fn ensure_takes_alerts(&self, db: &Read<'_>, id: &SpaceId) -> Result<()> {
         let present = shoal_store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id])?;
         anyhow::ensure!(present, "no space {id}");
         Ok(())
     }
 
     /// No space records a completion, as [`super::completions`] says.
-    fn space_done(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
+    fn space_done(&self, _: &Read<'_>, _: &SpaceId) -> Result<bool> {
         Ok(false)
     }
 
@@ -53,7 +52,7 @@ impl SpaceRecords for Recorded {
     }
 
     /// No chat converts into a workspace.
-    fn converting_to_workspaces(&self, _: &Connection) -> Result<HashSet<SpaceId>> {
+    fn converting_to_workspaces(&self, _: &Read<'_>) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
     }
 

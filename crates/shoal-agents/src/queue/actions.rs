@@ -280,7 +280,11 @@ impl Agents {
         let (id, records) = (workspace_id.to_owned(), self.records.clone());
         let cancelled = (self.store)
             .write(move |tx| {
-                if records.setups().preparation_waits(tx, &id)?.is_none() {
+                if records
+                    .setups()
+                    .preparation_waits(&tx.read(), &id)?
+                    .is_none()
+                {
                     return Ok(None);
                 }
                 let cancelled = delete_launches(tx, &id)?;

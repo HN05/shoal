@@ -16,15 +16,15 @@ use shoal_store::{Read, Write};
 use std::collections::{HashMap, HashSet};
 
 impl SpaceRecords for AgentRecords {
-    fn selected_space(&self, db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
+    fn selected_space(&self, db: &Read<'_>, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
         spaces::selected(db, selector)
     }
 
-    fn parent_ids(&self, db: &Connection) -> Result<HashMap<SpaceId, SpaceId>> {
+    fn parent_ids(&self, db: &Read<'_>) -> Result<HashMap<SpaceId, SpaceId>> {
         tree::parent_ids(db)
     }
 
-    fn ensure_takes_alerts(&self, db: &Connection, id: &SpaceId) -> Result<()> {
+    fn ensure_takes_alerts(&self, db: &Read<'_>, id: &SpaceId) -> Result<()> {
         let present: Option<bool> = db
             .query_row(
                 "SELECT state IS NOT ?2 FROM spaces LEFT JOIN workspaces USING(id) WHERE id=?1",
@@ -37,7 +37,7 @@ impl SpaceRecords for AgentRecords {
         Ok(())
     }
 
-    fn space_done(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
+    fn space_done(&self, db: &Read<'_>, id: &SpaceId) -> Result<bool> {
         Ok(spaces::done::recorded(db, id)?.is_some())
     }
 
@@ -51,7 +51,7 @@ impl SpaceRecords for AgentRecords {
         spaces::records::record_mode(db, id, mode, narrowing)
     }
 
-    fn converting_to_workspaces(&self, db: &Connection) -> Result<HashSet<SpaceId>> {
+    fn converting_to_workspaces(&self, db: &Read<'_>) -> Result<HashSet<SpaceId>> {
         let kind = SpaceOperationKind::ToWorkspace;
         let converting = shoal_store::operations::of_kind::<SpaceOperations>(db, kind)?;
         Ok(converting
