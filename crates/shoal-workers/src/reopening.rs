@@ -13,7 +13,7 @@ use shoal_protocol::transfer::StoppedExecutions;
 use crate::{
     caller::Caller,
     client::{connection::CommandPaths, output::restore::Reopened},
-    model::{RemovedSpace, RestoredSpace, Space},
+    model::{Located, RemovedSpace, RestoredSpace, Space},
     preparation::{self, Frontend},
     resume::Resuming,
     state::WorkspaceState,
@@ -65,7 +65,7 @@ pub async fn prepare_restored(
     let Some(space) = prepare_worktree(caller, reopening, space, &removed).await? else {
         return Ok(None);
     };
-    link_prs(caller.paths, &space.id, &removed).await;
+    let space = link_prs(caller.paths, space, &removed).await?;
     // Its worktree failed, as a warning said; its preparation retries it.
     if (space.worktree()).is_some_and(|worktree| worktree.checkout.is_pending()) {
         return Ok(None);
@@ -113,12 +113,20 @@ async fn prepare_worktree(
     Ok(set_up.map(|set_up| Space::from(set_up.workspace)))
 }
 
-/// Link the PRs `removed` names to the space `id` again, warning of each
-/// that does not link.
-async fn link_prs(paths: &CommandPaths, id: &SpaceId, removed: &RemovedSpace) {
+/// Link the PRs `removed` names to `space` again, warning of each that does
+/// not link, and return the space with the links that did.
+async fn link_prs(paths: &CommandPaths, space: Space, removed: &RemovedSpace) -> Result<Space> {
+    let mut linked = false;
     for pr in &removed.links.prs {
         let url = pr.url.clone().into();
-        crate::opened_pull::link_or_warn(paths, id, &url, pr.title.clone()).await;
+        linked |= crate::opened_pull::link_or_warn(paths, &space.id, &url, pr.title.clone()).await;
+    }
+    if !linked {
+        return Ok(space);
+    }
+    match crate::client::spaces::locate(paths, SpaceSelector::id(&space.id)).await? {
+        Located::Here(linked) => Ok(*linked),
+        Located::Elsewhere { .. } => Ok(space),
     }
 }
 
