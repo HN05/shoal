@@ -1008,7 +1008,11 @@ that agent's own `triggers` permission.
 
 An `unowned_issue` or `pull_request` trigger's firing also starts a space as
 you. So whoever may label an issue or PR, block a space on an issue, or
-request a review, can start an agent on it, agents included.
+request a review, can start an agent on it, agents included. A
+`pull_request` trigger without `label` or `requested_reviewer` fires for
+every open PR, so anyone who may open a PR, such as from a fork of a public
+repository, starts an agent on their own code. Give such a repository's
+trigger a label or a requested reviewer that only its maintainers set.
 
 Lengths of time, such as `every`, `catch_up` and `key_window`, are whole
 numbers each followed by `s`, `m`, `h`, `d` or `w`, largest first, as in
