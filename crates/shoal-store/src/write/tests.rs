@@ -336,7 +336,7 @@ async fn a_read_sees_its_tables_and_records_at_one_commit() -> Result<()> {
         })
         .await?;
     assert_eq!(within, [("a".to_owned(), true)]);
-    let committed = store.read(|read| marked(read)).await?;
+    let committed = store.read(marked).await?;
     assert_eq!(committed, [("a".to_owned(), true)]);
     Ok(())
 }
