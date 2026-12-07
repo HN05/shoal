@@ -337,19 +337,21 @@ pub fn admit(
             Work::OneShot { .. } => full_disk(limits, writing),
             _ => full_limit(limits, repository, [total, writing, in_repository], own),
         };
-        // An entry a fixed limit holds, or admits without measuring memory,
-        // takes no memory from other work.
-        let measures = full.is_none() && limits.room.is_some();
+        // An entry a fixed limit holds takes no memory from other work, and
+        // waits for a slot, which making room frees whatever memory holds
+        // it too.
+        if let Some(held) = full {
+            admission.hold(entry, Some(held));
+            continue;
+        }
+        // An entry admitted without measuring memory takes none either.
+        let measures = limits.room.is_some();
         if let Some(held) = measures.then(|| target.claim(entry, None)).flatten() {
             admission.hold(entry, Some(held));
             continue;
         }
         if let Err(held) = measured_fit(limits.room.as_ref(), started, capacity::Room::fits_agent) {
             admission.hold(entry, held);
-            continue;
-        }
-        if let Some(held) = full {
-            admission.hold(entry, Some(held));
             continue;
         }
         if !matches!(entry.work, Work::OneShot { .. }) {

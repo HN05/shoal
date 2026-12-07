@@ -917,6 +917,20 @@ fn a_seed_build_takes_memory_from_every_band() {
 }
 
 #[test]
+fn a_full_slot_limit_names_its_hold_where_memory_holds_the_entry_too() {
+    // Too little memory for an agent, and repository a's one slot taken.
+    let limits = Limits {
+        room: free(GIB),
+        ..limits(Some(2), &[("a", Some(1))])
+    };
+    let queue = waiting(&[("a1", "a")]);
+    assert_eq!(
+        held(&["a"], &queue, &limits),
+        [("a1".into(), HeldBy::RepositoryLimit)]
+    );
+}
+
+#[test]
 fn a_chat_without_a_repository_meets_the_machines_limits_alone() {
     let chat = |light| Waiting {
         id: "chat".into(),
