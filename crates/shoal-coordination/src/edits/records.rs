@@ -33,6 +33,7 @@ mod retention;
 mod states;
 mod switches;
 
+pub(crate) use numbering::NumberingKind;
 pub use posts::{of_posts, point};
 pub use retention::{expire, forget_space};
 pub use switches::current_thread;
@@ -89,7 +90,7 @@ pub(super) fn record(
     thread: Option<i64>,
     edits: &[NewEdit],
 ) -> Result<Vec<Recorded>> {
-    let mut first = numbering::reserve(tx, &made.space_id, u32::try_from(edits.len())?)?;
+    let mut first = numbering::reserve(tx, &made.space_id, u32::try_from(edits.len())?);
     let mut recorded = Vec::new();
     for part in body::parts(edits, body::ENTRY_BYTES) {
         let call = (turn, execution.clone());

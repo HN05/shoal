@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "SpaceId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -7,13 +10,21 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "started_at": {
+    "at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "path": {
+      "type": "string"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
-    "started_at"
+    "space_id",
+    "path",
+    "at"
   ],
-  "title": "StoredCommand",
+  "title": "StoredEditReport",
   "type": "object"
 }

@@ -1,0 +1,11 @@
+[
+  {
+    "space_id": "work",
+    "token": "issued"
+  },
+  {
+    "agent": true,
+    "space_id": "work",
+    "token": "carried"
+  }
+]

@@ -4,13 +4,12 @@
 use super::Caller;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 impl Coordination {
     /// Whether the scope token a long-lived request came with, if any,
@@ -43,74 +42,102 @@ impl Coordination {
         if let Some(caller) = granted {
             return Ok(Some(self.honoring_reach(daemon, caller).await?));
         }
-        let token = token.to_owned();
-        let space = self.store.read(move |db| space(db, &token)).await?;
+        let space = space(&self.store.state(), token);
         Ok(space.map(Caller::of_space))
     }
 }
 
+shoal_store::stored_record! {
+    /// A scope token, which acts for the space that issued it until
+    /// revoked, and goes with the space.
+    pub(crate) ScopeKind(StoredScope) kind space_scopes {
+        const REFERENCES: &'static [Reference<StoredScope>] = &[Reference::table(
+            "space",
+            ("spaces", "id"),
+            |scope| Some(Key::new(scope.space_id.as_str())),
+            OnRemove::Cascade,
+        )];
+        const INDEXES: &'static [Index<StoredScope>] = &[BY_SPACE];
+
+        fn key(scope: &StoredScope) -> Key {
+            key(&scope.token)
+        }
+
+        fn space(scope: &StoredScope) -> Option<SpaceId> {
+            Some(scope.space_id.clone())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = ScopeWriter;
+    samples = vec![
+        StoredScope { token: "issued".into(), space_id: "work".into(), agent: false },
+        StoredScope { token: "carried".into(), space_id: "work".into(), agent: true },
+    ];
+}
+
+/// The tokens each space issued.
+const BY_SPACE: Index<StoredScope> = Index {
+    name: "by_space",
+    key: |scope| Some(Key::new(scope.space_id.as_str())),
+};
+
+/// A scope token, the space it acts for, and whether it is the one its
+/// chat's agent carries.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredScope {
+    token: ScopeToken,
+    space_id: SpaceId,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    agent: bool,
+}
+
+/// The key of `token`'s record, which never holds the token.
+fn key(token: &ScopeToken) -> Key {
+    Key::new(token.digest())
+}
+
 /// The space that issued `token`.
-fn space(db: &Connection, token: &ScopeToken) -> Result<Option<SpaceId>> {
-    Ok(db
-        .query_row(
-            "SELECT space_id FROM space_scopes WHERE token=?1",
-            [token],
-            |row| row.get(0),
-        )
-        .optional()?)
+fn space(state: &State, token: &ScopeToken) -> Option<SpaceId> {
+    let scope = state.get::<ScopeKind>(&key(token))?;
+    Some(scope.space_id.clone())
 }
 
 /// Issue a new token that acts for the space `id` until revoked.
-pub fn issue(db: &Write<'_>, id: &SpaceId) -> Result<ScopeToken> {
+pub fn issue(tx: &Write<'_>, id: &SpaceId) -> Result<ScopeToken> {
     let token = ScopeToken::generate();
-    insert(db, id, &token, false)?;
+    insert(tx, id, &token, false);
     Ok(token)
 }
 
 /// Issue the token the agent of the chat `id` carries, which lasts as long
 /// as the chat.
-pub fn issue_agent(db: &Write<'_>, id: &SpaceId) -> Result<ScopeToken> {
+pub fn issue_agent(tx: &Write<'_>, id: &SpaceId) -> Result<ScopeToken> {
     let token = ScopeToken::generate();
-    record_agent(db, id, &token)?;
+    record_agent(tx, id, &token)?;
     Ok(token)
 }
 
 /// Let `token` act for the agent of the chat `id`.
-pub fn record_agent(db: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<()> {
-    insert(db, id, token, true)
-}
-
-shoal_store::stored_record! {
-    /// Whether a scope token is the one its chat's agent carries.
-    ScopeRecord(StoredScope) in space_scopes.record;
-    schema = crate::SCHEMA;
-    samples = vec![StoredScope { agent: false }, StoredScope { agent: true }];
-}
-
-/// What a scope token's row keeps beside its token and space.
-#[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredScope {
-    agent: bool,
-}
-
-fn insert(db: &Write<'_>, id: &SpaceId, token: &ScopeToken, agent: bool) -> Result<()> {
-    db.execute(
-        "INSERT INTO space_scopes(token,space_id,record) VALUES (?1,?2,?3)",
-        params![token, id, Json::<ScopeRecord>::new(StoredScope { agent })],
-    )?;
+pub fn record_agent(tx: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<()> {
+    insert(tx, id, token, true);
     Ok(())
+}
+
+fn insert(tx: &Write<'_>, id: &SpaceId, token: &ScopeToken, agent: bool) {
+    let scope = StoredScope {
+        token: token.clone(),
+        space_id: id.clone(),
+        agent,
+    };
+    tx.put(&ScopeWriter::new(), scope);
 }
 
 /// The tokens of the space `id`, each with whether its chat's agent
 /// carries it.
-fn tokens(db: &Connection, id: &SpaceId) -> Result<Vec<(ScopeToken, bool)>> {
-    Ok(db
-        .prepare("SELECT token,record FROM space_scopes WHERE space_id=?1")?
-        .query_map([id], |row| {
-            let StoredScope { agent } = row.get::<_, Json<ScopeRecord>>(1)?.into_inner();
-            Ok((row.get(0)?, agent))
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+fn tokens(state: &State, id: &SpaceId) -> Vec<(ScopeToken, bool)> {
+    (state.find::<ScopeKind>(&BY_SPACE, &Key::new(id.as_str())))
+        .map(|scope| (scope.token.clone(), scope.agent))
+        .collect()
 }
 
 /// The tokens of `tokens` that `agent` says whose they are: the agent's
@@ -121,44 +148,46 @@ fn carried_by(tokens: Vec<(ScopeToken, bool)>, agent: bool) -> impl Iterator<Ite
 
 /// Revoke `token`, among those `agent` names of the space `id`; whether it
 /// was one of them.
-fn revoke_carried(db: &Write<'_>, id: &SpaceId, token: &ScopeToken, agent: bool) -> Result<bool> {
-    let held = carried_by(tokens(db, id)?, agent).any(|held| &held == token);
+fn revoke_carried(tx: &Write<'_>, id: &SpaceId, token: &ScopeToken, agent: bool) -> bool {
+    let held = carried_by(tokens(&tx.state(), id), agent).any(|held| &held == token);
     if held {
-        db.execute("DELETE FROM space_scopes WHERE token=?1", [token])?;
+        tx.remove(&ScopeWriter::new(), &key(token));
     }
-    Ok(held)
+    held
 }
 
 /// Revoke the token `token` the space `id` issued, returning whether it
 /// issued it; its chat's agent keeps its own.
-pub fn revoke(db: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<bool> {
-    revoke_carried(db, id, token, false)
+pub fn revoke(tx: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<bool> {
+    Ok(revoke_carried(tx, id, token, false))
 }
 
 /// Revoke `token`, which the agent of the chat that became the space `id`
 /// carried.
-pub fn revoke_agent(db: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<()> {
-    revoke_carried(db, id, token, true)?;
+pub fn revoke_agent(tx: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<()> {
+    revoke_carried(tx, id, token, true);
     Ok(())
 }
 
 /// Revoke the tokens the space `id` issued, keeping its agent's.
-pub fn revoke_issued(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    for token in carried_by(tokens(db, id)?, false) {
-        db.execute("DELETE FROM space_scopes WHERE token=?1", [token])?;
+pub fn revoke_issued(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    for token in carried_by(tokens(&tx.state(), id), false) {
+        tx.remove(&ScopeWriter::new(), &key(&token));
     }
     Ok(())
 }
 
 /// Revoke every token of the space `id`.
-pub fn clear(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute("DELETE FROM space_scopes WHERE space_id=?1", [id])?;
+pub fn clear(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    for (token, _) in tokens(&tx.state(), id) {
+        tx.remove(&ScopeWriter::new(), &key(&token));
+    }
     Ok(())
 }
 
 /// The token the agent of the chat `id` carries.
-pub fn agent_token(db: &Connection, id: &SpaceId) -> Result<Option<ScopeToken>> {
-    Ok(carried_by(tokens(db, id)?, true).next())
+pub fn agent_token(state: &State, id: &SpaceId) -> Option<ScopeToken> {
+    carried_by(tokens(state, id), true).next()
 }
 
 #[cfg(test)]

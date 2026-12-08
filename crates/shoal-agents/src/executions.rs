@@ -643,7 +643,7 @@ impl Agents {
                 // Under the write lock emptying caches takes, and undone with
                 // the execution's row when the directories cannot be prepared.
                 let provisions = home.provide(tx, &caches)?;
-                let scope_token = home.scope_token(tx)?;
+                let scope_token = home.scope_token(&tx.state())?;
                 // Only commands may reattach: setup and merge hold daemon
                 // gates that a restart releases.
                 let reattach_token = (kind == ExecutionKind::Command).then_some(&scope_token);

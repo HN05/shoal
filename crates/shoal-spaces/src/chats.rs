@@ -250,10 +250,7 @@ impl Spaces {
         id: &SpaceId,
     ) -> Result<shoal_protocol::scope_tokens::ScopeToken> {
         use anyhow::Context as _;
-        let id = id.to_owned();
-        let token = (self.store)
-            .read(move |db| shoal_coordination::scope::tokens::agent_token(db, &id))
-            .await?;
+        let token = shoal_coordination::scope::tokens::agent_token(&self.store.state(), id);
         token.context("no such chat")
     }
 }

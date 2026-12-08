@@ -20,10 +20,7 @@ impl Coordination {
         workspace: &Workspace,
         call: String,
     ) -> Result<Vec<Edit>> {
-        let id = workspace.id.clone();
-        let running = (self.store)
-            .read(move |tx| baselines::commands(tx, &id))
-            .await?;
+        let running = baselines::commands(&self.store.state(), &workspace.id);
         let id = workspace.id.clone();
         let at = UnixTime::now();
         if !running.is_empty() {
@@ -58,10 +55,7 @@ impl Coordination {
         workspace: &Workspace,
         call: String,
     ) -> Result<Vec<Edit>> {
-        let id = workspace.id.clone();
-        let commands = (self.store)
-            .read(move |tx| baselines::commands(tx, &id))
-            .await?;
+        let commands = baselines::commands(&self.store.state(), &workspace.id);
         let base = self.edit_base(workspace).await?;
         let tree = git::changes::snapshot(&workspace.path).await?;
         let changed = match &base {
@@ -88,10 +82,7 @@ impl Coordination {
     /// Who made what changed in `workspace` since its agent's last tool
     /// call: the agent while one of its commands runs, else someone else.
     pub(super) async fn author_between_calls(&self, workspace: &Workspace) -> Result<EditAuthor> {
-        let id = workspace.id.clone();
-        let running = (self.store)
-            .read(move |tx| baselines::commands(tx, &id))
-            .await?;
+        let running = baselines::commands(&self.store.state(), &workspace.id);
         Ok(match running.is_empty() {
             true => EditAuthor::Others,
             false => EditAuthor::Agent,
@@ -109,8 +100,7 @@ impl Coordination {
         let started = (commands.iter())
             .find(|(running, _)| running == call)
             .map_or_else(UnixTime::now, |(_, at)| *at);
-        let id = workspace.id.clone();
-        let edited = (self.store).read(move |tx| baselines::edited_since(tx, &id, started));
-        Ok(edited.await?.into_iter().collect())
+        let edited = baselines::edited_since(&self.store.state(), &workspace.id, started);
+        Ok(edited.into_iter().collect())
     }
 }

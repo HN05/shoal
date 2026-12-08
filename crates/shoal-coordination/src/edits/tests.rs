@@ -243,8 +243,9 @@ impl Fixture {
             let numbers = (super::records::every(tx)?.into_iter())
                 .map(|edit| edit.number)
                 .collect();
-            let numbered = "SELECT 1 FROM space_change_numbers WHERE space_id=?1";
-            Ok((numbers, shoal_store::exists(tx, numbered, [&space])?))
+            let numbered = tx.state();
+            let numbered = numbered.get::<super::records::NumberingKind>(&space.as_str().into());
+            Ok((numbers, numbered.is_some()))
         });
         forgotten.await.unwrap()
     }

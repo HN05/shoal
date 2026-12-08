@@ -19,3 +19,19 @@ fn the_agent_s_token_and_the_issued_ones_are_told_apart() {
     );
     assert!(issued == [ScopeToken::from("issued")], "the issued tokens");
 }
+
+#[test]
+fn a_token_s_record_is_found_by_the_token_but_never_keyed_by_it() -> anyhow::Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let space = SpaceId::from("work");
+    shoal_store::test_support::seeds::bare_space(&db, &space)?;
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
+    let token = issue(&tx, &space)?;
+    let state = tx.state();
+    assert_eq!(super::space(&state, &token), Some(space));
+    assert!(
+        state.get::<ScopeKind>(&Key::new(token.expose())).is_none(),
+        "the record is keyed by the token's text"
+    );
+    Ok(())
+}

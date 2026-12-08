@@ -1,0 +1,28 @@
+{
+  "$defs": {
+    "ScopeToken": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent": {
+      "type": "boolean"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "token": {
+      "$ref": "#/$defs/ScopeToken"
+    }
+  },
+  "required": [
+    "token",
+    "space_id"
+  ],
+  "title": "StoredScope",
+  "type": "object"
+}

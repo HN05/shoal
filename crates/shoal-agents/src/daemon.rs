@@ -1,7 +1,7 @@
 //! What the agents need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
 use crate::queue::wake::StillBlocked;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -998,9 +998,9 @@ pub trait EditRecords: Send + Sync {
 pub trait ScopeRecords: Send + Sync {
     fn agent_token(
         &self,
-        db: &Connection,
+        state: &State,
         id: &SpaceId,
-    ) -> Result<Option<shoal_protocol::scope_tokens::ScopeToken>>;
+    ) -> Option<shoal_protocol::scope_tokens::ScopeToken>;
 }
 
 /// The approval requests spaces make and decide.

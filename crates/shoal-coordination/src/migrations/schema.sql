@@ -26,36 +26,6 @@ CREATE TABLE thread_post_files (
     PRIMARY KEY(post_id, position)
 );
 
-CREATE TABLE "space_scopes" (
-    token TEXT PRIMARY KEY,
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
-CREATE TABLE "space_change_numbers" (
-    space_id TEXT PRIMARY KEY,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
-CREATE TABLE "space_change_bases" (
-    space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
-CREATE TABLE "space_change_commands" (
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    call TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    PRIMARY KEY(space_id, call)
-);
-
-CREATE TABLE "space_edit_reports" (
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    path TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    PRIMARY KEY(space_id, path)
-);
-
 CREATE TABLE "thread_code" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     post_id INTEGER NOT NULL REFERENCES thread_posts(id) ON DELETE CASCADE,
@@ -134,8 +104,6 @@ CREATE TABLE thread_post_edits (
 CREATE INDEX space_current_thread_thread ON space_current_thread(thread_id);
 
 CREATE INDEX thread_post_files_file ON thread_post_files(file_id);
-
-CREATE INDEX space_scopes_space ON space_scopes(space_id);
 
 CREATE INDEX thread_code_post ON thread_code(post_id);
 

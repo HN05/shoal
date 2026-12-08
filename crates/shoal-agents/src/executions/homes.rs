@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 
 use super::{ExecutionKind, ExecutionKindExt, ProcessDirectories};
@@ -230,12 +230,12 @@ impl Home {
     /// The scope token a new execution's processes carry, read in the
     /// transaction that records it: a new one for a workspace's, and for a
     /// chat's agent the chat's own, which lasts as long as the chat.
-    pub fn scope_token(&self, tx: &Connection) -> Result<ScopeToken> {
+    pub fn scope_token(&self, state: &State) -> Result<ScopeToken> {
         match self {
             Self::Workspace { .. } => Ok(ScopeToken::generate()),
             Self::Chat { chat, records, .. } => records
                 .scope()
-                .agent_token(tx, &chat.id)?
+                .agent_token(state, &chat.id)
                 .context("no such chat"),
         }
     }

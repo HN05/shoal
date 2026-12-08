@@ -29,7 +29,7 @@ pub fn expire(tx: &Write<'_>, repository: &RepositoryId, before: UnixTime) -> Re
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     remove(tx, &index::unkept_of_space(tx, id)?)?;
     if !index::has_entries(tx, id)? {
-        numbering::forget(tx, id)?;
+        numbering::forget(tx, id);
     }
     Ok(())
 }

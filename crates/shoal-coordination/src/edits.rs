@@ -63,11 +63,7 @@ impl Coordination {
     /// prune deleted it, which no ref keeps; the next command then takes a
     /// new one.
     async fn edit_base(&self, workspace: &Workspace) -> Result<Option<String>> {
-        let id = workspace.id.clone();
-        let Some(base) = (self.store)
-            .read(move |tx| baselines::base(tx, &id))
-            .await?
-        else {
+        let Some(base) = baselines::base(&self.store.state(), &workspace.id) else {
             return Ok(None);
         };
         let kept = git::changes::exists(&workspace.path, &base).await?;

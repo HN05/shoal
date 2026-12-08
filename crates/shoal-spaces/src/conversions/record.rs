@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 use std::path::PathBuf;
 
 use crate::daemon::Records;
@@ -89,7 +89,7 @@ pub fn replace_chat(
         .filter(|_| chat)
         .or_else(|| (chat && switches).then(ExecutionId::generate))
         .context("the chat was stopped meanwhile; it stays a chat")?;
-    let row = chat_row(tx, id)?;
+    let row = chat_row(tx, &tx.state(), id)?;
     forget_completion(tx, id)?;
     spaces::convert(tx, id, None, mode, narrowing)?;
     Ok((row, execution))
@@ -199,9 +199,9 @@ fn forget_completion(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-fn chat_row(db: &Connection, id: &SpaceId) -> Result<ChatRow> {
+fn chat_row(db: &Connection, state: &State, id: &SpaceId) -> Result<ChatRow> {
     Ok(ChatRow {
-        scope_token: tokens::agent_token(db, id)?,
+        scope_token: tokens::agent_token(state, id),
         space_completion: kept_completion(db, id)?,
         columns: chat_columns(db, id)?,
     })

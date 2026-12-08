@@ -19,6 +19,13 @@ impl ScopeToken {
     pub fn expose(&self) -> &str {
         &self.0
     }
+
+    /// The token's SHA-256, in hex, which names it where it may be
+    /// printed, such as a stored record's key.
+    pub fn digest(&self) -> String {
+        use sha2::Digest as _;
+        hex::encode(sha2::Sha256::digest(self.0.as_bytes()))
+    }
 }
 
 impl std::fmt::Debug for ScopeToken {

@@ -1,22 +1,34 @@
-//! The coordination schema: the tables of `shoal-coordination` that only it,
-//! `shoal-spaces` and the daemon use, with the migrations that bring an
-//! older database to this build's version. They live apart from the rest of
-//! the subsystem so that two changes that each add a migration conflict
-//! here.
+//! The coordination schema: the record kinds and tables of
+//! `shoal-coordination` that only it, `shoal-spaces` and the daemon use,
+//! with the migrations that bring an older database to this build's
+//! version. They live apart from the rest of the subsystem so that two
+//! changes that each add a migration conflict here.
 use shoal_store::schema::{Migration, Schema, Step};
 
+use crate::edits::baselines::{BaseKind, CommandKind, EditReportKind};
+use crate::edits::records::NumberingKind;
+use crate::scope::tokens::ScopeKind;
+
 mod edits_in_log;
+mod moved;
+mod scopes_in_records;
 
 /// The coordination schema.
 pub static SCHEMA: Schema = Schema {
     name: "coordination",
     package: "crates/shoal-coordination",
-    version: 11,
+    version: 12,
     floor: 8,
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[],
+    kinds: &[
+        ScopeKind::INFO,
+        NumberingKind::INFO,
+        BaseKind::INFO,
+        CommandKind::INFO,
+        EditReportKind::INFO,
+    ],
     table_references: &[],
 };
 
@@ -41,6 +53,11 @@ const MIGRATIONS: &[Migration] = &[
         11,
         include_str!("migrations/0011_stranded_findings.sql"),
         None,
+    ),
+    (
+        12,
+        include_str!("migrations/0012_scopes_in_records.sql"),
+        Some(Step::Before(scopes_in_records::move_into_records)),
     ),
 ];
 
