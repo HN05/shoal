@@ -496,9 +496,10 @@ impl Repositories {
     }
 
     /// The worktrees outside Shoal of the checkout of `repo`, which its
-    /// removal refuses or deletes; none while the checkout is missing.
+    /// removal refuses or deletes; none while the checkout is missing or is
+    /// no plain repository, whose removal is refused for that instead.
     pub async fn worktrees_outside_shoal(&self, repo: &Repository) -> Result<Vec<PathBuf>> {
-        if !is_real_directory(&repo.path)? {
+        if !is_real_directory(&repo.path)? || checkout::check_plain(repo).await.is_err() {
             return Ok(Vec::new());
         }
         let workspaces = self.repository_workspaces(&repo.id).await?;

@@ -97,6 +97,17 @@ async fn a_forced_removal_deletes_the_worktrees_outside_shoal_with_the_checkout(
     Ok(())
 }
 
+#[tokio::test]
+async fn a_checkout_git_cannot_read_lists_no_worktrees_outside_shoal() -> Result<()> {
+    let fixture = Fixture::supplying(stand_in::unused).await;
+    let (repo, _) = checkout_with_worktrees_outside_shoal(&fixture).await?;
+    fs::rename(repo.path.join(".git"), repo.path.join("git"))?;
+
+    let listed = fixture.repositories.worktrees_outside_shoal(&repo).await?;
+    assert_eq!(listed, Vec::<PathBuf>::new());
+    Ok(())
+}
+
 #[test]
 fn recorded_identity_verifies_and_refuses_a_replaced_directory() -> Result<()> {
     let temp = tempfile::tempdir()?;
