@@ -5,6 +5,7 @@ fn placement(current: Option<&SpaceId>, wanted: Option<&SpaceId>, holds: &[Hold]
     Placement {
         current: current.cloned(),
         wanted: wanted.cloned(),
+        wanted_exists: true,
         holds: holds.to_vec(),
     }
 }
@@ -42,4 +43,19 @@ fn a_removal_or_a_move_that_holds_a_party_refuses_the_change() {
             .to_string();
         assert!(refusal.contains(named), "{refusal}");
     }
+}
+
+#[test]
+fn a_parent_gone_since_the_request_found_it_refuses_the_change() {
+    let (old, new) = (SpaceId::generate(), SpaceId::generate());
+    let gone = Placement {
+        wanted_exists: false,
+        ..placement(Some(&old), Some(&new), &[])
+    };
+
+    let refusal = decide(&gone)
+        .expect_err("a gone parent takes nothing")
+        .to_string();
+
+    assert!(refusal.contains("no longer exists"), "{refusal}");
 }

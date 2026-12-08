@@ -13,12 +13,14 @@ pub enum Hold {
 }
 
 /// What a reparent read inside its transaction: the parent the space has,
-/// the one asked for, none for the top level, and what holds the space or
-/// either parent.
+/// the one asked for, none for the top level, whether that one still
+/// exists here or as the hub listed it elsewhere, and what holds the space
+/// or either parent.
 #[derive(Debug, Clone)]
 pub struct Placement {
     pub current: Option<SpaceId>,
     pub wanted: Option<SpaceId>,
+    pub wanted_exists: bool,
     pub holds: Vec<Hold>,
 }
 
@@ -35,6 +37,10 @@ pub enum Change {
 pub fn decide(placement: &Placement) -> Result<Change> {
     if placement.current == placement.wanted {
         return Ok(Change::Unchanged);
+    }
+    // A parent here whose removal ended since the request found it.
+    if !placement.wanted_exists {
+        bail!("the parent no longer exists");
     }
     if placement.holds.contains(&Hold::Removal) {
         bail!("a removal holds the space or one of its parents; try again once it ends");

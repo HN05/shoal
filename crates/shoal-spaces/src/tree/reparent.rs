@@ -94,7 +94,7 @@ fn reparent(
     by: SpaceId,
 ) -> Result<(Reparented, FollowUps)> {
     ensure_moves_out_of_no_machine_work(tx, id)?;
-    let placement = placement(tx, id, wanted.map(|parent| &parent.id), held)?;
+    let placement = placement(tx, id, wanted, held)?;
     let from = shoal_store::parent_records::named_parent(tx, id)?;
     let change = decide::decide(&placement)?;
     if change == Change::Reparent {
@@ -119,9 +119,16 @@ fn reparent(
 fn placement(
     db: &Connection,
     id: &SpaceId,
-    wanted: Option<&SpaceId>,
+    wanted: Option<&Parent>,
     held: &[Removing; 2],
 ) -> Result<Placement> {
+    let wanted_exists = match wanted {
+        Some(parent) if parent.elsewhere.is_none() => {
+            shoal_store::tree::space_ref_of(db, &parent.id)?.is_some()
+        }
+        _ => true,
+    };
+    let wanted = wanted.map(|parent| &parent.id);
     let current = super::parent_id(db, id)?;
     let involved = [Some(id), current.as_ref(), wanted];
     let mut holds = Vec::new();
@@ -136,6 +143,7 @@ fn placement(
     Ok(Placement {
         current,
         wanted: wanted.cloned(),
+        wanted_exists,
         holds,
     })
 }
