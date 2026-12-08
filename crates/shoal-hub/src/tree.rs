@@ -554,7 +554,7 @@ fn capping<'a>(directory: &'a Directory, id: &SpaceId) -> Option<&'a Listed> {
 }
 
 /// `first` and the spaces above it in `directory`, nearest first.
-fn chain_from(directory: &Directory, first: SpaceId) -> Vec<SpaceId> {
+pub(crate) fn chain_from(directory: &Directory, first: SpaceId) -> Vec<SpaceId> {
     let parents: HashMap<&SpaceId, Option<&SpaceId>> = (directory.tree_spaces())
         .map(|listed| (&listed.space.id, listed.space.parent.as_ref()))
         .collect();

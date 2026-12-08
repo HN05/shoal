@@ -113,8 +113,9 @@ impl Spaces {
             .await
     }
 
-    /// Counts spaces on other machines too, but not the children `gone`,
-    /// which a cleanup run removes first, with the spaces below them.
+    /// Counts spaces on other machines too, as a recent reading of the hub's
+    /// directory lists them, but not the children `gone`, which a cleanup
+    /// run removes first, with the spaces below them.
     pub async fn has_spaces_below(
         &self,
         daemon: &dyn Daemon,
@@ -125,8 +126,7 @@ impl Spaces {
         if children.iter().any(|child| !gone.contains(&child.id)) {
             return Ok(true);
         }
-        let elsewhere = daemon.hub().descendants_elsewhere(id).await?;
-        Ok(elsewhere.iter().any(|below| !gone.contains(&below.id)))
+        daemon.hub().below_elsewhere(id).await
     }
 
     /// Children without an agent of their own, and theirs in turn.

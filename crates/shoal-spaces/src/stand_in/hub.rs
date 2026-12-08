@@ -30,6 +30,10 @@ impl Hub for Alone {
         Box::pin(async { Ok(Default::default()) })
     }
 
+    fn below_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(false) })
+    }
+
     fn ensure_parent_elsewhere<'a>(
         &'a self,
         space: Option<&'a SpaceId>,

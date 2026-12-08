@@ -900,6 +900,10 @@ pub trait Hub: Send + Sync {
     fn descendants_elsewhere<'a>(&'a self, id: &'a SpaceId)
     -> BoxFuture<'a, Result<Vec<SpaceRef>>>;
 
+    /// Whether a space below the space, at any depth, runs on another
+    /// machine, as a recent reading of the hub's directory lists it.
+    fn below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+
     fn ensure_parent_elsewhere<'a>(
         &'a self,
         space: Option<&'a SpaceId>,

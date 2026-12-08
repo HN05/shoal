@@ -49,6 +49,10 @@ impl shoal_spaces::daemon::Hub for Manager {
         Box::pin(self.hub.descendants_elsewhere(self, id))
     }
 
+    fn below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.hub.below_elsewhere(self, id))
+    }
+
     fn ensure_parent_elsewhere<'a>(
         &'a self,
         space: Option<&'a SpaceId>,

@@ -28,6 +28,7 @@ pub use routing::files_stay_here;
 pub use streams::{Answering, Incoming, Outgoing};
 pub use telling::Event;
 
+mod above_elsewhere;
 mod accept;
 mod alerts;
 pub mod answers;
@@ -147,6 +148,9 @@ pub struct Hub {
     /// As a member: the threads spaces opened on other machines that wait,
     /// as last read.
     waiting: opened_elsewhere::Waiting,
+    /// As a member: the spaces with a space below them on another machine,
+    /// as last read.
+    above_elsewhere: above_elsewhere::AboveElsewhere,
     /// The effective permissions the hub last listed of each space on
     /// another machine that this machine read, which stand while it cannot
     /// be asked.
@@ -227,6 +231,7 @@ impl Hub {
             risk: Default::default(),
             known_tree: Default::default(),
             waiting: Default::default(),
+            above_elsewhere: Default::default(),
             reported_permissions: Default::default(),
             reported: Default::default(),
             shared_files: Default::default(),
