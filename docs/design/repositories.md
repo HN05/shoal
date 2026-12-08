@@ -259,8 +259,9 @@ gives anyway. A package manager has no such record. `NODE_ENV=production`
 changes what `npm ci` installs, so its snapshot serves only the same `[env]`.
 
 Each preset that keeps a seed output says whether its tool tracks `[env]`, and
-the default holds only when each of them does. A seed command defaults to not
-tracking it, since Shoal cannot tell what it runs.
+the default holds only when each of them does. A seed command or the
+repository's own output paths default to not tracking it, since Shoal cannot
+tell which tool built those outputs.
 
 ### Cloning into a new workspace
 

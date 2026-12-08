@@ -71,6 +71,15 @@ fn presets_track_the_environment_only_when_every_kept_output_s_tool_does() {
         ("setup.presets = ['bun']\n", false),
         // Presets without a seed output have no say.
         ("setup.presets = ['cargo', 'go', 'xcode']\n", true),
+        // Paths of the repository's own may hold what Shoal never judged.
+        (
+            "setup.presets = ['zig']\n[setup.seed]\npaths = ['zig-out']\n",
+            false,
+        ),
+        (
+            "setup.presets = ['cargo']\n[setup.seed]\npaths = ['target']\n",
+            false,
+        ),
         // A command of the repository's own may install packages.
         (
             "setup.presets = ['cargo']\n[setup.seed]\ncommand = 'seed.sh'\n",

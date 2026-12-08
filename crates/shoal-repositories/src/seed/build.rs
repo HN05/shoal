@@ -170,11 +170,13 @@ pub fn outputs(seed: &Seed, presets: &[Preset]) -> Vec<String> {
 }
 
 /// Whether the seed's build tool rebuilds what an `[env]` change affects:
-/// `seed.tracks_env`, else `false` for a seed command, else whether every
-/// preset that keeps a seed output says so.
+/// `seed.tracks_env`, else whether the presets' outputs are the seed's and
+/// every preset that keeps one says so. A seed command or `seed.paths` of
+/// the repository's own may hold what no preset's tool built.
 pub fn tracks_env(seed: &Seed, presets: &[Preset]) -> bool {
     seed.tracks_env.unwrap_or_else(|| {
         seed.command.is_none()
+            && seed.paths.is_empty()
             && (presets.iter())
                 .filter_map(|preset| preset.seed_tracks_env())
                 .all(|tracks| tracks)
