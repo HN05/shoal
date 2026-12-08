@@ -1071,7 +1071,7 @@ fn status_names_each_cleanup_reason() {
             "Waiting for watched PRs to merge",
             "Done; completion cleanup pending",
             "Done; integrated elsewhere",
-            "Linked issue",
+            "Assigned issue",
             "Parent agent running",
             "Spaces below",
             "Tracked commands running",

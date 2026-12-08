@@ -97,7 +97,7 @@ impl std::fmt::Display for CleanupReason {
                 f.write_str("Done; completion cleanup pending")
             }
             Self::Completed { integrated: true } => f.write_str("Done; integrated elsewhere"),
-            Self::Issue => f.write_str("Linked issue"),
+            Self::Issue => f.write_str("Assigned issue"),
             Self::Recovering => f.write_str("Execution recovery pending"),
             Self::AwaitsResume => f.write_str("Stopped work waits for shoal resume"),
             Self::RunningCommands => f.write_str("Tracked commands running"),
