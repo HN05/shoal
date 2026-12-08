@@ -128,6 +128,19 @@ impl Agents {
         stopped
     }
 
+    /// The settings of `repository`, or the global config's without one,
+    /// which a chat without a repository runs under.
+    pub(super) async fn settings_of(
+        &self,
+        daemon: &dyn Daemon,
+        repository: Option<&RepositoryId>,
+    ) -> Result<crate::config::Effective> {
+        match repository {
+            Some(id) => daemon.settings().repository_settings(id).await,
+            None => self.config.current().resolve(&Default::default()),
+        }
+    }
+
     /// The light modes of each of `repositories`, `None` standing for the
     /// global config. A repository whose settings do not resolve has none, so
     /// its agents wait for slots; its config fails its commands too.
@@ -138,11 +151,7 @@ impl Agents {
     ) -> HashMap<Option<RepositoryId>, HashSet<String>> {
         let mut light = HashMap::new();
         for repository in repositories {
-            let settings = match &repository {
-                Some(id) => daemon.settings().repository_settings(id).await,
-                None => self.config.current().resolve(&Default::default()),
-            };
-            let Ok(settings) = settings else {
+            let Ok(settings) = self.settings_of(daemon, repository.as_ref()).await else {
                 continue;
             };
             let modes = (settings.modes.iter())

@@ -76,10 +76,7 @@ impl Agents {
         row: &QueuedRow,
     ) -> Option<&'a Effective> {
         if !cache.contains_key(&row.repository) {
-            let settings = match &row.repository {
-                Some(id) => daemon.settings().repository_settings(id).await,
-                None => self.config.current().resolve(&Default::default()),
-            };
+            let settings = self.settings_of(daemon, row.repository.as_ref()).await;
             cache.insert(row.repository.clone(), settings.ok());
         }
         cache.get(&row.repository)?.as_ref()

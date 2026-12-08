@@ -126,15 +126,7 @@ impl Agents {
     async fn forget_gone_upstream_limits(&self) -> Result<()> {
         let kept = self.upstream_limits.lock().unwrap().last_executions();
         let gone = (self.store)
-            .read(move |db| {
-                let mut gone = Vec::new();
-                for execution in kept {
-                    if crate::executions::records::get(db, &execution)?.is_none() {
-                        gone.push(execution);
-                    }
-                }
-                Ok(gone)
-            })
+            .read(move |db| gone_executions(db, kept))
             .await?;
         let mut limits = self.upstream_limits.lock().unwrap();
         for execution in &gone {
@@ -194,6 +186,20 @@ impl Agents {
             .standing(now)
             .is_empty()
     }
+}
+
+/// Those of `executions` whose records are gone.
+fn gone_executions(
+    db: &rusqlite::Connection,
+    executions: Vec<ExecutionId>,
+) -> Result<Vec<ExecutionId>> {
+    let mut gone = Vec::new();
+    for execution in executions {
+        if crate::executions::records::get(db, &execution)?.is_none() {
+            gone.push(execution);
+        }
+    }
+    Ok(gone)
 }
 
 /// A limit of `key`, by the execution whose proxy reported it, as the
