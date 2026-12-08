@@ -438,10 +438,12 @@ impl AgentQueue {
         *tallies = waits::observed(std::mem::take(&mut tallies), now, reasons, admitted);
     }
 
-    /// How long each reason held back the entry `id`, which leaves the
-    /// queue for its start at `now`.
-    pub fn leave(&self, id: &QueueEntryId, now: UnixTime) -> Vec<Hold> {
-        let tally = self.waits.lock().unwrap().remove(id);
+    /// How long each reason held back the entry `id` until `now`, as it
+    /// leaves the queue for its start. Its tally stays, so an entry that
+    /// does not start after all, such as a launch whose space a move takes,
+    /// keeps its holds; the next pass that does not see it wait drops it.
+    pub fn holds(&self, id: &QueueEntryId, now: UnixTime) -> Vec<Hold> {
+        let tally = self.waits.lock().unwrap().get(id).cloned();
         tally.map_or_else(Vec::new, |tally| tally.holds(now))
     }
 

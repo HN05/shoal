@@ -125,8 +125,8 @@ impl Tally {
 }
 
 /// The tallies once a pass at `now` saw `reasons` hold its waiting entries
-/// back and admitted `admitted`. An admitted entry keeps its tally until it
-/// leaves; that of an entry the pass did not see wait goes.
+/// back and admitted `admitted`. An admitted entry keeps its tally for its
+/// record; that of an entry the pass neither saw wait nor admitted goes.
 pub fn observed(
     mut tallies: HashMap<QueueEntryId, Tally>,
     now: UnixTime,

@@ -1,6 +1,7 @@
 use shoal_store::test_support::{migrated_with, seeds};
 
 use super::*;
+use crate::queue::waits::WaitKind;
 
 /// Record a launch `id` in `state`, whose start carries an environment.
 fn launch(db: &Write<'_>, id: &str, state: QueueState) {
@@ -89,4 +90,147 @@ fn a_requested_start_of_a_launch_whose_space_a_move_took_is_refused() {
         Some(crate::refusal::Reason::MoveInProgress)
     );
     assert_eq!(state(&db, "a"), QueueState::Queued);
+}
+
+/// A waiting entry `id` that admission weighs as `work`.
+fn waiting(id: &str, work: Work) -> Waiting {
+    Waiting {
+        id: id.into(),
+        repository: None,
+        work,
+        light: false,
+        band: Band::Unranked,
+    }
+}
+
+#[test]
+fn each_entry_a_pass_passed_over_waits_for_what_held_it_its_blockers_or_else_its_wake() {
+    let update = Work::Restore {
+        holds_slot: false,
+        wake: Wake::Update { due: false },
+    };
+    let launch = Work::Launch { at_once: false };
+    let work = WaitingWork {
+        entries: vec![
+            waiting("held", launch),
+            waiting("restore", update),
+            waiting("admitted", launch),
+            waiting("staggered", launch),
+        ],
+        blocked: vec!["blocked".into()],
+        ..WaitingWork::default()
+    };
+    let admission = Admission {
+        admitted: vec!["admitted".into()],
+        held: HashMap::from([
+            ("held".into(), HeldBy::MaxHeavyAgents),
+            ("moving".into(), HeldBy::Moving),
+        ]),
+        ..Admission::default()
+    };
+
+    let reasons = work.wait_reasons(&admission, true);
+
+    let mut named: Vec<(String, WaitReason)> = (reasons.into_iter())
+        .map(|(id, reason)| (id.to_string(), reason))
+        .collect();
+    named.sort();
+    assert_eq!(
+        named,
+        [
+            ("blocked".into(), WaitReason::Blocked),
+            ("held".into(), WaitReason::MaxHeavyAgents),
+            ("moving".into(), WaitReason::Moving),
+            ("restore".into(), WaitReason::Update),
+            ("staggered".into(), WaitReason::Other),
+        ]
+    );
+}
+
+#[test]
+fn a_leaving_entry_counts_at_its_estimate_or_an_agents_and_a_resume_records_nothing() {
+    let waiter = |kind| Waiter {
+        kind,
+        repository: None,
+        space: None,
+        run: None,
+        queued_at: UnixTime::from_seconds(1),
+        light: false,
+    };
+    let measured = Work::Measured {
+        expected: 9,
+        after_stop: false,
+    };
+    let work = WaitingWork {
+        entries: vec![
+            waiting("command", measured),
+            waiting("launch", Work::Launch { at_once: false }),
+            waiting("resume", measured),
+        ],
+        waiters: HashMap::from([
+            ("command".into(), waiter(WaitKind::Command)),
+            ("launch".into(), waiter(WaitKind::Launch)),
+            ("resume".into(), waiter(WaitKind::Command)),
+        ]),
+        resumes: HashSet::from(["resume".into()]),
+        ..WaitingWork::default()
+    };
+    let memory = |id: &str| {
+        let wait = work.leaving(&id.into(), Vec::new(), Some(4));
+        wait.map(|wait| wait.memory)
+    };
+
+    assert_eq!(memory("command"), Some(Some(9)));
+    assert_eq!(memory("launch"), Some(Some(4)));
+    assert_eq!(memory("resume"), None);
+}
+
+/// The record of the launch `id`'s wait.
+fn launch_wait(id: &str) -> QueueWait {
+    QueueWait {
+        entry: id.into(),
+        kind: WaitKind::Launch,
+        repository: None,
+        space: None,
+        run: None,
+        rank: None,
+        light: false,
+        memory: None,
+        queued_at: UnixTime::from_seconds(1),
+        holds: Vec::new(),
+    }
+}
+
+/// The entries whose waits `db` recorded.
+fn recorded_waits(db: &Write<'_>) -> Vec<String> {
+    let recorded = crate::queue::waits::store::waits_since(db, UnixTime::EPOCH).unwrap();
+    (recorded.into_iter())
+        .map(|started| started.wait.entry.to_string())
+        .collect()
+}
+
+#[test]
+fn a_launch_that_starts_records_its_wait_once() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = shoal_store::test_support::write(&mut db).unwrap();
+    launch(&db, "a", QueueState::Queued);
+    let now = UnixTime::from_seconds(100);
+
+    mark_entry_starting(&db, "a".into(), now, None, Some(launch_wait("a"))).unwrap();
+    // Another pass finds it starting already.
+    mark_entry_starting(&db, "a".into(), now, None, Some(launch_wait("a"))).unwrap();
+
+    assert_eq!(recorded_waits(&db), ["a"]);
+}
+
+#[test]
+fn a_launch_a_move_keeps_waiting_records_no_wait() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let db = shoal_store::test_support::write(&mut db).unwrap();
+    launch_in_moving_chat(&db);
+
+    let now = UnixTime::from_seconds(100);
+    mark_entry_starting(&db, "a".into(), now, None, Some(launch_wait("a"))).unwrap();
+
+    assert!(recorded_waits(&db).is_empty());
 }

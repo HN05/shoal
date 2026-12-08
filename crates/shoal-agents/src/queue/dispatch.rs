@@ -97,6 +97,7 @@ struct Leaving {
 }
 
 /// The waiting entries as admission sees them.
+#[derive(Default)]
 struct WaitingWork {
     entries: Vec<Waiting>,
     /// Each restore that something can carry out, by entry ID.
@@ -368,7 +369,7 @@ impl Agents {
         now: UnixTime,
     ) -> Leaving {
         let leave = |id: &QueueEntryId| {
-            let holds = self.agent_queue.leave(id, now);
+            let holds = self.agent_queue.holds(id, now);
             work.leaving(id, holds, agent_memory)
         };
         Leaving {
