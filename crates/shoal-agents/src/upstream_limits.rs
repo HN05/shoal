@@ -103,6 +103,7 @@ impl Agents {
         limit: UpstreamLimit,
     ) -> Result<()> {
         let tool = self.execution_tool(&execution).await?;
+        self.forget_gone_upstream_limits().await?;
         let met = Met::of(&limit, UnixTime::now(), UNNAMED_LIMIT_FOR);
         let Some(key) = Key::of(limit.key, tool.clone()) else {
             log!("upstream limit of execution {execution}, which runs no known tool, ignored");
@@ -116,6 +117,28 @@ impl Agents {
         );
         if changed {
             log!("{}", Reported(&execution, &key, met));
+        }
+        Ok(())
+    }
+
+    /// Forget the last limits of the executions whose records are gone,
+    /// which no restore waits on, so they stay as many as the records.
+    async fn forget_gone_upstream_limits(&self) -> Result<()> {
+        let kept = self.upstream_limits.lock().unwrap().last_executions();
+        let gone = (self.store)
+            .read(move |db| {
+                let mut gone = Vec::new();
+                for execution in kept {
+                    if crate::executions::records::get(db, &execution)?.is_none() {
+                        gone.push(execution);
+                    }
+                }
+                Ok(gone)
+            })
+            .await?;
+        let mut limits = self.upstream_limits.lock().unwrap();
+        for execution in &gone {
+            limits.forget_execution(execution);
         }
         Ok(())
     }
@@ -134,11 +157,6 @@ impl Agents {
         for (key, met) in forgotten {
             log!("{} lifted: {why}", Reported(execution, &key, met));
         }
-    }
-
-    /// Forget what the proxy of `execution`, whose record is gone, met.
-    pub(crate) fn forget_execution_upstream_limits(&self, execution: &ExecutionId) {
-        (self.upstream_limits.lock().unwrap()).forget_execution(execution);
     }
 
     /// What holds back each of `queued` that a limit standing at `now`

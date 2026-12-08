@@ -116,6 +116,11 @@ impl Limits {
         (self.met.remove(execution).into_iter().flatten()).collect()
     }
 
+    /// The executions whose last key it keeps.
+    pub fn last_executions(&self) -> Vec<ExecutionId> {
+        self.last.keys().cloned().collect()
+    }
+
     /// Forget everything of `execution`, whose record is gone.
     pub fn forget_execution(&mut self, execution: &ExecutionId) {
         self.met.remove(execution);

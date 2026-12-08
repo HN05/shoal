@@ -106,3 +106,26 @@ async fn a_chats_agent_reports_its_limit_too() {
     let limits = fixture.agents.upstream_limits().lock().unwrap();
     assert_eq!(limits.of(&execution).len(), 1);
 }
+
+#[tokio::test]
+async fn the_last_limit_of_an_execution_whose_record_is_gone_goes_at_the_next_report() {
+    let fixture = Fixture::new().await;
+    let chat = fixture.chat("master").await;
+    let selector = SpaceSelector::id(&chat);
+    let limit = UpstreamLimit {
+        limit: ServiceLimit::RateLimited,
+        until: Some(UnixTime::from_seconds(5_000)),
+        key: gateway_key(),
+        api: None,
+    };
+    let gone = ExecutionId::from("gone");
+    for execution in [gone.clone(), ExecutionId::from("other")] {
+        (fixture.agents)
+            .report_upstream_limit(&*fixture.daemon, &selector, execution, Some(limit.clone()))
+            .await
+            .unwrap();
+    }
+    let limits = fixture.agents.upstream_limits().lock().unwrap();
+    assert_eq!(limits.last(&gone), None);
+    assert!(limits.last(&ExecutionId::from("other")).is_some());
+}
