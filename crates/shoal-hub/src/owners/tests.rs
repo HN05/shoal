@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context as _, anyhow};
 
 use super::*;
-use crate::refusal::Refusal;
+use crate::refusal::{Reason, Refusal};
 
 #[test]
 fn a_claim_whose_answer_never_came_may_stand_and_any_other_failure_took_none() {

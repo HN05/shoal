@@ -190,3 +190,16 @@ fn an_answer_to_a_call_about_one_space_acts_for_it() {
         assert_eq!(unit.space, Some(space.clone()), "{}", call.name());
     }
 }
+
+#[test]
+fn a_call_with_no_link_or_that_never_left_was_never_heard() {
+    use super::{Unanswered, Unsent, never_heard};
+    let unsent = anyhow::Error::new(Unsent("the link closed".into()));
+    assert!(never_heard(&unsent));
+    let unlinked = crate::refusal::Refusal::new(Reason::MachineUnreachable, "no link to the hub");
+    assert!(never_heard(&unlinked.into()));
+    let unanswered = anyhow::Error::new(Unanswered("no answer came".into()));
+    assert!(!never_heard(&unanswered), "an unanswered call may have run");
+    let refused = crate::refusal::Refusal::new(Reason::NotFound, "no such space");
+    assert!(!never_heard(&refused.into()));
+}

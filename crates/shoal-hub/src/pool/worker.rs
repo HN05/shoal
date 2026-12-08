@@ -174,7 +174,7 @@ impl Hub {
             }
             Ok(BidOutcome::Lost) => self.drop_bid(daemon, space).await,
             // The hub holds no grant of a bid it never heard.
-            Err(error) if error.is::<crate::session::Unsent>() => {
+            Err(error) if crate::session::never_heard(&error) => {
                 log!(
                     "hub: the bid for the pooled start of space {space} never reached the hub: {error:#}"
                 );

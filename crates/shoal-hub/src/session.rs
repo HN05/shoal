@@ -160,6 +160,15 @@ impl std::fmt::Display for Unanswered {
 
 impl std::error::Error for Unanswered {}
 
+/// Whether the call that failed with `error` never reached the other side,
+/// which then ran nothing: it never left this side, or this side had no
+/// link to send it on. An unanswered call may have run.
+pub(crate) fn never_heard(error: &anyhow::Error) -> bool {
+    let unlinked =
+        crate::refusal::Reason::of(error) == Some(crate::refusal::Reason::MachineUnreachable);
+    !error.is::<Unanswered>() && (error.is::<Unsent>() || unlinked)
+}
+
 /// `error`, a call's failure, as the refusal of an unreachable machine when
 /// the link broke off before the call was answered, which a caller waits out
 /// as it waits out a link that is down.
