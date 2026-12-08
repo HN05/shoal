@@ -304,8 +304,9 @@ the API the request spoke, such as Anthropic Messages or OpenAI Responses.
 A queued agent waits on the limits of the key it would send:
 
 1. a restore whose agent last met a limit of a named model, on that key alone;
-2. otherwise, its launch model, from `--model` or the tool's configured
-   `model`, through its tool's proxy. For a keyed proxy the account is the one
+2. otherwise, its model through its tool's proxy: for a restore, the one its
+   agent ran with, and for a launch, its `--model`; else the tool's configured
+   `model`. For a keyed proxy the account is the one
    its reports last named, and before any report, any account of its upstream;
 3. otherwise none. It starts, and once its proxy meets a limit it is held by it.
 

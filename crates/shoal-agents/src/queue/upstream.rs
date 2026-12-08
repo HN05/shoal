@@ -128,3 +128,6 @@ fn models_run(
     }
     Ok(models)
 }
+
+#[cfg(test)]
+mod tests;
