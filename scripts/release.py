@@ -183,18 +183,14 @@ def prepare(requested, dry_run, automated=False):
     for ref in git("for-each-ref", "--format=%(refname)", "refs/heads/release/",
                    "refs/remotes/origin/release/").splitlines():
         occupied.add(ref.split("/release/", 1)[1])
-    version, manifest, lock = bump((ROOT / "Cargo.toml").read_text(),
-                                   (ROOT / "Cargo.lock").read_text(), requested, occupied)
+    version = bump((ROOT / "Cargo.toml").read_text(),
+                   (ROOT / "Cargo.lock").read_text(), requested, occupied)[0]
     if dry_run:
-        print(f"Would prepare release/v{version} from origin/main")
+        print(f"Would prepare {release_branch(version)} from origin/main")
         return
-    branch = f"release/v{version}"
+    branch = release_branch(version)
     run("git", "switch", "-c", branch)
-    (ROOT / "Cargo.toml").write_text(manifest)
-    (ROOT / "Cargo.lock").write_text(lock)
-    tested = validate(git("rev-parse", "HEAD"))
-    run("git", "add", "Cargo.toml", "Cargo.lock")
-    run("git", "commit", "-m", f"{VERSION_COMMIT}{version}")
+    tested = commit_version(version)
     run("git", "push", "-u", "origin", branch)
     if automated:
         repository = os.environ["RELEASE_REPOSITORY"]
@@ -213,6 +209,62 @@ def prepare(requested, dry_run, automated=False):
                 f"After merging, run `python3 scripts/release.py publish {version}`. "
                 "Alternatively use Actions → release for the fully automated process.\n",
     })
+
+
+def release_branch(version):
+    return f"release/v{version}"
+
+
+def commit_version(version):
+    """Commit *version* onto the checked-out main commit once it validates.
+
+    Return the main commit whose CI vouches for it."""
+    _, manifest, lock = bump((ROOT / "Cargo.toml").read_text(),
+                             (ROOT / "Cargo.lock").read_text(), version, set())
+    (ROOT / "Cargo.toml").write_text(manifest)
+    (ROOT / "Cargo.lock").write_text(lock)
+    tested = validate(git("rev-parse", "HEAD"))
+    run("git", "add", "Cargo.toml", "Cargo.lock")
+    run("git", "commit", "-m", f"{VERSION_COMMIT}{version}")
+    return tested
+
+
+def keep_on_main(version, repository, number):
+    """Rebuild the release PR's version commit on main until main stays where it was validated.
+
+    Validation waits for main's CI, and main often moves on meanwhile. Merging
+    onto a moved main creates a tree nobody validated, so publishing would wait
+    for CI after the merge, where a timeout leaves main's version untagged."""
+    while main := moved_main():
+        print(f"main moved on to {main}; rebuilding the version commit on it", flush=True)
+        await_pull_head(repository, number, rebuild_version_commit(version, main))
+
+
+def moved_main():
+    """The current main commit when the checked-out version commit is not on it, else None."""
+    run("git", "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main")
+    main = git("rev-parse", "origin/main")
+    return None if git("rev-parse", "HEAD^") == main else main
+
+
+def rebuild_version_commit(version, main):
+    """Rebuild the release branch's version commit on *main*, push it and return it."""
+    pushed = git("rev-parse", "HEAD")
+    branch = release_branch(version)
+    run("git", "switch", "--no-track", "-C", branch, main)
+    commit_version(version)
+    run("git", "push", f"--force-with-lease=refs/heads/{branch}:{pushed}", "origin",
+        f"HEAD:refs/heads/{branch}")
+    return git("rev-parse", "HEAD")
+
+
+def await_pull_head(repository, number, sha):
+    """Wait until the forge shows *sha* as PR *number*'s head, which it updates after a push."""
+    for _ in range(30):
+        if api(f"/repos/{repository}/pulls/{number}")["head"]["sha"] == sha:
+            return
+        time.sleep(2)
+    raise ValueError(f"PR #{number} does not show the pushed head {sha}")
 
 
 def verify_release_commit(sha, version):
@@ -336,9 +388,10 @@ def release_all(requested):
         return
     repository = os.environ["RELEASE_REPOSITORY"]
     number = prepare(requested, False, automated=True)["number"]
-    # Prepare validated this tree; publishing validates again, against the main
-    # commit the merge built on, only when the merge changed it, as when main
-    # moved on meanwhile.
+    version = versions((ROOT / "Cargo.toml").read_text(), (ROOT / "Cargo.lock").read_text())
+    keep_on_main(version, repository, number)
+    # This tree passed validation; publishing validates again only when the
+    # merge changed it, as when main moved on just before the merge.
     validated_tree = git("rev-parse", "HEAD^{tree}")
     merged = merge_release_pr(repository, number)
     publish_merged(merged, repository, number, validated_tree)

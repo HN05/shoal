@@ -142,8 +142,14 @@ interrupted release finishes without another version.
 A release runs no tests of its own. Its version commit changes only versions,
 so the workflow accepts it once `ci.yml`'s required checks passed on the
 `main` commit below it. It checks the version change with fmt and Clippy before
-it opens the PR, and again only when the merge changed that tree. CI runs no
-checks on the release PR or on its version commit on `main`.
+it opens the PR. CI runs no checks on the release PR or on its version commit
+on `main`.
+
+Checking waits for `main`'s CI, and `main` often moves on meanwhile. The
+workflow then rebuilds the version commit on the new `main` and checks it
+again, until `main` stays put. Its merge thus keeps the checked tree, and the
+tag follows it with no wait in between. Only when `main` moves in the moment
+before the merge does the workflow check the merged tree again.
 
 ### Release notes
 

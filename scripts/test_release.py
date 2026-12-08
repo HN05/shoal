@@ -62,11 +62,13 @@ class ReleaseTests(unittest.TestCase):
         with patch.dict(release.os.environ, {"RELEASE_REPOSITORY": "HN05/shoal"}), \
                 patch.object(release, "versions", return_value="0.1.0"), \
                 patch.object(release, "prepare", return_value={"number": 7}) as prepare, \
+                patch.object(release, "keep_on_main") as keep_on_main, \
                 patch.object(release, "git", return_value="t" * 40) as git, \
                 patch.object(release, "merge_release_pr", return_value={"merged": True}) as merge, \
                 patch.object(release, "publish_merged") as publish:
             release.release_all(None)
             prepare.assert_called_once_with(None, False, automated=True)
+            keep_on_main.assert_called_once_with("0.1.0", "HN05/shoal", 7)
             git.assert_called_once_with("rev-parse", "HEAD^{tree}")
             merge.assert_called_once_with("HN05/shoal", 7)
             publish.assert_called_once_with({"merged": True}, "HN05/shoal", 7, "t" * 40)
@@ -110,6 +112,20 @@ class ReleaseTests(unittest.TestCase):
                 self.assertRaises(HTTPError):
             release.merge_release_pr("HN05/shoal", 7)
         self.assertEqual(api.call_count, 30)
+
+    def test_merge_waits_until_the_forge_shows_the_pushed_head(self):
+        def pull(sha):
+            return {"head": {"sha": sha}}
+
+        with patch.object(release.time, "sleep") as sleep, \
+                patch.object(release, "api", side_effect=[pull("o" * 40), pull("a" * 40)]) as api:
+            release.await_pull_head("HN05/shoal", 7, "a" * 40)
+        api.assert_called_with("/repos/HN05/shoal/pulls/7")
+        sleep.assert_called_once_with(2)
+        with patch.object(release.time, "sleep"), \
+                patch.object(release, "api", return_value=pull("o" * 40)), \
+                self.assertRaisesRegex(ValueError, "a" * 40):
+            release.await_pull_head("HN05/shoal", 7, "a" * 40)
 
     def test_one_click_release_resumes_current_explicit_version(self):
         with patch.object(release, "versions", return_value="0.2.0"), \
@@ -351,26 +367,70 @@ class ReleaseTests(unittest.TestCase):
         self.assertIsNone(request.get_header("Authorization"))
 
 
+def command(*args, cwd=None):
+    return subprocess.check_output(args, cwd=cwd, text=True, stderr=subprocess.DEVNULL).strip()
+
+
+def clone(root):
+    """A bare remote under *root* whose main holds the test manifests, and a checkout of it."""
+    remote, checkout = root / "remote.git", root / "checkout"
+    command("git", "init", "--bare", "--initial-branch=main", str(remote))
+    command("git", "clone", str(remote), str(checkout))
+    command("git", "config", "user.name", "Test", cwd=checkout)
+    command("git", "config", "user.email", "test@example.invalid", cwd=checkout)
+    command("git", "config", "core.hooksPath", "/dev/null", cwd=checkout)
+    (checkout / "Cargo.toml").write_text(ReleaseTests.manifest)
+    (checkout / "Cargo.lock").write_text(ReleaseTests.lock)
+    command("git", "add", ".", cwd=checkout)
+    command("git", "commit", "-m", "Initial", cwd=checkout)
+    command("git", "push", "origin", "main", cwd=checkout)
+    return remote, checkout
+
+
 class ReleaseIntegrationTests(unittest.TestCase):
+    def test_a_version_commit_follows_main_until_main_stays(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.dict(release.os.environ, isolated_git.environment(temporary), clear=True):
+            remote, checkout = clone(Path(temporary))
+            other = Path(temporary) / "other"
+            command("git", "clone", str(remote), str(other))
+            with patch.object(release, "ROOT", checkout), \
+                    patch.object(release, "validate") as validate:
+                command("git", "switch", "-c", "release/v0.1.1", cwd=checkout)
+                release.commit_version("0.1.1")
+                command("git", "push", "-u", "origin", "release/v0.1.1", cwd=checkout)
+                # Main moves on twice while the version commit validates.
+                moves = []
+
+                def move_main(*_args):
+                    if len(moves) < 2:
+                        command("git", "-c", "user.name=Other", "-c", "user.email=o@example.invalid",
+                                "commit", "--allow-empty", "-m", f"Move {len(moves)}", cwd=other)
+                        command("git", "push", "origin", "main", cwd=other)
+                        moves.append(command("git", "rev-parse", "HEAD", cwd=other))
+
+                move_main()
+                validate.side_effect = move_main
+                heads = []
+                with patch.object(release, "await_pull_head",
+                                  side_effect=lambda *args: heads.append(args)):
+                    release.keep_on_main("0.1.1", "HN05/shoal", 7)
+            head = command("git", "rev-parse", "HEAD", cwd=checkout)
+            self.assertEqual(command("git", "rev-parse", "HEAD^", cwd=checkout), moves[-1])
+            self.assertEqual(command("git", "rev-parse", "release/v0.1.1", cwd=remote), head)
+            self.assertEqual(command("git", "log", "-1", "--format=%s", cwd=checkout),
+                             "chore: prepare release v0.1.1")
+            self.assertEqual(release.versions((checkout / "Cargo.toml").read_text(),
+                                              (checkout / "Cargo.lock").read_text()), "0.1.1")
+            # Once for the first commit, then once per rebuild on a moved main.
+            self.assertEqual(validate.call_count, 3)
+            self.assertEqual(heads[-1], ("HN05/shoal", 7, head))
+            self.assertEqual(len(heads), 2)
+
     def test_prepare_and_publish_use_separate_reviewed_commits(self):
         with tempfile.TemporaryDirectory() as temporary, \
                 patch.dict(release.os.environ, isolated_git.environment(temporary), clear=True):
-            root = Path(temporary)
-            remote, checkout = root / "remote.git", root / "checkout"
-
-            def command(*args, cwd=None):
-                return subprocess.check_output(args, cwd=cwd, text=True, stderr=subprocess.DEVNULL).strip()
-
-            command("git", "init", "--bare", "--initial-branch=main", str(remote))
-            command("git", "clone", str(remote), str(checkout))
-            command("git", "config", "user.name", "Test", cwd=checkout)
-            command("git", "config", "user.email", "test@example.invalid", cwd=checkout)
-            command("git", "config", "core.hooksPath", "/dev/null", cwd=checkout)
-            (checkout / "Cargo.toml").write_text(ReleaseTests.manifest)
-            (checkout / "Cargo.lock").write_text(ReleaseTests.lock)
-            command("git", "add", ".", cwd=checkout)
-            command("git", "commit", "-m", "Initial", cwd=checkout)
-            command("git", "push", "origin", "main", cwd=checkout)
+            remote, checkout = clone(Path(temporary))
             actual_run = release.run
             forge_calls = []
 
