@@ -92,12 +92,6 @@ shoal-runner = [
     "ci_jobs",
     "ci_passed_jobs",
     "runners",
-    "trigger_consumptions",
-    "trigger_issues",
-    "trigger_keys",
-    "trigger_runs",
-    "trigger_states",
-    "trigger_subjects",
 ]
 shoal-spaces = [
     "checkpoints",

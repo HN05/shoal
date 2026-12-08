@@ -22,12 +22,22 @@
           "type": "null"
         }
       ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "paused": {
+      "type": "boolean"
+    },
+    "scope": {
+      "type": "string"
     }
   },
   "required": [
+    "scope",
+    "name",
     "created_at",
-    "counted_from",
-    "last_fired_at"
+    "counted_from"
   ],
   "title": "StoredState",
   "type": "object"

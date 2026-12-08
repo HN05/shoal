@@ -20,7 +20,7 @@ use shoal_protocol::triggers::{Fired, PendingIssue, RunOrigin, RunOutcome};
 use super::{Configured, firing::Firing};
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 
-pub(super) mod clock;
+pub(crate) mod clock;
 mod survey;
 
 use clock::Tracked;
@@ -85,10 +85,7 @@ impl Runner {
         source: &UnownedIssue,
     ) -> Result<Vec<PendingIssue>> {
         let (scope, name) = (trigger.scope(), trigger.name.clone());
-        let tracked = self
-            .store
-            .read(move |db| clock::tracked(db, &scope, &name))
-            .await?;
+        let tracked = clock::tracked(&self.store.state(), &scope, &name);
         Ok((tracked.into_iter())
             .map(|tracked| PendingIssue {
                 due_at: due_at(source, &tracked),
@@ -163,7 +160,7 @@ impl Runner {
         let (scope, name) = (watching.trigger.scope(), watching.trigger.name.clone());
         let tracked = self
             .store
-            .write(move |tx| clock::track(tx, &scope, &name, &matched, now))
+            .write(move |tx| Ok(clock::track(tx, &scope, &name, &matched, now)))
             .await?;
         Ok((candidates.into_iter())
             .filter_map(|candidate| {
@@ -215,7 +212,10 @@ impl Runner {
         let until = now + held.duration();
         let (scope, name) = (watching.trigger.scope(), watching.trigger.name.clone());
         self.store
-            .write(move |tx| clock::hold(tx, &scope, &name, &url, until))
+            .write(move |tx| {
+                clock::hold(tx, &scope, &name, &url, until);
+                Ok(())
+            })
             .await?;
         Ok(Some(fired))
     }

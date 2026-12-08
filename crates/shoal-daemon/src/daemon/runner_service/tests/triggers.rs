@@ -46,20 +46,9 @@ async fn with_triggers(triggers: &str) -> (tempfile::TempDir, Arc<Manager>, Repo
 }
 
 /// How many runs the repository's trigger `name` recorded.
-async fn run_count(manager: &Manager, repo: &Repository, name: &str) -> i64 {
-    let (scope, name) = (repo.id.to_string(), name.to_owned());
-    manager
-        .store
-        .read(move |tx| {
-            let count = tx.query_row(
-                "SELECT COUNT(*) FROM trigger_runs WHERE scope=?1 AND name=?2",
-                rusqlite::params![scope, name],
-                |row| row.get(0),
-            )?;
-            Ok(count)
-        })
-        .await
-        .unwrap()
+async fn run_count(manager: &Manager, repo: &Repository, name: &str) -> usize {
+    let state = manager.store.state();
+    shoal_runner::test_support::trigger_runs(&state, repo.id.as_str(), name)
 }
 
 #[tokio::test]

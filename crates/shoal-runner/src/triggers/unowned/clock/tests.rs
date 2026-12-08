@@ -1,16 +1,13 @@
 use super::*;
 
 pub(super) fn clocks() -> Vec<StoredClock> {
-    vec![
-        StoredClock {
-            unowned_since: UnixTime::from_seconds(1_700_000_000),
-            held_until: Some(UnixTime::from_seconds(1_700_003_600)),
-        },
-        StoredClock {
-            unowned_since: UnixTime::from_seconds(1_700_000_100),
-            held_until: None,
-        },
-    ]
+    let clocks = serde_json::json!([
+        {"scope": "global", "name": "unowned", "url": "https://forge.example/team/repo/issues/12",
+            "unowned_since": 1_700_000_000, "held_until": 1_700_003_600},
+        {"scope": "global", "name": "unowned", "url": "https://forge.example/team/repo/issues/13",
+            "unowned_since": 1_700_000_100},
+    ]);
+    serde_json::from_value(clocks).unwrap()
 }
 
 fn tracked(number: u32, unowned_since: i64) -> Tracked {

@@ -1,89 +1,200 @@
-//! The rows of the triggers' runtime state: each trigger's state, its runs,
-//! the keys of the runs it started and the spaces it started for subjects.
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+//! The records of the triggers' runtime state: each trigger's state, its
+//! runs, the keys of the runs it started and the spaces it started for
+//! subjects.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::triggers::{RunOutcome, TriggerRun};
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_protocol::triggers::{RunOrigin, RunOutcome, TriggerRun};
+use shoal_store::kinds::Index;
+use shoal_store::{Key, Write};
 
 use super::{State, Waiting};
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// What a trigger's queued run launches, as its row keeps it.
-    pub WaitingRecord(Waiting) in trigger_runs.launch;
-    schema = crate::SCHEMA;
-    samples = tests::waiting();
-}
+    /// A trigger's state.
+    pub(crate) StateKind(StoredState) kind trigger_states {
+        const INDEXES: &'static [Index<StoredState>] = &[STATES_BY_SCOPE];
 
-shoal_store::stored_record! {
-    /// A trigger's state beside its scope, its name and whether it is
-    /// paused.
-    StateRecord(StoredState) in trigger_states.record;
+        fn key(state: &StoredState) -> Key {
+            trigger_key(&state.scope, &state.name)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = StateWriter;
     samples = tests::states();
 }
 
 shoal_store::stored_record! {
-    /// A run of a trigger beside its trigger, its origin and its outcome.
-    RunRecord(StoredRun) in trigger_runs.record;
+    /// A run of a trigger, with what it waits to launch while it is
+    /// queued.
+    pub(crate) RunKind(StoredRun) kind trigger_runs {
+        const INDEXES: &'static [Index<StoredRun>] = &[RUNS_BY_TRIGGER, RUNS_BY_SCOPE];
+
+        fn key(run: &StoredRun) -> Key {
+            run_key(run.id)
+        }
+
+        fn space(run: &StoredRun) -> Option<SpaceId> {
+            run.space_id.clone()
+        }
+    }
     schema = crate::SCHEMA;
+    writer = RunWriter;
     samples = tests::runs();
 }
 
 shoal_store::stored_record! {
-    /// How long a trigger keeps the key of a run it started.
-    KeyRecord(StoredKey) in trigger_keys.record;
+    /// The key of a run a trigger started, kept until it expires.
+    pub(crate) KeyKind(StoredKey) kind trigger_keys {
+        const INDEXES: &'static [Index<StoredKey>] = &[KEYS_BY_SCOPE];
+
+        fn key(kept: &StoredKey) -> Key {
+            Key::of(&[&kept.scope, &kept.name, &kept.key])
+        }
+    }
     schema = crate::SCHEMA;
+    writer = KeyWriter;
     samples = tests::keys();
 }
 
 shoal_store::stored_record! {
     /// The space a continuing trigger last started for a subject.
-    SubjectRecord(StoredSubject) in trigger_subjects.record;
+    pub(crate) SubjectKind(StoredSubject) kind trigger_subjects {
+        const INDEXES: &'static [Index<StoredSubject>] = &[SUBJECTS_BY_TRIGGER, SUBJECTS_BY_SCOPE];
+
+        fn key(subject: &StoredSubject) -> Key {
+            Key::of(&[&subject.scope, &subject.name, &subject.subject])
+        }
+
+        fn space(subject: &StoredSubject) -> Option<SpaceId> {
+            Some(subject.space_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = SubjectWriter;
     samples = tests::subjects();
 }
 
+/// The key of the trigger `name` of `scope`, which each kind's records of
+/// one trigger share.
+pub(crate) fn trigger_key(scope: &str, name: &str) -> Key {
+    Key::of(&[scope, name])
+}
+
+fn run_key(id: i64) -> Key {
+    Key::new(id.to_string())
+}
+
+const STATES_BY_SCOPE: Index<StoredState> = Index {
+    name: "by_scope",
+    key: |state| Some(Key::new(state.scope.as_str())),
+};
+
+const RUNS_BY_TRIGGER: Index<StoredRun> = Index {
+    name: "by_trigger",
+    key: |run| Some(trigger_key(&run.scope, &run.name)),
+};
+
+const RUNS_BY_SCOPE: Index<StoredRun> = Index {
+    name: "by_scope",
+    key: |run| Some(Key::new(run.scope.as_str())),
+};
+
+const KEYS_BY_SCOPE: Index<StoredKey> = Index {
+    name: "by_scope",
+    key: |kept| Some(Key::new(kept.scope.as_str())),
+};
+
+const SUBJECTS_BY_TRIGGER: Index<StoredSubject> = Index {
+    name: "by_trigger",
+    key: |subject| Some(trigger_key(&subject.scope, &subject.name)),
+};
+
+const SUBJECTS_BY_SCOPE: Index<StoredSubject> = Index {
+    name: "by_scope",
+    key: |subject| Some(Key::new(subject.scope.as_str())),
+};
+
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredState {
+pub(crate) struct StoredState {
+    scope: String,
+    name: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    paused: bool,
     created_at: UnixTime,
     counted_from: UnixTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     last_fired_at: Option<UnixTime>,
 }
 
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
-struct StoredRun {
+pub(crate) struct StoredRun {
+    id: i64,
+    scope: String,
+    name: String,
+    origin: RunOrigin,
+    outcome: RunOutcome,
     at: UnixTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     space_id: Option<SpaceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     queue_entry: Option<QueueEntryId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     item: Option<ItemRef>,
+    /// What a queued run launches once it may.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    launch: Option<Waiting>,
 }
 
 impl StoredRun {
-    fn of(run: &TriggerRun) -> Self {
+    fn run(&self) -> TriggerRun {
+        TriggerRun {
+            at: self.at,
+            origin: self.origin,
+            outcome: self.outcome,
+            reason: self.reason.clone(),
+            space_id: self.space_id.clone(),
+            queue_entry: self.queue_entry.clone(),
+            item: self.item.clone(),
+        }
+    }
+
+    /// The record of the run `id` of the trigger `name` of `scope`, as
+    /// `run` holds it.
+    fn of(id: i64, (scope, name): (&str, &str), run: &TriggerRun, launch: Option<Waiting>) -> Self {
         Self {
+            id,
+            scope: scope.to_owned(),
+            name: name.to_owned(),
+            origin: run.origin,
+            outcome: run.outcome,
             at: run.at,
             reason: run.reason.clone(),
             space_id: run.space_id.clone(),
             queue_entry: run.queue_entry.clone(),
             item: run.item.clone(),
+            launch,
         }
     }
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredKey {
+pub(crate) struct StoredKey {
+    scope: String,
+    name: String,
+    key: String,
     expires_at: UnixTime,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredSubject {
+pub(crate) struct StoredSubject {
+    scope: String,
+    name: String,
+    subject: String,
     space_id: SpaceId,
 }
 
@@ -95,233 +206,175 @@ pub struct KeptKey {
     pub expires_at: UnixTime,
 }
 
-pub fn state(db: &Connection, scope: &str, name: &str) -> Result<Option<State>> {
-    Ok(db
-        .query_row(
-            "SELECT paused,record FROM trigger_states WHERE scope=?1 AND name=?2",
-            params![scope, name],
-            |row| {
-                let stored = row.get::<_, Json<StateRecord>>(1)?.into_inner();
-                Ok(State {
-                    paused: row.get(0)?,
-                    created_at: stored.created_at,
-                    counted_from: stored.counted_from,
-                    last_fired_at: stored.last_fired_at,
-                })
-            },
-        )
-        .optional()?)
+pub fn state(state: &shoal_store::State, scope: &str, name: &str) -> Option<State> {
+    let stored = state.get::<StateKind>(&trigger_key(scope, name))?;
+    Some(State {
+        paused: stored.paused,
+        created_at: stored.created_at,
+        counted_from: stored.counted_from,
+        last_fired_at: stored.last_fired_at,
+    })
 }
 
-pub fn keep_state(db: &Write<'_>, scope: &str, name: &str, state: &State) -> Result<()> {
-    let record = Json::<StateRecord>::new(StoredState {
+pub fn keep_state(tx: &Write<'_>, scope: &str, name: &str, state: &State) {
+    let stored = StoredState {
+        scope: scope.to_owned(),
+        name: name.to_owned(),
+        paused: state.paused,
         created_at: state.created_at,
         counted_from: state.counted_from,
         last_fired_at: state.last_fired_at,
-    });
-    db.execute(
-        "INSERT INTO trigger_states(scope,name,paused,record) VALUES (?1,?2,?3,?4)
-            ON CONFLICT(scope,name) DO UPDATE SET paused=excluded.paused,record=excluded.record",
-        params![scope, name, state.paused, record],
-    )?;
-    Ok(())
+    };
+    tx.put(&StateWriter::new(), stored);
 }
 
+/// Add `run` to the runs of the trigger `name` of `scope`, numbered after
+/// every run before it, with what it waits to launch while queued.
 pub fn add_run(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     scope: &str,
     name: &str,
     run: &TriggerRun,
     waiting: Option<&Waiting>,
-) -> Result<()> {
-    let waiting = waiting.map(|waiting| Json::<WaitingRecord>::new(waiting.clone()));
-    let record = Json::<RunRecord>::new(StoredRun::of(run));
-    db.execute(
-        "INSERT INTO trigger_runs(scope,name,origin,outcome,launch,record)
-            VALUES (?1,?2,?3,?4,?5,?6)",
-        params![scope, name, run.origin, run.outcome, waiting, record],
-    )?;
-    Ok(())
-}
-
-const RUN_COLUMNS: &str = "id,origin,outcome,record";
-
-/// A run's ID and the run, from a row of [`RUN_COLUMNS`].
-fn run(row: &Row<'_>) -> rusqlite::Result<(i64, TriggerRun)> {
-    let stored = row.get::<_, Json<RunRecord>>(3)?.into_inner();
-    let run = TriggerRun {
-        at: stored.at,
-        origin: row.get(1)?,
-        outcome: row.get(2)?,
-        reason: stored.reason,
-        space_id: stored.space_id,
-        queue_entry: stored.queue_entry,
-        item: stored.item,
-    };
-    Ok((row.get(0)?, run))
+) {
+    let writer = RunWriter::new();
+    let id = shoal_store::kind_ids::next(tx, &writer);
+    let stored = StoredRun::of(id, (scope, name), run, waiting.cloned());
+    tx.put(&writer, stored);
 }
 
 /// The trigger's runs by their IDs, newest first.
-pub fn runs(db: &Connection, scope: &str, name: &str) -> Result<Vec<(i64, TriggerRun)>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT {RUN_COLUMNS} FROM trigger_runs WHERE scope=?1 AND name=?2 ORDER BY id DESC"
-        ))?
-        .query_map(params![scope, name], run)?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn runs(state: &shoal_store::State, scope: &str, name: &str) -> Vec<(i64, TriggerRun)> {
+    let mut runs: Vec<&StoredRun> = state
+        .find::<RunKind>(&RUNS_BY_TRIGGER, &trigger_key(scope, name))
+        .collect();
+    runs.sort_by_key(|run| std::cmp::Reverse(run.id));
+    runs.into_iter().map(|run| (run.id, run.run())).collect()
 }
 
-pub fn last_run(db: &Connection, scope: &str, name: &str) -> Result<Option<(i64, TriggerRun)>> {
-    Ok(db
-        .query_row(
-            &format!(
-                "SELECT {RUN_COLUMNS} FROM trigger_runs WHERE scope=?1 AND name=?2
-                    ORDER BY id DESC LIMIT 1"
-            ),
-            params![scope, name],
-            run,
-        )
-        .optional()?)
+pub fn last_run(state: &shoal_store::State, scope: &str, name: &str) -> Option<(i64, TriggerRun)> {
+    runs(state, scope, name).into_iter().next()
 }
 
 /// The trigger's oldest queued run, with what it waits to launch.
 pub fn first_queued(
-    db: &Connection,
+    state: &shoal_store::State,
     scope: &str,
     name: &str,
-) -> Result<Option<(i64, TriggerRun, Waiting)>> {
-    Ok(db
-        .query_row(
-            &format!(
-                "SELECT {RUN_COLUMNS},launch FROM trigger_runs
-                    WHERE scope=?1 AND name=?2 AND outcome=?3 ORDER BY id LIMIT 1"
-            ),
-            params![scope, name, RunOutcome::Queued],
-            |row| {
-                let (id, queued) = run(row)?;
-                let waiting = row.get::<_, Json<WaitingRecord>>(4)?.into_inner();
-                Ok((id, queued, waiting))
-            },
-        )
-        .optional()?)
+) -> Option<(i64, TriggerRun, Waiting)> {
+    let queued = (state.find::<RunKind>(&RUNS_BY_TRIGGER, &trigger_key(scope, name)))
+        .filter(|run| run.outcome == RunOutcome::Queued)
+        .min_by_key(|run| run.id)?;
+    let waiting = queued.launch.clone()?;
+    Some((queued.id, queued.run(), waiting))
 }
 
 /// Change the run `id` with `change`, when it is still kept.
-pub fn amend_run(db: &Write<'_>, id: i64, change: impl FnOnce(&mut TriggerRun)) -> Result<()> {
-    let Some((_, mut run)) = (db.query_row(
-        &format!("SELECT {RUN_COLUMNS} FROM trigger_runs WHERE id=?1"),
-        [id],
-        run,
-    ))
-    .optional()?
-    else {
-        return Ok(());
+pub fn amend_run(tx: &Write<'_>, id: i64, change: impl FnOnce(&mut TriggerRun)) {
+    let state = tx.state();
+    let Some(stored) = state.get::<RunKind>(&run_key(id)) else {
+        return;
     };
+    let mut run = stored.run();
     change(&mut run);
-    let record = Json::<RunRecord>::new(StoredRun::of(&run));
-    db.execute(
-        "UPDATE trigger_runs SET record=?2 WHERE id=?1",
-        params![id, record],
-    )?;
-    Ok(())
+    let trigger = (stored.scope.as_str(), stored.name.as_str());
+    let amended = StoredRun::of(id, trigger, &run, stored.launch.clone());
+    tx.put(&RunWriter::new(), amended);
 }
 
 /// Record how the queued run `id` ended, as `settled` did, keeping its
 /// time, origin and item, and dropping what it waited to launch.
-pub fn settle_run(db: &Write<'_>, id: i64, settled: &TriggerRun) -> Result<()> {
-    amend_run(db, id, |run| {
-        run.reason = settled.reason.clone();
-        run.space_id = settled.space_id.clone();
-        run.queue_entry = settled.queue_entry.clone();
-    })?;
-    db.execute(
-        "UPDATE trigger_runs SET outcome=?2,launch=NULL WHERE id=?1",
-        params![id, settled.outcome],
-    )?;
-    Ok(())
+pub fn settle_run(tx: &Write<'_>, id: i64, settled: &TriggerRun) {
+    let state = tx.state();
+    let Some(stored) = state.get::<RunKind>(&run_key(id)) else {
+        return;
+    };
+    let run = TriggerRun {
+        outcome: settled.outcome,
+        reason: settled.reason.clone(),
+        space_id: settled.space_id.clone(),
+        queue_entry: settled.queue_entry.clone(),
+        ..stored.run()
+    };
+    let trigger = (stored.scope.as_str(), stored.name.as_str());
+    tx.put(&RunWriter::new(), StoredRun::of(id, trigger, &run, None));
 }
 
-pub fn forget_run(db: &Write<'_>, id: i64) -> Result<()> {
-    db.execute("DELETE FROM trigger_runs WHERE id=?1", [id])?;
-    Ok(())
+pub fn forget_run(tx: &Write<'_>, id: i64) {
+    tx.remove(&RunWriter::new(), &run_key(id));
 }
 
 /// The keys every trigger keeps.
-pub fn keys(db: &Connection) -> Result<Vec<KeptKey>> {
-    Ok(db
-        .prepare("SELECT scope,name,key,record FROM trigger_keys")?
-        .query_map([], |row| {
-            Ok(KeptKey {
-                scope: row.get(0)?,
-                name: row.get(1)?,
-                key: row.get(2)?,
-                expires_at: row.get::<_, Json<KeyRecord>>(3)?.into_inner().expires_at,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn keys(state: &shoal_store::State) -> Vec<KeptKey> {
+    (state.all::<KeyKind>())
+        .map(|kept| KeptKey {
+            scope: kept.scope.clone(),
+            name: kept.name.clone(),
+            key: kept.key.clone(),
+            expires_at: kept.expires_at,
+        })
+        .collect()
 }
 
-pub fn keep_key(
-    db: &Write<'_>,
-    scope: &str,
-    name: &str,
-    key: &str,
-    expires_at: UnixTime,
-) -> Result<()> {
-    let record = Json::<KeyRecord>::new(StoredKey { expires_at });
-    db.execute(
-        "INSERT INTO trigger_keys(scope,name,key,record) VALUES (?1,?2,?3,?4)
-            ON CONFLICT(scope,name,key) DO UPDATE SET record=excluded.record",
-        params![scope, name, key, record],
-    )?;
-    Ok(())
+pub fn keep_key(tx: &Write<'_>, scope: &str, name: &str, key: &str, expires_at: UnixTime) {
+    let kept = StoredKey {
+        scope: scope.to_owned(),
+        name: name.to_owned(),
+        key: key.to_owned(),
+        expires_at,
+    };
+    tx.put(&KeyWriter::new(), kept);
 }
 
-pub fn forget_key(db: &Write<'_>, kept: &KeptKey) -> Result<()> {
-    db.execute(
-        "DELETE FROM trigger_keys WHERE scope=?1 AND name=?2 AND key=?3",
-        params![kept.scope, kept.name, kept.key],
-    )?;
-    Ok(())
+pub fn forget_key(tx: &Write<'_>, kept: &KeptKey) {
+    let key = Key::of(&[&kept.scope, &kept.name, &kept.key]);
+    tx.remove(&KeyWriter::new(), &key);
+}
+
+/// The space the trigger last started for each subject, by the subject's
+/// key.
+pub fn subjects(state: &shoal_store::State, scope: &str, name: &str) -> Vec<(String, SpaceId)> {
+    (state.find::<SubjectKind>(&SUBJECTS_BY_TRIGGER, &trigger_key(scope, name)))
+        .map(|subject| (subject.subject.clone(), subject.space_id.clone()))
+        .collect()
+}
+
+pub fn keep_subject(tx: &Write<'_>, scope: &str, name: &str, subject: &str, space: &SpaceId) {
+    let stored = StoredSubject {
+        scope: scope.to_owned(),
+        name: name.to_owned(),
+        subject: subject.to_owned(),
+        space_id: space.clone(),
+    };
+    tx.put(&SubjectWriter::new(), stored);
+}
+
+pub fn forget_subject(tx: &Write<'_>, scope: &str, name: &str, subject: &str) {
+    tx.remove(&SubjectWriter::new(), &Key::of(&[scope, name, subject]));
+}
+
+/// Forget the state, runs, keys and subjects of the triggers of `scope`.
+pub fn forget_scope(tx: &Write<'_>, scope: &str) {
+    let state = tx.state();
+    let scope_key = Key::new(scope);
+    for stored in state.find::<StateKind>(&STATES_BY_SCOPE, &scope_key) {
+        tx.remove(
+            &StateWriter::new(),
+            &trigger_key(&stored.scope, &stored.name),
+        );
+    }
+    for run in state.find::<RunKind>(&RUNS_BY_SCOPE, &scope_key) {
+        tx.remove(&RunWriter::new(), &run_key(run.id));
+    }
+    for kept in state.find::<KeyKind>(&KEYS_BY_SCOPE, &scope_key) {
+        let key = Key::of(&[&kept.scope, &kept.name, &kept.key]);
+        tx.remove(&KeyWriter::new(), &key);
+    }
+    for subject in state.find::<SubjectKind>(&SUBJECTS_BY_SCOPE, &scope_key) {
+        let key = Key::of(&[&subject.scope, &subject.name, &subject.subject]);
+        tx.remove(&SubjectWriter::new(), &key);
+    }
 }
 
 #[cfg(test)]
 mod tests;
-
-/// The space the trigger last started for each subject, by the subject's
-/// key.
-pub fn subjects(db: &Connection, scope: &str, name: &str) -> Result<Vec<(String, SpaceId)>> {
-    Ok(db
-        .prepare("SELECT subject,record FROM trigger_subjects WHERE scope=?1 AND name=?2")?
-        .query_map(params![scope, name], |row| {
-            let stored = row.get::<_, Json<SubjectRecord>>(1)?.into_inner();
-            Ok((row.get(0)?, stored.space_id))
-        })?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-pub fn keep_subject(
-    db: &Write<'_>,
-    scope: &str,
-    name: &str,
-    subject: &str,
-    space: &SpaceId,
-) -> Result<()> {
-    let record = Json::<SubjectRecord>::new(StoredSubject {
-        space_id: space.clone(),
-    });
-    db.execute(
-        "INSERT INTO trigger_subjects(scope,name,subject,record) VALUES (?1,?2,?3,?4)
-            ON CONFLICT(scope,name,subject) DO UPDATE SET record=excluded.record",
-        params![scope, name, subject, record],
-    )?;
-    Ok(())
-}
-
-pub fn forget_subject(db: &Write<'_>, scope: &str, name: &str, subject: &str) -> Result<()> {
-    db.execute(
-        "DELETE FROM trigger_subjects WHERE scope=?1 AND name=?2 AND subject=?3",
-        params![scope, name, subject],
-    )?;
-    Ok(())
-}

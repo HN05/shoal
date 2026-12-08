@@ -6,11 +6,23 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "name": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    },
     "space_id": {
       "$ref": "#/$defs/SpaceId"
+    },
+    "subject": {
+      "type": "string"
     }
   },
   "required": [
+    "scope",
+    "name",
+    "subject",
     "space_id"
   ],
   "title": "StoredSubject",

@@ -2,11 +2,15 @@
   {
     "counted_from": 1700000600,
     "created_at": 1700000000,
-    "last_fired_at": 1700000300
+    "last_fired_at": 1700000300,
+    "name": "nightly",
+    "scope": "global"
   },
   {
     "counted_from": 1700000000,
     "created_at": 1700000000,
-    "last_fired_at": null
+    "name": "weekly",
+    "paused": true,
+    "scope": "global"
   }
 ]

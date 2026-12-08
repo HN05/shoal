@@ -3,28 +3,50 @@
 //! label gone.
 use std::collections::HashSet;
 
-use anyhow::Result;
-use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_protocol::triggers::{RunOutcome, TriggerRun};
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::Index;
+use shoal_store::{Key, State, Write};
 
+use super::records::trigger_key;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// When the trigger took a PR's label request, beside the trigger and
-    /// the PR's URL.
-    TakenRecord(StoredTaken) in trigger_consumptions.record;
+    /// A PR whose label request a trigger took, and when.
+    pub(crate) TakenKind(StoredTaken) kind trigger_consumptions {
+        const INDEXES: &'static [Index<StoredTaken>] = &[BY_TRIGGER, BY_SCOPE];
+
+        fn key(taken: &StoredTaken) -> Key {
+            taken_key(&taken.scope, &taken.name, &taken.url)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = TakenWriter;
     samples = tests::taken();
 }
 
+const BY_TRIGGER: Index<StoredTaken> = Index {
+    name: "by_trigger",
+    key: |taken| Some(trigger_key(&taken.scope, &taken.name)),
+};
+
+const BY_SCOPE: Index<StoredTaken> = Index {
+    name: "by_scope",
+    key: |taken| Some(Key::new(taken.scope.as_str())),
+};
+
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredTaken {
+pub(crate) struct StoredTaken {
+    scope: String,
+    name: String,
+    url: ItemRef,
     taken_at: UnixTime,
+}
+
+fn taken_key(scope: &str, name: &str, url: &ItemRef) -> Key {
+    Key::of(&[scope, name, url.url()])
 }
 
 /// Whether a run with `outcome` took the PR's request, so its label can go:
@@ -44,40 +66,47 @@ pub fn took_request(outcome: RunOutcome) -> bool {
 /// `at`, in the transaction that records the firing, before its launch: a
 /// crash then leaves the label for the next pass to remove, so the request
 /// launches at most once.
-pub fn take(db: &Write<'_>, scope: &str, name: &str, url: &ItemRef, at: UnixTime) -> Result<()> {
-    let record = Json::<TakenRecord>::new(StoredTaken { taken_at: at });
-    db.execute(
-        "INSERT INTO trigger_consumptions(scope,name,url,record) VALUES (?1,?2,?3,?4)
-            ON CONFLICT(scope,name,url) DO UPDATE SET record=excluded.record",
-        params![scope, name, url, record],
-    )?;
-    Ok(())
+pub fn take(tx: &Write<'_>, scope: &str, name: &str, url: &ItemRef, at: UnixTime) {
+    let taken = StoredTaken {
+        scope: scope.to_owned(),
+        name: name.to_owned(),
+        url: url.clone(),
+        taken_at: at,
+    };
+    tx.put(&TakenWriter::new(), taken);
 }
 
 /// Give back the request `run` was for, in the transaction that records
 /// the run, unless the run took it: the next pass then fires again.
-pub fn settle_run(db: &Write<'_>, scope: &str, name: &str, run: &TriggerRun) -> Result<()> {
-    match &run.item {
-        Some(url) if !took_request(run.outcome) => forget(db, scope, name, url),
-        _ => Ok(()),
+pub fn settle_run(tx: &Write<'_>, scope: &str, name: &str, run: &TriggerRun) {
+    if let Some(url) = &run.item
+        && !took_request(run.outcome)
+    {
+        forget(tx, scope, name, url);
     }
 }
 
 /// The PRs whose request the trigger `name` of `scope` took.
-pub fn taken(db: &Connection, scope: &str, name: &str) -> Result<HashSet<ItemRef>> {
-    Ok(db
-        .prepare("SELECT url FROM trigger_consumptions WHERE scope=?1 AND name=?2")?
-        .query_map(params![scope, name], |row| row.get::<_, ItemRef>(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn taken(state: &State, scope: &str, name: &str) -> HashSet<ItemRef> {
+    (state.find::<TakenKind>(&BY_TRIGGER, &trigger_key(scope, name)))
+        .map(|taken| taken.url.clone())
+        .collect()
 }
 
 /// Forget the PR `url`, whose label the trigger removed.
-pub fn forget(db: &Write<'_>, scope: &str, name: &str, url: &ItemRef) -> Result<()> {
-    db.execute(
-        "DELETE FROM trigger_consumptions WHERE scope=?1 AND name=?2 AND url=?3",
-        params![scope, name, url],
-    )?;
-    Ok(())
+pub fn forget(tx: &Write<'_>, scope: &str, name: &str, url: &ItemRef) {
+    tx.remove(&TakenWriter::new(), &taken_key(scope, name, url));
+}
+
+/// Forget the PRs whose requests the triggers of `scope` took.
+pub(crate) fn forget_scope(tx: &Write<'_>, scope: &str) {
+    let state = tx.state();
+    for taken in state.find::<TakenKind>(&BY_SCOPE, &Key::new(scope)) {
+        tx.remove(
+            &TakenWriter::new(),
+            &taken_key(scope, &taken.name, &taken.url),
+        );
+    }
 }
 
 #[cfg(test)]

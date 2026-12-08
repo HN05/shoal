@@ -9,9 +9,21 @@
   "properties": {
     "expires_at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "key": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
     }
   },
   "required": [
+    "scope",
+    "name",
+    "key",
     "expires_at"
   ],
   "title": "StoredKey",

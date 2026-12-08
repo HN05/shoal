@@ -1,19 +1,31 @@
-//! The runner's schema: the tables of `shoal-runner` that only it and the
-//! daemon use, with the migrations that bring an older database to this
+//! The runner's schema: the record kinds of `shoal-runner`, and its tables
+//! that only it and the daemon use, with the migrations that bring an older database to this
 //! build's version. They live apart from the rest of the subsystem so that
 //! two changes that each add a migration conflict here.
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
+
+use crate::triggers::state::{consumptions::TakenKind, records as runs};
+use crate::triggers::unowned::clock::ClockKind;
+
+mod records;
 
 /// The runner's schema.
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 11,
+    version: 12,
     floor: 5,
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[],
+    kinds: &[
+        runs::StateKind::INFO,
+        runs::RunKind::INFO,
+        runs::KeyKind::INFO,
+        runs::SubjectKind::INFO,
+        ClockKind::INFO,
+        TakenKind::INFO,
+    ],
     table_references: &[],
 };
 
@@ -72,6 +84,11 @@ const MIGRATIONS: &[Migration] = &[
             &["launch", "permissions", "limits"],
             "skip_queue",
         )])),
+    ),
+    (
+        12,
+        include_str!("migrations/0012_triggers_in_records.sql"),
+        Some(Step::Before(records::move_triggers)),
     ),
 ];
 

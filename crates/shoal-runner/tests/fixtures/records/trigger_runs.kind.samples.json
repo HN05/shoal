@@ -1,0 +1,322 @@
+[
+  {
+    "at": 1700000100,
+    "id": 1,
+    "name": "nightly",
+    "origin": "source",
+    "outcome": "started",
+    "queue_entry": "entry-1",
+    "scope": "global"
+  },
+  {
+    "at": 1700000200,
+    "id": 2,
+    "name": "nightly",
+    "origin": "manual",
+    "outcome": "skipped",
+    "reason": "a run of the trigger still works",
+    "scope": "global"
+  },
+  {
+    "at": 1700000000,
+    "id": 3,
+    "item": "https://forge.example/team/repo/issues/12",
+    "name": "unowned",
+    "origin": "source",
+    "outcome": "started",
+    "scope": "global",
+    "space_id": "space-1"
+  },
+  {
+    "at": 1700000300,
+    "id": 13,
+    "item": "https://forge.example/team/repo/pulls/7",
+    "name": "review",
+    "origin": "source",
+    "outcome": "continued",
+    "scope": "global",
+    "space_id": "space-1"
+  },
+  {
+    "at": 1700000400,
+    "id": 14,
+    "item": "https://forge.example/team/repo/pulls/7",
+    "name": "review",
+    "origin": "source",
+    "outcome": "duplicate",
+    "scope": "global"
+  },
+  {
+    "at": 1700000500,
+    "id": 15,
+    "name": "review",
+    "origin": "manual",
+    "outcome": "failed",
+    "reason": "the launch failed",
+    "scope": "global"
+  },
+  {
+    "at": 0,
+    "id": 4,
+    "launch": {
+      "key": "issue-12",
+      "launch": {
+        "agent": "claude",
+        "base": "main",
+        "blockers": [
+          "12"
+        ],
+        "branch": "fix",
+        "carried_copy": {
+          "files": "0123456789abcdef0123456789abcdef01234567",
+          "name": "fix-copy"
+        },
+        "checkpoint": 2,
+        "ci": {
+          "named": "https://forge.example/team/repo/actions/runs/3"
+        },
+        "copy": "current",
+        "directory": "/repo",
+        "disposable": true,
+        "env": {
+          "TERM": "xterm"
+        },
+        "fork": "session-1",
+        "forwarded": {
+          "base_branch": "main",
+          "commit": "0123456789abcdef0123456789abcdef01234567",
+          "origin": "https://forge.example/team/repo.git",
+          "tracked_config": "[pr]\n"
+        },
+        "git_profile": "work",
+        "here": true,
+        "in": {
+          "space": "3"
+        },
+        "issue": "pick",
+        "machine": "laptop",
+        "mode": "worker",
+        "model": {
+          "effort": "high",
+          "model": "opus"
+        },
+        "name": "Fix login",
+        "needs_this_machine": true,
+        "now": true,
+        "parent": "3",
+        "path": "/work/fix",
+        "permissions": {
+          "admin": "deny",
+          "api_writes": "direct",
+          "ci_approve": "propose",
+          "control_any_space": "propose",
+          "daemon": "deny",
+          "decide": "deny",
+          "issue_open": "direct",
+          "issue_other_repositories": "deny",
+          "merge": "gate",
+          "notifications": "direct",
+          "pr_open": "propose",
+          "pr_review": "propose",
+          "push": "deny",
+          "skip_queue": "direct",
+          "triggers": "deny",
+          "user_holds": "propose"
+        },
+        "pr": {
+          "named": "12"
+        },
+        "priority": 75,
+        "prompt": "Start here",
+        "replace": true,
+        "repository": "team/repo",
+        "setup": "repository",
+        "setup_env": {
+          "PATH": "/usr/bin"
+        },
+        "skip_setup": true,
+        "target": "https://forge.example/team/repo/issues/12",
+        "task": [
+          "Fix the login"
+        ],
+        "unplaceable": "no terminal host"
+      }
+    },
+    "name": "trigger-0",
+    "origin": "source",
+    "outcome": "queued",
+    "scope": "global",
+    "space_id": "work"
+  },
+  {
+    "at": 1,
+    "id": 5,
+    "launch": {
+      "key": null,
+      "launch": {
+        "ci": "pick",
+        "claim": "shared",
+        "copy": {
+          "space": "4"
+        },
+        "fork_from": {
+          "space": "4"
+        },
+        "forwarded": {},
+        "in": "current",
+        "issue": {
+          "named": "12"
+        },
+        "model": {
+          "effort": "low"
+        },
+        "permissions": {
+          "admin": "direct",
+          "decide": "direct",
+          "issue_open": "gate",
+          "issue_other_repositories": "gate",
+          "merge": "propose",
+          "push": "gate"
+        },
+        "pr": "pick",
+        "reads": [
+          "5"
+        ],
+        "setup": "config"
+      }
+    },
+    "name": "trigger-1",
+    "origin": "source",
+    "outcome": "queued",
+    "scope": "global",
+    "space_id": "work"
+  },
+  {
+    "at": 2,
+    "id": 6,
+    "launch": {
+      "key": "issue-12",
+      "launch": {
+        "model": {
+          "model": "sonnet"
+        },
+        "permissions": {
+          "issue_other_repositories": "direct",
+          "pr_open": "direct",
+          "push": "direct"
+        }
+      }
+    },
+    "name": "trigger-2",
+    "origin": "source",
+    "outcome": "queued",
+    "scope": "global",
+    "space_id": "work"
+  },
+  {
+    "at": 3,
+    "id": 7,
+    "launch": {
+      "key": null,
+      "launch": {
+        "permissions": {
+          "issue_other_repositories": "propose",
+          "push": "propose"
+        }
+      }
+    },
+    "name": "trigger-3",
+    "origin": "source",
+    "outcome": "queued",
+    "scope": "global",
+    "space_id": "work"
+  },
+  {
+    "at": 4,
+    "id": 8,
+    "launch": {
+      "key": "issue-12",
+      "launch": {
+        "permissions": {
+          "merge": "deny",
+          "pr_open": "gate"
+        }
+      }
+    },
+    "name": "trigger-4",
+    "origin": "source",
+    "outcome": "queued",
+    "scope": "global",
+    "space_id": "work"
+  },
+  {
+    "at": 5,
+    "id": 9,
+    "launch": {
+      "key": null,
+      "launch": {}
+    },
+    "name": "trigger-5",
+    "origin": "source",
+    "outcome": "queued",
+    "scope": "global",
+    "space_id": "work"
+  },
+  {
+    "at": 6,
+    "id": 10,
+    "launch": {
+      "key": "issue-12",
+      "launch": {
+        "pooled": {
+          "id": "space-7",
+          "number": 7
+        }
+      }
+    },
+    "name": "trigger-6",
+    "origin": "source",
+    "outcome": "queued",
+    "scope": "global",
+    "space_id": "work"
+  },
+  {
+    "at": 7,
+    "id": 11,
+    "launch": {
+      "key": null,
+      "launch": {
+        "forwarded": {
+          "source": {
+            "kind": "trigger",
+            "name": "nightly"
+          }
+        }
+      }
+    },
+    "name": "trigger-7",
+    "origin": "source",
+    "outcome": "queued",
+    "scope": "global",
+    "space_id": "work"
+  },
+  {
+    "at": 8,
+    "id": 12,
+    "launch": {
+      "key": "issue-12",
+      "launch": {
+        "forwarded": {
+          "source": {
+            "kind": "manual"
+          }
+        }
+      }
+    },
+    "name": "trigger-8",
+    "origin": "source",
+    "outcome": "queued",
+    "scope": "global",
+    "space_id": "work"
+  }
+]

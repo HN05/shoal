@@ -1,9 +1,11 @@
 use super::*;
 
 pub(super) fn taken() -> Vec<StoredTaken> {
-    vec![StoredTaken {
-        taken_at: UnixTime::from_seconds(1_700_000_000),
-    }]
+    let taken = serde_json::json!([
+        {"scope": "global", "name": "review", "url": "https://forge.example/team/repo/pulls/7",
+            "taken_at": 1_700_000_000},
+    ]);
+    serde_json::from_value(taken).unwrap()
 }
 
 #[test]

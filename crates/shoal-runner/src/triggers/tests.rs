@@ -26,7 +26,8 @@ async fn set_state(fixture: &Fixture, name: &str, counted_from: UnixTime, fired:
                 counted_from,
                 last_fired_at: fired,
             };
-            state::records::keep_state(tx, &scope, &name, &state)
+            state::records::keep_state(tx, &scope, &name, &state);
+            Ok(())
         })
         .await
         .unwrap();
@@ -36,14 +37,8 @@ async fn set_state(fixture: &Fixture, name: &str, counted_from: UnixTime, fired:
 /// oldest first.
 pub(super) async fn runs_of(runner: &Runner, fixture: &Fixture, name: &str) -> Vec<TriggerRun> {
     let (scope, name) = (fixture.repository().to_string(), name.to_owned());
-    runner
-        .store
-        .read(move |tx| {
-            let newest_first = state::records::runs(tx, &scope, &name)?;
-            Ok(newest_first.into_iter().rev().map(|(_, run)| run).collect())
-        })
-        .await
-        .unwrap()
+    let newest_first = state::records::runs(&runner.store.state(), &scope, &name);
+    newest_first.into_iter().rev().map(|(_, run)| run).collect()
 }
 
 /// The runs of the repository's trigger `name`, oldest first.
@@ -221,7 +216,10 @@ async fn record_started(
     fixture
         .runner
         .store
-        .write(move |tx| state::record(tx, &scope, &name, &run, None))
+        .write(move |tx| {
+            state::record(tx, &scope, &name, &run, None);
+            Ok(())
+        })
         .await
         .unwrap();
 }

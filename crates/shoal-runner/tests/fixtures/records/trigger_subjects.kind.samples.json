@@ -1,0 +1,8 @@
+[
+  {
+    "name": "review",
+    "scope": "global",
+    "space_id": "space-1",
+    "subject": "forge.example/team/repo#12"
+  }
+]

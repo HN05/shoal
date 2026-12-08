@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "ItemRef": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -17,13 +20,24 @@
         }
       ]
     },
+    "name": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    },
     "unowned_since": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "url": {
+      "$ref": "#/$defs/ItemRef"
     }
   },
   "required": [
-    "unowned_since",
-    "held_until"
+    "scope",
+    "name",
+    "url",
+    "unowned_since"
   ],
   "title": "StoredClock",
   "type": "object"

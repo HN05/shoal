@@ -117,6 +117,9 @@
     "ItemInput": {
       "type": "string"
     },
+    "ItemRef": {
+      "type": "string"
+    },
     "Launch": {
       "properties": {
         "agent": {
@@ -686,6 +689,27 @@
       ],
       "type": "string"
     },
+    "QueueEntryId": {
+      "type": "string"
+    },
+    "RunOrigin": {
+      "enum": [
+        "source",
+        "manual"
+      ],
+      "type": "string"
+    },
+    "RunOutcome": {
+      "enum": [
+        "started",
+        "continued",
+        "queued",
+        "skipped",
+        "duplicate",
+        "failed"
+      ],
+      "type": "string"
+    },
     "Setup": {
       "oneOf": [
         {
@@ -734,24 +758,106 @@
     },
     "StartTarget": {
       "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "Waiting": {
+      "properties": {
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "launch": {
+          "$ref": "#/$defs/Launch"
+        }
+      },
+      "required": [
+        "launch",
+        "key"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "key": {
+    "at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "item": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ItemRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "launch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Waiting"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "origin": {
+      "$ref": "#/$defs/RunOrigin"
+    },
+    "outcome": {
+      "$ref": "#/$defs/RunOutcome"
+    },
+    "queue_entry": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/QueueEntryId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reason": {
       "type": [
         "string",
         "null"
       ]
     },
-    "launch": {
-      "$ref": "#/$defs/Launch"
+    "scope": {
+      "type": "string"
+    },
+    "space_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
-    "launch",
-    "key"
+    "id",
+    "scope",
+    "name",
+    "origin",
+    "outcome",
+    "at"
   ],
-  "title": "Waiting",
+  "title": "StoredRun",
   "type": "object"
 }

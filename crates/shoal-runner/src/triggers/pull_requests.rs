@@ -107,10 +107,7 @@ impl Runner {
             return Ok(HashSet::new());
         }
         let (scope, name) = (polled.trigger.scope(), polled.trigger.name.clone());
-        let taken = self
-            .store
-            .read(move |tx| state::consumptions::taken(tx, &scope, &name))
-            .await?;
+        let taken = state::consumptions::taken(&self.store.state(), &scope, &name);
         let (listed, unlisted): (HashSet<_>, HashSet<_>) =
             taken.into_iter().partition(|url| labelled.contains(url));
         for url in unlisted {
@@ -192,7 +189,10 @@ impl Runner {
     async fn forget_taken(&self, trigger: &Configured, item: &ItemRef) -> Result<()> {
         let (scope, name, item) = (trigger.scope(), trigger.name.clone(), item.clone());
         self.store
-            .write(move |tx| state::consumptions::forget(tx, &scope, &name, &item))
+            .write(move |tx| {
+                state::consumptions::forget(tx, &scope, &name, &item);
+                Ok(())
+            })
             .await
     }
 }

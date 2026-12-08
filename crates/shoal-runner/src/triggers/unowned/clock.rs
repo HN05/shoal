@@ -2,27 +2,51 @@
 //! unowned, and how long its last firing holds the next, in the store.
 use std::collections::HashSet;
 
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::items::reference::ItemRef;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::Index;
+use shoal_store::{Key, State, Write};
 
 use crate::time::UnixTime;
+use crate::triggers::state::records::trigger_key;
 
 shoal_store::stored_record! {
-    /// An issue's clocks, beside its trigger and its URL.
-    ClockRecord(StoredClock) in trigger_issues.record;
+    /// The clocks of an issue an `unowned_issue` trigger matches.
+    pub(crate) ClockKind(StoredClock) kind trigger_issues {
+        const INDEXES: &'static [Index<StoredClock>] = &[BY_TRIGGER, BY_SCOPE];
+
+        fn key(clock: &StoredClock) -> Key {
+            clock_key(&clock.scope, &clock.name, &clock.url)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = ClockWriter;
     samples = tests::clocks();
 }
 
-#[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredClock {
+const BY_TRIGGER: Index<StoredClock> = Index {
+    name: "by_trigger",
+    key: |clock| Some(trigger_key(&clock.scope, &clock.name)),
+};
+
+const BY_SCOPE: Index<StoredClock> = Index {
+    name: "by_scope",
+    key: |clock| Some(Key::new(clock.scope.as_str())),
+};
+
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredClock {
+    scope: String,
+    name: String,
+    url: ItemRef,
     unowned_since: UnixTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     held_until: Option<UnixTime>,
+}
+
+fn clock_key(scope: &str, name: &str, url: &ItemRef) -> Key {
+    Key::of(&[scope, name, url.url()])
 }
 
 /// What a pass changes of a trigger's clocks: the issues it no longer
@@ -65,82 +89,76 @@ pub struct Tracked {
 /// one no longer among them goes, so it starts again once it is back.
 /// Returns them all.
 pub fn track(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     scope: &str,
     name: &str,
     matched: &HashSet<ItemRef>,
     now: UnixTime,
-) -> Result<Vec<Tracked>> {
-    let kept = tracked(db, scope, name)?;
+) -> Vec<Tracked> {
+    let kept = tracked(&tx.state(), scope, name);
     let Changes { gone, new } = changes(&kept, matched);
     for url in gone {
-        db.execute(
-            "DELETE FROM trigger_issues WHERE scope=?1 AND name=?2 AND url=?3",
-            params![scope, name, url],
-        )?;
+        tx.remove(&ClockWriter::new(), &clock_key(scope, name, url));
     }
-    let record = Json::<ClockRecord>::new(StoredClock {
-        unowned_since: now,
-        held_until: None,
-    });
     for url in new {
-        db.execute(
-            "INSERT OR IGNORE INTO trigger_issues(scope,name,url,record) VALUES (?1,?2,?3,?4)",
-            params![scope, name, url, record],
-        )?;
+        let clock = StoredClock {
+            scope: scope.to_owned(),
+            name: name.to_owned(),
+            url: url.clone(),
+            unowned_since: now,
+            held_until: None,
+        };
+        tx.put(&ClockWriter::new(), clock);
     }
-    tracked(db, scope, name)
+    tracked(&tx.state(), scope, name)
 }
 
 /// The issues the trigger matched while unowned at its last pass, longest
 /// unowned first.
-pub fn tracked(db: &Connection, scope: &str, name: &str) -> Result<Vec<Tracked>> {
-    let mut tracked = db
-        .prepare("SELECT url,record FROM trigger_issues WHERE scope=?1 AND name=?2")?
-        .query_map(params![scope, name], |row| {
-            let stored = row.get::<_, Json<ClockRecord>>(1)?.into_inner();
-            Ok(Tracked {
-                url: row.get(0)?,
-                unowned_since: stored.unowned_since,
-                held_until: stored.held_until,
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+pub fn tracked(state: &State, scope: &str, name: &str) -> Vec<Tracked> {
+    let mut tracked: Vec<Tracked> = (state
+        .find::<ClockKind>(&BY_TRIGGER, &trigger_key(scope, name)))
+    .map(|clock| Tracked {
+        url: clock.url.clone(),
+        unowned_since: clock.unowned_since,
+        held_until: clock.held_until,
+    })
+    .collect();
     in_order(&mut tracked);
-    Ok(tracked)
+    tracked
 }
 
 /// Forget the clocks of the trigger `name` of `scope`, so each issue's
 /// starts again.
-pub fn forget(db: &Write<'_>, scope: &str, name: &str) -> Result<()> {
-    db.execute(
-        "DELETE FROM trigger_issues WHERE scope=?1 AND name=?2",
-        params![scope, name],
-    )?;
-    Ok(())
+pub fn forget(tx: &Write<'_>, scope: &str, name: &str) {
+    let state = tx.state();
+    for clock in state.find::<ClockKind>(&BY_TRIGGER, &trigger_key(scope, name)) {
+        tx.remove(&ClockWriter::new(), &clock_key(scope, name, &clock.url));
+    }
+}
+
+/// Forget the clocks of the triggers of `scope`.
+pub(crate) fn forget_scope(tx: &Write<'_>, scope: &str) {
+    let state = tx.state();
+    for clock in state.find::<ClockKind>(&BY_SCOPE, &Key::new(scope)) {
+        tx.remove(
+            &ClockWriter::new(),
+            &clock_key(scope, &clock.name, &clock.url),
+        );
+    }
 }
 
 /// Hold the trigger's next firing for `url` until `until`.
-pub fn hold(db: &Write<'_>, scope: &str, name: &str, url: &ItemRef, until: UnixTime) -> Result<()> {
-    let stored = db
-        .query_row(
-            "SELECT record FROM trigger_issues WHERE scope=?1 AND name=?2 AND url=?3",
-            params![scope, name, url],
-            |row| row.get::<_, Json<ClockRecord>>(0),
-        )
-        .optional()?;
-    let Some(stored) = stored else {
-        return Ok(());
+pub fn hold(tx: &Write<'_>, scope: &str, name: &str, url: &ItemRef, until: UnixTime) {
+    let state = tx.state();
+    let Some(stored) = state.get::<ClockKind>(&clock_key(scope, name, url)) else {
+        return;
     };
-    let record = Json::<ClockRecord>::new(StoredClock {
+    let held = StoredClock {
         held_until: Some(until),
-        ..stored.into_inner()
-    });
-    db.execute(
-        "UPDATE trigger_issues SET record=?4 WHERE scope=?1 AND name=?2 AND url=?3",
-        params![scope, name, url, record],
-    )?;
-    Ok(())
+        ..stored.clone()
+    };
+    tx.put(&ClockWriter::new(), held);
 }
 
 #[cfg(test)]

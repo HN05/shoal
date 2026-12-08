@@ -204,7 +204,10 @@ async fn a_request_taken_before_a_crash_only_loses_its_label() {
     // leaves.
     let (scope, pr) = (fixture.repository().to_string(), forge.pr());
     (fixture.runner.store)
-        .write(move |tx| state::consumptions::take(tx, &scope, "review", &pr, start))
+        .write(move |tx| {
+            state::consumptions::take(tx, &scope, "review", &pr, start);
+            Ok(())
+        })
         .await
         .unwrap();
 

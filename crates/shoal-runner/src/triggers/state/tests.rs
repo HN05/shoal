@@ -1,13 +1,13 @@
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::triggers::{RunOrigin, RunOutcome, TriggerRun};
 
-use super::{State, forget_repository, keep_key, record, state};
+use super::{State, forget_repository, keep_key, keep_subject, record, state, subjects};
 use crate::time::UnixTime;
 
 #[test]
 fn forgetting_a_repository_drops_its_triggers_state_alone() -> anyhow::Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let now = UnixTime::now();
     let run = TriggerRun {
         at: now,
@@ -18,28 +18,30 @@ fn forgetting_a_repository_drops_its_triggers_state_alone() -> anyhow::Result<()
         queue_entry: None,
         item: None,
     };
+    let space = shoal_ids::space_ids::SpaceId::from("space");
     for scope in ["gone", "kept", "global"] {
-        state(db, scope, "nightly", now)?;
-        record(db, scope, "nightly", &run, None)?;
-        keep_key(db, scope, "nightly", "issue-12", now)?;
+        state(db, scope, "nightly", now);
+        record(db, scope, "nightly", &run, None);
+        keep_key(db, scope, "nightly", "issue-12", now);
+        keep_subject(db, scope, "nightly", "subject", &space);
         let issue = "https://forge.example/team/repo/issues/12".parse()?;
-        crate::triggers::unowned::clock::track(db, scope, "nightly", &[issue].into(), now)?;
+        crate::triggers::unowned::clock::track(db, scope, "nightly", &[issue].into(), now);
         let pr = "https://forge.example/team/repo/pulls/7".parse()?;
-        super::consumptions::take(db, scope, "nightly", &pr, now)?;
+        super::consumptions::take(db, scope, "nightly", &pr, now);
     }
     forget_repository(db, &RepositoryId::from("gone".to_owned()))?;
-    for table in [
-        "trigger_states",
-        "trigger_runs",
-        "trigger_keys",
-        "trigger_issues",
-        "trigger_consumptions",
-    ] {
-        let scopes: Vec<String> = db
-            .prepare(&format!("SELECT scope FROM {table} ORDER BY scope"))?
-            .query_map([], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        assert_eq!(scopes, ["global", "kept"], "{table}");
+    let kept = db.state();
+    let keys = super::records::keys(&kept);
+    for scope in ["gone", "kept", "global"] {
+        let held = [
+            super::records::state(&kept, scope, "nightly").is_some(),
+            !super::records::runs(&kept, scope, "nightly").is_empty(),
+            keys.iter().any(|key| key.scope == scope),
+            !subjects(&kept, scope, "nightly").is_empty(),
+            !crate::triggers::unowned::clock::tracked(&kept, scope, "nightly").is_empty(),
+            !super::consumptions::taken(&kept, scope, "nightly").is_empty(),
+        ];
+        assert_eq!(held, [scope != "gone"; 6], "{scope}");
     }
     Ok(())
 }

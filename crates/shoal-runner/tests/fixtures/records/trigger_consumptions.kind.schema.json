@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "ItemRef": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -7,11 +10,23 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "name": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    },
     "taken_at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "url": {
+      "$ref": "#/$defs/ItemRef"
     }
   },
   "required": [
+    "scope",
+    "name",
+    "url",
     "taken_at"
   ],
   "title": "StoredTaken",

@@ -1,0 +1,8 @@
+[
+  {
+    "name": "review",
+    "scope": "global",
+    "taken_at": 1700000000,
+    "url": "https://forge.example/team/repo/pulls/7"
+  }
+]

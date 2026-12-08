@@ -124,9 +124,10 @@ impl Runner {
         self.store
             .write(move |tx| {
                 if let Some(run) = &skipped {
-                    state::record(tx, &scope, &name, run, None)?;
+                    state::record(tx, &scope, &name, run, None);
                 }
-                state::count_from(tx, &scope, &name, counted_to)
+                state::count_from(tx, &scope, &name, counted_to);
+                Ok(())
             })
             .await
     }
@@ -143,10 +144,7 @@ impl Runner {
             return Ok(());
         }
         let (scope, name) = (trigger.scope(), trigger.name.clone());
-        let queued = self
-            .store
-            .read(move |tx| state::queued(tx, &scope, &name))
-            .await?;
+        let queued = state::queued(&self.store.state(), &scope, &name);
         let Some(queued) = queued else {
             return Ok(());
         };
@@ -164,7 +162,10 @@ impl Runner {
             .launch_trigger(daemon, trigger, &firing, queued.waiting)
             .await?;
         self.store
-            .write(move |tx| state::settle(tx, queued.id, &run))
+            .write(move |tx| {
+                state::settle(tx, queued.id, &run);
+                Ok(())
+            })
             .await
     }
 
@@ -177,7 +178,7 @@ impl Runner {
     ) -> Result<state::State> {
         let (scope, name) = (trigger.scope(), trigger.name.clone());
         self.store
-            .write(move |tx| state::state(tx, &scope, &name, now))
+            .write(move |tx| Ok(state::state(tx, &scope, &name, now)))
             .await
     }
 }

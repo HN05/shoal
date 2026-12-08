@@ -64,11 +64,11 @@ impl Runner {
         let taken = firing.item.clone().filter(|_| firing.consumes);
         self.store
             .write(move |tx| {
-                state::fired(tx, &scope, &name, at)?;
-                match &taken {
-                    Some(url) => state::consumptions::take(tx, &scope, &name, url, at),
-                    None => Ok(()),
+                state::fired(tx, &scope, &name, at);
+                if let Some(url) = &taken {
+                    state::consumptions::take(tx, &scope, &name, url, at);
                 }
+                Ok(())
             })
             .await?;
         let ran = match self.dispatch(daemon, trigger, &firing).await {
@@ -192,13 +192,9 @@ impl Runner {
             return Ok(Overlapping::Free);
         }
         let (scope, name) = (trigger.scope(), trigger.name.clone());
-        let (queued, last) = self
-            .store
-            .read(move |tx| {
-                let queued = state::queued(tx, &scope, &name)?;
-                Ok((queued.is_some(), state::last_started(tx, &scope, &name)?))
-            })
-            .await?;
+        let records = self.store.state();
+        let queued = state::queued(&records, &scope, &name).is_some();
+        let last = state::last_started(&records, &scope, &name);
         if queued {
             return Ok(Overlapping::Waiting);
         }
@@ -228,7 +224,10 @@ impl Runner {
         };
         let opened = space.clone();
         self.store
-            .write(move |tx| state::opened(tx, run, &opened))
+            .write(move |tx| {
+                state::opened(tx, run, &opened);
+                Ok(())
+            })
             .await?;
         Ok(Started::Space(space))
     }
@@ -297,7 +296,10 @@ impl Runner {
         let (scope, name) = (trigger.scope(), trigger.name.clone());
         let expires = firing.at + trigger.trigger.key_window.duration();
         self.store
-            .write(move |tx| state::keep_key(tx, &scope, &name, &key, expires))
+            .write(move |tx| {
+                state::keep_key(tx, &scope, &name, &key, expires);
+                Ok(())
+            })
             .await
     }
 
@@ -321,7 +323,7 @@ impl Runner {
     async fn key_is_live(&self, trigger: &Configured, key: &str, now: UnixTime) -> Result<bool> {
         let (scope, name, key) = (trigger.scope(), trigger.name.clone(), key.to_owned());
         self.store
-            .write(move |tx| state::key_is_live(tx, &scope, &name, &key, now))
+            .write(move |tx| Ok(state::key_is_live(tx, &scope, &name, &key, now)))
             .await
     }
 
@@ -351,11 +353,11 @@ impl Runner {
         let (run, waiting) = (ran.run.clone(), ran.waiting.clone());
         self.store
             .write(move |tx| {
-                state::record(tx, &scope, &name, &run, waiting.as_ref())?;
-                match consumes {
-                    true => state::consumptions::settle_run(tx, &scope, &name, &run),
-                    false => Ok(()),
+                state::record(tx, &scope, &name, &run, waiting.as_ref());
+                if consumes {
+                    state::consumptions::settle_run(tx, &scope, &name, &run);
                 }
+                Ok(())
             })
             .await
     }

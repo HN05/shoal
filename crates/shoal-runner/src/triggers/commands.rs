@@ -120,10 +120,7 @@ impl Runner {
     async fn trigger_status(&self, trigger: &Configured, now: UnixTime) -> Result<TriggerStatus> {
         let state = self.trigger_state(trigger, now).await?;
         let (scope, name) = (trigger.scope(), trigger.name.clone());
-        let last_run = self
-            .store
-            .read(move |tx| state::last_run(tx, &scope, &name))
-            .await?;
+        let last_run = state::last_run(&self.store.state(), &scope, &name);
         let source = &trigger.trigger.source;
         let next_at = (!state.paused)
             .then(|| source.next(state.counted_from, state.last_fired_at))

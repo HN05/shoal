@@ -37,9 +37,7 @@ impl Runner {
             return Ok(None);
         };
         let (scope, name) = (trigger.scope(), trigger.name.clone());
-        let started = (self.store)
-            .read(move |tx| state::subjects(tx, &scope, &name))
-            .await?;
+        let started = state::subjects(&self.store.state(), &scope, &name);
         if started.is_empty() {
             return Ok(None);
         }
@@ -47,7 +45,10 @@ impl Runner {
         let continuation = decide::decide(&subject, &started, &live);
         let (scope, name, ended) = (trigger.scope(), trigger.name.clone(), continuation.ended);
         (self.store)
-            .write(move |tx| state::forget_subjects(tx, &scope, &name, &ended))
+            .write(move |tx| {
+                state::forget_subjects(tx, &scope, &name, &ended);
+                Ok(())
+            })
             .await?;
         Ok((continuation.space).map(|space| Continued { space, subject }))
     }
@@ -87,7 +88,10 @@ impl Runner {
         };
         let (scope, name, space) = (trigger.scope(), trigger.name.clone(), space.clone());
         self.store
-            .write(move |tx| state::keep_subject(tx, &scope, &name, &subject.key, &space))
+            .write(move |tx| {
+                state::keep_subject(tx, &scope, &name, &subject.key, &space);
+                Ok(())
+            })
             .await
     }
 }

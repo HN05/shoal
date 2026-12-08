@@ -1,4 +1,5 @@
-//! The runner's rows that the daemon's tests record without the runner.
+//! The runner's records that the daemon's tests record or read without the
+//! runner.
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
@@ -34,4 +35,9 @@ pub fn amend_claim(
     change: impl FnOnce(&mut Claim),
 ) -> Result<()> {
     claimed::records::amend(tx, id, change)
+}
+
+/// How many runs the trigger `name` of `scope` keeps.
+pub fn trigger_runs(state: &shoal_store::State, scope: &str, name: &str) -> usize {
+    crate::triggers::state::records::runs(state, scope, name).len()
 }

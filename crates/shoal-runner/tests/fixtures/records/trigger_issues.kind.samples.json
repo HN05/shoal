@@ -1,0 +1,15 @@
+[
+  {
+    "held_until": 1700003600,
+    "name": "unowned",
+    "scope": "global",
+    "unowned_since": 1700000000,
+    "url": "https://forge.example/team/repo/issues/12"
+  },
+  {
+    "name": "unowned",
+    "scope": "global",
+    "unowned_since": 1700000100,
+    "url": "https://forge.example/team/repo/issues/13"
+  }
+]
