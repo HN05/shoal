@@ -78,7 +78,7 @@ async fn a_reported_limit_stands_until_the_proxy_or_its_execution_ends() {
         .agents
         .finish_execution(
             &*fixture.daemon,
-            execution,
+            execution.clone(),
             crate::executions::ExecutionKind::Command,
             Some(0),
         )
