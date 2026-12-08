@@ -392,7 +392,6 @@ pub struct UpstreamLimit {
     /// When the upstream said it lifts, such as a usage limit's reset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<crate::time::UnixTime>,
-    #[serde(default)]
     pub key: LimitKey,
     /// The API the refused request spoke.
     #[serde(default, skip_serializing_if = "Option::is_none")]

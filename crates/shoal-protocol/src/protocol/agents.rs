@@ -121,7 +121,6 @@ pub enum AgentMethod {
     ReportUpstreamAnswered {
         workspace: SpaceSelector,
         execution: ExecutionId,
-        #[serde(default)]
         key: crate::executions::LimitKey,
     },
     /// The agent `execution` runs read a key from its terminal at `at`, as
