@@ -2,8 +2,9 @@
 
 In Forgejo, open **Actions → release → Run workflow**, select `main`, and enter
 `MAJOR.MINOR.PATCH` or leave it blank for the next unused patch version.
-Entering the already-tagged version on `main` resumes an interrupted publication
-from that immutable tag without creating another version commit.
+Entering the version `main` holds resumes an interrupted publication without
+creating another version commit: from its immutable tag, or from its version
+commit when the release stopped after the merge, before tagging.
 
 The workflow waits for the required CI checks on the `main` commit it releases,
 and stops unless both passed. It then updates both Cargo versions, creates and

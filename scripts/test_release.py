@@ -305,10 +305,30 @@ class ReleaseTests(unittest.TestCase):
             release.resume("0.2.0")
         run.assert_not_called()
 
-    def test_resume_requires_an_existing_tag(self):
-        with patch.object(release, "git", return_value=""), \
-                patch.object(release, "run"), self.assertRaisesRegex(
-                    ValueError, "existing release tag"):
+    def test_resume_without_a_tag_publishes_mains_version_commit(self):
+        log = "\n".join([f"{'n' * 40} Fix the daemon",
+                         f"{'v' * 40} chore: prepare release v0.2.0",
+                         f"{'p' * 40} chore: prepare release v0.1.9"])
+
+        def git(*args):
+            return {("status", "--porcelain"): "", ("tag", "--list", "v0.2.0"): "",
+                    ("log", "--first-parent", "--format=%H %s", "origin/main"): log}[args]
+
+        with patch.object(release, "git", side_effect=git), \
+                patch.object(release, "run") as run, \
+                patch.object(release, "publish") as publish:
+            release.resume("0.2.0")
+            run.assert_any_call("git", "checkout", "--detach", "v" * 40)
+            publish.assert_called_once_with("0.2.0", False, merged_commit="v" * 40)
+
+    def test_resume_requires_a_tag_or_version_commit(self):
+        def git(*args):
+            return {("status", "--porcelain"): "", ("tag", "--list", "v0.2.0"): "",
+                    ("log", "--first-parent", "--format=%H %s", "origin/main"):
+                        f"{'p' * 40} chore: prepare release v0.2.01"}[args]
+
+        with patch.object(release, "git", side_effect=git), \
+                patch.object(release, "run"), self.assertRaisesRegex(ValueError, "0.2.0"):
             release.resume("0.2.0")
 
     def test_ci_publishes_with_repository_api_without_cli_login(self):

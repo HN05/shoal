@@ -353,13 +353,24 @@ def publish_merged(pr, repository, number, validated_tree):
 def resume(version):
     if git("status", "--porcelain"):
         raise ValueError("resume requires a clean checkout")
-    tag = version_tag(version)
     run("git", "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main", "--tags")
-    if not git("tag", "--list", tag):
-        raise ValueError("the current version can only resume from its existing release tag")
-    sha = git("rev-parse", f"refs/tags/{tag}^{{commit}}")
+    sha = released_commit(version)
     run("git", "checkout", "--detach", sha)
     publish(version, False, merged_commit=sha)
+
+
+def released_commit(version):
+    """The commit that releases *version*: its tag's, else main's version commit for it,
+    which a release left untagged when it stopped after the merge."""
+    tag = version_tag(version)
+    if git("tag", "--list", tag):
+        return git("rev-parse", f"refs/tags/{tag}^{{commit}}")
+    subject = f"{VERSION_COMMIT}{version}"
+    for line in git("log", "--first-parent", "--format=%H %s", "origin/main").splitlines():
+        sha, _, line_subject = line.partition(" ")
+        if line_subject == subject:
+            return sha
+    raise ValueError(f"main holds no tag or version commit for {version}")
 
 
 def merge_release_pr(repository, number):

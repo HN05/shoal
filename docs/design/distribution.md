@@ -134,8 +134,9 @@ Homebrew taps.
 The workflow bumps the version in a PR and merges it under normal branch
 protection. It tags the exact merged commit, and attaches the
 binaries built from that tag. It never tags a later commit, downgrades or
-force-merges. Selecting the version already tagged resumes from that tag, so an
-interrupted release finishes without another version.
+force-merges. Selecting the version `main` holds resumes from its tag, or from
+its version commit when no tag followed the merge, so an interrupted release
+finishes without another version.
 
 ### Checks
 
