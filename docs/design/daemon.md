@@ -812,6 +812,10 @@ keys, over the overlay:
   of its own.
 - A kind may name the journal event of its removal, which the store records
   for a removal a cascade makes too.
+- A kind may also derive the journal event of a put from the record the
+  write began with and the one it leaves, which the store records as it
+  appends the put. A write that changes a record several times journals the
+  change once.
 
 Replay checks nothing, since it trusts the log. A test build checks after
 each commit that changes records that the indexes it kept match indexes
@@ -901,8 +905,8 @@ name or a completion, is journaled by that writer, since a trigger cannot
 tell which field of a record changed. A migration's writes journal nothing:
 it rewrites what the store holds and changes no space, and the journal reads
 the tables in the current shapes, which an earlier version lacks. Once a
-table's records move into the log, the writer of its batch derives their
-events instead, by comparing each put with the record it replaces.
+table's records move into the log, their kind derives their events instead,
+as [Invariants](#invariants) says.
 
 A trigger only records events through the journal's functions, and changes
 no table itself. The Rust operation of the table's owner makes every other

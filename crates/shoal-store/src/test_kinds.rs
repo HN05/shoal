@@ -1,6 +1,8 @@
 //! Record kinds and tables the store's own tests declare, which exercise
 //! every invariant a kind declares and both directions of the boundary.
 use serde::{Deserialize, Serialize};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::state::QueueState;
 
 use crate::boundary::TableReference;
@@ -136,6 +138,12 @@ impl Kind for Notes {
 
     fn key(note: &Note) -> Key {
         Key::new(note.id.as_str())
+    }
+
+    /// A note that closes completes the space its text names.
+    fn change_event(old: Option<&Note>, new: &Note) -> Option<(SpaceId, SpaceEvent)> {
+        let closes = new.state == Step::Closed && old.is_none_or(|old| old.state == Step::Open);
+        closes.then(|| (SpaceId::from(new.text.as_str()), SpaceEvent::Completed))
     }
 }
 

@@ -245,6 +245,15 @@ pub trait Kind: Sized + 'static {
     fn removal_event(_record: &Self::Record) -> Option<(SpaceId, SpaceEvent)> {
         None
     }
+
+    /// The event the journal records of a write that puts `new` where the
+    /// write began with `old`, none before the record's first put.
+    fn change_event(
+        _old: Option<&Self::Record>,
+        _new: &Self::Record,
+    ) -> Option<(SpaceId, SpaceEvent)> {
+        None
+    }
 }
 
 /// The handle that writes the records of a kind. Its owner crate alone
@@ -316,6 +325,9 @@ pub trait KindInfo: Send + Sync + 'static {
 
     #[doc(hidden)]
     fn removal_event(&self, record: &Stored) -> Option<(SpaceId, SpaceEvent)>;
+
+    #[doc(hidden)]
+    fn change_event(&self, old: Option<&Stored>, new: &Stored) -> Option<(SpaceId, SpaceEvent)>;
 }
 
 /// The kind `K` as [`KindInfo`], which
@@ -411,6 +423,10 @@ impl<K: Kind> KindInfo for Info<K> {
 
     fn removal_event(&self, record: &Stored) -> Option<(SpaceId, SpaceEvent)> {
         K::removal_event(typed::<K>(record))
+    }
+
+    fn change_event(&self, old: Option<&Stored>, new: &Stored) -> Option<(SpaceId, SpaceEvent)> {
+        K::change_event(old.map(typed::<K>), typed::<K>(new))
     }
 }
 

@@ -155,6 +155,38 @@ async fn a_lifecycle_moves_only_as_its_kind_declares() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_put_journals_the_event_its_kind_derives_from_the_record_the_write_began_with()
+-> Result<()> {
+    let (_dir, store) = store().await?;
+    let space = shoal_ids::space_ids::SpaceId::from("space");
+    let seeded = space.clone();
+    (store.write(move |tx| crate::test_support::seeds::bare_space(tx, &seeded))).await?;
+    let note = |state, text: &str| Note {
+        state,
+        text: text.to_owned(),
+        ..Note::new("a")
+    };
+    write(&store, move |tx| {
+        tx.put(&NoteWriter, note(Step::Open, "space"))
+    })
+    .await?;
+    write(&store, move |tx| {
+        tx.put(&NoteWriter, note(Step::Closed, "space"));
+        tx.put(&NoteWriter, note(Step::Closed, "space"));
+    })
+    .await?;
+    write(&store, move |tx| {
+        tx.put(&NoteWriter, note(Step::Closed, "space"))
+    })
+    .await?;
+    let kinds = (store.read_log(move |db| crate::test_support::journal::kinds(db, &space))).await?;
+    // The seed journals the space's creation; the note's close journals one
+    // completion.
+    assert_eq!(kinds, ["created", "completed"]);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_removal_cascades_to_its_referrers_as_entries_of_their_own() -> Result<()> {
     let (_dir, store) = store().await?;
     write(&store, |tx| {

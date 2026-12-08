@@ -221,8 +221,9 @@ fn check_record(tx: &Connection, state: &State, live: &Live, kind: &str, key: &K
 }
 
 /// Append a state entry for each record of `touched` that `state` changes
-/// from `base`, and return the last one's sequence number with the bytes
-/// their bodies take; none when they change nothing.
+/// from `base`, with the journal event of each put whose kind names one,
+/// and return the last entry's sequence number with the bytes their bodies
+/// take; none when they change nothing.
 fn append(
     tx: &Connection,
     base: &State,
@@ -249,6 +250,9 @@ fn append(
                     == Some(&body)
                 {
                     continue;
+                }
+                if let Some((space, event)) = info.change_event(before, after) {
+                    crate::journal::record_caused(tx, &space, event, None, None)?;
                 }
                 log::Packed::Put(body)
             }
