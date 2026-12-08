@@ -561,7 +561,7 @@ pub fn record_command_ran(
 /// The sequence number of the log's last entry, which no event of the
 /// journal comes after.
 pub async fn latest_id(store: &Store) -> Result<EventCursor> {
-    let last = store.read_log(change_log::last_sequence).await?;
+    let last = store.read_log(|db| change_log::last_sequence(db)).await?;
     Ok(EventCursor::new(last.get()))
 }
 

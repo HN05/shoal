@@ -227,14 +227,19 @@ impl Store {
     /// Run once in a deferred transaction on one of the store's read-only
     /// connections, for a read of the log. It runs beside the store's
     /// thread, so history reads neither wait for writes nor hold them up.
+    /// Its [`Read::state`] holds the records published before it began,
+    /// so its tables hold at least what they name, and may hold later
+    /// commits too.
     #[track_caller]
     pub fn read_log<T: Send + 'static>(
         &self,
-        operation: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
+        operation: impl FnOnce(&Read<'_>) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
         let caller = Location::caller();
+        let state = self.live.state();
         async move {
-            let (result, timing) = self.readers.run(operation).await?;
+            let read = move |db: &Connection| operation(&Read::new(db, state.as_ref().clone()));
+            let (result, timing) = self.readers.run(read).await?;
             count(caller, timing);
             result
         }

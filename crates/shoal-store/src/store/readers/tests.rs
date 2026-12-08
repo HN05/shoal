@@ -90,3 +90,20 @@ async fn a_cancelled_read_holds_its_place_until_it_ends() -> Result<()> {
     let _every = tokio::time::timeout(Duration::from_secs(60), every).await??;
     Ok(())
 }
+
+#[tokio::test]
+async fn a_log_read_holds_the_records_published_before_it_began() -> Result<()> {
+    use crate::test_kinds::{Note, NoteWriter, Notes, SCHEMAS};
+    let root = tempfile::tempdir()?;
+    let store =
+        crate::test_support::unsynced_store_with(root.path().join("state.db"), SCHEMAS).await?;
+    store
+        .write(|tx| {
+            tx.put(&NoteWriter, Note::new("a"));
+            Ok(())
+        })
+        .await?;
+    let read = store.read_log(|read| Ok(read.state().get::<Notes>(&"a".into()).is_some()));
+    assert!(read.await?, "the read holds the note written before it");
+    Ok(())
+}
