@@ -28,6 +28,7 @@ mod job_admission;
 mod job_records;
 mod job_stops;
 mod jobs;
+mod lease_records;
 mod leases;
 mod lifecycles;
 mod link_records;

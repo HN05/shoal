@@ -1400,6 +1400,13 @@ pub trait LeaseRecords: Send + Sync {
     /// The leases each space `among` covers holds that keep it, of those
     /// that hold any.
     fn held_leases(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, HeldLeases>>;
+
+    /// The ports the workspace `id` reserved.
+    fn workspace_ports(
+        &self,
+        state: &shoal_store::State,
+        id: &SpaceId,
+    ) -> Vec<shoal_protocol::model::PortReservation>;
 }
 
 /// The numbers of spaces, which a hub's sequence gives.

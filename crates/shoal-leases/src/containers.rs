@@ -404,7 +404,7 @@ impl Leases {
         project: &'a ContainerProject,
         worktree: Option<&'a Path>,
     ) -> Result<Compose<'a>> {
-        let ports = self.reserved_ports(Some(&project.workspace_id)).await?;
+        let ports = self.reserved_ports(Some(&project.workspace_id));
         Ok(Compose::at(project, worktree, ports).await)
     }
 

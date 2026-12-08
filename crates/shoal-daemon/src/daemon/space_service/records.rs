@@ -334,6 +334,14 @@ impl LeaseRecords for SpaceRecords {
     fn held_leases(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, HeldLeases>> {
         shoal_leases::held::held_among(db, among)
     }
+
+    fn workspace_ports(
+        &self,
+        state: &shoal_store::State,
+        id: &SpaceId,
+    ) -> Vec<shoal_protocol::model::PortReservation> {
+        shoal_leases::ports::records::ports(state, Some(id))
+    }
 }
 
 impl NumberRecords for SpaceRecords {

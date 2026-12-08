@@ -1,0 +1,15 @@
+[
+  {
+    "env_var": "SHOAL_PORT_WEB",
+    "name": "web",
+    "port": 4000,
+    "reason": "Serve the API",
+    "workspace_id": "work"
+  },
+  {
+    "env_var": "DB_PORT",
+    "name": "db",
+    "port": 4001,
+    "workspace_id": "work"
+  }
+]

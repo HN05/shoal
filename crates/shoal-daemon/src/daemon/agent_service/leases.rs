@@ -1,6 +1,5 @@
 //! The leases executions and agents hold.
 use crate::daemon::Manager;
-use crate::model::PortReservation;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Leases;
@@ -35,12 +34,5 @@ impl Leases for Manager {
         launch: &'a shoal_protocol::demos::Launch,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.leases.give_demo_its_leases(execution, id, launch))
-    }
-
-    fn reserved_ports<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<PortReservation>>> {
-        Box::pin(self.leases.reserved_ports(Some(id)))
     }
 }

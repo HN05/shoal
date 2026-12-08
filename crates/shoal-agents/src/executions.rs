@@ -642,7 +642,7 @@ impl Agents {
                 home.reserve(tx, &*records, kind, agent, parent_execution.as_ref())?;
                 // Under the write lock emptying caches takes, and undone with
                 // the execution's row when the directories cannot be prepared.
-                let provisions = home.provide(tx, &caches)?;
+                let provisions = home.provide(&tx.state(), &*records, &caches)?;
                 let scope_token = home.scope_token(&tx.state())?;
                 // Only commands may reattach: setup and merge hold daemon
                 // gates that a restart releases.

@@ -11,7 +11,8 @@ use shoal_store::among::Among;
 
 use crate::daemon::LeaseRecords;
 
-/// Spaces that lease nothing: no simulator waits to be cleaned.
+/// Spaces that lease nothing: no simulator waits to be cleaned, and no
+/// workspace reserved a port.
 pub(crate) struct Unleased;
 
 impl LeaseRecords for Unleased {
@@ -25,5 +26,13 @@ impl LeaseRecords for Unleased {
 
     fn held_leases(&self, _: &Read<'_>, _: &Among) -> Result<HashMap<SpaceId, HeldLeases>> {
         Ok(HashMap::new())
+    }
+
+    fn workspace_ports(
+        &self,
+        _: &shoal_store::State,
+        _: &SpaceId,
+    ) -> Vec<shoal_protocol::model::PortReservation> {
+        Vec::new()
     }
 }

@@ -19,6 +19,7 @@ pub mod operation_kinds;
 pub mod operations;
 pub mod origins;
 pub mod parent_records;
+#[cfg(test)]
 mod ports;
 mod read;
 pub mod records;
@@ -53,7 +54,6 @@ pub use guards::{
 pub use kinds::Key;
 pub use migrations::CORE;
 pub use narrowings::{narrowing, narrowing_column};
-pub use ports::{PortRecord, port_record, ports};
 pub use read::Read;
 pub use rows::{
     MadeForRecord, REPOSITORY_COLUMNS, RepositoryRecord, WORKSPACE_COLUMNS, free_repository_number,

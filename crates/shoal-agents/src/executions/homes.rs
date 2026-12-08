@@ -1,7 +1,6 @@
 //! What an execution takes from the space it runs in, whose records differ by
 //! kind. Registration asks nothing else of a space's kind.
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::Connection;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -11,7 +10,7 @@ use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 use super::{ExecutionKind, ExecutionKindExt, ProcessDirectories};
 use crate::Agents;
 use crate::config::Effective;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Records};
 use crate::fsutil::off_runtime;
 use crate::model::ExecutionSpace;
 use crate::model::PortReservation;
@@ -60,11 +59,11 @@ impl Agents {
         &self,
         home: Home,
     ) -> Result<(Home, BTreeMap<String, OsString>, Vec<PortReservation>)> {
-        let caches = home.caches();
+        let (caches, records) = (home.caches(), self.records.clone());
         let (home, provisions) = self
             .store
             .write(move |tx| {
-                let provisions = home.provide(tx, &caches)?;
+                let provisions = home.provide(&tx.state(), &*records, &caches)?;
                 Ok((home, provisions))
             })
             .await?;
@@ -245,7 +244,8 @@ impl Home {
     /// processes use, created when missing; a chat reserves no ports.
     pub fn provide(
         &self,
-        tx: &Connection,
+        state: &State,
+        records: &dyn Records,
         caches: &BTreeMap<String, crate::config::repo::Cache>,
     ) -> Result<Provisions> {
         match self {
@@ -254,7 +254,7 @@ impl Home {
                 repository,
                 ..
             } => Ok(Provisions {
-                ports: shoal_store::ports(tx, Some(&workspace.id))?,
+                ports: records.leases().workspace_ports(state, &workspace.id),
                 directories: ProcessDirectories::prepare(repository, caches, &workspace.id)?,
             }),
             Self::Chat {

@@ -1,7 +1,9 @@
 //! Opt-in storage benchmark: cargo test --release connection_setup -- --ignored --nocapture
 use super::*;
+use crate::executions::{ExecutionRecord, StoredExecution};
+use crate::records::Json;
 use crate::schema::migrate::migrate;
-use crate::{WORKSPACE_COLUMNS, executions, ports, require_ready, workspace};
+use crate::{WORKSPACE_COLUMNS, executions, require_ready, workspace};
 use shoal_core::outln;
 use shoal_ids::space_ids::SpaceId;
 use std::{
@@ -157,10 +159,6 @@ async fn inspection(backend: &Backend, metrics: &Arc<Metrics>, id: SpaceId) -> R
     backend
         .run(metrics.clone(), move |db| {
             assert_eq!(executions(db, &id)?.len(), 1);
-            ports(db, Some(&id))?;
-            db.prepare("SELECT * FROM resource_leases WHERE workspace_id=?1")?
-                .query_map([&id], |_| Ok(()))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
             Ok(())
         })
         .await?;
@@ -173,40 +171,31 @@ async fn inspection(backend: &Backend, metrics: &Arc<Metrics>, id: SpaceId) -> R
         .await
 }
 
-async fn allocation(
-    backend: &Backend,
-    metrics: &Arc<Metrics>,
-    id: SpaceId,
-    client: usize,
-) -> Result<()> {
-    let owner = id.clone();
-    backend
-        .run(metrics.clone(), move |db| {
-            let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-            require_ready(&tx, &owner)?;
-            tx.execute(
-                r#"INSERT INTO ports(workspace_id,name,port,env_var,record)
-                    VALUES (?1,?2,?3,?2,'{"reason":null}')"#,
-                rusqlite::params![owner, format!("port{client}"), 20000 + client as i64],
-            )?;
-            tx.commit()?;
-            Ok(())
-        })
-        .await?;
-    backend
-        .run(metrics.clone(), move |db| {
-            let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-            assert_eq!(
-                tx.execute(
-                    "DELETE FROM ports WHERE workspace_id=?1 AND name=?2",
-                    rusqlite::params![id, format!("port{client}")]
-                )?,
-                1
-            );
-            tx.commit()?;
-            Ok(())
-        })
-        .await
+/// Record the model the execution of space `id` runs, then clear it, each
+/// in a write of its own, as the daemon rewrites an execution's record while
+/// it runs.
+async fn recording(backend: &Backend, metrics: &Arc<Metrics>, id: SpaceId) -> Result<()> {
+    let running = StoredExecution {
+        model: Some("opus".into()),
+        ..StoredExecution::default()
+    };
+    for record in [running, StoredExecution::default()] {
+        let id = id.clone();
+        backend
+            .run(metrics.clone(), move |db| {
+                let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+                require_ready(&tx, &id)?;
+                let updated = tx.execute(
+                    "UPDATE executions SET record=?2 WHERE id=?1",
+                    rusqlite::params![id, Json::<ExecutionRecord>::new(record)],
+                )?;
+                assert_eq!(updated, 1);
+                tx.commit()?;
+                Ok(())
+            })
+            .await?;
+    }
+    Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -240,7 +229,7 @@ async fn connection_setup() -> Result<()> {
                                 let start = Instant::now();
                                 let id = SpaceId::from((client % rows).to_string());
                                 if mixed && iteration % 5 == 0 {
-                                    allocation(&backend, &metrics, id, client).await?;
+                                    recording(&backend, &metrics, id).await?;
                                 } else {
                                     inspection(&backend, &metrics, id).await?;
                                 }

@@ -10,7 +10,7 @@ use rusqlite::{Connection, StatementStatus};
 use crate::Schema;
 
 /// A database with the current core schema whose ten owners each hold two
-/// ports, resource leases and executions.
+/// executions.
 pub fn populated_database() -> Result<Connection> {
     populated_database_with(&[])
 }
@@ -18,10 +18,7 @@ pub fn populated_database() -> Result<Connection> {
 /// [`populated_database`] with core and `schemas`.
 pub fn populated_database_with(schemas: &[&'static Schema]) -> Result<Connection> {
     let db = super::migrated_with(schemas)?;
-    db.execute_batch(
-        "PRAGMA foreign_keys=ON;
-        INSERT INTO resource_pools VALUES ('global','pool','{}');",
-    )?;
+    db.execute_batch("PRAGMA foreign_keys=ON;")?;
     add_owners(&db, 0, 10)?;
     Ok(db)
 }
@@ -44,16 +41,6 @@ fn add_owners(db: &Connection, start: i64, end: i64) -> Result<()> {
         // Insert in reverse name order to exercise the explicit list ordering.
         for name in ["z", "a"] {
             let id = format!("{owner}-{name}");
-            let port = 1000 + n * 2 + i64::from(name == "a");
-            db.execute(
-                r#"INSERT INTO ports VALUES (?1,?2,?3,?2,'{"reason":"retained"}')"#,
-                rusqlite::params![owner, name, port],
-            )?;
-            db.execute(r#"INSERT INTO resource_leases(id,workspace_id,scope,pool,name,mode,acquirer,
-                    acquirer_id,record)
-                VALUES (?1,?2,'global','pool',?3,'read','user','00000000-0000-0000-0000-000000000000',
-                    '{"resource":"member","reason":"retained","created_at":123}')"#,
-                [&id, &owner, name])?;
             db.execute(
                 "INSERT INTO executions(id,space_id,state) VALUES (?1,?2,'running')",
                 [&id, &owner],

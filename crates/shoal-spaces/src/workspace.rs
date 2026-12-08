@@ -115,6 +115,7 @@ impl Spaces {
         .collect();
         let selector = SpaceSelector::id(&workspace.id);
         let resources = daemon.leases().list_resources(Some(&selector)).await?;
+        let records = self.records.clone();
         let mut inspection = self
             .store
             .read(move |db| {
@@ -124,7 +125,7 @@ impl Spaces {
                     pr_cleanup,
                     executions: store::executions(db, &workspace.id)?,
                     places,
-                    ports: store::ports(db, Some(&workspace.id))?,
+                    ports: records.leases().workspace_ports(db.state(), &workspace.id),
                     resources,
                     simulators,
                     workspace,

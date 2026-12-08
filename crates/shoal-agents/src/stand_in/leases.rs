@@ -1,14 +1,15 @@
-//! The running leases a test gives asleep agents, which memory pressure
-//! stops.
+//! The leases a test gives agents: running ones of asleep agents, which
+//! memory pressure stops, and no ports.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::model::PortReservation;
+use shoal_store::State;
 use std::sync::atomic::Ordering;
 
 use super::Recorded;
-use crate::daemon::Leases;
+use crate::daemon::{LeaseRecords, Leases};
 
 impl Leases for Recorded {
     fn stop_a_sleepers_running_lease(&self) -> BoxFuture<'_, bool> {
@@ -34,11 +35,11 @@ impl Leases for Recorded {
     ) -> BoxFuture<'a, Result<()>> {
         Absent.give_demo_its_leases(execution, id, launch)
     }
+}
 
-    fn reserved_ports<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<PortReservation>>> {
-        Absent.reserved_ports(id)
+impl LeaseRecords for Recorded {
+    /// The fixture's workspaces reserve no ports.
+    fn workspace_ports(&self, _: &State, _: &SpaceId) -> Vec<PortReservation> {
+        Vec::new()
     }
 }

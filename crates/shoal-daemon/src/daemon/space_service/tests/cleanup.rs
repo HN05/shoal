@@ -204,14 +204,7 @@ async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
         sweep(&manager, &mut Timers::default()).await.unwrap();
 
         assert!(manager.spaces.workspace_by_id(&workspace.id).await.is_err());
-        assert!(
-            manager
-                .leases
-                .reserved_ports(None)
-                .await
-                .unwrap()
-                .is_empty()
-        );
+        assert!(manager.leases.reserved_ports(None).is_empty());
         assert!(
             manager
                 .leases
@@ -687,14 +680,7 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
     sweep(&manager, &mut timers).await.unwrap();
     assert!(!workspace.path.exists());
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
-    assert!(
-        manager
-            .leases
-            .reserved_ports(None)
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert!(manager.leases.reserved_ports(None).is_empty());
     assert_eq!(
         git::run(
             &repository_dir,

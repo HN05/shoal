@@ -1,0 +1,3 @@
+-- The ports move into the store's records, which the migration's Rust
+-- appended from core's ports table. Core keeps that table, unread, until the
+-- floor passes this migration.

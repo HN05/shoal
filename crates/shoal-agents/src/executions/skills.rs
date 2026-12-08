@@ -10,6 +10,7 @@ use super::homes::Home;
 use crate::Agents;
 use crate::agent::Agent;
 use crate::daemon::Daemon;
+use crate::fsutil::off_runtime;
 use crate::log;
 
 impl Agents {
@@ -77,12 +78,12 @@ impl Agents {
     /// with its ports and directories.
     async fn process_environment(&self, home: Home) -> Result<(Home, BTreeMap<String, OsString>)> {
         let caches = home.caches();
-        let (home, provisions) = (self.store)
-            .read(move |db| {
-                let provisions = home.provide(db, &caches)?;
-                Ok((home, provisions))
-            })
-            .await?;
+        let (state, records) = (self.store.state(), self.records.clone());
+        let (home, provisions) = off_runtime::run(move || {
+            let provisions = home.provide(&state, &*records, &caches)?;
+            Ok((home, provisions))
+        })
+        .await?;
         let environment = home.environment(&provisions.ports, &provisions.directories);
         Ok((home, environment))
     }

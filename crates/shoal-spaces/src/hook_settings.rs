@@ -101,10 +101,7 @@ impl Spaces {
             ),
             None => None,
         };
-        let id = space.id.clone();
-        let ports = (self.store)
-            .read(move |tx| crate::store::ports(tx, Some(&id)))
-            .await?;
+        let ports = (self.records.leases()).workspace_ports(&self.store.state(), &space.id);
         let caches = match &repository {
             Some(repository) => crate::caches::directories(repository, &settings.caches)?,
             None => BTreeMap::new(),

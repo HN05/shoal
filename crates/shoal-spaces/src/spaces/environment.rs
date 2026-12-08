@@ -50,11 +50,11 @@ impl Spaces {
         let configured = settings.env;
         let repository_name = repository.display_name().to_owned();
         let workspace_id = workspace.id.clone();
-        let paths = self.paths.clone();
+        let (paths, records) = (self.paths.clone(), self.records.clone());
         self.store
             .read(move |tx| {
                 store::require_ready(tx, &workspace_id)?;
-                let ports = store::ports(tx, Some(&workspace_id))?;
+                let ports = records.leases().workspace_ports(tx.state(), &workspace_id);
                 let mut values = env::render_configured_environment(
                     &configured,
                     &workspace,

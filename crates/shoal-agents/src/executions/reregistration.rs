@@ -1,6 +1,8 @@
 //! A running execution's wrapper registers again after continuing from the
 //! installed binary: it gets a new plan and records what its registration
 //! records.
+use std::collections::BTreeMap;
+
 use anyhow::{Context, Result};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -10,7 +12,8 @@ use shoal_store::Write;
 use shoal_core::ai::SkillDirectory;
 
 use crate::Agents;
-use crate::daemon::Daemon;
+use crate::config::repo::Cache;
+use crate::daemon::{Daemon, Records};
 use crate::executions::homes::Home;
 use crate::executions::homes::Provisions;
 use crate::model::ExecutionPlan;
@@ -34,10 +37,11 @@ impl Agents {
         let unclosed = crate::places::place_claim(place.iter().map(|place| &place.origin));
         let (home, scope_token, provisions) = {
             let id = id.to_owned();
-            let caches = home.caches();
+            let (caches, records) = (home.caches(), self.records.clone());
             self.claims
                 .write_unclaimed(unclosed, move |tx| {
-                    let (scope_token, provisions) = register_again(tx, &id, &home, place, &caches)?;
+                    let (scope_token, provisions) =
+                        register_again(tx, &id, &home, place, &*records, &caches)?;
                     Ok((home, scope_token, provisions))
                 })
                 .await?
@@ -73,7 +77,8 @@ fn register_again(
     id: &ExecutionId,
     home: &Home,
     place: Option<ExecutionPlace>,
-    caches: &std::collections::BTreeMap<String, crate::config::repo::Cache>,
+    records: &dyn Records,
+    caches: &BTreeMap<String, Cache>,
 ) -> Result<(ScopeToken, Provisions)> {
     // Only commands, which may reattach, keep their token.
     let scope_token = (super::registrations::get(tx, id)?.scope_token)
@@ -81,5 +86,5 @@ fn register_again(
     if let Some(place) = &place {
         crate::places::record_execution_place(tx, id, home.id(), place)?;
     }
-    Ok((scope_token, home.provide(tx, caches)?))
+    Ok((scope_token, home.provide(&tx.state(), records, caches)?))
 }

@@ -1,12 +1,10 @@
 //! Cooperative TCP port reservations owned by a worktree.
 pub use crate::model::PortRequest;
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::Connection;
-use rusqlite::params;
 use rustix::io::Errno;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 use std::{
     io,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -29,6 +27,7 @@ use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::approvals::{ApprovalRequest, PortSpecification, Specification, Target};
 use shoal_protocol::space_names::SpaceSelector;
 
+pub mod records;
 mod selection;
 #[cfg(test)]
 mod tests;
@@ -158,7 +157,7 @@ impl Leases {
         selector: &SpaceSelector,
     ) -> Result<PortOverview> {
         let workspace = daemon.spaces().workspace(selector).await?;
-        let reserved = self.reserved_ports(Some(&workspace.id)).await?;
+        let reserved = self.reserved_ports(Some(&workspace.id));
         Ok(PortOverview {
             workspace,
             reserved,
@@ -185,11 +184,8 @@ impl Leases {
 
     /// The ports the space `space` reserved, or every space's for `None`.
     /// Only a workspace reserves any, so a chat has none.
-    pub async fn reserved_ports(&self, space: Option<&SpaceId>) -> Result<Vec<PortReservation>> {
-        let space = space.cloned();
-        self.store
-            .read(move |db| store::ports(db, space.as_ref()))
-            .await
+    pub fn reserved_ports(&self, space: Option<&SpaceId>) -> Vec<PortReservation> {
+        records::ports(&self.store.state(), space)
     }
 
     pub async fn release_port(
@@ -210,11 +206,7 @@ impl Leases {
                         .approvals()
                         .release_approval(tx, &workspace.id, &target, &name)?;
                 ensure!(
-                    tx.execute(
-                        "DELETE FROM ports WHERE workspace_id=?1 AND name=?2",
-                        params![workspace.id, name]
-                    )? == 1
-                        || released,
+                    records::remove(tx, &workspace.id, &name) || released,
                     "unknown port reservation or approval request"
                 );
                 Ok(())
@@ -299,7 +291,8 @@ fn claim_port(
     claim: PortClaim,
 ) -> Result<(Acquisition, Option<String>)> {
     store::require_ready(tx, &claim.workspace_id)?;
-    let existing = store::ports(tx, Some(&claim.workspace_id))?;
+    let state = tx.state();
+    let existing = records::ports(&state, Some(&claim.workspace_id));
     if let Some(reservation) = existing.iter().find(|p| p.name == claim.name) {
         let renewed = renew_reservation(tx, reservation, claim.request)?;
         return Ok((Acquisition::Allocation(Allocation::Granted(renewed)), None));
@@ -330,7 +323,7 @@ fn claim_port(
             ));
         }
     }
-    let port = match select_port(tx, &claim)? {
+    let port = match select_port(&state, &claim)? {
         Selection::Reserve(port) => port,
         Selection::Suggest {
             requested,
@@ -359,7 +352,7 @@ fn claim_port(
         env_var: claim.env_var,
         reason: claim.reason,
     };
-    insert_reservation(tx, &reservation)?;
+    records::put(tx, reservation.clone());
     Ok((
         Acquisition::Allocation(Allocation::Granted(reservation)),
         conflict,
@@ -383,23 +376,16 @@ fn renew_reservation(
     );
     let mut reservation = existing.clone();
     if let Some(reason) = request.reason {
-        tx.execute(
-            "UPDATE ports SET record=?3 WHERE workspace_id=?1 AND name=?2",
-            params![
-                reservation.workspace_id,
-                reservation.name,
-                store::port_record(Some(&reason))
-            ],
-        )?;
         reservation.reason = Some(reason);
+        records::put(tx, reservation.clone());
     }
     Ok(reservation)
 }
 
 /// The preferred port when no reservation holds it and it is free, otherwise
 /// the first free port in the range, which the conflict policy may only suggest.
-fn select_port(tx: &Connection, claim: &PortClaim) -> Result<Selection> {
-    let reserved = store::ports(tx, None)?;
+fn select_port(state: &State, claim: &PortClaim) -> Result<Selection> {
+    let reserved = records::ports(state, None);
     if let Some(port) = claim.preferred
         && !reserved.iter().any(|p| p.port == port)
         && available(port)?
@@ -420,18 +406,4 @@ fn select_port(tx: &Connection, claim: &PortClaim) -> Result<Selection> {
         },
         _ => Selection::Reserve(port),
     })
-}
-
-fn insert_reservation(tx: &Write<'_>, reservation: &PortReservation) -> Result<()> {
-    tx.execute(
-        "INSERT INTO ports (workspace_id,name,port,env_var,record) VALUES (?1,?2,?3,?4,?5)",
-        params![
-            reservation.workspace_id,
-            reservation.name,
-            reservation.port,
-            reservation.env_var,
-            store::port_record(reservation.reason.as_deref())
-        ],
-    )?;
-    Ok(())
 }

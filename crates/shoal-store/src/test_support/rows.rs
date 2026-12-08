@@ -5,8 +5,7 @@ use rusqlite::{Connection, Row};
 use serde::Serialize;
 
 /// A database with the current schema holding the repository `repo`, its
-/// workspace `workspace`, that workspace's port `web` and its execution
-/// `execution`.
+/// workspace `workspace` and that workspace's execution `execution`.
 pub fn mapped_rows() -> Result<Connection> {
     let db = super::migrated()?;
     db.execute_batch(
@@ -19,8 +18,6 @@ pub fn mapped_rows() -> Result<Connection> {
                 base_commit,base_ref,git_dir,setup_finished)
                 VALUES ('workspace','/work','feature','failed','{"error":"setup error"}',
                     'abc','refs/heads/main','/git/worktrees/worker',1);
-            INSERT INTO ports(workspace_id,name,port,env_var,record)
-                VALUES ('workspace','web',12345,'WEB_PORT','{"reason":null}');
             INSERT INTO executions(id,space_id,state,record)
                 VALUES ('execution','workspace','unknown','{"wrapper":{"pid":123,"birth":"wrapper"},
                     "child":{"pid":456,"birth":"child"},"group_id":456,"agent":"claude"}');"#,

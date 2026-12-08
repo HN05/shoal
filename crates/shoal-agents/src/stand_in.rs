@@ -447,6 +447,7 @@ pub(crate) struct SuppliedRecords {
     setups: Box<dyn SetupRecords>,
     links: Box<dyn LinkRecords>,
     demos: Box<dyn DemoRecords>,
+    leases: Box<dyn LeaseRecords>,
     jobs: Box<dyn JobRecords>,
     changes: Box<dyn EditRecords>,
     scope: Box<dyn ScopeRecords>,
@@ -465,6 +466,7 @@ impl SuppliedRecords {
             setups: Box::new(recorded.clone()),
             links: Box::new(recorded.clone()),
             demos: Box::new(recorded.clone()),
+            leases: Box::new(recorded.clone()),
             jobs: Box::new(recorded.clone()),
             changes: Box::new(recorded.clone()),
             scope: Box::new(recorded.clone()),
@@ -491,6 +493,10 @@ impl Records for SuppliedRecords {
 
     fn demos(&self) -> &dyn DemoRecords {
         &*self.demos
+    }
+
+    fn leases(&self) -> &dyn LeaseRecords {
+        &*self.leases
     }
 
     fn jobs(&self) -> &dyn JobRecords {

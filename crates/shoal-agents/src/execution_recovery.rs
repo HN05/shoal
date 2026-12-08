@@ -229,7 +229,7 @@ impl Resumes<'_> {
             execution_id,
             workspace_id,
         } = self.restore;
-        let ports = daemon.leases().reserved_ports(workspace_id).await?;
+        let ports = (agents.records.leases()).workspace_ports(&agents.store.state(), workspace_id);
         let (narrowing, saved) = self.saved_narrowing().await?;
         let resumed = (agents.resume_agent_execution(daemon, execution_id, grant)).await;
         if saved.is_some() && !matches!(resumed, Ok(true)) {

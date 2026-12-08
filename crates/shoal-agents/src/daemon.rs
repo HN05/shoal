@@ -735,9 +735,6 @@ pub trait Leases: Send + Sync {
         id: &'a SpaceId,
         launch: &'a shoal_protocol::demos::Launch,
     ) -> BoxFuture<'a, Result<()>>;
-
-    fn reserved_ports<'a>(&'a self, id: &'a SpaceId)
-    -> BoxFuture<'a, Result<Vec<PortReservation>>>;
 }
 
 /// The memory agents' work takes.
@@ -850,6 +847,7 @@ pub trait Records: Send + Sync {
     fn setups(&self) -> &dyn SetupRecords;
     fn links(&self) -> &dyn LinkRecords;
     fn demos(&self) -> &dyn DemoRecords;
+    fn leases(&self) -> &dyn LeaseRecords;
     fn jobs(&self) -> &dyn JobRecords;
     fn edits(&self) -> &dyn EditRecords;
     fn scope(&self) -> &dyn ScopeRecords;
@@ -975,6 +973,13 @@ pub trait DemoRecords: Send + Sync {
         state: &shoal_store::State,
         id: &ExecutionId,
     ) -> Result<Option<shoal_protocol::demos::Launch>>;
+}
+
+/// The leases' records.
+#[interface]
+pub trait LeaseRecords: Send + Sync {
+    /// The ports the workspace `id` reserved.
+    fn workspace_ports(&self, state: &shoal_store::State, id: &SpaceId) -> Vec<PortReservation>;
 }
 
 /// The CI runner's records.
