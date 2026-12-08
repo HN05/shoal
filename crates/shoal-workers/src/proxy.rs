@@ -267,6 +267,7 @@ impl Reporter {
                     failure,
                     attempt,
                     wait,
+                    requested: _,
                 } => {
                     self.limited(failure, None).await;
                     self.retrying(turn_failure(failure), attempt, wait).await;
@@ -278,6 +279,7 @@ impl Reporter {
                     in_stream,
                     wait,
                     subagent,
+                    requested: _,
                 } => {
                     self.retry_done().await;
                     if let Some(wait) = wait {
@@ -289,7 +291,7 @@ impl Reporter {
                     }
                 }
                 // An upstream that answers refuses nothing until.
-                Event::Answered => self.answered().await,
+                Event::Answered(_) => self.answered().await,
                 Event::SubagentRequest => self.subagent_request().await,
             }
         }

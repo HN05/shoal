@@ -12,7 +12,7 @@ use crate::Failure;
 
 /// The API a request speaks, which says what its stream events mean.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Protocol {
+pub enum Protocol {
     AnthropicMessages,
     OpenAiResponses,
 }

@@ -241,7 +241,13 @@ async fn requests_reach_the_upstream_with_their_own_credentials() {
     assert_eq!(requests[0].headers["x-api-key"], "secret");
     assert_eq!(requests[0].headers["host"], upstream.addr.to_string());
     assert_eq!(requests[0].body, r#"{"model":"m"}"#);
-    assert_eq!(drain(&mut events), [Event::Answered]);
+    assert_eq!(
+        drain(&mut events),
+        [Event::Answered(Requested {
+            model: Some("m".into()),
+            ..messages()
+        })]
+    );
 }
 
 #[tokio::test]
@@ -290,13 +296,15 @@ async fn transient_failures_are_retried_until_the_upstream_recovers() {
                 failure: Failure::Overloaded,
                 attempt: 1,
                 wait: RETRYING.first_wait,
+                requested: messages(),
             },
             Event::Retrying {
                 failure: Failure::RateLimited,
                 attempt: 2,
                 wait: RETRYING.first_wait * 2,
+                requested: messages(),
             },
-            Event::Answered,
+            Event::Answered(messages()),
         ]
     );
 }
@@ -318,6 +326,7 @@ async fn an_outage_past_its_budget_reaches_the_agent_at_once() {
             in_stream: false,
             wait: None,
             subagent: false,
+            requested: messages(),
         })
     );
     let waited: Duration = events
@@ -361,6 +370,7 @@ async fn an_unreachable_upstream_is_retried_then_answers_bad_gateway() {
             in_stream: false,
             wait: None,
             subagent: false,
+            requested: messages(),
         })
     );
 }
@@ -412,8 +422,9 @@ async fn an_overload_before_any_content_is_retried_unseen() {
                 failure: Failure::Overloaded,
                 attempt: 1,
                 wait: RETRYING.first_wait,
+                requested: responses(),
             },
-            Event::Answered,
+            Event::Answered(responses()),
         ]
     );
 
@@ -426,7 +437,10 @@ async fn an_overload_before_any_content_is_retried_unseen() {
     let (status, _, body) = send(addr, Request::post("/responses"), r#"{"stream":true}"#).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, format!("{RESPONSE_CREATED}{RESPONSE_CONTENT}"));
-    assert_eq!(drain(&mut events).last(), Some(&Event::Answered));
+    assert_eq!(
+        drain(&mut events).last(),
+        Some(&Event::Answered(responses()))
+    );
 }
 
 #[tokio::test]
@@ -439,7 +453,7 @@ async fn a_failure_after_content_reaches_the_agent_as_it_came() {
     assert_eq!(body, stream);
     assert_eq!(upstream.requests().len(), 1);
     // The upstream answered: the failure came after content.
-    assert_eq!(drain(&mut events), [Event::Answered]);
+    assert_eq!(drain(&mut events), [Event::Answered(messages())]);
 }
 
 #[tokio::test]
@@ -463,6 +477,7 @@ async fn a_streaming_codex_request_ends_its_turn_once_the_proxy_gives_up() {
             in_stream: true,
             wait: None,
             subagent: false,
+            requested: responses(),
         })
     );
 
@@ -484,6 +499,7 @@ async fn a_streaming_codex_request_ends_its_turn_once_the_proxy_gives_up() {
             in_stream: true,
             wait: None,
             subagent: false,
+            requested: responses(),
         })
     );
 
@@ -503,6 +519,7 @@ async fn a_streaming_codex_request_ends_its_turn_once_the_proxy_gives_up() {
             in_stream: false,
             wait: None,
             subagent: false,
+            requested: responses(),
         })
     );
 }
@@ -528,6 +545,7 @@ async fn a_retry_the_upstream_never_answers_gives_up_with_the_outage() {
             in_stream: false,
             wait: None,
             subagent: false,
+            requested: messages(),
         })
     );
 }
@@ -569,7 +587,10 @@ async fn a_comment_that_keeps_a_stream_alive_is_no_content() {
     let (addr, mut events) = proxy(upstream.url("")).await;
     let (_, _, body) = send(addr, Request::post("/v1/messages"), r#"{"stream":true}"#).await;
     assert_eq!(body, complete);
-    assert_eq!(drain(&mut events).last(), Some(&Event::Answered));
+    assert_eq!(
+        drain(&mut events).last(),
+        Some(&Event::Answered(messages()))
+    );
 }
 
 #[tokio::test]
@@ -587,6 +608,7 @@ async fn a_stream_that_keeps_ending_early_reaches_the_agent_as_a_failure() {
             in_stream: false,
             wait: None,
             subagent: false,
+            requested: responses(),
         })
     );
 
@@ -604,6 +626,7 @@ async fn a_stream_that_keeps_ending_early_reaches_the_agent_as_a_failure() {
             in_stream: true,
             wait: None,
             subagent: false,
+            requested: responses(),
         })
     );
 }
@@ -631,6 +654,7 @@ async fn a_usage_limit_ends_the_turn_at_once_with_the_upstreams_own_error() {
             in_stream: true,
             wait: Some(Duration::from_secs(7200)),
             subagent: false,
+            requested: responses(),
         }]
     );
 
@@ -658,6 +682,7 @@ async fn a_usage_limit_ends_the_turn_at_once_with_the_upstreams_own_error() {
             in_stream: false,
             wait: Some(Duration::from_secs(7200)),
             subagent: false,
+            requested: responses(),
         }]
     );
 }
@@ -697,6 +722,7 @@ async fn a_claude_subscription_limit_waits_for_the_reset_its_headers_name() {
             in_stream: false,
             wait: Some(Duration::from_secs(7200)),
             subagent: false,
+            requested: messages(),
         }]
     );
 
@@ -806,6 +832,7 @@ async fn a_rate_limit_inside_a_claude_stream_waits_for_the_reset_its_headers_nam
             in_stream: true,
             wait: Some(Duration::from_secs(7200)),
             subagent: false,
+            requested: messages(),
         }]
     );
 }
@@ -829,6 +856,7 @@ async fn a_spent_quota_ends_the_turn_at_once_in_either_form() {
         in_stream: true,
         wait: None,
         subagent: false,
+        requested: responses(),
     };
     assert_eq!(drain(&mut events), std::slice::from_ref(&ended));
     // As a 429, which alone would be a rate limit, it ends the stream with
@@ -896,6 +924,7 @@ async fn a_usage_limit_inside_the_stream_ends_the_turn_at_once() {
             in_stream: true,
             wait: Some(Duration::from_secs(7200)),
             subagent: false,
+            requested: responses(),
         }]
     );
 }
@@ -914,4 +943,20 @@ async fn a_failure_whose_body_never_ends_is_retried_by_its_status() {
     clock.expire().await;
     let (status, _, body) = drive(&clock, async { request.await.unwrap() }).await;
     assert_eq!((status, body.as_str()), (StatusCode::OK, "done"));
+}
+
+/// What a request to Anthropic's Messages API that names no model asks for.
+fn messages() -> Requested {
+    Requested {
+        model: None,
+        api: Some(Protocol::AnthropicMessages),
+    }
+}
+
+/// What a request to OpenAI's Responses API that names no model asks for.
+fn responses() -> Requested {
+    Requested {
+        model: None,
+        api: Some(Protocol::OpenAiResponses),
+    }
 }

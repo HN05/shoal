@@ -99,6 +99,7 @@ async fn only_an_agent_without_a_failure_hook_has_its_turn_ended_by_the_proxy() 
                 in_stream: true,
                 wait: Some(std::time::Duration::from_secs(60)),
                 subagent,
+                requested: Default::default(),
             })
             .unwrap();
         drop(sender);
@@ -132,6 +133,7 @@ async fn only_an_agent_without_a_failure_hook_has_its_turn_ended_by_the_proxy() 
             in_stream: true,
             wait: None,
             subagent: false,
+            requested: Default::default(),
         })
         .unwrap();
     drop(sender);
@@ -234,19 +236,21 @@ async fn the_reporter_sends_each_change_once_and_clears_only_what_it_reported() 
         in_stream: false,
         wait: Some(std::time::Duration::from_secs(7200)),
         subagent: false,
+        requested: Default::default(),
     };
     for event in [
         Event::Retrying {
             failure: Failure::Overloaded,
             attempt: 1,
             wait: std::time::Duration::from_secs(1),
+            requested: Default::default(),
         },
         limited.clone(),
         // Each request the given-up outage fails names the same reset.
         limited,
-        Event::Answered,
+        Event::Answered(Default::default()),
         // Nothing is left to clear.
-        Event::Answered,
+        Event::Answered(Default::default()),
     ] {
         sender.send(event).unwrap();
     }
@@ -289,14 +293,21 @@ async fn a_rate_limit_or_spent_quota_is_reported_once_until_the_upstream_answers
         failure: Failure::RateLimited,
         attempt,
         wait: std::time::Duration::from_secs(1),
+        requested: Default::default(),
     };
     let spent = Event::Failed {
         failure: Failure::Exhausted,
         in_stream: false,
         wait: None,
         subagent: false,
+        requested: Default::default(),
     };
-    for event in [retrying(1), retrying(2), spent, Event::Answered] {
+    for event in [
+        retrying(1),
+        retrying(2),
+        spent,
+        Event::Answered(Default::default()),
+    ] {
         sender.send(event).unwrap();
     }
     drop(sender);
@@ -340,6 +351,7 @@ async fn a_limit_the_proxy_keeps_meeting_is_sent_again_after_a_while() {
         in_stream: false,
         wait: None,
         subagent: false,
+        requested: Default::default(),
     };
     for event in [spent.clone(), spent] {
         sender.send(event).unwrap();
@@ -378,13 +390,14 @@ async fn answers_are_reported_once_a_minute_or_at_once_after_a_limit() {
         in_stream: false,
         wait: None,
         subagent: false,
+        requested: Default::default(),
     };
     for event in [
-        Event::Answered,
-        Event::Answered,
+        Event::Answered(Default::default()),
+        Event::Answered(Default::default()),
         spent,
-        Event::Answered,
-        Event::Answered,
+        Event::Answered(Default::default()),
+        Event::Answered(Default::default()),
     ] {
         sender.send(event).unwrap();
     }
@@ -457,8 +470,13 @@ async fn a_report_the_daemon_did_not_take_goes_again_with_the_next_event() {
         in_stream: false,
         wait: Some(std::time::Duration::from_secs(7200)),
         subagent: false,
+        requested: Default::default(),
     };
-    for event in [limited.clone(), limited, Event::Answered] {
+    for event in [
+        limited.clone(),
+        limited,
+        Event::Answered(Default::default()),
+    ] {
         sender.send(event).unwrap();
     }
     drop(sender);
@@ -499,13 +517,20 @@ async fn a_recovery_the_daemon_took_in_part_keeps_what_it_did_not() {
         in_stream: false,
         wait: Some(std::time::Duration::from_secs(7200)),
         subagent: false,
+        requested: Default::default(),
     };
     let retrying = Event::Retrying {
         failure: Failure::Overloaded,
         attempt: 1,
         wait: std::time::Duration::from_secs(1),
+        requested: Default::default(),
     };
-    for event in [limited.clone(), retrying, Event::Answered, limited] {
+    for event in [
+        limited.clone(),
+        retrying,
+        Event::Answered(Default::default()),
+        limited,
+    ] {
         sender.send(event).unwrap();
     }
     drop(sender);

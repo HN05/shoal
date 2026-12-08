@@ -14,6 +14,7 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 use tokio::{net::TcpListener, sync::mpsc::UnboundedSender};
 
 pub use retry::Failure;
+pub use stream::Protocol;
 pub use upstream::Upstream;
 
 /// What the proxy tells its owner about the requests it retries, and those
@@ -27,6 +28,7 @@ pub enum Event {
         failure: Failure,
         attempt: u32,
         wait: Duration,
+        requested: Requested,
     },
     /// The proxy gave up on a failure it retries, or passed on one inside a
     /// stream that no retry fixes, so the agent gets it;
@@ -39,10 +41,21 @@ pub enum Event {
         in_stream: bool,
         wait: Option<Duration>,
         subagent: bool,
+        requested: Requested,
     },
     /// The upstream answered a request, which ends any outage: the account
-    /// is under no limit that refuses it.
-    Answered,
+    /// is under no limit that refuses it, for the model it named.
+    Answered(Requested),
+}
+
+/// What a request named of what it asks the upstream for, which an upstream
+/// limit belongs to.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Requested {
+    /// The model its body names.
+    pub model: Option<String>,
+    /// The API it speaks, when the proxy reads its responses.
+    pub api: Option<Protocol>,
 }
 
 /// The header a client names the proxy's key in. Any local user can reach

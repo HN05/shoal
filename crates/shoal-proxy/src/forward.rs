@@ -136,12 +136,12 @@ impl Forwarder {
         loop {
             let failed = match self.attempt(request, attempt > 1).await {
                 Attempt::Answered(response) => {
-                    self.answered();
+                    self.answered(request);
                     return response;
                 }
                 Attempt::Failed(failed) => failed,
             };
-            match self.wait_before_retry(&failed, attempt) {
+            match self.wait_before_retry(&failed, attempt, request) {
                 Some(wait) => self.clock.sleep(wait).await,
                 None => return self.give_up(failed, request),
             }
@@ -203,15 +203,20 @@ impl Forwarder {
         }
     }
 
-    /// An answer ends the outage, if any.
-    fn answered(&self) {
+    /// An answer to `request` ends the outage, if any.
+    fn answered(&self, request: &Buffered) {
         self.outage.ended();
-        self.report(Event::Answered);
+        self.report(Event::Answered(request.requested.clone()));
     }
 
     /// The wait before trying again after `failed`, reported; `None` when
     /// the agent gets the failure.
-    fn wait_before_retry(&self, failed: &Failed, attempt: u32) -> Option<Duration> {
+    fn wait_before_retry(
+        &self,
+        failed: &Failed,
+        attempt: u32,
+        request: &Buffered,
+    ) -> Option<Duration> {
         if !failed.failure.retryable() {
             return None;
         }
@@ -220,6 +225,7 @@ impl Forwarder {
             failure: failed.failure,
             attempt,
             wait,
+            requested: request.requested.clone(),
         });
         Some(wait)
     }
@@ -257,6 +263,7 @@ impl Forwarder {
             // A failure no retry fixes names no wait to keep to.
             wait: failed.retry_after.filter(|_| !other),
             subagent: request.sent_by_subagent(),
+            requested: request.requested.clone(),
         });
         failed.response
     }

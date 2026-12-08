@@ -36,6 +36,8 @@ pub(crate) struct Buffered {
     body: Bytes,
     /// The API it speaks, when the proxy reads its response stream.
     pub(crate) protocol: Option<Protocol>,
+    /// What it names of what it asks for.
+    pub(crate) requested: crate::Requested,
 }
 
 impl Buffered {
@@ -46,9 +48,15 @@ impl Buffered {
             .await
             .context("read the agent's request")?
             .to_bytes();
+        let protocol = Protocol::of(parts.uri.path());
+        let requested = crate::Requested {
+            model: protocol.and_then(|_| named_model(&body)),
+            api: protocol,
+        };
         Ok(Self {
             method: parts.method,
-            protocol: Protocol::of(parts.uri.path()),
+            protocol,
+            requested,
             path_and_query: parts
                 .uri
                 .path_and_query()
@@ -130,4 +138,14 @@ impl Buffered {
 
 fn forwarded(name: &HeaderName) -> bool {
     !HOP_BY_HOP.contains(&name.as_str())
+}
+
+/// The model a request's JSON `body` names, read without parsing the rest of
+/// its conversation into values.
+fn named_model(body: &[u8]) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Names {
+        model: Option<String>,
+    }
+    serde_json::from_slice::<Names>(body).ok()?.model
 }
