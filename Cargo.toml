@@ -17,7 +17,7 @@ base64 = "0.23"
 clap = "4"
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 hex = "0.4"
-jsonschema = { version = "0.64", default-features = false }
+jsonschema = { version = "0.65", default-features = false }
 imbl = "7"
 libc = "0.2"
 # Apple's frameworks, generated from their headers; each header is a feature.
