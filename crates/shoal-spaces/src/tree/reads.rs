@@ -90,25 +90,13 @@ pub fn delegated_elsewhere(
         if has_own(db, &space, own)? {
             continue;
         }
-        let Some(first) = space_ref_of(db, &space)? else {
+        let Some(first) = shoal_store::tree::space_ref_of(db, &space)? else {
             continue;
         };
         let spaces = [first].into_iter().chain(delegated(db, &space, own)?);
         groups.push((above, spaces.collect()));
     }
     Ok(groups)
-}
-
-pub(super) fn space_ref_of(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
-    Ok(db
-        .query_row(
-            "SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch
-                FROM spaces
-                LEFT JOIN workspaces ON workspaces.id=spaces.id WHERE spaces.id=?1",
-            [id],
-            space_ref,
-        )
-        .optional()?)
 }
 
 /// As [`has_agent`] counts one.

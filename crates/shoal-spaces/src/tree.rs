@@ -8,6 +8,8 @@ use shoal_store::Write;
 use shoal_store::among::Among;
 use std::collections::HashMap;
 
+use crate::removing::Removing;
+
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_store::parent_records::{ListedParent, ParentRecord, StoredParent};
@@ -258,7 +260,7 @@ impl Parent {
     /// here: by what it is now, since this machine keeps no record of it
     /// then.
     pub fn leaving(db: &Connection, id: &SpaceId) -> Result<Self> {
-        let here = reads::space_ref_of(db, id)?;
+        let here = shoal_store::tree::space_ref_of(db, id)?;
         Ok(Self {
             id: id.clone(),
             elsewhere: here.as_ref().map(ListedParent::of),
@@ -436,8 +438,18 @@ pub fn place_below(
     set_parent(db, space, Some(parent))
 }
 
+/// Whether a removal `held` reserves any of `involved`, which a change of
+/// a space's parent must not move between the spaces the removal listed.
+pub(crate) fn reserved_by_removal<'a>(
+    held: &[Removing; 2],
+    mut involved: impl Iterator<Item = &'a SpaceId>,
+) -> bool {
+    involved.any(|id| held.iter().any(|removing| removing.reserved(id)))
+}
+
 pub mod move_up;
 mod reads;
+pub mod reparent;
 
 /// `spaces` by name, those of one name in their order.
 pub(crate) fn by_name(mut spaces: Vec<SpaceRef>) -> Vec<SpaceRef> {

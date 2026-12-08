@@ -10,10 +10,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::{
     AgentStateEvent, DemoEvent, EventKind, HandoffEvent, ReviewEvent, SimulatorEvent, SpaceEvent,
 };
-use shoal_protocol::model::SpaceRef;
 use shoal_protocol::transcripts::HandedOverSession;
 
-use crate::parent_records::StoredParent;
 use crate::workspace_records::StoredWorkspace;
 
 /// An event a trigger records, with its error.
@@ -82,38 +80,6 @@ fn recorded(event: SpaceEvent) -> Result<Option<Triggered>> {
     Ok(Some(event.into()))
 }
 
-/// The space `id` as an event names another space.
-fn space_ref(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
-    Ok(db
-        .query_row(
-            &format!(
-                "SELECT {} FROM spaces LEFT JOIN workspaces USING(id) WHERE spaces.id=?1",
-                crate::tree::SPACE_REF_COLUMNS
-            ),
-            [id],
-            crate::tree::space_ref,
-        )
-        .optional()?)
-}
-
-/// The parent `id` that a space's `link` names: the space here, else the
-/// one another joined machine runs, as the link keeps it.
-fn parent_ref(db: &Connection, id: SpaceId, link: StoredParent) -> Result<Option<SpaceRef>> {
-    Ok(match space_ref(db, &id)? {
-        Some(here) => Some(here),
-        None => (link.elsewhere).map(|listed| listed.space_ref(id)),
-    })
-}
-
-/// The parent of the space `id`, as an event names it; none for a space
-/// below space 0.
-pub(super) fn parent(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
-    match crate::parent_records::link(db, id)? {
-        Some((parent, link)) => parent_ref(db, parent, link),
-        None => Ok(None),
-    }
-}
-
 /// A space's creation, which reads its base and parent as they are
 /// recorded now.
 #[derive(Deserialize)]
@@ -131,7 +97,7 @@ impl Source for Created {
         recorded(SpaceEvent::Created {
             base_ref,
             base_workspace: super::base_of(db, id)?,
-            parent: parent(db, id)?,
+            parent: crate::parent_records::named_parent(db, id)?,
         })
     }
 }
@@ -197,7 +163,7 @@ impl Source for Parent {
     fn event(self, db: &Connection, _: EventKind, id: &SpaceId) -> Result<Option<Triggered>> {
         let parent = match crate::parent_records::link(db, id)? {
             Some((parent, link)) if self.parent_id.as_ref() == Some(&parent) => {
-                parent_ref(db, parent, link)?
+                crate::parent_records::parent_ref(db, parent, link)?
             }
             _ => None,
         };
@@ -213,7 +179,7 @@ struct Child {
 
 impl Source for Child {
     fn event(self, db: &Connection, kind: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
-        let Some(child) = space_ref(db, &self.id)? else {
+        let Some(child) = crate::tree::space_ref_of(db, &self.id)? else {
             return Ok(None);
         };
         recorded(match kind {

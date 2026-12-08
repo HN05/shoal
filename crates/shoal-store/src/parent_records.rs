@@ -69,5 +69,23 @@ pub fn link(db: &Connection, id: &SpaceId) -> Result<Option<(SpaceId, StoredPare
         .optional()?)
 }
 
+/// The parent `id` that a space's `link` names: the space here, else the
+/// one another joined machine runs, as the link keeps it.
+pub fn parent_ref(db: &Connection, id: SpaceId, link: StoredParent) -> Result<Option<SpaceRef>> {
+    Ok(match crate::tree::space_ref_of(db, &id)? {
+        Some(here) => Some(here),
+        None => (link.elsewhere).map(|listed| listed.space_ref(id)),
+    })
+}
+
+/// The parent of the space `id` as its link names it; none for a space
+/// below space 0.
+pub fn named_parent(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
+    match link(db, id)? {
+        Some((parent, link)) => parent_ref(db, parent, link),
+        None => Ok(None),
+    }
+}
+
 #[cfg(test)]
 mod tests;

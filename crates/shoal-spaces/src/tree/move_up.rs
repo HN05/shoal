@@ -44,9 +44,8 @@ fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<
     let parent = super::parent_id(tx, id)?.context("the space has no parent to move up from")?;
     let above = super::parent_id(tx, &parent)?;
     let involved = [Some(id), Some(&parent), above.as_ref()];
-    let reserved = |id: &SpaceId| held.iter().any(|removing| removing.reserved(id));
     ensure!(
-        !involved.into_iter().flatten().any(reserved),
+        !super::reserved_by_removal(held, involved.into_iter().flatten()),
         "a removal holds the space or the spaces above it; try again once it ends"
     );
     let repository: Option<RepositoryId> = tx

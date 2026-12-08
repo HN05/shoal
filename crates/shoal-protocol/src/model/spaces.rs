@@ -228,6 +228,17 @@ pub struct RenamedSpace {
     pub previous_name: SpaceName,
 }
 
+/// A space that `shoal reparent` moved, with the spaces below it, and its
+/// parent before and after; none stands for the top level.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Reparented {
+    pub space: SpaceRef,
+    pub from: Option<SpaceRef>,
+    pub to: Option<SpaceRef>,
+    /// False when the space was already below the parent asked for.
+    pub changed: bool,
+}
+
 /// What a rename renamed: a machine's space, or a start that waits in the
 /// hub's pool.
 #[derive(Debug)]

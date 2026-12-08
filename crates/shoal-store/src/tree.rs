@@ -261,6 +261,20 @@ fn receiver(db: &Connection, id: &SpaceId, agents: &TrackedAgents, from: u32) ->
     })
 }
 
+/// The space `id` as a record names another space; none once it is gone.
+pub fn space_ref_of(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
+    Ok(db
+        .query_row(
+            &format!(
+                "SELECT {SPACE_REF_COLUMNS} FROM spaces LEFT JOIN workspaces USING(id)
+                    WHERE spaces.id=?1"
+            ),
+            [id],
+            space_ref,
+        )
+        .optional()?)
+}
+
 /// What [`space_ref`] reads, from `spaces` with `workspaces` left joined.
 pub const SPACE_REF_COLUMNS: &str =
     "spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch";

@@ -112,7 +112,7 @@ pub fn base_of(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
 /// The removal of the space `id`, which names the parent it has as it goes.
 pub fn removal(db: &Connection, id: &SpaceId) -> Result<SpaceEvent> {
     Ok(SpaceEvent::Removed {
-        parent: sources::parent(db, id)?,
+        parent: crate::parent_records::named_parent(db, id)?,
     })
 }
 
