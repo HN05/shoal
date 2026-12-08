@@ -1,9 +1,6 @@
 //! What a move asks its caller before it ends more than it names.
 
-use super::{
-    Planned,
-    checks::{Checked, Ending},
-};
+use super::{Planned, checks::Checked};
 use crate::model::{Space, SpaceHold};
 use shoal_core::transfer::{MoveDestination, MoveOrder};
 use shoal_ids::space_ids::SpaceId;
@@ -40,11 +37,16 @@ fn heading(order: &MoveOrder, checks: &[&Checked]) -> String {
     }
 }
 
-/// The space with its kind, as a confirmation names it.
+/// The space with what it has, as a confirmation names it.
 fn label(check: &Checked) -> String {
-    match &check.space {
-        Ending::Workspace(check) => format!("workspace {}", check.space.name),
-        Ending::Chat(chat) => format!("chat {}", chat.name),
+    format!("{} {}", kind(&check.check.space), check.name())
+}
+
+/// What the confirmation calls `space` by what it has.
+fn kind(space: &Space) -> &'static str {
+    match space.worktree() {
+        Some(_) => "workspace",
+        None => "chat",
     }
 }
 
@@ -93,16 +95,15 @@ fn ending_action(heading: String, checks: &[&Checked]) -> Option<String> {
     Some(action)
 }
 
-/// The kind of `space` with its agent, as the confirmation lists it: a
-/// chat's agent by name, a workspace's while it runs.
+/// What `space` has, with its agent, as the confirmation lists it: the
+/// agent by name, and whether it runs.
 fn described(space: &Space) -> String {
-    let agent = match space.clone().into_workspace() {
-        Err(chat) => chat.agent.as_ref().map(ToString::to_string),
-        Ok(_) => (space.space_state.agent.runs()).then(|| "agent running".to_owned()),
-    };
-    let label = match space.worktree() {
-        Some(_) => "workspace",
-        None => "chat",
+    let label = kind(space);
+    let agent = match (&space.agent, space.space_state.agent.runs()) {
+        (Some(agent), true) => Some(format!("{agent} running")),
+        (Some(agent), false) => Some(agent.to_string()),
+        (None, true) => Some("agent running".to_owned()),
+        (None, false) => None,
     };
     match agent {
         Some(agent) => format!("{label}, {agent}"),

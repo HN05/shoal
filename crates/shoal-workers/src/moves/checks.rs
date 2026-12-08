@@ -2,7 +2,7 @@
 //! what it ends.
 use std::path::Path;
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Result, bail, ensure};
 
 use crate::{
     client::connection::CommandPaths,
@@ -10,59 +10,35 @@ use crate::{
 };
 use shoal_core::transfer::{Carrying, Placed};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::removal::{SpaceRemovalCheck, UnsavedWork};
+use shoal_protocol::removal::{RemovalCheck, SpaceRemovalCheck, UnsavedWork};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-/// A space that passed its move's check, with the spaces below it that go
-/// with it, which its end takes too.
+/// A space that passed its move's check, with what ending it would delete
+/// and the spaces below it that go with it, which its end takes too.
 pub struct Checked {
-    pub space: Ending,
+    pub check: SpaceRemovalCheck,
     pub carried: Vec<Space>,
-}
-
-/// What ending a space for its move does: removing a workspace, with what
-/// its removal would delete, or a chat.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "one per moved space, kept with its planned move"
-)]
-pub enum Ending {
-    Workspace(SpaceRemovalCheck),
-    Chat(Space),
 }
 
 impl Checked {
     pub fn name(&self) -> &SpaceName {
-        match &self.space {
-            Ending::Workspace(check) => &check.space.name,
-            Ending::Chat(chat) => &chat.name,
-        }
+        &self.check.space.name
     }
 
     pub fn id(&self) -> &SpaceId {
-        match &self.space {
-            Ending::Workspace(check) => &check.space.id,
-            Ending::Chat(chat) => &chat.id,
-        }
+        &self.check.space.id
     }
 
     /// The space's holds, which ending it here releases.
     pub fn own_holds(&self) -> &[SpaceHold] {
-        match &self.space {
-            Ending::Workspace(check) => &check.space.holds,
-            Ending::Chat(chat) => &chat.holds,
-        }
+        &self.check.space.holds
     }
 
     /// Consent to delete what the check shows and the spaces that go with
     /// it, the only spaces below it its end may take.
     pub fn unsaved(&self) -> UnsavedWork {
-        match &self.space {
-            Ending::Workspace(check) => UnsavedWork::confirming(check),
-            Ending::Chat(_) => {
-                UnsavedWork::taking(self.carried.iter().map(|space| space.id.clone()).collect())
-            }
-        }
+        let carried = (self.carried.iter()).map(|space| space.id.clone());
+        UnsavedWork::confirming_taking(&self.check, carried.collect())
     }
 }
 
@@ -87,7 +63,7 @@ pub async fn check_export(
         }
     }
     match ending {
-        Ok(space) if refusals.is_empty() => Ok(Checked { space, carried }),
+        Ok(check) if refusals.is_empty() => Ok(Checked { check, carried }),
         Err(error) if refusals.is_empty() => Err(error),
         ending => {
             if let Err(error) = ending {
@@ -103,26 +79,22 @@ pub async fn check_export(
 
 /// What ending `space` for a move would do, refusing a move that would lose
 /// its work or end the space `file` goes into.
-async fn check_ending(paths: &CommandPaths, space: Space, file: Option<&Path>) -> Result<Ending> {
+async fn check_ending(
+    paths: &CommandPaths,
+    space: Space,
+    file: Option<&Path>,
+) -> Result<SpaceRemovalCheck> {
     ensure_kept(&space)?;
-    Ok(match space.into_workspace() {
-        Ok(workspace) => {
-            Ending::Workspace(check_workspace_export(paths, &workspace.id, file).await?)
-        }
-        Err(chat) => Ending::Chat(chat),
-    })
+    check_space_export(paths, &space.id, file).await
 }
 
 /// Refuse to end `space`, which goes with another, as [`check_ending`]
-/// refuses a space it ends, or a workspace while another lifecycle
+/// refuses a space it ends, or a worktree while another lifecycle
 /// operation holds it.
 async fn check_carried(paths: &CommandPaths, space: &Space, file: Option<&Path>) -> Result<()> {
     ensure_kept(space)?;
-    if space.worktree().is_some() {
-        let check = check_workspace_export(paths, &space.id, file).await?;
-        check.ensure_settled()?;
-    }
-    Ok(())
+    let check = check_space_export(paths, &space.id, file).await?;
+    check.ensure_settled()
 }
 
 /// Refuses a disposable space, whose removal keeps no record, which the
@@ -146,19 +118,27 @@ pub fn carried_spaces(spaces: &Spaces, id: &SpaceId, carrying: &Carrying) -> Vec
         .collect()
 }
 
-/// What removing the workspace for a move would delete, refusing unsaved
-/// files a checkpoint cannot keep and a package `file` inside it.
-async fn check_workspace_export(
+/// What removing the space for a move would delete, refusing unsaved files
+/// a checkpoint cannot keep and a package `file` inside its worktree.
+async fn check_space_export(
     paths: &CommandPaths,
-    workspace: &SpaceId,
+    space: &SpaceId,
     file: Option<&Path>,
 ) -> Result<SpaceRemovalCheck> {
-    let checking = crate::client::removal::check(SpaceSelector::id(workspace), true);
+    let checking = crate::client::removal::check(SpaceSelector::id(space), true);
     let shoal_protocol::removal::RemovalChecked::Space(check) = checking.send(paths).await? else {
-        anyhow::bail!("the space waits in the hub's pool, which keeps no workspace to export");
+        anyhow::bail!("the space waits in the hub's pool, which keeps nothing to export");
     };
     let check = *check;
-    let worktree = (check.worktree.as_ref()).context("the workspace has no worktree")?;
+    if let Some(worktree) = &check.worktree {
+        ensure_worktree_exportable(worktree, file)?;
+    }
+    Ok(check)
+}
+
+/// Refuses unsaved files a checkpoint cannot keep, and a package `file`
+/// inside the worktree.
+fn ensure_worktree_exportable(worktree: &RemovalCheck, file: Option<&Path>) -> Result<()> {
     ensure!(
         !worktree.dirty || worktree.unsaved_files_archived,
         "a checkpoint cannot keep the uncommitted files (they include a repository or a changed submodule); commit or remove them before moving it"
@@ -170,7 +150,7 @@ async fn check_workspace_export(
             file.display()
         );
     }
-    Ok(check)
+    Ok(())
 }
 
 /// The `spaces` a move of them all packs into a package each: those that

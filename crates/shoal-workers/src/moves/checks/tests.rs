@@ -107,3 +107,40 @@ async fn a_disposable_chat_below_the_moved_one_is_refused() {
         "{refused}"
     );
 }
+
+/// The removal check of `space`, whose worktree has unsaved files that a
+/// checkpoint keeps, with the spaces `children` below it.
+fn removal_check(space: &Space, children: &[&str]) -> SpaceRemovalCheck {
+    let workspace = space.to_workspace().unwrap();
+    let worktree = serde_json::json!({
+        "workspace": workspace, "running_commands": 0, "processes": [], "dirty": true,
+        "unsaved_files_archived": true, "unpushed_commits": 0, "branch": "worker",
+        "matches_default_branch": true,
+    });
+    let children: Vec<SpaceRef> = (children.iter()).map(|id| reference(id, true)).collect();
+    serde_json::from_value(serde_json::json!({
+        "space": space, "worktree": worktree, "children": children,
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_moved_workspace_consents_to_its_files_and_only_the_spaces_it_carries() {
+    let tree = tree();
+    let worker = tree.iter().find(|space| space.id == "worker").unwrap();
+    let carried = carried_spaces(&tree, &worker.id, &Carrying::Selected(vec!["split".into()]));
+    let checked = Checked {
+        check: removal_check(worker, &["nested", "split", "talk"]),
+        carried,
+    };
+
+    assert_eq!(
+        checked.unsaved(),
+        UnsavedWork::Confirmed {
+            files: true,
+            detached_head: None,
+            files_restorable: true,
+            children: Some(vec!["split".into()]),
+        }
+    );
+}

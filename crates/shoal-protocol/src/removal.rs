@@ -171,14 +171,20 @@ impl UnsavedWork {
     /// below it.
     pub fn confirming(check: &SpaceRemovalCheck) -> Self {
         let children = (check.children.iter()).map(|child| child.id.clone());
+        Self::confirming_taking(check, children.collect())
+    }
+
+    /// Consent to delete the unsaved work `check` shows, with only the
+    /// spaces `children` below it.
+    pub fn confirming_taking(check: &SpaceRemovalCheck, children: Vec<SpaceId>) -> Self {
         let Some(worktree) = &check.worktree else {
-            return Self::taking(children.collect());
+            return Self::taking(children);
         };
         Self::Confirmed {
             files: worktree.dirty,
             detached_head: (worktree.head.clone()).filter(|_| worktree.detached_commits() > 0),
             files_restorable: worktree.dirty && worktree.unsaved_files_archived,
-            children: Some(children.collect()),
+            children: Some(children),
         }
     }
 

@@ -175,9 +175,7 @@ async fn plan_space(
         None => Some(file.as_path()),
     };
     let checked = checks::check_export(paths, space, into, tree, &order.carrying()).await?;
-    if let checks::Ending::Workspace(check) = &checked.space {
-        check.ensure_settled()?;
-    }
+    checked.check.ensure_settled()?;
     Ok(Planned::Ending { checked, file })
 }
 

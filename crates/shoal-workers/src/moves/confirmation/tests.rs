@@ -41,6 +41,16 @@ fn workspace(id: &str, parent: Option<&str>) -> Space {
     workspace.into()
 }
 
+/// `space` with its agent running.
+fn running(mut space: Space) -> Space {
+    space.space_state = serde_json::from_value(serde_json::json!({
+        "presence": {"state": "ready"}, "agent": {"state": "running", "turn": "working"},
+        "work": {"blocked": false}, "retention": [],
+    }))
+    .unwrap();
+    space
+}
+
 /// A hold named `name`.
 fn hold(name: &str) -> SpaceHold {
     serde_json::from_value(serde_json::json!({
@@ -60,10 +70,7 @@ fn checked(space: Space, carried: Vec<Space>) -> Checked {
         "space": workspace, "worktree": worktree, "children": [],
     }))
     .unwrap();
-    Checked {
-        space: Ending::Workspace(check),
-        carried,
-    }
+    Checked { check, carried }
 }
 
 /// A tree of spaces: `split` and the chat `talk` below `worker`,
@@ -105,4 +112,17 @@ fn a_lone_space_asks_only_for_its_holds() {
     held.holds = vec![hold("review")];
     let action = ending_action("Export".into(), &[&checked(held, vec![])]).unwrap();
     assert!(action.ends_with("\n  review"), "{action}");
+}
+
+#[test]
+fn a_listed_space_names_its_agent_and_whether_it_runs() {
+    let mut named = running(workspace("w", None));
+    named.agent = Some(serde_json::from_value(serde_json::json!("codex")).unwrap());
+
+    assert_eq!(described(&named), "workspace, codex running");
+    assert_eq!(
+        described(&running(workspace("w", None))),
+        "workspace, agent running"
+    );
+    assert_eq!(described(&chat("talk", None)), "chat, claude");
 }
