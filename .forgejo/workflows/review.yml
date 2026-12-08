@@ -1,8 +1,9 @@
 name: review
 # One review when a PR opens, one per request label, and none while the PR is a
-# draft (a `WIP:` or `[WIP]` title prefix). Taking a PR out of draft is a title
-# edit and requests one review, which also consumes any request label added
-# while the PR was a draft. Forgejo's payload for an edit carries no previous
+# draft (a `WIP:` or `[WIP]` title prefix). A release PR (`release/v*`) gets
+# none: the release workflow merges it as soon as it opens. Taking a PR out of
+# draft is a title edit and requests one review, which also consumes any
+# request label added while the PR was a draft. Forgejo's payload for an edit carries no previous
 # title, so the job reads the PR's timeline: an edit reviews when the PR has
 # left draft since the last review-bot review. The job runs the action on that
 # edit itself, because a label added with the job token starts no workflow on
@@ -29,6 +30,7 @@ jobs:
     name: review-bot
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.event.pull_request.head.ref, 'release/v') &&
       !contains(github.event.pull_request.labels.*.name, 'review/none') &&
       !github.event.pull_request.draft &&
       (github.event.action == 'opened' || github.event.action == 'reopened' ||
