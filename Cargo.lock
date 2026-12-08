@@ -4142,6 +4142,7 @@ version = "0.27.2"
 dependencies = [
  "anyhow",
  "futures-util",
+ "proptest",
  "rusqlite",
  "rustix",
  "schemars 1.2.3",

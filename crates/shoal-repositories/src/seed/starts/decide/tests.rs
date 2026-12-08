@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use proptest::strategy::Strategy as _;
+
 use super::*;
 use crate::seed::build::Build;
 use shoal_core::presets::Preset;
@@ -79,4 +81,56 @@ fn another_build_paths_or_tracks_env_keep_the_snapshot_away() {
 fn a_difference_names_env_keys_and_never_their_values() {
     let keys = BTreeSet::from(["CI", "NODE_ENV"].map(str::to_owned));
     assert_eq!(Difference::Env(keys).to_string(), "[env] CI, NODE_ENV");
+}
+
+/// Settings over a few builds, paths and `[env]` values, so that two drawn
+/// ones often agree in some parts and differ in others.
+fn settings() -> impl proptest::strategy::Strategy<Value = Settings> {
+    let builds = proptest::sample::select(vec![
+        Build::Presets(vec![Preset::Cargo]),
+        Build::Presets(vec![Preset::Npm]),
+        Build::Script("/seed/worktree/seed.sh".into()),
+    ]);
+    let paths = proptest::sample::subsequence(vec!["target", "node_modules"], 0..=2);
+    let keys = proptest::sample::select(vec!["CI", "NODE_ENV", "RUSTFLAGS"]);
+    let values = proptest::sample::select(vec!["0", "1"]);
+    let environment = proptest::collection::btree_map(keys, values, 0..3);
+    (builds, paths, proptest::bool::ANY, environment).prop_map(
+        |(build, paths, tracks_env, environment)| Settings {
+            build,
+            paths: paths.into_iter().map(str::to_owned).collect(),
+            tracks_env,
+            environment: (environment.into_iter())
+                .map(|(key, value)| (key.to_owned(), value.into()))
+                .collect(),
+        },
+    )
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// A workspace starts from a snapshot built under its own settings.
+    #[test]
+    fn the_same_settings_never_differ(settings in settings()) {
+        proptest::prop_assert_eq!(differences(&settings, &settings), []);
+    }
+
+    /// The decision names the same parts whichever side is the workspace,
+    /// and a workspace starts from the snapshot exactly when the two agree
+    /// in every part besides an `[env]` their tool tracks.
+    #[test]
+    fn differences_are_symmetric_and_name_every_part_that_counts(
+        workspace in settings(),
+        snapshot in settings(),
+    ) {
+        let found = differences(&workspace, &snapshot);
+        proptest::prop_assert_eq!(&found, &differences(&snapshot, &workspace));
+        let env_counts = !(workspace.tracks_env && snapshot.tracks_env);
+        let agree = workspace.build == snapshot.build
+            && workspace.paths == snapshot.paths
+            && workspace.tracks_env == snapshot.tracks_env
+            && (!env_counts || workspace.environment == snapshot.environment);
+        proptest::prop_assert_eq!(found.is_empty(), agree);
+    }
 }
