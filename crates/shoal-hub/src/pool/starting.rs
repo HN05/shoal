@@ -84,9 +84,8 @@ impl Hub {
             .transpose();
         let named = named.map_err(|message| Refusal::new(Reason::NotFound, message))?;
         let machines = placed_machines(members.iter(), entry.task.request.origin.as_deref());
-        let machine =
-            decide::starting_machine(&entry.task.request, &machines, named.map(|m| &m.id))
-                .map_err(|message| Refusal::new(Reason::NotReady, message))?;
+        let machine = decide::starting_machine(&entry.task.request, &machines, named)
+            .map_err(|message| Refusal::new(Reason::NotReady, message))?;
         let member = (members.iter()).find(|member| member.id == machine);
         member.ok_or_else(|| anyhow!("the hub has no machine {machine}"))
     }

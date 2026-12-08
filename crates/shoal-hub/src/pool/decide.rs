@@ -10,6 +10,7 @@ use std::{
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::{
+    Member,
     pool::{Claimable, Offer, PoolEntry},
     routing::Vouched,
 };
@@ -263,20 +264,21 @@ pub(super) fn offers(
         .collect()
 }
 
-/// The machine a pooled start of `request` starts on now: `named`, where
-/// it is among the connected `machines` and fits the task, else the one
-/// `balanced` ranks first, else the first that fits it. Refused, saying
-/// why, where none does.
+/// The machine a pooled start of `request` starts on now: the one the
+/// directory lists as `named`, where it is among the connected `machines`
+/// and fits the task, else the one `balanced` ranks first, else the first
+/// that fits it. Refused, saying why, where none does.
 pub(super) fn starting_machine(
     request: &Request,
     machines: &[Machine],
-    named: Option<&MemberId>,
+    named: Option<&Member>,
 ) -> Result<MemberId, String> {
     let fitting = |machine: &&Machine| request.fits_registered(machine);
     if let Some(named) = named {
-        let machine = machines.iter().find(|machine| &machine.id == named);
+        let machine = machines.iter().find(|machine| machine.id == named.id);
         let machine = machine.ok_or_else(|| {
-            format!("machine {named} is offline, so it cannot start the space now")
+            let name = &named.name;
+            format!("machine {name} is offline, so it cannot start the space now")
         })?;
         return match fitting(&machine) {
             true => Ok(machine.id.clone()),

@@ -327,12 +327,18 @@ fn a_machine_leaves_a_job_it_gave_back_to_the_next_ranked_machine_first() {
 fn a_start_now_goes_to_the_named_machine_where_it_fits() {
     let request = pooled_task("pooled", 3, "laptop", (None, 10)).request;
     let machines = [machine("server", true), machine("mac", false)];
-    let named = |id: &str| starting_machine(&request, &machines, Some(&id.to_owned().into()));
+    let named = |id: &str| {
+        let member = shoal_protocol::hub::Member {
+            name: format!("{id}-name"),
+            ..shoal_protocol::hub::Member::unlisted(id.to_owned().into())
+        };
+        starting_machine(&request, &machines, Some(&member))
+    };
     assert_eq!(named("server").unwrap().as_str(), "server");
     let lacking = named("mac").unwrap_err();
     assert!(lacking.contains("lacks its repository"), "{lacking}");
     let offline = named("desk").unwrap_err();
-    assert!(offline.contains("offline"), "{offline}");
+    assert!(offline.contains("desk-name is offline"), "{offline}");
 }
 
 #[test]
