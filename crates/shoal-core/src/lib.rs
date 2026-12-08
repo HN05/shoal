@@ -5,6 +5,7 @@
 #[macro_use]
 pub mod stdout;
 
+pub mod accounts;
 pub mod agents;
 pub mod ai;
 pub mod build;

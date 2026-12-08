@@ -395,6 +395,12 @@ impl Effective {
     pub(crate) fn proxy(&self, agent: &Agent) -> Option<&crate::proxy::Proxy> {
         self.proxies.get(agent.name())
     }
+
+    /// How `agent`'s API requests reach their upstream.
+    pub fn proxy_route(&self, agent: &Agent) -> crate::proxy::Route {
+        self.proxy(agent)
+            .map_or(crate::proxy::Route::Direct, crate::proxy::Proxy::route)
+    }
 }
 
 /// The template a one-shot run takes: its config key, what the tool does

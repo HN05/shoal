@@ -342,6 +342,19 @@ states!(
     }
 );
 
+/// An opaque fingerprint of the key a proxy sends its upstream, which tells
+/// accounts apart without naming the key.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct AccountFingerprint(String);
+
+impl AccountFingerprint {
+    /// The fingerprint whose text is `digest`, a hash of the key.
+    pub fn of_digest(digest: String) -> Self {
+        Self(digest)
+    }
+}
+
 /// A limit the proxy of an agent found its tool's upstream under, which
 /// holds back that tool's queued agents while it stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

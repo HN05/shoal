@@ -107,3 +107,19 @@ async fn a_proxy_key_is_written_out_read_from_the_agents_environment_or_fetched(
 fn agents_name_the_key_in_the_header_the_proxy_reads() {
     assert_eq!(KEY_HEADER, shoal_proxy::CLIENT_KEY_HEADER);
 }
+
+#[test]
+fn only_a_proxy_with_an_upstream_and_a_key_sends_its_own_login() {
+    let route = |table: &str| parse(table).unwrap().machine.proxies["local"].route();
+    assert_eq!(
+        route("[machine.proxies.local]\nupstream = 'http://host'\nkey = 'sk-gateway'\n"),
+        Route::Keyed {
+            upstream: "http://host".into()
+        }
+    );
+    assert_eq!(
+        route("[machine.proxies.local]\nupstream = 'http://host'\n"),
+        Route::OwnLogin
+    );
+    assert_eq!(route("[machine.proxies.local]\n"), Route::OwnLogin);
+}

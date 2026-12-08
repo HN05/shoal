@@ -22,7 +22,29 @@ pub struct Proxy {
     pub key: Option<Value>,
 }
 
+/// How an agent's API requests reach their upstream, which says what the
+/// upstream limits they meet belong to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Route {
+    /// No proxy of Shoal's carries them.
+    Direct,
+    /// A proxy forwards them with the agent's own login.
+    OwnLogin,
+    /// A proxy sends them with its own key to `upstream`.
+    Keyed { upstream: String },
+}
+
 impl Proxy {
+    /// How the requests it carries reach their upstream.
+    pub fn route(&self) -> Route {
+        match (&self.upstream, &self.key) {
+            (Some(upstream), Some(_)) => Route::Keyed {
+                upstream: upstream.clone(),
+            },
+            _ => Route::OwnLogin,
+        }
+    }
+
     /// The proxy `name` reaches an upstream it can parse, with a key it can
     /// send.
     pub(crate) fn validate(&self, name: &str) -> Result<()> {
