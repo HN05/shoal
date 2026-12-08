@@ -134,6 +134,18 @@ impl Preset {
         }
     }
 
+    /// Whether the tool that builds [`Self::seed_output`] rebuilds what an
+    /// `[env]` change affects, or `None` without a seed output. Cargo's
+    /// fingerprints record each unit's environment; a package manager
+    /// installs other packages under another `NODE_ENV` and keeps no record.
+    pub fn seed_tracks_env(self) -> Option<bool> {
+        match self {
+            Self::Cargo => Some(true),
+            Self::Npm | Self::Pnpm | Self::Yarn | Self::Bun => Some(false),
+            Self::Go | Self::Xcode | Self::Zig | Self::Ccache => None,
+        }
+    }
+
     /// Variables the preset sets where `[env]` does not, rendered like
     /// `[env]`. Go's cache keys include a package's directory unless paths
     /// are trimmed; ccache's, the compiler's working directory and paths

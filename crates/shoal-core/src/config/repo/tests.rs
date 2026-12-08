@@ -79,6 +79,12 @@ fn seed_paths_stay_inside_the_worktree() {
         .seed;
     assert_eq!(seed.command.as_deref(), Some("scripts/seed"));
     assert_eq!(seed.paths, ["target", "ios/build"]);
+    assert_eq!(seed.tracks_env, None);
+    let seed = parse("[setup.seed]\ntracks_env = false\n")
+        .unwrap()
+        .setup
+        .seed;
+    assert_eq!(seed.tracks_env, Some(false));
     for text in [
         "[setup.seed]\ncommand = ' '",
         "[setup.seed]\ncommand = '/usr/bin/make'",
@@ -93,6 +99,7 @@ fn seed_paths_stay_inside_the_worktree() {
         "[setup.seed]\npaths = ['ios/build', 'ios']",
         "[setup.seed]\npaths = ['build/../..']",
         "[setup.seed]\ncmd = 'x'",
+        "[setup.seed]\ntracks_env = 'yes'",
     ] {
         assert!(parse(text).is_err(), "{text}");
     }
