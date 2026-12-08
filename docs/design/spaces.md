@@ -111,8 +111,10 @@ numbers a task space as any space and lists it with its task.
 Spaces form one tree through one parent link, `space_parents`. It records a
 workspace created below another and a chat opened below one alike.
 
-Every space but space 0 has one parent, never a space below it. A top-level
-space's parent is space 0. Any other parent is a ready workspace or a chat
+Every space but space 0 has one parent, never a space below it. The parent
+is set when the space is made, and changes only through `shoal reparent` or
+when a space moves up one level, as an absorb moves the spaces below the
+absorbed space. A top-level space's parent is space 0. Any other parent is a ready workspace or a chat
 of the space's own repository, a chat without a repository, or the system
 space. Shoal refuses a child in another repository, so spaces of several
 repositories share a parent only in a chat without one, in space 0, or in the
@@ -132,6 +134,36 @@ The work the machine starts by itself, which no party asks for, goes below
 seed build's task space. One placement function answers where such work goes.
 Trigger agents, local reviews and every start a user or agent asks for go
 where the rule above puts them.
+
+### Reparenting
+
+`shoal reparent` moves a space, with the spaces below it, below another
+space, or to the top level with space 0 as the parent. The new parent is any
+space a new child could go below, as [One parent link](#one-parent-link)
+says, never the space itself or one below it. The machine's own work stays
+below the system space. The space keeps its ID, number, branch, base, PR,
+links, threads, files and agents. The base stays because it is separate from
+the parent, as [Stacks](#stacks) says; `shoal branch base set` changes it.
+
+A removal or a move that holds the space, its old parent or its new parent
+refuses the change. A removal that listed the spaces below one of them would
+otherwise miss the space or take it. One pure decision states this, with the
+removal check that moving a space up one level shares.
+
+The parent link records the change, whose `parent_changed` entry the log
+shows. What follows runs after the commit:
+
+- The pending approval requests of the spaces that moved go up the tree they
+  are in now, past a decider that is no longer above them. A request whose
+  decider is still above them stays.
+- The space's agent, and the coordinators it leaves and gains, each hear of
+  it once. The party that asked for the change does not.
+- Open threads keep their parties, which `shoal thread forward` changes.
+
+Permissions follow the new parent on their own, since each check caps them by
+the space above. A new parent on another machine of the hub is judged as that
+machine last reported it, as a start below it is. The request goes to the
+machine that runs the space.
 
 ### Space 0
 
@@ -333,8 +365,9 @@ through its own cleanup first, so whatever keeps a child keeps its parent too.
 The parent's idle timer starts once its last child is gone. The parent's
 completion cleanup follows its own rules.
 
-A child never outlives its parent. Every removal of a parent, manual or
-unattended, first removes the spaces below it, deepest first, whatever their
+A child never outlives its parent. To keep a child, move it elsewhere in the
+tree first with [`shoal reparent`](#reparenting). Every removal of a parent,
+manual or unattended, first removes the spaces below it, deepest first, whatever their
 work, holds or threads. It takes the shared [removal path](cleanup.md#removal),
 which keeps a checkpoint and the branch of each workspace, and a record of
 each chat, but of no disposable space. A child that cannot go retains the

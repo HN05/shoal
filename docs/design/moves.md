@@ -16,6 +16,14 @@ The restore keeps the space's ID. It opens the space below its parent where
 that parent is on the importing machine, or where the hub lists it on another
 machine.
 
+A package names each space's parent by ID, as it was when the space left.
+Space IDs are unique across Shoal networks, and space 0 has one ID
+everywhere, so the spaces below the top space find their parents in the
+package. The top space's parent is unknown on another network, or on a
+machine whose hub is offline. That space opens at the top level, with a
+warning that names `shoal reparent`, which then places it.
+[Reparenting](spaces.md#reparenting) says what that command changes.
+
 Workspaces and chats move through one path. Export, copy, move and restore
 differ by kind only in a workspace's worktree step: its checkpoint and its
 branch.

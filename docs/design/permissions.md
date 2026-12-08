@@ -53,6 +53,8 @@ the caller every allocation, removal and recovery of a workspace, except:
 
 - creating a child of a space its scope reaches,
 - removing a space below its own,
+- moving a space below its own to another place in the tree, below a parent
+  its scope reaches,
 - restoring a removed space below its recorded parent, where its scope reaches
   that parent.
 
