@@ -797,6 +797,83 @@ async fn absorbing_refuses_an_outside_space_and_target_together() {
     assert_eq!(outside_set(refused.map(drop)), Some(sorted(outside)));
 }
 
+/// A reparent of an outside space into an outside parent asks to reach
+/// both at once.
+#[tokio::test]
+async fn reparenting_refuses_an_outside_space_and_parent_together() {
+    let (_temp, manager, outside) = outside_of_proposing_lead().await;
+    let mut reparent = crate::protocol::SpaceMethod::ReparentSpace {
+        space: SpaceSelector::id(&outside[0]),
+        parent: SpaceSelector::id(&outside[1]),
+    };
+    let refused = scope::authorize(&manager, Some(&"scope".into()), &mut reparent).await;
+    assert_eq!(outside_set(refused.map(drop)), Some(sorted(outside)));
+}
+
+/// The chats `names` below the lead of [`outside_of_proposing_lead`], whose
+/// scope reaches them.
+async fn below_lead(
+    manager: &std::sync::Arc<Manager>,
+    names: [&str; 2],
+) -> (SpaceId, [SpaceId; 2]) {
+    let lead = scope::caller_of(manager, &"scope".into())
+        .await
+        .unwrap()
+        .space_id;
+    let mut below = Vec::new();
+    for name in names {
+        let given = control_any_space(Acting::Propose);
+        let chat = given_chat(manager, name, "chat", None, Some(&lead), given).await;
+        below.push(chat.id);
+    }
+    (lead, <[SpaceId; 2]>::try_from(below).unwrap())
+}
+
+/// A scope moves a space below it into another space below it, naming
+/// both by ID, and never moves its own space.
+#[tokio::test]
+async fn a_scope_reparents_the_spaces_below_it_but_never_its_own() {
+    let (_temp, manager, _) = outside_of_proposing_lead().await;
+    let (lead, [first, second]) = below_lead(&manager, ["first child", "second child"]).await;
+    let reparent =
+        |space: &SpaceId, parent: &SpaceId| crate::protocol::SpaceMethod::ReparentSpace {
+            space: SpaceSelector::id(space),
+            parent: SpaceSelector::id(parent),
+        };
+    let mut within = reparent(&first, &second);
+    scope::authorize(&manager, Some(&"scope".into()), &mut within)
+        .await
+        .unwrap();
+    let crate::protocol::SpaceMethod::ReparentSpace { space, parent } = &within else {
+        unreachable!("the request stays a reparent");
+    };
+    assert_eq!(
+        (space.given_id(), parent.given_id()),
+        (Some(&first), Some(&second))
+    );
+
+    let mut own = reparent(&lead, &second);
+    let refused = scope::authorize(&manager, Some(&"scope".into()), &mut own)
+        .await
+        .expect_err("a scope never moves its own space");
+    let refusal = refused.to_string();
+    assert!(refusal.contains("below their own"), "{refusal}");
+}
+
+/// Making a space top-level puts it below space 0, which a scope below it
+/// asks to reach.
+#[tokio::test]
+async fn reparenting_to_the_top_level_asks_to_reach_space_0() {
+    let (_temp, manager, _) = outside_of_proposing_lead().await;
+    let (_, [child, _]) = below_lead(&manager, ["first child", "second child"]).await;
+    let mut reparent = crate::protocol::SpaceMethod::ReparentSpace {
+        space: SpaceSelector::id(&child),
+        parent: SpaceSelector::Number(shoal_ids::space_ids::SpaceNumber::new(0)),
+    };
+    let refused = scope::authorize(&manager, Some(&"scope".into()), &mut reparent).await;
+    assert_eq!(outside(refused.map(drop)), Some(vec![SpaceId::root()]));
+}
+
 /// Moving several outside spaces is refused naming each.
 #[tokio::test]
 async fn a_move_refuses_its_outside_spaces_together() {
