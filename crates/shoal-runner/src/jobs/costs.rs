@@ -2,8 +2,8 @@
 //! job to use.
 use anyhow::Result;
 use shoal_daemon_base::{
-    jobs::JobCost,
-    run_usage::{RunKey, RunUsage, expected_memory, record_run},
+    jobs::{JobCost, JobStop},
+    run_usage::{RunKey, RunStop, RunUsage, expected_memory, record_run},
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 use shoal_protocol::model::QueuedJob;
@@ -37,12 +37,12 @@ impl Runner {
             .await
     }
 
-    /// Record that something cut the run of the claimed job `id` short, so
+    /// Record that `cause` cut the run of the claimed job `id` short, so
     /// its estimate leaves it out.
-    pub(super) async fn mark_job_cut_short(&self, id: &QueueEntryId) -> Result<()> {
-        let id = id.clone();
+    pub(super) async fn mark_job_cut_short(&self, id: &QueueEntryId, cause: JobStop) -> Result<()> {
+        let (id, stop) = (id.clone(), RunStop::of_job(cause));
         self.store
-            .write(move |tx| records::amend(tx, &id, |claim| claim.cut_short = true))
+            .write(move |tx| records::amend(tx, &id, |claim| claim.stop = Some(stop)))
             .await
     }
 
@@ -59,12 +59,19 @@ impl Runner {
     /// kept when no sample saw it run, or when a removal tried again kept it
     /// already.
     pub async fn record_job_usage(&self, job: &ClaimedJob) -> Result<()> {
-        let (id, repository, key) = (job.id.clone(), job.repository_id.clone(), key(&job.job));
+        let (id, repository, key) = (
+            job.id.clone(),
+            job.repository_id.clone(),
+            RunKey::ci_job(&job.job),
+        );
         let now = UnixTime::now();
         self.store
             .write(move |tx| {
-                let Some(run) = records::get(tx, &id)?.and_then(|claim| ended_run(&claim, now))
-                else {
+                // Before the run counts: what admission counted the job at,
+                // unless another run of it ended since.
+                let estimate = expected_memory(tx, &repository, &key)?;
+                let ended = |claim| ended_run(&claim, now, estimate);
+                let Some(run) = records::get(tx, &id)?.and_then(ended) else {
                     return Ok(());
                 };
                 records::amend(tx, &id, |claim| claim.usage_recorded = true)?;
@@ -94,7 +101,7 @@ impl Runner {
     /// What a run of `job` in `repository_id` is expected to use, none
     /// before it has run.
     pub async fn job_cost(&self, repository_id: &RepositoryId, job: &QueuedJob) -> Result<JobCost> {
-        let (repository, key) = (repository_id.to_owned(), key(job));
+        let (repository, key) = (repository_id.to_owned(), RunKey::ci_job(job));
         let memory = (self.store)
             .read(move |tx| expected_memory(tx, &repository, &key))
             .await?;
@@ -108,9 +115,9 @@ fn usage_unkept(claim: &Claim) -> bool {
     !claim.usage_recorded && claim.peak_memory.is_some()
 }
 
-/// What `claim`, which ended at `now`, used, unless no sample saw it run or
-/// it is kept already.
-fn ended_run(claim: &Claim, now: UnixTime) -> Option<RunUsage> {
+/// What `claim`, which ended at `now` and was counted at `estimate`, used,
+/// unless no sample saw it run or it is kept already.
+fn ended_run(claim: &Claim, now: UnixTime, estimate: Option<u64>) -> Option<RunUsage> {
     if !usage_unkept(claim) {
         return None;
     }
@@ -119,18 +126,13 @@ fn ended_run(claim: &Claim, now: UnixTime) -> Option<RunUsage> {
         ended_at: now,
         peak_memory: claim.peak_memory?,
         duration: now.duration_since(launched),
-        whole: !claim.cut_short,
+        whole: claim.stop.is_none(),
         oom_killed: claim.oom_killed,
+        estimate,
+        // A job never pauses.
+        pauses: Vec::new(),
+        stop: claim.stop,
     })
-}
-
-/// The key that tells runs of `job` apart from other jobs' runs: its
-/// workflow and name.
-fn key(job: &QueuedJob) -> RunKey {
-    RunKey::CiJob {
-        workflow: job.run.workflow.clone().unwrap_or_default(),
-        name: job.job.name.clone(),
-    }
 }
 
 #[cfg(test)]

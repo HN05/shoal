@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use shoal_daemon_base::{
     events,
-    run_usage::{RunKey, expected_memory},
+    run_usage::{RunKey, RunStop, expected_memory},
 };
 use shoal_protocol::{
     events::{CommandRanEvent, EventItem, SpaceEvent},
@@ -212,8 +212,8 @@ async fn protection_stops_an_admitted_command_through_its_link() {
     };
     assert_eq!(command.space.as_ref(), Some(&workspace.id));
     let queue = &fixture.agents.agent_queue;
-    assert!(queue.stop_measured(&command.id, "memory pressure"));
-    assert!(!queue.stop_measured(&command.id, "memory pressure"));
+    assert!(queue.stop_measured(&command.id, RunStop::Protection, "memory pressure"));
+    assert!(!queue.stop_measured(&command.id, RunStop::Protection, "memory pressure"));
     assert_eq!(
         wrapper.frame().await,
         AdmissionFrame::Stop {

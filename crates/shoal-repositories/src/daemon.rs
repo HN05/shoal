@@ -256,8 +256,8 @@ pub trait SeedAdmission: Send + Sync {
     /// step ended, whose group ID another group may then take.
     fn runs_in(&self, group: Option<u32>);
 
-    /// Keep the build's `run` for the next build's estimate, which a
-    /// failure only logs.
+    /// Keep the build's `run` for the next build's estimate, with what its
+    /// admission kept of it, which a failure only logs.
     fn ran(&self, run: RunUsage) -> BoxFuture<'_, ()>;
 
     /// The token the build's steps act with: that of its task space, below

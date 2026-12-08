@@ -91,7 +91,7 @@ async fn a_run_cut_short_leaves_the_cost_and_one_the_oom_killer_hit_raises_it() 
     let stopped = claimed(&fixture, 1, &rust, 20 * GIB).await;
     fixture
         .runner
-        .mark_job_cut_short(&stopped.id)
+        .mark_job_cut_short(&stopped.id, JobStop::Stop)
         .await
         .unwrap();
     fixture.runner.record_job_usage(&stopped).await.unwrap();
@@ -129,18 +129,22 @@ fn claim(peak: Option<u64>, launched: Option<i64>) -> Claim {
 #[test]
 fn a_launched_run_lasts_from_its_launch_with_what_its_claim_saw() {
     let mut launched = claim(Some(5), Some(130));
-    launched.cut_short = true;
+    launched.stop = Some(RunStop::Protection);
     launched.oom_killed = true;
-    let run = ended_run(&launched, UnixTime::from_seconds(190)).unwrap();
+    let run = ended_run(&launched, UnixTime::from_seconds(190), Some(7)).unwrap();
     assert_eq!(run.duration, std::time::Duration::from_secs(60));
     assert_eq!(run.peak_memory, 5);
     assert!(!run.whole);
     assert!(run.oom_killed);
+    assert_eq!(
+        (run.estimate, run.stop),
+        (Some(7), Some(RunStop::Protection))
+    );
 }
 
 #[test]
 fn a_run_never_launched_lasts_from_its_claim() {
-    let run = ended_run(&claim(Some(5), None), UnixTime::from_seconds(190)).unwrap();
+    let run = ended_run(&claim(Some(5), None), UnixTime::from_seconds(190), None).unwrap();
     assert_eq!(run.duration, std::time::Duration::from_secs(90));
     assert!(run.whole);
 }
@@ -148,8 +152,8 @@ fn a_run_never_launched_lasts_from_its_claim() {
 #[test]
 fn a_run_no_sample_saw_or_one_kept_already_keeps_nothing() {
     let now = UnixTime::from_seconds(190);
-    assert!(ended_run(&claim(None, Some(130)), now).is_none());
+    assert!(ended_run(&claim(None, Some(130)), now, None).is_none());
     let mut kept = claim(Some(5), Some(130));
     kept.usage_recorded = true;
-    assert!(ended_run(&kept, now).is_none());
+    assert!(ended_run(&kept, now, None).is_none());
 }

@@ -1,4 +1,26 @@
 {
+  "$defs": {
+    "RunStop": {
+      "oneOf": [
+        {
+          "const": "protection",
+          "type": "string"
+        },
+        {
+          "const": "displaced",
+          "type": "string"
+        },
+        {
+          "const": "long_pause",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "type": "string"
+        }
+      ]
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "duration": {
@@ -9,15 +31,44 @@
         "null"
       ]
     },
+    "estimate": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "pauses": {
+      "items": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    },
     "peak_memory": {
       "format": "uint64",
       "minimum": 0,
       "type": "integer"
+    },
+    "stop": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RunStop"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
     "peak_memory",
-    "duration"
+    "duration",
+    "estimate",
+    "pauses",
+    "stop"
   ],
   "title": "StoredRun",
   "type": "object"

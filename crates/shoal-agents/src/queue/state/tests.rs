@@ -101,7 +101,27 @@ fn a_cancelled_paused_command_runs_no_more() {
         Some(&Pausing::Cancel("cancelled in the queue".into()))
     );
     assert!(queue.waiting_oneshots().is_empty());
-    assert!(!queue.stop_measured(&id, "load"), "nothing left to stop");
+    assert!(
+        !queue.stop_measured(&id, RunStop::Protection, "load"),
+        "nothing left to stop"
+    );
+}
+
+#[test]
+fn a_run_keeps_its_estimate_each_pause_and_what_stopped_it() {
+    let queue = AgentQueue::default();
+    let (admission, _) = admitted_command(&queue, 8 * GIB, GIB);
+    let id = admission.id();
+    assert!(queue.pause_measured(&id, "higher-ranked work"));
+    assert_eq!(queue.admit_oneshot(&id), Some(true));
+    assert!(queue.stop_measured(&id, RunStop::Displaced, "higher-ranked work"));
+
+    let kept = admission.kept();
+
+    assert_eq!(
+        (kept.estimate, kept.pauses.len(), kept.stop),
+        (Some(8 * GIB), 1, Some(RunStop::Displaced))
+    );
 }
 
 #[test]

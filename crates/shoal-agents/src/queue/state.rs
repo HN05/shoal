@@ -15,6 +15,7 @@ use tokio::sync::{Notify, futures::Notified, watch};
 use super::Grant;
 use super::target::CommandHold;
 use crate::model::HeldBy;
+use shoal_daemon_base::run_usage::RunStop;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 
@@ -95,6 +96,21 @@ struct OneShot {
     /// What it holds in swap, which `using` counts while it runs and
     /// leaves out while it is paused.
     swapped: u64,
+    /// How long each of its ended pauses lasted.
+    pauses: Vec<Duration>,
+    /// What Shoal stopped it for, once it did.
+    stopped_for: Option<RunStop>,
+}
+
+/// What admission kept of a one-shot run, which the run's record keeps.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Admitted {
+    /// The bytes admission counted a command or seed build at.
+    pub estimate: Option<u64>,
+    /// How long each of its pauses for higher-ranked work lasted.
+    pub pauses: Vec<Duration>,
+    /// What Shoal stopped it for, once it did.
+    pub stop: Option<RunStop>,
 }
 
 /// Where an admitted command stands toward a pause for higher-ranked work.
@@ -132,6 +148,36 @@ impl PauseState {
 }
 
 impl OneShot {
+    /// End its pause, keeping how long it lasted.
+    fn end_pause(&mut self) {
+        if let Some(since) = self.pause_state.since() {
+            self.pauses.push(since.elapsed());
+        }
+        self.pause_state = PauseState::Running;
+    }
+
+    /// Take its stop for `cause`, for the caller to call once the lock is
+    /// released.
+    fn take_stop(&mut self, cause: RunStop) -> Option<StopRun> {
+        let stop = self.stop.take()?;
+        self.stopped_for = Some(cause);
+        Some(stop)
+    }
+
+    /// What admission kept of its run.
+    fn kept(&self) -> Admitted {
+        let mut pauses = self.pauses.clone();
+        pauses.extend(self.pause_state.since().map(|since| since.elapsed()));
+        Admitted {
+            estimate: match &self.work {
+                OneShotWork::Measured(measured) => Some(measured.expected),
+                OneShotWork::Review => None,
+            },
+            pauses,
+            stop: self.stopped_for,
+        }
+    }
+
     /// Whether higher-ranked work may pause it now: it runs on its
     /// admission, unpaused, and its wrapper takes pauses.
     fn pausable(&self) -> bool {
@@ -572,6 +618,8 @@ impl AgentQueue {
                 pause: None,
                 pause_state: PauseState::Running,
                 swapped: 0,
+                pauses: Vec::new(),
+                stopped_for: None,
             },
         );
         drop(oneshots);
@@ -695,7 +743,7 @@ impl AgentQueue {
         };
         if let (true, Some(pause)) = (run.pause_state.paused(), &run.pause) {
             pause(Pausing::Cancel(reason.to_owned()));
-            run.pause_state = PauseState::Running;
+            run.end_pause();
             run.stop = None;
             return true;
         }
@@ -770,15 +818,15 @@ impl AgentQueue {
         run.admitted.borrow().is_some().then_some(hold)
     }
 
-    /// Stop the admitted command or seed build `id` for protection, which
-    /// names its `reason`, returning whether it was there to stop.
-    pub fn stop_measured(&self, id: &QueueEntryId, reason: &str) -> bool {
+    /// Stop the admitted command or seed build `id` for `cause`, which
+    /// `reason` names, returning whether it was there to stop.
+    pub fn stop_measured(&self, id: &QueueEntryId, cause: RunStop, reason: &str) -> bool {
         let Some(number) = oneshot_number(id) else {
             return false;
         };
         let stop = (self.oneshots.lock().unwrap().runs.get_mut(&number))
             .filter(|run| run.admitted.borrow().is_some())
-            .and_then(|run| run.stop.take());
+            .and_then(|run| run.take_stop(cause));
         stop.map(|stop| stop(reason)).is_some()
     }
 
@@ -796,7 +844,7 @@ impl AgentQueue {
         match (run.pause_state.paused(), &run.pause) {
             (true, Some(pause)) => {
                 pause(Pausing::Resume);
-                run.pause_state = PauseState::Running;
+                run.end_pause();
             }
             _ => drop(run.admitted.send_replace(Some(Instant::now()))),
         }
@@ -843,7 +891,7 @@ impl AgentQueue {
                 .filter_map(|number| {
                     let run =
                         (oneshots.runs.get_mut(&number)).filter(|run| run.pause_state.paused())?;
-                    Some((oneshot_id(number), run.stop.take()?))
+                    Some((oneshot_id(number), run.take_stop(RunStop::LongPause)?))
                 })
                 .collect()
         };
@@ -962,6 +1010,13 @@ impl OneShotAdmission<'_> {
     /// Its queue ID while it waits.
     pub fn id(&self) -> QueueEntryId {
         oneshot_id(self.number)
+    }
+
+    /// What admission kept of its run so far: what it counted the run at,
+    /// its pauses for higher-ranked work and what Shoal stopped it for.
+    pub fn kept(&self) -> Admitted {
+        let oneshots = self.queue.oneshots.lock().unwrap();
+        (oneshots.runs.get(&self.number)).map_or_else(Admitted::default, OneShot::kept)
     }
 
     /// Admit it now, whatever the limits, as `--now` starts work.

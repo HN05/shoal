@@ -771,6 +771,22 @@ Each waiting entry carries what held it back at the last admission pass, so a
 wait never goes unexplained. The stagger is too brief to report. The work an
 entry waits for shows as its blockers, apart from what held it back.
 
+## What the queue records
+
+A policy change is measured against recorded work, not judged by a guess. Each
+measured run therefore records how its estimate held.
+
+### Runs
+
+Each run the [runs table](#expected-memory) keeps also records the memory
+admission counted it at, how long each of its pauses for higher-ranked work
+lasted, and what Shoal stopped it for: protection, higher-ranked work where a
+pause frees nothing, a pause that outlasted its limit, or anything else, such
+as `shoal stop`. Beside its peak and duration, the estimate shows how far
+each prediction missed. A CI job records the estimate its job had as it
+ended, before its own run counts, which is the one admission read unless
+another run of the job ended in between.
+
 ## The spec
 
 `crates/shoal-agents/specs/queue.qnt` models the launches of a few spaces on

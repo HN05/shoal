@@ -526,6 +526,10 @@ async fn measured_build(
         duration: started.elapsed(),
         whole: !cut_short,
         oom_killed: memory.oom_killed(),
+        // The admission keeps these, and its `ran` fills them in.
+        estimate: None,
+        pauses: Vec::new(),
+        stop: None,
     };
     admission.ran(run).await;
     built

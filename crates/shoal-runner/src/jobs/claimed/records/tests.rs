@@ -28,9 +28,9 @@ fn jobs() -> Vec<StoredJob> {
 }
 
 pub(super) fn claims() -> Vec<StoredClaim> {
-    let mut jobs = jobs().into_iter();
-    let mut next = || jobs.next().unwrap();
-    vec![
+    let mut queued = jobs().into_iter();
+    let mut next = || queued.next().unwrap();
+    let mut claims = vec![
         StoredClaim {
             job: next(),
             handle: "attempt-0".to_owned(),
@@ -40,7 +40,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             runner_id: Some(RunnerId::new(77)),
             peak_memory: Some(6_000_000),
             usage_recorded: true,
-            cut_short: true,
+            stop: Some(RunStop::Other),
             oom_killed: true,
             taken: true,
         },
@@ -53,7 +53,7 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             runner_id: None,
             peak_memory: None,
             usage_recorded: false,
-            cut_short: false,
+            stop: None,
             oom_killed: false,
             taken: false,
         },
@@ -66,11 +66,28 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             runner_id: None,
             peak_memory: None,
             usage_recorded: false,
-            cut_short: false,
+            stop: None,
             oom_killed: false,
             taken: false,
         },
-    ]
+    ];
+    // A run of each other cause Shoal stops one for, of the first job.
+    let stops = [RunStop::Protection, RunStop::Displaced, RunStop::LongPause];
+    let stopped = stops.into_iter().enumerate().map(|(n, stop)| StoredClaim {
+        job: jobs().remove(0),
+        handle: format!("attempt-{}", n + 3),
+        started_at: UnixTime::from_seconds(1_700_000_300),
+        launched_at: None,
+        execution_id: None,
+        runner_id: None,
+        peak_memory: Some(1_000_000),
+        usage_recorded: false,
+        stop: Some(stop),
+        oom_killed: false,
+        taken: true,
+    });
+    claims.extend(stopped);
+    claims
 }
 
 fn claimed(id: &str, started_at: i64) -> Claim {

@@ -32,6 +32,9 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
         duration: Duration::from_secs(600),
         whole: true,
         oom_killed: false,
+        estimate: None,
+        pauses: Vec::new(),
+        stop: None,
     }
 }
 
@@ -239,16 +242,28 @@ pub(super) fn families() -> Vec<Vec<String>> {
 
 /// What runs used, as the runs table keeps it.
 pub(super) fn runs() -> Vec<StoredRun> {
-    vec![
-        StoredRun {
-            peak_memory: 100,
-            duration: Some(10),
-        },
-        StoredRun {
-            peak_memory: 900,
-            duration: None,
-        },
-    ]
+    let earlier = |peak_memory, duration| StoredRun {
+        peak_memory,
+        duration,
+        estimate: None,
+        pauses: Vec::new(),
+        stop: None,
+    };
+    let mut runs = vec![earlier(100, Some(10)), earlier(900, None)];
+    let stops = [
+        None,
+        Some(RunStop::Protection),
+        Some(RunStop::Displaced),
+        Some(RunStop::LongPause),
+        Some(RunStop::Other),
+    ];
+    runs.extend(stops.into_iter().map(|stop| StoredRun {
+        estimate: Some(2000),
+        pauses: vec![30, 45],
+        stop,
+        ..earlier(1500, Some(600))
+    }));
+    runs
 }
 
 fn kept(row: i64, ended_at: i64, whole: bool, timed: bool) -> KeptRun {
@@ -284,4 +299,29 @@ fn a_key_without_a_whole_run_keeps_its_runs_cut_short() {
     let runs = [kept(1, 10, false, true), kept(2, 5, false, true)];
     let since = UnixTime::from_seconds(100);
     assert_eq!(unread(&runs, since, since), Vec::<i64>::new());
+}
+
+#[test]
+fn runs_read_back_with_their_key_estimate_pauses_and_stop() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let stopped = RunUsage {
+        whole: false,
+        estimate: Some(4 * GIB),
+        pauses: vec![Duration::from_secs(30)],
+        stop: Some(RunStop::LongPause),
+        ..run(20, 5 * GIB)
+    };
+    let command = RunKey::Command(CommandKey::Named("test".into()));
+    record(db, [run(10, GIB)]);
+    record_run(db, &repository(), &command, &stopped).unwrap();
+
+    let runs = runs_since(db, UnixTime::from_seconds(15)).unwrap();
+
+    let expected = RecordedRun {
+        repository: repository(),
+        key: command,
+        usage: stopped,
+    };
+    assert_eq!(runs, [expected]);
 }

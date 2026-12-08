@@ -61,6 +61,7 @@ pub mod test_daemon {
         Manager, Workers, executions::StopRequest, stopped_work::PermissionTargets,
     };
     pub use shoal_daemon_base::operations::fake;
+    pub use shoal_daemon_base::run_usage::RunStop;
 }
 
 /// Run the daemon in this process, given its state, the environment it

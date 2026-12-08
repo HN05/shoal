@@ -2236,7 +2236,7 @@ pub(super) async fn cut_short(manager: &Manager) -> Vec<bool> {
     (manager.store)
         .read(|db| {
             let claims = shoal_runner::test_support::claims(db)?;
-            Ok(claims.iter().map(|claim| claim.cut_short).collect())
+            Ok(claims.iter().map(|claim| claim.stop.is_some()).collect())
         })
         .await
         .unwrap()

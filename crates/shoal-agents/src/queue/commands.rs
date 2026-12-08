@@ -26,7 +26,7 @@ use tokio::{
 };
 
 use super::{
-    state::{Measured, MeasuredKind, OneShotAdmission, Pausing, RunProcesses, Serving},
+    state::{Admitted, Measured, MeasuredKind, OneShotAdmission, Pausing, RunProcesses, Serving},
     store::last_seq,
 };
 use crate::{
@@ -90,13 +90,13 @@ pub async fn admit_command(
         paused,
         estimate: admitting.estimate,
     };
-    let Some(ran) = link.serve(&agents, admission).await? else {
+    let Some((ran, kept)) = link.serve(&agents, admission).await? else {
         return Ok(());
     };
     // Unacknowledged, the wrapper sends the run again, to a daemon that
     // records it then.
     if agents
-        .record_command(&admitting, request.command, ran)
+        .record_command(&admitting, request.command, ran, kept)
         .await
     {
         link.recorded().await?;
@@ -118,13 +118,13 @@ struct Link {
 
 impl Link {
     /// Tell the command what holds it until it is admitted, then serve its
-    /// admission, returning its run once it reports one, or none when it
-    /// hung up first.
+    /// admission, returning its run once it reports one, with what its
+    /// admission kept of it, or none when it hung up first.
     async fn serve(
         &mut self,
         agents: &Agents,
         mut admission: OneShotAdmission<'_>,
-    ) -> Result<Option<RunReport>> {
+    ) -> Result<Option<(RunReport, Admitted)>> {
         if !self.wait(agents, &mut admission).await? {
             return Ok(None);
         }
@@ -152,7 +152,9 @@ impl Link {
                     Some(Ok(RunReport::Registered { execution })) => {
                         admission.runs_as(Some(RunProcesses::Execution(execution)));
                     }
-                    Some(Ok(ran @ RunReport::Ran { .. })) => return Ok(Some(ran)),
+                    Some(Ok(ran @ RunReport::Ran { .. })) => {
+                        return Ok(Some((ran, admission.kept())));
+                    }
                     Some(Err(_)) | None => return Ok(None),
                 },
             }
@@ -316,14 +318,15 @@ impl Agents {
         }
     }
 
-    /// Keep the run `ran` of `command` for its estimate and the space's
-    /// log, unless the daemon kept that report before. False when it could
-    /// not keep it, which it logs.
+    /// Keep the run `ran` of `command`, with what its admission `kept`, for
+    /// its estimate and the space's log, unless the daemon kept that report
+    /// before. False when it could not keep it, which it logs.
     async fn record_command(
         &self,
         admitting: &Admitting,
         command: CommandKey,
         ran: RunReport,
+        kept: Admitted,
     ) -> bool {
         let RunReport::Ran {
             report,
@@ -341,6 +344,9 @@ impl Agents {
             duration: Duration::from_millis(duration_ms),
             whole,
             oom_killed,
+            estimate: kept.estimate,
+            pauses: kept.pauses,
+            stop: kept.stop,
         };
         let event = CommandRanEvent {
             command: command.clone(),

@@ -147,7 +147,7 @@ impl Runner {
     /// run as cut short and the job to rerun; the wrapper then stops the
     /// runner. A job the forge does not name is left to fail there.
     pub(super) async fn cancel_job_to_rerun(&self, job: &ClaimedJob, cause: JobStop) -> Result<()> {
-        self.mark_job_cut_short(&job.id).await?;
+        self.mark_job_cut_short(&job.id, cause).await?;
         let taken = match self.identified_job(job).await {
             Ok(taken) => taken,
             Err(error) => {
@@ -228,7 +228,7 @@ impl Runner {
     ) -> Result<(Vec<shoal_protocol::events::StoppedProcess>, bool)> {
         let mut cancelled = false;
         let first = async {
-            self.mark_job_cut_short(&job.id).await?;
+            self.mark_job_cut_short(&job.id, cause).await?;
             if let Some(taken) = taken {
                 self.record_job_rerun(job, taken, cause).await?;
                 cancelled = self.cancel_stopping_job(job, taken).await;

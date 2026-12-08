@@ -60,7 +60,11 @@ async fn a_command_protection_stops_runs_again_once_readings_recover() {
         }
     })
     .await;
-    assert!(queue.stop_measured(&running, "critical memory pressure"));
+    assert!(queue.stop_measured(
+        &running,
+        shoal_daemon::test_daemon::RunStop::Protection,
+        "critical memory pressure"
+    ));
     // The stopped run waits for healthy readings before it runs again.
     bounded(async {
         while queue.waiting_oneshots().is_empty() {
@@ -146,7 +150,11 @@ async fn a_signal_ends_a_stopped_command_that_waits_to_run_again() {
         }
     })
     .await;
-    assert!(queue.stop_measured(&running, "critical memory pressure"));
+    assert!(queue.stop_measured(
+        &running,
+        shoal_daemon::test_daemon::RunStop::Protection,
+        "critical memory pressure"
+    ));
     bounded(async {
         while queue.waiting_oneshots().is_empty() {
             tokio::time::sleep(Duration::from_millis(20)).await;

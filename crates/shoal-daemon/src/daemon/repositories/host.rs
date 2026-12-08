@@ -110,6 +110,13 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
 
     fn ran(&self, run: RunUsage) -> BoxFuture<'_, ()> {
         Box::pin(async move {
+            let kept = self.admission.kept();
+            let run = RunUsage {
+                estimate: kept.estimate,
+                pauses: kept.pauses,
+                stop: kept.stop,
+                ..run
+            };
             let repository = self.repository.clone();
             let recorded = (self.manager.store)
                 .write(move |tx| record_run(tx, &repository, &RunKey::SeedBuild, &run))

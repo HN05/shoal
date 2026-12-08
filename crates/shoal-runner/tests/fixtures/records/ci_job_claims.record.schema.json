@@ -55,6 +55,26 @@
       "minimum": 0,
       "type": "integer"
     },
+    "RunStop": {
+      "oneOf": [
+        {
+          "const": "protection",
+          "type": "string"
+        },
+        {
+          "const": "displaced",
+          "type": "string"
+        },
+        {
+          "const": "long_pause",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "type": "string"
+        }
+      ]
+    },
     "RunnerId": {
       "format": "uint64",
       "minimum": 0,
@@ -160,9 +180,6 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "cut_short": {
-      "type": "boolean"
-    },
     "execution_id": {
       "anyOf": [
         {
@@ -213,6 +230,16 @@
     "started_at": {
       "$ref": "#/$defs/UnixTime"
     },
+    "stop": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RunStop"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "taken": {
       "type": "boolean"
     },
@@ -229,7 +256,7 @@
     "runner_id",
     "peak_memory",
     "usage_recorded",
-    "cut_short",
+    "stop",
     "oom_killed",
     "taken"
   ],

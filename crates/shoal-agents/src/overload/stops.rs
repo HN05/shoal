@@ -1,5 +1,6 @@
 //! What load protection stops next. `docs/design/protection.md` gives the order
 //! and why.
+use shoal_daemon_base::run_usage::RunStop;
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_schedule::stopping::{Stop, Work};
 
@@ -146,7 +147,7 @@ impl Agents {
     /// Stop the command or seed build that waited under `id` for
     /// `pressure`, to run again once it fits, returning whether it did.
     fn stop_run_for(&self, id: &QueueEntryId, pressure: Pressure) -> bool {
-        let stopped = self.agent_queue.stop_measured(id, pressure.reason());
+        let stopped = (self.agent_queue).stop_measured(id, RunStop::Protection, pressure.reason());
         if stopped {
             log!("{}: stopped {id}", pressure.reason());
         }

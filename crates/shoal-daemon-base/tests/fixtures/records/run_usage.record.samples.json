@@ -1,10 +1,66 @@
 [
   {
     "duration": 10,
-    "peak_memory": 100
+    "estimate": null,
+    "pauses": [],
+    "peak_memory": 100,
+    "stop": null
   },
   {
     "duration": null,
-    "peak_memory": 900
+    "estimate": null,
+    "pauses": [],
+    "peak_memory": 900,
+    "stop": null
+  },
+  {
+    "duration": 600,
+    "estimate": 2000,
+    "pauses": [
+      30,
+      45
+    ],
+    "peak_memory": 1500,
+    "stop": null
+  },
+  {
+    "duration": 600,
+    "estimate": 2000,
+    "pauses": [
+      30,
+      45
+    ],
+    "peak_memory": 1500,
+    "stop": "protection"
+  },
+  {
+    "duration": 600,
+    "estimate": 2000,
+    "pauses": [
+      30,
+      45
+    ],
+    "peak_memory": 1500,
+    "stop": "displaced"
+  },
+  {
+    "duration": 600,
+    "estimate": 2000,
+    "pauses": [
+      30,
+      45
+    ],
+    "peak_memory": 1500,
+    "stop": "long_pause"
+  },
+  {
+    "duration": 600,
+    "estimate": 2000,
+    "pauses": [
+      30,
+      45
+    ],
+    "peak_memory": 1500,
+    "stop": "other"
   }
 ]

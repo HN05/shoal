@@ -5,6 +5,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_daemon_base::run_usage::RunStop;
 use shoal_forge_types::numbers::RunnerId;
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_store::Write;
@@ -31,7 +32,7 @@ struct StoredClaim {
     runner_id: Option<RunnerId>,
     peak_memory: Option<u64>,
     usage_recorded: bool,
-    cut_short: bool,
+    stop: Option<RunStop>,
     oom_killed: bool,
     taken: bool,
 }
@@ -45,8 +46,8 @@ pub struct Claim {
     pub peak_memory: Option<u64>,
     /// Whether a run of it is kept for its job's cost, or discarded.
     pub usage_recorded: bool,
-    /// Whether something cut its run short.
-    pub cut_short: bool,
+    /// What Shoal stopped its run for, once it did.
+    pub stop: Option<RunStop>,
     /// Whether the kernel's OOM killer killed a process of it.
     pub oom_killed: bool,
 }
@@ -59,7 +60,7 @@ impl Claim {
             started_at: now,
             peak_memory: None,
             usage_recorded: false,
-            cut_short: false,
+            stop: None,
             oom_killed: false,
         }
     }
@@ -75,7 +76,7 @@ impl Claim {
             runner_id: job.runner_id,
             peak_memory: self.peak_memory,
             usage_recorded: self.usage_recorded,
-            cut_short: self.cut_short,
+            stop: self.stop,
             oom_killed: self.oom_killed,
             taken: job.taken,
         })
@@ -100,7 +101,7 @@ fn claim(row: &rusqlite::Row<'_>) -> rusqlite::Result<Claim> {
         started_at: stored.started_at,
         peak_memory: stored.peak_memory,
         usage_recorded: stored.usage_recorded,
-        cut_short: stored.cut_short,
+        stop: stored.stop,
         oom_killed: stored.oom_killed,
     })
 }
