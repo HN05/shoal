@@ -2,3 +2,4 @@
 -- appended before this drops them.
 DROP TABLE space_blockers;
 DROP TABLE space_progress;
+DROP TABLE waiting_preparations;

@@ -104,7 +104,6 @@ shoal-spaces = [
     "space_reads",
     "space_review",
     "spaces",
-    "waiting_preparations",
     "workspace_renames",
     "workspaces",
 ]

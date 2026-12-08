@@ -210,9 +210,15 @@ fn move_dependency_writes(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Append a record for each space's progress, with its blockers in order,
-/// before the progress and blocker tables go.
-pub(super) fn move_progress(db: &Connection) -> Result<()> {
+/// Append a record for each row of the second tables to move into records,
+/// before those tables go.
+pub(super) fn move_second_records(db: &Connection) -> Result<()> {
+    move_progress(db)?;
+    move_waiting_preparations(db)
+}
+
+/// Each space's progress, with its blockers in order.
+fn move_progress(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT space_id,record,published FROM space_progress")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
@@ -250,6 +256,33 @@ fn blockers_of(db: &Connection, space: &str) -> Result<Vec<Value>> {
         blockers.push(Value::Object(blocker));
     }
     Ok(blockers)
+}
+
+/// Each workspace's preparation that waits, with its steps, environment,
+/// scope and what it waits for.
+fn move_waiting_preparations(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare(
+        "SELECT workspace_id,steps,env,scope_space_id,for_agent,waits FROM waiting_preparations",
+    )?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let workspace: String = row.get(0)?;
+        let mut waiting = Map::new();
+        waiting.insert("workspace_id".into(), Value::from(workspace.as_str()));
+        waiting.insert("steps".into(), Value::Object(object(row, 1)?));
+        if row.get::<_, Option<String>>(2)?.is_some() {
+            waiting.insert("env".into(), Value::Object(object(row, 2)?));
+        }
+        if let Some(scope) = row.get::<_, Option<String>>(3)? {
+            waiting.insert("scope_space_id".into(), Value::from(scope));
+        }
+        if row.get::<_, bool>(4)? {
+            waiting.insert("for_agent".into(), Value::from(true));
+        }
+        waiting.insert("waits".into(), Value::Object(object(row, 5)?));
+        put_space(db, "waiting_preparations", workspace, &waiting)?;
+    }
+    Ok(())
 }
 
 /// Append `record` as the record of `kind` that the space `space` keys.

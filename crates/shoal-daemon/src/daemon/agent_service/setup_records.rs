@@ -20,7 +20,7 @@ impl SetupRecords for AgentRecords {
     }
 
     fn preparation_waits(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<PreparationWait>> {
-        workspace::preparation_waits(db, id)
+        Ok(workspace::preparation_waits(db.state(), id))
     }
 
     fn note_preparation_stopped(&self, db: &Write<'_>, id: &SpaceId) -> Result<()> {

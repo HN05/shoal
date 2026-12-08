@@ -13,6 +13,7 @@ use crate::progress::dependencies::writes::AttemptKind;
 use crate::progress::rows::ProgressKind;
 use crate::spaces::export::staying::moved::MovedKind;
 use crate::spaces::priority::PriorityKind;
+use crate::starts::waiting::records::WaitingKind;
 use crate::workspace::checkpoints::numbers::NumberingKind;
 use crate::workspace::conflicts::between_spaces::reported::PairKind;
 use crate::workspace::conflicts::recorded::CheckKind;
@@ -43,6 +44,7 @@ pub static SCHEMA: Schema = Schema {
         RemovalKind::INFO,
         AttemptKind::INFO,
         ProgressKind::INFO,
+        WaitingKind::INFO,
     ],
     table_references: &[],
 };
@@ -92,8 +94,8 @@ const MIGRATIONS: &[Migration] = &[
     ),
     (
         23,
-        include_str!("migrations/0023_progress_records.sql"),
-        Some(Step::Before(records::move_progress)),
+        include_str!("migrations/0023_second_records.sql"),
+        Some(Step::Before(records::move_second_records)),
     ),
 ];
 

@@ -6,16 +6,15 @@ pub(crate) mod records;
 
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
-use records::{EnvRecord, StepsRecord, WaitRecord};
+use records::{StoredPreparation, StoredWait};
 use shoal_store::Write;
 use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Result, bail};
-use rusqlite::{OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
-use shoal_store::records::Json;
+use shoal_store::State;
 
 use crate::{
     model::{PreparationHold, PreparationWait, Workspace},
@@ -76,7 +75,7 @@ impl Spaces {
         if self.gates.exiting().is_some() {
             return Ok(());
         }
-        for waiting in self.store.read(|db| waiting_preparations(db)).await? {
+        for waiting in waiting_preparations(&self.store.state()) {
             let workspace = waiting.workspace.clone();
             if let Err(error) = self.advance_waiting(daemon, waiting).await {
                 log!("the waiting preparation of {workspace} did not advance: {error:#}");
@@ -206,17 +205,17 @@ impl Spaces {
         scope: Option<SpaceId>,
         waits: &PreparationWait,
     ) -> Result<()> {
-        let (id, for_agent) = (id.clone(), start.for_agent);
-        let steps = Json::<StepsRecord>::new(start.steps.clone().into());
-        let env = (start.env.clone()).map(Json::<EnvRecord>::new);
-        let waits = wait(waits);
+        let waiting = StoredPreparation {
+            workspace_id: id.clone(),
+            steps: start.steps.clone().into(),
+            env: start.env.clone(),
+            scope_space_id: scope,
+            for_agent: start.for_agent,
+            waits: waits.clone().into(),
+        };
         self.store
             .write(move |db| {
-                db.execute(
-                    "INSERT INTO waiting_preparations(workspace_id,steps,env,scope_space_id,for_agent,waits)
-                     VALUES (?1,?2,?3,?4,?5,?6)",
-                    params![id, steps, env, scope, for_agent, waits],
-                )?;
+                records::record(db, waiting);
                 Ok(())
             })
             .await
@@ -229,14 +228,13 @@ impl Spaces {
         id: &SpaceId,
         (was, now): (&PreparationWait, &PreparationWait),
     ) -> Result<()> {
-        let id = id.clone();
-        let (was, now) = (wait(was), wait(now));
+        let (id, was, now) = (id.clone(), StoredWait::from(was.clone()), now.clone());
         self.store
             .write(move |db| {
-                db.execute(
-                    "UPDATE waiting_preparations SET waits=?3 WHERE workspace_id=?1 AND waits=?2",
-                    params![id, was, now],
-                )?;
+                let waiting = records::of(&db.state(), &id).filter(|waiting| waiting.waits == was);
+                if let Some(waiting) = waiting {
+                    records::wait_for(db, waiting, &now);
+                }
                 Ok(())
             })
             .await
@@ -246,44 +244,25 @@ impl Spaces {
 /// As a stop or cancelling its agent's launch leaves it, until an explicit
 /// preparation runs it.
 pub fn note_stopped(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute(
-        "UPDATE waiting_preparations SET waits=?2 WHERE workspace_id=?1",
-        params![id, wait(&PreparationWait::Stopped)],
-    )?;
+    if let Some(waiting) = records::of(&db.state(), id) {
+        records::wait_for(db, waiting, &PreparationWait::Stopped);
+    }
     Ok(())
 }
 
-/// The column value of what a preparation `waits` for.
-fn wait(waits: &PreparationWait) -> Json<WaitRecord> {
-    Json::new(waits.clone().into())
-}
-
-fn waiting_preparations(db: &rusqlite::Connection) -> Result<Vec<Waiting>> {
-    let rows = db
-        .prepare("SELECT workspace_id,for_agent,waits FROM waiting_preparations")?
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, SpaceId>(0)?,
-                row.get(1)?,
-                row.get::<_, Json<WaitRecord>>(2)?,
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok((rows.into_iter())
-        .map(|(workspace, for_agent, waits)| Waiting {
-            workspace,
-            for_agent,
-            waits: waits.into_inner().into(),
+fn waiting_preparations(state: &State) -> Vec<Waiting> {
+    (records::all(state).into_iter())
+        .map(|waiting| Waiting {
+            workspace: waiting.workspace_id,
+            for_agent: waiting.for_agent,
+            waits: waiting.waits.into(),
         })
-        .collect())
+        .collect()
 }
 
 /// For one that starts another way.
 fn end_wait(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute(
-        "DELETE FROM waiting_preparations WHERE workspace_id=?1",
-        [id],
-    )?;
+    records::forget(db, id);
     Ok(())
 }
 
@@ -292,19 +271,16 @@ fn end_wait(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// gate was read keeps it waiting.
 fn claim_waiting(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Option<Claimed>> {
     let launch_waits = records.queue().launch_waits_to_open(&db.read(), id)?;
-    Ok(db
-        .query_row(
-            "DELETE FROM waiting_preparations WHERE workspace_id=?1 AND waits IS NOT ?2
-                AND (NOT for_agent OR ?3)
-             RETURNING steps,env,scope_space_id",
-            params![id, wait(&PreparationWait::Stopped), launch_waits],
-            |row| {
-                Ok(Claimed {
-                    steps: row.get::<_, Json<StepsRecord>>(0)?.into_inner().into(),
-                    env: (row.get::<_, Option<Json<EnvRecord>>>(1)?).map(Json::into_inner),
-                    scope: row.get(2)?,
-                })
-            },
-        )
-        .optional()?)
+    let Some(waiting) = records::of(&db.state(), id) else {
+        return Ok(None);
+    };
+    if waiting.waits == StoredWait::Stopped || (waiting.for_agent && !launch_waits) {
+        return Ok(None);
+    }
+    records::forget(db, id);
+    Ok(Some(Claimed {
+        steps: waiting.steps.into(),
+        env: waiting.env,
+        scope: waiting.scope_space_id,
+    }))
 }

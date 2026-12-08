@@ -40,13 +40,14 @@ fn fail_interrupted_workspaces(tx: &Write<'_>) -> Result<()> {
     const INTERRUPTED: &str = "daemon stopped during workspace operation; inspect before cleanup";
     let transient: Vec<WorkspaceState> = WorkspaceState::transient().collect();
     let held = tx
-        .prepare(
-            "SELECT id,state FROM workspaces
-                WHERE id NOT IN (SELECT workspace_id FROM waiting_preparations)",
-        )?
+        .prepare("SELECT id,state FROM workspaces")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<(SpaceId, WorkspaceState)>>>()?;
-    for (id, state) in held.iter().filter(|(_, state)| transient.contains(state)) {
+    let state = tx.state();
+    let held = (held.iter())
+        .filter(|(id, _)| !crate::starts::waiting::records::waiting(&state, id))
+        .filter(|(_, state)| transient.contains(state));
+    for (id, state) in held {
         let failed = WorkspaceState::Failed;
         match crate::workspace::lifecycle::move_to(tx, id, &[*state], failed, Some(INTERRUPTED))? {
             // Nothing else runs before the daemon serves.

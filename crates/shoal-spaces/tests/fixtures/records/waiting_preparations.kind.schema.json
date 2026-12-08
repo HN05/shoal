@@ -390,51 +390,158 @@
         "prompt"
       ],
       "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredSteps": {
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueuedLaunch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "post_setup": {
+          "type": "boolean"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "setup": {
+          "type": "boolean"
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueuedLaunch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "setup",
+        "post_setup"
+      ],
+      "type": "object"
+    },
+    "StoredWait": {
+      "oneOf": [
+        {
+          "properties": {
+            "blocked_by": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "for": {
+              "const": "blockers",
+              "type": "string"
+            }
+          },
+          "required": [
+            "for",
+            "blocked_by"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "for": {
+              "const": "base",
+              "type": "string"
+            },
+            "space": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "for",
+            "space"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "for": {
+              "const": "disk",
+              "type": "string"
+            }
+          },
+          "required": [
+            "for"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "for": {
+              "const": "stopped",
+              "type": "string"
+            }
+          },
+          "required": [
+            "for"
+          ],
+          "type": "object"
+        }
+      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "agent": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/QueuedLaunch"
-        },
-        {
-          "type": "null"
-        }
+    "env": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
       ]
     },
-    "post_setup": {
+    "for_agent": {
       "type": "boolean"
     },
-    "pr": {
+    "scope_space_id": {
       "anyOf": [
         {
-          "$ref": "#/$defs/ItemInput"
+          "$ref": "#/$defs/SpaceId"
         },
         {
           "type": "null"
         }
       ]
     },
-    "setup": {
-      "type": "boolean"
+    "steps": {
+      "$ref": "#/$defs/StoredSteps"
     },
-    "waiting": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/QueuedLaunch"
-        },
-        {
-          "type": "null"
-        }
-      ]
+    "waits": {
+      "$ref": "#/$defs/StoredWait"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
-    "setup",
-    "post_setup"
+    "workspace_id",
+    "steps",
+    "waits"
   ],
-  "title": "StoredSteps",
+  "title": "StoredPreparation",
   "type": "object"
 }

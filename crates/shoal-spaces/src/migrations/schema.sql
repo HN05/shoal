@@ -11,15 +11,6 @@ CREATE TABLE "checkpoints" (
     PRIMARY KEY(workspace_id, number)
 );
 
-CREATE TABLE "waiting_preparations" (
-    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
-    steps TEXT NOT NULL CHECK (json_valid(steps)),
-    env TEXT CHECK (json_valid(env)),
-    scope_space_id TEXT,
-    for_agent INTEGER NOT NULL,
-    waits TEXT NOT NULL CHECK (json_valid(waits))
-);
-
 CREATE TABLE "merges" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,

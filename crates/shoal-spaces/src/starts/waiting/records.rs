@@ -1,7 +1,10 @@
-//! What a waiting preparation's row keeps as JSON: the steps it runs once
-//! it starts, the environment it runs them in and what it waits for.
+//! The records of the preparations that wait: the steps each runs once it
+//! starts, the environment it runs them in and what it waits for.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_ids::space_ids::SpaceId;
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 use std::collections::BTreeMap;
 
 use crate::forge::items::reference::ItemInput;
@@ -9,28 +12,85 @@ use crate::model::PreparationWait;
 use crate::protocol::operations::{Preparation, QueuedLaunch};
 
 shoal_store::stored_record! {
-    /// The steps of a waiting preparation, as its row keeps them.
-    pub(super) StepsRecord(StoredSteps) in waiting_preparations.steps;
+    /// A workspace's preparation that waits, which goes with the workspace.
+    pub(crate) WaitingKind(StoredPreparation) kind waiting_preparations {
+        const REFERENCES: &'static [Reference<StoredPreparation>] = &[Reference::table(
+            "workspace",
+            ("workspaces", "id"),
+            |waiting| Some(Key::new(waiting.workspace_id.as_str())),
+            OnRemove::Cascade,
+        )];
+
+        fn key(waiting: &StoredPreparation) -> Key {
+            Key::new(waiting.workspace_id.as_str())
+        }
+
+        fn space(waiting: &StoredPreparation) -> Option<SpaceId> {
+            Some(waiting.workspace_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
-    samples = tests::steps();
+    writer = WaitingWriter;
+    samples = tests::waiting();
 }
 
-shoal_store::stored_record! {
-    /// The environment a waiting preparation runs its steps in.
-    pub(super) EnvRecord(BTreeMap<String, String>) in waiting_preparations.env;
-    schema = crate::SCHEMA;
-    samples = vec![[("CI".to_owned(), "1".to_owned())].into(), BTreeMap::new()];
+/// A preparation that waits.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredPreparation {
+    pub(super) workspace_id: SpaceId,
+    pub(super) steps: StoredSteps,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) env: Option<BTreeMap<String, String>>,
+    /// The space in whose scope it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) scope_space_id: Option<SpaceId>,
+    /// A launch's agent waits to open the workspace.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) for_agent: bool,
+    pub(super) waits: StoredWait,
 }
 
-shoal_store::stored_record! {
-    /// What a preparation waits for, as its row keeps it.
-    pub(crate) WaitRecord(StoredWait) in waiting_preparations.waits;
-    schema = crate::SCHEMA;
-    samples = tests::waits();
+/// Record the preparation `waiting`, which waits for the first time.
+pub(super) fn record(db: &Write<'_>, waiting: StoredPreparation) {
+    db.put(&WaitingWriter::new(), waiting);
+}
+
+/// The preparation of the workspace `id`, while it waits.
+pub(super) fn of(state: &State, id: &SpaceId) -> Option<StoredPreparation> {
+    state.get::<WaitingKind>(&Key::new(id.as_str())).cloned()
+}
+
+/// Every preparation that waits.
+pub(super) fn all(state: &State) -> Vec<StoredPreparation> {
+    state.all::<WaitingKind>().cloned().collect()
+}
+
+/// Record that the preparation `waiting` now waits for `waits`.
+pub(super) fn wait_for(db: &Write<'_>, waiting: StoredPreparation, waits: &PreparationWait) {
+    let waits = waits.clone().into();
+    db.put(
+        &WaitingWriter::new(),
+        StoredPreparation { waits, ..waiting },
+    );
+}
+
+/// Forget the preparation of the workspace `id`, which starts or goes.
+pub(super) fn forget(db: &Write<'_>, id: &SpaceId) {
+    db.remove(&WaitingWriter::new(), &Key::new(id.as_str()));
+}
+
+/// What the preparation of the workspace `id` waits for, while it waits.
+pub fn waits(state: &State, id: &SpaceId) -> Option<PreparationWait> {
+    Some(of(state, id)?.waits.into())
+}
+
+/// Whether the preparation of the workspace `id` waits.
+pub(crate) fn waiting(state: &State, id: &SpaceId) -> bool {
+    state.get::<WaitingKind>(&Key::new(id.as_str())).is_some()
 }
 
 /// What a preparation waits for.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "for", rename_all = "snake_case")]
 pub(crate) enum StoredWait {
     Blockers { blocked_by: Vec<String> },
@@ -62,8 +122,8 @@ impl From<StoredWait> for PreparationWait {
 }
 
 /// The steps of a waiting preparation.
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
-pub(super) struct StoredSteps {
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredSteps {
     setup: bool,
     post_setup: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

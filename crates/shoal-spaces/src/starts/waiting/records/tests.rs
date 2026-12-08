@@ -3,8 +3,8 @@ use serde_json::json;
 use super::*;
 
 /// Waiting preparations' steps, which take every part of their shape.
-pub(super) fn steps() -> Vec<StoredSteps> {
-    let samples = json!([
+fn steps() -> serde_json::Value {
+    json!([
         {
             "setup": true, "post_setup": true, "pr": "12",
             "agent": {
@@ -57,17 +57,26 @@ pub(super) fn steps() -> Vec<StoredSteps> {
             "agent": {"agent": "claude", "prompt": null},
             "waiting": {"agent": "claude", "prompt": null},
         },
-    ]);
-    serde_json::from_value(samples).unwrap()
+    ])
 }
 
-/// What preparations wait for, which takes every part of its shape.
-pub(super) fn waits() -> Vec<StoredWait> {
-    let samples = json!([
-        {"for": "blockers", "blocked_by": ["api", "#12"]},
-        {"for": "disk"},
-        {"for": "stopped"},
-        {"for": "base", "space": "api"},
-    ]);
-    serde_json::from_value(samples).unwrap()
+/// Waiting preparations as their records keep them, one for each shape
+/// of their steps, with each environment, scope and wait.
+pub(super) fn waiting() -> Vec<StoredPreparation> {
+    let extras = [
+        json!({"env": {"CI": "1"}, "scope_space_id": "work-1", "for_agent": true,
+            "waits": {"for": "blockers", "blocked_by": ["api", "#12"]}}),
+        json!({"env": {}, "waits": {"for": "disk"}}),
+        json!({"waits": {"for": "stopped"}}),
+        json!({"waits": {"for": "base", "space": "api"}}),
+        json!({"waits": {"for": "disk"}}),
+    ];
+    let steps = steps().as_array().unwrap().clone();
+    (steps.into_iter().zip(extras).enumerate())
+        .map(|(index, (steps, mut waiting))| {
+            waiting["workspace_id"] = json!(format!("work-{index}"));
+            waiting["steps"] = steps;
+            serde_json::from_value(waiting).unwrap()
+        })
+        .collect()
 }

@@ -1,5 +1,5 @@
 //! The workspace records the daemon reads.
-use shoal_store::Read;
+use shoal_store::{Read, State};
 mod adoption;
 mod availability;
 pub mod base_space;
@@ -34,13 +34,11 @@ pub mod xcode;
 
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
-use crate::starts::waiting::records::WaitRecord;
 pub use branches::NewWorktreeOptions;
 pub use copies::CopyPlace;
 pub use creation::{NewWorkspace, pending_revisions};
 pub use merge::squash_message;
 pub use ownership::VerifiedWorktree;
-use shoal_store::records::Json;
 
 use crate::{
     model::{Execution, Workspace},
@@ -251,22 +249,15 @@ fn load_details(
     copies::load(db, workspace)?;
     let completion = crate::spaces::done::rows::read(db, &workspace.id);
     workspace.completion = crate::spaces::done::rows::shown(&workspace.id, completion);
-    workspace.preparation_waits = preparation_waits(db, &workspace.id)?;
+    workspace.preparation_waits = preparation_waits(db.state(), &workspace.id);
     super::spaces::load_recorded(db, records, workspace)?;
     workspace.latest_review = records.reviews().latest_review(db, &workspace.id)?;
     Ok(())
 }
 
 /// What the workspace's preparation waits for, while it waits.
-pub fn preparation_waits(
-    db: &rusqlite::Connection,
-    id: &SpaceId,
-) -> Result<Option<crate::model::PreparationWait>> {
-    let waits: Option<Json<WaitRecord>> = db
-        .prepare_cached("SELECT waits FROM waiting_preparations WHERE workspace_id=?1")?
-        .query_row([id], |row| row.get(0))
-        .optional()?;
-    Ok(waits.map(|waits| waits.into_inner().into()))
+pub fn preparation_waits(state: &State, id: &SpaceId) -> Option<crate::model::PreparationWait> {
+    crate::starts::waiting::records::waits(state, id)
 }
 
 /// The temporary directory of `workspace`, in the directory of its
