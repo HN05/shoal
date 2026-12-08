@@ -70,8 +70,10 @@ impl Sends {
 
 /// Whether an agent launched with `launched`, as config or `--model` name
 /// it, sends requests that name `requested`: the same name, or an alias
-/// whose hyphen-separated parts run within it, as `opus` names
-/// `claude-opus-4-5`. A bracketed suffix, such as Claude Code's `[1m]`,
+/// whose hyphen-separated parts run within it followed only by versions
+/// and dates, parts that start with a digit, as `opus` names
+/// `claude-opus-4-5`. A sibling such as `gpt-5.5-mini` is another model
+/// than `gpt-5.5`, and a bracketed suffix, such as Claude Code's `[1m]`,
 /// names no other model.
 pub fn names_model(launched: &str, requested: &str) -> bool {
     let alias = launched.split('[').next().unwrap_or_default();
@@ -80,9 +82,16 @@ pub fn names_model(launched: &str, requested: &str) -> bool {
     }
     let alias: Vec<_> = alias.split('-').collect();
     let named: Vec<_> = requested.split('-').collect();
-    named
-        .windows(alias.len())
-        .any(|run| run == alias.as_slice())
+    let Some(last_start) = named.len().checked_sub(alias.len()) else {
+        return false;
+    };
+    (0..=last_start).any(|start| {
+        let (run, rest) = named[start..].split_at(alias.len());
+        run == alias.as_slice()
+            && rest
+                .iter()
+                .all(|part| part.starts_with(|c: char| c.is_ascii_digit()))
+    })
 }
 
 #[cfg(test)]

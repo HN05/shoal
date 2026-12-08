@@ -311,8 +311,10 @@ A queued agent waits on the limits of the key it would send:
 
 A launch model may be an alias of the model its requests name, such as `opus`
 for `claude-opus-4-5`. It matches a limit's model that it names exactly, or
-whose hyphen-separated parts hold its own as a run. A bracketed suffix, such
-as Claude Code's `[1m]`, names no other model.
+whose hyphen-separated parts hold its own as a run followed only by versions
+and dates, parts that start with a digit. So `gpt-5.5` never matches its
+sibling `gpt-5.5-mini`. A bracketed suffix, such as Claude Code's `[1m]`,
+names no other model.
 
 A limit lasts as long as the refusal names. Anthropic's responses all name a
 usage window's reset, so that reset counts only when the response says the

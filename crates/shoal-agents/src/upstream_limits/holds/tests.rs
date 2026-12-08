@@ -83,6 +83,9 @@ fn a_launch_models_alias_names_the_model_its_requests_name() {
     assert!(!names_model("sonnet", "claude-opus-4-5-20251101"));
     assert!(!names_model("op", "claude-opus-4-5"));
     assert!(!names_model("gpt-5.5", "gpt-5"));
+    assert!(names_model("haiku", "claude-3-5-haiku-20241022"));
+    assert!(!names_model("gpt-5.5", "gpt-5.5-mini"));
+    assert!(!names_model("gpt-5.1-codex", "gpt-5.1-codex-mini"));
     let limits = standing(&[keyed("a1", "claude-opus-4-5-20251101")]);
     assert!(held(&through_gateway(Some("opus"), Some("a1")), &limits).is_some());
 }
