@@ -146,15 +146,16 @@ the parent, as [Stacks](#stacks) says; `shoal branch base set` changes it.
 
 A removal or a move that holds the space, its old parent or its new parent
 refuses the change. A removal that listed the spaces below one of them would
-otherwise miss the space or take it. One pure decision states this, with the
-removal check that moving a space up one level shares.
+otherwise miss the space or take it. Moving a space up one level refuses
+through the same removal check.
 
 The parent link records the change, whose `parent_changed` entry the log
 shows. What follows runs after the commit:
 
-- The pending approval requests of the spaces that moved go up the tree they
-  are in now, past a decider that is no longer above them. A request whose
-  decider is still above them stays.
+- The pending approval requests of the moved spaces on the space's machine go
+  up the tree they are in now, past a decider that is no longer above them. A
+  request whose decider is still above them stays. A moved space on another
+  machine keeps its requests where they are.
 - The space's agent, and the coordinators it leaves and gains, each hear of
   it once. The party that asked for the change does not.
 - Open threads keep their parties, which `shoal thread forward` changes.
