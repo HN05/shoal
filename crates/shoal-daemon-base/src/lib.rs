@@ -3,7 +3,7 @@
 // it in every other crate.
 extern crate self as shoal_daemon_base;
 
-use shoal_core::{config, refusal};
+use shoal_core::config;
 use shoal_forge_types as forge;
 use shoal_git as git;
 use shoal_protocol::{model, protocol, state, time};
@@ -26,7 +26,6 @@ pub mod file_copies;
 pub mod forge_access;
 pub mod frames;
 pub mod gates;
-pub mod item_numbers;
 pub mod jobs;
 pub mod log;
 pub mod merges;

@@ -453,7 +453,7 @@ impl<'a> Opener<'a> {
 
 /// Record `new` under its space's next number; the thread's record ID.
 pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> {
-    let number = item_numbers::next(tx, new.space_id)?;
+    let number = item_numbers::next(&tx.read(), new.space_id)?;
     let id = insert_thread_records(tx, new, number)?;
     if let Some(holder) = new.holder {
         stored::add_holder(tx, id, &holder.id);
@@ -825,7 +825,7 @@ pub(super) fn reread(tx: &Write<'_>, id: i64) -> Result<Thread> {
 /// is numbered in from now on, and which opened it if the space it was
 /// numbered in did.
 pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumber> {
-    let number = item_numbers::next(tx, to)?;
+    let number = item_numbers::next(&tx.read(), to)?;
     tx.execute(
         "UPDATE threads SET space_number=?2,number=?3 WHERE id=?1",
         params![id, number.space, number.item],

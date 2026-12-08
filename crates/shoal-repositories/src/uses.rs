@@ -1,11 +1,11 @@
 //! What other subsystems record of a repository's use, which decides
 //! whether it may go or move.
+use shoal_store::Read;
 use std::collections::BTreeMap;
 
 use anyhow::Result;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::state::WorkspaceState;
-use shoal_store::Read;
 
 use crate::daemon::Records;
 
@@ -16,7 +16,7 @@ use crate::daemon::Records;
 pub(crate) fn in_use(db: &Read<'_>, records: &dyn Records, id: &RepositoryId) -> Result<bool> {
     Ok(records.queue().queues_in(db, id)?
         || records.spaces().spaces_kept(db, id)?
-        || records.approvals().requests_in(db, id)?
+        || records.approvals().requests_in(db.state(), id)?
         || records.jobs().reruns_in(db, id)?
         || records.leases().borrowed(db, id)?)
 }

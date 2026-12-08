@@ -2,7 +2,6 @@ use anyhow::Result;
 
 use super::*;
 use crate::test_support::{migrated, seeds, write};
-use shoal_protocol::item_numbers::ItemNumber;
 
 #[test]
 fn a_done_space_is_done_and_its_neighbour_unfinished() -> Result<()> {
@@ -31,16 +30,7 @@ fn a_new_space_skips_the_number_a_removed_space_s_proposal_keeps() -> Result<()>
     let db = migrated()?;
     let live = seeds::ready_workspace(&db, "repo", "topic", "topic")?;
     let proposer = SpaceNumber::new(live.number.get() + 1);
-    seeds::issue_proposal(
-        &db,
-        "proposal",
-        &RepositoryId::from("repo"),
-        &SpaceId::from("removed"),
-        ItemNumber {
-            space: proposer,
-            item: 1,
-        },
-    )?;
+    seeds::number_hold(&db, "proposal", "repo", proposer)?;
     assert_eq!(free_number(&db)?, SpaceNumber::new(proposer.get() + 1));
     Ok(())
 }

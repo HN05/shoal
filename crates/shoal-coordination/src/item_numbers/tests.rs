@@ -1,26 +1,24 @@
 use super::*;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::test_support;
+use shoal_store::Write;
 use shoal_store::test_support::seeds;
 use std::path::Path;
 
-fn spaces(db: &Connection) -> Result<()> {
-    seeds::ready_workspace(db, "repo", "first", "first")?;
+fn spaces(tx: &Write<'_>) -> Result<()> {
+    seeds::ready_workspace(tx, "repo", "first", "first")?;
     let chat = test_support::chat("chat", Some("repo"), "chat", Path::new("/repo"));
-    seeds::chat(db, &chat)?;
+    seeds::chat(tx, &chat)?;
     Ok(())
 }
 
-fn thread(db: &Connection, number: ItemNumber) -> Result<()> {
-    db.execute(
-        "INSERT INTO threads(space_number,number) VALUES (?1,?2)",
-        params![number.space, number.item],
-    )?;
-    Ok(())
+fn thread(tx: &Write<'_>, number: ItemNumber) -> Result<i64> {
+    crate::test_support::thread(tx, &SpaceId::from("first"), number)
 }
 
-fn request(db: &Connection, key: &str, number: ItemNumber) -> Result<()> {
-    seeds::access_request(db, key, &SpaceId::from("first"), ("port/web", key), number)
+fn request(tx: &Write<'_>, key: &str, number: ItemNumber) -> Result<()> {
+    let first = SpaceId::from("first");
+    crate::test_support::access_request(tx, key, &first, ("port/web", key), number)
 }
 
 #[tokio::test]
@@ -32,9 +30,10 @@ async fn threads_and_requests_share_one_sequence_per_space() -> Result<()> {
     )
     .await?;
     store
-        .write(|db| {
-            spaces(db)?;
-            let first = next(db, &SpaceId::from("first"))?;
+        .write(|tx| {
+            spaces(tx)?;
+            let next = |id: &str| next(&tx.read(), &SpaceId::from(id));
+            let first = next("first")?;
             assert_eq!(
                 first,
                 ItemNumber {
@@ -42,8 +41,8 @@ async fn threads_and_requests_share_one_sequence_per_space() -> Result<()> {
                     item: 1
                 }
             );
-            thread(db, first)?;
-            let second = next(db, &SpaceId::from("first"))?;
+            let opened = thread(tx, first)?;
+            let second = next("first")?;
             assert_eq!(
                 second,
                 ItemNumber {
@@ -51,19 +50,19 @@ async fn threads_and_requests_share_one_sequence_per_space() -> Result<()> {
                     item: 2
                 }
             );
-            request(db, "web", second)?;
-            assert_eq!(next(db, &SpaceId::from("first"))?.item, 3);
+            request(tx, "web", second)?;
+            assert_eq!(next("first")?.item, 3);
             // Another space counts from 1 on its own.
             assert_eq!(
-                next(db, &SpaceId::from("chat"))?,
+                next("chat")?,
                 ItemNumber {
                     space: 2.into(),
                     item: 1
                 }
             );
             // A deleted item frees its number for the next.
-            db.execute("DELETE FROM threads", [])?;
-            assert_eq!(next(db, &SpaceId::from("first"))?.item, 1);
+            crate::threads::delete_threads(tx, &[opened])?;
+            assert_eq!(next("first")?.item, 1);
             Ok(())
         })
         .await
@@ -78,8 +77,8 @@ async fn a_number_of_the_other_kind_names_the_right_command() -> Result<()> {
     )
     .await?;
     store
-        .write(|db| {
-            spaces(db)?;
+        .write(|tx| {
+            spaces(tx)?;
             let asked = ItemNumber {
                 space: 1.into(),
                 item: 1,
@@ -88,10 +87,11 @@ async fn a_number_of_the_other_kind_names_the_right_command() -> Result<()> {
                 space: 1.into(),
                 item: 2,
             };
-            thread(db, asked)?;
-            request(db, "web", requested)?;
-            let refusal =
-                |kind, number| -> Result<String> { Ok(unknown(db, kind, number)?.to_string()) };
+            thread(tx, asked)?;
+            request(tx, "web", requested)?;
+            let refusal = |kind, number| -> Result<String> {
+                Ok(unknown(&tx.read(), kind, number)?.to_string())
+            };
             let refused = refusal(ItemKind::Approval, asked)?;
             assert!(refused.contains("shoal view thread"), "{refused}");
             let refused = refusal(ItemKind::Thread, requested)?;

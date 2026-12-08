@@ -4,50 +4,6 @@ use shoal_protocol::state::WorkspaceState;
 use super::*;
 use crate::log::Sequence;
 
-#[tokio::test]
-async fn approval_records_survive_reopen_and_follow_workspace_ownership() {
-    let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("state.db");
-    let store = Store::open(path.clone(), &[]).await.unwrap();
-    store.run(|db| {
-            db.execute_batch("INSERT INTO repositories(id,number,path,record) VALUES ('repo',1,'/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
-                BEGIN;
-                INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir) VALUES ('workspace','/work','worker','ready','abc','/admin');
-                INSERT INTO spaces(id,repository_id,record) VALUES ('workspace','repo','{\"name\":\"worker\",\"created_at\":0}');
-                COMMIT;")?;
-            Ok(())
-        }).await.unwrap();
-    let reopened = Store::open(path.clone(), &[]).await.unwrap();
-    reopened.run(|db| {
-            db.execute("INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number,decider) VALUES ('request','workspace','pool','default','pending','{}',1,1,'00000000-0000-0000-0000-000000000000')", [])?;
-            assert!(db.execute("INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number,decider) VALUES ('duplicate','workspace','pool','default','pending','{}',1,2,'00000000-0000-0000-0000-000000000000')", []).is_err());
-            assert!(db.execute("INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number,decider) VALUES ('orphan','missing','pool','default','pending','{}',1,3,'00000000-0000-0000-0000-000000000000')", []).is_err());
-            assert!(db.execute("INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number,decider) VALUES ('renumbered','workspace','pool','other','pending','{}',1,1,'00000000-0000-0000-0000-000000000000')", []).is_err());
-            Ok(())
-        }).await.unwrap();
-    Store::open(path, &[])
-        .await
-        .unwrap()
-        .run(|db| {
-            let count = |db: &Connection| {
-                db.query_row("SELECT COUNT(*) FROM access_requests", [], |row| {
-                    row.get::<_, u32>(0)
-                })
-            };
-            assert_eq!(count(db)?, 1);
-            let tx = crate::test_support::write(db)?;
-            let failed = WorkspaceState::Failed;
-            crate::test_support::lifecycles::put_workspace(&tx, &"workspace".into(), failed)?;
-            tx.commit()?;
-            assert_eq!(count(db)?, 1);
-            db.execute("DELETE FROM spaces", [])?;
-            assert_eq!(count(db)?, 0);
-            Ok(())
-        })
-        .await
-        .unwrap();
-}
-
 /// Seed a workspace in each state and an execution, as a daemon that
 /// stopped mid-operation leaves them.
 fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {

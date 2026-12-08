@@ -1,20 +1,16 @@
 use crate::daemon::resources::{Definition, LockMode, Scope};
 use crate::daemon::scope::Access;
-use crate::daemon::{
-    item_numbers::{self, ItemNumber},
-    notifications::AlertKind,
-    scope::Caller,
-};
+use crate::daemon::{item_numbers::ItemNumber, notifications::AlertKind, scope::Caller};
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension};
-use shoal_coordination::approvals::row::RequestLifecycle;
+use rusqlite::Connection;
 use shoal_coordination::approvals::store::{by_key, list};
 use shoal_coordination::approvals::text::RequestText;
 use shoal_coordination::approvals::*;
+use shoal_coordination::test_support as coordination;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::test_support::{lifecycles, seeds};
+use shoal_store::test_support::seeds;
 
 /// The user's lease `default` of the member `pool` of the global pool
 /// `pool`, held by the workspace `owner` in `mode`.
@@ -60,30 +56,7 @@ fn owners(db: &Connection) -> Result<()> {
 /// Store `request` under its key, keeping the number a stored request
 /// with that key holds or taking a free one.
 fn save(db: &shoal_store::Write<'_>, request: &ApprovalRequest) -> Result<()> {
-    let number = match db
-        .query_row(
-            "SELECT space_number,number FROM access_requests WHERE id=?1",
-            [&request.key],
-            |r| {
-                Ok(ItemNumber {
-                    space: r.get(0)?,
-                    item: r.get(1)?,
-                })
-            },
-        )
-        .optional()?
-    {
-        Some(number) => number,
-        None => item_numbers::next(db, &request.space_id)?,
-    };
-    db.execute("DELETE FROM access_requests WHERE id=?1", [&request.key])?;
-    shoal_coordination::approvals::row::insert(
-        db,
-        &ApprovalRequest {
-            number,
-            ..request.clone()
-        },
-    )
+    coordination::save_request(db, request)
 }
 
 /// Item `item` of the space numbered `space`.
@@ -118,13 +91,14 @@ async fn decisions_decode_only_the_selected_id_and_remain_idempotent() -> Result
                 request.name = key.into();
                 save(db, &request)?;
             }
-            seeds::access_request(
+            coordination::access_request(
                 db,
                 "broken",
                 &SpaceId::from("other"),
                 ("simulator", "default"),
                 item(2, 3),
             )?;
+            coordination::corrupt_request(db, "broken")?;
             Ok(())
         })
         .await?;
@@ -543,14 +517,15 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
             )?;
             shoal_leases::resources::record_granted(db, &held("owner", "lock", LockMode::Read))?;
             // Unrelated port history cannot block release, even without configured definitions.
-            seeds::access_request(
+            coordination::access_request(
                 db,
                 "port",
                 &SpaceId::from("owner"),
                 ("port/web", "default"),
                 item(0, 100),
             )?;
-            lifecycles::overwrite::<RequestLifecycle>(db, &"repo".into(), "unknown")?;
+            coordination::corrupt_request(db, "port")?;
+            coordination::corrupt_request(db, "repo")?;
             Ok(())
         })
         .await?;
@@ -564,13 +539,21 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
     manager
         .store
         .write(|db| {
-            assert!(by_key(db, "global")?.is_some());
+            assert!(by_key(&db.read(), "global")?.is_some());
             assert_eq!(
                 db.query_row("SELECT COUNT(*) FROM resource_leases", [], |r| r
                     .get::<_, i64>(0))?,
                 1
             );
-            lifecycles::overwrite::<RequestLifecycle>(db, &"repo".into(), "approved")?;
+            let mut repo = sample(
+                &SpaceId::from("owner"),
+                Target::Resource {
+                    scope: Scope::Repo("repo".into()),
+                    pool: "lock".into(),
+                },
+            );
+            (repo.key, repo.status) = ("repo".into(), DecisionStatus::Approved);
+            save(db, &repo)?;
             Ok(())
         })
         .await?;

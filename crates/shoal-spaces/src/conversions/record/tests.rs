@@ -38,20 +38,22 @@ async fn a_workspace_becoming_a_chat_keeps_its_threads_and_requests_to_take_acti
                 item,
             };
             let space = "w".into();
+            let coordination = shoal_coordination::test_support::access_request;
             shoal_coordination::test_support::thread(tx, &space, number(1))?;
-            seeds::access_request(tx, "action", &space, ("action/merge", "merge"), number(2))?;
-            seeds::access_request(tx, "port", &space, ("port/web", "web"), number(3))?;
+            coordination(tx, "action", &space, ("action/merge", "merge"), number(2))?;
+            coordination(tx, "port", &space, ("port/web", "web"), number(3))?;
             let replaced =
                 crate::conversions::record::replace_workspace(tx, &*records, &"w".into(), &chat)?;
             let threads = shoal_coordination::test_support::thread_numbers(&tx.read(), &space)?;
             let mut kept: Vec<(String, String)> = (threads.iter())
                 .map(|_| ("thread".to_owned(), space.to_string()))
                 .collect();
-            let requests = tx
-                .prepare("SELECT id,space_id FROM access_requests")?
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
-            kept.extend(requests);
+            let requests = shoal_coordination::test_support::request_owners(tx)?;
+            kept.extend(
+                requests
+                    .into_iter()
+                    .map(|(key, owner)| (key, owner.to_string())),
+            );
             kept.sort();
             Ok((kept, replaced))
         })

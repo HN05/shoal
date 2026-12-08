@@ -1,13 +1,8 @@
 use anyhow::Result;
-use rusqlite::Connection;
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_store::test_support::seeds;
-use shoal_store::transitions::Transition;
 
-use super::super::{
-    ApprovalRequest, ApprovalRequestExt, GateStep, HoldSpecification, Specification, Target, store,
-};
+use super::super::{ApprovalRequestExt, HoldSpecification};
 use super::*;
 use crate::stand_in::Fixture;
 
@@ -31,22 +26,22 @@ fn hold(owner: &SpaceId) -> ApprovalRequest {
     request
 }
 
-/// `request` as its row gives it back.
-fn stored(db: &Connection, request: &ApprovalRequest) -> Result<serde_json::Value> {
-    let read = store::by_key(db, &request.key)?.expect("the request is stored");
+/// `request` as its record gives it back.
+fn stored(tx: &Write<'_>, request: &ApprovalRequest) -> Result<serde_json::Value> {
+    let read = by_key(&tx.read(), &request.key)?.expect("the request is stored");
     Ok(serde_json::to_value(read)?)
 }
 
 #[tokio::test]
-async fn a_request_comes_back_from_its_columns_and_record_as_it_went_in() -> Result<()> {
+async fn a_request_comes_back_from_its_record_as_it_went_in() -> Result<()> {
     let fixture = &Fixture::new().await;
     fixture
         .store()
-        .write(|db| {
-            seeds::ready_workspace(db, "repo", "owner", "worker")?;
+        .write(|tx| {
+            seeds::ready_workspace(tx, "repo", "owner", "worker")?;
             let mut request = hold(&SpaceId::from("owner"));
-            insert(db, &request)?;
-            assert_eq!(stored(db, &request)?, serde_json::to_value(&request)?);
+            insert(tx, &request)?;
+            assert_eq!(stored(tx, &request)?, serde_json::to_value(&request)?);
             request.status = DecisionStatus::Approved;
             request.decided_at = Some(UnixTime::now());
             request.decider = Some(SpaceId::from("owner"));
@@ -59,10 +54,12 @@ async fn a_request_comes_back_from_its_columns_and_record_as_it_went_in() -> Res
                 rule: "ask the user".into(),
             });
             let pending = [DecisionStatus::Pending];
-            let moved = RequestLifecycle::transition(db, &request.key, &pending, request.status)?;
+            let moved = transition(tx, &request.key, &pending, request.status)?;
             assert_eq!(moved, Transition::Moved);
-            write(db, &request)?;
-            assert_eq!(stored(db, &request)?, serde_json::to_value(&request)?);
+            write(tx, &request)?;
+            assert_eq!(stored(tx, &request)?, serde_json::to_value(&request)?);
+            let again = transition(tx, &request.key, &pending, DecisionStatus::Denied)?;
+            assert_eq!(again, Transition::Stale(DecisionStatus::Approved));
             Ok(())
         })
         .await
@@ -73,21 +70,31 @@ async fn a_request_its_repository_owns_names_its_space_as_the_proposer() -> Resu
     let fixture = &Fixture::new().await;
     fixture
         .store()
-        .write(|db| {
-            seeds::ready_workspace(db, "repo", "owner", "worker")?;
+        .write(|tx| {
+            seeds::ready_workspace(tx, "repo", "owner", "worker")?;
             let mut request = hold(&SpaceId::from("owner"));
             request.repository_id = Some("repo".into());
             request.gate = Some(GateStep::Unapplied {
                 error: "the push failed".into(),
             });
-            insert(db, &request)?;
-            let owner: (Option<String>, Option<String>) = db.query_row(
-                "SELECT space_id,proposer_id FROM access_requests WHERE id='hold'",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )?;
+            insert(tx, &request)?;
+            let state = tx.state();
+            let record = state.get::<RequestKind>(&Key::new("hold")).unwrap();
+            let owner = (record.space_id.clone(), record.proposer_id.clone());
             assert_eq!(owner, (None, Some("owner".into())));
-            assert_eq!(stored(db, &request)?, serde_json::to_value(&request)?);
+            assert_eq!(stored(tx, &request)?, serde_json::to_value(&request)?);
+            let held: u32 = tx.query_row(
+                "SELECT number FROM space_number_holds WHERE request_id='hold'",
+                [],
+                |row| row.get(0),
+            )?;
+            assert_eq!(held, 1, "the request holds its space's number");
+            remove(tx, "hold")?;
+            let holds: u32 =
+                tx.query_row("SELECT count(*) FROM space_number_holds", [], |row| {
+                    row.get(0)
+                })?;
+            assert_eq!(holds, 0, "the hold goes with the request");
             Ok(())
         })
         .await
@@ -115,15 +122,44 @@ fn details_the_gate_s_state_does_not_take_are_refused() {
     assert!(escalated.step().is_err());
 }
 
-/// Records as requests' rows keep them, which take every part of their
-/// shape.
-pub(super) fn records() -> Vec<Record> {
+/// Requests as their records keep them, which take every part of their
+/// shape: one of each specification, made in that order.
+pub(super) fn records() -> Vec<StoredRequest> {
     (specifications().into_iter().enumerate())
         .map(|(index, specification)| {
+            let (target, name) = match index {
+                23 => ("push", "refs/heads/main".to_owned()),
+                24 => ("pr_open", "pr".to_owned()),
+                _ => ("hold", format!("review-{}", index + 1)),
+            };
+            let target = match target {
+                "hold" => format!("hold/{name}"),
+                target => target.to_owned(),
+            };
+            let item = index + 1;
             let mut record = serde_json::json!({
+                "key": format!("request-{item}"), "order": item,
+                "number": {"space_number": 3, "item": item, "number": format!("3.{item}")},
+                "space_id": "work", "target": target, "name": name, "status": "pending",
+                "decider": "00000000-0000-0000-0000-000000000000", "active": true,
                 "space": "worker", "specification": specification, "lifetime": "workspace",
-                "reason": "keep it for review", "created_at": 1, "decided_at": null,
+                "reason": "keep it for review", "created_at": 1,
             });
+            // Decided and retired requests, which are no longer current.
+            let decided = ["approved", "denied", "outdated", "withdrawn"];
+            if let Some(status) = (6..10).position(|at| at == index).map(|at| decided[at]) {
+                record["status"] = status.into();
+                record.as_object_mut().unwrap().remove("active");
+            }
+            // A proposed issue its repository owns.
+            if index == 16 {
+                let fields = record.as_object_mut().unwrap();
+                fields.remove("space_id");
+                fields.insert("proposer_id".into(), "work".into());
+                fields.insert("repository_id".into(), "repo".into());
+                fields.insert("target".into(), "issue_open".into());
+                fields.insert("name".into(), "issue".into());
+            }
             match index {
                 0 => {
                     let extra = serde_json::json!({
@@ -143,7 +179,7 @@ pub(super) fn records() -> Vec<Record> {
                     })
                 }
                 2 => {
-                    record["space"] = serde_json::Value::Null;
+                    record.as_object_mut().unwrap().remove("space");
                     record["gate"] = serde_json::json!({"state": "deciding"});
                 }
                 3 => record["operation"] = "push-1".into(),

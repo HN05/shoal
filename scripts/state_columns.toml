@@ -5,5 +5,8 @@
 # Columns that hold an observation, which code recomputes rather than moves,
 # and writes freely.
 observations = [
+    # Core keeps approval requests' table, unwritten, until the floor
+    # passes coordination's migration that moved its rows into records.
+    "access_requests.status",
     "space_agent_state.state",
 ]

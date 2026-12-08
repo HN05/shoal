@@ -1,22 +1,18 @@
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Params, params};
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::resources::{Definition, LockMode, Scope};
-use shoal_store::test_support::{lifecycles, seeds};
+use shoal_store::test_support::seeds;
 
 use super::routing::{decide, route};
-use super::row::RequestLifecycle;
-use super::store::{
-    BY_KEY, CANDIDATES, CURRENT, MergeRun, by_key, list, merge_run, record_withdrawal,
-    request_merge, undecodable, withdraw,
-};
+use super::store::{MergeRun, by_key, list, merge_run, record_withdrawal, request_merge, withdraw};
 use super::text::RequestText;
 use super::*;
 use crate::{
     alerts::NewAlert,
     follow_ups::{FollowUp, FollowUps},
-    item_numbers::{self, ItemNumber},
+    item_numbers::ItemNumber,
     notifications::{About, AlertKind},
     stand_in::Fixture,
     store,
@@ -48,31 +44,8 @@ fn owners(db: &Connection) -> Result<()> {
 
 /// Store `request` under its key, keeping the number a stored request
 /// with that key holds or taking a free one.
-fn save(db: &shoal_store::Write<'_>, request: &ApprovalRequest) -> Result<()> {
-    let number = match db
-        .query_row(
-            "SELECT space_number,number FROM access_requests WHERE id=?1",
-            [&request.key],
-            |r| {
-                Ok(ItemNumber {
-                    space: r.get(0)?,
-                    item: r.get(1)?,
-                })
-            },
-        )
-        .optional()?
-    {
-        Some(number) => number,
-        None => item_numbers::next(db, &request.space_id)?,
-    };
-    db.execute("DELETE FROM access_requests WHERE id=?1", [&request.key])?;
-    row::insert(
-        db,
-        &ApprovalRequest {
-            number,
-            ..request.clone()
-        },
-    )
+fn save(tx: &shoal_store::Write<'_>, request: &ApprovalRequest) -> Result<()> {
+    crate::test_support::save_request(tx, request)
 }
 
 /// Item `item` of the space numbered `space`.
@@ -123,11 +96,11 @@ async fn only_a_request_nothing_else_carries_out_waits_for_the_user() -> Result<
                 save(db, &request)?;
             }
             let pushing = |operation: &str| operation == "running";
-            assert!(oldest_for_user(db, &owner, &pushing)?.is_none());
+            assert!(oldest_for_user(&db.read(), &owner, &pushing)?.is_none());
             // A push that no longer runs, as after a restart, leaves its
             // request to the user again.
             let restarted = |_: &str| false;
-            let left = oldest_for_user(db, &owner, &restarted)?;
+            let left = oldest_for_user(&db.read(), &owner, &restarted)?;
             assert_eq!(left.unwrap().key, "pushing");
             Ok(())
         })
@@ -153,11 +126,11 @@ async fn only_a_pending_request_of_its_own_waits_for_a_decision() -> Result<()> 
             let mut others = sample(&other, pool("others"));
             others.key = "others".into();
             save(db, &others)?;
-            assert!(!waits_for_decision(db, &owner)?);
+            assert!(!waits_for_decision(&db.read(), &owner)?);
             let mut pending = sample(&owner, pool("pending"));
             pending.key = "pending".into();
             save(db, &pending)?;
-            assert!(waits_for_decision(db, &owner)?);
+            assert!(waits_for_decision(&db.read(), &owner)?);
             Ok(())
         })
         .await
@@ -166,26 +139,54 @@ async fn only_a_pending_request_of_its_own_waits_for_a_decision() -> Result<()> 
 #[tokio::test]
 async fn current_lookup_isolates_names_and_ignores_unrelated_history() -> Result<()> {
     let fixture = &Fixture::new().await;
-    fixture.store().write(|db| {
+    fixture
+        .store()
+        .write(|db| {
             owners(db)?;
-            let target = Target::Resource { scope: Scope::Global, pool: "lock".into() };
+            let target = Target::Resource {
+                scope: Scope::Global,
+                pool: "lock".into(),
+            };
             for (id, owner, target) in [
                 ("wanted", "owner", target.clone()),
                 ("other-owner", "other", target.clone()),
-                ("other-target", "owner", Target::Resource { scope: Scope::Global, pool: "other".into() }),
+                (
+                    "other-target",
+                    "owner",
+                    Target::Resource {
+                        scope: Scope::Global,
+                        pool: "other".into(),
+                    },
+                ),
             ] {
                 let owner = &SpaceId::from(owner);
                 let mut request = sample(owner, target.clone());
                 request.key = id.into();
                 save(db, &request)?;
-                assert_eq!(current(db, owner, &target, "default")?.unwrap().key, id);
+                assert_eq!(
+                    current(&db.read(), owner, &target, "default")?.unwrap().key,
+                    id
+                );
             }
-            db.execute("INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number,decider) VALUES ('history','owner',?1,'default','pending','\"invalid\"',0,100,'00000000-0000-0000-0000-000000000000')", [&target])?;
-            let listed = list(db, Some(&SpaceId::from("owner")))?;
+            let history = ("simulator", "default");
+            crate::test_support::access_request(
+                db,
+                "history",
+                &SpaceId::from("owner"),
+                history,
+                item(0, 100),
+            )?;
+            crate::test_support::corrupt_request(db, "history")?;
+            let listed = list(&db.read(), Some(&SpaceId::from("owner")))?;
             let keys: Vec<_> = listed.iter().map(|request| request.key.as_str()).collect();
             assert_eq!(keys, ["wanted", "other-target"]);
-            assert_eq!(current(db, &SpaceId::from("owner"), &target, "default")?.unwrap().key, "wanted");
-            assert!(current(db, &SpaceId::from("owner"), &target, "absent")?.is_none());
+            assert_eq!(
+                current(&db.read(), &SpaceId::from("owner"), &target, "default")?
+                    .unwrap()
+                    .key,
+                "wanted"
+            );
+            assert!(current(&db.read(), &SpaceId::from("owner"), &target, "absent")?.is_none());
             let request = sample(&SpaceId::from("owner"), target.clone());
             assert_eq!(check(db, request.clone())?.unwrap().key, "wanted");
             let mut changed = request.clone();
@@ -194,10 +195,9 @@ async fn current_lookup_isolates_names_and_ignores_unrelated_history() -> Result
             let mut changed = request;
             changed.reason = "different reason".into();
             assert!(check(db, changed).is_err());
-            db.execute("UPDATE access_requests SET record='\"invalid\"' WHERE id='wanted'", [])?;
-            assert!(current(db, &SpaceId::from("owner"), &target, "default").is_err());
             Ok(())
-        }).await
+        })
+        .await
 }
 
 /// The owner's request to merge `feature` at `head`, for `reason`.
@@ -235,7 +235,7 @@ async fn replaced_merge_requests_keep_their_numbers_and_refuse_decisions() -> Re
             assert_eq!(numbers, [item(1, 1), item(1, 2), item(1, 3)]);
             for outdated in &requests[..2] {
                 assert!(decide(db, &outdated.key, true).is_err());
-                let stored = by_key(db, &outdated.key)?.unwrap();
+                let stored = by_key(&db.read(), &outdated.key)?.unwrap();
                 assert_eq!(stored.status, DecisionStatus::Outdated);
                 assert!(!stored.active);
             }
@@ -261,7 +261,7 @@ async fn a_merge_retried_with_other_wording_keeps_its_request_and_approval() -> 
             let approved = request_merge(db, request("Merge feature (2 commits) into main."))?;
             assert!(approved.is_none());
             assert_eq!(
-                by_key(db, &pending.key)?.unwrap().reason,
+                by_key(&db.read(), &pending.key)?.unwrap().reason,
                 "merge feature into main"
             );
             Ok(())
@@ -347,7 +347,7 @@ async fn an_approved_merge_lets_one_merge_proceed() -> Result<()> {
             let again = request_merge(db, request())?.unwrap();
             assert_eq!(again.status, DecisionStatus::Pending);
             assert_eq!(again.number, item(1, 2));
-            let used = by_key(db, &approved.key)?.unwrap();
+            let used = by_key(&db.read(), &approved.key)?.unwrap();
             assert_eq!(used.status, DecisionStatus::Approved);
             assert!(!used.active);
             Ok(())
@@ -381,7 +381,7 @@ async fn withdrawal_never_reaches_a_request_that_took_the_number_meanwhile() -> 
             .unwrap();
             assert_eq!(later.number, selected.number);
             assert!(withdraw(db, &selected).is_err());
-            let stored = by_key(db, &later.key)?.unwrap();
+            let stored = by_key(&db.read(), &later.key)?.unwrap();
             assert_eq!(stored.status, DecisionStatus::Pending);
             Ok(())
         })
@@ -405,13 +405,12 @@ fn decision_messages_name_the_request_target_and_next_step() {
 }
 
 #[tokio::test]
-async fn reuse_refuses_an_unreadable_column_and_leaves_out_an_undecodable_record() -> Result<()> {
+async fn reuse_leaves_out_a_request_whose_record_gives_none() -> Result<()> {
     let fixture = &Fixture::new().await;
     fixture
         .store()
         .write(|db| {
             owners(db)?;
-            unrelated_history(db, 10_000)?;
             let target = Target::Resource {
                 scope: Scope::Global,
                 pool: "lock".into(),
@@ -421,7 +420,7 @@ async fn reuse_refuses_an_unreadable_column_and_leaves_out_an_undecodable_record
             grant.status = DecisionStatus::Approved;
             save(db, &grant)?;
             assert!(release(db, &SpaceId::from("owner"), &target, "default")?);
-            assert!(!by_key(db, &grant.key)?.unwrap().active);
+            assert!(!by_key(&db.read(), &grant.key)?.unwrap().active);
             assert!(check(db, request.clone())?.is_none());
             let mut another = request.clone();
             another.name = "another".into();
@@ -448,122 +447,26 @@ async fn reuse_refuses_an_unreadable_column_and_leaves_out_an_undecodable_record
             grant.status = DecisionStatus::Approved;
             save(db, &grant)?;
 
-            let mut broken = grant.clone();
-            broken.key = "broken".into();
-            // Put corruption after a reusable grant: a column no candidate
-            // can read fails reuse, and a record that does not decode leaves
-            // its candidate out, so the grant still applies.
-            let corrupt_record = |field: &str, value: serde_json::Value| -> Result<()> {
-                let text: String = db.query_row(
-                    "SELECT record FROM access_requests WHERE id='broken'",
-                    [],
-                    |row| row.get(0),
-                )?;
-                let mut record: serde_json::Value = serde_json::from_str(&text)?;
-                record[field] = value;
-                db.execute(
-                    "UPDATE access_requests SET record=?1 WHERE id='broken'",
-                    [record.to_string()],
-                )?;
-                Ok(())
-            };
-            let corrupt_status =
-                || lifecycles::overwrite::<RequestLifecycle>(db, &"broken".into(), "unknown");
-            let corruptions: [(&dyn Fn() -> Result<()>, bool); 3] = [
-                (&corrupt_status, true),
-                (
-                    &|| corrupt_record("lifetime", serde_json::json!("forever")),
-                    false,
-                ),
-                (
-                    &|| corrupt_record("specification", serde_json::json!({"member": "lock"})),
-                    false,
-                ),
-            ];
-            for (corrupt, refused) in corruptions {
-                save(db, &broken)?;
-                corrupt()?;
-                match check(db, request.clone()) {
-                    Ok(pending) => assert!(!refused && pending.is_none()),
-                    Err(error) => assert!(refused, "{error:#}"),
-                }
-                assert!(by_key(db, "broken").is_err());
-            }
+            // A candidate whose record gives no request is left out, so the
+            // grant still applies.
+            let owner = SpaceId::from("owner");
+            let broken = ("resource/global/lock", "broken");
+            crate::test_support::access_request(db, "broken", &owner, broken, item(0, 99))?;
+            crate::test_support::corrupt_request(db, "broken")?;
+            assert!(check(db, request.clone())?.is_none());
+            assert!(by_key(&db.read(), "broken").is_err());
             for owner in [None, Some(SpaceId::from("owner"))] {
-                let listed = list(db, owner.as_ref())?;
+                let listed = list(&db.read(), owner.as_ref())?;
                 assert!(listed.iter().all(|request| request.key != "broken"));
             }
-            // The unrelated history's records do not decode either.
-            let undecodable: Vec<String> = (undecodable(db)?.into_iter())
+            let unreadable: Vec<String> = (row::undecodable(&db.state()).into_iter())
                 .map(|(key, _)| key)
-                .filter(|key| !key.starts_with("history-"))
                 .collect();
-            assert_eq!(undecodable, ["broken"]);
-            assert!(list(db, Some(&SpaceId::from("missing")))?.is_empty());
+            assert_eq!(unreadable, ["broken"]);
+            assert!(list(&db.read(), Some(&SpaceId::from("missing")))?.is_empty());
             Ok(())
         })
         .await
-}
-
-fn plan(db: &Connection, sql: &str, params: impl Params) -> Result<String> {
-    Ok(db
-        .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?
-        .query_map(params, |row| row.get::<_, String>(3))?
-        .collect::<rusqlite::Result<Vec<_>>>()?
-        .join("; "))
-}
-
-fn query_work(db: &Connection, sql: &str, params: impl Params) -> Result<(usize, i32)> {
-    let mut statement = db.prepare(sql)?;
-    let records = statement
-        .query_map(params, row::read)?
-        .map(|row| row::decode(row?))
-        .collect::<Result<Vec<_>>>()?;
-    assert_eq!(
-        statement.get_status(rusqlite::StatementStatus::FullscanStep),
-        0
-    );
-    Ok((
-        records.len(),
-        statement.get_status(rusqlite::StatementStatus::VmStep),
-    ))
-}
-
-#[tokio::test]
-async fn bundled_planner_bounds_lookups_and_limits_candidate_decoding() -> Result<()> {
-    let fixture = &Fixture::new().await;
-    fixture.store().write(|db| {
-            owners(db)?;
-            let target = Target::Resource { scope: Scope::Global, pool: "lock".into() };
-            let mut request = sample(&SpaceId::from("owner"), target.clone());
-            request.key = "wanted".into();
-            save(db, &request)?;
-            request.key = "released".into();
-            request.active = false;
-            request.status = DecisionStatus::Approved;
-            save(db, &request)?;
-            let id_work = query_work(db, BY_KEY, ["wanted"])?;
-            let current_work = query_work(db, CURRENT, params!["owner", target, "default"])?;
-            let candidate_work = query_work(db, CANDIDATES, params!["owner", target])?;
-            assert_eq!((id_work.0, current_work.0, candidate_work.0), (1, 1, 2));
-            unrelated_history(db, 10_000)?;
-            assert_eq!(query_work(db, BY_KEY, ["wanted"])?, id_work);
-            assert_eq!(query_work(db, CURRENT, params!["owner", target, "default"])?, current_work);
-            assert_eq!(query_work(db, CANDIDATES, params!["owner", target])?, candidate_work);
-            let id_plan = plan(db, BY_KEY, ["wanted"])?;
-            let current_plan = plan(db, CURRENT, params!["owner", target, "default"])?;
-            let candidate_plan = plan(db, CANDIDATES, params!["owner", target])?;
-            assert!(id_plan.contains("SEARCH access_requests USING INDEX sqlite_autoindex_access_requests_1 (id=?)"), "{id_plan}");
-            assert!(current_plan.contains("SEARCH access_requests USING INDEX access_request_name (space_id=? AND target_key=? AND name=?)"), "{current_plan}");
-            assert!(candidate_plan.contains("SEARCH access_requests USING INDEX access_request_target (space_id=? AND target_key=?)"), "{candidate_plan}");
-            db.execute_batch("SAVEPOINT without_index; DROP INDEX access_request_target;")?;
-            let old_plan = plan(db, CANDIDATES, params!["owner", target])?;
-            assert!(old_plan.contains("SCAN access_requests"), "{old_plan}");
-            db.execute_batch("ROLLBACK TO without_index; RELEASE without_index;")?;
-            eprintln!("SQLite {}: ID: {id_plan}; current: {current_plan}; candidates: {candidate_plan}; without target index: {old_plan}", rusqlite::version());
-            eprintln!("Before/after 10,000 unrelated records, (decoded rows, VM steps): ID {id_work:?}, current {current_work:?}, candidates {candidate_work:?}; no full-scan steps");
-            Ok(())
-        }).await
 }
 
 #[test]
@@ -697,7 +600,7 @@ async fn decisions_bind_settings_and_release_obeys_configured_lifetime() {
                 );
                 let pending = check(&tx, request.clone())?.unwrap();
                 assert_eq!(check(&tx, request.clone())?.unwrap().number, pending.number);
-                assert_eq!(list(&tx, Some(&SpaceId::from("owner")))?.len(), 1);
+                assert_eq!(list(&tx.read(), Some(&SpaceId::from("owner")))?.len(), 1);
                 let mut changed = request.clone();
                 changed.specification = resource(LockMode::Write);
                 assert!(check(&tx, changed).is_err());
@@ -706,7 +609,7 @@ async fn decisions_bind_settings_and_release_obeys_configured_lifetime() {
                     check(&tx, request.clone())?.unwrap().status,
                     DecisionStatus::Denied
                 );
-                tx.execute("DELETE FROM access_requests WHERE id=?1", [&pending.key])?;
+                super::row::remove(&tx, &pending.key)?;
                 let approved = check(&tx, request.clone())?.unwrap();
                 assert!(decide(&tx, &approved.key, true)?.new);
                 assert!(check(&tx, request.clone())?.is_none());
@@ -735,19 +638,6 @@ async fn decisions_bind_settings_and_release_obeys_configured_lifetime() {
     assert!(serde_json::from_str::<Lifetime>("\"forever\"").is_err());
 }
 
-fn unrelated_history(db: &Connection, count: i64) -> Result<()> {
-    db.execute(
-        "WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<?1)
-            INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number,
-                decider)
-            SELECT 'history-'||x, CASE WHEN x%2=0 THEN 'owner' ELSE 'other' END,
-                CASE WHEN x%2=0 THEN 'port/other' ELSE 'resource/global/lock' END,
-                'default', 'pending', '\"invalid\"', 0, 100000+x, '00000000-0000-0000-0000-000000000000' FROM n",
-        [count],
-    )?;
-    Ok(())
-}
-
 #[tokio::test]
 async fn a_chat_owns_its_requests_until_it_goes() -> Result<()> {
     let fixture = &Fixture::new().await;
@@ -761,18 +651,26 @@ async fn a_chat_owns_its_requests_until_it_goes() -> Result<()> {
         .request_approval(sample(&chat.id, target.clone()));
     let pending = requested.await?.unwrap();
     assert_eq!(pending.number.space, chat.number);
-    let id = chat.id.clone();
-    fixture
-        .store()
-        .write(move |tx| {
-            let current = || super::store::current(tx, &id, &target, "default");
-            assert_eq!(current()?.unwrap().key, pending.key);
-            assert_eq!(list(tx, Some(&id))?.len(), 1);
-            tx.execute("DELETE FROM spaces WHERE id=?1", [&id])?;
-            assert!(current()?.is_none());
-            Ok(())
+    let (id, current_target) = (chat.id.clone(), target.clone());
+    let current = move |read: &shoal_store::Read<'_>| {
+        super::store::current(read, &id, &current_target, "default")
+    };
+    let (held, listed) = (fixture.store())
+        .read({
+            let (current, id) = (current.clone(), chat.id.clone());
+            move |read| Ok((current(read)?, list(read, Some(&id))?.len()))
         })
-        .await
+        .await?;
+    assert_eq!(
+        (held.map(|request| request.key), listed),
+        (Some(pending.key), 1)
+    );
+    let id = chat.id.clone();
+    (fixture.store())
+        .write(move |tx| Ok(tx.execute("DELETE FROM spaces WHERE id=?1", [&id])?))
+        .await?;
+    assert!(fixture.store().read(current).await?.is_none());
+    Ok(())
 }
 
 #[test]
@@ -782,19 +680,50 @@ fn a_reserved_number_moves_only_a_removed_spaces_proposals() -> Result<()> {
     let live = seeds::ready_workspace(&db, "repo", "live", "live")?.number;
     let repo = "repo".into();
     // The removed space "gone" held 2; "live" holds its own number.
-    seeds::issue_proposal(&db, "of-gone", &repo, &"gone".into(), item(2, 1))?;
-    seeds::issue_proposal(&db, "of-live", &repo, &"live".into(), item(live.get(), 1))?;
+    let propose = crate::test_support::issue_proposal;
+    propose(&db, "of-gone", &repo, &"gone".into(), item(2, 1))?;
+    propose(&db, "of-live", &repo, &"live".into(), item(live.get(), 1))?;
     assert!(renumber_reserved(&db, 2.into(), 4.into())?);
     assert!(!renumber_reserved(&db, live, 5.into())?);
     assert!(!renumber_reserved(&db, 2.into(), 6.into())?);
-    let numbers: Vec<(String, u32)> = db
-        .prepare("SELECT id, space_number FROM access_requests ORDER BY id")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
+    let numbers: Vec<(String, u32)> = (list(&db.read(), None)?.into_iter())
+        .map(|request| (request.key, request.number.space.get()))
+        .collect();
     assert_eq!(
         numbers,
         [("of-gone".into(), 4), ("of-live".into(), live.get())]
     );
+    let held: Vec<u32> = db
+        .prepare("SELECT number FROM space_number_holds ORDER BY request_id")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    assert_eq!(held, [4, live.get()], "each hold follows its request");
+    Ok(())
+}
+
+#[test]
+fn renumbering_and_becoming_a_chat_reach_requests_whose_records_give_no_request() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    let owner = seeds::ready_workspace(&db, "repo", "owner", "owner")?;
+    let (repo, owner) = ("repo".into(), owner.id);
+    let lock = ("resource/global/lock", "lock");
+    crate::test_support::access_request(&db, "own", &owner, lock, item(3, 1))?;
+    crate::test_support::issue_proposal(&db, "of-gone", &repo, &"gone".into(), item(2, 1))?;
+    for key in ["own", "of-gone"] {
+        crate::test_support::corrupt_request(&db, key)?;
+    }
+    renumber(&db, &owner, 3.into(), 7.into())?;
+    assert!(renumber_reserved(&db, 2.into(), 4.into())?);
+    let state = db.state();
+    let numbers = ["own", "of-gone"].map(|key| {
+        crate::test_support::request_number(&state, key).map(|number| number.space.get())
+    });
+    assert_eq!(numbers, [Some(7), Some(4)]);
+    drop(state);
+    super::store::drop_worktree_requests(&db, &owner)?;
+    let state = db.state();
+    assert_eq!(crate::test_support::request_number(&state, "own"), None);
     Ok(())
 }
 
@@ -805,8 +734,11 @@ fn pending_port(db: &shoal_store::Write<'_>, name: &str) -> Result<ApprovalReque
 }
 
 /// The stored status and whether the request is still current.
-fn stands(db: &Connection, request: &ApprovalRequest) -> Result<(DecisionStatus, bool)> {
-    let stored = by_key(db, &request.key)?.expect("the request is stored");
+fn stands(
+    read: &shoal_store::Read<'_>,
+    request: &ApprovalRequest,
+) -> Result<(DecisionStatus, bool)> {
+    let stored = by_key(read, &request.key)?.expect("the request is stored");
     Ok((stored.status, stored.active))
 }
 
@@ -820,7 +752,10 @@ fn deciding_a_request_withdrawn_meanwhile_is_refused_naming_its_status() -> Resu
     let error = (decide(&db, &request.key, true).err()).expect("refused");
     let error = error.to_string();
     assert!(error.contains("withdrawn"), "{error}");
-    assert_eq!(stands(&db, &request)?, (DecisionStatus::Withdrawn, false));
+    assert_eq!(
+        stands(&db.read(), &request)?,
+        (DecisionStatus::Withdrawn, false)
+    );
     Ok(())
 }
 
@@ -835,7 +770,10 @@ fn a_decision_repeats_as_recorded_and_refuses_the_opposite_one() -> Result<()> {
     let error = (decide(&db, &request.key, false).err()).expect("refused");
     let error = error.to_string();
     assert!(error.contains("approved"), "{error}");
-    assert_eq!(stands(&db, &request)?, (DecisionStatus::Approved, true));
+    assert_eq!(
+        stands(&db.read(), &request)?,
+        (DecisionStatus::Approved, true)
+    );
     Ok(())
 }
 
@@ -897,7 +835,10 @@ fn withdrawing_a_request_decided_meanwhile_is_refused_naming_its_decision() -> R
     decide(&db, &selected.key, false)?;
     let error = withdraw(&db, &selected).unwrap_err().to_string();
     assert!(error.contains("denied"), "{error}");
-    assert_eq!(stands(&db, &selected)?, (DecisionStatus::Denied, true));
+    assert_eq!(
+        stands(&db.read(), &selected)?,
+        (DecisionStatus::Denied, true)
+    );
     Ok(())
 }
 
@@ -909,7 +850,10 @@ fn retiring_a_request_withdrawn_meanwhile_leaves_it_withdrawn() -> Result<()> {
     let request = pending_port(&db, "web")?;
     withdraw(&db, &request)?;
     retire(&db, &request.key)?;
-    assert_eq!(stands(&db, &request)?, (DecisionStatus::Withdrawn, false));
+    assert_eq!(
+        stands(&db.read(), &request)?,
+        (DecisionStatus::Withdrawn, false)
+    );
     Ok(())
 }
 
@@ -921,7 +865,10 @@ fn retiring_a_request_approved_meanwhile_outdates_the_approval() -> Result<()> {
     let request = pending_port(&db, "web")?;
     decide(&db, &request.key, true)?;
     retire(&db, &request.key)?;
-    assert_eq!(stands(&db, &request)?, (DecisionStatus::Outdated, false));
+    assert_eq!(
+        stands(&db.read(), &request)?,
+        (DecisionStatus::Outdated, false)
+    );
     Ok(())
 }
 
@@ -934,7 +881,10 @@ fn the_gate_never_denies_a_request_the_user_approved_meanwhile() -> Result<()> {
     assert!(gated::give_gate(&db, &request.key)?);
     decide(&db, &request.key, true)?;
     assert!(gated::deny(&db, &request.key).is_err());
-    assert_eq!(stands(&db, &request)?, (DecisionStatus::Approved, true));
+    assert_eq!(
+        stands(&db.read(), &request)?,
+        (DecisionStatus::Approved, true)
+    );
     Ok(())
 }
 
@@ -983,13 +933,13 @@ fn a_restart_strands_an_allow_whose_push_it_forgot() -> Result<()> {
     // Carrying out the allow started a push.
     let pushing = ApprovalRequest {
         operation: Some("push".into()),
-        ..by_key(&db, &request.key)?.unwrap()
+        ..by_key(&db.read(), &request.key)?.unwrap()
     };
     save(&db, &pushing)?;
-    assert!(gated::stranded(&db)?.is_empty());
+    assert!(gated::stranded(&db.read())?.is_empty());
 
     proposals::forget_pushes(&db)?;
-    let stranded = gated::stranded(&db)?;
+    let stranded = gated::stranded(&db.read())?;
     let keys: Vec<_> = stranded.iter().map(|request| &request.key).collect();
     assert_eq!(keys, [&request.key]);
     Ok(())
@@ -1020,13 +970,10 @@ async fn a_pr_proposal_whose_record_does_not_decode_keeps_no_space() -> Result<(
                 (proposals::PR.into(), Specification::Pull(pull));
             save(db, &proposal)?;
             let among = shoal_store::among::Among::new([&owner]);
-            let pending = proposals::pull_pending_among(db, &among)?;
+            let pending = proposals::pull_pending_among(&db.read(), &among)?;
             assert_eq!(pending, std::collections::HashSet::from([owner.clone()]));
-            db.execute(
-                "UPDATE access_requests SET record='{}' WHERE id=?1",
-                [&proposal.key],
-            )?;
-            assert!(proposals::pull_pending_among(db, &among)?.is_empty());
+            crate::test_support::corrupt_request(db, &proposal.key)?;
+            assert!(proposals::pull_pending_among(&db.read(), &among)?.is_empty());
             Ok(())
         })
         .await
@@ -1049,9 +996,7 @@ async fn the_machine_s_own_work_asks_no_one_for_approval() -> Result<()> {
                 .unwrap_err()
                 .to_string();
             assert!(refused.contains("below the system space"), "{refused}");
-            let recorded: i64 =
-                db.query_row("SELECT count(*) FROM access_requests", [], |row| row.get(0))?;
-            assert_eq!(recorded, 0);
+            assert!(list(&db.read(), None)?.is_empty());
             Ok(())
         })
         .await

@@ -13,6 +13,7 @@ use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::ClaimMode;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::acquirers::Acquirer;
+use shoal_protocol::approvals::{DecisionStatus, PortSpecification, Specification};
 use shoal_store::test_support::queries::{check_query_growth, populated_database_with};
 use shoal_store::test_support::seeds;
 use std::collections::BTreeSet;
@@ -385,6 +386,43 @@ async fn queued_requests_take_freed_capacity_in_arrival_order() {
             .unwrap_err()
             .starts_with("no compatible")
     );
+}
+
+/// An approved request whose specification selects no member of its pool
+/// fails the acquisition instead of letting it pick one.
+#[tokio::test]
+async fn an_approval_that_selects_no_member_fails_the_acquisition() {
+    let fixture = Fixture::new("[resources.signing]\nrequires_approval=true\n", "").await;
+    let (leases, daemon) = (&fixture.leases, &fixture.daemon);
+    let selector = fixture.selector();
+    let caller = Caller::of_space(fixture.workspace.id.clone());
+    let request = || ResourceRequest {
+        mode: None,
+        kind: None,
+        pool: "signing".into(),
+        name: "default".into(),
+        resource: None,
+        reason: Some("sign build".into()),
+        queue: false,
+    };
+    let acquire = || leases.acquire_resource(daemon, &selector, request(), &caller);
+    let Allocation::Approval(pending) = acquire().await.unwrap() else {
+        panic!("a scoped acquisition did not ask for approval");
+    };
+    let records = &fixture.records;
+    records.decide(&pending.target, "default", DecisionStatus::Approved);
+    let port = Specification::Port(PortSpecification {
+        env: "PORT_WEB".into(),
+        on_conflict: Default::default(),
+        preferred: None,
+        range: [3000, 3100],
+    });
+    records.respecify(&pending.target, "default", port);
+    let Err(error) = acquire().await else {
+        panic!("an approval that selects no member acquired a lease");
+    };
+    let error = format!("{error:#}");
+    assert!(error.contains("does not select a pool member"), "{error}");
 }
 
 /// A global resource that takes another's definition stays global, as the

@@ -613,6 +613,8 @@ cannot approve a newer commit.
 
 A proposed issue outlives its space. The space's number thus stays reserved
 until the last such proposal is decided, keeping the number the user was told.
+Core keeps that reservation beside the proposal's record, since the numbering
+of spaces reads it.
 
 An agent may withdraw a pending request it no longer needs, as it may a thread.
 The request stays as withdrawn on the same terms. A proposed issue is the
@@ -738,14 +740,17 @@ the daemon's request dispatch.
 
 ### Its records
 
-The crate keeps what it records as record kinds of the store's
-[live state](daemon.md#live-state): threads, their posts with the files and
-code they point at, the spaces that held or linked a thread or work for one,
-scope tokens, the index and state records of edits, and what recording edits
-diffs against. Each goes with what it belongs to, such as a post with its
-thread and a scope token with its space.
+The crate keeps all it records as record kinds of the store's
+[live state](daemon.md#live-state), and no tables of its own. Each record
+goes with what it belongs to, such as a post with its thread and a scope
+token with its space.
 
 Core keeps each thread's row with its number, since other schemas' tables
-refer to a thread, and the thread's record goes with that row. Posts and code
-references take their numbers from their kinds' sequences, which never give
-a number twice, so a number a client holds never names a later record.
+refer to a thread, and the thread's record goes with that row. A record
+that a client names by an ID the store gives, such as a post, takes it from
+its kind's sequence, which never gives an ID twice, so an ID a client holds
+never names a later record. Threads and approval requests take their
+[numbers](#numbers) from their space instead.
+
+A scope token's record is keyed by the token's digest, so the token's text
+appears in no key the store prints.

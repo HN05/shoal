@@ -1,6 +1,6 @@
 //! What leases need of the rest of the daemon, one interface per capability
 //! of the subsystem that provides it.
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -204,7 +204,7 @@ pub trait ApprovalRecords: Send + Sync {
     /// The active approval request of `owner` for `name` of `target`.
     fn current_approval(
         &self,
-        db: &Connection,
+        read: &Read<'_>,
         owner: &SpaceId,
         target: &Target,
         name: &str,

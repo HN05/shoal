@@ -7,12 +7,10 @@ use anyhow::{Result, bail};
 use rusqlite::{Connection, params};
 use shoal_ids::{
     execution_ids::ExecutionId,
-    repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::{
     events::EventDetails,
-    item_numbers::ItemNumber,
     model::{Checkout, Execution, Head, Repository, Space, Workspace},
     state::ExecutionState,
     test_support,
@@ -243,6 +241,21 @@ pub fn parent(db: &Connection, child: &SpaceId, parent: &SpaceId) -> Result<()> 
     Ok(())
 }
 
+/// Have the request `request` of the repository `repository`, as a proposed
+/// issue of a removed space, keep the space's number `number`.
+pub fn number_hold(
+    db: &Connection,
+    request: &str,
+    repository: &str,
+    number: SpaceNumber,
+) -> Result<()> {
+    db.execute(
+        "INSERT INTO space_number_holds(request_id,repository_id,number) VALUES (?1,?2,?3)",
+        params![request, repository, number],
+    )?;
+    Ok(())
+}
+
 /// Record a move of the space `space` to a file, which takes only that
 /// space, in its first phase.
 pub fn moving(db: &Connection, space: &SpaceId) -> Result<()> {
@@ -260,58 +273,6 @@ pub fn moving(db: &Connection, space: &SpaceId) -> Result<()> {
         )?;
         Ok(())
     })
-}
-
-/// Record the pending approval request `key` of the space `space` for
-/// `target_key` and `name`, numbered `number`, whose record holds nothing
-/// a test reads.
-pub fn access_request(
-    db: &Connection,
-    key: &str,
-    space: &SpaceId,
-    (target_key, name): (&str, &str),
-    number: ItemNumber,
-) -> Result<()> {
-    db.execute(
-        "INSERT INTO access_requests(id,space_id,target_key,name,status,record,space_number,
-                number,decider)
-            VALUES (?1,?2,?3,?4,'pending','{}',?5,?6,?7)",
-        params![
-            key,
-            space,
-            target_key,
-            name,
-            number.space,
-            number.item,
-            SpaceId::ROOT
-        ],
-    )?;
-    Ok(())
-}
-
-/// Record the pending issue proposal `key` of the space `proposer`, which
-/// the repository `repository` owns, numbered `number`.
-pub fn issue_proposal(
-    db: &Connection,
-    key: &str,
-    repository: &RepositoryId,
-    proposer: &SpaceId,
-    number: ItemNumber,
-) -> Result<()> {
-    db.execute(
-        "INSERT INTO access_requests(id,repository_id,proposer_id,target_key,name,status,record,
-                space_number,number,decider)
-            VALUES (?1,?2,?3,'issue_open','issue','pending','{}',?4,?5,?6)",
-        params![
-            key,
-            repository,
-            proposer,
-            number.space,
-            number.item,
-            SpaceId::ROOT
-        ],
-    )?;
-    Ok(())
 }
 
 /// Record a file named `name` that the user attached to the space `space`

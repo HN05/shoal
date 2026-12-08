@@ -10,7 +10,7 @@ use shoal_links::daemon::{
     Records, SpaceRecords, TreeRecords,
 };
 use shoal_protocol::model::{ChangedOnBothSides, SpaceRef};
-use shoal_store::{State, Write};
+use shoal_store::{Read, State, Write};
 
 use crate::daemon::{
     agent_service::AgentRecords,
@@ -160,19 +160,23 @@ impl ApprovalRecords for LinkRecords {
 
     fn approval_by_number(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         number: ItemNumber,
     ) -> Result<Option<ApprovalRequest>> {
         approvals::by_number(db, number)
     }
 
-    fn approval_by_key(&self, db: &Connection, key: &str) -> Result<Option<ApprovalRequest>> {
+    fn known_approval(&self, db: &Read<'_>, number: ItemNumber) -> Result<ApprovalRequest> {
+        approvals::known(db, number)
+    }
+
+    fn approval_by_key(&self, db: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>> {
         approvals::by_key(db, key)
     }
 
     fn approval_requests(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         space: Option<&SpaceId>,
     ) -> Result<Vec<ApprovalRequest>> {
         approvals::list_of_space(db, space)

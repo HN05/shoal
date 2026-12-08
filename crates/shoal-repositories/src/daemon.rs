@@ -1,6 +1,6 @@
 //! What the repositories need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -365,7 +365,7 @@ pub trait QueueRecords: Send + Sync {
 pub trait ApprovalRecords: Send + Sync {
     /// Whether an active request, such as a pending issue proposal, is of
     /// the repository `id`.
-    fn requests_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+    fn requests_in(&self, state: &State, id: &RepositoryId) -> Result<bool>;
 
     /// Point the files proposals keep inside `source`, a repository's
     /// directory that moved, at `destination`.

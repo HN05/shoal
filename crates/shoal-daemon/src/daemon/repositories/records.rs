@@ -1,6 +1,6 @@
 //! The records of other subsystems the repositories read and write in
 //! their own transactions.
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use anyhow::Result;
@@ -155,9 +155,8 @@ impl QueueRecords for RepositoryRecords {
 }
 
 impl ApprovalRecords for RepositoryRecords {
-    fn requests_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
-        let active = "SELECT 1 FROM access_requests WHERE repository_id=?1 AND active=1";
-        store::exists(db, active, [id])
+    fn requests_in(&self, state: &State, id: &RepositoryId) -> Result<bool> {
+        Ok(crate::daemon::approvals::active_in_repository(state, id))
     }
 
     fn rebase_proposal_files(

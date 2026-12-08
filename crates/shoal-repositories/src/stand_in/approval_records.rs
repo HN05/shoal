@@ -2,9 +2,8 @@
 use std::path::Path;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use crate::daemon::ApprovalRecords;
 
@@ -12,7 +11,7 @@ use crate::daemon::ApprovalRecords;
 pub(super) struct NoRequests;
 
 impl ApprovalRecords for NoRequests {
-    fn requests_in(&self, _: &Connection, _: &RepositoryId) -> Result<bool> {
+    fn requests_in(&self, _: &State, _: &RepositoryId) -> Result<bool> {
         Ok(false)
     }
 

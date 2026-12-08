@@ -1,9 +1,9 @@
 //! Building the approval requests subsystems make, and the refusal of one
 //! without a reason.
-use crate::item_numbers::ItemNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::{ApprovalRequest, DecisionStatus, Specification, Target};
 use shoal_protocol::config::repo::Lifetime;
+use shoal_protocol::item_numbers::ItemNumber;
 use std::fmt;
 
 /// Operations on the client type [`ApprovalRequest`] that only the `shoal` command uses.

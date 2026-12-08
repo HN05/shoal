@@ -2,17 +2,16 @@
 //! recording that party's decision.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_store::Write;
 use shoal_store::transitions::Transition;
 use shoal_store::tree::TrackedAgents;
+use shoal_store::{Read, Write};
 use std::sync::Arc;
 
 use super::{
     ApprovalRequest, ApprovalRequestExt, DecisionStatus, Specification, Target, proposals, row,
-    row::RequestLifecycle,
-    store::{CANDIDATES, by_key},
+    row::Selected, store::by_key,
 };
 use crate::{
     config::permissions::{PermissionKey, Permissions},
@@ -50,11 +49,10 @@ fn needed(
 /// Whether the workspace holds an approved grant for the same target and
 /// settings as `request`, which lets its agent decide the request for the
 /// workspaces below it.
-fn holds_grant(db: &Connection, workspace: &SpaceId, request: &ApprovalRequest) -> Result<bool> {
-    let candidates = row::decode_each(
-        db.prepare(CANDIDATES)?
-            .query_map(params![workspace, request.target], row::read)?,
-    )?;
+fn holds_grant(read: &Read<'_>, workspace: &SpaceId, request: &ApprovalRequest) -> Result<bool> {
+    let candidates = Selected::of_space(read.state(), workspace)
+        .filter(|candidate| *candidate.target() == request.target)
+        .requests(read)?;
     Ok(candidates.iter().any(|grant| {
         grant.status == DecisionStatus::Approved
             && grant.specification == request.specification
@@ -65,10 +63,10 @@ fn holds_grant(db: &Connection, workspace: &SpaceId, request: &ApprovalRequest) 
 /// Whether the coordinating agent of `workspace` may approve `request` as
 /// far as grants go: one that needs no grant, one its permissions decide
 /// instead, or one it holds a grant for.
-fn may_decide(db: &Connection, workspace: &SpaceId, request: &ApprovalRequest) -> Result<bool> {
+fn may_decide(read: &Read<'_>, workspace: &SpaceId, request: &ApprovalRequest) -> Result<bool> {
     Ok(!request.target.needs_grant()
         || !request.governing().is_empty()
-        || holds_grant(db, workspace, request)?)
+        || holds_grant(read, workspace, request)?)
 }
 
 /// Give the pending request stored under `key` to `decider`, the party a
@@ -80,7 +78,7 @@ pub(super) fn route(
     decider: &SpaceId,
     from: Option<&SpaceId>,
 ) -> Result<(ApprovalRequest, FollowUps)> {
-    let mut request = by_key(tx, key)?.context("the approval request no longer exists")?;
+    let mut request = by_key(&tx.read(), key)?.context("the approval request no longer exists")?;
     ensure!(
         request.status == DecisionStatus::Pending,
         "approval request {} is already decided",
@@ -108,7 +106,7 @@ fn announced(request: ApprovalRequest) -> (ApprovalRequest, FollowUps) {
 }
 
 /// The pending requests the spaces `leaving` decide for spaces that stay.
-fn decided_for_staying(db: &Connection, leaving: &[SpaceId]) -> Result<Vec<ApprovalRequest>> {
+fn decided_for_staying(db: &Read<'_>, leaving: &[SpaceId]) -> Result<Vec<ApprovalRequest>> {
     let mut staying = Vec::new();
     for decider in leaving {
         for request in super::store::list_decided(db, decider)? {
@@ -240,7 +238,7 @@ pub struct Decision {
 /// same decision is a no-op.
 pub fn decide(tx: &Write<'_>, key: &str, approve: bool) -> Result<Decision> {
     let gone = "the approval request no longer exists";
-    let mut request = by_key(tx, key)?.context(gone)?;
+    let mut request = by_key(&tx.read(), key)?.context(gone)?;
     shoal_store::require_ready_space(tx, &request.space_id)?;
     let number = request.number;
     let status = if approve {
@@ -248,7 +246,7 @@ pub fn decide(tx: &Write<'_>, key: &str, approve: bool) -> Result<Decision> {
     } else {
         DecisionStatus::Denied
     };
-    match RequestLifecycle::transition(tx, &request.key, &[DecisionStatus::Pending], status)? {
+    match row::transition(tx, &request.key, &[DecisionStatus::Pending], status)? {
         Transition::Moved => {
             request.status = status;
             request.decided_at = Some(crate::time::UnixTime::now());
@@ -530,7 +528,7 @@ impl Coordination {
         let outside = self.records.clone();
         self.store
             .write(move |tx| {
-                let stored = by_key(tx, &key)?.context("the approval request no longer exists")?;
+                let stored = by_key(&tx.read(), &key)?.context("the approval request no longer exists")?;
                 ensure!(
                     stored.decider.as_ref() == Some(&coordinator),
                     "approval request {id} is not routed to this space"
@@ -540,7 +538,7 @@ impl Coordination {
                     format_args!("approval request {id}"),
                 )?;
                 ensure!(
-                    !approve || may_decide(tx, &coordinator, &stored)?,
+                    !approve || may_decide(&tx.read(), &coordinator, &stored)?,
                     "approval {id}: this space holds no grant for {}; deny it or pass it up with shoal approvals --escalate {id}",
                     stored.subject()
                 );

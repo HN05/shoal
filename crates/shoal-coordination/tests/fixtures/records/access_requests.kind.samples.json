@@ -1,0 +1,862 @@
+[
+  {
+    "active": true,
+    "created_at": 1,
+    "decided_at": 2,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "gate": {
+      "error": "no agent",
+      "state": "unapplied"
+    },
+    "key": "request-1",
+    "lifetime": "lease",
+    "name": "review-1",
+    "number": {
+      "item": 1,
+      "number": "3.1",
+      "space_number": 3
+    },
+    "order": 1,
+    "reason": "keep it for review",
+    "routed": true,
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "definition": {
+        "capacity": 1,
+        "reason": null,
+        "resources": {
+          "devices": {
+            "approval_lifetime": "lease",
+            "capacity": 1,
+            "kind": "rwlock",
+            "reason": null,
+            "repo": "app",
+            "requires_approval": false
+          }
+        }
+      },
+      "member": "devices",
+      "mode": "write",
+      "repository": {
+        "id": "repo",
+        "path": "/repo"
+      }
+    },
+    "status": "pending",
+    "target": "hold/review-1",
+    "url": "https://forge.example/team/repo/issues/12",
+    "warnings": [
+      "The issue repeats #11"
+    ]
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "gate": {
+      "reason": "a force push",
+      "rule": "pushes",
+      "state": "escalated"
+    },
+    "key": "request-2",
+    "lifetime": "workspace",
+    "name": "review-2",
+    "number": {
+      "item": 2,
+      "number": "3.2",
+      "space_number": 3
+    },
+    "order": 2,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "definition": {
+        "capacity": 1,
+        "reason": null,
+        "resources": {
+          "devices": {
+            "approval_lifetime": "lease",
+            "capacity": 1,
+            "kind": "semaphore",
+            "reason": null,
+            "requires_approval": false
+          }
+        }
+      },
+      "member": "devices",
+      "mode": "permit"
+    },
+    "status": "pending",
+    "target": "hold/review-2"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "gate": {
+      "state": "deciding"
+    },
+    "key": "request-3",
+    "lifetime": "workspace",
+    "name": "review-3",
+    "number": {
+      "item": 3,
+      "number": "3.3",
+      "space_number": 3
+    },
+    "order": 3,
+    "reason": "keep it for review",
+    "space_id": "work",
+    "specification": {
+      "definition": {
+        "capacity": 1,
+        "reason": null,
+        "resources": {
+          "devices": {
+            "approval_lifetime": "lease",
+            "capacity": 1,
+            "kind": "repo",
+            "reason": null,
+            "requires_approval": false
+          }
+        }
+      },
+      "member": "devices",
+      "mode": "read"
+    },
+    "status": "pending",
+    "target": "hold/review-3"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-4",
+    "lifetime": "workspace",
+    "name": "review-4",
+    "number": {
+      "item": 4,
+      "number": "3.4",
+      "space_number": 3
+    },
+    "operation": "push-1",
+    "order": 4,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "env": "PORT",
+      "on_conflict": "auto",
+      "preferred": null,
+      "range": [
+        4000,
+        4100
+      ]
+    },
+    "status": "pending",
+    "target": "hold/review-4"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "gate": {
+      "state": "allowed"
+    },
+    "key": "request-5",
+    "lifetime": "workspace",
+    "name": "review-5",
+    "number": {
+      "item": 5,
+      "number": "3.5",
+      "space_number": 3
+    },
+    "order": 5,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "env": "WEB",
+      "on_conflict": "suggest",
+      "preferred": 4001,
+      "range": [
+        4000,
+        4100
+      ]
+    },
+    "status": "pending",
+    "target": "hold/review-5"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "gate": {
+      "reason": "the space is gone",
+      "state": "unjudged"
+    },
+    "key": "request-6",
+    "lifetime": "workspace",
+    "name": "review-6",
+    "number": {
+      "item": 6,
+      "number": "3.6",
+      "space_number": 3
+    },
+    "order": 6,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "clean": true,
+      "profile": {
+        "approval_lifetime": "lease",
+        "device": "iPhone",
+        "requires_approval": true,
+        "runtime": "iOS 18"
+      }
+    },
+    "status": "pending",
+    "target": "hold/review-6"
+  },
+  {
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-7",
+    "lifetime": "workspace",
+    "name": "review-7",
+    "number": {
+      "item": 7,
+      "number": "3.7",
+      "space_number": 3
+    },
+    "order": 7,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "tools": [
+        "gh"
+      ],
+      "value": "sha256:0f1e"
+    },
+    "status": "approved",
+    "target": "hold/review-7"
+  },
+  {
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-8",
+    "lifetime": "workspace",
+    "name": "review-8",
+    "number": {
+      "item": 8,
+      "number": "3.8",
+      "space_number": 3
+    },
+    "order": 8,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "tools": [],
+      "value": {
+        "env": "TOKEN"
+      }
+    },
+    "status": "denied",
+    "target": "hold/review-8"
+  },
+  {
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-9",
+    "lifetime": "workspace",
+    "name": "review-9",
+    "number": {
+      "item": 9,
+      "number": "3.9",
+      "space_number": 3
+    },
+    "order": 9,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "tools": [
+        "gh"
+      ],
+      "value": {
+        "cmd": [
+          "pass",
+          "token"
+        ],
+        "on": "laptop"
+      }
+    },
+    "status": "outdated",
+    "target": "hold/review-9"
+  },
+  {
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-10",
+    "lifetime": "workspace",
+    "name": "review-10",
+    "number": {
+      "item": 10,
+      "number": "3.10",
+      "space_number": 3
+    },
+    "order": 10,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "tools": [
+        "gh"
+      ],
+      "value": {
+        "cmd": [
+          "pass",
+          "token"
+        ]
+      }
+    },
+    "status": "withdrawn",
+    "target": "hold/review-10"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-11",
+    "lifetime": "workspace",
+    "name": "review-11",
+    "number": {
+      "item": 11,
+      "number": "3.11",
+      "space_number": 3
+    },
+    "order": 11,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "branch": "fix",
+      "changed_on_both_sides": [
+        "crates/shoal-store/src/migrations.rs"
+      ],
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "message": "Fix login",
+      "method": "squash",
+      "push": {
+        "reference": "refs/heads/main",
+        "remote": "origin"
+      },
+      "unpushed": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "status": "pending",
+    "target": "hold/review-11"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-12",
+    "lifetime": "workspace",
+    "name": "review-12",
+    "number": {
+      "item": 12,
+      "number": "3.12",
+      "space_number": 3
+    },
+    "order": 12,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "branch": "fix",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "method": "merge"
+    },
+    "status": "pending",
+    "target": "hold/review-12"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-13",
+    "lifetime": "workspace",
+    "name": "review-13",
+    "number": {
+      "item": 13,
+      "number": "3.13",
+      "space_number": 3
+    },
+    "order": 13,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "branch": "fix",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "method": "rebase"
+    },
+    "status": "pending",
+    "target": "hold/review-13"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-14",
+    "lifetime": "workspace",
+    "name": "review-14",
+    "number": {
+      "item": 14,
+      "number": "3.14",
+      "space_number": 3
+    },
+    "order": 14,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "branch": "fix",
+      "merge": 3,
+      "result": "0123456789abcdef0123456789abcdef01234567",
+      "source": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "status": "pending",
+    "target": "hold/review-14"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-15",
+    "lifetime": "workspace",
+    "name": "review-15",
+    "number": {
+      "item": 15,
+      "number": "3.15",
+      "space_number": 3
+    },
+    "order": 15,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "agent": "claude",
+      "duplicates": [
+        {
+          "attachments": [
+            {
+              "alt": null,
+              "path": "/files/a.png"
+            }
+          ],
+          "body": "Same as #11"
+        }
+      ],
+      "follow_up": {
+        "add_assignees": [
+          "agent"
+        ],
+        "add_labels": [
+          "bug"
+        ],
+        "add_reviewers": [
+          "reviewer"
+        ],
+        "attachments": [
+          {
+            "alt": "Screenshot",
+            "path": "/files/shot.png"
+          }
+        ],
+        "base": "main",
+        "body": "Details",
+        "draft": false,
+        "milestone": {
+          "set": "v1"
+        },
+        "remove_assignees": [
+          "user"
+        ],
+        "remove_labels": [
+          "triage"
+        ],
+        "remove_reviewers": [
+          "other"
+        ],
+        "title": "Fix login"
+      },
+      "issue": {
+        "assignees": [
+          "agent"
+        ],
+        "attachments": [
+          {
+            "alt": null,
+            "path": "/files/log.txt"
+          }
+        ],
+        "body": "Details",
+        "labels": [
+          "bug"
+        ],
+        "milestone": "v1",
+        "title": "Fix login"
+      },
+      "link": true,
+      "repository": "team/other",
+      "workspace": {
+        "branch": "fix",
+        "commit": "0123456789abcdef0123456789abcdef01234567"
+      }
+    },
+    "status": "pending",
+    "target": "hold/review-15"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-16",
+    "lifetime": "workspace",
+    "name": "review-16",
+    "number": {
+      "item": 16,
+      "number": "3.16",
+      "space_number": 3
+    },
+    "order": 16,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "duplicates": [
+        {
+          "body": "Maybe #9"
+        }
+      ],
+      "follow_up": {
+        "add_assignees": [],
+        "add_labels": [],
+        "add_reviewers": [],
+        "attachments": [],
+        "base": null,
+        "body": null,
+        "draft": null,
+        "milestone": "clear",
+        "remove_assignees": [],
+        "remove_labels": [],
+        "remove_reviewers": [],
+        "title": null
+      },
+      "issue": {
+        "assignees": [],
+        "attachments": [],
+        "body": "",
+        "labels": [],
+        "milestone": null,
+        "title": "Flaky test"
+      },
+      "link": false,
+      "workspace": {
+        "branch": null,
+        "commit": "0123456789abcdef0123456789abcdef01234567"
+      }
+    },
+    "status": "pending",
+    "target": "hold/review-16"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-17",
+    "lifetime": "workspace",
+    "name": "issue",
+    "number": {
+      "item": 17,
+      "number": "3.17",
+      "space_number": 3
+    },
+    "order": 17,
+    "proposer_id": "work",
+    "reason": "keep it for review",
+    "repository_id": "repo",
+    "space": "worker",
+    "specification": {
+      "issue": {
+        "assignees": [],
+        "attachments": [],
+        "body": "",
+        "labels": [],
+        "milestone": null,
+        "title": "Idea"
+      },
+      "link": true
+    },
+    "status": "pending",
+    "target": "issue_open"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-18",
+    "lifetime": "workspace",
+    "name": "review-18",
+    "number": {
+      "item": 18,
+      "number": "3.18",
+      "space_number": 3
+    },
+    "order": 18,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "agent": "claude",
+      "branch": "fix",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "follow_up": {
+        "add_assignees": [],
+        "add_labels": [],
+        "add_reviewers": [],
+        "attachments": [],
+        "base": null,
+        "body": null,
+        "draft": null,
+        "milestone": null,
+        "remove_assignees": [],
+        "remove_labels": [],
+        "remove_reviewers": [],
+        "title": null
+      },
+      "pull": {
+        "assignees": [
+          "agent"
+        ],
+        "attachments": [],
+        "base": "main",
+        "body": "Closes #12",
+        "draft": true,
+        "head": "fix",
+        "head_repository": "fork/repo",
+        "labels": [
+          "bug"
+        ],
+        "milestone": "v1",
+        "reviewers": [
+          "reviewer"
+        ],
+        "title": "Fix login"
+      },
+      "push": {
+        "agent": "claude",
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "destination": "refs/heads/fix",
+        "remote": "origin",
+        "replaces": "0123456789abcdef0123456789abcdef01234567",
+        "url": "https://forge.example/team/repo.git"
+      }
+    },
+    "status": "pending",
+    "target": "hold/review-18"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-19",
+    "lifetime": "workspace",
+    "name": "review-19",
+    "number": {
+      "item": 19,
+      "number": "3.19",
+      "space_number": 3
+    },
+    "order": 19,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "branch": "docs",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "pull": {
+        "assignees": [],
+        "attachments": [],
+        "base": "main",
+        "body": "",
+        "draft": false,
+        "head": "docs",
+        "labels": [],
+        "milestone": null,
+        "reviewers": [],
+        "title": "Docs"
+      }
+    },
+    "status": "pending",
+    "target": "hold/review-19"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-20",
+    "lifetime": "workspace",
+    "name": "review-20",
+    "number": {
+      "item": 20,
+      "number": "3.20",
+      "space_number": 3
+    },
+    "order": 20,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "destination": "refs/heads/fix",
+      "remote": "origin"
+    },
+    "status": "pending",
+    "target": "hold/review-20"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-21",
+    "lifetime": "workspace",
+    "name": "review-21",
+    "number": {
+      "item": 21,
+      "number": "3.21",
+      "space_number": 3
+    },
+    "order": 21,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "hold": "review"
+    },
+    "status": "pending",
+    "target": "hold/review-21"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-22",
+    "lifetime": "workspace",
+    "name": "review-22",
+    "number": {
+      "item": 22,
+      "number": "3.22",
+      "space_number": 3
+    },
+    "order": 22,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "action": "shoal config set",
+      "repository": "repo"
+    },
+    "status": "pending",
+    "target": "hold/review-22"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-23",
+    "lifetime": "workspace",
+    "name": "review-23",
+    "number": {
+      "item": 23,
+      "number": "3.23",
+      "space_number": 3
+    },
+    "order": 23,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "action": "shoal stop 4, reaching space 4 (top)",
+      "space": "top"
+    },
+    "status": "pending",
+    "target": "hold/review-23"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-24",
+    "lifetime": "workspace",
+    "name": "refs/heads/main",
+    "number": {
+      "item": 24,
+      "number": "3.24",
+      "space_number": 3
+    },
+    "order": 24,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "destination": "refs/heads/main",
+      "remote": "pr-9",
+      "source": "pr-9"
+    },
+    "status": "pending",
+    "target": "push"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-25",
+    "lifetime": "workspace",
+    "name": "pr",
+    "number": {
+      "item": 25,
+      "number": "3.25",
+      "space_number": 3
+    },
+    "order": 25,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "branch": "pr-9",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "pull": {
+        "assignees": [],
+        "attachments": [],
+        "base": "main",
+        "body": "",
+        "draft": false,
+        "head": "main",
+        "head_repository": "someone/repo",
+        "labels": [],
+        "milestone": null,
+        "reviewers": [],
+        "title": "Fix"
+      }
+    },
+    "status": "pending",
+    "target": "pr_open"
+  }
+]

@@ -7,7 +7,6 @@ use shoal_core::config::Effective;
 use shoal_daemon_base::{
     alerts::{About, Alert, AlertKind, NewAlert, Unread},
     callers::Caller,
-    item_numbers::ItemNumber,
     notifications::Coordinators,
     permitted_actions::Action,
 };
@@ -20,6 +19,7 @@ use shoal_ids::{
     space_ids::SpaceId,
 };
 use shoal_interface_derive::interface;
+use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::{
     agent::Agent,
     approvals::ApprovalRequest,
@@ -34,7 +34,7 @@ use shoal_protocol::{
 };
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::{
-    State, Write,
+    Read, State, Write,
     tree::{OwnAgents, Receiver},
 };
 
@@ -527,17 +527,21 @@ pub trait ApprovalRecords: Send + Sync {
     /// The approval request numbered `number`.
     fn approval_by_number(
         &self,
-        db: &Connection,
+        read: &Read<'_>,
         number: ItemNumber,
     ) -> Result<Option<ApprovalRequest>>;
 
+    /// The approval request numbered `number`, refusing a number no
+    /// request has.
+    fn known_approval(&self, read: &Read<'_>, number: ItemNumber) -> Result<ApprovalRequest>;
+
     /// The approval request whose key is `key`.
-    fn approval_by_key(&self, db: &Connection, key: &str) -> Result<Option<ApprovalRequest>>;
+    fn approval_by_key(&self, read: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>>;
 
     /// The approval requests of the space `space`, or of every space.
     fn approval_requests(
         &self,
-        db: &Connection,
+        read: &Read<'_>,
         space: Option<&SpaceId>,
     ) -> Result<Vec<ApprovalRequest>>;
 }

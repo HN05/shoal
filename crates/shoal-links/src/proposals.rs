@@ -11,8 +11,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail, ensure};
 use shoal_core::config::Effective;
 use shoal_daemon_base::{
-    alerts::AlertKind, approval_requests::ApprovalRequestExt, gates::Held,
-    item_numbers::ItemNumber, log,
+    alerts::AlertKind, approval_requests::ApprovalRequestExt, gates::Held, log,
 };
 use shoal_forge::{
     conventions,
@@ -34,6 +33,7 @@ use shoal_forge_types::{
     },
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::{
     approvals::{
         ApprovalRequest, DecisionStatus, Duplicate, Finding, ISSUE, IssueSpecification, PR,

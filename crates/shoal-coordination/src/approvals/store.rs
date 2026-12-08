@@ -1,13 +1,13 @@
 //! The store of approval requests.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension, Params, params};
+use rusqlite::{Connection, OptionalExtension};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::config::repo::Lifetime;
-use shoal_store::Write;
 use shoal_store::transitions::Transition;
+use shoal_store::{Read, Write};
 
-use super::row::RequestLifecycle;
+use super::row::Selected;
 use super::{
     ApprovalRequest, DecisionStatus, MERGE, ReasonRequired, Released, Target, proposals, row,
 };
@@ -21,57 +21,31 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(super) const COLUMNS: &str = row::select!();
-pub const BY_KEY: &str = row::select!("WHERE id=?1");
-const BY_NUMBER: &str = row::select!("WHERE space_number=?1 AND number=?2");
-pub const CURRENT: &str =
-    row::select!("WHERE space_id=?1 AND target_key=?2 AND name=?3 AND active=1");
-pub const CANDIDATES: &str = row::select!("WHERE space_id=?1 AND target_key=?2 ORDER BY rowid");
-
-/// Whether a request the repository owns, an issue proposal, was made by
-/// the space `?1`.
-const REPOSITORY_OWNED: &str = "proposer_id=?1";
-
-/// Whether the space `?1` decides a request routed to it.
-const DECIDED_BY: &str = "decider=?1";
-
-fn lookup(db: &Connection, sql: &str, params: impl Params) -> Result<Option<ApprovalRequest>> {
-    db.query_row(sql, params, row::read)
-        .optional()?
-        .map(row::decode)
-        .transpose()
-}
-
-/// Why each stored request whose record does not decode fails, by its key.
-pub(super) fn undecodable(db: &Connection) -> Result<Vec<(String, anyhow::Error)>> {
-    row::undecodable(db.prepare(COLUMNS)?.query_map([], row::read)?)
-}
-
-pub fn by_key(db: &Connection, key: &str) -> Result<Option<ApprovalRequest>> {
-    lookup(db, BY_KEY, [key])
+pub fn by_key(read: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>> {
+    row::by_key(read, key)
 }
 
 /// The requests routed to the space `id`, in the order they were made.
-pub(super) fn list_decided(db: &Connection, id: &SpaceId) -> Result<Vec<ApprovalRequest>> {
-    row::decode_each(
-        db.prepare(&format!("{COLUMNS} WHERE {DECIDED_BY} ORDER BY rowid"))?
-            .query_map([id], row::read)?,
-    )
+pub(super) fn list_decided(read: &Read<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>> {
+    Selected::decided_by(read.state(), id).requests(read)
 }
 
 /// How many requests of the space `id` wait for a decision: those it
 /// made or proposed, and those routed to it to decide.
-pub fn pending_count(db: &Connection, id: &SpaceId) -> Result<usize> {
+pub fn pending_count(read: &Read<'_>, id: &SpaceId) -> Result<usize> {
     let pending = |request: &&ApprovalRequest| request.status == DecisionStatus::Pending;
-    Ok(list_of_space(db, Some(id))?.iter().filter(pending).count())
+    Ok(list_of_space(read, Some(id))?
+        .iter()
+        .filter(pending)
+        .count())
 }
 
 /// Whether a request the space `id` made or proposed waits for a decision,
 /// which reaches it once made.
-pub fn waits_for_decision(db: &Connection, id: &SpaceId) -> Result<bool> {
+pub fn waits_for_decision(read: &Read<'_>, id: &SpaceId) -> Result<bool> {
     let waiting =
         |request: &ApprovalRequest| request.active && request.status == DecisionStatus::Pending;
-    Ok(list(db, Some(id))?.iter().any(waiting))
+    Ok(list(read, Some(id))?.iter().any(waiting))
 }
 
 /// Give the pending requests the space `id` decides to space 0, which
@@ -80,7 +54,7 @@ pub fn waits_for_decision(db: &Connection, id: &SpaceId) -> Result<bool> {
 /// from the tree; the requests as they were, which name it as their
 /// decider.
 pub fn release_decided_by(tx: &Write<'_>, id: &SpaceId) -> Result<Released> {
-    let mut requests = list_decided(tx, id)?;
+    let mut requests = list_decided(&tx.read(), id)?;
     requests.retain(|request| request.status == DecisionStatus::Pending);
     for request in &requests {
         let held = ApprovalRequest {
@@ -104,17 +78,19 @@ pub fn release_decided_by(tx: &Write<'_>, id: &SpaceId) -> Result<Released> {
 /// or its leases, which go with them as it becomes a chat; its requests to
 /// take actions stay.
 pub fn drop_worktree_requests(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM access_requests WHERE space_id=?1 AND target_key NOT LIKE 'action/%'",
-        [id],
-    )?;
+    let binding = Selected::of_space(&tx.state(), id)
+        .filter(|request| !matches!(request.target(), Target::Action(_)))
+        .map(|request| request.key().to_owned());
+    for key in binding {
+        row::remove(tx, &key)?;
+    }
     Ok(())
 }
 
 /// Give the request stored under `key` back to the user while it is pending
 /// and still `decider`'s, in the caller's transaction.
 pub(super) fn give_back(tx: &Write<'_>, key: &str, decider: Option<&SpaceId>) -> Result<()> {
-    let Some(mut stored) = by_key(tx, key)? else {
+    let Some(mut stored) = by_key(&tx.read(), key)? else {
         return Ok(());
     };
     if stored.status == DecisionStatus::Pending && stored.decider.as_ref() == decider {
@@ -124,21 +100,31 @@ pub(super) fn give_back(tx: &Write<'_>, key: &str, decider: Option<&SpaceId>) ->
     Ok(())
 }
 
-pub fn by_number(db: &Connection, number: ItemNumber) -> Result<Option<ApprovalRequest>> {
-    lookup(db, BY_NUMBER, params![number.space, number.item])
+pub fn by_number(read: &Read<'_>, number: ItemNumber) -> Result<Option<ApprovalRequest>> {
+    row::by_number(read, number)
+}
+
+/// The request `number`, refusing a number that names none, or that names
+/// a thread.
+pub fn known(read: &Read<'_>, number: ItemNumber) -> Result<ApprovalRequest> {
+    match by_number(read, number)? {
+        Some(request) => Ok(request),
+        None => Err(item_numbers::unknown(read, ItemKind::Approval, number)?),
+    }
 }
 
 /// Number the requests of the space `id` after its new number `to`,
 /// instead of `from`: its own, and the issues it proposed for its
 /// repository.
 pub fn renumber(tx: &Write<'_>, id: &SpaceId, from: SpaceNumber, to: SpaceNumber) -> Result<()> {
-    tx.execute(
-        &format!(
-            "UPDATE access_requests SET space_number=?3
-            WHERE space_number=?2 AND (space_id=?1 OR {REPOSITORY_OWNED})"
-        ),
-        params![id, from, to],
-    )?;
+    let state = tx.state();
+    let made = Selected::of_space(&state, id).and(Selected::proposed_by(&state, id));
+    let numbered = made
+        .filter(|request| request.number().space == from)
+        .map(|request| request.key().to_owned());
+    for key in numbered {
+        row::renumber(tx, &key, to)?;
+    }
     Ok(())
 }
 
@@ -146,43 +132,45 @@ pub fn renumber(tx: &Write<'_>, id: &SpaceId, from: SpaceNumber, to: SpaceNumber
 /// `from` the number `to`; whether any did. A live space's proposals keep
 /// its number, which may be `from` once the removed space's were decided.
 pub fn renumber_reserved(tx: &Write<'_>, from: SpaceNumber, to: SpaceNumber) -> Result<bool> {
-    let renumbered = tx.execute(
-        "UPDATE access_requests SET space_number=?2
-            WHERE space_id IS NULL AND space_number=?1
-                AND proposer_id NOT IN (SELECT id FROM spaces)",
-        params![from, to],
-    )?;
-    Ok(renumbered > 0)
+    let mut renumbered = false;
+    let reserved = Selected::every(&tx.state())
+        .filter(|request| request.space_id().is_none() && request.number().space == from)
+        .map(|request| (request.key().to_owned(), request.proposer_id().cloned()));
+    for (key, proposer) in reserved {
+        let Some(proposer) = proposer else {
+            continue;
+        };
+        if !shoal_store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [&proposer])? {
+            row::renumber(tx, &key, to)?;
+            renumbered = true;
+        }
+    }
+    Ok(renumbered)
 }
 
 /// Every request, or those `owner` made, including the issues it proposed
 /// for its repository.
-pub fn list(db: &Connection, owner: Option<&SpaceId>) -> Result<Vec<ApprovalRequest>> {
-    row::decode_each(
-        db.prepare(&format!(
-            "{COLUMNS} WHERE ?1 IS NULL OR space_id=?1 OR {REPOSITORY_OWNED}
-        ORDER BY rowid"
-        ))?
-        .query_map([owner], row::read)?,
-    )
+pub fn list(read: &Read<'_>, owner: Option<&SpaceId>) -> Result<Vec<ApprovalRequest>> {
+    let state = read.state();
+    let selected = match owner {
+        None => Selected::every(state),
+        Some(id) => Selected::of_space(state, id).and(Selected::proposed_by(state, id)),
+    };
+    selected.requests(read)
 }
 
 /// The oldest request the space `id` made or proposed that waits for the
 /// user's decision: no push the user approved runs for it, as `pushing`
 /// tells of an operation.
 pub fn oldest_for_user(
-    db: &Connection,
+    read: &Read<'_>,
     id: &SpaceId,
     pushing: &dyn Fn(&str) -> bool,
 ) -> Result<Option<ApprovalRequest>> {
-    let pending = row::decode_each(
-        db.prepare(&format!(
-            "{COLUMNS} WHERE (space_id=?1 OR {REPOSITORY_OWNED})
-                AND status=?2
-            ORDER BY rowid"
-        ))?
-        .query_map(params![id, DecisionStatus::Pending], row::read)?,
-    )?;
+    let state = read.state();
+    let pending = (Selected::of_space(state, id).and(Selected::proposed_by(state, id)))
+        .filter(|request| request.status() == DecisionStatus::Pending)
+        .requests(read)?;
     Ok(pending.into_iter().find(|request| {
         request.waits_for_user() && !request.operation.as_deref().is_some_and(pushing)
     }))
@@ -190,30 +178,32 @@ pub fn oldest_for_user(
 
 /// Every request, or those the space `space` made, proposed or decides, in
 /// the order they were made: what the space lists.
-pub fn list_of_space(db: &Connection, space: Option<&SpaceId>) -> Result<Vec<ApprovalRequest>> {
-    row::decode_each(
-        db.prepare(&format!(
-            "{COLUMNS} WHERE ?1 IS NULL OR space_id=?1 OR {REPOSITORY_OWNED} OR {DECIDED_BY}
-        ORDER BY rowid"
-        ))?
-        .query_map([space], row::read)?,
-    )
+pub fn list_of_space(read: &Read<'_>, space: Option<&SpaceId>) -> Result<Vec<ApprovalRequest>> {
+    let state = read.state();
+    let selected = match space {
+        None => Selected::every(state),
+        Some(id) => Selected::of_space(state, id)
+            .and(Selected::proposed_by(state, id))
+            .and(Selected::decided_by(state, id)),
+    };
+    selected.requests(read)
 }
 
 pub fn current(
-    db: &Connection,
+    read: &Read<'_>,
     owner: &SpaceId,
     target: &Target,
     name: &str,
 ) -> Result<Option<ApprovalRequest>> {
-    lookup(db, CURRENT, params![owner, target, name])
+    row::current(read, owner, target, name)
 }
 
 /// The caller holds the allocation transaction (or simulator gate). The exact
 /// specification includes effective policy, so a changed policy cannot reuse a grant.
 pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<ApprovalRequest>> {
     shoal_store::require_ready_space(tx, &request.space_id)?;
-    if let Some(existing) = current(tx, &request.space_id, &request.target, &request.name)? {
+    let read = tx.read();
+    if let Some(existing) = current(&read, &request.space_id, &request.target, &request.name)? {
         ensure!(
             existing.specification == request.specification
                 && existing.lifetime == request.lifetime,
@@ -225,7 +215,7 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
         );
         return Ok((existing.status != DecisionStatus::Approved).then_some(existing));
     }
-    if reusable_grant(tx, &request)? {
+    if reusable_grant(&read, &request)? {
         return Ok(None);
     }
     ensure!(!request.reason.trim().is_empty(), ReasonRequired);
@@ -234,7 +224,7 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
     let space = shoal_store::space_records::name_of(tx, &request.space_id)?;
     request.space = Some(space.context("the space that asks is gone")?);
     request.key = uuid::Uuid::new_v4().to_string();
-    request.number = item_numbers::next(tx, &request.space_id)?;
+    request.number = item_numbers::next(&read, &request.space_id)?;
     row::insert(tx, &request)?;
     events::record_approval(tx, EventKind::ApprovalRequested, &request)?;
     Ok(Some(request))
@@ -251,12 +241,11 @@ pub(super) fn ensure_asks(db: &Connection, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-fn reusable_grant(db: &Connection, request: &ApprovalRequest) -> Result<bool> {
+fn reusable_grant(read: &Read<'_>, request: &ApprovalRequest) -> Result<bool> {
     // Released workspace grants remain candidates.
-    let candidates = row::decode_each(
-        db.prepare(CANDIDATES)?
-            .query_map(params![request.space_id, request.target], row::read)?,
-    )?;
+    let candidates = Selected::of_space(read.state(), &request.space_id)
+        .filter(|candidate| *candidate.target() == request.target)
+        .requests(read)?;
     Ok(candidates.iter().any(|r| {
         r.status == DecisionStatus::Approved
             && r.lifetime == Lifetime::Workspace
@@ -271,7 +260,7 @@ fn reusable_grant(db: &Connection, request: &ApprovalRequest) -> Result<bool> {
 /// until its workspace is removed: its number is never reused for a newer
 /// request, and deciding it is refused.
 pub fn retire(tx: &Write<'_>, key: &str) -> Result<()> {
-    let Some(request) = by_key(tx, key)? else {
+    let Some(request) = by_key(&tx.read(), key)? else {
         return Ok(());
     };
     let applies = [
@@ -295,7 +284,7 @@ pub(super) fn close(
     from: &[DecisionStatus],
     status: DecisionStatus,
 ) -> Result<Transition<DecisionStatus>> {
-    let moved = RequestLifecycle::transition(tx, &request.key, from, status)?;
+    let moved = row::transition(tx, &request.key, from, status)?;
     if moved == Transition::Moved {
         request.status = status;
         request.active = false;
@@ -305,8 +294,8 @@ pub(super) fn close(
 }
 
 /// The space's request `number`, as the agent names it to withdraw.
-fn own_request(db: &Connection, space: &Space, number: ItemNumber) -> Result<ApprovalRequest> {
-    by_number(db, number)?
+fn own_request(read: &Read<'_>, space: &Space, number: ItemNumber) -> Result<ApprovalRequest> {
+    by_number(read, number)?
         .filter(|request| request.space_id == space.id)
         .with_context(|| format!("space {} has no approval request {number}", space.name))
 }
@@ -338,7 +327,7 @@ pub(super) fn record_withdrawal(
 pub fn withdraw(tx: &Write<'_>, selected: &ApprovalRequest) -> Result<ApprovalRequest> {
     let id = selected.number;
     let gone = || format!("approval request {id} was decided meanwhile");
-    let request = by_key(tx, &selected.key)?.with_context(gone)?;
+    let request = by_key(&tx.read(), &selected.key)?.with_context(gone)?;
     if let Some(url) = &request.url {
         bail!("approval request {id} already opened {url}");
     }
@@ -362,14 +351,14 @@ pub fn withdraw(tx: &Write<'_>, selected: &ApprovalRequest) -> Result<ApprovalRe
 
 /// Cancel requests or end lease grants; retain approved workspace grants.
 pub fn release(tx: &Write<'_>, owner: &SpaceId, target: &Target, name: &str) -> Result<bool> {
-    let Some(mut request) = current(tx, owner, target, name)? else {
+    let Some(mut request) = current(&tx.read(), owner, target, name)? else {
         return Ok(false);
     };
     if request.status == DecisionStatus::Approved && request.lifetime == Lifetime::Workspace {
         request.active = false;
         row::write(tx, &request)?;
     } else {
-        tx.execute("DELETE FROM access_requests WHERE id=?1", [&request.key])?;
+        row::remove(tx, &request.key)?;
     }
     Ok(true)
 }
@@ -381,7 +370,7 @@ pub fn request_merge(
     tx: &Write<'_>,
     mut request: ApprovalRequest,
 ) -> Result<Option<ApprovalRequest>> {
-    let held = current(tx, &request.space_id, &request.target, MERGE)?;
+    let held = current(&tx.read(), &request.space_id, &request.target, MERGE)?;
     match merge_run(held, &request) {
         MergeRun::Asks => {}
         MergeRun::Replaces(held) => retire(tx, &held.key)?,
@@ -442,8 +431,12 @@ pub fn request_action(
     request: ApprovalRequest,
     takes: bool,
 ) -> Result<Option<ApprovalRequest>> {
-    if let Some(existing) = current(tx, &request.space_id, &request.target, &request.name)?
-        && existing.status == DecisionStatus::Approved
+    if let Some(existing) = current(
+        &tx.read(),
+        &request.space_id,
+        &request.target,
+        &request.name,
+    )? && existing.status == DecisionStatus::Approved
         && existing.specification == request.specification
     {
         if takes {
@@ -458,7 +451,7 @@ impl Coordination {
     /// Log each stored request that lists leave out because its record does
     /// not decode. A record decodes again only once someone repairs it.
     pub async fn report_undecodable_requests(&self) -> Result<()> {
-        for (key, error) in self.store.read(|db| undecodable(db)).await? {
+        for (key, error) in row::undecodable(&self.store.state()) {
             log!("approvals: request {key} is left out of lists: {error:#}");
         }
         Ok(())
@@ -490,7 +483,7 @@ impl Coordination {
     pub async fn has_pending_push(&self, workspace_id: &SpaceId) -> Result<bool> {
         let id = workspace_id.to_owned();
         self.store
-            .read(move |db| proposals::push_pending(db, &id))
+            .read(move |read| proposals::push_pending(read, &id))
             .await
     }
 
@@ -507,7 +500,7 @@ impl Coordination {
         let space_id = space.id.to_owned();
         let selected = self
             .store
-            .read(move |db| own_request(db, &space, number))
+            .read(move |read| own_request(read, &space, number))
             .await?;
         // Deciding a proposal opens its item under the claim on the space's items before
         // forgetting the request, which withdrawal must not split.
@@ -543,29 +536,24 @@ impl Coordination {
             None => None,
         };
         self.store
-            .read(move |db| list_of_space(db, space.as_ref()))
+            .read(move |read| list_of_space(read, space.as_ref()))
             .await
     }
 
     /// The request stored under `key`, whatever number it has.
     pub async fn approval_by_key(&self, key: &str) -> Result<Option<ApprovalRequest>> {
         let key = key.to_owned();
-        self.store.read(move |db| by_key(db, &key)).await
+        self.store.read(move |read| by_key(read, &key)).await
     }
 
     /// The request `number`, refusing a number that names none, or that
     /// names a question.
     pub async fn show_approval(&self, number: ItemNumber) -> Result<ApprovalRequest> {
-        self.store
-            .read(move |db| match by_number(db, number)? {
-                Some(request) => Ok(request),
-                None => Err(item_numbers::unknown(db, ItemKind::Approval, number)?),
-            })
-            .await
+        self.store.read(move |read| known(read, number)).await
     }
 
     /// The approval request numbered `number`, if any, which tests read.
     pub async fn approval_request(&self, number: ItemNumber) -> Result<Option<ApprovalRequest>> {
-        self.store.read(move |db| by_number(db, number)).await
+        self.store.read(move |read| by_number(read, number)).await
     }
 }

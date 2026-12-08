@@ -41,6 +41,7 @@ shoal-agents = [
 ]
 shoal-coordination = [
     "access_requests",
+    "space_number_holds",
     "threads",
 ]
 shoal-daemon-base = [

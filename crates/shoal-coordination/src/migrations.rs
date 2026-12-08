@@ -5,6 +5,7 @@
 //! changes that each add a migration conflict here.
 use shoal_store::schema::{Migration, Schema, Step};
 
+use crate::approvals::row::RequestKind;
 use crate::code::CodeKind;
 use crate::edits::baselines::{BaseKind, CommandKind, EditReportKind};
 use crate::edits::records::{EntryKind, NumberingKind, PointerKind, StateKind, SwitchKind};
@@ -14,6 +15,7 @@ use crate::threads::{HolderKind, LinkKind, PostFileKind, PostKind, ThreadStateKi
 mod edit_index_in_records;
 mod edits_in_log;
 mod moved;
+mod requests_in_records;
 mod scopes_in_records;
 mod threads_in_records;
 
@@ -21,7 +23,7 @@ mod threads_in_records;
 pub static SCHEMA: Schema = Schema {
     name: "coordination",
     package: "crates/shoal-coordination",
-    version: 14,
+    version: 15,
     floor: 8,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -42,6 +44,7 @@ pub static SCHEMA: Schema = Schema {
         SwitchKind::INFO,
         PostFileKind::INFO,
         CodeKind::INFO,
+        RequestKind::INFO,
     ],
     table_references: &[],
 };
@@ -82,6 +85,11 @@ const MIGRATIONS: &[Migration] = &[
         14,
         include_str!("migrations/0014_threads_in_records.sql"),
         Some(Step::Before(threads_in_records::move_into_records)),
+    ),
+    (
+        15,
+        include_str!("migrations/0015_requests_in_records.sql"),
+        Some(Step::Before(requests_in_records::move_into_records)),
     ),
 ];
 

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use shoal_core::{config, refusal, repository};
 use shoal_daemon_base::{
-    config_state::ConfigState, events, gates::Gates, item_numbers, log, notifications,
+    config_state::ConfigState, events, gates::Gates, log, notifications,
     notifications::Notifications, signals::Signals,
 };
 use shoal_forge_types as forge;
@@ -29,6 +29,7 @@ pub mod daemon;
 pub mod edits;
 pub mod follow_ups;
 mod ids;
+pub mod item_numbers;
 mod migrations;
 pub mod permissions;
 pub mod queues;

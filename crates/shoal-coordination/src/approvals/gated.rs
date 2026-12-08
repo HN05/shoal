@@ -1,20 +1,20 @@
 //! The requests the gate decides.
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, params};
-use shoal_store::Write;
 use shoal_store::transitions::Transition;
+use shoal_store::{Read, Write};
 
 use crate::events::{self, EventKind};
 
+use super::row::Selected;
 use super::{
     ApprovalRequest, DecisionStatus, GateStep, proposals, row,
-    store::{COLUMNS, by_key, close},
+    store::{by_key, close},
 };
 
 /// Hand the request stored under `key` to the gate when [`handoff`] gives
 /// it; whether the gate then decides it.
 pub fn give_gate(tx: &Write<'_>, key: &str) -> Result<bool> {
-    let Some(mut request) = by_key(tx, key)? else {
+    let Some(mut request) = by_key(&tx.read(), key)? else {
         return Ok(false);
     };
     match handoff(&request) {
@@ -57,8 +57,8 @@ pub(super) fn handoff(request: &ApprovalRequest) -> Handoff {
 }
 
 /// The pending requests the gate is deciding, in the order they were made.
-pub fn deciding(db: &Connection) -> Result<Vec<ApprovalRequest>> {
-    Ok(pending(db)?
+pub fn deciding(read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
+    Ok(pending(read)?
         .into_iter()
         .filter(ApprovalRequest::gate_decides)
         .collect())
@@ -67,8 +67,8 @@ pub fn deciding(db: &Connection) -> Result<Vec<ApprovalRequest>> {
 /// The pending requests the gate allowed whose approval never started a
 /// push, as when the daemon stopped between the two, in the order they
 /// were made.
-pub fn stranded(db: &Connection) -> Result<Vec<ApprovalRequest>> {
-    Ok(pending(db)?.into_iter().filter(is_stranded).collect())
+pub fn stranded(read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
+    Ok(pending(read)?.into_iter().filter(is_stranded).collect())
 }
 
 /// Whether the gate allowed `request` without its approval starting an
@@ -78,16 +78,15 @@ fn is_stranded(request: &ApprovalRequest) -> bool {
 }
 
 /// The pending requests, in the order they were made.
-fn pending(db: &Connection) -> Result<Vec<ApprovalRequest>> {
-    row::decode_each(
-        db.prepare(&format!("{COLUMNS} WHERE status=?1 ORDER BY rowid"))?
-            .query_map(params![DecisionStatus::Pending], row::read)?,
-    )
+fn pending(read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
+    Selected::every(read.state())
+        .filter(|request| request.status() == DecisionStatus::Pending)
+        .requests(read)
 }
 
 /// The request stored under `key` while the gate still decides it.
-fn with_gate(tx: &Connection, key: &str) -> Result<ApprovalRequest> {
-    let request = by_key(tx, key)?.context("the approval request no longer exists")?;
+fn with_gate(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
+    let request = by_key(&tx.read(), key)?.context("the approval request no longer exists")?;
     ensure!(
         request.gate_decides(),
         "approval request {} is no longer the gate's to decide",
@@ -120,7 +119,7 @@ pub fn unjudged(tx: &Write<'_>, key: &str, reason: &str) -> Result<ApprovalReque
 /// be carried out, for `error`, so it takes the normal route and a restart
 /// never carries it out again; `None` once it is no longer pending.
 pub fn unapplied(tx: &Write<'_>, key: &str, error: &str) -> Result<Option<ApprovalRequest>> {
-    let Some(mut request) = by_key(tx, key)? else {
+    let Some(mut request) = by_key(&tx.read(), key)? else {
         return Ok(None);
     };
     if request.status != DecisionStatus::Pending {

@@ -263,10 +263,12 @@ pub(super) fn acquire_lease(
         pool: request.pool.clone(),
     };
     if caller.takes_approvals()
-        && let Some(pending) =
-            records
-                .approvals()
-                .current_approval(&tx, &workspace_id, &target, &request.name)?
+        && let Some(pending) = records.approvals().current_approval(
+            &tx.read(),
+            &workspace_id,
+            &target,
+            &request.name,
+        )?
     {
         let Specification::Resource(bound) = &pending.specification else {
             bail!(

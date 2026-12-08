@@ -355,6 +355,12 @@ CREATE TABLE "spaces" (
     CHECK(root_dir IS NULL OR repository_id IS NULL)
 );
 
+CREATE TABLE space_number_holds (
+    request_id TEXT PRIMARY KEY,
+    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    number INTEGER NOT NULL
+);
+
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
@@ -436,9 +442,11 @@ CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NUL
 
 CREATE INDEX spaces_repository ON spaces(repository_id);
 
+CREATE INDEX space_number_holds_number ON space_number_holds(number);
+
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
-    UNION ALL SELECT space_number FROM access_requests WHERE space_id IS NULL;
+    UNION ALL SELECT number FROM space_number_holds;
 
 INSERT INTO "journal_pruned" VALUES (0);
 

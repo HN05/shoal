@@ -1,9 +1,9 @@
 //! The stored approval requests of proposals, each read or change in a
 //! transaction of its own.
 use anyhow::Result;
-use shoal_daemon_base::item_numbers::{self, ItemKind, ItemNumber};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::ApprovalRequest;
+use shoal_protocol::item_numbers::ItemNumber;
 
 use crate::{Links, daemon::ProposalKind};
 
@@ -58,12 +58,7 @@ impl Links {
     pub(crate) async fn show_approval(&self, number: ItemNumber) -> Result<ApprovalRequest> {
         let records = self.records.clone();
         (self.store)
-            .read(
-                move |db| match records.approvals().approval_by_number(db, number)? {
-                    Some(request) => Ok(request),
-                    None => Err(item_numbers::unknown(db, ItemKind::Approval, number)?),
-                },
-            )
+            .read(move |db| records.approvals().known_approval(db, number))
             .await
     }
 

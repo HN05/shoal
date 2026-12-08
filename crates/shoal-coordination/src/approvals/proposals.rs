@@ -1,20 +1,20 @@
 //! Issues and PRs a scoped caller proposed instead of opening them. A
 //! decided proposal is no longer stored.
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
-use shoal_store::Write;
 use shoal_store::among::Among;
 use shoal_store::transitions::Transition;
+use shoal_store::{Read, Write};
 use std::collections::HashSet;
 use std::path::Path;
 
-use super::row::RequestLifecycle;
+use super::row::Selected;
 use super::{
     ApprovalRequest, DecisionStatus, Specification, Target, row,
-    store::{COLUMNS, by_key, current, ensure_asks, list, retire},
+    store::{by_key, current, ensure_asks, list, retire},
 };
 use crate::forge::items::attach::Attachment;
 use crate::{item_numbers, store};
@@ -34,7 +34,7 @@ pub fn propose_issue(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Rec
         None => (space_record(tx, &request.space_id)?.1)
             .context("a space without a repository names the repository of its proposal")?,
     };
-    let existing = repository_proposals(tx, &repository)?
+    let existing = repository_proposals(&tx.read(), &repository)?
         .into_iter()
         .find(|r| {
             r.space_id == request.space_id
@@ -57,7 +57,7 @@ pub fn propose_issue(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Rec
 /// returned with the user's edits; any other is outdated.
 pub fn propose_pull(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded> {
     store::require_ready(tx, &request.space_id)?;
-    if let Some(existing) = current(tx, &request.space_id, &Target::PrOpen, PR)? {
+    if let Some(existing) = current(&tx.read(), &request.space_id, &Target::PrOpen, PR)? {
         if existing.status == DecisionStatus::Pending && same_pull(&existing, &request) {
             return Ok((existing, false));
         }
@@ -66,7 +66,12 @@ pub fn propose_pull(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded
     // Approving the PR pushes the branch, so a separate request to push it
     // is no longer needed.
     if let Some(push) = request.pending_push()
-        && let Some(separate) = current(tx, &request.space_id, &Target::Push, &push.request_name())?
+        && let Some(separate) = current(
+            &tx.read(),
+            &request.space_id,
+            &Target::Push,
+            &push.request_name(),
+        )?
     {
         retire(tx, &separate.key)?;
     }
@@ -105,10 +110,10 @@ pub fn propose_push(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded
             && r.pending_push()
                 .is_some_and(|other| other.is_same_push(push))
     };
-    if let Some(pull) = current(tx, &request.space_id, &Target::PrOpen, PR)?.filter(same) {
+    if let Some(pull) = current(&tx.read(), &request.space_id, &Target::PrOpen, PR)?.filter(same) {
         return Ok((pull, false));
     }
-    if let Some(existing) = current(tx, &request.space_id, &Target::Push, &request.name)? {
+    if let Some(existing) = current(&tx.read(), &request.space_id, &Target::Push, &request.name)? {
         if same(&existing) {
             return Ok((existing, false));
         }
@@ -121,7 +126,7 @@ fn insert(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<ApprovalReques
     ensure_asks(tx, &request.space_id)?;
     request.space = Some(space_record(tx, &request.space_id)?.0);
     request.key = uuid::Uuid::new_v4().to_string();
-    request.number = item_numbers::next(tx, &request.space_id)?;
+    request.number = item_numbers::next(&tx.read(), &request.space_id)?;
     row::insert(tx, &request)?;
     crate::events::record_approval(tx, crate::events::EventKind::ApprovalRequested, &request)?;
     Ok(request)
@@ -139,22 +144,18 @@ fn space_record(db: &Connection, id: &SpaceId) -> Result<(SpaceName, Option<Repo
 
 /// The issue proposals of a repository, oldest first.
 fn repository_proposals(
-    db: &Connection,
+    read: &Read<'_>,
     repository: &RepositoryId,
 ) -> Result<Vec<ApprovalRequest>> {
-    row::decode_each(
-        db.prepare(&format!(
-            "{} WHERE repository_id=?1 AND target_key=?2 ORDER BY rowid",
-            COLUMNS
-        ))?
-        .query_map(params![repository, Target::IssueOpen], row::read)?,
-    )
+    Selected::of_repository(read.state(), repository)
+        .filter(|request| *request.target() == Target::IssueOpen)
+        .requests(read)
 }
 
 /// Store the pending proposal's changed record, such as the user's edits or
 /// a duplicate's finding.
 pub fn save(tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
-    let stored = by_key(tx, &request.key)?;
+    let stored = by_key(&tx.read(), &request.key)?;
     ensure!(
         stored.is_some_and(|stored| stored.status == DecisionStatus::Pending),
         "approval request {} is no longer pending",
@@ -167,10 +168,10 @@ pub fn save(tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
 /// ran: this daemon runs none of them. Each request then waits for whoever
 /// decides it again, and a lost push's end no longer decides it.
 pub fn forget_pushes(tx: &Write<'_>) -> Result<()> {
-    let pending = row::decode_each(
-        tx.prepare(&format!("{COLUMNS} WHERE status=?1"))?
-            .query_map(params![DecisionStatus::Pending], row::read)?,
-    )?;
+    let read = tx.read();
+    let pending = Selected::every(read.state())
+        .filter(|request| request.status() == DecisionStatus::Pending)
+        .requests(&read)?;
     for request in pending
         .into_iter()
         .filter(|request| request.operation.is_some())
@@ -186,8 +187,7 @@ pub fn forget_pushes(tx: &Write<'_>) -> Result<()> {
 
 /// Forget a decided proposal; the agent's message carries the outcome.
 pub fn remove(tx: &Write<'_>, key: &str) -> Result<()> {
-    tx.execute("DELETE FROM access_requests WHERE id=?1", [key])?;
-    Ok(())
+    row::remove(tx, key)
 }
 
 /// Forget the proposal stored under `key` as it moves from pending to
@@ -198,7 +198,7 @@ pub fn conclude(
     status: DecisionStatus,
 ) -> Result<Transition<DecisionStatus>> {
     let pending = [DecisionStatus::Pending];
-    let moved = RequestLifecycle::transition(tx, &key.to_owned(), &pending, status)?;
+    let moved = row::transition(tx, key, &pending, status)?;
     if moved == Transition::Moved {
         remove(tx, key)?;
     }
@@ -207,43 +207,45 @@ pub fn conclude(
 
 /// Whether a push request of the workspace waits for the user, which keeps
 /// the workspace from unattended removal.
-pub fn push_pending(db: &Connection, workspace: &SpaceId) -> Result<bool> {
-    Ok(push_pending_among(db, &Among::new([workspace]))?.contains(workspace))
+pub fn push_pending(read: &Read<'_>, workspace: &SpaceId) -> Result<bool> {
+    Ok(push_pending_among(read, &Among::new([workspace]))?.contains(workspace))
 }
 
 /// The workspaces `among` covers for which [`push_pending`] holds.
-pub fn push_pending_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    let filter = format!(
-        "WHERE ({} OR {}) AND target_key=?2 AND active=1 AND status=?3",
-        Among::condition("space_id"),
-        Among::condition("proposer_id"),
-    );
-    let params = params![among, Target::Push, DecisionStatus::Pending];
-    pending_owners(db, &filter, params)
+pub fn push_pending_among(read: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>> {
+    let state = read.state();
+    let made = (among.ids().iter()).fold(Selected::none(), |made, id| {
+        made.and(Selected::of_space(state, id))
+            .and(Selected::proposed_by(state, id))
+    });
+    let pending = made.filter(|request| {
+        *request.target() == Target::Push
+            && request.active()
+            && request.status() == DecisionStatus::Pending
+    });
+    owners(read, pending)
 }
 
 /// The workspaces `among` covers whose PR proposal waits for the user,
 /// which keeps the workspace from unattended removal.
-pub fn pull_pending_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    let filter = format!(
-        "WHERE {} AND target_key=?2 AND name=?3 AND active=1 AND status=?4",
-        Among::condition("space_id"),
-    );
-    let params = params![among, Target::PrOpen, PR, DecisionStatus::Pending];
-    pending_owners(db, &filter, params)
+pub fn pull_pending_among(read: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>> {
+    let state = read.state();
+    let made = (among.ids().iter()).fold(Selected::none(), |made, id| {
+        made.and(Selected::of_space(state, id))
+    });
+    let pending = made.filter(|request| {
+        *request.target() == Target::PrOpen
+            && request.name() == PR
+            && request.active()
+            && request.status() == DecisionStatus::Pending
+    });
+    owners(read, pending)
 }
 
-/// The spaces of the requests `filter` keeps, leaving out those whose
-/// record does not decode, as lists of requests do.
-fn pending_owners(
-    db: &Connection,
-    filter: &str,
-    params: impl rusqlite::Params,
-) -> Result<HashSet<SpaceId>> {
-    let requests = row::decode_each(
-        db.prepare_cached(&format!("{COLUMNS} {filter}"))?
-            .query_map(params, row::read)?,
-    )?;
+/// The spaces of the requests `selected`, leaving out those whose record
+/// does not decode, as lists of requests do.
+fn owners(read: &Read<'_>, selected: Selected<'_>) -> Result<HashSet<SpaceId>> {
+    let requests = selected.requests(read)?;
     Ok(requests
         .into_iter()
         .map(|request| request.space_id)
@@ -254,7 +256,7 @@ fn pending_owners(
 /// directory moved to `destination`, at their new place, in their files and
 /// the descriptions that show them, in the caller's transaction.
 pub fn rebase_files(tx: &Write<'_>, source: &Path, destination: &Path) -> Result<()> {
-    let pending = list(tx, None)?
+    let pending = list(&tx.read(), None)?
         .into_iter()
         .filter(|request| request.status == DecisionStatus::Pending);
     for mut request in pending {

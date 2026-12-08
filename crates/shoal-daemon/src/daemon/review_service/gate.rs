@@ -3,7 +3,6 @@
 use crate::daemon::scope::Caller;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_daemon_base::notifications::About;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -12,6 +11,7 @@ use shoal_protocol::config::permissions;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::views::Viewed;
 use shoal_reviews::daemon::{Approvals, Links, Notices, Permissions, Proposals, Requests};
+use shoal_store::Read;
 use shoal_store::Write;
 
 use crate::daemon::{
@@ -80,7 +80,7 @@ impl Proposals for Manager {
 pub(crate) struct GatedRequests;
 
 impl Requests for GatedRequests {
-    fn request(&self, db: &Connection, key: &str) -> Result<Option<ApprovalRequest>> {
+    fn request(&self, db: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>> {
         by_key(db, key)
     }
 
@@ -88,11 +88,11 @@ impl Requests for GatedRequests {
         gated::give_gate(tx, key)
     }
 
-    fn deciding(&self, db: &Connection) -> Result<Vec<ApprovalRequest>> {
+    fn deciding(&self, db: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
         gated::deciding(db)
     }
 
-    fn stranded(&self, db: &Connection) -> Result<Vec<ApprovalRequest>> {
+    fn stranded(&self, db: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
         gated::stranded(db)
     }
 

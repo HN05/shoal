@@ -1710,20 +1710,23 @@ async fn a_chat_decides_its_workspaces_requests_until_it_ends() {
                 space: shoal_ids::space_ids::SpaceNumber::new(0),
                 item,
             };
-            shoal_store::test_support::seeds::access_request(
+            let coordination = shoal_coordination::test_support::access_request;
+            coordination(
                 db,
                 "broken",
                 &other,
                 ("secret/other", "default"),
                 number(99),
             )?;
-            shoal_store::test_support::seeds::issue_proposal(
+            shoal_coordination::test_support::issue_proposal(
                 db,
                 "broken-issue",
                 &repository,
                 &other,
                 number(98),
             )?;
+            shoal_coordination::test_support::corrupt_request(db, "broken")?;
+            shoal_coordination::test_support::corrupt_request(db, "broken-issue")?;
             Ok(())
         })
         .await
@@ -1868,11 +1871,7 @@ async fn a_coordinator_approves_only_what_a_grant_covers_and_full_inboxes_reach_
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "DELETE FROM access_requests WHERE space_id=?1 AND target_key='secret/token'",
-                [&parent_id],
-            )?;
-            Ok(())
+            shoal_coordination::test_support::remove_requests_for(db, &parent_id, "secret/token")
         })
         .await
         .unwrap();
@@ -2119,10 +2118,7 @@ async fn routed_decisions_preserve_the_displayed_and_authorized_request() {
         let key = shown.key.clone();
         manager
             .store
-            .write(move |db| {
-                db.execute("DELETE FROM access_requests WHERE id=?1", [&key])?;
-                Ok(())
-            })
+            .write(move |db| shoal_coordination::test_support::remove_request_by_key(db, &key))
             .await
             .unwrap();
         let replacement = manager
@@ -2262,17 +2258,25 @@ async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
             }
             // Model the number being reassigned to an outside record after authorization.
             let replacement_owner = other.id.clone();
-            manager.store.write(move |db| {
-                if approval_request {
-                    db.execute(
-                        "UPDATE access_requests SET space_id=?1 WHERE space_number=?2 AND number=?3",
-                        rusqlite::params![replacement_owner, number.space, number.item],
-                    )?;
-                } else {
-                    shoal_coordination::test_support::give_thread(db, number, &replacement_owner)?;
-                }
-                Ok(())
-            }).await.unwrap();
+            manager
+                .store
+                .write(move |db| {
+                    if approval_request {
+                        shoal_coordination::test_support::give_request(
+                            db,
+                            number,
+                            &replacement_owner,
+                        )
+                    } else {
+                        shoal_coordination::test_support::give_thread(
+                            db,
+                            number,
+                            &replacement_owner,
+                        )
+                    }
+                })
+                .await
+                .unwrap();
             let shown = crate::daemon::requests::handle(&server, read(), &caller, None).await;
             assert!(
                 shown.is_err(),
@@ -2283,10 +2287,7 @@ async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
                 .write(move |db| {
                     let params = rusqlite::params![number.space, number.item];
                     if approval_request {
-                        db.execute(
-                            "DELETE FROM access_requests WHERE space_number=?1 AND number=?2",
-                            params,
-                        )?;
+                        shoal_coordination::test_support::remove_request(db, number)?;
                     } else {
                         db.execute(
                             "DELETE FROM threads WHERE space_number=?1 AND number=?2",

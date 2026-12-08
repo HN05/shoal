@@ -1012,7 +1012,7 @@ pub trait ApprovalRecords: Send + Sync {
 
     /// Whether a request the space `id` made or proposed waits for a
     /// decision.
-    fn waits_for_decision(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+    fn waits_for_decision(&self, read: &Read<'_>, id: &SpaceId) -> Result<bool>;
 }
 
 /// The threads spaces open.

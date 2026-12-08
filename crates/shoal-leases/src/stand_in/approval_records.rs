@@ -4,11 +4,10 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 use shoal_daemon_base::approval_requests::ReasonRequired;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::approvals::{ApprovalRequest, DecisionStatus, Target};
-use shoal_store::Write;
+use shoal_protocol::approvals::{ApprovalRequest, DecisionStatus, Specification, Target};
+use shoal_store::{Read, Write};
 
 use crate::daemon::ApprovalRecords;
 
@@ -27,6 +26,14 @@ impl Requests {
         let mut requests = self.requests.lock().unwrap();
         let key = (SpaceId::from("workspace"), target.clone(), name.to_owned());
         requests.get_mut(&key).expect("a request").status = status;
+    }
+
+    /// Have the request for `name` of `target` hold `specification`, which
+    /// its target never makes, as a record changed outside the daemon would.
+    pub(crate) fn respecify(&self, target: &Target, name: &str, specification: Specification) {
+        let mut requests = self.requests.lock().unwrap();
+        let key = (SpaceId::from("workspace"), target.clone(), name.to_owned());
+        requests.get_mut(&key).expect("a request").specification = specification;
     }
 }
 
@@ -70,7 +77,7 @@ impl ApprovalRecords for Requests {
 
     fn current_approval(
         &self,
-        _db: &Connection,
+        _read: &Read<'_>,
         owner: &SpaceId,
         target: &Target,
         name: &str,

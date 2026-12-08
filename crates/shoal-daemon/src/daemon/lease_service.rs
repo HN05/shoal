@@ -1,7 +1,7 @@
 //! What leases need of the rest of the daemon, which [`Manager`] gives
 //! them.
-use shoal_store::Write;
 use shoal_store::transitions::Transition;
+use shoal_store::{Read, Write};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -277,12 +277,12 @@ impl ApprovalRecords for DaemonRecords {
 
     fn current_approval(
         &self,
-        db: &Connection,
+        read: &Read<'_>,
         owner: &SpaceId,
         target: &Target,
         name: &str,
     ) -> Result<Option<ApprovalRequest>> {
-        approvals::current(db, owner, target, name)
+        approvals::current(read, owner, target, name)
     }
 }
 

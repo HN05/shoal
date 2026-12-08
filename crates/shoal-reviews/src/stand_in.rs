@@ -796,7 +796,7 @@ impl StandInRequests {
 }
 
 impl Requests for StandInRequests {
-    fn request(&self, _db: &Connection, key: &str) -> Result<Option<ApprovalRequest>> {
+    fn request(&self, _read: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>> {
         Ok(self.get(key))
     }
 
@@ -810,11 +810,11 @@ impl Requests for StandInRequests {
         Ok(given.gate == Some(GateStep::Deciding))
     }
 
-    fn deciding(&self, _db: &Connection) -> Result<Vec<ApprovalRequest>> {
+    fn deciding(&self, _read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
         Ok(self.pending_at(GateStep::Deciding))
     }
 
-    fn stranded(&self, _db: &Connection) -> Result<Vec<ApprovalRequest>> {
+    fn stranded(&self, _read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
         Ok(self.pending_at(GateStep::Allowed))
     }
 

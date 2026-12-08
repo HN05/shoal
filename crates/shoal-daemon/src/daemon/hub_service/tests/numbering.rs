@@ -121,7 +121,13 @@ async fn a_renumbered_space_takes_its_threads_and_their_waits_along() -> Result<
                 space: SpaceNumber::new(1),
                 item: 2,
             };
-            seeds::issue_proposal(tx, "proposal", &repository, &proposer, number)
+            shoal_coordination::test_support::issue_proposal(
+                tx,
+                "proposal",
+                &repository,
+                &proposer,
+                number,
+            )
         })
         .await?;
     let renumbering = |space: &SpaceId| Numbering {
@@ -153,11 +159,9 @@ async fn a_renumbered_space_takes_its_threads_and_their_waits_along() -> Result<
         );
     }
     assert_eq!(numbers, [4, 2]);
-    let proposal = (manager.store).read(|tx| {
-        let number = "SELECT space_number FROM access_requests WHERE id='proposal'";
-        Ok(tx.query_row(number, [], |row| row.get::<_, u32>(0))?)
-    });
-    assert_eq!(proposal.await?, 4);
+    let proposal =
+        shoal_coordination::test_support::request_number(&manager.store.state(), "proposal");
+    assert_eq!(proposal.map(|number| number.space.get()), Some(4));
     let renumbered = ItemNumber {
         space: SpaceNumber::new(4),
         item,
@@ -223,7 +227,13 @@ async fn a_machine_reserves_the_numbers_it_holds_without_a_space() -> Result<()>
                     space: number,
                     item: 1,
                 };
-                seeds::issue_proposal(tx, key, &key.into(), &space.into(), item)?;
+                shoal_coordination::test_support::issue_proposal(
+                    tx,
+                    key,
+                    &key.into(),
+                    &space.into(),
+                    item,
+                )?;
             }
             spaces::records::remove(tx, &SpaceId::from("gone"))?;
             super::super::HubRecords.reserved_numbers(tx)
@@ -250,7 +260,13 @@ async fn a_removed_spaces_proposals_take_the_number_the_hub_gives_their_reservat
                     space: number,
                     item: 1,
                 };
-                seeds::issue_proposal(tx, key, &"repo".into(), &space.into(), item)?;
+                shoal_coordination::test_support::issue_proposal(
+                    tx,
+                    key,
+                    &"repo".into(),
+                    &space.into(),
+                    item,
+                )?;
             }
             spaces::records::remove(tx, &SpaceId::from("gone"))
         })

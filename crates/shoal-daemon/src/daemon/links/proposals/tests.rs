@@ -708,24 +708,11 @@ async fn a_request_whose_record_does_not_decode_is_left_out_and_cleanup_goes_on(
     let (_, kept) = kept_copy(&manager, &workspace, &repo.id, "shot.png").await;
     let listed = store_pull_proposal(&manager, &workspace, String::new(), vec![kept.clone()]).await;
     let broken = store_issue_proposal(&manager, &workspace.clone().into()).await;
-    // A field an older version wrote, which the record no longer takes.
+    // A gate's step whose details its state does not take.
     let key = broken.key.clone();
     manager
         .store
-        .write(move |db| {
-            let record: String = db.query_row(
-                "SELECT record FROM access_requests WHERE id=?1",
-                [&key],
-                |row| row.get(0),
-            )?;
-            let mut record: serde_json::Value = serde_json::from_str(&record)?;
-            record["id"] = 8.into();
-            db.execute(
-                "UPDATE access_requests SET record=?2 WHERE id=?1",
-                rusqlite::params![key, record.to_string()],
-            )?;
-            Ok(())
-        })
+        .write(move |db| shoal_coordination::test_support::corrupt_request(db, &key))
         .await
         .unwrap();
 

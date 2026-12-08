@@ -364,17 +364,17 @@ pub trait Proposals: Send + Sync {
 #[interface]
 pub trait Requests: Send + Sync {
     /// The request stored under `key`.
-    fn request(&self, db: &Connection, key: &str) -> Result<Option<ApprovalRequest>>;
+    fn request(&self, read: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>>;
 
     /// Hand the pending, unrouted request stored under `key` to the gate;
     /// false when it is no longer one to hand over.
     fn give(&self, tx: &Write<'_>, key: &str) -> Result<bool>;
 
     /// The pending requests the gate is deciding, oldest first.
-    fn deciding(&self, db: &Connection) -> Result<Vec<ApprovalRequest>>;
+    fn deciding(&self, read: &Read<'_>) -> Result<Vec<ApprovalRequest>>;
 
     /// The pending requests the gate allowed whose approval never started.
-    fn stranded(&self, db: &Connection) -> Result<Vec<ApprovalRequest>>;
+    fn stranded(&self, read: &Read<'_>) -> Result<Vec<ApprovalRequest>>;
 
     /// Record that the gate allowed the request stored under `key`.
     fn allow(&self, tx: &Write<'_>, key: &str) -> Result<ApprovalRequest>;

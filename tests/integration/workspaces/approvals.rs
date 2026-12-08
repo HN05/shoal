@@ -1255,50 +1255,6 @@ fn exported_scopes_request_simulator_approval_before_mutations() {
 }
 
 #[test]
-fn tampered_resource_approvals_fail_instead_of_selecting_a_member() {
-    let fixture = Fixture::with_config(Some("[resources.signing]\nrequires_approval=true\n"));
-    fixture.add("agent");
-    let args = ["acquire", "resource", "signing", "--reason", "sign build"];
-    let pending = pending_approval(scoped_command(&fixture, "agent", &args));
-    fixture.ok(&[
-        "approvals",
-        "--approve",
-        pending["number"].as_str().unwrap(),
-    ]);
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    let mut record = pending.clone();
-    record["status"] = "approved".into();
-    record["specification"] = serde_json::json!({
-        "preferred": null, "env": "PORT_WEB", "on_conflict": "suggest", "range": [3000, 3100]
-    });
-    let tamper = |record: &Value| {
-        db.execute(
-            "UPDATE access_requests SET record=?3 WHERE space_number=?1 AND number=?2",
-            rusqlite::params![
-                pending["space_number"].as_i64().unwrap(),
-                pending["item"].as_i64().unwrap(),
-                record.to_string()
-            ],
-        )
-        .unwrap();
-    };
-    tamper(&record);
-    let output = scoped_command(&fixture, "agent", &args);
-    assert!(!output.status.success(), "{}", printed(&output));
-    record["specification"] = serde_json::json!({"member": "signing"});
-    tamper(&record);
-    let output = scoped_command(&fixture, "agent", &args);
-    assert!(!output.status.success(), "{}", printed(&output));
-    assert!(
-        fixture.ok(&["leases", "resource", "--space", &fixture.id("agent")])["leases"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[test]
 fn releasing_resource_names_clears_requests_from_previous_pool_scopes() {
     let config = "[resources.signing]\nrequires_approval=true\n";
     let mut fixture = Fixture::with_config(Some(config));
