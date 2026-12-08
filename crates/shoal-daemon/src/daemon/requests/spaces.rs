@@ -313,24 +313,10 @@ impl Scoped for SpaceMethod {
                 }
                 Some(space)
             }
-            // A space below the caller's own, into a parent its scope
-            // reaches. Both are refused together, so that the command asks
-            // to reach both at once.
+            // Both are confined there, so it names no space left to confine.
             SpaceMethod::ReparentSpace { space, parent } => {
-                let placed = (manager.coordination)
-                    .reached_parent(manager, caller, parent)
-                    .await;
-                const REFUSAL: &str = "scoped processes move only the spaces below their own";
-                let moved = (manager.coordination)
-                    .workspace_below(manager, caller, space, REFUSAL)
-                    .await;
-                let moved = match moved {
-                    Ok(space) => confine_target(manager, caller, space, false)
-                        .await
-                        .map(|()| space),
-                    Err(error) => Err(error),
-                };
-                return OutsideReach::alongside(moved, [placed]).map(Some);
+                confine_reparent(manager, caller, space, parent).await?;
+                None
             }
             // Ending a reading grants nothing, so it needs only the reader,
             // whatever the caller reaches of what it reads.
@@ -356,6 +342,29 @@ impl Scoped for SpaceMethod {
             }
         })
     }
+}
+
+/// Confine a reparent of `caller` to a space below its own, which its scope
+/// reaches, and a parent its scope reaches, naming both by ID. Both are
+/// refused together, so that the command asks to reach both at once.
+async fn confine_reparent(
+    manager: &Manager,
+    caller: &Caller,
+    space: &mut SpaceSelector,
+    parent: &mut SpaceSelector,
+) -> Result<()> {
+    const REFUSAL: &str = "scoped processes move only the spaces below their own";
+    let placed = (manager.coordination)
+        .reached_parent(manager, caller, parent)
+        .await;
+    let moved = match (manager.coordination)
+        .workspace_below(manager, caller, space, REFUSAL)
+        .await
+    {
+        Ok(space) => confine_target(manager, caller, space, false).await,
+        Err(error) => Err(error),
+    };
+    OutsideReach::together([moved, placed])
 }
 
 pub(in crate::daemon) async fn watch_space_events(
