@@ -5,7 +5,7 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::daemon::Records;
+use crate::daemon::{NumberRecords, Records};
 use rusqlite::{Connection, params};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -42,35 +42,41 @@ pub struct NewSpace<'a> {
 /// Returns its number.
 pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Result<SpaceNumber> {
     ensure_worktree_has_repository(tx, space.id, space.repository_id)?;
-    // A space recorded with 0 takes the smallest number free.
-    let number = match space.number.get() {
-        0 => records
-            .numbers()
-            .next_space_number(tx, space.id)?
-            .unwrap_or_default(),
-        _ => space.number,
-    };
-    let number = insert(tx, space, number)?;
+    let number = new_number(tx, records.numbers(), space)?;
+    insert(tx, space, number)?;
     below_root(tx, space.id)?;
     // A restored space's threads outlived its record.
     threads::number_space(tx, space.id, number)?;
     Ok(number)
 }
 
-/// Inserts the row of `space` under `number`, 0 for the smallest one free.
-/// Returns the number it took.
-fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<SpaceNumber> {
+/// The number `space` takes: the one it keeps, else the hub's next, else
+/// the smallest one free here.
+fn new_number(
+    tx: &Write<'_>,
+    numbers: &dyn NumberRecords,
+    space: &NewSpace<'_>,
+) -> Result<SpaceNumber> {
+    if space.number.get() != 0 {
+        return Ok(space.number);
+    }
+    match numbers.next_space_number(tx, space.id)? {
+        Some(number) => Ok(number),
+        None => shoal_store::spaces::free_number(tx),
+    }
+}
+
+/// Inserts the row of `space` under `number`.
+fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<()> {
     let record = StoredSpace {
         name: space.name.clone(),
         mode: space.mode.cloned(),
         created_at: space.created_at,
         hidden: space.hidden,
     };
-    Ok(tx.query_row(
+    tx.execute(
         "INSERT INTO spaces(id,repository_id,record,number,narrowing,root_dir,disposable)
-         VALUES (?1,?2,?3,COALESCE(NULLIF(?4,0),(SELECT number FROM free_space_number)),
-            ?5,?6,?7)
-         RETURNING number",
+         VALUES (?1,?2,?3,?4,?5,?6,?7)",
         params![
             space.id,
             space.repository_id,
@@ -82,8 +88,8 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<S
                 .map(|root| root.to_string_lossy().into_owned()),
             space.disposable,
         ],
-        |row| row.get(0),
-    )?)
+    )?;
+    Ok(())
 }
 
 /// Every space has a parent: until one is recorded, space 0, which stands

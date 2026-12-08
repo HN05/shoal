@@ -114,9 +114,12 @@ pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
 /// `spaces`, for a test whose rows in other tables name it.
 pub fn bare_space(db: &Connection, id: &SpaceId) -> Result<()> {
     db.execute(
-        "INSERT INTO spaces(id,record,number)
-            VALUES (?1,?2,(SELECT number FROM free_space_number))",
-        params![id, space_record(id.as_str())],
+        "INSERT INTO spaces(id,record,number) VALUES (?1,?2,?3)",
+        params![
+            id,
+            space_record(id.as_str()),
+            crate::spaces::free_number(db)?
+        ],
     )?;
     top_level(db, id)
 }
@@ -174,10 +177,10 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
     space: &Space<P>,
     root_dir: Option<&str>,
 ) -> Result<SpaceNumber> {
-    let number = db.query_row(
+    let number = crate::spaces::free_number(db)?;
+    db.execute(
         "INSERT INTO spaces(id,repository_id,record,narrowing,root_dir,disposable,number)
-            VALUES (?1,?2,?3,?4,?5,?6,(SELECT number FROM free_space_number))
-            RETURNING number",
+            VALUES (?1,?2,?3,?4,?5,?6,?7)",
         params![
             space.id,
             space.repository.repository_id(),
@@ -190,8 +193,8 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
             narrowing_column(&space.narrowing),
             root_dir,
             space.disposable,
+            number,
         ],
-        |row| row.get(0),
     )?;
     top_level(db, &space.id)?;
     Ok(number)

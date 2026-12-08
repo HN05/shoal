@@ -96,6 +96,16 @@ pub fn number(db: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     Ok(number.flatten())
 }
 
+/// The smallest number that no space here holds, nor a request that
+/// outlived the space that made it.
+pub fn free_number(db: &Connection) -> Result<SpaceNumber> {
+    let held = db
+        .prepare("SELECT number FROM space_numbers")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(SpaceNumber::smallest_free(held))
+}
+
 /// The workspace `id`, while it exists.
 pub fn find_workspace(db: &Connection, id: &SpaceId) -> Result<Option<Workspace>> {
     Ok(db

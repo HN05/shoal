@@ -2,6 +2,7 @@ use shoal_store::test_support::{migrated_with, seeds, write};
 
 use super::*;
 use crate::config::permissions::Acting;
+use crate::stand_in::number_records::Unnumbered;
 
 #[test]
 fn a_recorded_mode_replaces_the_space_s_mode_and_narrowing() {
@@ -67,7 +68,9 @@ fn a_space_recorded_without_a_number_takes_the_smallest_one_free() {
             disposable: false,
             hidden: false,
         };
-        insert(&tx, &space, space.number).unwrap()
+        let number = new_number(&tx, &Unnumbered, &space).unwrap();
+        insert(&tx, &space, number).unwrap();
+        number
     };
     let numbers = [record("kept", 2), record("first", 0), record("second", 0)];
     assert_eq!(numbers.map(SpaceNumber::get), [2, 1, 3]);
