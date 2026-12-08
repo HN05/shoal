@@ -75,6 +75,47 @@ async fn an_agent_ends_once_whether_a_stop_or_its_exit_reports_it() {
     );
 }
 
+#[tokio::test]
+async fn each_stop_or_exit_of_an_agent_reads_back_with_its_space() {
+    let (_temp, store) = store().await;
+    let agent = AgentEvent {
+        source: None,
+        name: "claude".into(),
+        execution_id: Some("e1".into()),
+        mode: None,
+        exit_code: None,
+        oom_kills: 0,
+        cause: None,
+    };
+    let recorded = [
+        ("w", EventKind::AgentStarted),
+        ("w", EventKind::AgentStopped),
+        ("v", EventKind::AgentStarted),
+        ("v", EventKind::AgentExited),
+    ];
+    let events = store
+        .write(move |db| {
+            seeds::ready_workspace(db, "r", "w", "worker")?;
+            seeds::ready_workspace(db, "r", "v", "worker")?;
+            for (space, kind) in recorded {
+                insert_agent(db, &SpaceId::from(space), kind, agent.clone())?;
+            }
+            Ok(())
+        })
+        .await;
+    events.unwrap();
+
+    let ends = (store.read(|db| agent_ends(db, UnixTime::EPOCH)))
+        .await
+        .unwrap();
+
+    let spaces: Vec<String> = ends
+        .into_iter()
+        .map(|(space, _)| space.to_string())
+        .collect();
+    assert_eq!(spaces, ["w", "v"]);
+}
+
 #[test]
 fn link_events_include_item_kind_and_url() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;

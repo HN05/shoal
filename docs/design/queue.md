@@ -807,6 +807,38 @@ each prediction missed. A CI job records the estimate its job had as it
 ended, before its own run counts, which is the one admission read unless
 another run of the job ended in between.
 
+### Replay
+
+A replay runs recorded work through the queue's own ranking and admission
+over a simulated clock, so a policy change shows as numbers over that work.
+It lives in `shoal-agents` beside admission, which it calls, rather than in
+`shoal-schedule`, which holds only the order: a second model of admission
+would drift from the one the daemon runs.
+
+The replay reads a copy of a machine's store. Each recorded wait becomes an
+arrival at the time its entry joined the queue, with its kind, its priority
+and the tier it rose from. A CI job, command or seed build runs as the run of
+its key that started nearest its start, at that run's peak and for its
+duration; one whose run the table no longer keeps is left out. An agent holds
+the memory admission counted it at until its space's next agent stop or
+exit, as the journal records them, or else until the replay ends.
+
+The simulated machine has the memory below the warning threshold that the
+replay is given, since the store records none, and reads its memory as the
+peaks of the work it runs. Each step of a few seconds, shorter than the
+stagger, makes one admission pass. A displaced command pauses, as on Linux
+with swap on disk to spare, and stops once its pause lasts too long. Idle
+agents never sleep for higher-ranked work, since the store records no turns,
+and protection stops nothing. Work that ran when the recording began is
+absent.
+
+The report gives the waits by tier and by kind, how long each reason held
+waiting work, the runs that finished, the pauses and stops, and the memory
+left free while work waited for memory. `scripts/replay_queue.py` copies a
+store and prints the recorded waits with the replay under each schedule it
+names. A changed policy is measured by replaying the same copy with it and
+without it.
+
 ## The spec
 
 `crates/shoal-agents/specs/queue.qnt` models the launches of a few spaces on

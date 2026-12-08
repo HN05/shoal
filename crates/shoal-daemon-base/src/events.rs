@@ -373,6 +373,19 @@ pub fn agent_stopped_at(db: &Connection, id: &SpaceId) -> Result<Option<UnixTime
         .map(|header| header.at))
 }
 
+/// Each stop or exit of an agent since `since`, with its space, the
+/// earliest first, as the journal keeps them.
+pub fn agent_ends(db: &Connection, since: UnixTime) -> Result<Vec<(SpaceId, UnixTime)>> {
+    let ended = [EventKind::AgentStopped, EventKind::AgentExited];
+    let query = Query {
+        since: Some(since),
+        ..journal_query(None, Some(&ended), Query::after(Sequence::START, u32::MAX))
+    };
+    Ok((change_log::headers(db, &query)?.into_iter())
+        .filter_map(|header| Some((header.space?, header.at)))
+        .collect())
+}
+
 /// The removal of the space `id`, which no space has any longer, while the
 /// journal keeps it.
 pub fn removal(db: &Connection, id: &SpaceId) -> Result<Option<EventDetails>> {

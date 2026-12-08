@@ -16,6 +16,7 @@ use super::waits::{WaitKind, WaitReason};
 use crate::config::machine::Schedule;
 
 mod machine;
+pub mod recording;
 pub mod report;
 
 pub use report::{Report, WaitStats, Waits};
