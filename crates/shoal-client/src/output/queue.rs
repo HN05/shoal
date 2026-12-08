@@ -115,24 +115,37 @@ pub fn size_label(bytes: u64) -> String {
     }
 }
 
+/// A pooled start `shoal queue start` had the hub grant a machine, which
+/// starts its agent now.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct Granted {
+    pub space: shoal_ids::space_ids::SpaceId,
+    pub number: shoal_ids::space_ids::SpaceNumber,
+    pub name: shoal_protocol::space_names::SpaceName,
+    /// The name of the machine the hub granted it to.
+    pub machine: String,
+}
+
 crate::output::one_of! {
     /// What `shoal queue` prints: every machine's queued agents, the
     /// entry its picker started or cancelled, or the pooled start its
-    /// picker started.
+    /// picker cancelled or started.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Queue {
         Machines(Queues),
         Entry(QueueEntry),
         Pooled(shoal_protocol::model::PooledEntry),
-        Granted(shoal_protocol::hub::pool::PoolAnswer),
+        Granted(Granted),
     }
 }
 
 crate::output::one_of! {
-    /// What `shoal queue start` prints: the entry it started, or the space
-    /// of the pooled start the hub granted a machine, as that machine's.
+    /// What `shoal queue start` prints: the entry it started, or the
+    /// pooled start the hub granted a machine.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Started {
         Entry(QueueEntry),
-        Granted(shoal_protocol::hub::pool::PoolAnswer),
+        Granted(Granted),
     }
 }
 

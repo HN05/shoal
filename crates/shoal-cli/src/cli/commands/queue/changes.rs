@@ -2,6 +2,7 @@
 use anyhow::{Result, ensure};
 
 use super::selection::{self, Selected, Target};
+use crate::client::output::queue::Granted;
 use crate::client::queue;
 use crate::{
     cli::{
@@ -11,11 +12,7 @@ use crate::{
     model::{MachineEntry, QueueEntry},
     state::QueueKind,
 };
-use shoal_protocol::{
-    hub::{MachineSelector, pool::PoolAnswer},
-    model::PooledEntry,
-    space_names::SpaceSelector,
-};
+use shoal_protocol::{hub::MachineSelector, model::PooledEntry, space_names::SpaceSelector};
 
 /// How `shoal queue start` starts what it picks.
 #[derive(Debug, Clone, Default)]
@@ -28,7 +25,7 @@ pub(super) struct Starting {
 
 /// Start the entry or pooled start `entry` names, else the entry picked,
 /// now, regardless of the limits.
-pub(super) async fn start<C: Prints<QueueEntry> + Prints<PoolAnswer>>(
+pub(super) async fn start<C: Prints<QueueEntry> + Prints<Granted>>(
     ctx: &CommandContext<C>,
     entry: Option<String>,
     starting: Starting,
@@ -69,17 +66,22 @@ pub(super) async fn start<C: Prints<QueueEntry> + Prints<PoolAnswer>>(
 /// Grant the start that waits in the hub's pool for `space` to the
 /// machine `machine` names, else the one the hub's placement picks, which
 /// starts its agent at once.
-async fn grant_pooled<C: Prints<PoolAnswer>>(
+async fn grant_pooled<C: Prints<Granted>>(
     ctx: &CommandContext<C>,
     space: PooledEntry,
     machine: Option<MachineSelector>,
 ) -> Result<i32> {
     let selector = SpaceSelector::id(&space.id);
-    let granted = queue::grant_pooled(&ctx.paths, selector, machine).await?;
-    let machine = (granted.granted_to.clone()).unwrap_or_else(|| granted.space.machine.to_string());
+    let answer = queue::grant_pooled(&ctx.paths, selector, machine).await?;
+    let granted = Granted {
+        machine: (answer.granted_to).unwrap_or_else(|| answer.space.machine.to_string()),
+        space: space.id,
+        number: space.number,
+        name: space.name,
+    };
     let message = format!(
-        "Starting space {} {} on machine {machine}",
-        space.number, space.name
+        "Starting space {} {} on machine {}",
+        granted.number, granted.name, granted.machine
     );
     ctx.emit(&message, granted)?;
     Ok(0)

@@ -60,6 +60,29 @@
         }
       ]
     },
+    "Granted": {
+      "properties": {
+        "machine": {
+          "type": "string"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "space",
+        "number",
+        "name",
+        "machine"
+      ],
+      "type": "object"
+    },
     "HeldBy": {
       "oneOf": [
         {
@@ -1066,6 +1089,9 @@
     },
     {
       "$ref": "#/$defs/PooledEntry"
+    },
+    {
+      "$ref": "#/$defs/Granted"
     }
   ],
   "title": "Queue"
