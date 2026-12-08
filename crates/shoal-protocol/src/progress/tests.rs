@@ -63,3 +63,27 @@ fn an_item_is_the_blocker_of_its_kind() {
         );
     }
 }
+
+#[test]
+fn a_step_number_counts_from_one_and_refuses_zero() {
+    let number: StepNumber = serde_json::from_value(json!(2)).unwrap();
+    assert_eq!(
+        (number.position(), serde_json::to_value(number).unwrap()),
+        (1, json!(2))
+    );
+    assert!(serde_json::from_value::<StepNumber>(json!(0)).is_err());
+    assert_eq!("2".parse::<StepNumber>().unwrap(), number);
+    assert!("0".parse::<StepNumber>().is_err());
+}
+
+#[test]
+fn a_step_number_keeps_its_position() {
+    for position in [0, 1, usize::MAX - 1] {
+        assert_eq!(StepNumber::at(position).position(), position);
+    }
+    let steps = ["Reproduce", "Fix"];
+    let numbered: Vec<_> = StepNumber::numbered(&steps)
+        .map(|(number, step)| (number.to_string(), number.of(&steps) == Some(step)))
+        .collect();
+    assert_eq!(numbered, [("1".into(), true), ("2".into(), true)]);
+}

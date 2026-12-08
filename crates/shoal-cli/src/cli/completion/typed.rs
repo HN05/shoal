@@ -17,6 +17,7 @@ use crate::{
     scoping::Scoping,
 };
 use shoal_protocol::launches::StartTarget;
+use shoal_protocol::progress::StepNumber;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::ThreadNumber;
 
@@ -53,8 +54,8 @@ pub(super) struct Typed {
     /// `--id` names.
     pub(super) from: Option<SpaceSelector>,
     pub(super) pool: Option<String>,
-    /// The step `--step` names, numbered from 1, whose blockers complete.
-    pub(super) step: Option<usize>,
+    /// The step `--step` names, whose blockers complete.
+    pub(super) step: Option<StepNumber>,
     /// The repository the command names, by `--repo` or as `start`'s and
     /// `create`'s first argument: config completion reads its config
     /// instead of the workspace's, and `--issue` takes its issues.
@@ -162,7 +163,7 @@ impl Typed {
             typed.in_workspace = selector("in_workspace");
             typed.from = space_value(leaf, "from");
             typed.pool = value(leaf, "pool");
-            typed.step = leaf.try_get_one::<usize>("step").ok().flatten().copied();
+            typed.step = (leaf.try_get_one::<StepNumber>("step").ok().flatten()).copied();
             typed.repository = named_repository(leaf);
             typed.agent = (leaf.try_get_one::<Agent>("agent").ok().flatten())
                 .map(|agent| agent.name().to_owned());

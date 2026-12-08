@@ -3,11 +3,13 @@ use crate::progress::Plan;
 use crate::progress::blockers::*;
 use crate::stand_in::Fixture;
 use crate::state::BlockerKind;
+use proptest::prelude::{Just, Strategy as _};
 use shoal_daemon_base::blockers::{Lookup, Lookups};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::progress::PlanStep;
 use shoal_protocol::progress::RecordedBlocker;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::test_support::step_number;
 
 use crate::time::UnixTime;
 use shoal_protocol::progress::{ProgressChange, StepState};
@@ -32,8 +34,10 @@ fn issue(number: u64) -> RecordedBlocker {
     }
 }
 
+/// `plan` with `blocker` on the space, or on its step numbered `step`.
 fn blocked(plan: Plan, blocker: RecordedBlocker, step: Option<usize>) -> Plan {
     let item = Stored::item_of(&blocker);
+    let step = step.map(step_number);
     plan.with_blocker(blocker, item, step).unwrap().0
 }
 
@@ -144,7 +148,11 @@ fn adding_a_blocker_again_replaces_its_reason_and_removal_names_it() {
         names: vec![issue(7).target],
     };
     // A step's removal leaves the space's blocker alone.
-    assert!(plan.clone().without_blocker(&named, Some(1)).is_err());
+    assert!(
+        plan.clone()
+            .without_blocker(&named, Some(step_number(1)))
+            .is_err()
+    );
     let (plan, removed) = plan.without_blocker(&named, None).unwrap();
     assert_eq!(removed.blocker.target, issue(7).target);
     assert!(plan.blockers.is_empty());
@@ -260,4 +268,27 @@ async fn forge_blockers_clear_as_their_lookups_say_and_failures_keep_them() {
         })
         .collect();
     assert_eq!(events, [ISSUE, RUN]);
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// A blocker of the step numbered `number` lands on the step that
+    /// `shoal progress` prints under that number, and on no other.
+    #[test]
+    fn a_step_blocker_lands_on_the_step_of_its_number(
+        (steps, number) in (1..12usize).prop_flat_map(|steps| (Just(steps), 1..=steps)),
+    ) {
+        let plan = Plan::default().changed(ProgressChange::Steps(
+            (1..=steps)
+                .map(|number| step(&format!("Step {number}"), StepState::Pending, None))
+                .collect(),
+        ));
+        let progress = blocked(plan, issue(7), Some(number)).progress(UnixTime::EPOCH);
+        let blocked: Vec<_> = (progress.numbered_steps())
+            .filter(|(_, step)| !step.blockers.is_empty())
+            .map(|(shown, step)| (shown.to_string(), step.name.clone()))
+            .collect();
+        proptest::prop_assert_eq!(blocked, [(number.to_string(), format!("Step {number}"))]);
+    }
 }

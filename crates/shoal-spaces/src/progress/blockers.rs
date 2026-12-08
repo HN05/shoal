@@ -1,7 +1,7 @@
 //! What blocks a space or a step of its plan. A step's blocker follows the
 //! step by the key its plan tool gave it, or by name without one, and goes
 //! with the step.
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Result, bail};
 
 use std::collections::BTreeSet;
 
@@ -13,7 +13,7 @@ use crate::state::BlockerKind;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_protocol::{
     events::BlockerEvent,
-    progress::{PlanStep, RecordedBlocker, Step},
+    progress::{PlanStep, RecordedBlocker, Step, StepNumber},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,13 +68,13 @@ impl Named {
 }
 
 impl Plan {
-    /// `step` counts from 1; none puts the blocker on the space. Replaces the
-    /// reason of the same blocker there.
+    /// None for `step` puts the blocker on the space. Replaces the reason of
+    /// the same blocker there.
     pub fn with_blocker(
         mut self,
         blocker: RecordedBlocker,
         item: Option<ItemRef>,
-        step: Option<usize>,
+        step: Option<StepNumber>,
     ) -> Result<(Self, Stored)> {
         let step = self.step_ref(step)?;
         let same = |stored: &Stored| {
@@ -92,8 +92,12 @@ impl Plan {
         Ok((self, added))
     }
 
-    /// `step` counts from 1; none takes the blocker off the space.
-    pub fn without_blocker(mut self, named: &Named, step: Option<usize>) -> Result<(Self, Stored)> {
+    /// None for `step` takes the blocker off the space.
+    pub fn without_blocker(
+        mut self,
+        named: &Named,
+        step: Option<StepNumber>,
+    ) -> Result<(Self, Stored)> {
         let step = self.step_ref(step)?;
         let at = (self.blockers.iter())
             .position(|stored| stored.step == step && named.matches(&stored.blocker))
@@ -162,13 +166,12 @@ impl Plan {
         (self.blockers.iter()).map(|stored| (stored.blocker.kind, stored.blocker.target.clone()))
     }
 
-    /// `step` counts from 1; none names the space.
-    fn step_ref(&self, step: Option<usize>) -> Result<Option<StepRef>> {
+    /// None for `step` names the space.
+    fn step_ref(&self, step: Option<StepNumber>) -> Result<Option<StepRef>> {
         let Some(number) = step else {
             return Ok(None);
         };
-        ensure!(number > 0, "steps are numbered from 1");
-        match self.steps.get(number - 1) {
+        match number.of(&self.steps) {
             Some(step) => Ok(Some(StepRef::of(step))),
             None => bail!("the plan has no step {number}; shoal progress lists them"),
         }

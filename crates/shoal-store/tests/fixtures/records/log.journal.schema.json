@@ -2416,11 +2416,13 @@
           "type": "array"
         },
         "current": {
-          "format": "uint",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StepNumber"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "status": {
@@ -2801,6 +2803,11 @@
         "done"
       ],
       "type": "object"
+    },
+    "StepNumber": {
+      "format": "uint",
+      "minimum": 1,
+      "type": "integer"
     },
     "StoppedProcess": {
       "properties": {

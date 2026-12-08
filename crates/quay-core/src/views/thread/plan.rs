@@ -31,13 +31,13 @@ pub(crate) fn card(progress: &Progress) -> Option<PlanCard> {
     if progress.steps.is_empty() && progress.blockers.is_empty() {
         return None;
     }
-    let steps = (progress.steps.iter().enumerate())
-        .map(|(index, step)| {
+    let steps = (progress.numbered_steps())
+        .map(|(number, step)| {
             let state = if step.done {
                 StepState::Done
             } else if !step.blockers.is_empty() {
                 StepState::Blocked
-            } else if progress.current == Some(index) {
+            } else if progress.current == Some(number) {
                 StepState::Current
             } else {
                 StepState::Pending

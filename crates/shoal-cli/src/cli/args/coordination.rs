@@ -174,7 +174,7 @@ pub struct ProgressArgs {
     pub remove_blocker: Option<String>,
     /// The step a blocker blocks, numbered as shoal progress shows them.
     #[arg(long, value_name = "NUMBER")]
-    pub step: Option<usize>,
+    pub step: Option<shoal_protocol::progress::StepNumber>,
     /// Space, a workspace or chat; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long)]

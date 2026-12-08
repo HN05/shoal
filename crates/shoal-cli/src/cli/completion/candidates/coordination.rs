@@ -13,7 +13,7 @@ use shoal_protocol::approvals::DecisionStatus;
 use shoal_protocol::edits::Edit;
 use shoal_protocol::files::AttachedFile;
 use shoal_protocol::model::SpaceLinks;
-use shoal_protocol::progress::{Progress, RecordedBlocker};
+use shoal_protocol::progress::{Progress, RecordedBlocker, StepNumber};
 use shoal_protocol::protocol::EditFilter;
 use shoal_protocol::reviews::Review;
 use shoal_protocol::space_names::SpaceSelector;
@@ -214,7 +214,7 @@ pub(in crate::cli::completion) fn queued_agent_candidates(
 pub(super) async fn blockers(
     paths: &CommandPaths,
     space: SpaceSelector,
-    step: Option<usize>,
+    step: Option<StepNumber>,
 ) -> Result<Vec<CompletionCandidate>> {
     let progress = crate::client::progress::get(space).send(paths).await?;
     let blockers = progress
@@ -223,17 +223,14 @@ pub(super) async fn blockers(
     Ok(blocker_candidates(blockers))
 }
 
-/// The blockers of the space `progress` reports, or of its step `step`,
-/// numbered from 1 as `shoal progress` shows them.
+/// The blockers of the space `progress` reports, or of its step `step`.
 pub(in crate::cli::completion) fn blockers_of(
     progress: &Progress,
-    step: Option<usize>,
+    step: Option<StepNumber>,
 ) -> &[RecordedBlocker] {
     match step {
         None => &progress.blockers,
-        Some(step) => (step.checked_sub(1))
-            .and_then(|index| progress.steps.get(index))
-            .map_or(&[], |step| &step.blockers),
+        Some(step) => (progress.step(step)).map_or(&[], |step| &step.blockers),
     }
 }
 

@@ -8,6 +8,7 @@ use shoal_protocol::progress::PlanStep;
 use shoal_protocol::progress::ProgressChange;
 use shoal_protocol::progress::StepState;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::test_support::step_number;
 
 use crate::{
     events::{EventItem, EventKind, SpaceEvent},
@@ -102,8 +103,9 @@ fn the_current_step_is_the_active_one_else_the_first_not_done() {
     };
     use StepState::{Active, Done, Pending};
     let current = |states: &[StepState]| plan(states).progress(UnixTime::EPOCH).current;
-    assert_eq!(current(&[Done, Pending, Active]), Some(2));
-    assert_eq!(current(&[Done, Pending, Pending]), Some(1));
+    assert_eq!(current(&[Done, Pending, Active]), Some(step_number(3)));
+    assert_eq!(current(&[Done, Pending, Pending]), Some(step_number(2)));
+    assert_eq!(current(&[Active, Done]), Some(step_number(1)));
     assert_eq!(current(&[Done, Done]), None);
     let progress = plan(&[Done, Active, Pending]).progress(UnixTime::EPOCH);
     assert_eq!(progress.done(), 1);
@@ -303,7 +305,7 @@ async fn blockers_name_spaces_and_forge_items_and_are_journaled() {
     let selector = SpaceSelector::id(&blocked.id);
     let add = |blocker: Blocker, step: Option<usize>| ProgressChange::AddBlocker {
         blocker,
-        step,
+        step: step.map(step_number),
         reason: "Needs it".into(),
         issue: None,
     };
@@ -438,9 +440,9 @@ async fn becoming_blocked_notifies_once_until_the_space_clears() {
                 .unwrap(),
         )
     };
-    let add = |number, step| ProgressChange::AddBlocker {
+    let add = |number, step: Option<usize>| ProgressChange::AddBlocker {
         blocker: pr(number),
-        step,
+        step: step.map(step_number),
         reason: "Needs it".into(),
         issue: None,
     };
@@ -478,7 +480,7 @@ async fn becoming_blocked_notifies_once_until_the_space_clears() {
     for (number, step) in [(1, Some(1)), (2, Some(2)), (3, None)] {
         let remove = ProgressChange::RemoveBlocker {
             blocker: pr(number),
-            step,
+            step: step.map(step_number),
         };
         manager
             .spaces

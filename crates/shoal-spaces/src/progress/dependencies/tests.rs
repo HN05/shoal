@@ -59,6 +59,7 @@ fn plan(blockers: Vec<(RecordedBlocker, Option<usize>)>) -> Plan {
     let mut plan = Plan::default().changed(ProgressChange::Steps(vec![step("a"), step("b")]));
     for (blocker, step) in blockers {
         let item = Stored::item_of(&blocker);
+        let step = step.map(shoal_protocol::test_support::step_number);
         plan = plan.with_blocker(blocker, item, step).unwrap().0;
     }
     plan

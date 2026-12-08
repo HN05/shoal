@@ -17,7 +17,9 @@ use crate::time::UnixTime;
 use shoal_protocol::progress;
 use shoal_protocol::{
     events::{BlockerEvent, EventKind},
-    progress::{MAX_STEPS, PlanStep, Progress, ProgressChange, RecordedBlocker, StepState},
+    progress::{
+        MAX_STEPS, PlanStep, Progress, ProgressChange, RecordedBlocker, StepNumber, StepState,
+    },
     space_names::SpaceSelector,
 };
 
@@ -51,11 +53,11 @@ enum Change {
     AddBlocker {
         blocker: RecordedBlocker,
         item: Option<shoal_forge_types::items::reference::ItemRef>,
-        step: Option<usize>,
+        step: Option<StepNumber>,
     },
     RemoveBlocker {
         named: blockers::Named,
-        step: Option<usize>,
+        step: Option<StepNumber>,
     },
 }
 
@@ -137,8 +139,10 @@ impl Plan {
     }
 
     pub fn progress(&self, updated_at: UnixTime) -> Progress {
-        let state =
-            |wanted: fn(StepState) -> bool| (self.steps.iter()).position(|step| wanted(step.state));
+        let state = |wanted: fn(StepState) -> bool| {
+            StepNumber::numbered(&self.steps)
+                .find_map(|(number, step)| wanted(step.state).then_some(number))
+        };
         let current = state(|state| state == StepState::Active)
             .or_else(|| state(|state| state != StepState::Done));
         Progress {

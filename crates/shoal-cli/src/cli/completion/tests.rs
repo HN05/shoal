@@ -1241,7 +1241,8 @@ fn a_steps_blockers_complete_for_its_step() {
         "blockers": [blocker("space")],
         "updated_at": 0,
     }));
-    let targets = |step| {
+    let targets = |step: Option<usize>| {
+        let step = step.map(shoal_protocol::test_support::step_number);
         (coordination::blockers_of(&progress, step).iter())
             .map(|blocker| blocker.target.clone())
             .collect::<Vec<_>>()

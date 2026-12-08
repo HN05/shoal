@@ -2846,7 +2846,7 @@
           "target": "https://git.example.com/owner/repo/issues/12"
         }
       ],
-      "current": 1,
+      "current": 2,
       "status": "Fixing the query",
       "steps": [
         {

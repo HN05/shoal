@@ -208,7 +208,8 @@ which a space without progress lacks:
 
 - `status`, the status line.
 - `steps`, each with `name`, `done` and `blockers`.
-- `current`, the current step's index, or null once every step is done.
+- `current`, the current step's number, counted from 1 like `--step`, or null
+  once every step is done.
 - `blockers`, the space's own.
 - `updated_at`, in Unix seconds.
 

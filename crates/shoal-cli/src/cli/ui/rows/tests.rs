@@ -807,7 +807,7 @@ fn rows_show_the_steps_done_and_the_status_line_in_place_of_the_title() {
             step("Reproduce", true),
             step("Raise the query limit to thirty seconds or more", false),
         ],
-        current: Some(1),
+        current: Some(shoal_protocol::test_support::step_number(2)),
         blockers: Vec::new(),
         updated_at: crate::time::UnixTime::EPOCH,
     });

@@ -1,5 +1,7 @@
 //! A space's progress: its status line, its plan's steps and what blocks
 //! the space or a step.
+use std::num::NonZeroUsize;
+
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -23,9 +25,9 @@ pub struct Progress {
     /// One line in the agent's words; none until it sets one.
     pub status: Option<String>,
     pub steps: Vec<Step>,
-    /// The index of the step under way: the one the agent's plan tool marks
+    /// The number of the step under way: the one the agent's plan tool marks
     /// in progress, else the first not done; none once every step is done.
-    pub current: Option<usize>,
+    pub current: Option<StepNumber>,
     /// What blocks the whole space.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blockers: Vec<RecordedBlocker>,
@@ -60,7 +62,64 @@ impl Progress {
 
     /// The step under way.
     pub fn current_step(&self) -> Option<&Step> {
-        self.steps.get(self.current?)
+        self.step(self.current?)
+    }
+
+    /// The step numbered `number`.
+    pub fn step(&self, number: StepNumber) -> Option<&Step> {
+        number.of(&self.steps)
+    }
+
+    /// Each step with its number.
+    pub fn numbered_steps(&self) -> impl Iterator<Item = (StepNumber, &Step)> {
+        StepNumber::numbered(&self.steps)
+    }
+}
+
+/// A step's number in its plan, counted from 1 as `shoal progress` shows
+/// the steps.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(transparent)]
+pub struct StepNumber(NonZeroUsize);
+
+impl StepNumber {
+    /// The number of the step at `position` of its plan's steps.
+    pub fn at(position: usize) -> Self {
+        Self(NonZeroUsize::MIN.saturating_add(position))
+    }
+
+    /// Where the step it numbers lies in its plan's steps.
+    pub fn position(self) -> usize {
+        self.0.get() - 1
+    }
+
+    /// The step it numbers among `steps`.
+    pub fn of<T>(self, steps: &[T]) -> Option<&T> {
+        steps.get(self.position())
+    }
+
+    /// Each of `steps` with its number.
+    pub fn numbered<T>(steps: &[T]) -> impl Iterator<Item = (Self, &T)> {
+        (steps.iter().enumerate()).map(|(position, step)| (Self::at(position), step))
+    }
+}
+
+impl std::fmt::Display for StepNumber {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl std::str::FromStr for StepNumber {
+    type Err = anyhow::Error;
+
+    fn from_str(input: &str) -> Result<Self> {
+        use anyhow::Context as _;
+        let number: usize = input.parse().context("a step number is a whole number")?;
+        let number = NonZeroUsize::new(number).context("steps are numbered from 1")?;
+        Ok(Self(number))
     }
 }
 
@@ -313,14 +372,13 @@ pub enum ProgressChange {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         removed: bool,
     },
-    /// Record that `blocker` blocks the space, or its step numbered `step`
-    /// from 1 as `shoal progress` shows the steps, for `reason`. `issue`
-    /// names the assigned issue an issue or PR blocker holds back, which a
-    /// space with several needs.
+    /// Record that `blocker` blocks the space, or its step numbered `step`,
+    /// for `reason`. `issue` names the assigned issue an issue or PR blocker
+    /// holds back, which a space with several needs.
     AddBlocker {
         blocker: Blocker,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        step: Option<usize>,
+        step: Option<StepNumber>,
         reason: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         issue: Option<ItemInput>,
@@ -329,7 +387,7 @@ pub enum ProgressChange {
     RemoveBlocker {
         blocker: Blocker,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        step: Option<usize>,
+        step: Option<StepNumber>,
     },
 }
 

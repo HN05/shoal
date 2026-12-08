@@ -358,7 +358,7 @@ fn progress(log: &mut Log) {
     }
     log.event(json!({"kind": "progress_changed", "progress": {
         "blockers": blockers,
-        "current": 1,
+        "current": 2,
         "status": "Fixing the query",
         "steps": [
             {"done": true, "name": "Reproduce"},

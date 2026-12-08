@@ -32,7 +32,7 @@ fn steps_number_from_one_and_mark_the_current_step() {
                 blockers: Vec::new(),
             })
             .collect(),
-        current: Some(2),
+        current: Some(shoal_protocol::test_support::step_number(3)),
         blockers: Vec::new(),
         updated_at: crate::time::UnixTime::EPOCH,
     };

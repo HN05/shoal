@@ -17,7 +17,7 @@ use crate::{
 };
 use shoal_protocol::{
     forge::items::reference::ItemInput,
-    progress::{PlanStep, Progress, ProgressChange, RecordedBlocker, StepState},
+    progress::{PlanStep, Progress, ProgressChange, RecordedBlocker, StepNumber, StepState},
     space_names::SpaceSelector,
 };
 
@@ -27,8 +27,8 @@ pub(super) struct BlockerFlags {
     /// The assigned issue the added blocker holds back.
     pub issue: Option<ItemInput>,
     pub remove: Option<String>,
-    /// The step it blocks, numbered from 1; the space without one.
-    pub step: Option<usize>,
+    /// The step it blocks; the space without one.
+    pub step: Option<StepNumber>,
 }
 
 impl LeafCommand for ProgressArgs {
@@ -228,10 +228,10 @@ fn blocker_lines(blockers: &[RecordedBlocker]) -> Vec<String> {
 fn step_lines(progress: &Progress, palette: Palette) -> Vec<String> {
     let width = progress.steps.len().to_string().len();
     let mut lines = Vec::new();
-    for (at, step) in progress.steps.iter().enumerate() {
+    for (number, step) in progress.numbered_steps() {
         let check = if step.done { "[x]" } else { "[ ]" };
-        let line = format!("{:>width$}. {check} {}", at + 1, step.name);
-        lines.push(match progress.current == Some(at) {
+        let line = format!("{number:>width$}. {check} {}", step.name);
+        lines.push(match progress.current == Some(number) {
             true => format!("{}  {}", palette.paint(Style::Heading, &line), "(current)"),
             false => line,
         });

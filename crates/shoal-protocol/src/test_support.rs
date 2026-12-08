@@ -2,10 +2,16 @@
 use std::path::Path;
 
 use crate::model::{Completion, Space, Workspace};
+use crate::progress::StepNumber;
 
 pub mod end_causes;
 pub mod generators;
 pub mod states;
+
+/// The step numbered `number`, as `shoal progress` shows it.
+pub fn step_number(number: usize) -> StepNumber {
+    number.to_string().parse().unwrap()
+}
 
 /// A ready workspace `id` of the repository `repository` on the branch
 /// `branch`, with its worktree at `path`.

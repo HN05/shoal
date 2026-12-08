@@ -14,6 +14,7 @@ use crate::{
 };
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::progress::StepNumber;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) mod agents;
@@ -369,7 +370,7 @@ async fn space_records(
     paths: &CommandPaths,
     space: &Space,
     target: Target,
-    step: Option<usize>,
+    step: Option<StepNumber>,
 ) -> Result<Vec<CompletionCandidate>> {
     let selector = SpaceSelector::id(&space.id);
     match target {

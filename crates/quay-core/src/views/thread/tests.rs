@@ -175,7 +175,7 @@ fn a_plan_card_marks_each_step() {
             ]},
             {"name": "Rest", "done": false},
         ],
-        "current": 1,
+        "current": 2,
         "updated_at": 0,
     }))
     .unwrap();
