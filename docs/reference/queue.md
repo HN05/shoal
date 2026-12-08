@@ -286,7 +286,8 @@ rate-limited or out of quota for the model a request named. The queued agents
 that would send requests of that model to that upstream, as the same account,
 then wait with `upstream_limit`, and others start ahead of them. A queued
 agent's model is its restore's last limited model, or else its `--model` or
-its tool's configured `model`. One with neither starts. A proxy without an
+its tool's configured `model`, which may be an alias, such as `opus` for
+`claude-opus-4-5`. One with neither starts. A proxy without an
 `upstream` and a `key` sends each agent's own login, so its limits hold the
 queued agents of the same tool and model. They wait until:
 

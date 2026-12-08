@@ -45,7 +45,10 @@ impl Sends {
     fn would_send(&self, key: &Key) -> bool {
         match (&self.last, &self.model) {
             (Some(last), _) if last.model.is_some() => key == last,
-            (_, Some(model)) => key.model.as_ref() == Some(model) && self.routes_to(&key.route),
+            (_, Some(model)) => {
+                (key.model.as_deref()).is_some_and(|requested| names_model(model, requested))
+                    && self.routes_to(&key.route)
+            }
             _ => false,
         }
     }
@@ -63,6 +66,23 @@ impl Sends {
             _ => false,
         }
     }
+}
+
+/// Whether an agent launched with `launched`, as config or `--model` name
+/// it, sends requests that name `requested`: the same name, or an alias
+/// whose hyphen-separated parts run within it, as `opus` names
+/// `claude-opus-4-5`. A bracketed suffix, such as Claude Code's `[1m]`,
+/// names no other model.
+pub fn names_model(launched: &str, requested: &str) -> bool {
+    let alias = launched.split('[').next().unwrap_or_default();
+    if alias.is_empty() {
+        return false;
+    }
+    let alias: Vec<_> = alias.split('-').collect();
+    let named: Vec<_> = requested.split('-').collect();
+    named
+        .windows(alias.len())
+        .any(|run| run == alias.as_slice())
 }
 
 #[cfg(test)]

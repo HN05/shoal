@@ -75,6 +75,19 @@ fn a_launch_is_held_by_the_limit_of_its_model_alone() {
 }
 
 #[test]
+fn a_launch_models_alias_names_the_model_its_requests_name() {
+    assert!(names_model("glm-5.3", "glm-5.3"));
+    assert!(names_model("opus", "claude-opus-4-5-20251101"));
+    assert!(names_model("opus[1m]", "claude-opus-4-5-20251101"));
+    assert!(names_model("claude-opus-4-5", "claude-opus-4-5-20251101"));
+    assert!(!names_model("sonnet", "claude-opus-4-5-20251101"));
+    assert!(!names_model("op", "claude-opus-4-5"));
+    assert!(!names_model("gpt-5.5", "gpt-5"));
+    let limits = standing(&[keyed("a1", "claude-opus-4-5-20251101")]);
+    assert!(held(&through_gateway(Some("opus"), Some("a1")), &limits).is_some());
+}
+
+#[test]
 fn a_launch_is_held_by_its_own_accounts_limit_or_any_before_one_is_known() {
     let limits = standing(&[keyed("a2", "glm-5.3")]);
     assert_eq!(

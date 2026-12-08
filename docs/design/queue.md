@@ -309,6 +309,11 @@ A queued agent waits on the limits of the key it would send:
    its reports last named, and before any report, any account of its upstream;
 3. otherwise none. It starts, and once its proxy meets a limit it is held by it.
 
+A launch model may be an alias of the model its requests name, such as `opus`
+for `claude-opus-4-5`. It matches a limit's model that it names exactly, or
+whose hyphen-separated parts hold its own as a run. A bracketed suffix, such
+as Claude Code's `[1m]`, names no other model.
+
 A limit lasts as long as the refusal names. Anthropic's responses all name a
 usage window's reset, so that reset counts only when the response says the
 usage limit refused the request.
