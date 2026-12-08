@@ -2,6 +2,7 @@
 //! cooperative allocation and never reserves capacity.
 mod delivery;
 pub mod gated;
+mod moved;
 pub mod proposals;
 pub mod routing;
 pub mod row;

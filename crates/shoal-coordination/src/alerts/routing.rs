@@ -101,6 +101,44 @@ impl Coordination {
         }
     }
 
+    /// Where what goes to the nearest party from the space `from` up goes,
+    /// counting `from` itself: to a party here, or to the machine that runs
+    /// `from` or the first space above it this machine has not.
+    pub async fn party_from(&self, daemon: &dyn Daemon, from: &SpaceId) -> Result<Receiver> {
+        let (id, agents) = (from.clone(), daemon.agents().tracked_agents().await);
+        (self.store)
+            .read(move |db| {
+                if !id.is_root() && tree::space_ref_of(db, &id)?.is_none() {
+                    return Ok(Receiver::Elsewhere(id));
+                }
+                tree::receiver_from(db, &id, &agents)
+            })
+            .await
+    }
+
+    /// Queue Shoal's `alert` for `receiver`, which [`Self::party_from`]
+    /// found; space 0 takes it as the user's.
+    pub async fn alert_receiver(
+        &self,
+        daemon: &dyn Daemon,
+        receiver: Receiver,
+        alert: NewAlert,
+    ) -> Result<Sent> {
+        match receiver {
+            Receiver::Here(party) => {
+                let for_user = party.is_root();
+                self.alert_party(daemon, &party, alert, for_user).await
+            }
+            Receiver::Elsewhere(above) => {
+                (self.pass_up_alert(daemon, above, alert, false).await)?;
+                Ok(Sent {
+                    passed_up: true,
+                    ..Sent::default()
+                })
+            }
+        }
+    }
+
     /// Queue `alert` for the coordinator of the space `id`, as
     /// [`Self::tell_coordinator`] does.
     async fn tell_above(
