@@ -1,31 +1,51 @@
-//! The limits proxied agents' proxies found their tools' upstreams under,
-//! as their wrappers report them. They live only in memory: the proxy lives
-//! and dies with the wrapper, which reports them again. The daemon log names
-//! each limit reported and lifted, which nothing else keeps.
+//! The limits proxied agents' proxies found their upstreams under, as their
+//! wrappers report them, keyed by where the refused requests went and the
+//! model they named. They live only in memory: the proxy lives and dies
+//! with the wrapper, which reports them again. The daemon log names each
+//! limit reported and lifted, which nothing else keeps.
 use std::{collections::HashMap, fmt::Display, time::Duration};
 
 use crate::time::UnixTime;
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_protocol::agent::Agent;
+use shoal_protocol::executions::LimitKey;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::{agent::Agent, executions::ServiceLimit};
 
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::executions::execution_agent;
 use crate::follow_ups::FollowUps;
 use crate::log;
+use crate::model::HeldBy;
 pub use shoal_protocol::executions::UpstreamLimit;
+
+pub mod holds;
+pub mod standing;
+
+use standing::{Key, Met, Route};
 
 /// How long a limit whose upstream named no end stands after it was last
 /// reported: a new agent does not run into it at once, and one finds out
 /// soon after it lifted.
 pub const UNNAMED_LIMIT_FOR: Duration = Duration::from_secs(15 * 60);
 
+/// A queued agent, as what it would send its requests as reads it.
+pub struct QueuedSender {
+    pub entry: QueueEntryId,
+    /// The stopped execution a restore restores.
+    pub execution: Option<ExecutionId>,
+    pub tool: Agent,
+    /// The model it starts with, when it names one.
+    pub model: Option<String>,
+    pub route: shoal_core::proxy::Route,
+}
+
 impl Agents {
     /// Keep the limit the proxy of `execution` in space `selector` found
-    /// its upstream under, or forget it once there is none, and let the
-    /// queue decide again.
+    /// its upstream under, or forget every one it reported once there is
+    /// none, and let the queue decide again.
     pub async fn report_upstream_limit(
         &self,
         daemon: &dyn Daemon,
@@ -35,165 +55,147 @@ impl Agents {
     ) -> Result<()> {
         daemon.spaces().space(selector).await?;
         match limit {
-            Some(limit) => self.keep_upstream_limit(execution, standing(limit, UnixTime::now())),
+            Some(limit) => self.keep_upstream_limit(execution, limit).await?,
             None => self.forget_upstream_limit(&execution, "its proxy is replaced or gone"),
         }
         self.follow_up(FollowUps::wake_queue());
         Ok(())
     }
 
-    /// Lift the limits every proxy reported for the tool that `execution`
-    /// runs, now that the upstream answered its proxy: the tool's queued
-    /// agents wait no longer for a limit another agent met, which may have
-    /// stopped since.
+    /// Lift the limits of `key` that any proxy reported, now that the
+    /// upstream answered a request of that key from `execution`'s proxy:
+    /// the queued agents of that key wait no longer for a limit another
+    /// agent met, which may have stopped since.
     pub async fn report_upstream_answered(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         execution: ExecutionId,
+        key: LimitKey,
     ) -> Result<()> {
         daemon.spaces().space(selector).await?;
-        let reported = self.upstream_limits.lock().unwrap().clone();
-        if reported.is_empty() {
+        let tool = self.execution_tool(&execution).await?;
+        let Some(key) = Key::of(key, tool.clone()) else {
+            return Ok(());
+        };
+        let lifted = {
+            let mut limits = self.upstream_limits.lock().unwrap();
+            limits.learn_account(tool.as_ref(), &key);
+            limits.lift(&key)
+        };
+        if lifted.is_empty() {
             return Ok(());
         }
-        let answered = execution.clone();
-        let same = (self.store)
-            .read(move |tx| same_tool(tx, &answered, reported))
-            .await?;
-        self.lift_upstream_limits(same, format!("the upstream answered execution {execution}"));
+        for (reporter, met) in lifted {
+            log!(
+                "{} lifted: the upstream answered execution {execution}",
+                Reported(&reporter, &key, met)
+            );
+        }
         self.follow_up(FollowUps::wake_queue());
         Ok(())
     }
 
     /// Keep `limit`, standing, for `execution`, logging it when it changed.
-    fn keep_upstream_limit(&self, execution: ExecutionId, limit: UpstreamLimit) {
-        let previous = self
+    async fn keep_upstream_limit(
+        &self,
+        execution: ExecutionId,
+        limit: UpstreamLimit,
+    ) -> Result<()> {
+        let tool = self.execution_tool(&execution).await?;
+        let met = Met::of(&limit, UnixTime::now(), UNNAMED_LIMIT_FOR);
+        let Some(key) = Key::of(limit.key, tool.clone()) else {
+            log!("upstream limit of execution {execution}, which runs no known tool, ignored");
+            return Ok(());
+        };
+        let changed = (self.upstream_limits.lock().unwrap()).keep(
+            &execution,
+            tool.as_ref(),
+            key.clone(),
+            met,
+        );
+        if changed {
+            log!("{}", Reported(&execution, &key, met));
+        }
+        Ok(())
+    }
+
+    /// The tool `execution` runs, while its record lasts.
+    async fn execution_tool(&self, execution: &ExecutionId) -> Result<Option<Agent>> {
+        let execution = execution.clone();
+        (self.store)
+            .read(move |db| execution_agent(db, &execution))
+            .await
+    }
+
+    /// Forget the limits `execution`'s proxy reported, if any, for `why`.
+    pub(crate) fn forget_upstream_limit(&self, execution: &ExecutionId, why: impl Display) {
+        let forgotten = self.upstream_limits.lock().unwrap().forget(execution);
+        for (key, met) in forgotten {
+            log!("{} lifted: {why}", Reported(execution, &key, met));
+        }
+    }
+
+    /// Forget what the proxy of `execution`, whose record is gone, met.
+    pub(crate) fn forget_execution_upstream_limits(&self, execution: &ExecutionId) {
+        (self.upstream_limits.lock().unwrap()).forget_execution(execution);
+    }
+
+    /// What holds back each of `queued` that a limit standing at `now`
+    /// holds, by its entry.
+    pub fn upstream_holds(
+        &self,
+        queued: Vec<QueuedSender>,
+        now: UnixTime,
+    ) -> HashMap<QueueEntryId, HeldBy> {
+        let limits = self.upstream_limits.lock().unwrap();
+        let standing = limits.standing(now);
+        if standing.is_empty() {
+            return HashMap::new();
+        }
+        (queued.into_iter())
+            .filter_map(|queued| {
+                let sends = holds::Sends {
+                    last: (queued.execution.as_ref()).and_then(|id| limits.last(id).cloned()),
+                    account: limits.account(&queued.tool).cloned(),
+                    tool: queued.tool,
+                    model: queued.model,
+                    route: queued.route,
+                };
+                Some((queued.entry, holds::held_by(&sends, &standing)?))
+            })
+            .collect()
+    }
+
+    /// Whether any upstream limit stands at `now`.
+    pub fn upstream_limit_stands(&self, now: UnixTime) -> bool {
+        !self
             .upstream_limits
             .lock()
             .unwrap()
-            .insert(execution.clone(), limit);
-        if previous != Some(limit) {
-            log!("{}", Reported(&execution, limit));
-        }
-    }
-
-    /// Forget the limit `execution`'s proxy reported, if any, for `why`.
-    pub(crate) fn forget_upstream_limit(&self, execution: &ExecutionId, why: impl Display) {
-        if let Some(limit) = self.upstream_limits.lock().unwrap().remove(execution) {
-            log!("{} lifted: {why}", Reported(execution, limit));
-        }
-    }
-
-    /// Lift each of `limits`, by the execution that reported it, for `why`,
-    /// unless its proxy reported another since, which is newer than what
-    /// lifts it.
-    fn lift_upstream_limits(&self, limits: Vec<(ExecutionId, UpstreamLimit)>, why: String) {
-        let mut standing = self.upstream_limits.lock().unwrap();
-        for (execution, limit) in limits {
-            if standing.get(&execution) == Some(&limit) {
-                standing.remove(&execution);
-                log!("{} lifted: {why}", Reported(&execution, limit));
-            }
-        }
-    }
-
-    /// The limit each AI tool stands under at `now`, with the time it
-    /// stands until, by the agent whose proxy reported it.
-    pub async fn tool_limits(&self, now: UnixTime) -> Result<HashMap<Agent, Standing>> {
-        let standing = self.standing_limits(now);
-        if standing.is_empty() {
-            return Ok(HashMap::new());
-        }
-        let tools = self
-            .store
-            .read(move |tx| {
-                let mut tools = Vec::new();
-                for (execution, limit) in standing {
-                    if let Some(tool) = execution_agent(tx, &execution)? {
-                        tools.push((tool, limit));
-                    }
-                }
-                Ok(tools)
-            })
-            .await?;
-        Ok(longest_by_tool(tools))
-    }
-
-    /// The limits that still stand at `now`, by the execution whose proxy
-    /// reported each.
-    fn standing_limits(&self, now: UnixTime) -> Vec<(ExecutionId, Standing)> {
-        still_standing(&self.upstream_limits.lock().unwrap(), now)
+            .standing(now)
+            .is_empty()
     }
 }
 
-/// Those of `limits` that still stand at `now`, by the execution whose
-/// proxy reported each.
-fn still_standing(
-    limits: &HashMap<ExecutionId, UpstreamLimit>,
-    now: UnixTime,
-) -> Vec<(ExecutionId, Standing)> {
-    (limits.iter())
-        .filter_map(|(execution, limit)| {
-            let until = limit.until.filter(|until| *until > now)?;
-            Some((execution.clone(), (limit.limit, until)))
-        })
-        .collect()
-}
-
-/// A limit with the time it stands until.
-pub type Standing = (ServiceLimit, UnixTime);
-
-/// Each tool's limit of `limits`: of several, the one that stands longest.
-fn longest_by_tool(limits: Vec<(Agent, Standing)>) -> HashMap<Agent, Standing> {
-    let mut longest = HashMap::new();
-    for (tool, limit) in limits {
-        let kept = longest.entry(tool).or_insert(limit);
-        if limit.1 > kept.1 {
-            *kept = limit;
-        }
-    }
-    longest
-}
-
-/// Of `reported`, the limits of the executions that run the tool
-/// `execution` runs, and its own.
-fn same_tool(
-    db: &rusqlite::Connection,
-    execution: &ExecutionId,
-    reported: HashMap<ExecutionId, UpstreamLimit>,
-) -> Result<Vec<(ExecutionId, UpstreamLimit)>> {
-    let tool = execution_agent(db, execution)?;
-    let mut same = Vec::new();
-    for (reporter, limit) in reported {
-        if reporter == *execution || tool.is_some() && execution_agent(db, &reporter)? == tool {
-            same.push((reporter, limit));
-        }
-    }
-    Ok(same)
-}
-
-/// A limit, by the execution whose proxy reported it, as the daemon log
-/// names it.
-struct Reported<'a>(&'a ExecutionId, UpstreamLimit);
+/// A limit of `key`, by the execution whose proxy reported it, as the
+/// daemon log names it: by its model and upstream, never its account.
+struct Reported<'a>(&'a ExecutionId, &'a Key, Met);
 
 impl Display for Reported<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self(execution, limit) = self;
-        let until = limit.until.map(UnixTime::local_seconds).unwrap_or_default();
+        let Self(execution, key, met) = self;
+        let model = key.model.as_deref().unwrap_or("an unnamed model");
+        let route = match &key.route {
+            Route::Account(account) => format!("at {}", account.upstream),
+            Route::Tool(tool) => format!("through {tool}'s own login"),
+        };
         write!(
             f,
-            "upstream limit {} until {until} reported by execution {execution}",
-            limit.limit
+            "upstream limit {} until {} on {model} {route} reported by execution {execution}",
+            met.limit,
+            met.until.local_seconds()
         )
-    }
-}
-
-/// `limit`, reported at `now`, with the time it stands until.
-fn standing(limit: UpstreamLimit, now: UnixTime) -> UpstreamLimit {
-    UpstreamLimit {
-        until: Some(limit.until.unwrap_or(now + UNNAMED_LIMIT_FOR)),
-        ..limit
     }
 }
 

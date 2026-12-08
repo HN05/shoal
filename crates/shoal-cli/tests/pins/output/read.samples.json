@@ -13,8 +13,10 @@
         },
         "held_by": {
           "limit": "rate_limited",
+          "model": "glm-5.3",
           "reason": "upstream_limit",
-          "until": 1795900000
+          "until": 1795900000,
+          "upstream": "https://gateway.example"
         },
         "keeps": [
           {

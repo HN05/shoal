@@ -1689,12 +1689,24 @@
             "limit": {
               "$ref": "#/$defs/ServiceLimit"
             },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "reason": {
               "const": "upstream_limit",
               "type": "string"
             },
             "until": {
               "$ref": "#/$defs/UnixTime"
+            },
+            "upstream": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [

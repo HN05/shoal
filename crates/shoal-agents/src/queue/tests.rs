@@ -1130,11 +1130,30 @@ async fn a_heavy_chats_agent_holds_a_slot() {
     );
 }
 
-/// A running claude agent in a workspace, whose proxy found claude's
-/// upstream rate-limited for an hour; the workspace and when the limit
-/// lifts.
+/// The upstream claude's agents reach through a gateway with its own key.
+const GATEWAY: &str = "https://gateway.test";
+
+/// The key of claude's requests for `model` through the gateway.
+fn gateway_key(model: &str) -> shoal_protocol::executions::LimitKey {
+    shoal_protocol::executions::LimitKey {
+        account: Some(shoal_protocol::executions::UpstreamAccount {
+            upstream: GATEWAY.into(),
+            account: shoal_core::accounts::fingerprint("sk-test"),
+        }),
+        model: Some(model.into()),
+    }
+}
+
+/// A running claude agent in a workspace, whose proxy found the gateway
+/// rate-limited on opus, claude's configured model, for an hour; the
+/// workspace and when the limit lifts.
 async fn limit_claude(fixture: &Fixture) -> (SpaceSelector, crate::time::UnixTime) {
     use shoal_protocol::executions::{ServiceLimit, UpstreamLimit};
+    fixture.configure(&format!(
+        "[machine]\nmax_heavy_agents = 3\n[machine.overload.disk]\nenabled = false\n\
+         [machine.proxies.gateway]\nupstream = '{GATEWAY}'\nkey = 'sk-test'\n\
+         [machine.agents.claude]\nproxy = 'gateway'\n[agents.claude]\nmodel = 'opus'\n"
+    ));
     let workspace = fixture.workspace("busy").await;
     let mut running = shoal_protocol::test_support::execution("running", workspace.id.as_str());
     running.agent = Some("claude".into());
@@ -1147,6 +1166,8 @@ async fn limit_claude(fixture: &Fixture) -> (SpaceSelector, crate::time::UnixTim
     let limit = UpstreamLimit {
         limit: ServiceLimit::RateLimited,
         until: Some(until),
+        key: gateway_key("opus"),
+        api: None,
     };
     (fixture.agents)
         .report_upstream_limit(&*fixture.daemon, &selector, "running".into(), Some(limit))
@@ -1156,10 +1177,9 @@ async fn limit_claude(fixture: &Fixture) -> (SpaceSelector, crate::time::UnixTim
 }
 
 #[tokio::test]
-async fn a_tools_upstream_limit_holds_its_queued_agents_while_others_start() {
+async fn an_upstream_limit_holds_the_queued_agents_of_its_key_while_others_start() {
     use shoal_protocol::executions::ServiceLimit;
     let fixture = Fixture::new().await;
-    limit_globally(&fixture, 3);
     let daemon = &*fixture.daemon;
     let (selector, until) = limit_claude(&fixture).await;
     let claude = add(&fixture, "claude").await;
@@ -1176,7 +1196,9 @@ async fn a_tools_upstream_limit_holds_its_queued_agents_while_others_start() {
         waiting.held_by,
         Some(HeldBy::UpstreamLimit {
             limit: ServiceLimit::RateLimited,
-            until
+            until,
+            model: Some("opus".into()),
+            upstream: Some(GATEWAY.into()),
         })
     );
     // Once its upstream answers again, it starts.
@@ -1189,13 +1211,12 @@ async fn a_tools_upstream_limit_holds_its_queued_agents_while_others_start() {
     assert!(started(&claude.id));
 }
 
-/// An answer through any proxy of the tool lifts its limit, not only one
-/// through the proxy that met it, which may have stopped since; another
-/// tool's answer leaves it.
+/// An answer of the limit's key through any proxy lifts it, not only one
+/// through the proxy that met it, which may have stopped since; an answer
+/// for another model, or of another tool's login, leaves it.
 #[tokio::test]
-async fn any_agent_of_the_tool_that_gets_an_answer_lifts_its_upstream_limit() {
+async fn an_answer_of_its_key_lifts_an_upstream_limit() {
     let fixture = Fixture::new().await;
-    limit_globally(&fixture, 3);
     let (selector, _) = limit_claude(&fixture).await;
     let claude = add(&fixture, "claude").await.entry.unwrap();
     let space = selector.given_id().unwrap().clone();
@@ -1210,25 +1231,30 @@ async fn any_agent_of_the_tool_that_gets_an_answer_lifts_its_upstream_limit() {
         })
         .await
         .unwrap();
-    let answered = async |execution: &'static str| {
+    let answered = async |execution: &'static str, key| {
         (fixture.agents)
-            .report_upstream_answered(&*fixture.daemon, &selector, execution.into())
+            .report_upstream_answered(&*fixture.daemon, &selector, execution.into(), key)
             .await
             .unwrap();
         dispatch(&fixture).await;
     };
-    answered("codex-agent").await;
+    answered("other-claude", gateway_key("haiku")).await;
     assert!(!started(&claude.id));
-    answered("other-claude").await;
+    let codex_opus = shoal_protocol::executions::LimitKey {
+        account: None,
+        model: Some("opus".into()),
+    };
+    answered("codex-agent", codex_opus).await;
+    assert!(!started(&claude.id));
+    answered("other-claude", gateway_key("opus")).await;
     assert!(started(&claude.id));
 }
 
-/// A chat's agent, light or heavy, waits while its tool's upstream stands
-/// under a limit, as a workspace agent's does.
+/// A chat's agent, light or heavy, waits while an upstream limit of its
+/// key stands, as a workspace agent's does.
 #[tokio::test]
-async fn a_chats_restore_waits_for_its_tools_upstream_limit() {
+async fn a_chats_restore_waits_for_the_upstream_limit_of_its_key() {
     let fixture = Fixture::new().await;
-    limit_globally(&fixture, 3);
     limit_claude(&fixture).await;
     let chat = fixture.chat("master").await;
     let entry = queue_saved_restore(&fixture, &chat, "chat").await;

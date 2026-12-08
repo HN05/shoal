@@ -24,6 +24,26 @@ fn a_command_waiting_for_memory_names_whose_runs_estimated_it() {
     );
 }
 
+#[test]
+fn an_upstream_limit_names_its_model_and_upstream_when_it_knows_them() {
+    let until = shoal_protocol::time::UnixTime::from_seconds(1_700_000_000);
+    let limit = |model: Option<&str>, upstream: Option<&str>| HeldBy::UpstreamLimit {
+        limit: ServiceLimit::RateLimited,
+        until,
+        model: model.map(str::to_owned),
+        upstream: upstream.map(str::to_owned),
+    };
+    let at = until.local_minutes();
+    assert_eq!(
+        held_by_label(&limit(Some("glm-5.3"), Some("https://gateway"))),
+        format!("upstream rate limited on glm-5.3 at https://gateway until {at}")
+    );
+    assert_eq!(
+        held_by_label(&limit(Some("opus"), None)),
+        format!("upstream rate limited on opus until {at}")
+    );
+}
+
 fn waiting(blockers: &[&str]) -> QueueEntry {
     let mut entry: QueueEntry = serde_json::from_value(serde_json::json!({
         "id": "q1",

@@ -189,6 +189,14 @@ impl StoredQueued {
         matches!(self, Self::Restore(restore) if restore.automatic)
     }
 
+    /// The model a launch asks for over the configured one.
+    pub fn requested_model(&self) -> Option<&str> {
+        match self {
+            Self::Launch(launch) => launch.plan.model(),
+            Self::Restore(_) | Self::Job(_) => None,
+        }
+    }
+
     /// A launch's priority.
     pub fn priority(&self) -> Option<Priority> {
         match self {

@@ -108,6 +108,7 @@ async fn only_an_agent_without_a_failure_hook_has_its_turn_ended_by_the_proxy() 
             workspace: "w".into(),
             execution: "e".into(),
             ends_turns,
+            account: None,
             sent: Default::default(),
             now: || UnixTime::from_seconds(1_700_000_000),
         };
@@ -142,6 +143,7 @@ async fn only_an_agent_without_a_failure_hook_has_its_turn_ended_by_the_proxy() 
         workspace: "w".into(),
         execution: "e".into(),
         ends_turns: true,
+        account: None,
         sent: Default::default(),
         now: || UnixTime::from_seconds(1_700_000_000),
     };
@@ -260,6 +262,7 @@ async fn the_reporter_sends_each_change_once_and_clears_only_what_it_reported() 
         workspace: "w".into(),
         execution: "e".into(),
         ends_turns: true,
+        account: None,
         sent: Default::default(),
         now: || UnixTime::from_seconds(1_700_000_000),
     };
@@ -316,6 +319,7 @@ async fn a_rate_limit_or_spent_quota_is_reported_once_until_the_upstream_answers
         workspace: "w".into(),
         execution: "e".into(),
         ends_turns: false,
+        account: None,
         sent: Default::default(),
         now: || UnixTime::from_seconds(1_700_000_000),
     };
@@ -362,6 +366,7 @@ async fn a_limit_the_proxy_keeps_meeting_is_sent_again_after_a_while() {
         workspace: "w".into(),
         execution: "e".into(),
         ends_turns: false,
+        account: None,
         sent: Default::default(),
         // Each reading is a minute and a second after the last.
         now: || UnixTime::from_seconds(CLOCK.fetch_add(61, Ordering::Relaxed)),
@@ -407,6 +412,7 @@ async fn answers_are_reported_once_a_minute_or_at_once_after_a_limit() {
         workspace: "w".into(),
         execution: "e".into(),
         ends_turns: false,
+        account: None,
         sent: Default::default(),
         // Each reading is half a minute after the last.
         now: || UnixTime::from_seconds(CLOCK.fetch_add(30, Ordering::Relaxed)),
@@ -417,6 +423,57 @@ async fn answers_are_reported_once_a_minute_or_at_once_after_a_limit() {
         [
             "report_upstream_answered",
             "report_upstream_limit",
+            "report_upstream_answered",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_answer_for_another_model_leaves_a_limit_shown() {
+    use shoal_proxy::{Event, Failure, Requested};
+    let root = tempfile::tempdir().unwrap();
+    let paths = crate::client::connection::CommandPaths::new(
+        crate::paths::Paths::for_test(root.path()),
+        None,
+    );
+    let (_daemon, methods) = daemon_speaking(&paths, crate::protocol::VERSION);
+    let (sender, events) = tokio::sync::mpsc::unbounded_channel();
+    let model = |name: &str| Requested {
+        model: Some(name.to_owned()),
+        api: Some(shoal_proxy::Protocol::AnthropicMessages),
+    };
+    let spent = Event::Failed {
+        failure: Failure::Exhausted,
+        in_stream: false,
+        wait: None,
+        subagent: false,
+        requested: model("opus"),
+    };
+    for event in [
+        spent,
+        Event::Answered(model("haiku")),
+        Event::Answered(model("haiku")),
+        // The limit on opus still shows, so its answer goes at once.
+        Event::Answered(model("opus")),
+    ] {
+        sender.send(event).unwrap();
+    }
+    drop(sender);
+    let reporter = Reporter {
+        paths: paths.clone(),
+        workspace: "w".into(),
+        execution: "e".into(),
+        ends_turns: false,
+        account: None,
+        sent: Default::default(),
+        now: || UnixTime::from_seconds(1_700_000_000),
+    };
+    reporter.run(events).await;
+    assert_eq!(
+        *methods.lock().unwrap(),
+        [
+            "report_upstream_limit",
+            "report_upstream_answered",
             "report_upstream_answered",
         ]
     );
@@ -443,6 +500,7 @@ async fn subagents_requests_are_reported_at_most_once_a_minute() {
         workspace: "w".into(),
         execution: "e".into(),
         ends_turns: false,
+        account: None,
         sent: Default::default(),
         // Each reading is half a minute after the last.
         now: || UnixTime::from_seconds(CLOCK.fetch_add(30, Ordering::Relaxed)),
@@ -485,6 +543,7 @@ async fn a_report_the_daemon_did_not_take_goes_again_with_the_next_event() {
         workspace: "w".into(),
         execution: "e".into(),
         ends_turns: false,
+        account: None,
         sent: Default::default(),
         now: || UnixTime::from_seconds(1_700_000_000),
     };
@@ -539,6 +598,7 @@ async fn a_recovery_the_daemon_took_in_part_keeps_what_it_did_not() {
         workspace: "w".into(),
         execution: "e".into(),
         ends_turns: false,
+        account: None,
         sent: Default::default(),
         now: || UnixTime::from_seconds(1_700_000_000),
     };

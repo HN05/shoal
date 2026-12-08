@@ -228,6 +228,13 @@ pub struct StoredStart {
     pr: Option<ItemInput>,
 }
 
+impl StoredStart {
+    /// The model the launch asks for over the configured one.
+    pub fn model(&self) -> Option<&str> {
+        self.launch.model.model.as_deref()
+    }
+}
+
 /// What a launch keeps of its [`QueuedLaunch`].
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredLaunch {

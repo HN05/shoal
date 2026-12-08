@@ -3,7 +3,9 @@ use anyhow::Context;
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::executions::{LimitKey, UpstreamAccount, UpstreamApi, UpstreamLimit};
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
+use std::collections::HashMap;
 
 use crate::client::connection::CommandPaths;
 
@@ -16,6 +18,9 @@ pub(crate) struct Running {
     /// The key the agent names in [`shoal_core::proxy::KEY_HEADER`], which the proxy answers
     /// only with.
     pub(crate) key: String,
+    /// The upstream and account of the key the proxy sends in place of the
+    /// agent's own login, which its upstream limits belong to.
+    account: Option<UpstreamAccount>,
     /// A directory only the user can read, for what the agent's launch
     /// must keep off its command line; gone with the proxy.
     private: tempfile::TempDir,
@@ -60,6 +65,7 @@ impl Running {
                 workspace: workspace.to_owned(),
                 execution: execution.to_owned(),
                 ends_turns,
+                account: self.account.clone(),
                 sent: Sent::default(),
                 now: UnixTime::now,
             };
@@ -217,6 +223,8 @@ pub(super) struct Reporter {
     pub(super) execution: ExecutionId,
     /// Whether a failure stream ends the agent's turn.
     pub(super) ends_turns: bool,
+    /// The upstream and account the proxy sends its own key to, if any.
+    pub(super) account: Option<UpstreamAccount>,
     /// What the daemon last took, so nothing is cleared that was never
     /// shown and the same reset is not sent again; a report it did not take
     /// goes again with the next event.
@@ -232,10 +240,11 @@ pub(super) struct Sent {
     retry: bool,
     /// When the upstream refuses requests until.
     reset: Option<UnixTime>,
-    /// The limit the upstream is under, with when it was sent.
-    limit: Option<(shoal_protocol::executions::UpstreamLimit, UnixTime)>,
-    /// When an answer of the upstream's was last sent.
-    answered: Option<UnixTime>,
+    /// The limits the upstream is under, by their key, with when each was
+    /// sent.
+    limits: HashMap<LimitKey, (UpstreamLimit, UnixTime)>,
+    /// When an answer of the upstream's was last sent, by its key.
+    answered: HashMap<LimitKey, UnixTime>,
     /// When a subagent's request was last sent.
     subagent_request: Option<UnixTime>,
 }
@@ -245,9 +254,10 @@ pub(super) struct Sent {
 /// again one it lost in a restart.
 const LIMIT_RESENT_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// How long after an answer of the upstream's is sent the next one goes:
-/// it lifts the limits other agents of the tool met, which hold back its
-/// queued agents, so one a minute lifts them soon enough.
+/// How long after an answer of the upstream's is sent the next one of its
+/// key goes: it lifts the limits other agents met on that key, which hold
+/// back the queued agents that would meet them, so one a minute lifts them
+/// soon enough.
 const ANSWER_RESENT_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// How long after a subagent's request is sent the next one goes: the
@@ -267,9 +277,9 @@ impl Reporter {
                     failure,
                     attempt,
                     wait,
-                    requested: _,
+                    requested,
                 } => {
-                    self.limited(failure, None).await;
+                    self.limited(failure, None, requested).await;
                     self.retrying(turn_failure(failure), attempt, wait).await;
                 }
                 // The reset goes first, so the turn's retry waits past it.
@@ -279,19 +289,19 @@ impl Reporter {
                     in_stream,
                     wait,
                     subagent,
-                    requested: _,
+                    requested,
                 } => {
                     self.retry_done().await;
                     if let Some(wait) = wait {
                         self.reset(self.after(wait)).await;
                     }
-                    self.limited(failure, wait).await;
+                    self.limited(failure, wait, requested).await;
                     if in_stream && self.ends_turns && !subagent {
                         self.turn_failed(turn_failure(failure)).await;
                     }
                 }
                 // An upstream that answers refuses nothing until.
-                Event::Answered(_) => self.answered().await,
+                Event::Answered(requested) => self.answered(requested).await,
                 Event::SubagentRequest => self.subagent_request().await,
             }
         }
@@ -316,53 +326,69 @@ impl Reporter {
     /// each report on its own, and tell it the upstream answers. A clear the
     /// daemon did not take stays in [`Sent`], so the next event's reports go
     /// out as they should.
-    async fn answered(&mut self) {
+    async fn answered(&mut self, requested: shoal_proxy::Requested) {
         self.retry_done().await;
         if self.sent.reset.is_some() && self.reset_cleared().await {
             self.sent.reset = None;
         }
-        self.answer().await;
+        self.answer(self.key(requested.model)).await;
     }
 
-    /// Tell the daemon the upstream answered, which lifts the limits the
-    /// tool's proxies met, this one's among them: at once while it shows a
-    /// limit of this one's, and otherwise once [`ANSWER_RESENT_AFTER`] has
-    /// passed since the last.
-    async fn answer(&mut self) {
+    /// Tell the daemon the upstream answered a request of `key`, which
+    /// lifts the limits of that key, this proxy's among them: at once while
+    /// it shows a limit of this one's, and otherwise once
+    /// [`ANSWER_RESENT_AFTER`] has passed since the last of the key.
+    async fn answer(&mut self, key: LimitKey) {
         let now = (self.now)();
-        let recent =
-            (self.sent.answered).is_some_and(|sent| now.duration_since(sent) < ANSWER_RESENT_AFTER);
-        if self.sent.limit.is_none() && recent {
+        let recent = (self.sent.answered.get(&key))
+            .is_some_and(|sent| now.duration_since(*sent) < ANSWER_RESENT_AFTER);
+        if !self.sent.limits.contains_key(&key) && recent {
             return;
         }
         let report = crate::protocol::AgentMethod::ReportUpstreamAnswered {
             workspace: SpaceSelector::id(&self.workspace),
             execution: self.execution.clone(),
+            key: key.clone(),
         };
         if self.send(report).await {
-            self.sent.limit = None;
-            self.sent.answered = Some(now);
+            self.sent.limits.remove(&key);
+            self.sent.answered.insert(key, now);
         }
     }
 
     /// Tell the daemon the upstream is under the limit `failure` says, if
-    /// any, lifting after `wait` when the upstream said when. The same
-    /// limit goes again only once [`LIMIT_RESENT_AFTER`] has passed.
-    async fn limited(&mut self, failure: shoal_proxy::Failure, wait: Option<std::time::Duration>) {
+    /// any, for what `requested` names, lifting after `wait` when the
+    /// upstream said when. The same limit goes again only once
+    /// [`LIMIT_RESENT_AFTER`] has passed.
+    async fn limited(
+        &mut self,
+        failure: shoal_proxy::Failure,
+        wait: Option<std::time::Duration>,
+        requested: shoal_proxy::Requested,
+    ) {
         let Some(limit) = service_limit(failure) else {
             return;
         };
         let now = (self.now)();
-        let limit = shoal_protocol::executions::UpstreamLimit {
+        let limit = UpstreamLimit {
             limit,
             until: wait.map(|wait| now + wait),
+            key: self.key(requested.model),
+            api: requested.api.map(upstream_api),
         };
-        let recent = self
-            .sent
-            .limit
-            .is_some_and(|(sent, at)| sent == limit && now.duration_since(at) < LIMIT_RESENT_AFTER);
-        if !recent && self.limit_sent(Some(limit)).await {
-            self.sent.limit = Some((limit, now));
+        let recent = (self.sent.limits.get(&limit.key)).is_some_and(|(sent, at)| {
+            *sent == limit && now.duration_since(*at) < LIMIT_RESENT_AFTER
+        });
+        if !recent && self.limit_sent(Some(limit.clone())).await {
+            self.sent.limits.insert(limit.key.clone(), (limit, now));
+        }
+    }
+
+    /// The key of a request of this proxy's that named `model`.
+    fn key(&self, model: Option<String>) -> LimitKey {
+        LimitKey {
+            account: self.account.clone(),
+            model,
         }
     }
 
@@ -382,7 +408,7 @@ impl Reporter {
     }
 
     /// Whether the daemon took the upstream's `limit`.
-    async fn limit_sent(&self, limit: Option<shoal_protocol::executions::UpstreamLimit>) -> bool {
+    async fn limit_sent(&self, limit: Option<UpstreamLimit>) -> bool {
         self.send(crate::protocol::AgentMethod::ReportUpstreamLimit {
             workspace: SpaceSelector::id(&self.workspace),
             execution: self.execution.clone(),
@@ -478,6 +504,14 @@ fn turn_failure(failure: shoal_proxy::Failure) -> crate::state::TurnFailure {
     }
 }
 
+/// The API a request the proxy read speaks.
+fn upstream_api(protocol: shoal_proxy::Protocol) -> UpstreamApi {
+    match protocol {
+        shoal_proxy::Protocol::AnthropicMessages => UpstreamApi::AnthropicMessages,
+        shoal_proxy::Protocol::OpenAiResponses => UpstreamApi::OpenAiResponses,
+    }
+}
+
 /// The limit of its upstream a proxy failure shows, if any.
 fn service_limit(
     failure: shoal_proxy::Failure,
@@ -499,6 +533,11 @@ pub(crate) async fn start(upstream_url: &str, key: Option<&str>) -> Result<Runni
     if let Some(key) = key {
         upstream = upstream.with_key(key)?;
     }
+    // Only an `upstream` takes a key, so a keyed proxy forwards to its own.
+    let account = key.map(|key| UpstreamAccount {
+        upstream: upstream_url.to_owned(),
+        account: shoal_core::accounts::fingerprint(key),
+    });
     let (sender, events) = tokio::sync::mpsc::unbounded_channel();
     let key = uuid::Uuid::new_v4().simple().to_string();
     let proxy = shoal_proxy::Proxy::bind(upstream, &key, sender)
@@ -513,6 +552,7 @@ pub(crate) async fn start(upstream_url: &str, key: Option<&str>) -> Result<Runni
         url,
         upstream: upstream_url.to_owned(),
         key,
+        account,
         private,
         serving: tokio::spawn(proxy.serve()),
         events: Some(events),

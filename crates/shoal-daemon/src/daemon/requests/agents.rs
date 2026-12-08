@@ -201,10 +201,11 @@ pub(super) async fn handle(
         AgentMethod::ReportUpstreamAnswered {
             workspace,
             execution,
+            key,
         } => {
             manager
                 .agents
-                .report_upstream_answered(&**manager, &workspace, execution)
+                .report_upstream_answered(&**manager, &workspace, execution, key)
                 .await?;
             Body::Ok
         }

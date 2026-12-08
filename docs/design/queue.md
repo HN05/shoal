@@ -50,7 +50,7 @@ work fills it. The built-in modes that start chats are light, and they stay
 light in a workspace.
 
 Some conditions hold every start, light ones too: a critical or missing
-reading, low disk, and an upstream limit of the agent's tool.
+reading, low disk, and an upstream limit of the key the agent would send.
 
 A chat without a repository resolves its mode, and so its weight, in the global
 config. Its slot counts toward `machine.max_heavy_agents` alone.
@@ -283,18 +283,44 @@ CI jobs never pause: the forge gives up on a job that stops reporting.
 
 ## Upstream limits
 
-A proxied agent may find its tool's upstream rate-limited or out of quota. The
-queue then holds that tool's queued agents, which would only fail, and starts
-other tools' agents.
+A proxied agent may find its upstream rate-limited or out of quota. The queue
+then holds the queued agents that would meet the same limit, which would only
+fail, and starts the others.
+
+A limit belongs to a key: where the refused request went and the model it
+named. For a proxy with its own `upstream` and `key`, where is that upstream
+and the account its key names. The account is a SHA-256 fingerprint of the
+key, which tells accounts apart without naming the key, and which every
+machine with the same key computes alike. Models behind one gateway URL and key
+may go to different providers, so each model's limit stands and lifts apart. A
+proxy without an upstream and a key forwards each agent's own login, which the
+daemon cannot tell apart, so its limits are keyed by the tool and the model, on
+their own machine. A launch profile that bypasses the proxy meets no limit.
+
+The proxy reads the model from the request's body, which it keeps for its
+retries, and reports it with each limit and each answer. A limit also records
+the API the request spoke, such as Anthropic Messages or OpenAI Responses.
+
+A queued agent waits on the limits of the key it would send:
+
+1. a restore whose agent last met a limit of a named model, on that key alone;
+2. otherwise, its launch model, from `--model` or the tool's configured
+   `model`, through its tool's proxy. For a keyed proxy the account is the one
+   its reports last named, and before any report, any account of its upstream;
+3. otherwise none. It starts, and once its proxy meets a limit it is held by it.
 
 A limit lasts as long as the refusal names. Anthropic's responses all name a
 usage window's reset, so that reset counts only when the response says the
 usage limit refused the request.
 
 A limit without a named end lifts after 15 minutes, a fixed value. A new agent
-then finds out whether the limit still stands. Any limit lifts once a request
-through any proxy of the tool succeeds, since the agent that met the limit may
-never send another.
+then finds out whether the limit still stands. A limit also lifts once a
+request of its key succeeds through any proxy, since the agent that met it may
+never send another. An answer for one model never lifts another model's
+limit.
+
+The daemon log and `held_by` name a limit's model and upstream, never its
+account.
 
 ## CI jobs
 

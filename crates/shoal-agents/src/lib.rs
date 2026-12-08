@@ -127,9 +127,8 @@ pub struct Agents {
     overload_recovery: overload_recovery::OverloadRecovery,
     /// The retry each proxied execution's proxy waits to make.
     proxy_retries: std::sync::Mutex<HashMap<ExecutionId, proxy_retries::ProxyRetry>>,
-    /// The limit each proxied execution's proxy found its upstream under,
-    /// with the time it stands until.
-    upstream_limits: std::sync::Mutex<HashMap<ExecutionId, upstream_limits::UpstreamLimit>>,
+    /// The limits proxied executions' proxies found their upstreams under.
+    upstream_limits: std::sync::Mutex<upstream_limits::standing::Limits>,
     /// Where admission reads the free space of filesystems.
     free_space: capacity::FreeSpace,
     /// The processes that hold this daemon run's claims on saved work.
@@ -226,11 +225,9 @@ impl Agents {
         &self.proxy_retries
     }
 
-    /// The upstream limits each execution's agent reported.
+    /// The upstream limits executions' agents reported.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn upstream_limits(
-        &self,
-    ) -> &std::sync::Mutex<HashMap<ExecutionId, upstream_limits::UpstreamLimit>> {
+    pub fn upstream_limits(&self) -> &std::sync::Mutex<upstream_limits::standing::Limits> {
         &self.upstream_limits
     }
 

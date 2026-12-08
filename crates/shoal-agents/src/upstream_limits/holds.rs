@@ -1,0 +1,69 @@
+//! Which standing upstream limit holds a queued agent: one of a key it
+//! would send its requests as.
+use std::collections::HashMap;
+
+use shoal_core::proxy::Route as ProxyRoute;
+use shoal_protocol::agent::Agent;
+use shoal_protocol::executions::UpstreamAccount;
+
+use super::standing::{Key, Met, Route};
+use crate::model::HeldBy;
+
+/// What a queued agent would send its requests as.
+#[derive(Debug, Clone)]
+pub struct Sends {
+    /// The key of the last limit its restore's agent met.
+    pub last: Option<Key>,
+    /// The tool it starts.
+    pub tool: Agent,
+    /// The model it starts with, when it names one.
+    pub model: Option<String>,
+    /// How its tool's requests reach their upstream.
+    pub route: ProxyRoute,
+    /// The account its tool's proxy last reported.
+    pub account: Option<UpstreamAccount>,
+}
+
+/// The limit of `standing` that holds an agent that `sends` its requests
+/// as, if any: that of the restore's last key when it named a model, and
+/// else that of its model through its tool's proxy. An agent with no known
+/// model starts, and meets a limit itself.
+pub fn held_by(sends: &Sends, standing: &HashMap<Key, Met>) -> Option<HeldBy> {
+    let (key, met) = (standing.iter())
+        .filter(|(key, _)| sends.would_send(key))
+        .max_by_key(|(_, met)| met.until)?;
+    Some(HeldBy::UpstreamLimit {
+        limit: met.limit,
+        until: met.until,
+        model: key.model.clone(),
+        upstream: key.upstream().map(str::to_owned),
+    })
+}
+
+impl Sends {
+    /// Whether the agent would send requests of `key`.
+    fn would_send(&self, key: &Key) -> bool {
+        match (&self.last, &self.model) {
+            (Some(last), _) if last.model.is_some() => key == last,
+            (_, Some(model)) => key.model.as_ref() == Some(model) && self.routes_to(&key.route),
+            _ => false,
+        }
+    }
+
+    /// Whether its requests go where `route` says through its tool's
+    /// proxy. A keyed proxy whose account no report named yet goes to any
+    /// account of its upstream.
+    fn routes_to(&self, route: &Route) -> bool {
+        match (&self.route, route) {
+            (ProxyRoute::OwnLogin, Route::Tool(tool)) => *tool == self.tool,
+            (ProxyRoute::Keyed { upstream }, Route::Account(account)) => {
+                account.upstream == *upstream
+                    && (self.account.as_ref()).is_none_or(|sent| sent == account)
+            }
+            _ => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

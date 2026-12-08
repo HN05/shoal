@@ -281,16 +281,22 @@ leaves.
 
 ### Upstream limits
 
-The [proxy](agents.md#retrying-proxy) of a running agent may find its tool's upstream
-rate-limited or out of quota. Queued agents of that tool then wait with
-`upstream_limit`, and others start ahead of them. They wait until:
+The [proxy](agents.md#retrying-proxy) of a running agent may find its upstream
+rate-limited or out of quota for the model a request named. The queued agents
+that would send requests of that model to that upstream, as the same account,
+then wait with `upstream_limit`, and others start ahead of them. A queued
+agent's model is its restore's last limited model, or else its `--model` or
+its tool's configured `model`. One with neither starts. A proxy without an
+`upstream` and a `key` sends each agent's own login, so its limits hold the
+queued agents of the same tool and model. They wait until:
 
 - the reset the upstream names, or, without one, 15 minutes after the proxy
   last met the limit, or
-- a request through any proxy of that tool succeeds.
+- a request of the same model to the same upstream and account succeeds
+  through any proxy.
 
-The daemon log names each limit a proxy reports, with its execution, kind and
-end, and when it lifts.
+The daemon log names each limit a proxy reports, with its execution, kind,
+model, upstream and end, and when it lifts.
 
 ### Where an admitted agent runs
 
@@ -572,8 +578,9 @@ Each `entry` gives:
   - `disk`, `max_heavy_agents`, `max_jobs`, `repository_limit`, `permits` or
     `reading`,
   - `cpu`, with the `busy` and `level` percentages,
-  - `upstream_limit`, with the `limit`, `rate_limited` or `exhausted`, and the
-    Unix-seconds `until`,
+  - `upstream_limit`, with the `limit`, `rate_limited` or `exhausted`, the
+    Unix-seconds `until`, and the `model` and `upstream` it was met on when
+    they are known,
   - `moving`, while a move takes its space,
   - `hub`, for a restore whose start found the hub out of reach, until this
     machine reaches it;

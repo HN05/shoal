@@ -109,11 +109,16 @@ pub enum HeldBy {
     /// Its restore's last start failed because this machine did not reach
     /// the hub, which the restore waits to reach.
     Hub,
-    /// The proxy of a running agent of the same tool found its upstream
-    /// under `limit`, which stands until `until`.
+    /// The proxy of a running agent found the upstream the entry would
+    /// send its requests to under `limit`, which stands until `until`: for
+    /// `model`, at `upstream` when its proxy sends its own key.
     UpstreamLimit {
         limit: crate::executions::ServiceLimit,
         until: crate::time::UnixTime,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        upstream: Option<String>,
     },
 }
 

@@ -75,6 +75,8 @@ pub struct QueuedRow {
     pub mode: Option<crate::config::modes::ModeName>,
     /// The agent it starts.
     pub agent: shoal_protocol::agent::Agent,
+    /// The model a launch asks for over the configured one.
+    pub model: Option<String>,
     /// Whether a recorded move takes its space, which holds it until the
     /// move ends.
     pub moving: bool,
@@ -109,6 +111,7 @@ pub fn queued_rows(db: &rusqlite::Connection) -> Result<Vec<QueuedRow>> {
                 job: shoal_store::jobs::queued_job(row)?,
                 mode: queued.entry().mode.clone(),
                 agent: queued.entry().agent.clone(),
+                model: queued.requested_model().map(str::to_owned),
                 moving: row.get("moving")?,
                 blocked: row.get("blocked")?,
                 at_once: queued.entry().starts_at_once,

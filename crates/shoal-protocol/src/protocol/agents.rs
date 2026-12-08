@@ -106,20 +106,23 @@ pub enum AgentMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resets_at: Option<crate::time::UnixTime>,
     },
-    /// The limit the upstream of `execution`'s proxy is under, which its
-    /// wrapper reports so queued agents of the same tool wait it out;
-    /// `None` once another proxy replaces it or none runs.
+    /// A limit the upstream of `execution`'s proxy is under, which its
+    /// wrapper reports so queued agents that would meet it wait it out;
+    /// `None` forgets every limit the proxy reported, once another proxy
+    /// replaces it or none runs.
     ReportUpstreamLimit {
         workspace: SpaceSelector,
         execution: ExecutionId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         limit: Option<crate::executions::UpstreamLimit>,
     },
-    /// The upstream answered a request of `execution`'s proxy, which its
-    /// wrapper reports so the limits other agents of its tool met lift.
+    /// The upstream answered a request of `execution`'s proxy of `key`,
+    /// which its wrapper reports so the limits of that key lift.
     ReportUpstreamAnswered {
         workspace: SpaceSelector,
         execution: ExecutionId,
+        #[serde(default)]
+        key: crate::executions::LimitKey,
     },
     /// The agent `execution` runs read a key from its terminal at `at`, as
     /// its wrapper finds by the terminal's access time.

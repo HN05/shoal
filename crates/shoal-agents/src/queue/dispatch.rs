@@ -428,7 +428,7 @@ impl Agents {
             true => Light::default(),
             false => self.light(daemon).await?,
         };
-        let upstream_limited = self.upstream_limited(&queued).await?;
+        let upstream_limited = self.upstream_limited(daemon, &queued).await?;
         let hub_waits = (self.agent_queue).hub_waits(daemon.elsewhere().reaches_other_machines());
         let carriers = self.carriers();
         let mut restores = HashMap::new();
@@ -446,6 +446,7 @@ impl Agents {
             job,
             mode,
             agent: _,
+            model: _,
             moving,
             // Its blockers hold it.
             blocked: _,
@@ -515,25 +516,6 @@ impl Agents {
             upstream_limited,
             light,
         })
-    }
-
-    /// The agents of `queued` whose tool's upstream stands under a limit,
-    /// with the hold each waits for.
-    async fn upstream_limited(
-        &self,
-        queued: &[QueuedRow],
-    ) -> Result<HashMap<QueueEntryId, HeldBy>> {
-        if queued.is_empty() {
-            return Ok(HashMap::new());
-        }
-        let limits = self.tool_limits(UnixTime::now()).await?;
-        Ok((queued.iter())
-            .filter(|row| row.kind != QueueKind::Job)
-            .filter_map(|row| {
-                let (limit, until) = *limits.get(&row.agent)?;
-                Some((row.id.clone(), HeldBy::UpstreamLimit { limit, until }))
-            })
-            .collect())
     }
 
     /// Sort `waiting` in rank order, each entry with its band; an entry

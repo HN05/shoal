@@ -342,6 +342,14 @@ states!(
     }
 );
 
+states!(
+    /// The API an agent's request speaks to its upstream.
+    UpstreamApi {
+        AnthropicMessages => "anthropic_messages",
+        OpenAiResponses => "openai_responses",
+    }
+);
+
 /// An opaque fingerprint of the key a proxy sends its upstream, which tells
 /// accounts apart without naming the key.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -355,14 +363,40 @@ impl AccountFingerprint {
     }
 }
 
+/// The upstream a proxy with its own `upstream` and `key` forwards to, and
+/// the account its key names there.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub struct UpstreamAccount {
+    pub upstream: String,
+    pub account: AccountFingerprint,
+}
+
+/// What an upstream limit, or an answer that lifts one, belongs to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub struct LimitKey {
+    /// The upstream and account of a proxy that sends its own key; none
+    /// for one that forwards each agent's own login.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<UpstreamAccount>,
+    /// The model the request named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
 /// A limit the proxy of an agent found its tool's upstream under, which
-/// holds back that tool's queued agents while it stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// holds back the queued agents that would send requests of its key while
+/// it stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct UpstreamLimit {
     pub limit: ServiceLimit,
     /// When the upstream said it lifts, such as a usage limit's reset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<crate::time::UnixTime>,
+    #[serde(default)]
+    pub key: LimitKey,
+    /// The API the refused request spoke.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api: Option<UpstreamApi>,
 }
 
 /// What `shoal restore --discard-agent` discarded in a space.

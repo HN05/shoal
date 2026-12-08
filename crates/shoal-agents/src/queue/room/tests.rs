@@ -15,6 +15,7 @@ fn entry(id: &str, kind: QueueKind) -> QueuedRow {
         job: None,
         mode: None,
         agent: "claude".into(),
+        model: None,
         moving: false,
         blocked: false,
         at_once: false,

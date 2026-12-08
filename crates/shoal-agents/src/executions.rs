@@ -1281,6 +1281,7 @@ impl Agents {
         // the demo it never ran learns so, as on the wrapper's own end.
         daemon.demos().demo_execution_ending(id).await;
         let demo = self.delete_execution_record(daemon, id).await?;
+        self.forget_execution_upstream_limits(id);
         self.close_demo_session(daemon, demo).await;
         Ok(())
     }
