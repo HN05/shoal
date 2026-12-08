@@ -53,6 +53,15 @@ pub enum SpaceCommand {
     /// workspace's Git branch instead.
     #[command(allow_missing_positional = true)]
     Rename(RenameArgs),
+    /// Move a space, with the spaces below it, below another space, or to
+    /// the top level with 0 as the parent.
+    ///
+    /// The space keeps its ID, number, branch, base, PR, links, threads,
+    /// files and agents; only its parent changes. Removing a space removes
+    /// the spaces below it, so move a child away first to keep it. Scoped
+    /// processes move only the spaces below their own, into a parent their
+    /// scope reaches.
+    Reparent(ReparentArgs),
     /// Read the worktrees of other spaces: their agent tools get each one
     /// as a readable directory.
     ///
@@ -149,6 +158,14 @@ pub struct RenameArgs {
     /// names the space.
     #[arg(long, conflicts_with = "space")]
     pub request: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ReparentArgs {
+    /// The space to move, by number or ID.
+    pub space: shoal_protocol::space_names::SpaceSelector,
+    /// The space it goes below, by number or ID; 0 makes it top-level.
+    pub parent: shoal_protocol::space_names::SpaceSelector,
 }
 
 #[derive(Debug, Args)]

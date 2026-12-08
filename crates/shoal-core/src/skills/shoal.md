@@ -323,6 +323,21 @@ The user's alerts report agent stops and exits that need them, thread posts,
 busy resources, pending approvals and cleanup Shoal did on its own. Reading them marks them read.
 Scoped callers read them as their `notifications` permission allows.
 
+## Place in the tree
+
+```sh
+shoal reparent 7 3    # Space 7 and the spaces below it go below space 3
+shoal reparent 7 0    # Space 7 becomes top-level
+```
+
+`shoal reparent` moves a space below another one that could take it as a new
+child, or to the top level. The space keeps everything but its parent: its
+branch base and PR stay as they are. Its pending approval requests go to the
+parties above it now. Its agent and the coordinators it leaves and gains get an
+alert. A removal or move of either parent or the space refuses it. Removing a
+space removes the spaces below it, so move a child away first to keep it. You
+move only the spaces below your own, into a parent your scope reaches.
+
 ## Space name
 
 `shoal rename "<name>"` names the space's work, in free text at most 40

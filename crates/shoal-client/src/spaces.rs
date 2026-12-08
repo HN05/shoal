@@ -127,6 +127,15 @@ pub fn rename_space(space: SpaceSelector, name: SpaceName) -> Prepared<Renamed> 
     Prepared::new(SpaceMethod::RenameSpace { space, name })
 }
 
+/// Move `space`, with the spaces below it, below `parent`, or to the top
+/// level for space 0.
+pub fn reparent_space(
+    space: SpaceSelector,
+    parent: SpaceSelector,
+) -> Prepared<Box<shoal_protocol::model::Reparented>> {
+    Prepared::new(SpaceMethod::ReparentSpace { space, parent })
+}
+
 /// Where the space `space` names runs: here, with its record, or on the
 /// other joined machine the hub lists it on.
 pub async fn locate(daemon: &impl Daemon, space: SpaceSelector) -> Result<Located> {

@@ -213,6 +213,32 @@ and chats alike:
   its `branch`, or null;
 - `children`: the spaces below it.
 
+## Move a space in the tree
+
+```sh
+shoal reparent 7 3    # 7 and the spaces below it go below 3
+shoal reparent 7 0    # 7 becomes top-level
+```
+
+`shoal reparent <SPACE> <PARENT>` moves a workspace or chat, with the spaces
+below it, below another space. `0` as the parent makes it top-level. The
+parent takes it as it takes a new child: a ready workspace or a chat of the
+same repository, or a chat without a repository, on this machine or another
+of the hub. It is never the space itself or one below it. A space already
+below the parent stays as it is.
+
+The space keeps its ID, number, branch, base, PR, links, threads, files and
+agents. [`shoal branch base set`](workspaces.md#base-branch) changes the base.
+Its pending approval requests, and those of the spaces below it, go to the
+parties above it now. Its agent and the coordinators it leaves and gains get
+an alert, except the party that moved it. `shoal log` shows the change as
+`parent_changed`.
+
+A removal or move of the space, its old parent or its new parent refuses the
+command until it ends. Scoped processes move only the spaces below their own,
+into a parent their scope reaches; one outside it follows
+[`control_any_space`](../design/permissions.md#reaching-any-space).
+
 ## Cleanup and removal
 
 A child keeps its parent from [idle](removal.md#what-keeps-a-workspace) and
@@ -232,7 +258,8 @@ cleanup of a deleted directory.
 - Each chat stops its agent. Unless it is disposable, it keeps a record, so
   `shoal restore` brings it back.
 
-A child that cannot go retains the parent.
+A child that cannot go retains the parent. To keep a child, move it
+elsewhere first with [`shoal reparent`](#move-a-space-in-the-tree).
 
 `shoal rm` names the children before asking, and its result names them in
 `children`. Each child's journal records a `removed` event with the cause

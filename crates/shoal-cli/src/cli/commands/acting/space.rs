@@ -24,7 +24,9 @@ pub(super) fn acting(command: &SpaceCommand) -> Option<Acting> {
         SpaceCommand::Unread(args) => {
             spaces::reading(spaces::Reading::Unread, args.reading.reads.clone())
         }
+        // It names both spaces, so it picks none.
         SpaceCommand::Inbox(_)
+        | SpaceCommand::Reparent(_)
         | SpaceCommand::List(_)
         | SpaceCommand::Status(_)
         | SpaceCommand::Log(_) => return None,
