@@ -111,10 +111,9 @@ numbers a task space as any space and lists it with its task.
 Spaces form one tree through one parent link, `space_parents`. It records a
 workspace created below another and a chat opened below one alike.
 
-Every space but space 0 has one parent, never a space below it. The parent
-is set when the space is made, and changes only through `shoal reparent` or
-when a space moves up one level, as an absorb moves the spaces below the
-absorbed space. A top-level space's parent is space 0. Any other parent is a ready workspace or a chat
+Every space but space 0 has one parent, never a space below it. A top-level
+space's parent is space 0. [Reparenting](#reparenting) says how a space
+moves below another parent. Any other parent is a ready workspace or a chat
 of the space's own repository, a chat without a repository, or the system
 space. Shoal refuses a child in another repository, so spaces of several
 repositories share a parent only in a chat without one, in space 0, or in the
