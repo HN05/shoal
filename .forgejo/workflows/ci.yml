@@ -426,8 +426,9 @@ jobs:
       matrix:
         checks: ["${{ needs.gate.outputs.macos_checks }}"]
     # A Shoal runner on a Mac, as the rust job's: a workspace of its own at
-    # the commit, which starts from the seed build of main.
-    runs-on: macos
+    # the commit, which starts from the seed build of main. Both labels: the
+    # Mac's plain Forgejo runner also registers `macos`, and runs no workspace.
+    runs-on: [shoal, macos]
     # A Shoal runner never stops a running job on its own.
     timeout-minutes: 60
     defaults:
