@@ -208,11 +208,13 @@ impl Display for Reported<'_> {
             Route::Account(account) => format!("at {}", account.upstream),
             Route::Tool(tool) => format!("through {tool}'s own login"),
         };
+        let api = met.api.map(|api| format!(" over {api}"));
         write!(
             f,
-            "upstream limit {} until {} on {model} {route} reported by execution {execution}",
+            "upstream limit {} until {} on {model} {route}{} reported by execution {execution}",
             met.limit,
-            met.until.local_seconds()
+            met.until.local_seconds(),
+            api.unwrap_or_default()
         )
     }
 }
