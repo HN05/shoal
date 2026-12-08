@@ -1,6 +1,17 @@
-use crate::stand_in::Fixture;
+use crate::daemon::Hub;
+use crate::scope::Caller;
+use crate::stand_in::{Fixture, hub::Alone};
+use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_core::launches::SpaceRepository;
 use shoal_core::test_support::repository;
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::Member;
+use shoal_protocol::hub::directory::{HubView, Listed};
+use shoal_protocol::hub::packages::KeptPackage;
+use shoal_protocol::model::SpaceRef;
+use std::sync::{Arc, Mutex};
 
 use crate::model::Workspace;
 use shoal_protocol::space_names::SpaceSelector;
@@ -159,4 +170,179 @@ async fn a_space_moved_out_survives_its_old_parent_s_removal() {
         let found = manager.spaces.find_space(&kept.id).await.unwrap();
         assert!(found.is_some(), "{} went with its old parent", kept.name);
     }
+}
+
+/// A hub whose one space elsewhere is `far`, a chat without a repository
+/// on another machine, which takes any space but `refused`.
+struct Far {
+    far: SpaceRef,
+    refused: Arc<Mutex<Option<SpaceId>>>,
+}
+
+impl Far {
+    fn far() -> SpaceRef {
+        SpaceRef {
+            id: SpaceId::from("far"),
+            name: "Plan the release".into(),
+            worktree: None,
+        }
+    }
+}
+
+impl Hub for Far {
+    fn coordinator_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Alone.coordinator_elsewhere(id)
+    }
+
+    fn children_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceRef>>> {
+        Alone.children_elsewhere(id)
+    }
+
+    fn descendants_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Vec<SpaceRef>>> {
+        Alone.descendants_elsewhere(id)
+    }
+
+    fn ensure_parent_elsewhere<'a>(
+        &'a self,
+        space: Option<&'a SpaceId>,
+        repository: Option<&'a RepositoryId>,
+        parent: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<()>> {
+        if *parent != self.far.id {
+            return Alone.ensure_parent_elsewhere(space, repository, parent);
+        }
+        let refused = space.is_some() && space == self.refused.lock().unwrap().as_ref();
+        Box::pin(async move {
+            anyhow::ensure!(!refused, "parent far is below the space it would take");
+            Ok(())
+        })
+    }
+
+    fn hub_view<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<HubView>>> {
+        Alone.hub_view(caller)
+    }
+
+    fn kept_package<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<KeptPackage>>> {
+        Alone.kept_package(id)
+    }
+
+    fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Alone.listed(id)
+    }
+
+    fn waiting_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, usize> {
+        Alone.waiting_elsewhere(id)
+    }
+
+    fn machine_of<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<Option<(Member, Listed)>>> {
+        Alone.machine_of(selector)
+    }
+
+    fn record_keeper<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<Option<Member>>> {
+        Alone.record_keeper(selector)
+    }
+
+    fn origin_url_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<String>>> {
+        Alone.origin_url_elsewhere(id)
+    }
+
+    fn parent_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceRef>>> {
+        Alone.parent_elsewhere(id)
+    }
+
+    fn refuse_live_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Alone.refuse_live_elsewhere(id)
+    }
+
+    fn repository_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<SpaceRepository>> {
+        Alone.repository_elsewhere(id)
+    }
+
+    fn space_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Option<SpaceRef>> {
+        let listed = (*id == self.far.id).then(|| self.far.clone());
+        Box::pin(async move { listed })
+    }
+
+    fn reached_through_elsewhere<'a>(&'a self, root: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.reached_through_elsewhere(root)
+    }
+
+    fn reaches_elsewhere<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Alone.reaches_elsewhere(caller, id)
+    }
+}
+
+async fn with_far(
+    refused: impl Fn(&[Workspace; 4]) -> Option<SpaceId>,
+) -> (Fixture, [Workspace; 4]) {
+    // The hub is supplied before the spaces exist, so it reads the space
+    // it refuses once the test names it.
+    let refusing = Arc::new(Mutex::new(None::<SpaceId>));
+    let held = refusing.clone();
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        supplied.alone();
+        supplied.hub = Box::new(Far {
+            far: Far::far(),
+            refused: held.clone(),
+        });
+    })
+    .await;
+    let spaces = tree(&manager).await;
+    *refusing.lock().unwrap() = refused(&spaces);
+    (manager, spaces)
+}
+
+#[tokio::test]
+async fn a_space_moves_below_a_parent_on_another_machine_as_the_hub_lists_it() {
+    let (manager, [_, middle, leaf, _]) = with_far(|_| None).await;
+    let far = Far::far();
+
+    let moved = (manager.spaces)
+        .reparent(&*manager, &middle.id, &far.id, &SpaceId::root())
+        .await
+        .unwrap();
+
+    assert_eq!(moved.to, Some(far.clone()));
+    let id = middle.id.clone();
+    let link = (manager.spaces.store)
+        .read(move |db| shoal_store::parent_records::link(db, &id))
+        .await
+        .unwrap();
+    let (parent, record) = link.expect("the space links its parent elsewhere");
+    assert_eq!(parent, far.id);
+    assert_eq!(record.elsewhere.map(|listed| listed.name), Some(far.name));
+    assert_eq!(parent_of(&manager, &leaf.id).await, Some(middle.id));
+}
+
+#[tokio::test]
+async fn a_parent_elsewhere_that_refuses_the_space_leaves_it_where_it_was() {
+    let (manager, [root, middle, ..]) = with_far(|[_, middle, ..]| Some(middle.id.clone())).await;
+
+    let refused = (manager.spaces)
+        .reparent(&*manager, &middle.id, &Far::far().id, &SpaceId::root())
+        .await
+        .expect_err("the hub's listing puts far below the space");
+
+    let refusal = refused.to_string();
+    assert!(refusal.contains("below the space"), "{refusal}");
+    assert_eq!(parent_of(&manager, &middle.id).await, Some(root.id));
 }
