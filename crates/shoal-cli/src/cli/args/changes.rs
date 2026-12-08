@@ -324,7 +324,8 @@ pub struct ReviewCancelArgs {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum PrCommand {
-    /// List or search the PRs of the workspace's repository or another one, newest first.
+    /// List or search the PRs of the workspace's repository or another one: best matches first
+    /// for a search with text where the forge ranks them, else newest first.
     Ls(PrLsArgs),
     /// Push the workspace branch, open a PR for it or find its open PR, and link it.
     Open(PrOpenArgs),
@@ -476,7 +477,8 @@ pub struct PrUpdateArgs {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum IssueCommand {
-    /// List or search the issues of the workspace's repository or another one, newest first.
+    /// List or search the issues of the workspace's repository or another one: best matches
+    /// first for a search with text where the forge ranks them, else newest first.
     Ls(IssueLsArgs),
     /// Open an issue in the space's repository or another one.
     Open(IssueOpenArgs),

@@ -125,10 +125,10 @@ impl GitHubShapes for GitHub {
 const SEARCH_PAGE: usize = 100;
 
 /// Up to `search.limit` issues or PRs of the repository that GitHub's
-/// search matches, newest first. Matching both ways takes the keyword
-/// matches alone when the search by meaning fails, such as under its rate
-/// limit or on a server without it, since a keyword search matched them
-/// before there was one.
+/// search matches, in the search's [`Order`]. Matching both ways takes the
+/// keyword matches alone when the search by meaning fails, such as under
+/// its rate limit or on a server without it, since a keyword search matched
+/// them before there was one.
 async fn searched(
     repo: &ForgeRepo,
     account: &Account,
@@ -136,7 +136,8 @@ async fn searched(
     search: &Search,
 ) -> Result<Vec<Value>> {
     let query = encode(&search_query(repo, kind, search), false);
-    let found = |search_type| search_pages(repo, account, &query, search_type, search.limit);
+    let order = Order::of(search);
+    let found = |search_type| search_pages(repo, account, &query, search_type, order, search.limit);
     match search.matched_by() {
         Matching::Keyword => found(SearchType::Keyword).await,
         Matching::Meaning => found(SearchType::Hybrid).await,
@@ -158,18 +159,46 @@ enum SearchType {
     Hybrid,
 }
 
+/// The order GitHub's search lists its matches in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Order {
+    /// GitHub's best match first, so that the limit keeps the best matches.
+    BestMatch,
+    Newest,
+}
+
+impl Order {
+    /// Best match first for a search with text, which GitHub ranks.
+    fn of(search: &Search) -> Self {
+        match search.text {
+            Some(_) => Self::BestMatch,
+            None => Self::Newest,
+        }
+    }
+
+    /// The search request's parameters for the order; GitHub's own order
+    /// is best match first.
+    fn parameters(self) -> &'static str {
+        match self {
+            Self::BestMatch => "",
+            Self::Newest => "&sort=created&order=desc",
+        }
+    }
+}
+
 /// Up to `limit` items GitHub's search of `search_type` finds for the
-/// encoded `query`, newest first.
+/// encoded `query`, in `order`.
 async fn search_pages(
     repo: &ForgeRepo,
     account: &Account,
     query: &str,
     search_type: SearchType,
+    order: Order,
     limit: usize,
 ) -> Result<Vec<Value>> {
     let mut found = Vec::new();
     for page in 1.. {
-        let request = search_request(query, search_type, page);
+        let request = search_request(query, search_type, order, page);
         let response = repo.send(account, &request).await?;
         let items = response["items"]
             .as_array()
@@ -184,21 +213,21 @@ async fn search_pages(
 }
 
 /// The request for `page` of GitHub's search of `search_type` for the
-/// encoded `query`, counted against that search's rate limit.
-fn search_request(query: &str, search_type: SearchType, page: usize) -> Request {
+/// encoded `query` in `order`, counted against that search's rate limit.
+fn search_request(query: &str, search_type: SearchType, order: Order, page: usize) -> Request {
     let (parameter, limit) = match search_type {
         SearchType::Keyword => ("", "search"),
         SearchType::Hybrid => ("&search_type=hybrid", "semantic_search"),
     };
-    let endpoint = format!(
-        "search/issues?q={query}{parameter}&sort=created&order=desc&per_page={SEARCH_PAGE}&page={page}"
-    );
+    let order = order.parameters();
+    let endpoint =
+        format!("search/issues?q={query}{parameter}{order}&per_page={SEARCH_PAGE}&page={page}");
     Request::get(endpoint).counted_against(limit)
 }
 
-/// The `keyword` matches with the `meaning` matches they miss, newest
-/// first, cut to `limit`. GitHub numbers issues and PRs together in the
-/// order they are opened.
+/// The `keyword` matches in their order, then the `meaning` matches they
+/// miss in theirs, cut to `limit`. Exact matches, such as of an error
+/// message or a flag, thus stay ahead of matches by meaning.
 fn merged(keyword: Vec<Value>, meaning: Vec<Value>, limit: usize) -> Vec<Value> {
     let mut items = keyword;
     for item in meaning {
@@ -206,7 +235,6 @@ fn merged(keyword: Vec<Value>, meaning: Vec<Value>, limit: usize) -> Vec<Value> 
             items.push(item);
         }
     }
-    items.sort_by_key(|item| std::cmp::Reverse(item["number"].as_u64()));
     items.truncate(limit);
     items
 }

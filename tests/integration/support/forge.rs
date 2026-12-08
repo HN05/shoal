@@ -122,8 +122,19 @@ impl Drop for Server {
     }
 }
 
-/// GitHub's search request for `query`, page `page`.
+/// GitHub's search request for `query`, page `page`, newest first, as a
+/// listing without text sends it.
 pub fn github_search(query: &str, page: u32) -> String {
+    github_search_in(query, "&sort=created&order=desc", page)
+}
+
+/// GitHub's search request for `query`, page `page`, best match first, as a
+/// search with text sends it.
+pub fn github_text_search(query: &str, page: u32) -> String {
+    github_search_in(query, "", page)
+}
+
+fn github_search_in(query: &str, order: &str, page: u32) -> String {
     let query: String = query
         .bytes()
         .map(|byte| match byte {
@@ -133,5 +144,5 @@ pub fn github_search(query: &str, page: u32) -> String {
             _ => format!("%{byte:02X}"),
         })
         .collect();
-    format!("GET search/issues?q={query}&sort=created&order=desc&per_page=100&page={page}")
+    format!("GET search/issues?q={query}{order}&per_page=100&page={page}")
 }

@@ -30,7 +30,8 @@ pub const MAX_LIMIT: usize = 1000;
 /// How many open items a picker offers.
 const PICKER_LIMIT: usize = 200;
 
-/// Which issues or PRs a listing returns, newest first.
+/// Which issues or PRs a listing returns: the forge's best matches first for
+/// a search with text where the forge ranks them, else newest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Search {
     pub state: StateFilter,

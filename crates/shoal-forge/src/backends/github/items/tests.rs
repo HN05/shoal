@@ -75,6 +75,8 @@ async fn found(
     (numbers, lines)
 }
 
+/// A search with words takes GitHub's best match first, and one without
+/// lists newest first.
 #[tokio::test]
 async fn each_match_sends_its_own_search_and_a_search_without_words_only_keywords() {
     let meaning = || items(&[4]);
@@ -83,7 +85,7 @@ async fn each_match_sends_its_own_search_and_a_search_without_words_only_keyword
     assert_eq!(
         sent,
         [
-            "GET /api/v3/search/issues?q=repo%3Ateam%2Frepo%20is%3Aissue%20is%3Aopen%20proxy&sort=created&order=desc&per_page=100&page=1"
+            "GET /api/v3/search/issues?q=repo%3Ateam%2Frepo%20is%3Aissue%20is%3Aopen%20proxy&per_page=100&page=1"
         ]
     );
     let (by_meaning, sent) = found(Some("proxy"), Matching::Meaning, 30, meaning).await;
@@ -91,22 +93,44 @@ async fn each_match_sends_its_own_search_and_a_search_without_words_only_keyword
     assert_eq!(
         sent,
         [
-            "GET /api/v3/search/issues?q=repo%3Ateam%2Frepo%20is%3Aissue%20is%3Aopen%20proxy&search_type=hybrid&sort=created&order=desc&per_page=100&page=1"
+            "GET /api/v3/search/issues?q=repo%3Ateam%2Frepo%20is%3Aissue%20is%3Aopen%20proxy&search_type=hybrid&per_page=100&page=1"
         ]
     );
     let (all, sent) = found(None, Matching::Both, 30, meaning).await;
     assert_eq!(all.unwrap(), [5, 3]);
-    assert!(
-        !sent.iter().any(|line| line.contains("search_type")),
-        "{sent:?}"
+    assert_eq!(
+        sent,
+        [
+            "GET /api/v3/search/issues?q=repo%3Ateam%2Frepo%20is%3Aissue%20is%3Aopen&sort=created&order=desc&per_page=100&page=1"
+        ]
     );
 }
 
 #[tokio::test]
-async fn matching_both_ways_adds_the_meaning_matches_keywords_miss_newest_first() {
+async fn matching_both_ways_adds_the_meaning_matches_keywords_miss_after_them() {
     let (both, sent) = found(Some("proxy"), Matching::Both, 3, || items(&[4, 3, 1])).await;
-    assert_eq!(both.unwrap(), [5, 4, 3]);
+    assert_eq!(both.unwrap(), [5, 3, 4]);
     assert_eq!(sent.len(), 2, "{sent:?}");
+}
+
+/// An older exact match stays ahead of newer matches by meaning, and the
+/// limit cuts the meaning matches first.
+#[test]
+fn merging_keeps_each_search_s_order_with_the_keyword_matches_first() {
+    let numbers =
+        |numbers: &[u64]| -> Vec<Value> { numbers.iter().map(|n| json!({"number": n})).collect() };
+    let merged_numbers = |limit| -> Vec<u64> {
+        merged(
+            numbers(&[3926, 12]),
+            numbers(&[4996, 3926, 4995, 100]),
+            limit,
+        )
+        .iter()
+        .map(|item| item_number(item).unwrap())
+        .collect()
+    };
+    assert_eq!(merged_numbers(10), [3926, 12, 4996, 4995, 100]);
+    assert_eq!(merged_numbers(3), [3926, 12, 4996]);
 }
 
 #[tokio::test]

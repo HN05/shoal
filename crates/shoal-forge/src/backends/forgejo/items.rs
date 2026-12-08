@@ -204,7 +204,9 @@ fn exclusive_scope(name: &str) -> Option<&str> {
     (!scope.is_empty() && !value.is_empty()).then_some(scope)
 }
 
-/// The issue list endpoint that runs `search` for items of `kind`.
+/// The issue list endpoint that runs `search` for items of `kind`. A search
+/// with text asks for Forgejo's relevance order, which its API docs leave
+/// out, so that the limit keeps the best of its loose matches.
 fn search_endpoint(kind: ItemKind, search: &Search) -> String {
     let kind = match kind {
         ItemKind::Issue => "issues",
@@ -218,7 +220,7 @@ fn search_endpoint(kind: ItemKind, search: &Search) -> String {
         endpoint += &format!("&created_by={}", encode(author, false));
     }
     if let Some(text) = &search.text {
-        endpoint += &format!("&q={}", encode(text, false));
+        endpoint += &format!("&q={}&sort=relevance", encode(text, false));
     }
     endpoint
 }

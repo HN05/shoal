@@ -94,9 +94,9 @@ pub(crate) trait ItemShapes {
 /// What each forge does its own way with issues and PRs.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Items: ItemShapes + Backend {
-    /// Issues or PRs that `search` matches, newest first, through the
-    /// forge's search where it has one: the first `search.limit` matches at
-    /// least. The caller drops items beyond the limit and those in a state
+    /// Issues or PRs that `search` matches, in `Search`'s order, through
+    /// the forge's search where it has one: the first `search.limit`
+    /// matches at least. The caller drops items beyond the limit and those in a state
     /// the search leaves out.
     async fn list_items(
         &self,

@@ -632,15 +632,16 @@ shoal pr ls --state all --author dev
 shoal issue ls --repo team/review-bot missed  # search another repository
 ```
 
-`issue ls` and `pr ls` list the repository's issues or PRs, newest first,
-through the forge's own search. Words after the command are text to search for
-in titles and descriptions. `--match` says how the text matches:
+`issue ls` and `pr ls` list the repository's issues or PRs through the forge's
+own search, in the order [Reads](../design/forge.md#reads) gives. Words after
+the command are text to search for in titles and descriptions. `--match` says
+how the text matches:
 
 - `keyword` matches its words.
 - `meaning` matches through GitHub's search by meaning. Another forge refuses
   it.
 - `both`, the default, gives every keyword match and the meaning matches that
-  keyword search misses, newest first within `--limit`.
+  keyword search misses after them, within `--limit`.
 
 `both` gives the keyword matches alone on a forge without search by meaning,
 and when GitHub's search by meaning fails, such as under its rate limit.

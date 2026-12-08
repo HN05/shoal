@@ -8,7 +8,7 @@ mod branches;
 
 use support::{
     fixture::Base,
-    forge::{Server, github_search},
+    forge::{Server, github_search, github_text_search},
     git, git_with_identity, printed, repository_with,
 };
 
@@ -3389,7 +3389,7 @@ fn a_space_with_one_open_pr_merges_it_by_the_repositorys_default_style() {
 fn lists_search_through_the_forge_as_the_user_or_the_scoped_agent() {
     let fixture = Fixture::new(Forge::GitHub, "");
     fixture.respond(json!({
-        github_search("repo:team/project is:issue is:open flaky watch", 1):
+        github_text_search("repo:team/project is:issue is:open flaky watch", 1):
             {"body": {"items": [{"number": 40, "title": "Flaky watch", "state": "open",
                 "labels": [{"name": "bug"}]}]}},
     }));
@@ -3474,7 +3474,7 @@ fn lists_search_through_the_forge_as_the_user_or_the_scoped_agent() {
 
     let fixture = Fixture::new(Forge::Forgejo, AGENT_TOKEN);
     // Forgejo's issue search lists PRs without their branches, so each is read.
-    let search = "GET repos/team/project/issues?type=pulls&state=closed&labels=bug&created_by=dev&q=crash&limit=50&page=1";
+    let search = "GET repos/team/project/issues?type=pulls&state=closed&labels=bug&created_by=dev&q=crash&sort=relevance&limit=50&page=1";
     fixture.respond(json!({
         search: {"body": [{"number": 8, "pull_request": {}}, {"number": 9, "pull_request": {}}]},
         "GET repos/team/project/pulls/8": {"body": pull(8, "merged", "Fix crash", &["bug"])},
@@ -3520,8 +3520,7 @@ fn lists_search_through_the_forge_as_the_user_or_the_scoped_agent() {
 #[test]
 fn lists_search_another_repository_with_the_same_filters() {
     let fixture = Fixture::new(Forge::Forgejo, AGENT_TOKEN);
-    let search =
-        "GET repos/team/tool/issues?type=issues&state=all&labels=bug&q=crash&limit=50&page=1";
+    let search = "GET repos/team/tool/issues?type=issues&state=all&labels=bug&q=crash&sort=relevance&limit=50&page=1";
     fixture.respond(json!({
         search: {"body": [{"number": 5, "title": "Crash", "state": "closed",
             "labels": [{"name": "bug"}]}]},
@@ -6643,7 +6642,7 @@ fn item_commands_act_from_a_registered_checkout() {
         "GET repos/team/project/issues/40": {"body": {"number": 40, "title": "Flaky",
             "state": "open", "labels": []}},
         "POST repos/team/project/issues/40/comments": {"status": 201, "body": {"id": 1}},
-        github_search("repo:team/project is:issue is:open flaky", 1):
+        github_text_search("repo:team/project is:issue is:open flaky", 1):
             {"body": {"items": [{"number": 40, "title": "Flaky", "state": "open", "labels": []}]}},
         "GET repos/team/project/pulls/8": {"body": pull(8, "open", "Fix", &[])},
         "GET repos/team/project": {"body": {"owner": {"login": "team", "type": "User"}}},
@@ -6714,7 +6713,7 @@ fn item_commands_act_in_a_named_repository_without_a_workspace() {
         "GET repos/team/project/issues/40": {"body": {"number": 40, "title": "Flaky",
             "state": "open", "labels": []}},
         "POST repos/team/project/issues/40/comments": {"status": 201, "body": {"id": 1}},
-        github_search("repo:team/project is:issue is:open flaky", 1):
+        github_text_search("repo:team/project is:issue is:open flaky", 1):
             {"body": {"items": [{"number": 40, "title": "Flaky", "state": "open", "labels": []}]}},
         "GET repos/team/project/labels?per_page=100&page=1": {"body": [{"name": "bug"}]},
         "GET repos/team/project/pulls/8": {"body": open},

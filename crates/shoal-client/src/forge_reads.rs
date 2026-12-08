@@ -66,8 +66,8 @@ pub async fn labels(daemon: &impl Daemon, target: RepoTarget) -> Result<Vec<Labe
     pages(daemon, ItemMethod::Labels { target }).await
 }
 
-/// Issues or PRs of the `target` repository that `search` matches, newest
-/// first.
+/// Issues or PRs of the `target` repository that `search` matches, in
+/// `Search`'s order.
 pub async fn list_items(
     daemon: &impl Daemon,
     target: RepoTarget,

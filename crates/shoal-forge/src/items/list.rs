@@ -10,7 +10,8 @@ use shoal_forge_types::{
 /// Listing issues and PRs.
 #[shoal_forge_derive::extension(pub ListRequests)]
 impl ForgeRepo {
-    /// Up to `search.limit` issues or PRs that `search` matches, newest first.
+    /// Up to `search.limit` issues or PRs that `search` matches, in
+    /// `Search`'s order.
     pub async fn list(
         &self,
         account: &Account,

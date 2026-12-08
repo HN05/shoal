@@ -338,10 +338,15 @@ subscriptions. One machine reads them for the whole hub, as
 [Open items](links.md#open-items) says.
 
 A search uses each forge's own search, and reads pages only until the limit is
-met. A search for words matches them both ways by default. GitHub's search by
+met. A search with text lists the forge's best matches first where the forge
+ranks them, as Forgejo and GitHub do, so the limit keeps the best of loose
+matches. Elsewhere, and without text, a search lists newest first.
+
+A search for words matches them both ways by default. GitHub's search by
 meaning misses exact matches that keyword search finds, such as an error
-message or a flag, so `both` adds its matches to the keyword ones. When search
-by meaning fails, such as under GitHub's stricter rate limit for it or on a
+message or a flag, so `both` lists the keyword matches first and then the
+matches by meaning they miss, each in its search's order. When search by
+meaning fails, such as under GitHub's stricter rate limit for it or on a
 server without it, `both` gives the keyword matches alone. The default thus
 never fails a search that keyword matching answers.
 

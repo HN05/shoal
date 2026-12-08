@@ -33,7 +33,8 @@ fn added_exclusive_labels_replace_those_of_their_scope() {
 }
 
 #[test]
-/// Matching both ways is Forgejo's keyword search.
+/// Matching both ways is Forgejo's keyword search. Only a search with text
+/// ranks by relevance; Forgejo lists others newest first.
 fn searches_go_through_the_issue_list_for_either_kind() {
     let mut search = Search {
         state: StateFilter::All,
@@ -52,6 +53,6 @@ fn searches_go_through_the_issue_list_for_either_kind() {
     search.text = Some("watch timeout".into());
     assert_eq!(
         search_endpoint(ItemKind::Pr, &search),
-        "issues?type=pulls&state=all&labels=area%2Fcli%2Cbug&created_by=claude-dev&q=watch%20timeout"
+        "issues?type=pulls&state=all&labels=area%2Fcli%2Cbug&created_by=claude-dev&q=watch%20timeout&sort=relevance"
     );
 }
