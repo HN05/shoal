@@ -578,7 +578,7 @@ pub enum Ended {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
-    Prepared(Prepared),
+    Prepared(Box<Prepared>),
     Opened(OpenOutcome),
     Merged(MergedBranch),
     Unmerged(Unmerged),
@@ -591,6 +591,17 @@ pub enum Outcome {
 pub struct Prepared {
     pub workspace: Box<Workspace>,
     pub agent: Option<QueueEntry>,
+}
+
+impl TryFrom<Outcome> for Prepared {
+    type Error = anyhow::Error;
+
+    fn try_from(outcome: Outcome) -> anyhow::Result<Self> {
+        let Outcome::Prepared(prepared) = outcome else {
+            anyhow::bail!("the operation ended with an unexpected outcome");
+        };
+        Ok(*prepared)
+    }
 }
 
 // What each kind of operation returns, read from its outcome.
@@ -610,7 +621,6 @@ macro_rules! outcomes {
 }
 
 outcomes!(
-    Prepared(Prepared),
     Opened(OpenOutcome),
     Merged(MergedBranch),
     Unmerged(Unmerged),

@@ -101,7 +101,7 @@ async fn work(caller: Caller<'_>, spec: OperationSpec, reporter: &Reporter<'_>) 
         OperationSpec::Prepare { workspace, steps } => {
             prepare::prepare(caller, workspace, steps, reporter)
                 .await
-                .map(Outcome::Prepared)
+                .map(|prepared| Outcome::Prepared(Box::new(prepared)))
         }
         OperationSpec::OpenPull { workspace, options } => {
             open_pull::push_and_open(caller, workspace, options, reporter)

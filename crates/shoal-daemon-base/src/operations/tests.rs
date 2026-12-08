@@ -94,7 +94,9 @@ async fn the_reported_end_takes_effect_once_the_worker_exits_after_its_output() 
         workspace: Box::new(workspace),
         agent: None,
     };
-    entry.report_end(Ended::Succeeded(Box::new(Outcome::Prepared(prepared))));
+    entry.report_end(Ended::Succeeded(Box::new(Outcome::Prepared(Box::new(
+        prepared,
+    )))));
     assert!(
         entry.events_from(0).1.is_none(),
         "the worker has not exited"
