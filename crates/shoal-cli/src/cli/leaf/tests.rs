@@ -187,6 +187,7 @@ pins! {
     release_sim: resources::ReleaseSimArgs,
     read: space::ReadArgs,
     rename: space::RenameArgs,
+    reparent: space::ReparentArgs,
     repo_add: repository::RepoAddArgs,
     repo_config: repository::RepoConfigArgs,
     repo_labels: repository::LabelsArgs,

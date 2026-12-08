@@ -351,6 +351,15 @@
     "seq": 1036
   },
   {
+    "created_at": 1795901980,
+    "id": 36,
+    "kind": "space_reparented",
+    "message": "message 33",
+    "read": false,
+    "sender": "user",
+    "seq": 1036
+  },
+  {
     "created_at": 1795902040,
     "id": 37,
     "kind": "base_changed",

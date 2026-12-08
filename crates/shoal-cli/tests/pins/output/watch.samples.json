@@ -1174,6 +1174,15 @@
         "seq": 1014
       },
       {
+        "created_at": 1795900660,
+        "id": 14,
+        "kind": "space_reparented",
+        "message": "message 11",
+        "read": false,
+        "sender": "shoal",
+        "seq": 1014
+      },
+      {
         "created_at": 1795900720,
         "id": 15,
         "kind": "base_changed",

@@ -1,0 +1,33 @@
+[
+  {
+    "changed": true,
+    "from": {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "name": "Plan the release"
+    },
+    "space": {
+      "id": "00000000-0000-0000-0000-000000000007",
+      "name": "Retry login",
+      "worktree": {
+        "branch": "retry-login"
+      }
+    },
+    "to": null
+  },
+  {
+    "changed": false,
+    "from": {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "name": "Plan the release"
+    },
+    "space": {
+      "id": "00000000-0000-0000-0000-000000000007",
+      "name": "Retry login",
+      "worktree": {}
+    },
+    "to": {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "name": "Plan the release"
+    }
+  }
+]

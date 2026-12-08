@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "RefWorktree": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceRef": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RefWorktree"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "changed": {
+      "type": "boolean"
+    },
+    "from": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space": {
+      "$ref": "#/$defs/SpaceRef"
+    },
+    "to": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "space",
+    "from",
+    "to",
+    "changed"
+  ],
+  "title": "Reparented",
+  "type": "object"
+}

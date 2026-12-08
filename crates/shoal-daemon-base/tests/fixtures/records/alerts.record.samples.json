@@ -280,6 +280,13 @@
     "subject": null
   },
   {
+    "kind": "space_reparented",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
     "kind": "base_changed",
     "message": "Seen",
     "relayed_files": [],

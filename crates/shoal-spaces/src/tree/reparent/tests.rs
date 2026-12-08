@@ -313,20 +313,29 @@ async fn with_far(
 
 #[tokio::test]
 async fn a_space_moves_below_a_parent_on_another_machine_as_the_hub_lists_it() {
-    let (manager, [_, middle, leaf, _]) = with_far(|_| None).await;
+    let manager = Fixture::new().await;
+    let [_, middle, leaf, _] = tree(&manager).await;
     let far = Far::far();
+    // The parent as `Spaces::reparent` links it, with what the hub lists.
+    let parent = crate::tree::Parent {
+        id: far.id.clone(),
+        elsewhere: Some(shoal_store::parent_records::ListedParent::of(&far)),
+    };
+    let held = [
+        manager.spaces.space_removals.clone(),
+        manager.spaces.completed_owners.clone(),
+    ];
+    let id = middle.id.clone();
 
-    let moved = (manager.spaces)
-        .reparent(&*manager, &middle.id, &far.id, &SpaceId::root())
+    let (moved, link) = (manager.spaces.store)
+        .write(move |tx| {
+            let (moved, _) = super::reparent(tx, &id, Some(&parent), &held, SpaceId::root())?;
+            Ok((moved, shoal_store::parent_records::link(tx, &id)?))
+        })
         .await
         .unwrap();
 
     assert_eq!(moved.to, Some(far.clone()));
-    let id = middle.id.clone();
-    let link = (manager.spaces.store)
-        .read(move |db| shoal_store::parent_records::link(db, &id))
-        .await
-        .unwrap();
     let (parent, record) = link.expect("the space links its parent elsewhere");
     assert_eq!(parent, far.id);
     assert_eq!(record.elsewhere.map(|listed| listed.name), Some(far.name));

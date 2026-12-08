@@ -39,6 +39,7 @@
         "journal_bounded",
         "blockers_changed",
         "space_absorbed",
+        "space_reparented",
         "base_changed",
         "branches_conflict",
         "item_activity",
