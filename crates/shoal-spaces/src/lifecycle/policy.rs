@@ -25,8 +25,8 @@ pub struct CompletedAncestor {
 }
 
 /// Sweeps report it as a cleanup reason, and removal refuses with it at
-/// every stage. A space that cannot have the item, such as a chat a hold,
-/// never has the retention.
+/// every stage. A space that cannot have the item never has the
+/// retention.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retention {
     Held,
@@ -34,8 +34,8 @@ pub enum Retention {
     WaitingThread,
     PrProposal,
     PushRequest,
-    /// A launch in the agent queue or starting, or a chat's restore once the
-    /// daemon starts agents again.
+    /// A launch in the agent queue or starting, or a restore once the daemon
+    /// starts agents again.
     QueuedAgent,
     /// A conversion's agent restarts in or from the workspace once its turn
     /// ends.

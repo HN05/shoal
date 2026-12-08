@@ -76,10 +76,7 @@ impl Hub {
     /// and of each that could not end, which then runs on both machines.
     /// Returns the spaces it no longer has.
     pub(crate) async fn retire(&self, daemon: &dyn Daemon, spaces: Vec<SpaceId>) -> Vec<SpaceId> {
-        let (mut found, mut retired) = found_spaces(daemon, spaces).await;
-        // A chat in a workspace's worktree goes first, since the removal of
-        // that workspace would take it along unconfirmed.
-        found.sort_by_key(|space| space.worktree().is_some());
+        let (found, mut retired) = found_spaces(daemon, spaces).await;
         for space in found {
             match self.retire_one(daemon, &space).await {
                 Ok(()) => retired.push(space.id),

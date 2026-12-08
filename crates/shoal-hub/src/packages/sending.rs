@@ -365,7 +365,7 @@ pub(super) fn packages_hold(space: &Space, recording: &HashSet<SpaceId>) -> bool
     packageable(space) && !recording.contains(&space.id)
 }
 
-/// Whether a package can hold `space`: a chat, or a workspace whose
+/// Whether a package can hold `space`: one without a worktree, or one whose
 /// worktree is ready. A task's space stays on its machine.
 fn packageable(space: &Space) -> bool {
     space.task().is_none()

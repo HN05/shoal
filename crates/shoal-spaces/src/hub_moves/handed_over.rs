@@ -85,9 +85,9 @@ impl Spaces {
         }
     }
 
-    /// Wait until `space`, a workspace an import or a takeover brought here,
-    /// is prepared: its worktree made and its setup run. A chat has nothing
-    /// to wait for.
+    /// Wait until `space`, which an import or a takeover brought here, is
+    /// prepared: its worktree made and its setup run. A space without a
+    /// worktree has nothing to wait for.
     async fn wait_until_prepared(&self, space: &Space) -> Result<()> {
         if space.worktree().is_none() {
             return Ok(());

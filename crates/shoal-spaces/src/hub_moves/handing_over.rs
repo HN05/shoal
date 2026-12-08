@@ -18,8 +18,9 @@ impl Spaces {
     /// the mode whose definition the launch's mode, else its own, takes,
     /// which a setup's is, and its lifetime. Its mode must
     /// start a space in its repository or without one as it is, which it
-    /// keeps. Its kind may differ from its mode's, as a chat that a start
-    /// without a branch began in `worker` does, so any kind fits.
+    /// keeps. Whether it has a worktree may differ from what its mode
+    /// starts, as for a start without a branch in `worker`, so either
+    /// fits.
     pub async fn package_start(
         &self,
         daemon: &dyn Daemon,
@@ -56,7 +57,7 @@ impl Spaces {
         })
     }
 
-    /// By the key machines match repositories by: none for a chat without
+    /// By the key machines match repositories by: none for a space without
     /// one.
     async fn handover_origin(&self, daemon: &dyn Daemon, space: &Space) -> Result<Option<String>> {
         let Some(id) = space.repository_id() else {
