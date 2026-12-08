@@ -471,7 +471,11 @@ These keep a workspace from idle cleanup:
 - open [threads](threads.md),
 - pending PR proposals and push requests,
 - the CI runs of a merge the space follows,
-- failed checks.
+- failed checks,
+- a space below it, here or on another machine.
+
+A space below goes through its own cleanup first. The parent's idle timer
+starts once its last child is gone.
 
 The running agent of the nearest space above with one also keeps it, in any
 turn state, while no agent of the space's own works there. That holds when no
@@ -508,7 +512,8 @@ These also keep it from idle cleanup:
 - a session Shoal saved, as saved agents keep a workspace,
 - a completion,
 - an assigned issue,
-- a watched PR.
+- a watched PR,
+- a space below it.
 
 Merged cleanup removes a chat whose agent has been stopped for its
 `idle_minutes` and that has no space below it. Cleanup after `shoal done`

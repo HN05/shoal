@@ -215,9 +215,9 @@ and chats alike:
 
 ## Cleanup and removal
 
-A child keeps its parent only from
-[merged cleanup](removal.md#merged-workspaces). The parent's idle, completion
-and PR cleanup follow its own state.
+A child keeps its parent from [idle](removal.md#what-keeps-a-workspace) and
+[merged](removal.md#merged-workspaces) cleanup, until the child goes through
+its own cleanup. The parent's completion and PR cleanup follow its own state.
 
 ### Remove a parent
 

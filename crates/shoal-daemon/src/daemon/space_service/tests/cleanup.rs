@@ -98,6 +98,21 @@ async fn chat_with_workspace(
     (chat, opened)
 }
 
+/// Remove the workspace `opened` below a chat, which keeps the chat from
+/// idle cleanup while it remains.
+async fn remove_below(manager: &Manager, opened: &Workspace) {
+    manager
+        .spaces
+        .remove_selected(
+            manager,
+            &SpaceSelector::id(&opened.id),
+            crate::removal::UnsavedWork::default(),
+            crate::removal::InspectionPolicy::GitOnly,
+        )
+        .await
+        .unwrap();
+}
+
 /// Save a stopped agent for `shoal resume` in the space `id`, returning
 /// the execution it stopped as.
 async fn save_agent(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> ExecutionId {
@@ -1168,7 +1183,7 @@ async fn pr_cleanup_passes_over_a_stacked_workspace_it_removed_earlier() {
 }
 
 #[tokio::test]
-async fn idle_cleanup_removes_a_stopped_chat_with_the_workspaces_below_it() {
+async fn idle_cleanup_removes_a_stopped_chat_once_the_workspace_below_it_goes() {
     let (temp, manager) = crate::daemon::test_support::manager().await;
     let (chat, opened) = chat_with_workspace(&temp, &manager).await;
     // A running chat is in use.
@@ -1181,6 +1196,14 @@ async fn idle_cleanup_removes_a_stopped_chat_with_the_workspaces_below_it() {
         None
     );
     manager.agents.end_executions(&*manager, &chat.id).await;
+    assert_eq!(
+        (manager.spaces.cleanup_candidacy(&*manager, &chat.id))
+            .await
+            .unwrap()
+            .unwrap_err(),
+        CleanupReason::SpacesBelow
+    );
+    remove_below(&manager, &opened).await;
     let stopped = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
     assert!(stopped.worktree().is_none());
     let snapshot = (manager.spaces.cleanup_snapshot(&*manager, &stopped.id))
@@ -1198,14 +1221,13 @@ async fn idle_cleanup_removes_a_stopped_chat_with_the_workspaces_below_it() {
     );
     sweep(&manager, &mut timers).await.unwrap();
     assert!(manager.spaces.chats().await.unwrap().is_empty());
-    assert!(manager.spaces.workspace_by_id(&opened.id).await.is_err());
-    assert!(!opened.path.exists());
 }
 
 #[tokio::test]
 async fn automatic_cleanup_leaves_a_chat_restored_since_its_snapshot_running() {
     let (temp, manager) = crate::daemon::test_support::manager().await;
-    let (chat, _) = chat_with_workspace(&temp, &manager).await;
+    let (chat, opened) = chat_with_workspace(&temp, &manager).await;
+    remove_below(&manager, &opened).await;
     manager.agents.end_executions(&*manager, &chat.id).await;
     let snapshot = manager
         .spaces
@@ -1387,9 +1409,10 @@ async fn a_chats_open_question_keeps_it_from_every_unattended_removal() {
 }
 
 #[tokio::test]
-async fn a_link_made_while_idle_cleanup_starts_keeps_the_chat_and_its_workspaces() {
+async fn a_link_made_while_idle_cleanup_starts_keeps_the_chat() {
     let (temp, manager) = crate::daemon::test_support::manager().await;
     let (chat, opened) = chat_with_workspace(&temp, &manager).await;
+    remove_below(&manager, &opened).await;
     manager.agents.end_executions(&*manager, &chat.id).await;
     let stopped = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
     assert!(stopped.worktree().is_none());
@@ -1429,7 +1452,6 @@ async fn a_link_made_while_idle_cleanup_starts_keeps_the_chat_and_its_workspaces
             .unwrap()
             .is_some_and(|space| space.worktree().is_none())
     );
-    assert!(manager.spaces.workspace_by_id(&opened.id).await.is_ok());
 }
 
 #[tokio::test]

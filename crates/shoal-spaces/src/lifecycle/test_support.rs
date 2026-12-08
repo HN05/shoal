@@ -51,7 +51,7 @@ impl Spaces {
         id: &SpaceId,
     ) -> Result<Result<Snapshot, CleanupReason>> {
         let space = self.present(id).await?;
-        (self.idle_candidacy(daemon, &space, &DirectoryUsers::default())).await
+        (self.idle_candidacy(daemon, &space, &DirectoryUsers::default(), &[])).await
     }
 
     /// [`Self::remove_unused`] of the space `selector` names.

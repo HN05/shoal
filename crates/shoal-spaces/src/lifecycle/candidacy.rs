@@ -169,14 +169,16 @@ impl Spaces {
         Ok(None)
     }
 
-    /// Checks what Shoal records first, then the worktree, whose processes
-    /// are read from `users`.
+    /// Checks what Shoal records first, then the spaces below it besides
+    /// those `gone`, then the worktree, whose processes are read from
+    /// `users`.
     async fn idle_signals(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         cancelled: &[IdleRestore],
         users: &process::DirectoryUsers,
+        gone: &[SpaceId],
     ) -> Result<Result<u64, CleanupReason>> {
         let stopped_at = match self
             .recorded_candidate(daemon, space, Rule::Idle, cancelled)
@@ -185,6 +187,9 @@ impl Spaces {
             Ok(stopped_at) => stopped_at,
             Err(reason) => return Ok(Err(reason)),
         };
+        if self.has_spaces_below(daemon, &space.id, gone).await? {
+            return Ok(Err(CleanupReason::SpacesBelow));
+        }
         let head = match space.to_workspace() {
             Some(workspace) => match self
                 .idle_worktree(daemon, workspace, cancelled, users)
@@ -200,14 +205,15 @@ impl Spaces {
 
     /// A candidate is one that assignment state does not keep, with no space
     /// below it, since its removal would take their work too, and a
-    /// worktree merged into the default branch and unused. Processes are
-    /// read from `users`.
+    /// worktree merged into the default branch and unused. The spaces
+    /// `gone` no longer count as below it. Processes are read from `users`.
     async fn merged_signals(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         cancelled: &[IdleRestore],
         users: &process::DirectoryUsers,
+        gone: &[SpaceId],
     ) -> Result<Option<u64>> {
         let Ok(stopped_at) = self
             .recorded_candidate(daemon, space, Rule::Merged, cancelled)
@@ -215,7 +221,7 @@ impl Spaces {
         else {
             return Ok(None);
         };
-        if self.has_spaces_below(daemon, &space.id).await? {
+        if self.has_spaces_below(daemon, &space.id, gone).await? {
             return Ok(None);
         }
         let head = match space.to_workspace() {
@@ -248,10 +254,10 @@ impl Spaces {
     ) -> Result<Option<u64>> {
         match rule {
             Rule::Idle => Ok(self
-                .idle_signals(daemon, space, cancelled, users)
+                .idle_signals(daemon, space, cancelled, users, &[])
                 .await?
                 .ok()),
-            Rule::Merged => self.merged_signals(daemon, space, cancelled, users).await,
+            Rule::Merged => (self.merged_signals(daemon, space, cancelled, users, &[])).await,
         }
     }
 
@@ -284,14 +290,16 @@ impl Spaces {
         }
     }
 
-    /// Processes in the worktree are read from `users`.
+    /// Processes in the worktree are read from `users`. The spaces `gone`,
+    /// which a cleanup run removes first, no longer count as below it.
     pub async fn idle_candidacy(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         users: &process::DirectoryUsers,
+        gone: &[SpaceId],
     ) -> Result<Result<Snapshot, CleanupReason>> {
-        let signals = match self.idle_signals(daemon, space, &[], users).await? {
+        let signals = match self.idle_signals(daemon, space, &[], users, gone).await? {
             Ok(signals) => signals,
             Err(reason) => return Ok(Err(reason)),
         };
@@ -302,10 +310,30 @@ impl Spaces {
         }))
     }
 
-    /// `None` when what Shoal records, or the worktree's commands, leases or
-    /// a process `users` finds there, keeps it. The worktree's Git state and
-    /// files are left to the full inspections when the timer starts and
-    /// when it expires, which fail or differ after any change to them.
+    /// [`Self::idle_candidacy`] for merged cleanup, which says nothing of
+    /// why it keeps a space.
+    pub async fn merged_candidacy(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        users: &process::DirectoryUsers,
+        gone: &[SpaceId],
+    ) -> Result<Option<Snapshot>> {
+        let Some(signals) = (self.merged_signals(daemon, space, &[], users, gone)).await? else {
+            return Ok(None);
+        };
+        Ok(Some(Snapshot {
+            rule: Rule::Merged,
+            signals,
+            tree: self.tree_of(space).await?.fingerprint,
+        }))
+    }
+
+    /// `None` when what Shoal records, a space below it, or the worktree's
+    /// commands, leases or a process `users` finds there, keeps it. The
+    /// worktree's Git state and files are left to the full inspections when
+    /// the timer starts and when it expires, which fail or differ after any
+    /// change to them.
     pub async fn idle_timer_signals(
         &self,
         daemon: &dyn Daemon,
@@ -318,6 +346,9 @@ impl Spaces {
         else {
             return Ok(None);
         };
+        if self.has_spaces_below(daemon, &space.id, &[]).await? {
+            return Ok(None);
+        }
         let head = match space.worktree() {
             Some(worktree) => match self
                 .idle_timer_worktree(daemon, &space.id, worktree, users)
@@ -353,7 +384,7 @@ impl Spaces {
             return Ok(reason);
         }
         let users = process::DirectoryUsers::default();
-        if let Err(reason) = self.idle_signals(daemon, space, &[], &users).await? {
+        if let Err(reason) = self.idle_signals(daemon, space, &[], &users, &[]).await? {
             return Ok(reason);
         }
         let auto = daemon
@@ -372,3 +403,6 @@ impl Spaces {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

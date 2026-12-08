@@ -326,9 +326,12 @@ it must find them to decide them.
 
 ### A child's lifetime
 
-A child keeps its parent from merged cleanup only. Merged cleanup would
-otherwise take a child's open work because the parent's own branch merged. The
-parent's other cleanup follows its own rules.
+A space below a parent, here or on another machine, keeps the parent from idle
+and merged cleanup. Those rules would otherwise take the child's work, or stop
+its agent mid-work, because the parent itself looks unused. Each child goes
+through its own cleanup first, so whatever keeps a child keeps its parent too.
+The parent's idle timer starts once its last child is gone. The parent's
+completion cleanup follows its own rules.
 
 A child never outlives its parent. Every removal of a parent, manual or
 unattended, first removes the spaces below it, deepest first, whatever their

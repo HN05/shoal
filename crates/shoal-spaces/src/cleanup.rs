@@ -624,7 +624,7 @@ async fn requested_candidacy(
     let users = DirectoryUsers::default();
     let reason = match daemon
         .spaces()
-        .idle_candidacy(daemon, space, &users)
+        .idle_candidacy(daemon, space, &users, &[])
         .await?
     {
         Ok(snapshot) => return Ok(Ok(snapshot)),

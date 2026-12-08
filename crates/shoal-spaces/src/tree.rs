@@ -98,12 +98,20 @@ impl Spaces {
         self.store.read(move |db| children(db, &id)).await
     }
 
-    /// Counts spaces on other machines too.
-    pub async fn has_spaces_below(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
-        if !self.children(id).await?.is_empty() {
+    /// Counts spaces on other machines too, but not the children `gone`,
+    /// which a cleanup run removes first, with the spaces below them.
+    pub async fn has_spaces_below(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        gone: &[SpaceId],
+    ) -> Result<bool> {
+        let children = self.children(id).await?;
+        if children.iter().any(|child| !gone.contains(&child.id)) {
             return Ok(true);
         }
-        Ok(!daemon.hub().descendants_elsewhere(id).await?.is_empty())
+        let elsewhere = daemon.hub().descendants_elsewhere(id).await?;
+        Ok(elsewhere.iter().any(|below| !gone.contains(&below.id)))
     }
 
     /// Children without an agent of their own, and theirs in turn.

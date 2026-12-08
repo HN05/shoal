@@ -342,6 +342,18 @@
         {
           "properties": {
             "reason": {
+              "const": "spaces_below",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
               "const": "missing_directory",
               "type": "string"
             }

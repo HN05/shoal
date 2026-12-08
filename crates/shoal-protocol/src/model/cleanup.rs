@@ -55,6 +55,9 @@ pub enum CleanupReason {
     /// No agent of its own works there, and the coordinator's agent, which
     /// does its work, runs.
     ParentAgentRunning,
+    /// A space below it, here or on another machine, would go with it, so
+    /// idle cleanup waits until the spaces below have gone on their own.
+    SpacesBelow,
     MissingDirectory,
     Dirty,
     Unpushed {
@@ -102,6 +105,7 @@ impl std::fmt::Display for CleanupReason {
             Self::Simulators => f.write_str("Simulator leases held"),
             Self::Containers => f.write_str("Containers not stopped"),
             Self::ParentAgentRunning => f.write_str("Parent agent running"),
+            Self::SpacesBelow => f.write_str("Spaces below"),
             Self::MissingDirectory => f.write_str("Directory missing"),
             Self::Dirty => f.write_str("Uncommitted or untracked changes"),
             Self::Unpushed { commits } => write!(

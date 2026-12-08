@@ -9801,7 +9801,7 @@
       }
     },
     "cleanup_reason": {
-      "reason": "converting"
+      "reason": "spaces_below"
     },
     "completion": null,
     "issues": [],

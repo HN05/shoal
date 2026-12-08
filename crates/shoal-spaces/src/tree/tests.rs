@@ -269,7 +269,7 @@ async fn workspace_processes_list_their_subtree_with_their_own_workspace_first()
 }
 
 #[tokio::test]
-async fn children_never_keep_their_parent_and_go_with_it() {
+async fn what_keeps_a_child_keeps_its_parent_from_idle_cleanup() {
     let manager = Fixture::new().await;
     let temp = &manager.root;
     let checkout = repository(temp.path(), "repo");
@@ -304,13 +304,13 @@ async fn children_never_keep_their_parent_and_go_with_it() {
         .await
         .unwrap();
     std::fs::write(child.path.join("draft.txt"), "draft").unwrap();
-    assert!(matches!(
+    assert_eq!(
         manager
             .spaces
             .cleanup_reason(&*manager, &crate::model::Space::from(parent.clone()))
             .await,
-        CleanupReason::Idle { .. }
-    ));
+        CleanupReason::SpacesBelow
+    );
     assert_eq!(
         manager
             .spaces
@@ -318,37 +318,8 @@ async fn children_never_keep_their_parent_and_go_with_it() {
             .await,
         CleanupReason::Held
     );
-
-    let snapshot = manager
-        .spaces
-        .cleanup_snapshot(&*manager, &parent.id)
-        .await
-        .unwrap()
-        .unwrap();
-    manager
-        .spaces
-        .remove_for_disk_space(&*manager, &SpaceSelector::id(&parent.id), snapshot)
-        .await
-        .unwrap();
-    for workspace in [&parent, &child] {
-        assert!(
-            manager
-                .spaces
-                .find_space(&workspace.id)
-                .await
-                .unwrap()
-                .is_none()
-        );
-        assert!(!workspace.path.exists());
-    }
-    // The user hears of the child an unattended removal took.
-    let notifications = manager.spaces.notifications.list(true, 50).await.unwrap();
-    assert!(
-        notifications
-            .iter()
-            .any(|notification| notification.space.as_deref() == Some("child")),
-        "{notifications:?}"
-    );
+    let snapshot = manager.spaces.cleanup_snapshot(&*manager, &parent.id);
+    assert_eq!(snapshot.await.unwrap(), None);
 }
 
 #[tokio::test]

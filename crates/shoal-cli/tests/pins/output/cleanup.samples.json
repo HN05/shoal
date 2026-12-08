@@ -173,6 +173,12 @@
       },
       {
         "reason": {
+          "reason": "spaces_below"
+        },
+        "space": "Plan"
+      },
+      {
+        "reason": {
           "reason": "missing_directory"
         },
         "space": "fix-login"
