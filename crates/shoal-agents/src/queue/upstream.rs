@@ -45,36 +45,26 @@ impl Agents {
         let agents: Vec<_> = (queued.iter())
             .filter(|row| row.kind != QueueKind::Job)
             .collect();
-        let restored: Vec<_> = (agents.iter())
-            .filter(|row| row.kind == QueueKind::Restore)
-            .filter_map(|row| row.execution.clone())
-            .collect();
-        let ran = (self.store)
-            .read(move |db| models_run(db, &restored))
-            .await?;
+        let ran = self.restored_models(&agents).await?;
         let mut read = HashMap::new();
         let mut senders = Vec::new();
         for row in agents {
             let Some(settings) = self.entry_settings(daemon, &mut read, row).await else {
                 continue;
             };
-            let requested = match row.kind {
-                QueueKind::Restore => (row.execution.as_ref()).and_then(|id| ran.get(id).cloned()),
-                _ => row.model.clone(),
-            };
-            let requested = ModelChoice {
-                model: requested,
-                effort: None,
-            };
-            senders.push(QueuedSender {
-                entry: row.id.clone(),
-                execution: row.execution.clone(),
-                model: shoal_core::agents::resolve_model(settings, &row.agent, requested).model,
-                route: settings.proxy_route(&row.agent),
-                tool: row.agent.clone(),
-            });
+            senders.push(sender(row, settings, requested_model(row, &ran)));
         }
         Ok(senders)
+    }
+
+    /// The model each restore of `agents` ran its agent with, by its
+    /// execution, for those whose record names one.
+    async fn restored_models(&self, agents: &[&QueuedRow]) -> Result<HashMap<ExecutionId, String>> {
+        let restored: Vec<_> = (agents.iter())
+            .filter(|row| row.kind == QueueKind::Restore)
+            .filter_map(|row| row.execution.clone())
+            .collect();
+        (self.store).read(move |db| models_run(db, &restored)).await
     }
 
     /// The settings of `row`'s repository, or the global ones without one,
@@ -93,6 +83,33 @@ impl Agents {
             cache.insert(row.repository.clone(), settings.ok());
         }
         cache.get(&row.repository)?.as_ref()
+    }
+}
+
+/// The model `row` asks for over its configured one: a restore's, the one
+/// its agent ran with as `ran` holds it, and a launch's, its own.
+fn requested_model(row: &QueuedRow, ran: &HashMap<ExecutionId, String>) -> ModelChoice {
+    let model = match row.kind {
+        QueueKind::Restore => (row.execution.as_ref()).and_then(|id| ran.get(id).cloned()),
+        QueueKind::Launch | QueueKind::Job | QueueKind::Command | QueueKind::SeedBuild => {
+            row.model.clone()
+        }
+    };
+    ModelChoice {
+        model,
+        effort: None,
+    }
+}
+
+/// What `row` would send its requests as under `settings`, asking for
+/// `requested`.
+fn sender(row: &QueuedRow, settings: &Effective, requested: ModelChoice) -> QueuedSender {
+    QueuedSender {
+        entry: row.id.clone(),
+        execution: row.execution.clone(),
+        model: shoal_core::agents::resolve_model(settings, &row.agent, requested).model,
+        route: settings.proxy_route(&row.agent),
+        tool: row.agent.clone(),
     }
 }
 
