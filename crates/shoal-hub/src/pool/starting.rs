@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result, anyhow};
 use shoal_protocol::{
     hub::{
-        Member,
+        MachineSelector, Member, MemberKind,
         directory::Directory,
         link::{Call, Reply},
         pool::{PoolAnswer, PoolEntry},
@@ -31,16 +31,16 @@ enum Reach {
 
 impl Hub {
     /// As the hub: grant the pooled start of `entry` to the machine `named`
-    /// names, else to the one its placement ranks first, and have that
-    /// machine record it now, so its agent starts at once. Refused for a CI
-    /// job, and where that machine is offline, which leaves the start in
-    /// the pool.
+    /// names, as the member that sent it reads the selector, else to the
+    /// one its placement ranks first, and have that machine record it now,
+    /// so its agent starts at once. Refused for a CI job, and where that
+    /// machine is offline, which leaves the start in the pool.
     pub(super) async fn start_pooled_now(
         &self,
         daemon: &dyn Daemon,
         directory: &Directory,
         entry: &PoolEntry,
-        named: Option<&str>,
+        named: Option<(&MachineSelector, &Member)>,
     ) -> Result<Body> {
         // A machine claims a CI job for itself, by `queue start` there.
         if entry.task.job().is_some() {
@@ -76,13 +76,11 @@ impl Hub {
         &self,
         directory: &Directory,
         entry: &PoolEntry,
-        named: Option<&str>,
+        named: Option<(&MachineSelector, &Member)>,
         members: &'a [Member],
     ) -> Result<&'a Member> {
-        let named = named
-            .map(|named| directory.named_machine(named))
-            .transpose();
-        let named = named.map_err(|message| Refusal::new(Reason::NotFound, message))?;
+        let named =
+            (named.map(|(machine, from)| named_machine(directory, machine, from))).transpose()?;
         let machines = placed_machines(members.iter(), entry.task.request.origin.as_deref());
         let machine = decide::starting_machine(&entry.task.request, &machines, named)
             .map_err(|message| Refusal::new(Reason::NotReady, message))?;
@@ -119,3 +117,24 @@ impl Hub {
         }
     }
 }
+
+/// The machine `machine` names in `directory`, where the member `from` sent
+/// it: `from` itself for an empty `--machine`, which a device cannot name.
+fn named_machine<'a>(
+    directory: &'a Directory,
+    machine: &MachineSelector,
+    from: &'a Member,
+) -> Result<&'a Member> {
+    let named = match machine {
+        MachineSelector::This if from.kind == MemberKind::Machine => return Ok(from),
+        MachineSelector::This => Err(format!(
+            "{} is no machine, so --machine needs a machine's name",
+            from.name
+        )),
+        MachineSelector::Named(named) => directory.named_machine(named),
+    };
+    named.map_err(|message| Refusal::new(Reason::NotFound, message).into())
+}
+
+#[cfg(test)]
+mod tests;

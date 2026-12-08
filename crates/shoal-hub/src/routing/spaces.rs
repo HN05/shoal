@@ -127,7 +127,13 @@ impl Hub {
             .context("unreadable forwarded request")?;
         let directory = self.local_directory(daemon).await?;
         if let Some(body) = self
-            .answer_pooled(daemon, &directory, space, (&operation, &request.caller))
+            .answer_pooled(
+                daemon,
+                &directory,
+                space,
+                (&operation, &request.caller),
+                from,
+            )
             .await?
         {
             return Ok(Routed::Answered(Box::new(body)));

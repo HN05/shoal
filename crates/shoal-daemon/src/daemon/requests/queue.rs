@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::{member_ids::MemberId, queue_entry_ids::QueueEntryId};
-use shoal_protocol::hub::{MachineSelector, Member};
+use shoal_protocol::hub::Member;
 
 use super::super::{
     Manager,
@@ -254,18 +254,12 @@ impl Scoped for QueueMethod {
             QueueMethod::SetPriority { space, .. } | QueueMethod::CancelPooled { space } => {
                 Some(space)
             }
-            QueueMethod::GrantPooled { space, machine } => {
+            QueueMethod::GrantPooled { space, .. } => {
                 let start = format!("start pooled space {space} now");
                 (manager
                     .coordination
                     .authorize_beyond_limits(manager, caller, start, None))
                 .await?;
-                // The hub reads the name another machine knows this one by.
-                if *machine == Some(MachineSelector::This) {
-                    let this = manager.hub.this_machine(manager).await?;
-                    let this = this.context("this machine joined no hub")?;
-                    *machine = Some(MachineSelector::Named(this.id.to_string()));
-                }
                 Some(space)
             }
             QueueMethod::AdmitCommand {

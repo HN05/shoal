@@ -40,10 +40,11 @@ pub(super) enum Command {
         answer: Removed,
         alone: bool,
     },
-    /// Grant the start to the machine `machine` names, else the one the
-    /// hub's placement picks, which starts it at once.
+    /// Grant the start to the machine `machine` names, which names the
+    /// sender's own machine by naming none, else the one the hub's
+    /// placement picks, which starts it at once.
     StartNow {
-        machine: Option<String>,
+        machine: Option<MachineSelector>,
     },
 }
 
@@ -82,7 +83,7 @@ fn parsed(operation: &Operation, space: &SpaceSelector) -> Result<Command> {
             alone: true,
         },
         Operation::Queue(QueueMethod::GrantPooled { machine, .. }) => Command::StartNow {
-            machine: machine.clone().and_then(MachineSelector::named),
+            machine: machine.clone(),
         },
         Operation::Removal(RemovalMethod::RemoveSpace { above, .. }) => Command::Remove {
             answer: Removed::Result,

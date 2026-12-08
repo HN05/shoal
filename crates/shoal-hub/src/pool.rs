@@ -351,16 +351,17 @@ impl Hub {
         self.store.read(|db| records::unrecorded(db)).await
     }
 
-    /// As the hub: its answer to `operation`, from the caller `caller`
-    /// vouches for, for the space `space` names, where that space waits in
-    /// the pool; none for any other space. `directory` decides whether the
-    /// caller's scope reaches it.
+    /// As the hub: its answer to `operation`, which the member `from` sent
+    /// for the caller `caller` vouches for, for the space `space` names,
+    /// where that space waits in the pool; none for any other space.
+    /// `directory` decides whether the caller's scope reaches it.
     pub(crate) async fn answer_pooled(
         &self,
         daemon: &dyn Daemon,
         directory: &Directory,
         space: &SpaceSelector,
         (operation, caller): (&Operation, &Vouched),
+        from: &Member,
     ) -> Result<Option<Body>> {
         let entries = self.unrecorded_pool_entries().await?;
         let pooled = |entry: &PoolEntry| space.selects(&entry.task.space, entry.task.number);
@@ -372,7 +373,8 @@ impl Hub {
         }
         let command = commands::command(operation, space, caller)?;
         if let commands::Command::StartNow { machine } = command {
-            let started = self.start_pooled_now(daemon, directory, entry, machine.as_deref());
+            let named = (machine.as_ref()).map(|machine| (machine, from));
+            let started = self.start_pooled_now(daemon, directory, entry, named);
             return started.await.map(Some);
         }
         let own = self.own_member().await?;
