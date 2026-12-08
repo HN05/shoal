@@ -4,7 +4,9 @@ use shoal_daemon_base::ownership::paths::real_directory_identity;
 use std::fs;
 use std::path::PathBuf;
 
-use super::{RemovalRun, verify_directory};
+use shoal_protocol::model::Repository;
+
+use super::{ForeignWorktrees, RemovalRun, verify_directory};
 use crate::stand_in::{self, Fixture};
 
 #[tokio::test]
@@ -19,15 +21,79 @@ async fn removal_refuses_a_checkout_whose_config_sets_bare() -> Result<()> {
 
     assert!(
         repositories
-            .remove(&*fixture.daemon, &repo.id)
+            .remove(&*fixture.daemon, &repo.id, ForeignWorktrees::Refuse)
             .await
             .is_err()
     );
     assert!(repo.path.exists());
 
     git(&repo.path, &["config", "core.bare", "false"]);
-    repositories.remove(&*fixture.daemon, &repo.id).await?;
+    repositories
+        .remove(&*fixture.daemon, &repo.id, ForeignWorktrees::Refuse)
+        .await?;
     assert!(!repo.path.exists());
+    Ok(())
+}
+
+/// A registered checkout with worktrees outside Shoal: one an agent tool
+/// made inside it, with a change of its own, and one beside it, locked.
+async fn checkout_with_worktrees_outside_shoal(
+    fixture: &Fixture,
+) -> Result<(Repository, Vec<PathBuf>)> {
+    let checkout = repository(fixture.root.path(), "repo");
+    let repo = (fixture.repositories)
+        .register(checkout.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let inside = repo.path.join(".claude/worktrees/agent");
+    let beside = fixture.root.path().join("beside");
+    for (path, branch) in [(&inside, "agent"), (&beside, "beside")] {
+        git(
+            &repo.path,
+            &["worktree", "add", "-b", branch, path.to_str().unwrap()],
+        );
+    }
+    fs::write(inside.join("tracked"), "changed\n")?;
+    git(&repo.path, &["worktree", "lock", beside.to_str().unwrap()]);
+    let beside = fs::canonicalize(beside)?;
+    Ok((repo, vec![fs::canonicalize(inside)?, beside]))
+}
+
+#[tokio::test]
+async fn a_removal_names_every_worktree_outside_shoal_it_refuses() -> Result<()> {
+    let fixture = Fixture::supplying(stand_in::unused).await;
+    let (repo, outside) = checkout_with_worktrees_outside_shoal(&fixture).await?;
+    let repositories = &fixture.repositories;
+    // Git lists worktrees in its admin directory's order, which the file
+    // system decides.
+    let mut listed = repositories.worktrees_outside_shoal(&repo).await?;
+    listed.sort();
+    let mut expected = outside.clone();
+    expected.sort();
+    assert_eq!(listed, expected);
+
+    let refused = repositories.remove(&*fixture.daemon, &repo.id, ForeignWorktrees::Refuse);
+    let error = format!("{:#}", refused.await.unwrap_err());
+    for path in &outside {
+        assert!(error.contains(path.to_str().unwrap()), "{error}");
+        assert!(path.exists());
+    }
+    assert!(repo.path.exists());
+    assert_eq!(repositories.list().await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_forced_removal_deletes_the_worktrees_outside_shoal_with_the_checkout() -> Result<()> {
+    let fixture = Fixture::supplying(stand_in::unused).await;
+    let (repo, outside) = checkout_with_worktrees_outside_shoal(&fixture).await?;
+    let repositories = &fixture.repositories;
+
+    (repositories.remove(&*fixture.daemon, &repo.id, ForeignWorktrees::Delete)).await?;
+    for path in &outside {
+        assert!(!path.exists(), "{}", path.display());
+    }
+    assert!(!repo.path.exists());
+    assert!(repositories.list().await?.is_empty());
     Ok(())
 }
 
@@ -84,7 +150,7 @@ async fn removal_refuses_a_checkout_holding_another_repositorys_directory() {
         .unwrap();
     assert!(
         repositories
-            .remove(&*fixture.daemon, &project.id)
+            .remove(&*fixture.daemon, &project.id, ForeignWorktrees::Refuse)
             .await
             .is_err()
     );
@@ -116,7 +182,7 @@ async fn removal_refuses_a_repository_inside_its_local_config_directory() {
 
     assert!(
         repositories
-            .remove(&*fixture.daemon, &parent.id)
+            .remove(&*fixture.daemon, &parent.id, ForeignWorktrees::Refuse)
             .await
             .is_err()
     );
@@ -136,6 +202,7 @@ async fn a_removal_a_stopped_daemon_left_finishes_when_it_resumes() -> Result<()
     let run = RemovalRun {
         registry: &registry,
         unattended: false,
+        foreign_worktrees: ForeignWorktrees::Refuse,
     };
     (repositories.record_removal(&repo.id, identity.as_deref(), &[], run)).await?;
     drop(registry);

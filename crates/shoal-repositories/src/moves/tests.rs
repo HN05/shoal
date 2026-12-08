@@ -63,7 +63,9 @@ async fn a_checkout_placed_in_its_directory_moves_with_its_source() -> Result<()
             .await
             .is_err()
     );
-    repositories.remove(daemon, &other.id).await?;
+    repositories
+        .remove(daemon, &other.id, crate::ForeignWorktrees::Refuse)
+        .await?;
 
     repositories.move_all(daemon, Layout::Regular).await?;
     let moved = repositories.repository(&repo.id).await?;

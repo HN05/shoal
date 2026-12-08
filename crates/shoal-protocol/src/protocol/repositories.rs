@@ -72,6 +72,10 @@ pub enum RepositoryMethod {
         repository: crate::repository::Selector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         machine: Option<String>,
+        /// Delete the checkout's linked worktrees outside Shoal with it,
+        /// rather than refuse the removal.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        force: bool,
     },
     /// What removing the repository would remove, on the joined machine
     /// `machine` names, or on this one.

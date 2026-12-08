@@ -147,7 +147,11 @@ async fn new_workspaces_start_from_the_default_branch_build() {
 
     manager
         .repositories
-        .remove(&*manager, &repo.id)
+        .remove(
+            &*manager,
+            &repo.id,
+            shoal_repositories::ForeignWorktrees::Refuse,
+        )
         .await
         .unwrap();
     assert!(!layout.root().exists());

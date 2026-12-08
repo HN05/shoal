@@ -27,15 +27,24 @@ impl LeafCommand for RepoRmArgs {
     type Output = Vec<RemovedRepository>;
 }
 
+/// How `shoal repo rm` removes the repositories it finds.
+#[derive(Clone, Copy)]
+pub(super) struct Options {
+    /// Delete the worktrees outside Shoal of each checkout.
+    pub force: bool,
+    /// The user confirmed the removal with `--yes`.
+    pub confirmed: bool,
+}
+
 pub(super) async fn remove(
     ctx: &CommandContext<RepoRmArgs>,
     repository: Option<String>,
     machines: Machines,
-    confirmed: bool,
+    options: Options,
 ) -> Result<i32> {
     let targets = targets(ctx, repository, machines).await?;
-    confirm(ctx, &targets, confirmed).await?;
-    let removed = remove_each(ctx, targets).await?;
+    confirm(ctx, &targets, options).await?;
+    let removed = remove_each(ctx, targets, options.force).await?;
     ctx.show(removed, |_| {})?;
     Ok(0)
 }
@@ -208,8 +217,8 @@ async fn identity(local: &Repository) -> Option<String> {
 }
 
 /// Refused without asking where nobody can answer.
-async fn confirm(ctx: &Context, targets: &[Target], confirmed: bool) -> Result<()> {
-    if confirmed {
+async fn confirm(ctx: &Context, targets: &[Target], options: Options) -> Result<()> {
+    if options.confirmed {
         return Ok(());
     }
     let action = match ctx.interactive() {
@@ -225,11 +234,15 @@ async fn confirm(ctx: &Context, targets: &[Target], confirmed: bool) -> Result<(
 
 /// This machine's removal goes last, so another machine that refuses its
 /// removal stops it before anything here goes.
-async fn remove_each(ctx: &Context, mut targets: Vec<Target>) -> Result<Vec<RemovedRepository>> {
+async fn remove_each(
+    ctx: &Context,
+    mut targets: Vec<Target>,
+    force: bool,
+) -> Result<Vec<RemovedRepository>> {
     targets.sort_by_key(|target| matches!(target, Target::Here(_)));
     let mut removed: Vec<RemovedRepository> = Vec::new();
     for target in targets {
-        match remove_one(ctx, &target).await {
+        match remove_one(ctx, &target, force).await {
             Ok(one) => removed.push(one),
             Err(error) if removed.is_empty() => return Err(error),
             Err(error) => {
@@ -241,13 +254,13 @@ async fn remove_each(ctx: &Context, mut targets: Vec<Target>) -> Result<Vec<Remo
     Ok(removed)
 }
 
-async fn remove_one(ctx: &Context, target: &Target) -> Result<RemovedRepository> {
+async fn remove_one(ctx: &Context, target: &Target, force: bool) -> Result<RemovedRepository> {
     let (selector, machine) = request(target);
     let shown = machine_name(target);
     let on = (shown.as_deref())
         .map(|machine| format!(" on {machine}"))
         .unwrap_or_default();
-    let removal = crate::client::repositories::remove(&ctx.paths, selector, machine);
+    let removal = crate::client::repositories::remove(&ctx.paths, selector, machine, force);
     let removal = (ctx.progress(&format!("Removing repository{on}"), removal)).await?;
     if !ctx.json {
         outln!(

@@ -12,6 +12,7 @@ use shoal_daemon_base::{
 use shoal_store::Store;
 
 pub use migrations::SCHEMA;
+pub use removal::ForeignWorktrees;
 
 mod caches;
 pub mod configuration;

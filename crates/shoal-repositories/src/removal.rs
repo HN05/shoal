@@ -1,15 +1,15 @@
 //! Explicit repository deletion, retaining ownership and progress for retries.
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use futures_util::FutureExt;
-use shoal_core::{config, git, repository::Selector};
+use shoal_core::{config, repository::Selector};
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_daemon_base::gates::Gate;
 use shoal_daemon_base::log;
 use shoal_daemon_base::ownership::{
     has_directory_identity,
-    paths::{contains_protected_directory, is_real_directory, matches_recorded_worktree_path},
+    paths::{contains_protected_directory, is_real_directory},
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -23,11 +23,14 @@ use crate::{
     daemon::Daemon,
     seed::state::{SeedPause, SeedStop},
 };
+use checkout::Deletion;
+pub use checkout::ForeignWorktrees;
 use decide::Event;
 use operation::{Removal, recorded};
 pub(crate) use operation::{RemovalRecord, begin};
 use steps::RemovalState;
 
+mod checkout;
 mod decide;
 mod files;
 mod operation;
@@ -44,11 +47,13 @@ struct Progress {
 }
 
 /// One run of a removal: the registry claim that carries out its steps,
-/// and whether cleanup started it rather than someone asking.
+/// whether cleanup started it rather than someone asking, and what it does
+/// with the checkout's worktrees outside Shoal.
 #[derive(Clone, Copy)]
 pub(crate) struct RemovalRun<'a> {
     pub(crate) registry: &'a Claim,
     pub(crate) unattended: bool,
+    pub(crate) foreign_worktrees: ForeignWorktrees,
 }
 
 /// What a removal holds: the registry claim, so registration cannot adopt
@@ -64,11 +69,13 @@ struct Held {
 
 impl Repositories {
     /// Remove the repository `selector` names, with its spaces and the
-    /// files Shoal keeps for it.
+    /// files Shoal keeps for it, doing with its checkout's worktrees outside
+    /// Shoal what `foreign_worktrees` says.
     pub async fn remove(
         &self,
         daemon: &dyn Daemon,
         selector: impl Into<Selector>,
+        foreign_worktrees: ForeignWorktrees,
     ) -> Result<RepositoryRemoval> {
         let selector = selector.into();
         // Removing a workspace hands over the agent of a chat that became it,
@@ -79,6 +86,7 @@ impl Repositories {
             let run = RemovalRun {
                 registry: &held.registry,
                 unattended: false,
+                foreign_worktrees,
             };
             self.remove_locked(daemon, repo, run).await.map(Some)
         };
@@ -100,13 +108,14 @@ impl Repositories {
             let id = &removal.repository;
             // Cleanup's removal checks again whether anything of the
             // repository is left, such as work added while the daemon was
-            // down.
+            // down. A removal the user forced deletes no worktree outside
+            // Shoal unasked: they retry it with the force.
             let resumed = match removal.unattended {
                 true => self
                     .remove_finished_contribution(daemon, id)
                     .await
                     .map(drop),
-                false => self.remove(daemon, id).await.map(drop),
+                false => (self.remove(daemon, id, ForeignWorktrees::Refuse).await).map(drop),
             };
             if let Err(error) = resumed {
                 log!("removal of repository {id} not finished: {error:#}");
@@ -130,6 +139,7 @@ impl Repositories {
             let run = RemovalRun {
                 registry: &held.registry,
                 unattended: true,
+                foreign_worktrees: ForeignWorktrees::Refuse,
             };
             if !self.contribution_removal_due(&repo, run).await? {
                 return Ok(None);
@@ -304,7 +314,9 @@ impl Repositories {
         run: RemovalRun<'_>,
     ) -> Result<()> {
         if identity.is_some() {
-            check_checkout(repo, workspaces).await?;
+            // Refused before anything goes; the deletion waits for the
+            // spaces' removals.
+            drop(self.plan_foreign_deletion(repo, workspaces, run).await?);
         } else {
             ensure!(
                 workspaces.is_empty(),
@@ -335,7 +347,8 @@ impl Repositories {
         verify_directory(&repo.path, identity, false)?;
         if identity.is_some() {
             // External Git commands may have created a worktree during cleanup.
-            check_checkout(repo, &[]).await?;
+            let deletion = self.plan_foreign_deletion(repo, &[], run).await?;
+            deletion.run(&repo.path).await?;
         }
         self.record_files_deleting(&repo.id, run.registry).await
     }
@@ -365,9 +378,21 @@ impl Repositories {
     ) -> Result<()> {
         // Removal deletes the checkout and the local config's directory.
         let local = repo.workspaces_dir.join(config::repo::LOCAL_DIR);
+        (self.check_deletion_boundaries(repo, workspaces, &[repo.path.clone(), local])).await
+    }
+
+    /// Refuse deleting any of `deleted` for the removal of `repo` with
+    /// `workspaces` where it holds Shoal's state, the home directory, or
+    /// another repository or its workspace.
+    async fn check_deletion_boundaries(
+        &self,
+        repo: &Repository,
+        workspaces: &[Workspace],
+        deleted: &[PathBuf],
+    ) -> Result<()> {
         let other_repositories = self.list().await?;
         let other_workspaces = self.workspaces().await?;
-        for deleted in [&repo.path, &local] {
+        for deleted in deleted {
             ensure!(
                 !contains_protected_directory(deleted, &self.paths)?,
                 "{} contains Shoal state or the home directory; refusing deletion",
@@ -470,6 +495,32 @@ impl Repositories {
             .await
     }
 
+    /// The worktrees outside Shoal of the checkout of `repo`, which its
+    /// removal refuses or deletes; none while the checkout is missing.
+    pub async fn worktrees_outside_shoal(&self, repo: &Repository) -> Result<Vec<PathBuf>> {
+        if !is_real_directory(&repo.path)? {
+            return Ok(Vec::new());
+        }
+        let workspaces = self.repository_workspaces(&repo.id).await?;
+        checkout::worktrees_outside_shoal(repo, &workspaces).await
+    }
+
+    /// The deletion of the worktrees outside Shoal of the checkout of
+    /// `repo`, a plain repository, whose own worktrees are `workspaces`'s,
+    /// as `run` allows it.
+    async fn plan_foreign_deletion(
+        &self,
+        repo: &Repository,
+        workspaces: &[Workspace],
+        run: RemovalRun<'_>,
+    ) -> Result<Deletion> {
+        checkout::check_plain(repo).await?;
+        let found = checkout::worktrees_outside_shoal(repo, workspaces).await?;
+        let deletion = run.foreign_worktrees.plan(repo, found)?;
+        (self.check_deletion_boundaries(repo, workspaces, deletion.paths())).await?;
+        Ok(deletion)
+    }
+
     /// Record under `registry` that the removal of the repository `id`
     /// deletes its files from now on, its spaces gone.
     async fn record_files_deleting(&self, id: &RepositoryId, registry: &Claim) -> Result<()> {
@@ -490,55 +541,6 @@ fn verify_directory(path: &Path, expected: Option<&str>, allow_missing: bool) ->
         unchanged,
         "repository directory was replaced during removal; refusing deletion"
     );
-    Ok(())
-}
-
-/// The checkout must be a plain repository whose only linked worktrees are
-/// the given Shoal workspaces.
-async fn check_checkout(repo: &Repository, workspaces: &[Workspace]) -> Result<()> {
-    if let Some(problem) = shoal_core::repository::bare_flag_problem(&repo.path).await? {
-        bail!("{problem}, then retry shoal repo rm --yes");
-    }
-    let root = git::worktree_root(&repo.path).await?;
-    ensure!(
-        root == repo.path,
-        "repository path no longer points to its checkout root"
-    );
-    let git_dir = repo.path.join(".git");
-    ensure!(
-        is_real_directory(&git_dir)?,
-        "repository Git directory is missing"
-    );
-    ensure!(
-        git::common_dir(&repo.path).await? == git_dir,
-        "repository uses external Git metadata; refusing deletion"
-    );
-    for tree in git::listed_worktrees(&repo.path, git::run).await? {
-        // Removing a directory outside Git leaves its registration behind.
-        // Only ignore missing entries Git itself considers prunable; locked
-        // worktrees may merely be on an unmounted disk. No global prune is needed
-        // because successful repository deletion removes this metadata too.
-        if tree.prunable && !tree.locked {
-            match std::fs::symlink_metadata(&tree.path) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(error).context("inspect linked worktree"),
-                Ok(_) => {}
-            }
-        }
-        let mut owned = false;
-        for workspace in workspaces {
-            if matches_recorded_worktree_path(&workspace.path, &tree.path)? {
-                owned = true;
-                break;
-            }
-        }
-        let seed = crate::seed::Layout::of(repo).is_worktree(&tree.path);
-        ensure!(
-            tree.path == repo.path || owned || seed,
-            "repository has a worktree outside Shoal: {}; remove it first",
-            tree.path.display()
-        );
-    }
     Ok(())
 }
 

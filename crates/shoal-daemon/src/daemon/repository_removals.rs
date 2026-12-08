@@ -11,6 +11,7 @@ use shoal_protocol::{
     repository::Selector,
     space_names::SpaceSelector,
 };
+use shoal_repositories::ForeignWorktrees;
 
 use super::{Manager, scope::Caller};
 
@@ -20,17 +21,20 @@ const PREVIEW_CONCURRENCY: usize = 4;
 impl Manager {
     /// Remove the repository `selector` names for `caller` on the joined
     /// machine `machine` names, or on this one, where a shared one stops
-    /// being shared on every machine at once.
+    /// being shared on every machine at once. `force` deletes its
+    /// checkout's worktrees outside Shoal rather than refuse them.
     pub(super) async fn remove_repository(
         &self,
         selector: Selector,
         machine: Option<&str>,
+        force: bool,
         caller: &Caller,
     ) -> Result<RepositoryRemoval> {
         if let Some(machine) = self.hub.other_machine(self, machine).await? {
             let method = RepositoryMethod::RemoveRepository {
                 repository: selector,
                 machine: None,
+                force,
             };
             let body = (self.ask_other_machine(&machine, method, caller).await)
                 .with_context(|| format!("remove the repository on machine {}", machine.name))?;
@@ -39,7 +43,11 @@ impl Manager {
         let shared = (self.repositories.repository(selector.clone()).await?)
             .shared_url
             .is_some();
-        let removal = self.repositories.remove(self, selector).await?;
+        let foreign_worktrees = match force {
+            true => ForeignWorktrees::Delete,
+            false => ForeignWorktrees::Refuse,
+        };
+        let removal = (self.repositories.remove(self, selector, foreign_worktrees)).await?;
         if shared {
             self.hub.shared_repositories_changed();
         }

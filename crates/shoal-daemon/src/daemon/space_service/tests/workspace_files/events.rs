@@ -264,7 +264,11 @@ async fn every_deletion_records_one_removed_event_per_file() {
     remove(&manager, &workspace.id).await;
     manager
         .repositories
-        .remove(&*manager, workspace.repository_id())
+        .remove(
+            &*manager,
+            workspace.repository_id(),
+            shoal_repositories::ForeignWorktrees::Refuse,
+        )
         .await
         .unwrap();
 

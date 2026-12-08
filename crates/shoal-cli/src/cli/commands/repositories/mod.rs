@@ -49,7 +49,11 @@ pub(super) async fn run(ctx: Context, command: RepoCommand) -> Result<i32> {
         RepoCommand::Rm(args) => {
             let ctx = ctx.typed(&args);
             let machines = removal::Machines::of(args.machine, args.all);
-            removal::remove(&ctx, args.repository, machines, args.confirmation.yes).await
+            let options = removal::Options {
+                force: args.force,
+                confirmed: args.confirmation.yes,
+            };
+            removal::remove(&ctx, args.repository, machines, options).await
         }
         RepoCommand::Move(args) => {
             moving::run(&ctx.typed(&args), args).await?;

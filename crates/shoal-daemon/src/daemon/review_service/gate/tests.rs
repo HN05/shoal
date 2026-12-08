@@ -402,7 +402,11 @@ async fn a_gate_run_in_the_repository_directory_holds_back_its_removal() {
     assert!(
         manager
             .repositories
-            .remove(&**manager, &repository)
+            .remove(
+                &**manager,
+                &repository,
+                shoal_repositories::ForeignWorktrees::Refuse
+            )
             .await
             .is_err()
     );

@@ -58,6 +58,8 @@ pub enum FileRemoval {
     /// Refuse a worktree with changed or untracked files.
     CleanOnly,
     Force,
+    /// As `Force`, and remove a locked worktree too.
+    ForceLocked,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -128,9 +130,13 @@ async fn resolved(path: &Path) -> PathBuf {
 async fn remove_worktree(repo: &Path, path: &Path, files: FileRemoval) -> Result<()> {
     let mut command = super::isolated_command(repo);
     command.args(["worktree", "remove"]);
-    if matches!(files, FileRemoval::Force) || needs_structural_force(path).await? {
-        command.arg("--force");
-    }
+    let forced: &[&str] = match files {
+        FileRemoval::ForceLocked => &["--force", "--force"],
+        FileRemoval::Force => &["--force"],
+        FileRemoval::CleanOnly if needs_structural_force(path).await? => &["--force"],
+        FileRemoval::CleanOnly => &[],
+    };
+    command.args(forced);
     command.arg("--").arg(path);
     let link = link_text(path).await?;
     // Without a marker, a removal stopped partway leaves its deletions as

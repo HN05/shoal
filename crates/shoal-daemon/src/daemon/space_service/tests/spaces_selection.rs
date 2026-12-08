@@ -96,7 +96,11 @@ async fn a_removed_space_s_id_names_the_repository_removed_with_it() {
     .unwrap();
     manager
         .repositories
-        .remove(&*manager, &repo.id)
+        .remove(
+            &*manager,
+            &repo.id,
+            shoal_repositories::ForeignWorktrees::Refuse,
+        )
         .await
         .unwrap();
 

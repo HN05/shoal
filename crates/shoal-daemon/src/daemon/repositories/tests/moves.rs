@@ -153,7 +153,11 @@ async fn an_interrupted_rename_finishes_and_an_incomplete_copy_rolls_back() -> R
     assert!(
         manager
             .repositories
-            .remove(&*manager, &repo.id)
+            .remove(
+                &*manager,
+                &repo.id,
+                shoal_repositories::ForeignWorktrees::Refuse
+            )
             .await
             .is_err()
     );

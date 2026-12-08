@@ -138,15 +138,17 @@ pub async fn share(daemon: &impl Daemon, repository: Selector, shared: bool) -> 
 }
 
 /// Remove `repository` on the joined machine `machine` names, or on this
-/// one.
+/// one; `force` deletes its checkout's worktrees outside Shoal with it.
 pub async fn remove(
     daemon: &impl Daemon,
     repository: Selector,
     machine: Option<String>,
+    force: bool,
 ) -> Result<RepositoryRemoval> {
     let method = RepositoryMethod::RemoveRepository {
         repository,
         machine,
+        force,
     };
     request(daemon, method).await
 }

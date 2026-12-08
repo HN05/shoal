@@ -353,7 +353,7 @@ async fn repository_removal_cancels_a_running_build() {
         (tokio::time::timeout(Duration::from_secs(60), wait).await).expect("the build starts");
         let repositories = &fixture.repositories;
         repositories
-            .remove(&*fixture.daemon, &repo.id)
+            .remove(&*fixture.daemon, &repo.id, crate::ForeignWorktrees::Refuse)
             .await
             .unwrap();
         assert!(!layout.root().exists());
@@ -402,7 +402,7 @@ async fn removal_keeps_a_seed_worktree_shoal_did_not_create() {
     let repositories = &fixture.repositories;
     assert!(
         repositories
-            .remove(&*fixture.daemon, &repo.id)
+            .remove(&*fixture.daemon, &repo.id, crate::ForeignWorktrees::Refuse)
             .await
             .is_err()
     );
@@ -458,7 +458,7 @@ async fn removal_keeps_a_symlinked_seed_worktree() {
     let repositories = &fixture.repositories;
     assert!(
         repositories
-            .remove(&*fixture.daemon, &repo.id)
+            .remove(&*fixture.daemon, &repo.id, crate::ForeignWorktrees::Refuse)
             .await
             .is_err()
     );

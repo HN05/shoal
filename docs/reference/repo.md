@@ -222,6 +222,7 @@ refuses a repository whose shared config sets `core.worktree` or
 shoal repo rm my-project -y
 shoal repo rm my-project --machine desk   # On the joined machine desk
 shoal repo rm my-project --all            # On every machine that registers it
+shoal repo rm my-project --force          # With the worktrees outside Shoal
 ```
 
 `repo rm` permanently deletes a repository. It first stops the managed commands
@@ -278,8 +279,10 @@ entry per machine, and names each other machine as `machine`.
 
 ### Refusals and failures
 
-Remove linked worktrees outside Shoal first. Locked worktrees block the
-removal, and prunable stale records do not.
+A linked worktree of the checkout that is no Shoal workspace, such as one an
+agent tool made, refuses the removal. The refusal names each one.
+`--force` deletes them with the checkout, with their changes, locked ones
+included. Prunable stale records refuse nothing.
 
 Shoal refuses:
 

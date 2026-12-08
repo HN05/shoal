@@ -107,7 +107,7 @@ async fn removing_a_repository_cleans_its_trust_where_its_agents_kept_configs() 
         trust_in(config, &[&checkout, &directory, &worktree, keep]);
     }
 
-    remove(&daemon.connector(), repo.id.clone().into(), None)
+    remove(&daemon.connector(), repo.id.clone().into(), None, false)
         .await
         .unwrap();
     for config in [&home, &inherited] {

@@ -84,6 +84,7 @@ pub(super) async fn choose(ctx: &Context) -> Result<Command> {
             repository: Some(picked.id),
             machine: Vec::new(),
             all: false,
+            force: false,
             confirmation: ConfirmationArgs::default(),
         })),
     })

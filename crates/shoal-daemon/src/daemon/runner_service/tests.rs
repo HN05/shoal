@@ -2181,7 +2181,11 @@ async fn removing_a_repository_deletes_its_runner_on_the_forge() {
 
     manager
         .repositories
-        .remove(&*manager, &repo.id)
+        .remove(
+            &*manager,
+            &repo.id,
+            shoal_repositories::ForeignWorktrees::Refuse,
+        )
         .await
         .unwrap();
 

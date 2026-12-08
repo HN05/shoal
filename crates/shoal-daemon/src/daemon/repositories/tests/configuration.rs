@@ -90,7 +90,11 @@ async fn a_workspace_recorded_where_the_local_config_belongs_is_never_local_conf
     assert!(!directory.exists());
     manager
         .repositories
-        .remove(&*manager, &repo.id)
+        .remove(
+            &*manager,
+            &repo.id,
+            shoal_repositories::ForeignWorktrees::Refuse,
+        )
         .await
         .unwrap();
 }

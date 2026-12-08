@@ -34,6 +34,7 @@ impl Repositories {
         let run = crate::removal::RemovalRun {
             registry: &registry,
             unattended: false,
+            foreign_worktrees: crate::ForeignWorktrees::Refuse,
         };
         self.record_removal(id, None, &[], run).await
     }

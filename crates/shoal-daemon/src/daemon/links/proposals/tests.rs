@@ -151,7 +151,11 @@ async fn a_decided_proposal_takes_its_files_and_a_removed_repository_the_rest() 
     let (_, left) = kept_copy(&manager, &workspace, &repo.id, "left.png").await;
     manager
         .repositories
-        .remove(&*manager, &repo.id)
+        .remove(
+            &*manager,
+            &repo.id,
+            shoal_repositories::ForeignWorktrees::Refuse,
+        )
         .await
         .unwrap();
     assert!(!left.path.exists());

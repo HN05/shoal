@@ -226,6 +226,9 @@ pub struct RepoRmArgs {
     /// Remove it on every joined machine that registers it.
     #[arg(short = 'A', long)]
     pub all: bool,
+    /// Delete the checkout's linked worktrees outside Shoal with it, whatever they hold.
+    #[arg(long)]
+    pub force: bool,
     #[command(flatten)]
     pub confirmation: ConfirmationArgs,
 }

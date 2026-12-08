@@ -163,6 +163,12 @@ progress as an operation, which the daemon resumes when it starts, and a
 retry finishes too. Until the removal finishes, the repository takes no new
 workspace.
 
+A linked worktree outside Shoal may hold work Shoal cannot see, so it refuses
+the removal unless the request forces its deletion. The forced removal checks
+each such worktree's boundaries as the checkout's and deletes it through Git
+once the spaces are gone. A removal the daemon resumes never forces it, since
+only the user's request may.
+
 ## Contributions
 
 A contribution is a URL clone registered for work in a repository the user

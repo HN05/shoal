@@ -127,9 +127,10 @@ pub(super) async fn handle(
         RepositoryMethod::RemoveRepository {
             repository,
             machine,
+            force,
         } => Body::RepositoryRemoved(
             manager
-                .remove_repository(repository, machine.as_deref(), caller)
+                .remove_repository(repository, machine.as_deref(), force, caller)
                 .await?,
         ),
         RepositoryMethod::PreviewRepositoryRemoval {

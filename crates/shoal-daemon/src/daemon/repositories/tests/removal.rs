@@ -46,7 +46,11 @@ async fn removal_waits_for_queued_workspace_creation() {
     )]);
     crate::caches::directories(&repo, &caches).unwrap();
     crate::tmp_dirs::directory(&repo, &SpaceId::from("chat-id")).unwrap();
-    let mut removing = Box::pin(manager.repositories.remove(&*manager, &repo.id));
+    let mut removing = Box::pin(manager.repositories.remove(
+        &*manager,
+        &repo.id,
+        shoal_repositories::ForeignWorktrees::Refuse,
+    ));
     test_support::assert_pending(&mut removing).await;
     drop(gate);
 
@@ -82,7 +86,11 @@ async fn removal_takes_a_workspace_its_preparation_has_yet_to_create() {
 
     let removal = manager
         .repositories
-        .remove(&*manager, &repo.id)
+        .remove(
+            &*manager,
+            &repo.id,
+            shoal_repositories::ForeignWorktrees::Refuse,
+        )
         .await
         .unwrap();
     assert_eq!(removal.workspaces_removed, 1);
@@ -134,7 +142,11 @@ async fn removal_takes_a_child_being_prepared_below_a_parent_listed_first() {
 
     let removal = manager
         .repositories
-        .remove(&*manager, &repo.id)
+        .remove(
+            &*manager,
+            &repo.id,
+            shoal_repositories::ForeignWorktrees::Refuse,
+        )
         .await
         .unwrap();
     assert_eq!(removal.workspaces_removed, 2);
@@ -168,7 +180,11 @@ async fn removal_takes_a_chat_in_the_checkout_with_the_workspace_below_it() {
 
     let removal = manager
         .repositories
-        .remove(&*manager, &repo.id)
+        .remove(
+            &*manager,
+            &repo.id,
+            shoal_repositories::ForeignWorktrees::Refuse,
+        )
         .await
         .unwrap();
     assert_eq!(removal.workspaces_removed, 1);
