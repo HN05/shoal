@@ -244,6 +244,24 @@ The daemon owns a locked, detached seed worktree in the repository directory.
 It builds there when the branch moves, then freezes the configured outputs as
 a snapshot. So a running build never reaches a workspace.
 
+### Settings a snapshot depends on
+
+A snapshot records the settings it was built under: its build commands, its
+output paths, its `[env]` and whether its build tool tracks `[env]`. A
+refresh rebuilds the seed when any of them changes.
+
+A new workspace starts from the snapshot when its own build commands, output
+paths and `tracks_env` match the snapshot's. Its `[env]` must match too only
+when the tool does not track it. A tool that records each output's
+environment and rebuilds what a change affects gains from an old snapshot and
+cannot be harmed by one: its worst case is a full build, which a skipped seed
+gives anyway. A package manager has no such record. `NODE_ENV=production`
+changes what `npm ci` installs, so its snapshot serves only the same `[env]`.
+
+Each preset that keeps a seed output says whether its tool tracks `[env]`, and
+the default holds only when each of them does. A seed command defaults to not
+tracking it, since Shoal cannot tell what it runs.
+
 ### Cloning into a new workspace
 
 A clone of a large build tree takes minutes. So creation clones after its Git
@@ -331,6 +349,12 @@ than `cargo build --all-targets` does. `cargo check` makes the dependency
 builds that `cargo clippy` uses too. Cargo keeps clippy's builds of the
 workspace crates apart from `cargo check`'s, so without its own step every
 workspace would type-check them from scratch for clippy.
+
+Cargo tracks `[env]`. Its fingerprints record `RUSTFLAGS` and the variables
+a unit's build reads, through `env!` or a build script's
+`rerun-if-env-changed`, so a change to one rebuilds what it affects. Variables that only change how a build runs, such as
+`CARGO_BUILD_JOBS`, change no output. So a workspace starts from the seed after
+an `[env]` change, rather than build everything until the seed catches up.
 
 Clippy's lint arguments are rustc options, and rustc discards incremental
 state built under other options. So the seed passes none, and serves clippy

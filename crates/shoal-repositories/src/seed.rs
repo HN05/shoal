@@ -30,9 +30,11 @@ mod worktree;
 
 pub use worktree::is_seed_worktree;
 
-use build::Toolchains;
+use build::{Settings, Toolchains};
 
-const MANIFEST: &str = "manifest.json";
+/// The snapshot's manifest. A manifest of an earlier shape has another name,
+/// so its snapshot counts as none and the next refresh rebuilds the seed.
+const MANIFEST: &str = "snapshot.json";
 const OUTPUTS: &str = "outputs";
 const SPARE: &str = "spare";
 const SPARE_STAGING: &str = "spare.new";
@@ -181,11 +183,9 @@ impl Layout {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Snapshot {
     pub commit: CommitId,
-    /// Identifies the effective settings the outputs were built with.
-    pub settings: String,
-    /// The toolchains the outputs were built with; snapshots from before
-    /// Shoal recorded them have none.
-    #[serde(default)]
+    /// The settings the outputs were built with.
+    pub settings: Settings,
+    /// The toolchains the outputs were built with.
     pub toolchains: Toolchains,
     paths: Vec<String>,
     times: Vec<(String, u64, u32)>,
@@ -414,7 +414,7 @@ impl Staged {
         self,
         layout: &Layout,
         commit: String,
-        settings: String,
+        settings: Settings,
         toolchains: Toolchains,
         files: Vec<String>,
     ) -> Result<()> {

@@ -1,11 +1,11 @@
 //! What a seed build runs and keeps.
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     ffi::OsString,
     path::{Path, PathBuf},
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use shoal_core::{
     config::repo::Seed,
@@ -16,12 +16,24 @@ use shoal_core::{
 pub type Toolchains = HashMap<Preset, String>;
 
 /// The commands a seed build runs in its worktree.
-#[derive(Debug, Clone, Serialize)]
-// Untagged, so a script keeps the settings its earlier snapshots recorded.
-#[serde(untagged)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Build {
     Script(PathBuf),
     Presets(Vec<Preset>),
+}
+
+/// What a seed build depends on besides its commit, which its snapshot
+/// records.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    pub build: Build,
+    /// The outputs new workspaces start with.
+    pub paths: Vec<String>,
+    /// Whether the build tool rebuilds what an `[env]` change affects.
+    pub tracks_env: bool,
+    /// The `[env]` the build runs under, rendered for the seed worktree.
+    pub environment: BTreeMap<String, OsString>,
 }
 
 /// One command of a seed build, and how errors and the log name it.
@@ -36,7 +48,7 @@ pub struct Step {
 
 /// What the current snapshot was built from, as the next build compares it.
 pub struct Previous {
-    pub settings: String,
+    pub settings: Settings,
     pub toolchains: Toolchains,
     /// The tracked files that changed since its commit, or `None` when the
     /// repository no longer has that commit.
@@ -73,7 +85,7 @@ impl Build {
     pub fn resets(
         &self,
         previous: Option<&Previous>,
-        settings: &str,
+        settings: &Settings,
         toolchains: &Toolchains,
     ) -> Vec<(Preset, Reset)> {
         self.presets()
@@ -122,11 +134,16 @@ impl Previous {
     /// outputs from this build: all of them under another toolchain, its
     /// own code's under other settings or when its reset files may have
     /// changed, else nothing.
-    fn outdated(&self, preset: Preset, settings: &str, toolchains: &Toolchains) -> Option<Reset> {
+    fn outdated(
+        &self,
+        preset: Preset,
+        settings: &Settings,
+        toolchains: &Toolchains,
+    ) -> Option<Reset> {
         if self.toolchains.get(&preset) != toolchains.get(&preset) {
             return Some(Reset::All);
         }
-        (self.settings != settings || self.may_have_changed(preset)).then_some(Reset::Own)
+        (self.settings != *settings || self.may_have_changed(preset)).then_some(Reset::Own)
     }
 
     /// Whether `preset`'s reset files changed since this build, which is
@@ -150,6 +167,18 @@ pub fn outputs(seed: &Seed, presets: &[Preset]) -> Vec<String> {
         .iter()
         .filter_map(|preset| preset.seed_output().map(str::to_owned))
         .collect()
+}
+
+/// Whether the seed's build tool rebuilds what an `[env]` change affects:
+/// `seed.tracks_env`, else `false` for a seed command, else whether every
+/// preset that keeps a seed output says so.
+pub fn tracks_env(seed: &Seed, presets: &[Preset]) -> bool {
+    seed.tracks_env.unwrap_or_else(|| {
+        seed.command.is_none()
+            && (presets.iter())
+                .filter_map(|preset| preset.seed_tracks_env())
+                .all(|tracks| tracks)
+    })
 }
 
 /// Whether the worktree-relative `pattern`, which names a file in any

@@ -153,10 +153,10 @@ pub(super) async fn run_build(
         (cancel, identity),
         memory,
     )?;
-    let toolchains = identify_toolchains(&mut steps, &plan.build).await?;
-    let resets = plan.build.resets(previous, &plan.settings()?, &toolchains);
+    let toolchains = identify_toolchains(&mut steps, &plan.settings.build).await?;
+    let resets = (plan.settings.build).resets(previous, &plan.settings, &toolchains);
     let mut soft_failures = Vec::new();
-    for step in plan.build.steps(&resets) {
+    for step in plan.settings.build.steps(&resets) {
         soft_failures.extend(steps.run(&step).await?);
     }
     Ok(Built {
@@ -371,7 +371,7 @@ fn step_command(
     shoal_core::env::hand_down(command.as_std_mut());
     shoal_core::env::without_shoal_variables(command.as_std_mut(), inherited);
     shoal_core::env::without_inherited_secrets(command.as_std_mut(), inherited);
-    shoal_core::env::apply_configured(&mut command, &plan.environment);
+    shoal_core::env::apply_configured(&mut command, &plan.settings.environment);
     identity.apply(&mut command, inherited)?;
     command
         .stdin(Stdio::null())

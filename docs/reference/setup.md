@@ -348,11 +348,16 @@ with reflinks.
 
 ### New workspaces
 
-A new worktree whose own settings match the snapshot's clones the snapshot's
-paths before setup. It keeps any path that already exists. The daemon keeps one
-spare clone in `.seed/snapshot`, which a new worktree without any of the paths
-takes instead of cloning. The daemon clones the next spare in the background
-while memory and disk space are clear of their warning thresholds. A
+A new worktree clones the snapshot's paths before setup when its own seed
+settings match the snapshot's: the build commands, the paths and `tracks_env`.
+Its `[env]` must match too, unless
+[`tracks_env`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#seed-builds)
+is `true`. The seed itself still rebuilds after any `[env]` change.
+
+The worktree keeps any path that already exists. The daemon keeps one spare
+clone in `.seed/snapshot`, which a new worktree without any of the paths takes
+instead of cloning. The daemon clones the next spare in the background while
+memory and disk space are clear of their warning thresholds. A
 [copy](create.md#copies) of a workspace's current files takes that workspace's
 outputs instead.
 

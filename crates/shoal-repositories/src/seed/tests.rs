@@ -83,8 +83,18 @@ async fn freeze_with(
     files: Vec<String>,
 ) -> Result<()> {
     let staged = Snapshot::stage_with(copy, volumes, layout, paths).await?;
-    staged.install(layout, commit.into(), "s".into(), Toolchains::new(), files)?;
+    staged.install(layout, commit.into(), settings(), Toolchains::new(), files)?;
     layout.remove_retired()
+}
+
+/// The settings of a Cargo build under one variable.
+fn settings() -> Settings {
+    Settings {
+        build: build::Build::Presets(vec![shoal_core::presets::Preset::Cargo]),
+        paths: vec!["target".into()],
+        tracks_env: true,
+        environment: [("CARGO_BUILD_JOBS".into(), "6".into())].into(),
+    }
 }
 
 /// A seed whose worktree built `files`, each holding its own path.
@@ -573,32 +583,35 @@ async fn a_new_worktree_takes_the_spare_instead_of_cloning() {
 }
 
 #[test]
-fn a_manifest_records_each_preset_s_toolchain() {
+fn a_manifest_keeps_the_settings_and_toolchains_of_its_build() {
     let root = tempfile::tempdir().unwrap();
     let layout = Layout::new(root.path(), &"repo".into());
     fs::create_dir_all(layout.snapshot()).unwrap();
-    // A manifest from before Shoal recorded toolchains has none.
-    let manifest = layout.snapshot().join(MANIFEST);
-    fs::write(
-        &manifest,
-        r#"{"commit":"c1","settings":"s","paths":[],"times":[]}"#,
-    )
-    .unwrap();
-    let snapshot = Snapshot::open(&layout).unwrap().unwrap();
-    assert!(snapshot.toolchains.is_empty());
-
     let toolchains =
         Toolchains::from([(shoal_core::presets::Preset::Cargo, "rustc 1.100\n".into())]);
     let recorded = Snapshot {
+        commit: "c1".into(),
+        settings: settings(),
         toolchains,
-        ..snapshot
+        paths: vec!["target".into()],
+        times: Vec::new(),
     };
-    let text = serde_json::to_string(&recorded).unwrap();
-    assert!(
-        text.contains(r#""toolchains":{"cargo":"rustc 1.100\n"}"#),
-        "{text}"
-    );
-    fs::write(&manifest, text).unwrap();
+    let text = serde_json::to_vec(&recorded).unwrap();
+    fs::write(layout.snapshot().join(MANIFEST), text).unwrap();
     let read = Snapshot::open(&layout).unwrap().unwrap();
+    assert_eq!(read.settings, recorded.settings);
     assert_eq!(read.toolchains, recorded.toolchains);
+}
+
+#[test]
+fn a_manifest_of_an_earlier_shape_counts_as_no_snapshot() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = Layout::new(root.path(), &"repo".into());
+    fs::create_dir_all(layout.snapshot()).unwrap();
+    fs::write(
+        layout.snapshot().join("manifest.json"),
+        r#"{"commit":"c1","settings":"s","paths":[],"times":[]}"#,
+    )
+    .unwrap();
+    assert!(Snapshot::open(&layout).unwrap().is_none());
 }

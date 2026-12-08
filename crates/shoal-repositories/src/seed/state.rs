@@ -10,7 +10,7 @@ use tokio::sync::{OwnedMutexGuard, OwnedRwLockWriteGuard, RwLock, watch};
 use crate::Repositories;
 
 /// The build of a seed: the commit and the settings it was built with.
-pub type Build = (shoal_refs::CommitId, String);
+pub type Build = (shoal_refs::CommitId, crate::seed::build::Settings);
 
 #[derive(Default)]
 pub struct Seeds {

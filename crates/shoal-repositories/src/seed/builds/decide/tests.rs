@@ -1,7 +1,17 @@
-use super::*;
+use std::collections::BTreeMap;
 
-fn build(commit: &str, settings: &str) -> Build {
-    (commit.into(), settings.into())
+use super::*;
+use crate::seed::build::{self, Settings};
+
+/// The build of `commit` under settings that `tag` tells apart from others.
+fn build(commit: &str, tag: &str) -> Build {
+    let settings = Settings {
+        build: build::Build::Presets(vec![]),
+        paths: vec![],
+        tracks_env: true,
+        environment: BTreeMap::from([("TAG".into(), tag.into())]),
+    };
+    (commit.into(), settings)
 }
 
 #[test]

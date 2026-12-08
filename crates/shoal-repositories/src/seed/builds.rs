@@ -3,7 +3,6 @@
 //! seed still builds, only from scratch.
 use std::{
     collections::{BTreeMap, HashMap, hash_map},
-    ffi::OsString,
     sync::Arc,
     time::Duration,
 };
@@ -32,7 +31,8 @@ use tokio::task::JoinHandle;
 use self::decide::Refresh;
 use super::{
     Layout, Snapshot, Staged,
-    build::{self, Build, Previous, Toolchains},
+    build::{self, Build, Previous, Settings, Toolchains},
+    starts::decide as decide_start,
     state::{Build as SeedBuild, SeedSlot},
     steps::{BuildMemory, Built, SeedStopped, StepFailure, StepIdentity, run_build},
     worktree::check_out_seed,
@@ -50,9 +50,7 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 /// What one repository's seed builds, from its resolved `[setup.seed]` table.
 pub(super) struct Plan {
     branch: BranchName,
-    pub(super) build: Build,
-    pub(super) paths: Vec<String>,
-    pub(super) environment: BTreeMap<String, OsString>,
+    pub(super) settings: Settings,
     caches: BTreeMap<String, shoal_core::config::repo::Cache>,
 }
 
@@ -63,35 +61,30 @@ impl Plan {
         layout: &Layout,
         settings: &Effective,
     ) -> Result<Option<Self>> {
+        let seed = &settings.setup.seed;
         let presets = settings.setup.presets.as_deref().unwrap_or_default();
-        let Some(build) = Build::of(&settings.setup.seed, presets, &layout.worktree()) else {
+        let Some(build) = Build::of(seed, presets, &layout.worktree()) else {
             return Ok(None);
         };
         let branch = default_branch::resolve(&repo.path, DefaultBranchLookup::Cached).await?;
         // Builds see the workspaces' [env], so their outputs stay reusable.
+        let environment = shoal_core::env::render_seed_environment(
+            &settings.env,
+            &layout.worktree(),
+            branch.as_str(),
+            repo.display_name(),
+            &shoal_core::caches::locate(repo, &settings.caches),
+        );
         Ok(Some(Self {
-            build,
-            paths: build::outputs(&settings.setup.seed, presets),
-            environment: shoal_core::env::render_seed_environment(
-                &settings.env,
-                &layout.worktree(),
-                branch.as_str(),
-                repo.display_name(),
-                &shoal_core::caches::locate(repo, &settings.caches),
-            ),
+            settings: Settings {
+                build,
+                paths: build::outputs(seed, presets),
+                tracks_env: build::tracks_env(seed, presets),
+                environment,
+            },
             caches: settings.caches.clone(),
             branch,
         }))
-    }
-
-    /// What a build depends on besides the commit, so a snapshot built under
-    /// other settings is rebuilt.
-    pub(super) fn settings(&self) -> Result<String> {
-        Ok(serde_json::to_string(&(
-            &self.build,
-            &self.paths,
-            &self.environment,
-        ))?)
     }
 }
 
@@ -212,7 +205,7 @@ impl Repositories {
         plan: &Plan,
     ) -> Result<Option<SeedBuild>> {
         let tip = git::seed::branch_commit(&repo.path, &plan.branch).await?;
-        let wanted = (tip, plan.settings()?);
+        let wanted = (tip, plan.settings.clone());
         let installed =
             Snapshot::open(layout)?.map(|snapshot| (snapshot.commit, snapshot.settings));
         let failed = self.seeds.failure(&repo.id);
@@ -398,7 +391,7 @@ impl Repositories {
         build: &SeedBuild,
         toolchains: Toolchains,
     ) -> Result<()> {
-        let staged = Snapshot::stage(layout, &plan.paths).await?;
+        let staged = Snapshot::stage(layout, &plan.settings.paths).await?;
         self.install_snapshot(repo, layout, staged, build, toolchains)
             .await?;
         let retired = layout.clone();
@@ -450,8 +443,9 @@ impl Repositories {
         }
     }
 
-    /// Clone a spare of the repository's snapshot when it has none, its
-    /// settings still describe the snapshot and the host has headroom for it.
+    /// Clone a spare of the repository's snapshot when it has none, a new
+    /// workspace under its settings would start from the snapshot and the
+    /// host has headroom for it.
     /// Starts clone and take the spare meanwhile.
     async fn refill_spare(&self, daemon: &dyn Daemon, id: &RepositoryId) -> Result<()> {
         let slot = self.seeds.slot(id);
@@ -471,7 +465,7 @@ impl Repositories {
         let Some(plan) = self.seed_plan(&repo, &layout).await? else {
             return Ok(());
         };
-        if snapshot.settings == plan.settings()? {
+        if decide_start::differences(&plan.settings, &snapshot.settings).is_empty() {
             snapshot.refill_spare(&layout).await?;
         }
         Ok(())

@@ -1227,10 +1227,17 @@ See [setup and hooks](../../../../../../docs/reference/setup.md) and
 [setup.seed]
 command = "scripts/seed.sh"  # In the seed worktree; builds the default branch
 paths = ["target"]           # Build outputs, relative to the worktree
+tracks_env = false           # The build tool rebuilds what an [env] change affects
 ```
 
 `command` is an executable inside the seed worktree, given as a relative
 path. It replaces the presets' commands, and `paths` replaces their outputs.
+
+`tracks_env = true` lets a new workspace start from a snapshot built under
+another `[env]`. Set it only when the build tool rebuilds what an `[env]`
+change affects, as Cargo does. By default it is `true` when every preset that
+keeps a seed output names such a tool, which only `cargo` does, and `false`
+with a `command`.
 See [seed builds](../../../../../../docs/reference/setup.md#seed-builds).
 
 ### Hooks

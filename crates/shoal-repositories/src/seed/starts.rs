@@ -17,9 +17,11 @@ use shoal_protocol::model::{Repository, Workspace};
 use super::{Layout, Snapshot, build, builds::Plan, state::SeedSlot};
 use crate::{Repositories, daemon::Daemon};
 
+pub(super) mod decide;
+
 impl Repositories {
     /// Start a new worktree from its repository's seed snapshot when the
-    /// worktree's own settings describe the build that made it. The caller
+    /// worktree's own settings may use the build that made it. The caller
     /// holds the workspace's creation claim and not the repository's Git gate.
     pub async fn apply_seed(
         &self,
@@ -39,14 +41,13 @@ impl Repositories {
                 return Ok(());
             };
             layout.ensure_owned()?;
-            if snapshot.settings != plan.settings()? {
-                log!(
-                    "{} starts without the seed: its settings differ",
-                    workspace.name
-                );
+            let differences = decide::differences(&plan.settings, &snapshot.settings);
+            if !differences.is_empty() {
+                log_settings_differ(workspace, &differences);
                 return Ok(());
             }
-            self.start_from_snapshot(&slot, &layout, &snapshot, &workspace.path, &plan.paths)
+            let paths = &plan.settings.paths;
+            self.start_from_snapshot(&slot, &layout, &snapshot, &workspace.path, paths)
                 .await
         };
         if let Err(error) = started.await {
@@ -109,4 +110,14 @@ impl Repositories {
         });
         let _ = destroyed.await;
     }
+}
+
+/// Log that `workspace` starts without the seed because of `differences`.
+fn log_settings_differ(workspace: &Workspace, differences: &[decide::Difference]) {
+    let parts: Vec<_> = differences.iter().map(ToString::to_string).collect();
+    log!(
+        "{} starts without the seed: its settings differ in {}",
+        workspace.name,
+        parts.join("; ")
+    );
 }
