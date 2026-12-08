@@ -427,7 +427,7 @@ jobs:
         checks: ["${{ needs.gate.outputs.macos_checks }}"]
     # A Shoal runner on a Mac, as the rust job's: a workspace of its own at
     # the commit, which starts from the seed build of main.
-    runs-on: shoal-macos-arm64
+    runs-on: macos
     # A Shoal runner never stops a running job on its own.
     timeout-minutes: 60
     defaults:
