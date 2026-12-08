@@ -52,7 +52,7 @@ impl Agents {
 }
 
 /// The policy that orders the queue under `schedule`.
-fn scheduler(schedule: Schedule) -> Box<dyn Scheduler> {
+pub(crate) fn scheduler(schedule: Schedule) -> Box<dyn Scheduler> {
     match schedule {
         Schedule::Balanced => Box::new(Ranking::new(Nothing)),
         Schedule::Speed => Box::new(Ranking::new(LongestChain)),

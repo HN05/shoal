@@ -76,7 +76,7 @@ pub enum Work {
     SeedBuild,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Space {
     /// What explanations call it: its number, else its name.
     pub label: String,

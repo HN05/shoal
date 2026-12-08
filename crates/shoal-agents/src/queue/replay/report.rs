@@ -1,0 +1,235 @@
+//! What a replay, or the recorded waits, show of a policy: how long work
+//! waited by tier and kind and for what, how much ran, and what memory sat
+//! free while work waited for it.
+use std::{collections::BTreeMap, fmt::Write as _, time::Duration};
+
+use serde::Serialize;
+use shoal_protocol::time::UnixTime;
+use shoal_schedule::rank::Tier;
+
+use crate::queue::waits::{Started, WaitKind, WaitReason};
+
+/// What a replay of recorded work showed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Report {
+    pub waits: Waits,
+    /// The seconds from the first arrival to the replay's end.
+    pub seconds: u64,
+    /// The runs that ended.
+    pub finished: usize,
+    /// The pauses higher-ranked work made commands take.
+    pub pauses: usize,
+    /// The commands stopped, by higher-ranked work or a pause that lasted
+    /// too long, which ran again from their start.
+    pub stops: usize,
+    /// The byte-seconds of memory left free while work waited for memory.
+    pub idle_memory: u128,
+    /// The work that never started before the replay ended.
+    pub unstarted: usize,
+}
+
+/// How long work waited before it started, and what held it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Waits {
+    /// By the tier the work had before it waited.
+    pub by_tier: BTreeMap<Tier, WaitStats>,
+    pub by_kind: BTreeMap<WaitKind, WaitStats>,
+    /// The seconds waiting work spent held by each reason.
+    pub held: BTreeMap<WaitReason, u64>,
+}
+
+/// The waits of a group of entries, in seconds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct WaitStats {
+    pub count: usize,
+    pub median: u64,
+    pub p95: u64,
+    pub max: u64,
+}
+
+impl WaitStats {
+    /// The stats of `waits`, at least one.
+    fn of(mut waits: Vec<u64>) -> Self {
+        waits.sort_unstable();
+        let at = |share: f64| waits[((waits.len() - 1) as f64 * share).round() as usize];
+        Self {
+            count: waits.len(),
+            median: at(0.5),
+            p95: at(0.95),
+            max: waits[waits.len() - 1],
+        }
+    }
+}
+
+impl Waits {
+    /// The waits of the entries `started` records, each by the tier its
+    /// rank rose from, or `new` without a rank.
+    pub fn recorded(started: &[Started]) -> Self {
+        let waits = started.iter().map(|started| {
+            let wait = &started.wait;
+            let tier = wait.rank.map_or(Tier::New, |rank| rank.base);
+            (tier, wait.kind, started.at.duration_since(wait.queued_at))
+        });
+        let held = (started.iter())
+            .flat_map(|started| &started.wait.holds)
+            .map(|hold| (hold.reason, Duration::from_secs(hold.seconds)));
+        Self::of(waits, held)
+    }
+
+    /// The waits of entries of a tier and kind each, and how long each
+    /// reason held them.
+    fn of(
+        waits: impl IntoIterator<Item = (Tier, WaitKind, Duration)>,
+        held: impl IntoIterator<Item = (WaitReason, Duration)>,
+    ) -> Self {
+        let mut tiers: BTreeMap<Tier, Vec<u64>> = BTreeMap::new();
+        let mut kinds: BTreeMap<WaitKind, Vec<u64>> = BTreeMap::new();
+        for (tier, kind, waited) in waits {
+            tiers.entry(tier).or_default().push(waited.as_secs());
+            kinds.entry(kind).or_default().push(waited.as_secs());
+        }
+        let mut reasons: BTreeMap<WaitReason, u64> = BTreeMap::new();
+        for (reason, held) in held {
+            *reasons.entry(reason).or_default() += held.as_secs();
+        }
+        Self {
+            by_tier: stats(tiers),
+            by_kind: stats(kinds),
+            held: reasons,
+        }
+    }
+
+    /// The waits as a table for people to read.
+    pub fn render(&self) -> String {
+        let mut text = String::new();
+        let header = "count  median     p95     max";
+        let _ = writeln!(text, "Wait by tier        {header}");
+        for (tier, stats) in &self.by_tier {
+            let _ = writeln!(text, "  {:<17} {}", name(tier), stats.render());
+        }
+        let _ = writeln!(text, "Wait by kind        {header}");
+        for (kind, stats) in &self.by_kind {
+            let _ = writeln!(text, "  {:<17} {}", name(kind), stats.render());
+        }
+        let _ = writeln!(text, "Time held by reason");
+        for (reason, seconds) in &self.held {
+            let _ = writeln!(text, "  {:<17} {:>7}", name(reason), duration(*seconds));
+        }
+        text
+    }
+}
+
+impl WaitStats {
+    fn render(&self) -> String {
+        format!(
+            "{:>5} {:>7} {:>7} {:>7}",
+            self.count,
+            duration(self.median),
+            duration(self.p95),
+            duration(self.max)
+        )
+    }
+}
+
+impl Report {
+    /// The report as text for people to read.
+    pub fn render(&self) -> String {
+        let mut text = self.waits.render();
+        let hours = self.seconds as f64 / 3600.0;
+        let per_hour = |count: usize| match hours > 0.0 {
+            true => count as f64 / hours,
+            false => 0.0,
+        };
+        let idle = self.idle_memory as f64 / f64::from(1u32 << 30) / 3600.0;
+        let _ = writeln!(text, "Replayed            {}", duration(self.seconds));
+        let _ = writeln!(
+            text,
+            "Runs finished       {} ({:.1} an hour)",
+            self.finished,
+            per_hour(self.finished)
+        );
+        let _ = writeln!(text, "Pauses              {}", self.pauses);
+        let _ = writeln!(text, "Stops               {}", self.stops);
+        let _ = writeln!(text, "Idle memory         {idle:.1} GiB-hours");
+        let _ = writeln!(text, "Never started       {}", self.unstarted);
+        text
+    }
+}
+
+/// The stats of each group's waits.
+fn stats<K: Ord>(groups: BTreeMap<K, Vec<u64>>) -> BTreeMap<K, WaitStats> {
+    (groups.into_iter())
+        .map(|(key, waits)| (key, WaitStats::of(waits)))
+        .collect()
+}
+
+/// The name `value` serializes as, such as `finishing` for a tier.
+fn name(value: &impl Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(name)) => name,
+        _ => String::new(),
+    }
+}
+
+/// `seconds` as hours and minutes, or minutes and seconds below an hour.
+fn duration(seconds: u64) -> String {
+    match seconds {
+        0..3600 => format!("{}m{:02}s", seconds / 60, seconds % 60),
+        _ => format!("{}h{:02}m", seconds / 3600, seconds % 3600 / 60),
+    }
+}
+
+/// What a replay counts as it runs.
+#[derive(Debug)]
+pub(super) struct Tallies {
+    start: UnixTime,
+    waits: Vec<(Tier, WaitKind, Duration)>,
+    held: BTreeMap<WaitReason, Duration>,
+    pub(super) finished: usize,
+    pub(super) pauses: usize,
+    pub(super) stops: usize,
+    idle: u128,
+}
+
+impl Tallies {
+    pub(super) fn new(start: UnixTime) -> Self {
+        Self {
+            start,
+            waits: Vec::new(),
+            held: BTreeMap::new(),
+            finished: 0,
+            pauses: 0,
+            stops: 0,
+            idle: 0,
+        }
+    }
+
+    /// Count the wait of work of a tier and kind that started.
+    pub(super) fn waited(&mut self, waited: (Tier, WaitKind, Duration)) {
+        self.waits.push(waited);
+    }
+
+    /// Count `reason` holding back a waiting entry for `step`.
+    pub(super) fn held(&mut self, reason: WaitReason, step: Duration) {
+        *self.held.entry(reason).or_default() += step;
+    }
+
+    /// Count `free` bytes left idle for `step` while work waited for
+    /// memory.
+    pub(super) fn idle(&mut self, free: u64, step: Duration) {
+        self.idle += u128::from(free) * u128::from(step.as_secs());
+    }
+
+    /// The report of a replay that ended at `end`, with `unstarted` work.
+    pub(super) fn report(self, end: UnixTime, unstarted: usize) -> Report {
+        Report {
+            waits: Waits::of(self.waits, self.held),
+            seconds: end.duration_since(self.start).as_secs(),
+            finished: self.finished,
+            pauses: self.pauses,
+            stops: self.stops,
+            idle_memory: self.idle,
+            unstarted,
+        }
+    }
+}

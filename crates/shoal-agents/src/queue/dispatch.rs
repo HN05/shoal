@@ -41,7 +41,7 @@ use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
 /// How long a command stays paused before it stops instead.
-const PAUSE_LIMIT: Duration = Duration::from_secs(10 * 60);
+pub(crate) const PAUSE_LIMIT: Duration = Duration::from_secs(10 * 60);
 
 /// Why a command that stayed paused that long stopped.
 const PAUSED_TOO_LONG: &str = "a pause that outlasted its limit";

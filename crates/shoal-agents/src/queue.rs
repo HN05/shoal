@@ -22,6 +22,7 @@ pub mod passing;
 mod pending;
 pub mod placements;
 pub mod ranking;
+pub mod replay;
 pub mod restores;
 pub mod room;
 pub mod setup_waits;
