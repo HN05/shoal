@@ -26,6 +26,21 @@ pub enum ForeignWorktrees {
 pub(super) struct Deletion(Vec<PathBuf>);
 
 impl ForeignWorktrees {
+    /// Delete them when the request forces it, else refuse them.
+    pub fn forced(force: bool) -> Self {
+        match force {
+            true => Self::Delete,
+            false => Self::Refuse,
+        }
+    }
+
+    /// Why a removal of `repo` refuses `found`, its checkout's worktrees
+    /// outside Shoal; none when it goes ahead.
+    pub fn refusal(self, repo: &Repository, found: &[PathBuf]) -> Option<String> {
+        let refused = self.plan(repo, found.to_vec()).err()?;
+        Some(format!("{refused:#}"))
+    }
+
     /// The deletion of `found`, the worktrees outside Shoal of the checkout
     /// of `repo`, or the refusal that names them all. One that holds the
     /// checkout or the repository's directory is refused either way: the

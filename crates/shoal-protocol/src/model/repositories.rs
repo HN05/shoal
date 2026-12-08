@@ -88,6 +88,11 @@ pub struct RepositoryRemovalPreview {
     /// refuses unless forced, and then deletes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub foreign_worktrees: Vec<PathBuf>,
+    /// Why the removal would be refused, as far as the preview reads it,
+    /// such as for worktrees outside Shoal without the force; none when it
+    /// would go ahead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
 }
 
 /// A space a repository's removal removes.

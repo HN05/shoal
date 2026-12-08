@@ -58,3 +58,14 @@ fn a_forced_removal_refuses_a_worktree_that_holds_the_repository() {
         assert!(error.is_err(), "{holder}");
     }
 }
+
+#[test]
+fn only_a_forced_removal_goes_ahead_with_worktrees_outside_shoal() {
+    let refused = ForeignWorktrees::forced(false).refusal(&repository(), &found());
+    let refusal = refused.unwrap_or_default();
+    assert!(refusal.contains("--force"), "{refusal}");
+    assert_eq!(
+        ForeignWorktrees::forced(true).refusal(&repository(), &found()),
+        None
+    );
+}

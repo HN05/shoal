@@ -167,7 +167,8 @@ A linked worktree outside Shoal may hold work Shoal cannot see, so it refuses
 the removal unless the request forces its deletion. The forced removal checks
 each such worktree's boundaries as the checkout's and deletes it through Git
 once the spaces are gone. A removal the daemon resumes never forces it, since
-only the user's request may.
+only the user's request may. The removal's preview reports the refusal, so
+`repo rm` refuses before it asks for confirmation.
 
 ## Contributions
 

@@ -22,7 +22,7 @@ fn each_space_shows_the_work_its_removal_loses_on_its_machine() {
         {"id": "c", "name": "lost", "worktree": {}, "number": 5},
         {"id": "d", "name": "notes", "number": 6},
     ]));
-    let block = block(&preview, Some("desk"), false);
+    let block = block(&preview, Some("desk"));
     let lines: Vec<&str> = block.lines().collect();
     assert!(lines[0].ends_with("app on desk"), "{block}");
     assert!(
@@ -35,28 +35,38 @@ fn each_space_shows_the_work_its_removal_loses_on_its_machine() {
 }
 
 #[test]
-fn worktrees_outside_shoal_follow_the_spaces_with_what_force_does_to_them() {
+fn worktrees_outside_shoal_follow_the_spaces() {
     let mut preview = preview(json!([{"id": "d", "name": "notes", "number": 6}]));
     preview.foreign_worktrees = vec![
         "/shoal/app/.checkout/.claude/worktrees/a".into(),
         "/elsewhere/b".into(),
     ];
-    for force in [true, false] {
-        let block = block(&preview, None, force);
-        let lines: Vec<&str> = block.lines().collect();
-        let deletes = lines[4].contains("which --force deletes");
-        assert_eq!(deletes, force, "{block}");
-        assert_eq!(
-            lines[5..],
-            [
-                "  /shoal/app/.checkout/.claude/worktrees/a",
-                "  /elsewhere/b"
-            ],
-            "{block}"
-        );
-    }
+    let listed = block(&preview, None);
+    let lines: Vec<&str> = listed.lines().collect();
+    assert!(lines[4].contains("--force deletes"), "{listed}");
+    assert_eq!(
+        lines[5..],
+        [
+            "  /shoal/app/.checkout/.claude/worktrees/a",
+            "  /elsewhere/b"
+        ],
+        "{listed}"
+    );
     preview.foreign_worktrees.clear();
-    assert_eq!(block(&preview, None, true).lines().count(), 4);
+    assert_eq!(block(&preview, None).lines().count(), 4);
+}
+
+#[test]
+fn a_preview_that_reports_a_refusal_refuses_before_asking() {
+    let mut preview = preview(json!([]));
+    ensure_unrefused(&preview, None).unwrap();
+    preview.refusal = Some("repository has worktrees outside Shoal".to_owned());
+    let here = ensure_unrefused(&preview, None).unwrap_err().to_string();
+    assert_eq!(here, "repository has worktrees outside Shoal");
+    let elsewhere = ensure_unrefused(&preview, Some("desk"))
+        .unwrap_err()
+        .to_string();
+    assert!(elsewhere.starts_with("on desk: "), "{elsewhere}");
 }
 
 #[test]

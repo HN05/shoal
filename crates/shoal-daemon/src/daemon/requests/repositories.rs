@@ -136,9 +136,10 @@ pub(super) async fn handle(
         RepositoryMethod::PreviewRepositoryRemoval {
             repository,
             machine,
+            force,
         } => Body::RepositoryRemovalPreview(
             manager
-                .preview_repository_removal(repository, machine.as_deref(), caller)
+                .preview_repository_removal(repository, machine.as_deref(), force, caller)
                 .await?,
         ),
         RepositoryMethod::PlanRepositoryMoves { root, regular_dir } => Body::RepositoryMoves(
@@ -356,6 +357,7 @@ impl Scoped for RepositoryMethod {
             RepositoryMethod::PreviewRepositoryRemoval {
                 repository,
                 machine,
+                ..
             } => {
                 ensure_own_machine(manager, machine).await?;
                 *repository = manager

@@ -153,16 +153,18 @@ pub async fn remove(
     request(daemon, method).await
 }
 
-/// What removing `repository` would remove on the joined machine `machine`
-/// names, or on this one.
+/// What removing `repository`, with `force` or without, would remove on
+/// the joined machine `machine` names, or on this one.
 pub async fn preview_removal(
     daemon: &impl Daemon,
     repository: Selector,
     machine: Option<String>,
+    force: bool,
 ) -> Result<RepositoryRemovalPreview> {
     let method = RepositoryMethod::PreviewRepositoryRemoval {
         repository,
         machine,
+        force,
     };
     request(daemon, method).await
 }

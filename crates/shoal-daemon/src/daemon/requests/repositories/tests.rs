@@ -49,6 +49,7 @@ async fn a_scoped_process_without_admin_previews_no_removal() {
     let mut method = RepositoryMethod::PreviewRepositoryRemoval {
         repository: (&repo.id).into(),
         machine: None,
+        force: false,
     };
     let refused = method.scope(&manager, &caller).await.unwrap_err();
     assert!(format!("{refused:#}").contains("admin"), "{refused:#}");

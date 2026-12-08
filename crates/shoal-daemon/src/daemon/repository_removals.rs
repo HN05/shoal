@@ -43,10 +43,7 @@ impl Manager {
         let shared = (self.repositories.repository(selector.clone()).await?)
             .shared_url
             .is_some();
-        let foreign_worktrees = match force {
-            true => ForeignWorktrees::Delete,
-            false => ForeignWorktrees::Refuse,
-        };
+        let foreign_worktrees = ForeignWorktrees::forced(force);
         let removal = (self.repositories.remove(self, selector, foreign_worktrees)).await?;
         if shared {
             self.hub.shared_repositories_changed();
@@ -54,18 +51,21 @@ impl Manager {
         Ok(removal)
     }
 
-    /// What removing the repository `selector` names would remove, for
-    /// `caller`, on the joined machine `machine` names, or on this one.
+    /// What removing the repository `selector` names, with `force` or
+    /// without, would remove, for `caller`, on the joined machine `machine`
+    /// names, or on this one, and whether it would be refused.
     pub(super) async fn preview_repository_removal(
         &self,
         selector: Selector,
         machine: Option<&str>,
+        force: bool,
         caller: &Caller,
     ) -> Result<RepositoryRemovalPreview> {
         if let Some(machine) = self.hub.other_machine(self, machine).await? {
             let method = RepositoryMethod::PreviewRepositoryRemoval {
                 repository: selector,
                 machine: None,
+                force,
             };
             let body = self.ask_other_machine(&machine, method, caller).await?;
             return RepositoryRemovalPreview::try_from(body);
@@ -74,6 +74,7 @@ impl Manager {
         let foreign_worktrees = (self.repositories)
             .worktrees_outside_shoal(&repository)
             .await?;
+        let refusal = ForeignWorktrees::forced(force).refusal(&repository, &foreign_worktrees);
         let of_repository = (self.spaces.present_spaces(self).await?.into_iter())
             .filter(|space| space.repository_id() == Some(&repository.id));
         let spaces = (stream::iter(of_repository))
@@ -85,6 +86,7 @@ impl Manager {
             repository,
             spaces,
             foreign_worktrees,
+            refusal,
         })
     }
 

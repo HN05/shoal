@@ -83,6 +83,9 @@ pub enum RepositoryMethod {
         repository: crate::repository::Selector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         machine: Option<String>,
+        /// Preview the removal `RemoveRepository` with `force` would make.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        force: bool,
     },
     /// The repositories `MoveRepositories` would move into `root`, or the
     /// configured `root_dir`, after the checks it runs before moving any.
