@@ -440,10 +440,6 @@ CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
     UNION ALL SELECT space_number FROM access_requests WHERE space_id IS NULL;
 
-CREATE VIEW free_space_number AS
-    SELECT MIN(n) AS number FROM (SELECT 1 AS n UNION ALL SELECT number+1 FROM space_numbers)
-        WHERE n NOT IN (SELECT number FROM space_numbers);
-
 INSERT INTO "journal_pruned" VALUES (0);
 
 INSERT INTO "sqlite_sequence" VALUES ('thread_code', 0);
