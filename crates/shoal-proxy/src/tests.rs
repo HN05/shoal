@@ -422,9 +422,9 @@ async fn an_overload_before_any_content_is_retried_unseen() {
                 failure: Failure::Overloaded,
                 attempt: 1,
                 wait: RETRYING.first_wait,
-                requested: responses(),
+                requested: messages(),
             },
-            Event::Answered(responses()),
+            Event::Answered(messages()),
         ]
     );
 
@@ -519,7 +519,7 @@ async fn a_streaming_codex_request_ends_its_turn_once_the_proxy_gives_up() {
             in_stream: false,
             wait: None,
             subagent: false,
-            requested: responses(),
+            requested: messages(),
         })
     );
 }
@@ -608,7 +608,7 @@ async fn a_stream_that_keeps_ending_early_reaches_the_agent_as_a_failure() {
             in_stream: false,
             wait: None,
             subagent: false,
-            requested: responses(),
+            requested: messages(),
         })
     );
 
@@ -682,7 +682,7 @@ async fn a_usage_limit_ends_the_turn_at_once_with_the_upstreams_own_error() {
             in_stream: false,
             wait: Some(Duration::from_secs(7200)),
             subagent: false,
-            requested: responses(),
+            requested: messages(),
         }]
     );
 }
