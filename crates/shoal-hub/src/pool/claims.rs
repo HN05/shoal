@@ -122,6 +122,16 @@ pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     Ok(())
 }
 
+/// Forget every claim at its bid, whether any was, as a machine in no hub
+/// does: no hub grants them.
+pub(super) fn forget_bidding(tx: &Write<'_>) -> Result<bool> {
+    let forgotten = tx.execute(
+        "DELETE FROM hub_pool_claims WHERE step=?1",
+        [Step::Bidding.as_str()],
+    )?;
+    Ok(forgotten > 0)
+}
+
 /// The spaces of the claims at their first step, which a crash may have cut
 /// off before their launch was queued.
 pub(super) fn recording(db: &Connection) -> Result<HashSet<SpaceId>> {

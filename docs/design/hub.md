@@ -1387,6 +1387,12 @@ slot, and so does one that never reached the hub. Any other failed bid keeps
 its claim and asks again, since the hub may have granted it: a slot freed
 then could go to local work before the grant's start takes it.
 
+A machine settles its bids first in each look at the pool, so a bid the hub
+cannot hear frees its slot while the hub stays out of reach. A look that
+fails drops the machine's offers, so admission bids for no start it could
+not read again, and local work goes on as with no hub. A machine in no hub
+drops its bids, since no hub grants them.
+
 `shoal queue start` on a pooled start grants it to the machine `--machine`
 names, or else to the one `balanced` ranks first, as a won bid, under the
 caller's `limits` permission. The hub then has that machine record its

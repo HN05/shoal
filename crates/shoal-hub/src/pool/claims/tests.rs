@@ -1,6 +1,6 @@
 use shoal_protocol::test_support::pooled_task;
 
-use super::{Step, all, bid, bidding, claim, forget, recording, set, step_of};
+use super::{Step, all, bid, bidding, claim, forget, forget_bidding, recording, set, step_of};
 
 #[test]
 fn a_claim_keeps_its_step_until_it_is_forgotten() {
@@ -45,4 +45,20 @@ fn a_bid_holds_its_claim_until_the_hub_grants_it() {
     bid(&tx, &space, None).unwrap();
     assert_eq!(step_of(&tx, &space).unwrap(), Some(Step::Claimed));
     assert!(bidding(&tx).unwrap().is_empty());
+}
+
+#[test]
+fn a_machine_in_no_hub_forgets_only_its_bids() {
+    let mut db = crate::test_support::with_machines(&["laptop"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let [bidding_for, claimed] = ["bidding", "claimed"].map(|space| {
+        let space = pooled_task(space, 7, "laptop", (None, 10)).space;
+        bid(&tx, &space, None).unwrap();
+        space
+    });
+    set(&tx, &claimed, Step::Claimed).unwrap();
+    assert!(forget_bidding(&tx).unwrap());
+    assert_eq!(step_of(&tx, &bidding_for).unwrap(), None);
+    assert_eq!(step_of(&tx, &claimed).unwrap(), Some(Step::Claimed));
+    assert!(!forget_bidding(&tx).unwrap(), "no bid is left to forget");
 }

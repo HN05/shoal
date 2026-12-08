@@ -60,6 +60,8 @@ impl Hub {
             match self.tend_pool(&**daemon, &mut seen, &mut jobs).await {
                 Ok(()) => failing = None,
                 Err(error) => {
+                    // Admission bids for no offer it could not read again.
+                    self.keep_offers(&**daemon, Vec::new());
                     // A hub that stays out of reach is logged once.
                     let message = format!("{error:#}");
                     if failing.as_ref() != Some(&message) {
@@ -75,9 +77,9 @@ impl Hub {
         }
     }
 
-    /// Settle this machine's claims, record the tasks the hub granted it,
-    /// bid for the starts its admission picked, read its offers again, then
-    /// claim the next CI job it has room for.
+    /// Bid for the starts this machine's admission picked, settle its
+    /// claims, record the tasks the hub granted it, read its offers again,
+    /// then claim the next CI job it has room for.
     async fn tend_pool(
         &self,
         daemon: &dyn Daemon,
@@ -95,8 +97,11 @@ impl Hub {
         if self.this_machine(daemon).await?.is_none() {
             seen.clear();
             self.keep_offers(daemon, Vec::new());
-            return Ok(());
+            return self.drop_bids(daemon).await;
         }
+        // First, so a bid the hub cannot hear frees its slot while the hub
+        // stays out of reach.
+        self.settle_bids(daemon).await?;
         let room = daemon.queue().queue_room().await?;
         let held = (self.grants(daemon).await?.into_iter())
             .map(|entry| entry.task.space)
@@ -106,7 +111,6 @@ impl Hub {
             .await?;
         // Read again: settling confirmed some, which must not run again.
         self.record_granted_tasks(daemon).await?;
-        self.settle_bids(daemon).await?;
         self.refresh_offers(daemon).await?;
         if !decide::admits(&room) {
             seen.clear();
@@ -183,6 +187,16 @@ impl Hub {
                 Ok(())
             }
         }
+    }
+
+    /// Forget every bid of this machine, which is in no hub to grant them,
+    /// freeing the slots they held.
+    async fn drop_bids(&self, daemon: &dyn Daemon) -> Result<()> {
+        let dropped = self.store.write(claims::forget_bidding).await?;
+        if dropped {
+            daemon.queue().wake_admission();
+        }
+        Ok(())
     }
 
     /// Forget the bid for the start of `space`, freeing the slot it held.
