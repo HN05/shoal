@@ -227,8 +227,8 @@ same repository, or a chat without a repository, on this machine or another
 of the hub. It is never the space itself or one below it. A space already
 below the parent stays as it is.
 
-The space keeps its ID, number, branch, base, PR, links, threads, files and
-agents. [`shoal branch base set`](workspaces.md#base-branch) changes the base.
+Only its parent changes, as [Reparenting](../design/spaces.md#reparenting)
+says; [`shoal branch base set`](workspaces.md#base-branch) changes the base.
 Its pending approval requests, and those of the spaces below it, go to the
 parties above it now. Its agent and the coordinators it leaves and gains get
 an alert, except the party that moved it. `shoal log` shows the change as

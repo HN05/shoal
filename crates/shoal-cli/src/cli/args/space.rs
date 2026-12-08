@@ -56,8 +56,7 @@ pub enum SpaceCommand {
     /// Move a space, with the spaces below it, below another space, or to
     /// the top level with 0 as the parent.
     ///
-    /// The space keeps its ID, number, branch, base, PR, links, threads,
-    /// files and agents; only its parent changes. Removing a space removes
+    /// Only its parent changes. Removing a space removes
     /// the spaces below it, so move a child away first to keep it. Scoped
     /// processes move only the spaces below their own, into a parent their
     /// scope reaches.
