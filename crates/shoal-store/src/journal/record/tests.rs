@@ -119,7 +119,7 @@ fn space_events() -> Vec<Value> {
             "pr": "https://forge.example/team/repo/pulls/12",
             "runs": ["https://forge.example/team/repo/actions/runs/3"]}})),
         workspace(json!({"kind": "progress_changed", "progress": {
-        "status": "Reproduced", "current": 1, "updated_at": 1795912801,
+        "status": "Reproduced", "current": 2, "updated_at": 1795912801,
         "blockers": [{"kind": "issue", "name": "#3", "reason": "needs a fix",
             "target": "https://forge.example/team/repo/issues/3",
             "lookup_failed": "timed out"}],

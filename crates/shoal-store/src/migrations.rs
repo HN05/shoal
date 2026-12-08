@@ -6,6 +6,7 @@ use crate::schema::{FieldEdit, Migration, Schema, Step};
 
 mod journal_in_log;
 mod removal_parents;
+mod step_numbers;
 
 /// The core schema.
 pub static CORE: Schema = Schema {
@@ -21,7 +22,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 451;
+pub const SCHEMA_VERSION: i64 = 452;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -85,6 +86,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         451,
         include_str!("migrations/0451_no_free_space_number.sql"),
         None,
+    ),
+    (
+        452,
+        include_str!("migrations/0452_step_numbers.sql"),
+        Some(Step::Before(step_numbers::number_steps)),
     ),
 ];
 

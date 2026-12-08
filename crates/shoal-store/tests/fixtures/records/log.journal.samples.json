@@ -425,7 +425,7 @@
           "target": "https://forge.example/team/repo/issues/3"
         }
       ],
-      "current": 1,
+      "current": 2,
       "status": "Reproduced",
       "steps": [
         {
