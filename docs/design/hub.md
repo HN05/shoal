@@ -1390,8 +1390,10 @@ then could go to local work before the grant's start takes it.
 `shoal queue start` on a pooled start grants it to the machine `--machine`
 names, or else to the one `balanced` ranks first, as a won bid, under the
 caller's `limits` permission. The hub then has that machine record its
-grants at once. Where that machine is offline, the hub withdraws the grant,
-so the command fails and the start stays in the pool.
+grants at once. Where that machine is offline, the hub grants nothing, so the
+command fails and the start stays in the pool. A grant the machine does not
+confirm stands, since the machine may have recorded it: the machine records
+it as it next reads its grants, and the command says so.
 
 #### Recording a grant
 

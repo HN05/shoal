@@ -1,7 +1,8 @@
 //! As the hub: `shoal queue start` on a pooled start, which the hub grants
 //! to a machine as a won bid, starting regardless of the limits there.
-use anyhow::{Result, anyhow};
-use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use std::sync::Arc;
+
+use anyhow::{Context as _, Result, anyhow};
 use shoal_protocol::{
     hub::{
         Member,
@@ -12,20 +13,28 @@ use shoal_protocol::{
     protocol::Body,
 };
 
-use super::{decide, records};
+use super::decide;
 use crate::{
     Hub,
     daemon::Daemon,
     placement::placed_machines,
     refusal::{Reason, Refusal},
+    session::Calls,
 };
+
+/// How the hub reaches the machine a start-now grants: itself, or over
+/// that machine's link.
+enum Reach {
+    Own,
+    Link(Arc<Calls>),
+}
 
 impl Hub {
     /// As the hub: grant the pooled start of `entry` to the machine `named`
     /// names, else to the one its placement ranks first, and have that
-    /// machine record it now, so its agent starts at once. Refused where
-    /// that machine cannot be reached, which leaves the start in the pool,
-    /// and for a CI job.
+    /// machine record it now, so its agent starts at once. Refused for a CI
+    /// job, and where that machine is offline, which leaves the start in
+    /// the pool.
     pub(super) async fn start_pooled_now(
         &self,
         daemon: &dyn Daemon,
@@ -38,6 +47,37 @@ impl Hub {
             return Err(shoal_protocol::model::SpaceTask::CiJob.refusal(entry.task.number));
         }
         let members = self.local_hub_overview(daemon).await?.members;
+        let member = self.starting_member(directory, entry, named, &members)?;
+        let reach = self.reach(member)?;
+        let space = &entry.task.space;
+        let Some(task) = self.grant_pooled(space, &member.id).await? else {
+            let message = format!("space {space} left the hub's pool meanwhile");
+            return Err(Refusal::new(Reason::NotReady, message).into());
+        };
+        self.lose_bids(space).await;
+        // The grant stands whatever the call's outcome: the machine may
+        // have recorded it, and else records it as it next reads its grants.
+        (self.have_record_grants(daemon, reach).await).with_context(|| {
+            format!(
+                "machine {} did not confirm the start of space {space} it was granted, which it records as it next reads the hub's pool",
+                member.name
+            )
+        })?;
+        Ok(Body::PooledSpace(Box::new(PoolAnswer {
+            space: task.listed(&member.id, entry.pooled_at),
+            previous_name: None,
+        })))
+    }
+
+    /// The connected machine among `members` that the start of `entry`
+    /// goes to: the one `named` names, else the one placement picks.
+    fn starting_member<'a>(
+        &self,
+        directory: &Directory,
+        entry: &PoolEntry,
+        named: Option<&str>,
+        members: &'a [Member],
+    ) -> Result<&'a Member> {
         let named = named
             .map(|named| directory.named_machine(named))
             .transpose();
@@ -47,29 +87,14 @@ impl Hub {
             decide::starting_machine(&entry.task.request, &machines, named.map(|m| &m.id))
                 .map_err(|message| Refusal::new(Reason::NotReady, message))?;
         let member = (members.iter()).find(|member| member.id == machine);
-        let member = member.ok_or_else(|| anyhow!("the hub has no machine {machine}"))?;
-        let space = &entry.task.space;
-        let Some(task) = self.grant_pooled(space, &machine).await? else {
-            let message = format!("space {space} left the hub's pool meanwhile");
-            return Err(Refusal::new(Reason::NotReady, message).into());
-        };
-        self.lose_bids(space).await;
-        if let Err(error) = self.have_record_grants(daemon, member).await {
-            self.withdraw_grant(space, &machine).await?;
-            return Err(error);
-        }
-        Ok(Body::PooledSpace(Box::new(PoolAnswer {
-            space: task.listed(&machine, entry.pooled_at),
-            previous_name: None,
-        })))
+        member.ok_or_else(|| anyhow!("the hub has no machine {machine}"))
     }
 
-    /// Have `machine` record the starts the hub granted it now: the hub's
-    /// own machine at once, another over its link. Refused while it is
-    /// offline.
-    async fn have_record_grants(&self, daemon: &dyn Daemon, machine: &Member) -> Result<()> {
+    /// How the hub reaches `machine` to have it record a grant; refused
+    /// while it is offline, before the hub grants it anything.
+    fn reach(&self, machine: &Member) -> Result<Reach> {
         if machine.hub {
-            return Box::pin(self.record_grants(daemon)).await;
+            return Ok(Reach::Own);
         }
         let Some(calls) = self.links.calls(&machine.id) else {
             let message = format!(
@@ -78,23 +103,19 @@ impl Hub {
             );
             return Err(Refusal::new(Reason::NotReady, message).into());
         };
-        match calls.call(Call::RecordGrants).await? {
-            Reply::Delivered => Ok(()),
-            reply => Err(anyhow!(
-                "machine {} answered with an unexpected {reply:?}",
-                machine.name
-            )),
-        }
+        Ok(Reach::Link(calls))
     }
 
-    /// Withdraw the grant of the pooled start of `space` to `machine`,
-    /// which could not record it, leaving the start in the pool.
-    async fn withdraw_grant(&self, space: &SpaceId, machine: &MemberId) -> Result<()> {
-        let (space, machine) = (space.clone(), machine.clone());
-        (self.store)
-            .write(move |tx| records::withdraw(tx, &space, &machine))
-            .await?;
-        self.pool_changed();
-        Ok(())
+    /// Have the machine `reach` reaches record the starts the hub granted
+    /// it now.
+    async fn have_record_grants(&self, daemon: &dyn Daemon, reach: Reach) -> Result<()> {
+        let calls = match reach {
+            Reach::Own => return Box::pin(self.record_grants(daemon)).await,
+            Reach::Link(calls) => calls,
+        };
+        match calls.call(Call::RecordGrants).await? {
+            Reply::Delivered => Ok(()),
+            reply => Err(anyhow!("the machine answered with an unexpected {reply:?}")),
+        }
     }
 }
