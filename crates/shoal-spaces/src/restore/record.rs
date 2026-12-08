@@ -5,7 +5,7 @@ use crate::daemon::Daemon;
 use anyhow::{Context, Result, ensure};
 use std::path::PathBuf;
 
-use crate::model::{KeptChat, RemovedSpace, Space, SpaceRepository, Workdir};
+use crate::model::{RemovedSpace, Space, SpaceRepository, Workdir};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
@@ -19,7 +19,7 @@ impl Spaces {
         parent: Option<SpaceId>,
         warnings: &mut Vec<String>,
     ) -> Result<()> {
-        match removed.workspace() {
+        match removed.worktree {
             Some(_) => (self.reopen_worktree(daemon, removed, parent, warnings)).await,
             None => self.reopen_in_workplace(daemon, removed, parent).await,
         }
@@ -32,11 +32,10 @@ impl Spaces {
         removed: &RemovedSpace,
         parent: Option<SpaceId>,
     ) -> Result<()> {
-        let kept = (removed.chat()).context("the removal record keeps no mode")?;
         let repository = (removed.repository_id.clone()).map(crate::repository::Selector::from);
-        let root_dir = kept_root_dir(removed, kept)?;
+        let root_dir = kept_root_dir(removed)?;
         let workplace = (self.reserve_workplace(daemon, repository, root_dir)).await?;
-        let space = restored_record(removed, kept, workplace.workdir()?);
+        let space = restored_record(removed, workplace.workdir()?);
         (self.record_in_workplace(daemon, space, workplace, parent, None, None)).await?;
         Ok(())
     }
@@ -44,11 +43,11 @@ impl Spaces {
 
 /// The `root_dir` a space without a repository ran in, refused once that
 /// no longer exists; none for a space with a repository.
-fn kept_root_dir(removed: &RemovedSpace, kept: &KeptChat) -> Result<Option<PathBuf>> {
+fn kept_root_dir(removed: &RemovedSpace) -> Result<Option<PathBuf>> {
     if removed.repository_id.is_some() {
         return Ok(None);
     }
-    let root_dir = (kept.root_dir.clone())
+    let root_dir = (removed.root_dir.clone())
         .with_context(|| format!("{} recorded no root_dir it ran in", removed.name))?;
     ensure!(
         root_dir.is_dir(),
@@ -60,14 +59,14 @@ fn kept_root_dir(removed: &RemovedSpace, kept: &KeptChat) -> Result<Option<PathB
 }
 
 /// Under its ID, stopped, with what it was given, working in `workdir`.
-fn restored_record(removed: &RemovedSpace, kept: &KeptChat, workdir: Workdir) -> Space {
+fn restored_record(removed: &RemovedSpace, workdir: Workdir) -> Space {
     Space {
         id: removed.space_id.clone(),
         number: Default::default(),
         repository: (removed.repository_id.clone()).map(SpaceRepository::without_worktree),
         name: removed.name.clone(),
-        mode: Some(kept.mode.clone()),
-        narrowing: kept.narrowing,
+        mode: removed.mode.clone(),
+        narrowing: removed.narrowing,
         links: Default::default(),
         review: Vec::new(),
         holds: Vec::new(),

@@ -32,6 +32,20 @@ fn checkpoint_refs(repo: &std::path::Path) -> Vec<String> {
     refs
 }
 
+/// A new checkpoint of `workspace`, as a removal takes before it records
+/// the space.
+async fn removal_checkpoint(
+    manager: &Fixture,
+    workspace: &crate::model::Workspace,
+) -> crate::model::Checkpoint {
+    let cause = crate::model::CheckpointCause::Removal;
+    (manager
+        .spaces
+        .checkpoint(&**manager, workspace, cause, None))
+    .await
+    .unwrap()
+}
+
 async fn record(manager: &Fixture, id: &str) -> Option<RemovedSpace> {
     let id = id.to_owned();
     manager
@@ -104,7 +118,7 @@ async fn removal_checkpoint_keeps_files_workspace_processes_write_as_they_stop()
                 "show",
                 &format!(
                     "{}:flushed",
-                    removed.kept_workspace().unwrap().checkpoint.commit
+                    removed.kept_worktree().unwrap().checkpoint.commit
                 )
             ]
         ),
@@ -144,7 +158,7 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
         .write(move |db| {
             let mut removed = crate::restore::records::stored(db, &id)?.unwrap();
             removed.expires_at = soon;
-            removed.kept_workspace_mut()?.checkpoint.expires_at = soon;
+            removed.kept_worktree_mut()?.checkpoint.expires_at = soon;
             crate::restore::records::record(db, &removed)?;
             for checkpoint in checkpoints::rows::of_workspace(&db.state(), &id) {
                 let expires_at = soon;
@@ -171,12 +185,12 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
         .await
         .unwrap();
     assert!(claimed.expires_at >= floor);
-    assert!(claimed.kept_workspace().unwrap().checkpoint.expires_at >= floor);
+    assert!(claimed.kept_worktree().unwrap().checkpoint.expires_at >= floor);
     let saved = record(&manager, workspace.id.as_str()).await.unwrap();
     assert_eq!(saved.expires_at, claimed.expires_at);
     assert_eq!(
-        saved.kept_workspace().unwrap().checkpoint.expires_at,
-        claimed.kept_workspace().unwrap().checkpoint.expires_at
+        saved.kept_worktree().unwrap().checkpoint.expires_at,
+        claimed.kept_worktree().unwrap().checkpoint.expires_at
     );
     let id = workspace.id.clone();
     let (checkpoint_expiry, files_expiry): (crate::time::UnixTime, crate::time::UnixTime) = manager
@@ -196,7 +210,7 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
         .unwrap();
     assert_eq!(
         checkpoint_expiry,
-        claimed.kept_workspace().unwrap().checkpoint.expires_at
+        claimed.kept_worktree().unwrap().checkpoint.expires_at
     );
     assert!(files_expiry >= floor);
     manager
@@ -365,7 +379,7 @@ async fn a_failed_removal_keeps_its_checkpoint() {
                 "show",
                 &format!(
                     "{}:scratch",
-                    record.kept_workspace().unwrap().checkpoint.commit
+                    record.kept_worktree().unwrap().checkpoint.commit
                 )
             ]
         ),
@@ -374,7 +388,7 @@ async fn a_failed_removal_keeps_its_checkpoint() {
     assert_eq!(
         checkpoint_refs(&checkout),
         [git::checkpoint::reference(
-            &record.kept_workspace().unwrap().checkpoint.commit
+            &record.kept_worktree().unwrap().checkpoint.commit
         )]
     );
     assert!(
@@ -493,10 +507,16 @@ async fn a_retried_removal_keeps_earlier_checkpoints_and_reuses_an_unchanged_one
     let save = async || {
         manager
             .spaces
-            .save_removal_record(&*manager, &workspace, EventCause::Manual, None)
+            .save_removal_record(
+                &*manager,
+                &workspace.id,
+                Some(removal_checkpoint(&manager, &workspace).await),
+                EventCause::Manual,
+                None,
+            )
             .await
             .unwrap()
-            .kept_workspace()
+            .kept_worktree()
             .unwrap()
             .checkpoint
             .clone()
@@ -516,7 +536,7 @@ async fn a_retried_removal_keeps_earlier_checkpoints_and_reuses_an_unchanged_one
         record(&manager, workspace.id.as_str())
             .await
             .unwrap()
-            .kept_workspace()
+            .kept_worktree()
             .unwrap()
             .checkpoint,
         second
@@ -1207,7 +1227,7 @@ async fn a_chat_without_a_repository_gets_back_the_session_files_its_root_dir_ke
         panic!("{:?}", restored.session_files);
     };
     assert_eq!(handed.file, carried.file);
-    let root_dir = record.chat().unwrap().root_dir.clone().unwrap();
+    let root_dir = record.root_dir.clone().unwrap();
     assert!(handed.contents.starts_with(root_dir.join(".sessions")));
     assert_eq!(std::fs::read_to_string(&handed.contents).unwrap(), "{}\n");
 

@@ -277,7 +277,7 @@ async fn import_record(
 /// The workspace `manifest` packages.
 fn packaged_workspace(manifest: &Manifest) -> &PackagedSpace {
     assert!(
-        manifest.space.record.workspace().is_some(),
+        manifest.space.record.worktree.is_some(),
         "a chat package: {manifest:?}"
     );
     &manifest.space
@@ -336,7 +336,7 @@ async fn a_chat_without_a_repository_moves_and_copies_for_root_dir() {
     for file in [&copy, &moved] {
         let import = Import::read(&mut &fs::read(file).unwrap()[..]).unwrap();
         let packaged = &import.manifest.space.record;
-        assert!(packaged.chat().is_some());
+        assert!(packaged.worktree.is_none());
         assert_eq!(packaged.repository_id, None);
         assert_eq!(import.manifest.remote_url, None);
     }
@@ -403,7 +403,7 @@ async fn a_retired_workspace_keeps_a_checkpoint_and_leaves_the_spaces_below_it()
     let removed = (manager.spaces.removed_spaces().await.unwrap().into_iter())
         .find(|removed| removed.space_id == fix.id)
         .unwrap();
-    let number = removed.workspace().unwrap().checkpoint.number;
+    let number = removed.worktree.as_deref().unwrap().checkpoint.number;
     // Its ID names the space on the machine that took it over, so a copy
     // of the work kept here names its checkpoint.
     let copy = format!("--copy {} --checkpoint {number}", fix.id);

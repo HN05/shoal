@@ -162,7 +162,7 @@ async fn a_chat_ends_into_a_package_that_continues_its_session() {
     let import = Import::read(&mut &fs::read(&file).unwrap()[..]).unwrap();
     let packaged = &import.manifest.space.record;
     assert_eq!(packaged.space_id, chat.id);
-    assert!(packaged.chat().is_some(), "a chat's record");
+    assert!(packaged.worktree.is_none(), "{packaged:?}");
     assert_eq!(packaged.name.as_str(), "plan-cache");
     assert!(import.bundles.is_empty());
     let sessions = import.manifest.sessions.as_ref().unwrap();
@@ -418,7 +418,7 @@ async fn a_chat_copy_keeps_the_chat_running() {
     assert_eq!(manager.spaces.chats().await.unwrap().len(), 1);
     assert!(identity::capture(pid).unwrap().is_some());
     let import = Import::read(&mut &fs::read(&file).unwrap()[..]).unwrap();
-    assert!(import.manifest.space.record.chat().is_some());
+    assert!(import.manifest.space.record.worktree.is_none());
     let sessions = import.manifest.sessions.as_ref().unwrap();
     assert_eq!(
         sessions.reported().collect::<Vec<_>>(),
@@ -652,11 +652,8 @@ async fn a_removed_chat_exports_from_its_record_which_stays() {
     export_removed(&manager, &chat.id, &file).await.unwrap();
     let import = Import::read(&mut &fs::read(&file).unwrap()[..]).unwrap();
     let packaged = &import.manifest.space.record;
-    let kept = packaged.chat().expect("a chat's record");
-    assert_eq!(
-        (packaged.name.as_str(), kept.mode.as_str()),
-        ("notes", "plan")
-    );
+    let mode = packaged.mode.as_ref().map(|mode| mode.as_str());
+    assert_eq!((packaged.name.as_str(), mode), ("notes", Some("plan")));
     let sessions = import.manifest.sessions.as_ref().unwrap();
     assert_eq!(
         sessions.reported().collect::<Vec<_>>(),

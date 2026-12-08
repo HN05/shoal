@@ -6,6 +6,7 @@ use crate::schema::{EACH, FieldEdit, Migration, Schema, Step};
 
 mod journal_in_log;
 mod removal_parents;
+mod removed_worktrees;
 mod step_numbers;
 
 /// The core schema.
@@ -22,7 +23,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 457;
+pub const SCHEMA_VERSION: i64 = 458;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -112,6 +113,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         457,
         include_str!("migrations/0457_simulator_records.sql"),
         None,
+    ),
+    (
+        458,
+        include_str!("migrations/0458_removed_worktrees.sql"),
+        Some(Step::Before(removed_worktrees::nest_worktrees)),
     ),
 ];
 

@@ -1416,9 +1416,6 @@
                   }
                 ],
                 "cause": "manual",
-                "chat": {
-                  "mode": "mode 0"
-                },
                 "expires_at": 1795900000,
                 "last_sessions": [
                   {
@@ -1505,6 +1502,7 @@
                   "prs": [],
                   "related": []
                 },
+                "mode": "mode 0",
                 "name": "fix-login",
                 "parent": {
                   "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
@@ -1521,26 +1519,7 @@
               "bundle": 4,
               "prerequisite": "prerequisite 1",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
-                "base": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "reference": "reference 1"
-                },
                 "cause": "idle",
-                "checkpoint": {
-                  "branch": "main",
-                  "cause": "manual",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900060,
-                  "expires_at": 1795900060,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 4,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-                },
                 "expires_at": 1795900060,
                 "launch": {
                   "launch": {
@@ -1573,7 +1552,28 @@
                     "size": 4
                   }
                 ],
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "base": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "reference": "reference 1"
+                  },
+                  "checkpoint": {
+                    "branch": "main",
+                    "cause": "manual",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900060,
+                    "expires_at": 1795900060,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 4,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                  }
+                }
               },
               "remote_url": "https://git.example.com/owner/repo/pulls/15",
               "sessions": {
@@ -1601,13 +1601,6 @@
               "prerequisite": "prerequisite 2",
               "record": {
                 "cause": "issue",
-                "chat": {
-                  "mode": "mode 2",
-                  "narrowing": {
-                    "admin": "direct"
-                  },
-                  "root_dir": "/home/user/src/repo-2/root_dir"
-                },
                 "expires_at": 1795900120,
                 "launch": {
                   "launch": {
@@ -1621,9 +1614,14 @@
                   "prs": [],
                   "related": []
                 },
+                "mode": "mode 2",
                 "name": "Plan",
+                "narrowing": {
+                  "admin": "direct"
+                },
                 "removed_at": 1795900120,
                 "repository_id": null,
+                "root_dir": "/home/user/src/repo-2/root_dir",
                 "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
               },
               "sessions": {}
@@ -1631,22 +1629,7 @@
             {
               "prerequisite": "prerequisite 3",
               "record": {
-                "branch": "main",
-                "builds_on": 7,
                 "cause": "pr",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "agent_stopped",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900180,
-                  "expires_at": 1795900180,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "name": "fix-login",
-                  "number": 6,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
-                },
                 "expires_at": 1795900180,
                 "links": {
                   "issues": [],
@@ -1657,33 +1640,32 @@
                 "name": "fix-login",
                 "removed_at": 1795900180,
                 "repository_id": null,
-                "setup_skipped": true,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                "worktree": {
+                  "branch": "main",
+                  "builds_on": 7,
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "agent_stopped",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900180,
+                    "expires_at": 1795900180,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "name": "fix-login",
+                    "number": 6,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+                  },
+                  "setup_skipped": true
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 4",
               "record": {
-                "at": {
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "made_for": {
-                    "pr": 7
-                  }
-                },
                 "cause": "completion",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "restore",
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "created_at": 1795900240,
-                  "expires_at": 1795900240,
-                  "files_omitted": true,
-                  "head": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "number": 7,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
-                },
                 "expires_at": 1795900240,
                 "links": {
                   "issues": [],
@@ -1694,29 +1676,34 @@
                 "name": "laptop",
                 "removed_at": 1795900240,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                "worktree": {
+                  "at": {
+                    "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "made_for": {
+                      "pr": 7
+                    }
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "restore",
+                    "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "created_at": 1795900240,
+                    "expires_at": 1795900240,
+                    "files_omitted": true,
+                    "head": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "number": 7,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+                  }
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 5",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "missing_directory",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "removal",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900300,
-                  "expires_at": 1795900300,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 8,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
-                },
                 "expires_at": 1795900300,
                 "links": {
                   "issues": [],
@@ -1727,27 +1714,31 @@
                 "name": "Plan",
                 "removed_at": 1795900300,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "removal",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900300,
+                    "expires_at": 1795900300,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 8,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+                  }
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 6",
               "record": {
-                "branch": "fix-login",
                 "cause": "disk_space",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "start",
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "created_at": 1795900360,
-                  "expires_at": 1795900360,
-                  "files_omitted": true,
-                  "head": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "number": 9,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
-                },
                 "expires_at": 1795900360,
                 "links": {
                   "issues": [],
@@ -1758,29 +1749,29 @@
                 "name": "fix-login",
                 "removed_at": 1795900360,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+                "worktree": {
+                  "branch": "fix-login",
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "start",
+                    "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "created_at": 1795900360,
+                    "expires_at": 1795900360,
+                    "files_omitted": true,
+                    "head": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "number": 9,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+                  }
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 7",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "merged",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "refresh",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900420,
-                  "expires_at": 1795900420,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 10,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
-                },
                 "expires_at": 1795900420,
                 "links": {
                   "issues": [],
@@ -1791,7 +1782,24 @@
                 "name": "laptop",
                 "removed_at": 1795900420,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "refresh",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900420,
+                    "expires_at": 1795900420,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 10,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+                  }
+                }
               },
               "sessions": {}
             }
@@ -1802,9 +1810,6 @@
           "prerequisite": "prerequisite 0",
           "record": {
             "cause": "removed",
-            "chat": {
-              "mode": "mode 0"
-            },
             "expires_at": 1795900000,
             "links": {
               "issues": [],
@@ -1812,6 +1817,7 @@
               "prs": [],
               "related": []
             },
+            "mode": "mode 0",
             "name": "fix-login",
             "removed_at": 1795900000,
             "repository_id": null,
@@ -1918,9 +1924,6 @@
           "prerequisite": "prerequisite 2",
           "record": {
             "cause": "parent",
-            "chat": {
-              "mode": "mode 2"
-            },
             "expires_at": 1795900120,
             "links": {
               "issues": [],
@@ -1928,6 +1931,7 @@
               "prs": [],
               "related": []
             },
+            "mode": "mode 2",
             "name": "Plan",
             "removed_at": 1795900120,
             "repository_id": null,
@@ -2013,9 +2017,6 @@
           "prerequisite": "prerequisite 2",
           "record": {
             "cause": "parent",
-            "chat": {
-              "mode": "mode 2"
-            },
             "expires_at": 1795900120,
             "links": {
               "issues": [],
@@ -2189,22 +2190,7 @@
             {
               "prerequisite": "prerequisite 3",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "repository",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "removal",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900180,
-                  "expires_at": 1795900180,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 6,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
-                },
                 "expires_at": 1795900180,
                 "links": {
                   "issues": [],
@@ -2215,7 +2201,24 @@
                 "name": "fix-login",
                 "removed_at": 1795900180,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "removal",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900180,
+                    "expires_at": 1795900180,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 6,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+                  }
+                }
               },
               "sessions": {}
             },
@@ -2223,9 +2226,6 @@
               "prerequisite": "prerequisite 4",
               "record": {
                 "cause": "parent_completion",
-                "chat": {
-                  "mode": "mode 4"
-                },
                 "expires_at": 1795900240,
                 "links": {
                   "issues": [],
@@ -2233,6 +2233,7 @@
                   "prs": [],
                   "related": []
                 },
+                "mode": "mode 4",
                 "name": "laptop",
                 "removed_at": 1795900240,
                 "repository_id": null,
@@ -2243,22 +2244,7 @@
             {
               "prerequisite": "prerequisite 5",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "start_failed",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "refresh",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900300,
-                  "expires_at": 1795900300,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 8,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
-                },
                 "expires_at": 1795900300,
                 "links": {
                   "issues": [],
@@ -2269,7 +2255,24 @@
                 "name": "Plan",
                 "removed_at": 1795900300,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "refresh",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900300,
+                    "expires_at": 1795900300,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 8,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+                  }
+                }
               },
               "sessions": {}
             },
@@ -2277,9 +2280,6 @@
               "prerequisite": "prerequisite 6",
               "record": {
                 "cause": "blocker",
-                "chat": {
-                  "mode": "mode 6"
-                },
                 "expires_at": 1795900360,
                 "links": {
                   "issues": [],
@@ -2287,6 +2287,7 @@
                   "prs": [],
                   "related": []
                 },
+                "mode": "mode 6",
                 "name": "fix-login",
                 "removed_at": 1795900360,
                 "repository_id": null,
@@ -2297,22 +2298,7 @@
             {
               "prerequisite": "prerequisite 7",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "absorbed",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "agent_stopped",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900420,
-                  "expires_at": 1795900420,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 10,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
-                },
                 "expires_at": 1795900420,
                 "links": {
                   "issues": [],
@@ -2323,29 +2309,31 @@
                 "name": "laptop",
                 "removed_at": 1795900420,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "agent_stopped",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900420,
+                    "expires_at": 1795900420,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 10,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+                  }
+                }
               },
               "sessions": {}
             }
           ],
           "prerequisite": "prerequisite 3",
           "record": {
-            "at": {
-              "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-            },
             "cause": "pr",
-            "checkpoint": {
-              "branch": null,
-              "cause": "removal",
-              "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-              "created_at": 1795900180,
-              "expires_at": 1795900180,
-              "files_omitted": false,
-              "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-              "number": 6,
-              "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-              "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
-            },
             "expires_at": 1795900180,
             "links": {
               "issues": [],
@@ -2356,7 +2344,24 @@
             "name": "fix-login",
             "removed_at": 1795900180,
             "repository_id": null,
-            "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+            "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+            "worktree": {
+              "at": {
+                "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+              },
+              "checkpoint": {
+                "branch": null,
+                "cause": "removal",
+                "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                "created_at": 1795900180,
+                "expires_at": 1795900180,
+                "files_omitted": false,
+                "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                "number": 6,
+                "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+              }
+            }
           },
           "remote_url": "https://git.example.com/owner/repo/pulls/17"
         },
@@ -3748,9 +3753,6 @@
                   }
                 ],
                 "cause": "manual",
-                "chat": {
-                  "mode": "mode 0"
-                },
                 "expires_at": 1795900000,
                 "last_sessions": [
                   {
@@ -3801,6 +3803,7 @@
                   "prs": [],
                   "related": []
                 },
+                "mode": "mode 0",
                 "name": "fix-login",
                 "parent": {
                   "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
@@ -3817,26 +3820,7 @@
               "bundle": 4,
               "prerequisite": "prerequisite 1",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
-                "base": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "reference": "reference 1"
-                },
                 "cause": "idle",
-                "checkpoint": {
-                  "branch": "main",
-                  "cause": "manual",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900060,
-                  "expires_at": 1795900060,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 4,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-                },
                 "expires_at": 1795900060,
                 "links": {
                   "issues": [],
@@ -3855,7 +3839,28 @@
                     "size": 4
                   }
                 ],
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "base": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "reference": "reference 1"
+                  },
+                  "checkpoint": {
+                    "branch": "main",
+                    "cause": "manual",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900060,
+                    "expires_at": 1795900060,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 4,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                  }
+                }
               },
               "remote_url": "https://git.example.com/owner/repo/pulls/15",
               "sessions": {
@@ -3883,13 +3888,6 @@
               "prerequisite": "prerequisite 2",
               "record": {
                 "cause": "issue",
-                "chat": {
-                  "mode": "mode 2",
-                  "narrowing": {
-                    "admin": "direct"
-                  },
-                  "root_dir": "/home/user/src/repo-2/root_dir"
-                },
                 "expires_at": 1795900120,
                 "links": {
                   "issues": [],
@@ -3897,9 +3895,14 @@
                   "prs": [],
                   "related": []
                 },
+                "mode": "mode 2",
                 "name": "Plan",
+                "narrowing": {
+                  "admin": "direct"
+                },
                 "removed_at": 1795900120,
                 "repository_id": null,
+                "root_dir": "/home/user/src/repo-2/root_dir",
                 "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
               },
               "sessions": {}
@@ -3907,21 +3910,7 @@
             {
               "prerequisite": "prerequisite 3",
               "record": {
-                "branch": "main",
                 "cause": "pr",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "agent_stopped",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900180,
-                  "expires_at": 1795900180,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "name": "fix-login",
-                  "number": 6,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
-                },
                 "expires_at": 1795900180,
                 "links": {
                   "issues": [],
@@ -3932,33 +3921,31 @@
                 "name": "fix-login",
                 "removed_at": 1795900180,
                 "repository_id": null,
-                "setup_skipped": true,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                "worktree": {
+                  "branch": "main",
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "agent_stopped",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900180,
+                    "expires_at": 1795900180,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "name": "fix-login",
+                    "number": 6,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+                  },
+                  "setup_skipped": true
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 4",
               "record": {
-                "at": {
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "made_for": {
-                    "pr": 7
-                  }
-                },
                 "cause": "completion",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "restore",
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "created_at": 1795900240,
-                  "expires_at": 1795900240,
-                  "files_omitted": true,
-                  "head": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "number": 7,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
-                },
                 "expires_at": 1795900240,
                 "links": {
                   "issues": [],
@@ -3969,29 +3956,34 @@
                 "name": "laptop",
                 "removed_at": 1795900240,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                "worktree": {
+                  "at": {
+                    "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "made_for": {
+                      "pr": 7
+                    }
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "restore",
+                    "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "created_at": 1795900240,
+                    "expires_at": 1795900240,
+                    "files_omitted": true,
+                    "head": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "number": 7,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+                  }
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 5",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "missing_directory",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "removal",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900300,
-                  "expires_at": 1795900300,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 8,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
-                },
                 "expires_at": 1795900300,
                 "links": {
                   "issues": [],
@@ -4002,27 +3994,31 @@
                 "name": "Plan",
                 "removed_at": 1795900300,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "removal",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900300,
+                    "expires_at": 1795900300,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 8,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+                  }
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 6",
               "record": {
-                "branch": "fix-login",
                 "cause": "disk_space",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "start",
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "created_at": 1795900360,
-                  "expires_at": 1795900360,
-                  "files_omitted": true,
-                  "head": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "number": 9,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
-                },
                 "expires_at": 1795900360,
                 "links": {
                   "issues": [],
@@ -4033,29 +4029,29 @@
                 "name": "fix-login",
                 "removed_at": 1795900360,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+                "worktree": {
+                  "branch": "fix-login",
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "start",
+                    "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "created_at": 1795900360,
+                    "expires_at": 1795900360,
+                    "files_omitted": true,
+                    "head": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "number": 9,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+                  }
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 7",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "merged",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "refresh",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900420,
-                  "expires_at": 1795900420,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 10,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
-                },
                 "expires_at": 1795900420,
                 "links": {
                   "issues": [],
@@ -4066,7 +4062,24 @@
                 "name": "laptop",
                 "removed_at": 1795900420,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "refresh",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900420,
+                    "expires_at": 1795900420,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 10,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+                  }
+                }
               },
               "sessions": {}
             }
@@ -4077,9 +4090,6 @@
           "prerequisite": "prerequisite 0",
           "record": {
             "cause": "removed",
-            "chat": {
-              "mode": "mode 0"
-            },
             "expires_at": 1795900000,
             "links": {
               "issues": [],
@@ -4087,6 +4097,7 @@
               "prs": [],
               "related": []
             },
+            "mode": "mode 0",
             "name": "fix-login",
             "removed_at": 1795900000,
             "repository_id": null,
@@ -4859,9 +4870,6 @@
                   }
                 ],
                 "cause": "manual",
-                "chat": {
-                  "mode": "mode 0"
-                },
                 "expires_at": 1795900000,
                 "last_sessions": [
                   {
@@ -4912,6 +4920,7 @@
                   "prs": [],
                   "related": []
                 },
+                "mode": "mode 0",
                 "name": "fix-login",
                 "parent": {
                   "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
@@ -4928,26 +4937,7 @@
               "bundle": 4,
               "prerequisite": "prerequisite 1",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
-                "base": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "reference": "reference 1"
-                },
                 "cause": "idle",
-                "checkpoint": {
-                  "branch": "main",
-                  "cause": "manual",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900060,
-                  "expires_at": 1795900060,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 4,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-                },
                 "expires_at": 1795900060,
                 "links": {
                   "issues": [],
@@ -4966,7 +4956,28 @@
                     "size": 4
                   }
                 ],
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "base": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "reference": "reference 1"
+                  },
+                  "checkpoint": {
+                    "branch": "main",
+                    "cause": "manual",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900060,
+                    "expires_at": 1795900060,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 4,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                  }
+                }
               },
               "remote_url": "https://git.example.com/owner/repo/pulls/15",
               "sessions": {
@@ -4994,13 +5005,6 @@
               "prerequisite": "prerequisite 2",
               "record": {
                 "cause": "issue",
-                "chat": {
-                  "mode": "mode 2",
-                  "narrowing": {
-                    "admin": "direct"
-                  },
-                  "root_dir": "/home/user/src/repo-2/root_dir"
-                },
                 "expires_at": 1795900120,
                 "links": {
                   "issues": [],
@@ -5008,9 +5012,14 @@
                   "prs": [],
                   "related": []
                 },
+                "mode": "mode 2",
                 "name": "Plan",
+                "narrowing": {
+                  "admin": "direct"
+                },
                 "removed_at": 1795900120,
                 "repository_id": null,
+                "root_dir": "/home/user/src/repo-2/root_dir",
                 "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
               },
               "sessions": {}
@@ -5018,21 +5027,7 @@
             {
               "prerequisite": "prerequisite 3",
               "record": {
-                "branch": "main",
                 "cause": "pr",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "agent_stopped",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900180,
-                  "expires_at": 1795900180,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "name": "fix-login",
-                  "number": 6,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
-                },
                 "expires_at": 1795900180,
                 "links": {
                   "issues": [],
@@ -5043,33 +5038,31 @@
                 "name": "fix-login",
                 "removed_at": 1795900180,
                 "repository_id": null,
-                "setup_skipped": true,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                "worktree": {
+                  "branch": "main",
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "agent_stopped",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900180,
+                    "expires_at": 1795900180,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "name": "fix-login",
+                    "number": 6,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+                  },
+                  "setup_skipped": true
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 4",
               "record": {
-                "at": {
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "made_for": {
-                    "pr": 7
-                  }
-                },
                 "cause": "completion",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "restore",
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "created_at": 1795900240,
-                  "expires_at": 1795900240,
-                  "files_omitted": true,
-                  "head": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "number": 7,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
-                },
                 "expires_at": 1795900240,
                 "links": {
                   "issues": [],
@@ -5080,29 +5073,34 @@
                 "name": "laptop",
                 "removed_at": 1795900240,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                "worktree": {
+                  "at": {
+                    "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "made_for": {
+                      "pr": 7
+                    }
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "restore",
+                    "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "created_at": 1795900240,
+                    "expires_at": 1795900240,
+                    "files_omitted": true,
+                    "head": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "number": 7,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+                  }
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 5",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "missing_directory",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "removal",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900300,
-                  "expires_at": 1795900300,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 8,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
-                },
                 "expires_at": 1795900300,
                 "links": {
                   "issues": [],
@@ -5113,27 +5111,31 @@
                 "name": "Plan",
                 "removed_at": 1795900300,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "removal",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900300,
+                    "expires_at": 1795900300,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 8,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+                  }
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 6",
               "record": {
-                "branch": "fix-login",
                 "cause": "disk_space",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "start",
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "created_at": 1795900360,
-                  "expires_at": 1795900360,
-                  "files_omitted": true,
-                  "head": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "number": 9,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
-                },
                 "expires_at": 1795900360,
                 "links": {
                   "issues": [],
@@ -5144,29 +5146,29 @@
                 "name": "fix-login",
                 "removed_at": 1795900360,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+                "worktree": {
+                  "branch": "fix-login",
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "start",
+                    "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "created_at": 1795900360,
+                    "expires_at": 1795900360,
+                    "files_omitted": true,
+                    "head": "4083579493ce993013b9bfcee66789b25d020efb",
+                    "number": 9,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+                  }
+                }
               },
               "sessions": {}
             },
             {
               "prerequisite": "prerequisite 7",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "merged",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "refresh",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900420,
-                  "expires_at": 1795900420,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 10,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
-                },
                 "expires_at": 1795900420,
                 "links": {
                   "issues": [],
@@ -5177,7 +5179,24 @@
                 "name": "laptop",
                 "removed_at": 1795900420,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "refresh",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900420,
+                    "expires_at": 1795900420,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 10,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+                  }
+                }
               },
               "sessions": {}
             }
@@ -5188,9 +5207,6 @@
           "prerequisite": "prerequisite 0",
           "record": {
             "cause": "removed",
-            "chat": {
-              "mode": "mode 0"
-            },
             "expires_at": 1795900000,
             "links": {
               "issues": [],
@@ -5198,6 +5214,7 @@
               "prs": [],
               "related": []
             },
+            "mode": "mode 0",
             "name": "fix-login",
             "removed_at": 1795900000,
             "repository_id": null,
@@ -5285,9 +5302,6 @@
           "prerequisite": "prerequisite 2",
           "record": {
             "cause": "parent",
-            "chat": {
-              "mode": "mode 2"
-            },
             "expires_at": 1795900120,
             "links": {
               "issues": [],
@@ -5295,6 +5309,7 @@
               "prs": [],
               "related": []
             },
+            "mode": "mode 2",
             "name": "Plan",
             "removed_at": 1795900120,
             "repository_id": null,
@@ -5460,22 +5475,7 @@
             {
               "prerequisite": "prerequisite 3",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "repository",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "removal",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900180,
-                  "expires_at": 1795900180,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 6,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
-                },
                 "expires_at": 1795900180,
                 "links": {
                   "issues": [],
@@ -5486,7 +5486,24 @@
                 "name": "fix-login",
                 "removed_at": 1795900180,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "removal",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900180,
+                    "expires_at": 1795900180,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 6,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+                  }
+                }
               },
               "sessions": {}
             },
@@ -5494,9 +5511,6 @@
               "prerequisite": "prerequisite 4",
               "record": {
                 "cause": "parent_completion",
-                "chat": {
-                  "mode": "mode 4"
-                },
                 "expires_at": 1795900240,
                 "links": {
                   "issues": [],
@@ -5504,6 +5518,7 @@
                   "prs": [],
                   "related": []
                 },
+                "mode": "mode 4",
                 "name": "laptop",
                 "removed_at": 1795900240,
                 "repository_id": null,
@@ -5514,22 +5529,7 @@
             {
               "prerequisite": "prerequisite 5",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "start_failed",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "refresh",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900300,
-                  "expires_at": 1795900300,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 8,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
-                },
                 "expires_at": 1795900300,
                 "links": {
                   "issues": [],
@@ -5540,7 +5540,24 @@
                 "name": "Plan",
                 "removed_at": 1795900300,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "refresh",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900300,
+                    "expires_at": 1795900300,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 8,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+                  }
+                }
               },
               "sessions": {}
             },
@@ -5548,9 +5565,6 @@
               "prerequisite": "prerequisite 6",
               "record": {
                 "cause": "blocker",
-                "chat": {
-                  "mode": "mode 6"
-                },
                 "expires_at": 1795900360,
                 "links": {
                   "issues": [],
@@ -5558,6 +5572,7 @@
                   "prs": [],
                   "related": []
                 },
+                "mode": "mode 6",
                 "name": "fix-login",
                 "removed_at": 1795900360,
                 "repository_id": null,
@@ -5568,22 +5583,7 @@
             {
               "prerequisite": "prerequisite 7",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "absorbed",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "agent_stopped",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900420,
-                  "expires_at": 1795900420,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 10,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
-                },
                 "expires_at": 1795900420,
                 "links": {
                   "issues": [],
@@ -5594,29 +5594,31 @@
                 "name": "laptop",
                 "removed_at": 1795900420,
                 "repository_id": null,
-                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+                "worktree": {
+                  "at": {
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+                  },
+                  "checkpoint": {
+                    "branch": null,
+                    "cause": "agent_stopped",
+                    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "created_at": 1795900420,
+                    "expires_at": 1795900420,
+                    "files_omitted": false,
+                    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                    "number": 10,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+                  }
+                }
               },
               "sessions": {}
             }
           ],
           "prerequisite": "prerequisite 3",
           "record": {
-            "at": {
-              "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-            },
             "cause": "pr",
-            "checkpoint": {
-              "branch": null,
-              "cause": "removal",
-              "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-              "created_at": 1795900180,
-              "expires_at": 1795900180,
-              "files_omitted": false,
-              "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-              "number": 6,
-              "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-              "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
-            },
             "expires_at": 1795900180,
             "links": {
               "issues": [],
@@ -5627,7 +5629,24 @@
             "name": "fix-login",
             "removed_at": 1795900180,
             "repository_id": null,
-            "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+            "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+            "worktree": {
+              "at": {
+                "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+              },
+              "checkpoint": {
+                "branch": null,
+                "cause": "removal",
+                "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                "created_at": 1795900180,
+                "expires_at": 1795900180,
+                "files_omitted": false,
+                "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+                "number": 6,
+                "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+              }
+            }
           },
           "remote_url": "https://git.example.com/owner/repo/pulls/17"
         },
@@ -8245,9 +8264,6 @@
                   }
                 ],
                 "cause": "manual",
-                "chat": {
-                  "mode": "mode 0"
-                },
                 "expires_at": 1795900000,
                 "last_sessions": [
                   {
@@ -8350,26 +8366,7 @@
               "bundle": 4,
               "prerequisite": "prerequisite 1",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
-                "base": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "reference": "reference 1"
-                },
                 "cause": "idle",
-                "checkpoint": {
-                  "branch": "main",
-                  "cause": "manual",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900060,
-                  "expires_at": 1795900060,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 4,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-                },
                 "expires_at": 1795900060,
                 "launch": {
                   "launch": {
@@ -8430,13 +8427,6 @@
               "prerequisite": "prerequisite 2",
               "record": {
                 "cause": "issue",
-                "chat": {
-                  "mode": "mode 2",
-                  "narrowing": {
-                    "admin": "direct"
-                  },
-                  "root_dir": "/home/user/src/repo-2/root_dir"
-                },
                 "expires_at": 1795900120,
                 "launch": {
                   "launch": {
@@ -8460,22 +8450,7 @@
             {
               "prerequisite": "prerequisite 3",
               "record": {
-                "branch": "main",
-                "builds_on": 7,
                 "cause": "pr",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "agent_stopped",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900180,
-                  "expires_at": 1795900180,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "name": "fix-login",
-                  "number": 6,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
-                },
                 "expires_at": 1795900180,
                 "links": {
                   "issues": [],
@@ -8486,7 +8461,6 @@
                 "name": "fix-login",
                 "removed_at": 1795900180,
                 "repository_id": null,
-                "setup_skipped": true,
                 "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
               },
               "sessions": {}
@@ -8494,25 +8468,7 @@
             {
               "prerequisite": "prerequisite 4",
               "record": {
-                "at": {
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "made_for": {
-                    "pr": 7
-                  }
-                },
                 "cause": "completion",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "restore",
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "created_at": 1795900240,
-                  "expires_at": 1795900240,
-                  "files_omitted": true,
-                  "head": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "number": 7,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
-                },
                 "expires_at": 1795900240,
                 "links": {
                   "issues": [],
@@ -8530,22 +8486,7 @@
             {
               "prerequisite": "prerequisite 5",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "missing_directory",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "removal",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900300,
-                  "expires_at": 1795900300,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 8,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
-                },
                 "expires_at": 1795900300,
                 "links": {
                   "issues": [],
@@ -8563,20 +8504,7 @@
             {
               "prerequisite": "prerequisite 6",
               "record": {
-                "branch": "fix-login",
                 "cause": "disk_space",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "start",
-                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "created_at": 1795900360,
-                  "expires_at": 1795900360,
-                  "files_omitted": true,
-                  "head": "4083579493ce993013b9bfcee66789b25d020efb",
-                  "number": 9,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
-                },
                 "expires_at": 1795900360,
                 "links": {
                   "issues": [],
@@ -8594,22 +8522,7 @@
             {
               "prerequisite": "prerequisite 7",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "merged",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "refresh",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900420,
-                  "expires_at": 1795900420,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 10,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
-                },
                 "expires_at": 1795900420,
                 "links": {
                   "issues": [],
@@ -8631,9 +8544,6 @@
           "prerequisite": "prerequisite 0",
           "record": {
             "cause": "removed",
-            "chat": {
-              "mode": "mode 0"
-            },
             "expires_at": 1795900000,
             "links": {
               "issues": [],
@@ -8747,9 +8657,6 @@
           "prerequisite": "prerequisite 2",
           "record": {
             "cause": "parent",
-            "chat": {
-              "mode": "mode 2"
-            },
             "expires_at": 1795900120,
             "links": {
               "issues": [],
@@ -8842,9 +8749,6 @@
           "prerequisite": "prerequisite 2",
           "record": {
             "cause": "parent",
-            "chat": {
-              "mode": "mode 2"
-            },
             "expires_at": 1795900120,
             "links": {
               "issues": [],
@@ -9018,22 +8922,7 @@
             {
               "prerequisite": "prerequisite 3",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "repository",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "removal",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900180,
-                  "expires_at": 1795900180,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 6,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
-                },
                 "expires_at": 1795900180,
                 "links": {
                   "issues": [],
@@ -9052,9 +8941,6 @@
               "prerequisite": "prerequisite 4",
               "record": {
                 "cause": "parent_completion",
-                "chat": {
-                  "mode": "mode 4"
-                },
                 "expires_at": 1795900240,
                 "links": {
                   "issues": [],
@@ -9072,22 +8958,7 @@
             {
               "prerequisite": "prerequisite 5",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "start_failed",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "refresh",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900300,
-                  "expires_at": 1795900300,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 8,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
-                },
                 "expires_at": 1795900300,
                 "links": {
                   "issues": [],
@@ -9106,9 +8977,6 @@
               "prerequisite": "prerequisite 6",
               "record": {
                 "cause": "blocker",
-                "chat": {
-                  "mode": "mode 6"
-                },
                 "expires_at": 1795900360,
                 "links": {
                   "issues": [],
@@ -9126,22 +8994,7 @@
             {
               "prerequisite": "prerequisite 7",
               "record": {
-                "at": {
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-                },
                 "cause": "absorbed",
-                "checkpoint": {
-                  "branch": null,
-                  "cause": "agent_stopped",
-                  "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "created_at": 1795900420,
-                  "expires_at": 1795900420,
-                  "files_omitted": false,
-                  "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-                  "number": 10,
-                  "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
-                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
-                },
                 "expires_at": 1795900420,
                 "links": {
                   "issues": [],
@@ -9159,22 +9012,7 @@
           ],
           "prerequisite": "prerequisite 3",
           "record": {
-            "at": {
-              "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
-            },
             "cause": "pr",
-            "checkpoint": {
-              "branch": null,
-              "cause": "removal",
-              "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-              "created_at": 1795900180,
-              "expires_at": 1795900180,
-              "files_omitted": false,
-              "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
-              "number": 6,
-              "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-              "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
-            },
             "expires_at": 1795900180,
             "links": {
               "issues": [],

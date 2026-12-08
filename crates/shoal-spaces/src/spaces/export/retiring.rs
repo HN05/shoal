@@ -97,11 +97,11 @@ impl Spaces {
     }
 }
 
-/// A workspace's checkpoint as a copy, or a chat's agents' sessions, which
+/// A worktree's checkpoint as a copy, or else the agents' sessions, which
 /// their tools continue.
 fn opening(record: &RemovedSpace) -> String {
     let id = &record.space_id;
-    if let Some(kept) = record.workspace() {
+    if let Some(kept) = record.worktree.as_deref() {
         let number = kept.checkpoint.number;
         return format!("shoal start --copy {id} --checkpoint {number} opens it as a copy");
     }

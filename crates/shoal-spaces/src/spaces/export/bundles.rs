@@ -24,9 +24,10 @@ pub(super) async fn deliver_all(
 
 /// Decide how the checkpoint of the workspace `packaged` holds, of one of
 /// `repos`, reaches the importer, recording it, and bundle it unless the
-/// default branch the importer fetches already has it; a chat has none.
+/// default branch the importer fetches already has it; a space without a
+/// worktree has none.
 async fn deliver(repos: &[Repository], packaged: &mut PackagedSpace) -> Result<Option<Bundle>> {
-    let Some(kept) = packaged.record.workspace() else {
+    let Some(kept) = packaged.record.worktree.as_deref() else {
         return Ok(None);
     };
     let repository = packaged.record.repository()?;
@@ -79,7 +80,7 @@ impl Bundle {
         let bundle = Self {
             directory: tempfile::tempdir()?,
         };
-        let checkpoint = &packaged.record.kept_workspace()?.checkpoint;
+        let checkpoint = &packaged.record.kept_worktree()?.checkpoint;
         let reference = git::checkpoint::reference(&checkpoint.commit);
         let exclude = packaged.prerequisite.as_deref();
         git::bundle::create(repo, &bundle.path(), &reference, exclude).await?;

@@ -457,12 +457,12 @@ impl Spaces {
             .repositories()
             .lock_repository(crate::repository::Selector::from(removed.repository()?))
             .await?;
-        let base = removed.kept_workspace()?.base.as_ref();
+        let base = removed.kept_worktree()?.base.as_ref();
         let diff_ref = base.and_then(|base| base.reference.as_deref());
         let diff_ref = surviving_ref(&repo, diff_ref).await?;
         // Its directory comes from where it started, never its name.
         let directory = at.directory_seed();
-        let kept = removed.kept_workspace()?;
+        let kept = removed.kept_worktree()?;
         let plan = PendingWorktree::restore(kept.checkpoint.number);
         let workspace = self
             .record_commit_workspace(

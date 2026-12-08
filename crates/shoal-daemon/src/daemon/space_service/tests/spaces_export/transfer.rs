@@ -159,7 +159,7 @@ pub(super) fn workspace_import(
 /// The workspace `manifest` packages.
 pub(super) fn packaged_workspace(manifest: &Manifest) -> &PackagedSpace {
     assert!(
-        manifest.space.record.workspace().is_some(),
+        manifest.space.record.worktree.is_some(),
         "a chat package: {manifest:?}"
     );
     &manifest.space
@@ -348,7 +348,7 @@ async fn an_import_that_cannot_open_the_workspace_keeps_its_session_files_for_th
     // Another history on the workspace's branch, and on the one named after
     // its short commit that would take it instead, keeps the import from
     // opening it.
-    let head = &workspace.kept_workspace().unwrap().checkpoint.head;
+    let head = &workspace.kept_worktree().unwrap().checkpoint.head;
     for branch in ["topic", head.abbreviated(7)] {
         git(&target_repo.path, &["checkout", "-q", "--orphan", branch]);
         fs::write(target_repo.path.join("another"), "another\n").unwrap();

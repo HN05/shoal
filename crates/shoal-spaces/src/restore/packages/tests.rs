@@ -11,7 +11,7 @@ fn chat_copy(earlier_files: bool) -> crate::transfer::Manifest {
             "cause": "manual",
             "removed_at": 1,
             "expires_at": 2,
-            "chat": {"agent": "claude", "mode": "chat"},
+            "mode": "chat",
         },
         "copy": {"earlier_files": earlier_files},
     }))

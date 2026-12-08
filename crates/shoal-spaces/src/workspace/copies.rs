@@ -387,7 +387,7 @@ impl Spaces {
             .copied_checkpoint(&removed.space_id, &removed.name, number)
             .await?;
         let repository_id = removed.repository()?.clone();
-        let kept = removed.kept_workspace()?.clone();
+        let kept = removed.kept_worktree()?.clone();
         let base_branch = (kept.base.as_ref())
             .and_then(|base| base.reference.as_deref())
             .and_then(git::strip_local)

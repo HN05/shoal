@@ -15,32 +15,20 @@ use rusqlite::{Connection, OptionalExtension};
 use crate::{
     git,
     model::{
-        Checkout, Checkpoint, CheckpointCause, KeptChat, KeptWorkspace, RemovedKind, RemovedSpace,
-        Space, Workspace, Worktree,
+        Checkout, Checkpoint, CheckpointCause, KeptWorktree, RemovedSpace, Workspace, Worktree,
     },
     time::UnixTime,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-fn kept_workspace(worktree: &Worktree, checkpoint: Checkpoint) -> RemovedKind {
-    RemovedKind::Workspace(Box::new(KeptWorkspace {
+fn kept_worktree(worktree: &Worktree, checkpoint: Checkpoint) -> Box<KeptWorktree> {
+    Box::new(KeptWorktree {
         checkpoint,
         base: worktree.checkout.base().cloned(),
         head: worktree.head.clone(),
         builds_on: worktree.builds_on,
         setup_skipped: worktree.setup_skipped,
-    }))
-}
-
-/// How and where its agent ran.
-fn kept_chat(space: &Space) -> RemovedKind {
-    RemovedKind::Chat {
-        chat: Box::new(KeptChat {
-            mode: (space.mode.clone()).unwrap_or_else(crate::model::chat_mode),
-            narrowing: space.narrowing,
-            root_dir: space.workdir.root_dir().map(Into::into),
-        }),
-    }
+    })
 }
 
 mod row;
@@ -51,52 +39,21 @@ use row::{COLUMNS, Columns, removed_space};
 const GONE: &str = "space_id NOT IN (SELECT id FROM spaces)";
 
 impl Spaces {
-    /// Takes the checkpoint and records the space before any file is
-    /// deleted, so an interrupted or failed removal stays restorable. Leaves
-    /// out the agent `carried_on` ran as, which carries on in the chat the
-    /// workspace becomes; that chat gives the record an ID of its own once
-    /// it commits. Records of spaces that still exist are not listed.
+    /// Records the space, with its worktree at `checkpoint`, which the
+    /// caller took before deleting any of the worktree's files, so an
+    /// interrupted or failed removal stays restorable. Leaves out the agent
+    /// `carried_on` ran as, which carries on in the chat the workspace
+    /// becomes; that chat gives the record an ID of its own once it
+    /// commits. Records of spaces that still exist are not listed.
     pub async fn save_removal_record(
         &self,
         daemon: &dyn Daemon,
-        workspace: &Workspace,
+        id: &SpaceId,
+        checkpoint: Option<Checkpoint>,
         cause: EventCause,
         carried_on: Option<&ExecutionId>,
     ) -> Result<RemovedSpace> {
-        let checkpoint = self
-            .checkpoint(daemon, workspace, CheckpointCause::Removal, None)
-            .await?;
-        // Removal refuses link changes, so links read now are final, unlike
-        // those of the snapshot taken before it started. The spaces below go
-        // first, so its parent is still there.
-        let Workspace { links, parent, .. } = self.workspace_by_id(&workspace.id).await?;
-        // A parent on another machine stays, so a restore keeps it.
-        let parent = match parent {
-            Some(parent) => Some(parent),
-            None => daemon.hub().parent_elsewhere(&workspace.id).await?,
-        };
-        let (agents, last_sessions) = self.saved_agents(&workspace.id, carried_on).await?;
-        let launch = daemon.queue().unstarted_launch(&workspace.id).await?;
-        // The agents carrying on in the chat keep the session files.
-        let session_files = match carried_on {
-            Some(_) => Vec::new(),
-            None => (self.unplaced_sessions(daemon, &Space::from(workspace.clone()))).await,
-        };
-        let removed = RemovedSpace {
-            space_id: workspace.id.clone(),
-            repository_id: Some(workspace.repository_id().clone()),
-            name: workspace.name.clone(),
-            expires_at: checkpoint.expires_at,
-            parent,
-            links,
-            agents,
-            last_sessions,
-            session_files,
-            launch,
-            cause,
-            removed_at: UnixTime::now(),
-            kind: kept_workspace(&workspace.repository.worktree, checkpoint),
-        };
+        let removed = (self.removal_record(daemon, id, checkpoint, cause, carried_on)).await?;
         let record = removed.clone();
         self.store
             .write(move |db| self::record(db, &record))
@@ -104,28 +61,10 @@ impl Spaces {
         Ok(removed)
     }
 
-    /// Runs before its state is deleted. Keeps how and where its agent ran,
-    /// with the stopped agent and last session it saved, for the retention
-    /// its files have too.
-    pub async fn save_chat_removal_record(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-        cause: EventCause,
-    ) -> Result<RemovedSpace> {
-        // As for a workspace, its links and parent are final now.
-        let removed = self.present_removal_record(daemon, id, None, cause).await?;
-        let record = removed.clone();
-        self.store
-            .write(move |db| self::record(db, &record))
-            .await?;
-        Ok(removed)
-    }
-
-    /// Records nothing. Holds the stopped agents and last sessions, the
-    /// launch waiting to start its agent, and a workspace at `checkpoint`, which the caller took, until that expires,
-    /// or how and where a chat's agent ran, for the retention its files
-    /// have.
+    /// Records nothing. Holds how and where its agent ran, its stopped
+    /// agents and last sessions, and the launch waiting to start its agent.
+    /// Keeps its worktree at `checkpoint`, which the caller took, until that
+    /// expires, and a space without one for the retention its files have.
     pub async fn present_removal_record(
         &self,
         daemon: &dyn Daemon,
@@ -133,20 +72,39 @@ impl Spaces {
         checkpoint: Option<Checkpoint>,
         cause: EventCause,
     ) -> Result<RemovedSpace> {
+        (self.removal_record(daemon, id, checkpoint, cause, None)).await
+    }
+
+    /// [`Self::present_removal_record`], but for the agent `carried_on` ran
+    /// as.
+    async fn removal_record(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        checkpoint: Option<Checkpoint>,
+        cause: EventCause,
+        carried_on: Option<&ExecutionId>,
+    ) -> Result<RemovedSpace> {
+        // Removal refuses link changes, so links read now are final, unlike
+        // those of the snapshot taken before it started. The spaces below go
+        // first, so its parent is still there.
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
-        let (agents, last_sessions) = self.saved_agents(&space.id, None).await?;
+        let (agents, last_sessions) = self.saved_agents(&space.id, carried_on).await?;
         let launch = daemon.queue().unstarted_launch(&space.id).await?;
-        let session_files = self.unplaced_sessions(daemon, &space).await;
-        let (kind, expires_at) = match (space.worktree(), checkpoint) {
-            (Some(worktree), Some(checkpoint)) => {
-                let expires_at = checkpoint.expires_at;
-                (kept_workspace(worktree, checkpoint), expires_at)
-            }
-            (Some(_), None) => anyhow::bail!("a workspace's record keeps a checkpoint"),
-            (None, _) => {
-                let expires_at = self.removed_files_expiry(daemon, &space).await;
-                (kept_chat(&space), expires_at)
-            }
+        // The agents carrying on in the chat keep the session files.
+        let session_files = match carried_on {
+            Some(_) => Vec::new(),
+            None => self.unplaced_sessions(daemon, &space).await,
+        };
+        let worktree = match (space.worktree(), checkpoint) {
+            (Some(worktree), Some(checkpoint)) => Some(kept_worktree(worktree, checkpoint)),
+            (Some(_), None) => anyhow::bail!("a worktree's record keeps a checkpoint"),
+            (None, Some(_)) => anyhow::bail!("a space without a worktree has no checkpoint"),
+            (None, None) => None,
+        };
+        let expires_at = match &worktree {
+            Some(kept) => kept.checkpoint.expires_at,
+            None => self.removed_files_expiry(daemon, &space).await,
         };
         // A parent on another machine stays, so a move or restore keeps it.
         let parent = match space.parent.clone() {
@@ -167,7 +125,10 @@ impl Spaces {
             cause,
             removed_at: UnixTime::now(),
             expires_at,
-            kind,
+            mode: space.mode,
+            narrowing: space.narrowing,
+            root_dir: space.workdir.root_dir().map(Into::into),
+            worktree,
         })
     }
 
@@ -248,7 +209,7 @@ impl Spaces {
 
     pub async fn removed_workspaces(&self) -> Result<Vec<RemovedSpace>> {
         let mut removed = self.removed_spaces().await?;
-        removed.retain(|removed| removed.workspace().is_some());
+        removed.retain(|removed| removed.worktree.is_some());
         Ok(removed)
     }
 
@@ -314,25 +275,25 @@ pub fn kept_record_ids(db: &Connection) -> Result<Vec<SpaceId>> {
 pub fn rekey_converted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let recorded = tx
         .query_row(
-            &format!("SELECT {COLUMNS} FROM removed_spaces WHERE space_id=?1 AND NOT chat"),
+            &format!("SELECT {COLUMNS} FROM removed_spaces WHERE space_id=?1"),
             [id],
             removed_space,
         )
         .optional()?;
-    let Some(mut removed) = recorded else {
+    let Some(mut removed) = recorded.filter(|removed| removed.worktree.is_some()) else {
         return Ok(());
     };
     let own = SpaceId::generate();
     super::super::workspace::checkpoints::reassign(tx, id, &own)?;
     removed.space_id = own.clone();
-    removed.kept_workspace_mut()?.checkpoint.workspace_id = own.clone();
+    removed.kept_worktree_mut()?.checkpoint.workspace_id = own.clone();
     rewrite(tx, id, &removed)
 }
 
 /// Replaces one an earlier attempt left.
 pub fn record(db: &Write<'_>, removed: &RemovedSpace) -> Result<()> {
     db.execute(
-        &format!("INSERT OR REPLACE INTO removed_spaces({COLUMNS}) VALUES (?1,?2,?3,?4,?5)"),
+        &format!("INSERT OR REPLACE INTO removed_spaces({COLUMNS}) VALUES (?1,?2,?3,?4)"),
         Columns::of(removed).values().as_slice(),
     )?;
     Ok(())
@@ -404,7 +365,7 @@ fn rewrite(db: &Write<'_>, id: &SpaceId, removed: &RemovedSpace) -> Result<()> {
     let mut values = columns.values().to_vec();
     values.push(id);
     db.execute(
-        &format!("UPDATE removed_spaces SET ({COLUMNS})=(?1,?2,?3,?4,?5) WHERE space_id=?6"),
+        &format!("UPDATE removed_spaces SET ({COLUMNS})=(?1,?2,?3,?4) WHERE space_id=?5"),
         values.as_slice(),
     )?;
     Ok(())
@@ -416,8 +377,8 @@ pub fn rehome_removed_chat(db: &Write<'_>, id: &SpaceId, root_dir: &std::path::P
     let Some(mut removed) = find(db, id)? else {
         return Ok(());
     };
-    if let RemovedKind::Chat { chat } = &mut removed.kind {
-        chat.root_dir = Some(root_dir.to_owned());
+    if removed.repository_id.is_none() {
+        removed.root_dir = Some(root_dir.to_owned());
     }
     record(db, &removed)
 }
@@ -436,7 +397,7 @@ fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
     super::super::workspace::checkpoints::keep_until(tx, &removed.space_id, until);
     crate::workspace_files::claim(tx, &removed.space_id, until)?;
     removed.expires_at = removed.expires_at.max(until);
-    if let Ok(kept) = removed.kept_workspace_mut() {
+    if let Ok(kept) = removed.kept_worktree_mut() {
         kept.checkpoint.expires_at = kept.checkpoint.expires_at.max(until);
     }
     rewrite(tx, &removed.space_id, &removed)?;

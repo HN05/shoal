@@ -31,7 +31,7 @@ fn copied(name: &str, copy: &str) -> SpaceMoved {
         "remote_url": null,
         "record": {
             "workspace_id": "talk", "name": name, "repository_id": "repo", "cause": "manual",
-            "chat": {"mode": "chat"}, "removed_at": 0, "expires_at": 0,
+            "mode": "chat", "removed_at": 0, "expires_at": 0,
             "links": {"issues": [], "opened": [], "prs": [], "related": []},
         },
     }));

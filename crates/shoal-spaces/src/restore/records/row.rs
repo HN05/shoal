@@ -13,7 +13,7 @@ use shoal_protocol::transcripts::SessionFile;
 use shoal_store::records::Json;
 use std::path::PathBuf;
 
-use crate::model::{Checkpoint, EventCause, KeptChat, KeptWorkspace, RemovedKind, RemovedSpace};
+use crate::model::{Checkpoint, EventCause, KeptWorktree, RemovedSpace};
 use crate::time::UnixTime;
 use crate::workspace::checkpoints::rows::StoredCheckpoint;
 
@@ -25,14 +25,13 @@ shoal_store::stored_record! {
 
 /// What a query selects to read a removal record, in the order of
 /// [`Columns::values`].
-pub(super) const COLUMNS: &str = "space_id,repository_id,expires_at,chat,record";
+pub(super) const COLUMNS: &str = "space_id,repository_id,expires_at,record";
 
 /// The columns of a removal record's row.
 pub(super) struct Columns {
     space_id: SpaceId,
     repository_id: Option<RepositoryId>,
     expires_at: UnixTime,
-    chat: bool,
     record: Json<RemovalRecord>,
 }
 
@@ -52,10 +51,11 @@ impl Columns {
             cause,
             removed_at,
             expires_at,
-            kind,
+            mode,
+            narrowing,
+            root_dir,
+            worktree,
         } = removed.clone();
-        let kind = StoredKind::split(kind);
-        let chat = matches!(kind, StoredKind::Chat { .. });
         let record = StoredRemoval {
             name,
             parent,
@@ -66,24 +66,25 @@ impl Columns {
             launch,
             cause,
             removed_at,
-            kind,
+            mode,
+            narrowing,
+            root_dir,
+            worktree: worktree.map(|kept| Box::new(StoredWorktree::split(*kept))),
         };
         Self {
             space_id,
             repository_id,
             expires_at,
-            chat,
             record: Json::new(record),
         }
     }
 
     /// The values of [`COLUMNS`], in its order.
-    pub(super) fn values(&self) -> [&dyn rusqlite::ToSql; 5] {
+    pub(super) fn values(&self) -> [&dyn rusqlite::ToSql; 4] {
         [
             &self.space_id,
             &self.repository_id,
             &self.expires_at,
-            &self.chat,
             &self.record,
         ]
     }
@@ -102,7 +103,10 @@ pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Removed
         launch,
         cause,
         removed_at,
-        kind,
+        mode,
+        narrowing,
+        root_dir,
+        worktree,
     } = record.into_inner();
     Ok(RemovedSpace {
         space_id: row.get("space_id")?,
@@ -117,7 +121,10 @@ pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Removed
         cause,
         removed_at,
         expires_at: row.get("expires_at")?,
-        kind: kind.removed_kind(),
+        mode,
+        narrowing,
+        root_dir,
+        worktree: worktree.map(|stored| Box::new(stored.kept())),
     })
 }
 
@@ -138,34 +145,19 @@ pub(super) struct StoredRemoval {
     launch: Option<KeptLaunch>,
     cause: EventCause,
     removed_at: UnixTime,
-    #[serde(flatten)]
-    kind: StoredKind,
-}
-
-/// What the record keeps of a space of one kind.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-enum StoredKind {
-    Chat {
-        chat: StoredChat,
-    },
-    /// Its fields sit beside the shared ones.
-    Workspace(Box<StoredWorkspace>),
-}
-
-/// What the record keeps of a chat only.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-struct StoredChat {
-    mode: ModeName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mode: Option<ModeName>,
     #[serde(default, skip_serializing_if = "PermissionsConfig::is_empty")]
     narrowing: PermissionsConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     root_dir: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    worktree: Option<Box<StoredWorktree>>,
 }
 
-/// What the record keeps of a workspace only.
+/// What the record keeps of the space's worktree.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-struct StoredWorkspace {
+struct StoredWorktree {
     /// The checkpoint taken at removal.
     checkpoint: StoredCheckpoint,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -178,78 +170,42 @@ struct StoredWorkspace {
     setup_skipped: bool,
 }
 
-impl StoredKind {
-    /// The record of `kind`.
-    fn split(kind: RemovedKind) -> Self {
-        match kind {
-            RemovedKind::Chat { chat } => {
-                let KeptChat {
-                    mode,
-                    narrowing,
-                    root_dir,
-                } = *chat;
-                let chat = StoredChat {
-                    mode,
-                    narrowing,
-                    root_dir,
-                };
-                Self::Chat { chat }
-            }
-            RemovedKind::Workspace(workspace) => {
-                let KeptWorkspace {
-                    checkpoint,
-                    base,
-                    head,
-                    builds_on,
-                    setup_skipped,
-                } = *workspace;
-                let checkpoint = StoredCheckpoint::from(checkpoint);
-                let workspace = StoredWorkspace {
-                    checkpoint,
-                    base,
-                    head,
-                    builds_on,
-                    setup_skipped,
-                };
-                Self::Workspace(Box::new(workspace))
-            }
+impl StoredWorktree {
+    /// The record of `kept`.
+    fn split(kept: KeptWorktree) -> Self {
+        let KeptWorktree {
+            checkpoint,
+            base,
+            head,
+            builds_on,
+            setup_skipped,
+        } = kept;
+        let checkpoint = StoredCheckpoint::from(checkpoint);
+        Self {
+            checkpoint,
+            base,
+            head,
+            builds_on,
+            setup_skipped,
         }
     }
 
-    /// The kind this record keeps.
-    fn removed_kind(self) -> RemovedKind {
-        match self {
-            Self::Chat { chat } => {
-                let StoredChat {
-                    mode,
-                    narrowing,
-                    root_dir,
-                } = chat;
-                RemovedKind::Chat {
-                    chat: Box::new(KeptChat {
-                        mode,
-                        narrowing,
-                        root_dir,
-                    }),
-                }
-            }
-            Self::Workspace(workspace) => {
-                let StoredWorkspace {
-                    checkpoint,
-                    base,
-                    head,
-                    builds_on,
-                    setup_skipped,
-                } = *workspace;
-                let checkpoint = Checkpoint::from(checkpoint);
-                RemovedKind::Workspace(Box::new(KeptWorkspace {
-                    checkpoint,
-                    base,
-                    head,
-                    builds_on,
-                    setup_skipped,
-                }))
-            }
+    /// What this record keeps of the worktree.
+    fn kept(self) -> KeptWorktree {
+        let Self {
+            checkpoint,
+            base,
+            head,
+            builds_on,
+            setup_skipped,
+        } = self;
+        let checkpoint = Checkpoint::from(checkpoint);
+        KeptWorktree {
+            checkpoint,
+            base,
+            head,
+            builds_on,
+            setup_skipped,
         }
     }
 }

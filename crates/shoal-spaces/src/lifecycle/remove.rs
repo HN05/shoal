@@ -289,7 +289,7 @@ impl Spaces {
         ancestor: &CompletedAncestor,
     ) -> Result<bool> {
         // The sweep holds the item claims of the space and the ancestor. Hold
-        // the ancestor's own spaces too: a chat's workspaces could leave it,
+        // the ancestor's own spaces too: the spaces below it could leave it,
         // and the space with them, after the rechecks found it below the
         // ancestor.
         let _held = self.completed_owners.reserve(&ancestor.id)?;
@@ -436,10 +436,11 @@ impl Spaces {
     }
 
     /// Checks, stops the agent and commands, checks again, removes the spaces
-    /// below, here and on other machines, then the worktree once a last
-    /// check passes, and deletes the record, or for a conversion replaces it
-    /// with the chat's. Checking again after the reservation keeps a space
-    /// restored meanwhile from going by an unattended removal. `checked`
+    /// below, here and on other machines, then once a last check passes
+    /// keeps the removal record, removes the worktree and deletes the
+    /// space's record, or for a conversion replaces it with the chat's.
+    /// Checking again after the reservation keeps a space restored
+    /// meanwhile from going by an unattended removal. `checked`
     /// learns that the first checks passed. `replaced` is the lifecycle
     /// state the reservation replaced.
     async fn remove_reserved(
@@ -522,10 +523,12 @@ impl Spaces {
                 &cancelled,
             )
             .await?;
+        let record =
+            (self.keep_removal_record(daemon, space, removal, cause, worktree.as_ref())).await?;
         let worktree = match worktree {
             Some(stage) => {
                 let removed = self
-                    .delete_worktree(daemon, &stage, removal, last.as_ref())
+                    .delete_worktree(daemon, &stage, removal, last.as_ref(), record.as_ref())
                     .await?;
                 Some((stage, removed))
             }
@@ -535,9 +538,7 @@ impl Spaces {
         Ok((children, worktree))
     }
 
-    /// Keeps a chat's removal record first, since a workspace's went with
-    /// its checkpoint; a disposable space keeps none. A conversion replaces
-    /// the record with the one of the kind it becomes.
+    /// A conversion replaces the record with the one of the kind it becomes.
     async fn end_space_record(
         &self,
         daemon: &dyn Daemon,
@@ -549,9 +550,6 @@ impl Spaces {
         if let Removal::Converted { to } = removal {
             let follow_ups = self.commit_conversion(id, to).await?;
             return self.follow_up(daemon, follow_ups).await;
-        }
-        if space.worktree().is_none() && !space.disposable {
-            self.save_chat_removal_record(daemon, id, cause).await?;
         }
         self.delete_space_record(daemon, space, cause).await?;
         if removal.ends_space() {
@@ -568,8 +566,8 @@ impl Spaces {
         }
     }
 
-    /// Also stops what else runs in its worktree. Keeps a chat's agent, as an
-    /// existing worktree's, for its removal record.
+    /// Also stops what else runs in its worktree. Keeps the agent for the
+    /// removal record, unless its worktree's directory is gone.
     async fn stop_for_removal(
         &self,
         daemon: &dyn Daemon,
@@ -682,7 +680,7 @@ impl Spaces {
                     self.children(id).await?.is_empty(),
                     "spaces below it remain; retaining it until they go"
                 );
-                // A chat's worker may have been opened elsewhere since; the
+                // The space may have been moved below another since; the
                 // reservation keeps it where it is from here on.
                 let nearest = self.completed_ancestor(id).await?;
                 ensure!(

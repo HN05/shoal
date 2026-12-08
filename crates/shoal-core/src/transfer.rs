@@ -237,7 +237,7 @@ impl ManifestExt for Manifest {
     fn checkpoints(&self) -> BTreeMap<SpaceId, CheckpointNumber> {
         (self.packaged())
             .filter_map(|packaged| {
-                let kept = packaged.record.workspace()?;
+                let kept = packaged.record.worktree.as_deref()?;
                 Some((packaged.record.space_id.clone(), kept.checkpoint.number))
             })
             .collect()

@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::*;
 
-/// A workspace's removal checkpoint, as its record keeps it.
+/// A worktree's removal checkpoint, as its record keeps it.
 fn checkpoint(number: u64, cause: &str, expires_at: i64) -> Value {
     json!({"workspace_id": "work", "repository_id": "repo", "number": number,
         "expires_at": expires_at, "cause": cause, "branch": "topic", "head": "a".repeat(40),
@@ -121,57 +121,63 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
             "session_files": [{"agent": "claude", "session": "s3", "path": "s3.jsonl",
                 "size": 40}],
             "cause": "manual", "removed_at": 40,
-            "checkpoint": checkpoint(1, "removal", 200),
-            "base": {"commit": "c".repeat(40), "reference": "refs/heads/main"},
-            "branch": "topic", "setup_skipped": true,
+            "worktree": {
+                "checkpoint": checkpoint(1, "removal", 200),
+                "base": {"commit": "c".repeat(40), "reference": "refs/heads/main"},
+                "branch": "topic", "setup_skipped": true,
+            },
         }),
         json!({
             "parent": {"id": "chat", "name": "talk"},
             "links": links(), "cause": "idle", "removed_at": 41,
             "launch": {"launch": {"agent": "claude", "prompt": "Fix the login",
                 "mode": "worker", "model": {"model": "opus"}}},
-            "checkpoint": {"workspace_id": "work", "repository_id": "repo", "number": 2,
-                "expires_at": 201, "name": "before", "cause": "manual", "branch": null, "head": "a".repeat(40),
-                "commit": "a".repeat(40), "files_omitted": true, "created_at": 11},
-            "base": {"commit": "c".repeat(40)},
-            "at": {"commit": "d".repeat(40), "made_for": {"pr": 7}},
+            "worktree": {
+                "checkpoint": {"workspace_id": "work", "repository_id": "repo", "number": 2,
+                    "expires_at": 201, "name": "before", "cause": "manual", "branch": null,
+                    "head": "a".repeat(40), "commit": "a".repeat(40), "files_omitted": true,
+                    "created_at": 11},
+                "base": {"commit": "c".repeat(40)},
+                "at": {"commit": "d".repeat(40), "made_for": {"pr": 7}},
+            },
         }),
         json!({
             "links": links(), "cause": "merged", "removed_at": 42,
-            "checkpoint": checkpoint(3, "agent_stopped", 202),
-            "at": {"commit": "d".repeat(40), "made_for": {"ref": "v1.0"}},
+            "worktree": {
+                "checkpoint": checkpoint(3, "agent_stopped", 202),
+                "at": {"commit": "d".repeat(40), "made_for": {"ref": "v1.0"}},
+            },
         }),
         json!({
             "parent": {"id": "parent", "name": "parent", "worktree": {}},
             "links": links(), "cause": "parent", "removed_at": 43,
             "launch": {"launch": {"agent": "codex", "prompt": null, "narrowing": {"merge": "propose"}, "model": {"effort": "low"}, "args": ["--fast"], "fork": "parent-session", "issue": {"url": "https://forge.example/team/repo/issues/3", "title": "Fix it", "labels": ["bug"]}, "run": "https://forge.example/team/repo/actions/runs/6", "env": {"TERM": "xterm"}, "now": true, "here": true, "replace": true, "source": {"kind": "manual"}}, "pr": "https://forge.example/team/repo/pulls/4"},
-            "checkpoint": checkpoint(4, "restore", 203), "at": {"commit": "d".repeat(40)},
+            "worktree": {"checkpoint": checkpoint(4, "restore", 203),
+                "at": {"commit": "d".repeat(40)}},
         }),
         json!({
             "links": links(), "cause": "repository", "removed_at": 44,
             "launch": {"launch": {"agent": "claude", "prompt": null, "issue": {"url": "https://forge.example/team/repo/issues/3", "title": "Fix it"}, "source": {"kind": "trigger", "name": "nightly"}}, "pr": "4",
                 "failed": "the place did not open"},
-            "checkpoint": checkpoint(5, "start", 204), "branch": "copy",
+            "worktree": {"checkpoint": checkpoint(5, "start", 204), "branch": "copy"},
         }),
         json!({
             "links": links(), "cause": "completion", "removed_at": 45,
-            "checkpoint": checkpoint(6, "refresh", 205), "branch": "copy",
+            "worktree": {"checkpoint": checkpoint(6, "refresh", 205), "branch": "copy"},
         }),
         json!({
             "links": links(), "cause": "start_failed", "removed_at": 46,
-            "chat": {"mode": "chat", "narrowing": {"merge": "propose", "skip_queue": "propose",
+            "mode": "chat", "narrowing": {"merge": "propose", "skip_queue": "propose",
                 "decide": "deny", "issue_open": "direct", "issue_other_repositories": "direct",
                 "api_writes": "direct", "notifications": "deny", "push": "propose"},
-                "workspace": {"id": "work", "name": "work", "branch": "topic"}},
         }),
         json!({
             "links": links(), "cause": "absorbed", "removed_at": 47,
-            "chat": {"mode": "chat", "narrowing": {"merge": "direct"},
-                "workspace": {"id": "work", "name": "work", "branch": null}},
+            "mode": "chat", "narrowing": {"merge": "direct"},
         }),
         json!({
             "links": links(), "cause": "blocker", "removed_at": 48,
-            "chat": {"mode": "orchestrate", "root_dir": "/home/user/shoal"},
+            "mode": "orchestrate", "root_dir": "/home/user/shoal",
         }),
     ];
     let causes = [
@@ -182,16 +188,25 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         "pr",
         "removed",
     ];
-    samples.extend(causes.into_iter().map(|cause| {
-        json!({"links": links(), "cause": cause, "removed_at": 49, "chat": {"mode": "chat"}})
-    }));
+    samples.extend(
+        causes.into_iter().map(
+            |cause| json!({"links": links(), "cause": cause, "removed_at": 49, "mode": "chat"}),
+        ),
+    );
     samples.push(json!({
         "links": links(), "cause": "manual", "removed_at": 50,
-        "checkpoint": checkpoint(7, "removal", 215), "branch": "fix-7", "builds_on": 7,
+        "worktree": {"checkpoint": checkpoint(7, "removal", 215), "branch": "fix-7",
+            "builds_on": 7},
     }));
     samples.push(json!({
-        "links": links(), "cause": "manual", "removed_at": 51, "chat": {"mode": "chat"},
+        "links": links(), "cause": "manual", "removed_at": 51, "mode": "chat",
         "agents": stopped_for_each_cause(), "last_sessions": ended_for_each_cause(),
+    }));
+    // A space with a worktree keeps its mode and permissions too.
+    samples.push(json!({
+        "links": links(), "cause": "manual", "removed_at": 52, "mode": "worker",
+        "narrowing": {"push": "propose"},
+        "worktree": {"checkpoint": checkpoint(8, "removal", 217), "branch": "topic"},
     }));
     // Each sample is the space of the migration sample's row at its place.
     for (number, sample) in samples.iter_mut().enumerate() {

@@ -6,7 +6,7 @@ fn removed(id: &str, launching: bool) -> RemovedSpace {
     let mut record = serde_json::json!({
         "workspace_id": id, "repository_id": null, "name": id,
         "links": {"issues": [], "prs": [], "opened": [], "related": []},
-        "cause": "manual", "removed_at": 0, "expires_at": 0, "chat": {"mode": "chat"},
+        "cause": "manual", "removed_at": 0, "expires_at": 0, "mode": "chat",
     });
     if launching {
         record["launch"] = serde_json::json!({"launch": {"agent": "codex", "prompt": "Fix it"}});

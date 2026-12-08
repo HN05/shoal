@@ -29,6 +29,18 @@ pub(in crate::daemon) fn checkpoint_refs(repo: &std::path::Path) -> Vec<String> 
     refs
 }
 
+/// A new checkpoint of `workspace`, as a removal takes before it records
+/// the space.
+async fn removal_checkpoint(
+    manager: &Manager,
+    workspace: &crate::model::Workspace,
+) -> crate::model::Checkpoint {
+    (manager.spaces)
+        .checkpoint(manager, workspace, CheckpointCause::Removal, None)
+        .await
+        .unwrap()
+}
+
 async fn record(manager: &Manager, id: &str) -> Option<RemovedSpace> {
     let id = id.to_owned();
     manager
@@ -83,18 +95,18 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     let removed = record(&manager, workspace.id.as_str()).await.unwrap();
     assert_eq!(removed.name, "topic");
     assert_eq!(
-        removed.kept_workspace().unwrap().checkpoint.branch,
+        removed.kept_worktree().unwrap().checkpoint.branch,
         Some("topic".into())
     );
     assert_eq!(
-        removed.kept_workspace().unwrap().checkpoint.head,
+        removed.kept_worktree().unwrap().checkpoint.head,
         head.trim()
     );
     assert_eq!(
-        removed.kept_workspace().unwrap().checkpoint.cause,
+        removed.kept_worktree().unwrap().checkpoint.cause,
         CheckpointCause::Removal
     );
-    assert!(!removed.kept_workspace().unwrap().checkpoint.files_omitted);
+    assert!(!removed.kept_worktree().unwrap().checkpoint.files_omitted);
     assert_eq!(removed.cause, EventCause::Manual);
     assert_eq!(
         removed.links.issue().map(|issue| issue.url.url()),
@@ -102,13 +114,12 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     );
     assert_eq!(
         removed.expires_at,
-        removed.kept_workspace().unwrap().checkpoint.expires_at
+        removed.kept_worktree().unwrap().checkpoint.expires_at
     );
-    let reference =
-        git::checkpoint::reference(&removed.kept_workspace().unwrap().checkpoint.commit);
+    let reference = git::checkpoint::reference(&removed.kept_worktree().unwrap().checkpoint.commit);
     assert_eq!(
         git(&checkout, &["rev-parse", &reference]).trim(),
-        removed.kept_workspace().unwrap().checkpoint.commit
+        removed.kept_worktree().unwrap().checkpoint.commit
     );
     assert_eq!(
         git(
@@ -117,7 +128,7 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
                 "show",
                 &format!(
                     "{}:scratch",
-                    removed.kept_workspace().unwrap().checkpoint.commit
+                    removed.kept_worktree().unwrap().checkpoint.commit
                 )
             ]
         ),
@@ -482,7 +493,13 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
     );
     manager
         .spaces
-        .save_removal_record(&*manager, &workspace, EventCause::Manual, None)
+        .save_removal_record(
+            &*manager,
+            &workspace.id,
+            Some(removal_checkpoint(&manager, &workspace).await),
+            EventCause::Manual,
+            None,
+        )
         .await
         .unwrap();
     let saved = record(&manager, workspace.id.as_str()).await.unwrap();
@@ -517,7 +534,13 @@ async fn a_removal_interrupted_after_deleting_files_stays_restorable() {
     fs::write(workspace.path.join("scratch"), "notes\n").unwrap();
     manager
         .spaces
-        .save_removal_record(&*manager, &workspace, EventCause::Idle, None)
+        .save_removal_record(
+            &*manager,
+            &workspace.id,
+            Some(removal_checkpoint(&manager, &workspace).await),
+            EventCause::Idle,
+            None,
+        )
         .await
         .unwrap();
     assert!(

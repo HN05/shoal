@@ -218,7 +218,7 @@ async fn remove_kept_leftover(manager: &Fixture, workspace: &Workspace) {
     .unwrap();
     assert!(!workspace.path.exists());
     let removed = manager.spaces.removed_space(&selector).await.unwrap();
-    let commit = &removed.workspace().unwrap().checkpoint.commit;
+    let commit = &removed.worktree.as_deref().unwrap().checkpoint.commit;
     let repo = manager
         .find_repository(workspace.repository_id())
         .await
@@ -595,7 +595,7 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
         .iter()
         .find(|removed| removed.space_id == workspace.id)
         .unwrap();
-    assert_eq!(removed.kept_workspace().unwrap().base, base);
+    assert_eq!(removed.kept_worktree().unwrap().base, base);
 }
 
 #[tokio::test]

@@ -17,7 +17,7 @@ use crate::refusal::{Reason, Refusal};
 use crate::transfer::Claim;
 use crate::{
     git,
-    model::{Head, RefWorktree, RemovedKind, RemovedSpace, Repository, RestoredSpace, SpaceRef},
+    model::{Head, RefWorktree, RemovedSpace, Repository, RestoredSpace, SpaceRef},
     time::UnixTime,
 };
 use shoal_protocol::space_names::SpaceName;
@@ -174,7 +174,7 @@ impl Spaces {
         };
         let repo = locked.as_ref().map(|(repo, _git)| repo);
         let _refs = self.gates.lock_checkpoints().await;
-        if let Some(kept) = removed.workspace() {
+        if let Some(kept) = removed.worktree.as_deref() {
             let repo = repo.context("a workspace belongs to a repository")?;
             let bundle = import.bundle.as_deref();
             self.save_imported_checkpoint(repo, bundle, &kept.checkpoint.commit)
@@ -221,7 +221,7 @@ impl Spaces {
         removed: RemovedSpace,
     ) -> Result<RemovedSpace> {
         let repo = here.repo;
-        if let Some(kept) = removed.workspace() {
+        if let Some(kept) = removed.worktree.as_deref() {
             ensure!(
                 kept.checkpoint.workspace_id == removed.space_id,
                 "the export's checkpoint belongs to another workspace"
@@ -318,16 +318,17 @@ impl Spaces {
             parent,
             ..removed
         };
-        match (&mut removed.kind, repo) {
-            (RemovedKind::Workspace(kept), Some(repo)) => {
+        removed.root_dir = match repo {
+            Some(_) => None,
+            None => Some(daemon.repositories().prepare_chat_root().await?),
+        };
+        match (removed.worktree.as_deref_mut(), repo) {
+            (Some(kept), Some(repo)) => {
                 kept.checkpoint.repository_id = repo.id.clone();
                 kept.checkpoint.expires_at = expires_at;
             }
-            (RemovedKind::Workspace(_), None) => bail!("a workspace belongs to a repository"),
-            (RemovedKind::Chat { chat }, Some(_)) => chat.root_dir = None,
-            (RemovedKind::Chat { chat }, None) => {
-                chat.root_dir = Some(daemon.repositories().prepare_chat_root().await?);
-            }
+            (Some(_), None) => bail!("a worktree belongs to a repository"),
+            (None, _) => {}
         }
         Ok(removed)
     }
@@ -344,7 +345,7 @@ impl Spaces {
             space_id: SpaceId::generate(),
             ..removed
         };
-        match removed.workspace() {
+        match removed.worktree.as_deref() {
             Some(_) => {
                 let repo = repo.context("a workspace belongs to a repository")?;
                 self.copied_workspace(repo, removed).await
@@ -363,7 +364,7 @@ impl Spaces {
         mut removed: RemovedSpace,
     ) -> Result<RemovedSpace> {
         let id = removed.space_id.clone();
-        let kept = removed.kept_workspace_mut()?;
+        let kept = removed.kept_worktree_mut()?;
         kept.checkpoint.workspace_id = id;
         let name = match kept.head.clone() {
             Head::Branch(branch) => {
@@ -432,7 +433,7 @@ struct Here<'a> {
 }
 
 fn recorded_ref(removed: &RemovedSpace) -> SpaceRef {
-    let worktree = removed.workspace().map(|kept| RefWorktree {
+    let worktree = removed.worktree.as_deref().map(|kept| RefWorktree {
         branch: kept.head.branch().cloned(),
     });
     SpaceRef {
@@ -443,7 +444,7 @@ fn recorded_ref(removed: &RemovedSpace) -> SpaceRef {
 }
 
 fn on_copied_base(removed: &mut RemovedSpace, parent: &SpaceRef, copy: &SpaceRef) {
-    if let RemovedKind::Workspace(kept) = &mut removed.kind
+    if let Some(kept) = removed.worktree.as_deref_mut()
         && let Some(base) = &mut kept.base
         && let (Some(original), Some(branch)) = (parent.branch(), copy.branch())
         && base.reference.as_deref() == Some(git::local_ref(original).as_str())
@@ -472,7 +473,7 @@ fn record_import(
             "the repository is being removed"
         );
     }
-    if let RemovedKind::Workspace(kept) = &mut removed.kind {
+    if let Some(kept) = removed.worktree.as_deref_mut() {
         let checkpoint = &mut kept.checkpoint;
         checkpoint.number = super::super::workspace::checkpoints::insert_numbered(tx, checkpoint);
     }

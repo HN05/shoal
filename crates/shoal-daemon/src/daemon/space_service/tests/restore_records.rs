@@ -42,8 +42,8 @@ async fn a_removed_chat_keeps_a_record_of_how_and_where_it_ran() {
     );
     assert_eq!(record.cause, EventCause::Manual);
     assert!(record.expires_at > UnixTime::now());
-    let kept = record.chat().expect("a chat's record");
-    assert_eq!(kept.mode.as_str(), "plan");
+    assert!(record.worktree.is_none(), "{record:?}");
+    assert_eq!(record.mode.as_ref().map(|mode| mode.as_str()), Some("plan"));
     // A chat is no workspace to open, export or copy.
     assert!(
         manager

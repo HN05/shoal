@@ -78,7 +78,7 @@ pub struct RemovedSpace {
     /// named it.
     #[serde(rename = "workspace_id")]
     pub space_id: SpaceId,
-    /// None for a chat without a repository.
+    /// None for a space without a repository.
     pub repository_id: Option<RepositoryId>,
     pub name: SpaceName,
     /// The space it was below, which a restore puts it below again while
@@ -106,9 +106,21 @@ pub struct RemovedSpace {
     pub cause: EventCause,
     pub removed_at: crate::time::UnixTime,
     pub expires_at: crate::time::UnixTime,
-    /// What only its kind keeps.
-    #[serde(flatten)]
-    pub kind: RemovedKind,
+    /// The mode its agent ran in, which its restore keeps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<crate::config::modes::ModeName>,
+    /// The permissions `--permission` gave its agent.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::config::permissions::PermissionsConfig::is_empty"
+    )]
+    pub narrowing: crate::config::permissions::PermissionsConfig,
+    /// The `root_dir` a space without a repository ran in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_dir: Option<std::path::PathBuf>,
+    /// What it keeps of its worktree; none for a space without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<Box<KeptWorktree>>,
 }
 
 /// The launch of a space's agent that had yet to start, as a removal record
@@ -135,38 +147,9 @@ impl KeptLaunch {
     }
 }
 
-/// What a removal keeps of a space of one kind.
+/// What a removal keeps of a space's worktree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-pub enum RemovedKind {
-    Chat {
-        chat: Box<KeptChat>,
-    },
-    /// Its fields sit beside the shared ones, as in the records workspaces
-    /// had before chats had any.
-    Workspace(Box<KeptWorkspace>),
-}
-
-/// What a removal keeps of a chat only: how its agent ran, and where; the
-/// record's agents and last sessions keep the agent itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct KeptChat {
-    /// The mode its agent ran in, which its restore keeps.
-    pub mode: crate::config::modes::ModeName,
-    /// The permissions `--permission` gave its agent.
-    #[serde(
-        default,
-        skip_serializing_if = "crate::config::permissions::PermissionsConfig::is_empty"
-    )]
-    pub narrowing: crate::config::permissions::PermissionsConfig,
-    /// The `root_dir` a chat without a repository ran in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub root_dir: Option<std::path::PathBuf>,
-}
-
-/// What a removal keeps of a workspace only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct KeptWorkspace {
+pub struct KeptWorktree {
     /// The checkpoint taken at removal.
     pub checkpoint: Checkpoint,
     /// What it was created from; none when it was removed before its
@@ -208,36 +191,18 @@ impl LocatedRemoved {
 }
 
 impl RemovedSpace {
-    /// What it keeps as a workspace; `None` for a chat.
-    pub fn workspace(&self) -> Option<&KeptWorkspace> {
-        match &self.kind {
-            RemovedKind::Workspace(workspace) => Some(workspace),
-            RemovedKind::Chat { .. } => None,
-        }
+    /// What it keeps of its worktree, which a space without one refuses.
+    pub fn kept_worktree(&self) -> anyhow::Result<&KeptWorktree> {
+        (self.worktree.as_deref()).with_context(|| format!("{} had no worktree", self.space_id))
     }
 
-    /// What it keeps as a chat; `None` for a workspace.
-    pub fn chat(&self) -> Option<&KeptChat> {
-        match &self.kind {
-            RemovedKind::Chat { chat } => Some(chat),
-            RemovedKind::Workspace(_) => None,
-        }
+    /// [`Self::kept_worktree`], to change.
+    pub fn kept_worktree_mut(&mut self) -> anyhow::Result<&mut KeptWorktree> {
+        let id = &self.space_id;
+        (self.worktree.as_deref_mut()).with_context(|| format!("{id} had no worktree"))
     }
 
-    /// What it keeps as a workspace, which a chat refuses.
-    pub fn kept_workspace(&self) -> anyhow::Result<&KeptWorkspace> {
-        (self.workspace()).with_context(|| format!("{} was not a workspace", self.space_id))
-    }
-
-    /// [`Self::kept_workspace`], to change.
-    pub fn kept_workspace_mut(&mut self) -> anyhow::Result<&mut KeptWorkspace> {
-        match &mut self.kind {
-            RemovedKind::Workspace(workspace) => Ok(workspace),
-            RemovedKind::Chat { .. } => anyhow::bail!("{} was not a workspace", self.space_id),
-        }
-    }
-
-    /// Its repository, which a chat without one refuses.
+    /// Its repository, which a space without one refuses.
     pub fn repository(&self) -> anyhow::Result<&RepositoryId> {
         (self.repository_id.as_ref())
             .with_context(|| format!("{} belonged to no repository", self.space_id))
@@ -252,20 +217,21 @@ impl RemovedSpace {
     }
 
     /// Whether it ran an agent that saved no session to continue, which
-    /// starts as a new one: a chat always ran one. An agent moved from
-    /// another machine reported its session there.
+    /// starts as a new one: a space without a worktree always ran one. An
+    /// agent moved from another machine reported its session there.
     pub fn saved_no_session(&self) -> bool {
         let ran = !self.agents.is_empty() || !self.last_sessions.is_empty();
         let moved = self.agents.iter().any(|agent| agent.record.moved)
             || self.last_sessions.iter().any(|last| last.moved);
-        !self.has_session() && !moved && (ran || self.chat().is_some())
+        !self.has_session() && !moved && (ran || self.worktree.is_none())
     }
 
-    /// Whether it is a chat that saved nothing of its agent, which a chat
-    /// always runs, so its restore starts a new one. An agent saved without
-    /// a session continues as its resume command or latest session does.
+    /// Whether it had no worktree and saved nothing of its agent, which such
+    /// a space always runs, so its restore starts a new one. An agent saved
+    /// without a session continues as its resume command or latest session
+    /// does.
     pub fn saved_no_agent(&self) -> bool {
-        self.chat().is_some() && self.agents.is_empty() && self.last_sessions.is_empty()
+        self.worktree.is_none() && self.agents.is_empty() && self.last_sessions.is_empty()
     }
 
     /// Whether it is a copy of another space, whose agents start from forks

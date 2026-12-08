@@ -106,10 +106,7 @@ impl Spaces {
             .map(|chat| (chat.id, chat.name, chat.workdir.root_dir().map(Into::into)));
         let removed = (self.removed_spaces().await?.into_iter())
             .filter(|removed| removed.repository_id.is_none())
-            .filter_map(|removed| {
-                let root_dir = removed.chat()?.root_dir.clone();
-                Some((removed.space_id, removed.name, root_dir))
-            });
+            .map(|removed| (removed.space_id, removed.name, removed.root_dir));
         let files = self.store.read(|db| outside_file_homes(db)).await?;
         for (id, name, root_dir) in live.chain(removed).chain(files) {
             if !homes.iter().any(|(known, ..)| *known == id) {

@@ -194,8 +194,8 @@ async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
         .find(|removed| removed.name == workspace.name)
         .expect("a removal record restores the files");
     assert!(
-        record.kept_workspace().unwrap().checkpoint.commit
-            != record.kept_workspace().unwrap().checkpoint.head
+        record.kept_worktree().unwrap().checkpoint.commit
+            != record.kept_worktree().unwrap().checkpoint.head
     );
     // The chat carries the agent on, so a restore does not bring it back.
     assert!(

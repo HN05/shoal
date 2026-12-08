@@ -350,8 +350,8 @@ pub fn ready_mark(db: &Connection, id: &SpaceId) -> Result<()> {
 /// nothing a test reads.
 pub fn removal_record(db: &Connection, id: &SpaceId, repository: &str) -> Result<()> {
     db.execute(
-        "INSERT INTO removed_spaces(space_id,repository_id,chat,expires_at,record)
-            VALUES (?1,?2,0,unixepoch()+60,'{}')",
+        "INSERT INTO removed_spaces(space_id,repository_id,expires_at,record)
+            VALUES (?1,?2,unixepoch()+60,'{}')",
         params![id, repository],
     )?;
     Ok(())

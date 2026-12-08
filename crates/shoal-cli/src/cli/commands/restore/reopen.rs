@@ -101,7 +101,7 @@ pub(crate) trait ReopenedExt {
 impl ReopenedExt for Reopened {
     fn message(&self, ctx: &Context, action: &str) -> String {
         let Self { space, removed, .. } = self;
-        let checkpoint = removed.workspace().map(|kept| &kept.checkpoint);
+        let checkpoint = removed.worktree.as_deref().map(|kept| &kept.checkpoint);
         let files = if checkpoint.is_some_and(|checkpoint| checkpoint.commit != checkpoint.head) {
             "; unsaved files restored"
         } else if checkpoint.is_some_and(|checkpoint| checkpoint.files_omitted) {
@@ -155,7 +155,7 @@ pub(super) fn removed_lines(removed: &[RemovedSpace]) -> Vec<String> {
     removed
         .iter()
         .map(|space| {
-            let (branch, checkpoint) = match space.workspace() {
+            let (branch, checkpoint) = match space.worktree.as_deref() {
                 Some(kept) => (
                     match &kept.head {
                         Head::Branch(branch) => format!("  {branch}"),

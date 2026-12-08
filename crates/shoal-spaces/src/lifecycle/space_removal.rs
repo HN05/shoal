@@ -1,6 +1,5 @@
-//! What cleanup and removal do to a space of either kind: its agent, its
-//! reservation and its record. They ask nothing else of a space's kind than
-//! whether it has a worktree.
+//! What cleanup and removal do to every space: its agent, its reservation,
+//! its removal record and its record.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::Dropped;
@@ -20,11 +19,12 @@ use crate::execution::recovery::{Saved, pending_except};
 use crate::model::CleanupReason;
 use shoal_ids::execution_ids::ExecutionId;
 
-use super::Removal;
+use super::worktree::WorktreeStage;
+use super::{ConvertedTo, Removal};
 use crate::workspace::reservation::Reservation;
 use crate::{
     fsutil::off_runtime,
-    model::{Space, Workspace},
+    model::{RemovedSpace, Space, Workspace},
     removal::IdleRestore,
     state::WorkspaceState,
     time::UnixTime,
@@ -242,6 +242,36 @@ impl Spaces {
             lifecycle.previous()
         };
         super::retained::retain_workspace(&self.store, lifecycle, state, cause, error).await
+    }
+
+    /// Records the space for `shoal restore` before its worktree's files go,
+    /// with a checkpoint of the worktree where it has one. Leaves out the
+    /// agent that carries on in the chat a conversion makes. A disposable
+    /// space keeps none, nor does one whose worktree's directory is gone,
+    /// since its agents stopped without saving anything to restore.
+    pub(super) async fn keep_removal_record(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        removal: Removal<'_>,
+        cause: crate::model::EventCause,
+        worktree: Option<&WorktreeStage>,
+    ) -> Result<Option<RemovedSpace>> {
+        if space.disposable || worktree.is_some_and(|stage| !stage.present()) {
+            return Ok(None);
+        }
+        let checkpoint = match worktree {
+            Some(stage) => Some(self.removal_checkpoint(daemon, stage).await?),
+            None => None,
+        };
+        let carried_on = match removal {
+            Removal::Converted {
+                to: ConvertedTo::Chat(chat),
+            } => Some(&chat.execution),
+            _ => None,
+        };
+        let saved = self.save_removal_record(daemon, &space.id, checkpoint, cause, carried_on);
+        saved.await.map(Some)
     }
 
     /// Gives the user what only the space kept: the approval requests it had

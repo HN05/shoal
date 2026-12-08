@@ -39,7 +39,6 @@ CREATE TABLE "demos" (
 CREATE TABLE "removed_spaces" (
     space_id TEXT PRIMARY KEY,
     repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
-    chat INTEGER NOT NULL CHECK(chat IN (0,1)),
     expires_at INTEGER NOT NULL,
     record TEXT NOT NULL CHECK (json_valid(record))
 );

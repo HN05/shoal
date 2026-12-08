@@ -5,7 +5,7 @@ use shoal_store::test_support::write_with;
 fn store() -> rusqlite::Connection {
     let db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     db.execute(
-        "INSERT INTO removed_spaces(space_id,chat,expires_at,record) VALUES ('s',1,4102444800,'{}')",
+        "INSERT INTO removed_spaces(space_id,expires_at,record) VALUES ('s',4102444800,'{}')",
         [],
     )
     .unwrap();

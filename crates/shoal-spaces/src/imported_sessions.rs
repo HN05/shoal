@@ -144,7 +144,7 @@ impl Spaces {
     }
 
     async fn removed_home(&self, daemon: &dyn Daemon, removed: &RemovedSpace) -> Result<HomeKey> {
-        let root_dir = removed.chat().and_then(|chat| chat.root_dir.as_deref());
+        let root_dir = removed.root_dir.as_deref();
         self.home_of(daemon, removed.repository_id.as_ref(), root_dir)
             .await
     }

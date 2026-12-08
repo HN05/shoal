@@ -162,16 +162,19 @@ which a general reparenting command can reuse.
 
 ### The removal path
 
-Manual and automatic cleanup share one removal path:
+Manual and automatic cleanup share one removal path for every space. It runs
+the space's steps, and the worktree's steps where the space has one:
 
 1. Establish ownership.
-2. Stop the owned executions, saving an existing worktree's agent sessions but
-   no commands.
-3. Run the removal hooks.
-4. Take down the owned containers and remove the owned simulators.
-5. Take a checkpoint, unless the workspace is disposable.
-6. Remove the worktree.
-7. Release the leases with the record.
+2. Stop the owned executions, saving the agent sessions but no commands. A
+   worktree whose directory is gone keeps no sessions.
+3. Remove the spaces below.
+4. For a worktree, run the removal hooks.
+5. Keep the space's [removal record](#removal-records), with a checkpoint of
+   its worktree.
+6. For a worktree, take down the owned containers, remove the owned simulators
+   and remove the worktree.
+7. Release the leases with the space's record.
 
 A failure keeps what a retry needs. Removal checks ownership and its policy
 again after the hooks. It decides about the branch from that last inspection,
@@ -275,20 +278,22 @@ checkpoints, since the replaced state stays a checkpoint.
 
 ### Removal records
 
-Every removed space but a disposable one keeps one removal record, of either
-kind, in one table. Its `chat` column tells the kinds apart once the space's own row is gone, and one
-restore path reopens both.
+Every removed space keeps one removal record, but a disposable one and one
+whose worktree's directory was gone, whose agents saved nothing. It holds
+what every space has: its parent, links, mode, permissions, the directory it
+ran in without a repository, and the recovery records of its stopped agents.
+Where the space had a worktree, the record's worktree part holds its base, its
+branch and the checkpoint the removal took. One restore path reopens the
+space, then its worktree where the record keeps one.
 
-A workspace's record holds its base, parent, links and the recovery records of
-its stopped agents, with its checkpoint. The
-record persists before removal deletes any file, so an interrupted or failed
-removal stays restorable. Shoal does not offer the records of spaces that still
-exist. A retried removal replaces the record with a new checkpoint, and the
-earlier checkpoint stays. When the removal's checkpoint keeps HEAD only, merged
-cleanup keeps the workspace instead.
+The record persists before removal deletes any of the worktree's files, so an
+interrupted or failed removal stays restorable. Shoal does not offer the
+records of spaces that still exist. A retried removal replaces the record with
+a new checkpoint, and the earlier checkpoint stays. When the removal's
+checkpoint keeps HEAD only, merged cleanup keeps the workspace instead.
 
-A workspace's record expires with its checkpoint. A chat's record, taken before
-its state is deleted, expires with its attached files.
+A record with a worktree part expires with its checkpoint. A record without
+one expires with the space's attached files.
 
 A record also keeps the space's threads, changes and handoffs, which go once
 neither the space nor its record is left. The threads lose the space's number

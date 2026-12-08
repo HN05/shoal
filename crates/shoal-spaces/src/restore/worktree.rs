@@ -30,7 +30,7 @@ impl Spaces {
             id: Some(removed.space_id.clone()),
             parent,
         };
-        let opened = match removed.kept_workspace()?.head.clone() {
+        let opened = match removed.kept_worktree()?.head.clone() {
             Head::Commit(at) => (self
                 .restore_commit_workspace(daemon, removed, new, at)
                 .await)
@@ -47,8 +47,22 @@ impl Spaces {
             Err(error) => (self.failed_reopening(removed, error, warnings)).await?,
         };
         // Also for one whose worktree failed: the restore ends the record.
-        let builds_on = removed.kept_workspace()?.builds_on;
-        self.record_builds_on(&opened.workspace.id, builds_on).await
+        let builds_on = removed.kept_worktree()?.builds_on;
+        self.record_builds_on(&opened.workspace.id, builds_on)
+            .await?;
+        self.record_kept_mode(removed).await
+    }
+
+    /// The mode and permissions its agents ran with, as its removal kept
+    /// them.
+    async fn record_kept_mode(&self, removed: &RemovedSpace) -> Result<()> {
+        let Some(mode) = removed.mode.clone() else {
+            return Ok(());
+        };
+        let (id, narrowing) = (removed.space_id.clone(), removed.narrowing);
+        self.store
+            .write(move |tx| crate::spaces::records::record_mode(tx, &id, &mode, &narrowing))
+            .await
     }
 
     /// The failure `error` joins `warnings`. Returns `error` itself when the
@@ -92,14 +106,14 @@ impl Spaces {
         let new = super::super::workspace::NewWorkspace {
             options: crate::protocol::CreationOptions {
                 name: Some(removed.name.clone()),
-                skip_setup: removed.kept_workspace()?.setup_skipped,
+                skip_setup: removed.kept_worktree()?.setup_skipped,
                 ..Default::default()
             },
             id: new.id,
             parent: new.parent,
             ..Default::default()
         };
-        let checkpoint = removed.kept_workspace()?.checkpoint.number;
+        let checkpoint = removed.kept_worktree()?.checkpoint.number;
         let opened = self
             .open_branch_restoring(
                 daemon,
@@ -155,7 +169,7 @@ impl Spaces {
             .repositories()
             .lock_repository(crate::repository::Selector::from(removed.repository()?))
             .await?;
-        let checkpoint = &removed.kept_workspace()?.checkpoint;
+        let checkpoint = &removed.kept_worktree()?.checkpoint;
         if self.ready_branch(&repo, &branch, checkpoint).await? {
             return Ok(branch);
         }
@@ -220,7 +234,7 @@ impl Spaces {
             .repositories()
             .repository(crate::repository::Selector::from(removed.repository()?))
             .await?;
-        let Some(base) = &removed.kept_workspace()?.base else {
+        let Some(base) = &removed.kept_worktree()?.base else {
             return Ok(None);
         };
         if let Some(reference) = &base.reference

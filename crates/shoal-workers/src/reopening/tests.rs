@@ -7,7 +7,7 @@ fn removed(launch: Option<serde_json::Value>) -> RemovedSpace {
         "workspace_id": "talk", "repository_id": null, "name": "talk",
         "links": {"issues": [], "prs": [], "opened": [], "related": []},
         "last_sessions": [{"execution": "e1", "agent": "claude", "mode": "chat"}],
-        "cause": "manual", "removed_at": 0, "expires_at": 0, "chat": {"mode": "chat"},
+        "cause": "manual", "removed_at": 0, "expires_at": 0, "mode": "chat",
     });
     if let Some(launch) = launch {
         record["launch"] = launch;

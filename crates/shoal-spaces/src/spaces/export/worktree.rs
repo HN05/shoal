@@ -1,5 +1,5 @@
-//! What exporting, copying and moving do with a workspace's worktree. A
-//! chat works in a place it does not own and has none.
+//! What exporting, copying and moving do with a space's worktree, where it
+//! has one.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result, ensure};
@@ -14,9 +14,9 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// A workspace's checkpoint `number`, or a new one. Refuses one that
-    /// could not keep the uncommitted files. None for a chat, which refuses
-    /// a number.
+    /// A worktree's checkpoint `number`, or a new one. Refuses one that
+    /// could not keep the uncommitted files. None for a space without a
+    /// worktree, which refuses a number.
     pub(super) async fn copy_checkpoint(
         &self,
         daemon: &dyn Daemon,
@@ -26,7 +26,7 @@ impl Spaces {
         let Some(workspace) = space.to_workspace() else {
             ensure!(
                 number.is_none(),
-                "chat {} has no checkpoints; export a copy of it without --checkpoint",
+                "{} has no worktree, so no checkpoints; export a copy of it without --checkpoint",
                 space.name
             );
             return Ok(None);
@@ -47,8 +47,9 @@ impl Spaces {
         Ok(Some(checkpoint))
     }
 
-    /// A new checkpoint of a workspace, whose agents stopped. Refuses one that
-    /// could not keep the uncommitted files. None for a chat.
+    /// A new checkpoint of a worktree, whose agents stopped. Refuses one
+    /// that could not keep the uncommitted files. None for a space without
+    /// a worktree.
     pub(super) async fn move_checkpoint(
         &self,
         daemon: &dyn Daemon,
@@ -69,8 +70,8 @@ impl Spaces {
 
     /// For a workspace still unchanged since its checkpoint `exported`, which
     /// the other machine now has: what that checkpoint keeps, taking the
-    /// spaces below that `unsaved` names. For a chat, which owns no files,
-    /// `unsaved` itself.
+    /// spaces below that `unsaved` names. For a space without a worktree,
+    /// which owns no files, `unsaved` itself.
     pub(super) async fn moved_work(
         &self,
         daemon: &dyn Daemon,
@@ -150,7 +151,7 @@ pub(super) fn ensure_packable(space: &Space) -> Result<()> {
 }
 
 pub(super) fn ensure_files_kept(removed: &RemovedSpace) -> Result<()> {
-    let omitted = (removed.workspace()).is_some_and(|kept| kept.checkpoint.files_omitted);
+    let omitted = (removed.worktree.as_deref()).is_some_and(|kept| kept.checkpoint.files_omitted);
     ensure!(
         !omitted,
         "the removal could not keep the uncommitted files; shoal restore {} opens the workspace here again",

@@ -1638,26 +1638,6 @@
       ],
       "type": "object"
     },
-    "StoredChat": {
-      "properties": {
-        "mode": {
-          "$ref": "#/$defs/ModeName"
-        },
-        "narrowing": {
-          "$ref": "#/$defs/PermissionsConfig"
-        },
-        "root_dir": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "mode"
-      ],
-      "type": "object"
-    },
     "StoredCheckpoint": {
       "properties": {
         "branch": {
@@ -1718,7 +1698,7 @@
       ],
       "type": "object"
     },
-    "StoredWorkspace": {
+    "StoredWorktree": {
       "oneOf": [
         {
           "properties": {
@@ -1799,22 +1779,6 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "anyOf": [
-    {
-      "properties": {
-        "chat": {
-          "$ref": "#/$defs/StoredChat"
-        }
-      },
-      "required": [
-        "chat"
-      ],
-      "type": "object"
-    },
-    {
-      "$ref": "#/$defs/StoredWorkspace"
-    }
-  ],
   "properties": {
     "agents": {
       "items": {
@@ -1844,8 +1808,21 @@
     "links": {
       "$ref": "#/$defs/SpaceLinks"
     },
+    "mode": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModeName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "name": {
       "$ref": "#/$defs/SpaceName"
+    },
+    "narrowing": {
+      "$ref": "#/$defs/PermissionsConfig"
     },
     "parent": {
       "anyOf": [
@@ -1860,11 +1837,27 @@
     "removed_at": {
       "$ref": "#/$defs/UnixTime"
     },
+    "root_dir": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "session_files": {
       "items": {
         "$ref": "#/$defs/SessionFile"
       },
       "type": "array"
+    },
+    "worktree": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredWorktree"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

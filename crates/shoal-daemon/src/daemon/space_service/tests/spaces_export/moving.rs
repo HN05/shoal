@@ -95,7 +95,7 @@ async fn stopped_workspace(manager: &Manager, repo: &crate::model::Repository) -
 fn exported_checkpoints(exported: &ExportedSpace) -> BTreeMap<SpaceId, CheckpointNumber> {
     (exported.manifest.packaged())
         .map(|packaged| {
-            let kept = packaged.record.kept_workspace().unwrap();
+            let kept = packaged.record.kept_worktree().unwrap();
             (packaged.record.space_id.clone(), kept.checkpoint.number)
         })
         .collect()
@@ -461,7 +461,7 @@ async fn a_moving_chat_stops_its_agent_and_stays_until_its_end() {
     assert_eq!(identity::capture(pid).unwrap(), None);
     assert_eq!(manager.spaces.chats().await.unwrap()[0].id, chat.id);
     let import = Import::read(&mut &file[..]).unwrap();
-    assert!(import.manifest.space.record.chat().is_some());
+    assert!(import.manifest.space.record.worktree.is_none());
 
     let ended = manager
         .spaces

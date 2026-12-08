@@ -53,10 +53,10 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
             .collect()
     };
     assert_eq!(
-        ids(|removed| removed.chat().is_some()),
+        ids(|removed| removed.worktree.is_none()),
         std::slice::from_ref(&workspace.id)
     );
-    let workspaces = ids(|removed| removed.workspace().is_some());
+    let workspaces = ids(|removed| removed.worktree.is_some());
     let [record] = workspaces.as_slice() else {
         panic!("{removed:?}");
     };
@@ -84,8 +84,8 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
     assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
 }
 
-/// A record of `kind`'s fields, removed by hand and kept long.
-fn removed(id: &str, kind: serde_json::Value) -> RemovedSpace {
+/// A record with `fields`, removed by hand and kept long.
+fn removed(id: &str, fields: serde_json::Value) -> RemovedSpace {
     let mut record = serde_json::json!({
         "workspace_id": id, "repository_id": "repo", "name": id,
         "links": {"issues": [], "prs": [], "opened": [], "related": []},
@@ -94,7 +94,7 @@ fn removed(id: &str, kind: serde_json::Value) -> RemovedSpace {
     record
         .as_object_mut()
         .unwrap()
-        .extend(kind.as_object().unwrap().clone());
+        .extend(fields.as_object().unwrap().clone());
     serde_json::from_value(record).unwrap()
 }
 
@@ -111,9 +111,9 @@ fn removal_records_round_trip_through_their_columns_and_json() -> anyhow::Result
     });
     let workspace = removed(
         "work",
-        serde_json::json!({"checkpoint": checkpoint, "branch": "fix"}),
+        serde_json::json!({"worktree": {"checkpoint": checkpoint, "branch": "fix"}}),
     );
-    let chat = removed("chat", serde_json::json!({"chat": {"mode": "chat"}}));
+    let chat = removed("chat", serde_json::json!({"mode": "chat"}));
     for record in [&workspace, &chat] {
         super::record(db, record)?;
         assert_eq!(super::find(db, &record.space_id)?.as_ref(), Some(record));
@@ -130,7 +130,7 @@ fn removal_records_round_trip_through_their_columns_and_json() -> anyhow::Result
         assert!(workspace.get(moved).is_none(), "{workspace}");
     }
     assert_eq!(workspace["name"], "work", "{workspace}");
-    assert_eq!(chat["chat"]["mode"], "chat", "{chat}");
+    assert_eq!(chat["mode"], "chat", "{chat}");
     Ok(())
 }
 

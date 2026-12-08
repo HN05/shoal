@@ -55,7 +55,7 @@ fn manifest_json(manifest: &Manifest) -> String {
 fn a_workspace_package_keeps_its_branch_or_starting_commit() {
     let manifest = manifest_with_sessions();
     let mut at_commit = manifest.clone();
-    at_commit.space.record.kept_workspace_mut().unwrap().head =
+    at_commit.space.record.kept_worktree_mut().unwrap().head =
         crate::model::Head::Commit(crate::model::StartingCommit {
             commit: "abc".into(),
             made_for: None,
@@ -63,10 +63,10 @@ fn a_workspace_package_keeps_its_branch_or_starting_commit() {
     for manifest in [manifest, at_commit] {
         let bytes = export_bytes(&header(), &manifest, &[]);
         let import = read_package(&bytes).unwrap();
-        let kept = import.manifest.space.record.kept_workspace().unwrap();
+        let kept = import.manifest.space.record.kept_worktree().unwrap();
         assert_eq!(
             kept.head,
-            manifest.space.record.kept_workspace().unwrap().head
+            manifest.space.record.kept_worktree().unwrap().head
         );
     }
 }
@@ -88,7 +88,7 @@ fn a_chat_package_holds_its_removal_record_and_continues_its_session() {
         "cause": "manual",
         "removed_at": 1,
         "expires_at": 2,
-        "chat": {"mode": "plan"},
+        "mode": "plan",
     }))
     .unwrap();
     let mut manifest = Manifest {
@@ -113,8 +113,10 @@ fn a_chat_package_holds_its_removal_record_and_continues_its_session() {
     );
     assert_eq!(packaged.parent, record.parent);
     assert_eq!(packaged.links, record.links);
-    let kept = packaged.chat().unwrap();
-    assert_eq!(kept.mode.as_str(), "plan");
+    assert_eq!(
+        packaged.mode.as_ref().map(|mode| mode.as_str()),
+        Some("plan")
+    );
     let sessions = import.manifest.sessions_on(Some("m2"), None);
     let imported = import.manifest.space.record_with(sessions);
     let session = (imported.last_sessions.first()).and_then(|last| last.session.as_ref());
@@ -240,21 +242,21 @@ fn manifest_with_sessions() -> Manifest {
         "workspace_id": "w1",
         "repository_id": "r1",
         "name": "topic",
-        "checkpoint": {
-            "workspace_id": "w1",
-            "repository_id": "r1",
-            "number": 1,
-            "cause": "removal",
+        "worktree": {
+            "checkpoint": {
+                "workspace_id": "w1",
+                "repository_id": "r1",
+                "number": 1,
+                "cause": "removal",
+                "branch": "topic",
+                "head": "h",
+                "commit": "h",
+                "files_omitted": false,
+                "created_at": 1,
+                "expires_at": 2,
+            },
             "branch": "topic",
-            "head": "h",
-            "commit": "h",
-            "files_omitted": false,
-            "created_at": 1,
-            "expires_at": 2,
         },
-        "base_ref": null,
-        "base_commit": null,
-        "branch": "topic",
         "links": {"issues": [], "prs": [], "opened": [], "related": []},
         "agents": [agent],
         "last_sessions": [last],

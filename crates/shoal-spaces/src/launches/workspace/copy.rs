@@ -81,7 +81,7 @@ impl Spaces {
         let removed = (self.restorable_spaces(daemon, caller).await?.into_iter())
             .find(|removed| selector.given_id() == Some(&removed.space_id))
             .with_context(|| format!("no workspace or removed workspace {selector}"))?;
-        let head = &removed.kept_workspace()?.head;
+        let head = &removed.kept_worktree()?.head;
         let named = (head.branch()).map_or_else(|| removed.name.to_string(), ToString::to_string);
         let repository = removed.repository()?.clone();
         Ok((removed.space_id, repository, named))

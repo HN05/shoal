@@ -98,24 +98,7 @@
         "stopped_at": 22
       }
     ],
-    "base": {
-      "commit": "cccccccccccccccccccccccccccccccccccccccc",
-      "reference": "refs/heads/main"
-    },
-    "branch": "topic",
     "cause": "manual",
-    "checkpoint": {
-      "branch": "topic",
-      "cause": "removal",
-      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "created_at": 10,
-      "expires_at": 200,
-      "files_omitted": false,
-      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "number": 1,
-      "repository_id": "repo",
-      "workspace_id": "work"
-    },
     "last_sessions": [
       {
         "agent": "claude",
@@ -229,32 +212,29 @@
         "size": 40
       }
     ],
-    "setup_skipped": true
+    "worktree": {
+      "base": {
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "reference": "refs/heads/main"
+      },
+      "branch": "topic",
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "removal",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 200,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 1,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      },
+      "setup_skipped": true
+    }
   },
   {
-    "at": {
-      "commit": "dddddddddddddddddddddddddddddddddddddddd",
-      "made_for": {
-        "pr": 7
-      }
-    },
-    "base": {
-      "commit": "cccccccccccccccccccccccccccccccccccccccc"
-    },
     "cause": "idle",
-    "checkpoint": {
-      "branch": null,
-      "cause": "manual",
-      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "created_at": 11,
-      "expires_at": 201,
-      "files_omitted": true,
-      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "name": "before",
-      "number": 2,
-      "repository_id": "repo",
-      "workspace_id": "work"
-    },
     "launch": {
       "launch": {
         "agent": "claude",
@@ -276,28 +256,34 @@
       "id": "chat",
       "name": "talk"
     },
-    "removed_at": 41
+    "removed_at": 41,
+    "worktree": {
+      "at": {
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "made_for": {
+          "pr": 7
+        }
+      },
+      "base": {
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "checkpoint": {
+        "branch": null,
+        "cause": "manual",
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "created_at": 11,
+        "expires_at": 201,
+        "files_omitted": true,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "before",
+        "number": 2,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
   },
   {
-    "at": {
-      "commit": "dddddddddddddddddddddddddddddddddddddddd",
-      "made_for": {
-        "ref": "v1.0"
-      }
-    },
     "cause": "merged",
-    "checkpoint": {
-      "branch": "topic",
-      "cause": "agent_stopped",
-      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "created_at": 10,
-      "expires_at": 202,
-      "files_omitted": false,
-      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "number": 3,
-      "repository_id": "repo",
-      "workspace_id": "work"
-    },
     "links": {
       "issues": [],
       "opened": [],
@@ -305,25 +291,30 @@
       "related": []
     },
     "name": "space-2",
-    "removed_at": 42
+    "removed_at": 42,
+    "worktree": {
+      "at": {
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "made_for": {
+          "ref": "v1.0"
+        }
+      },
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "agent_stopped",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 202,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 3,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
   },
   {
-    "at": {
-      "commit": "dddddddddddddddddddddddddddddddddddddddd"
-    },
     "cause": "parent",
-    "checkpoint": {
-      "branch": "topic",
-      "cause": "restore",
-      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "created_at": 10,
-      "expires_at": 203,
-      "files_omitted": false,
-      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "number": 4,
-      "repository_id": "repo",
-      "workspace_id": "work"
-    },
     "launch": {
       "launch": {
         "agent": "codex",
@@ -370,23 +361,27 @@
       "name": "parent",
       "worktree": {}
     },
-    "removed_at": 43
+    "removed_at": 43,
+    "worktree": {
+      "at": {
+        "commit": "dddddddddddddddddddddddddddddddddddddddd"
+      },
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "restore",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 203,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 4,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
   },
   {
-    "branch": "copy",
     "cause": "repository",
-    "checkpoint": {
-      "branch": "topic",
-      "cause": "start",
-      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "created_at": 10,
-      "expires_at": 204,
-      "files_omitted": false,
-      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "number": 5,
-      "repository_id": "repo",
-      "workspace_id": "work"
-    },
     "launch": {
       "failed": "the place did not open",
       "launch": {
@@ -410,23 +405,25 @@
       "related": []
     },
     "name": "space-4",
-    "removed_at": 44
+    "removed_at": 44,
+    "worktree": {
+      "branch": "copy",
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "start",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 204,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 5,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
   },
   {
-    "branch": "copy",
     "cause": "completion",
-    "checkpoint": {
-      "branch": "topic",
-      "cause": "refresh",
-      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "created_at": 10,
-      "expires_at": 205,
-      "files_omitted": false,
-      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "number": 6,
-      "repository_id": "repo",
-      "workspace_id": "work"
-    },
     "links": {
       "issues": [],
       "opened": [],
@@ -434,164 +431,147 @@
       "related": []
     },
     "name": "space-5",
-    "removed_at": 45
+    "removed_at": 45,
+    "worktree": {
+      "branch": "copy",
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "refresh",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 205,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 6,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
   },
   {
     "cause": "start_failed",
-    "chat": {
-      "mode": "chat",
-      "narrowing": {
-        "api_writes": "direct",
-        "decide": "deny",
-        "issue_open": "direct",
-        "issue_other_repositories": "direct",
-        "merge": "propose",
-        "notifications": "deny",
-        "push": "propose",
-        "skip_queue": "propose"
-      }
-    },
     "links": {
       "issues": [],
       "opened": [],
       "prs": [],
       "related": []
     },
+    "mode": "chat",
     "name": "space-6",
+    "narrowing": {
+      "api_writes": "direct",
+      "decide": "deny",
+      "issue_open": "direct",
+      "issue_other_repositories": "direct",
+      "merge": "propose",
+      "notifications": "deny",
+      "push": "propose",
+      "skip_queue": "propose"
+    },
     "removed_at": 46
   },
   {
     "cause": "absorbed",
-    "chat": {
-      "mode": "chat",
-      "narrowing": {
-        "merge": "direct"
-      }
-    },
     "links": {
       "issues": [],
       "opened": [],
       "prs": [],
       "related": []
     },
+    "mode": "chat",
     "name": "space-7",
+    "narrowing": {
+      "merge": "direct"
+    },
     "removed_at": 47
   },
   {
     "cause": "blocker",
-    "chat": {
-      "mode": "orchestrate",
-      "root_dir": "/home/user/shoal"
-    },
     "links": {
       "issues": [],
       "opened": [],
       "prs": [],
       "related": []
     },
+    "mode": "orchestrate",
     "name": "space-8",
-    "removed_at": 48
+    "removed_at": 48,
+    "root_dir": "/home/user/shoal"
   },
   {
     "cause": "disk_space",
-    "chat": {
-      "mode": "chat"
-    },
     "links": {
       "issues": [],
       "opened": [],
       "prs": [],
       "related": []
     },
+    "mode": "chat",
     "name": "space-9",
     "removed_at": 49
   },
   {
     "cause": "issue",
-    "chat": {
-      "mode": "chat"
-    },
     "links": {
       "issues": [],
       "opened": [],
       "prs": [],
       "related": []
     },
+    "mode": "chat",
     "name": "space-10",
     "removed_at": 49
   },
   {
     "cause": "missing_directory",
-    "chat": {
-      "mode": "chat"
-    },
     "links": {
       "issues": [],
       "opened": [],
       "prs": [],
       "related": []
     },
+    "mode": "chat",
     "name": "space-11",
     "removed_at": 49
   },
   {
     "cause": "parent_completion",
-    "chat": {
-      "mode": "chat"
-    },
     "links": {
       "issues": [],
       "opened": [],
       "prs": [],
       "related": []
     },
+    "mode": "chat",
     "name": "space-12",
     "removed_at": 49
   },
   {
     "cause": "pr",
-    "chat": {
-      "mode": "chat"
-    },
     "links": {
       "issues": [],
       "opened": [],
       "prs": [],
       "related": []
     },
+    "mode": "chat",
     "name": "space-13",
     "removed_at": 49
   },
   {
     "cause": "removed",
-    "chat": {
-      "mode": "chat"
-    },
     "links": {
       "issues": [],
       "opened": [],
       "prs": [],
       "related": []
     },
+    "mode": "chat",
     "name": "space-14",
     "removed_at": 49
   },
   {
-    "branch": "fix-7",
-    "builds_on": 7,
     "cause": "manual",
-    "checkpoint": {
-      "branch": "topic",
-      "cause": "removal",
-      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "created_at": 10,
-      "expires_at": 215,
-      "files_omitted": false,
-      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "number": 7,
-      "repository_id": "repo",
-      "workspace_id": "work"
-    },
     "links": {
       "issues": [],
       "opened": [],
@@ -599,7 +579,23 @@
       "related": []
     },
     "name": "space-15",
-    "removed_at": 50
+    "removed_at": 50,
+    "worktree": {
+      "branch": "fix-7",
+      "builds_on": 7,
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "removal",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 215,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 7,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
   },
   {
     "agents": [
@@ -1067,9 +1063,6 @@
       }
     ],
     "cause": "manual",
-    "chat": {
-      "mode": "chat"
-    },
     "last_sessions": [
       {
         "agent": "claude",
@@ -1500,7 +1493,38 @@
       "prs": [],
       "related": []
     },
+    "mode": "chat",
     "name": "space-16",
     "removed_at": 51
+  },
+  {
+    "cause": "manual",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "worker",
+    "name": "space-17",
+    "narrowing": {
+      "push": "propose"
+    },
+    "removed_at": 52,
+    "worktree": {
+      "branch": "topic",
+      "checkpoint": {
+        "branch": "topic",
+        "cause": "removal",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": 10,
+        "expires_at": 217,
+        "files_omitted": false,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "number": 8,
+        "repository_id": "repo",
+        "workspace_id": "work"
+      }
+    }
   }
 ]

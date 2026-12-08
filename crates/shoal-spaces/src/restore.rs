@@ -179,8 +179,10 @@ impl Spaces {
             return Ok(None);
         }
         let placed = self.scoped_place_refusal(daemon, removed, caller).await?;
-        let hosted = self.scoped_chat_refusal(daemon, removed, caller).await?;
-        let refusals = [placed, hosted].into_iter().flatten().map(Err);
+        let narrowed = self
+            .scoped_narrowing_refusal(daemon, removed, caller)
+            .await?;
+        let refusals = [placed, narrowed].into_iter().flatten().map(Err);
         Ok(OutsideReach::together(refusals).err())
     }
 
@@ -254,23 +256,20 @@ impl Spaces {
         Ok(Some(refused.await?))
     }
 
-    /// Refuses a chat the caller could not start: one with permissions its
+    /// Refuses a space the caller could not start: one with permissions its
     /// own space does not hold.
-    async fn scoped_chat_refusal(
+    async fn scoped_narrowing_refusal(
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
         caller: &Caller,
     ) -> Result<Option<anyhow::Error>> {
-        let Some(kept) = removed.chat() else {
-            return Ok(None);
-        };
         let name = &removed.name;
         let repository = removed.repository_id.as_ref();
         let held = (daemon.coordination().ensure_caller_holds(
             daemon.coordination_daemon(),
             caller,
-            &kept.narrowing,
+            &removed.narrowing,
             repository,
         ))
         .await;

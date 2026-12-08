@@ -32,7 +32,7 @@ pub(super) async fn removed(
         },
         false => named(ctx, removed, names).await?,
     };
-    selected.sort_by_key(|space| space.workspace().is_none());
+    selected.sort_by_key(|space| space.worktree.is_none());
     Ok(Some(selected))
 }
 
@@ -85,7 +85,7 @@ fn print_restorable(restorable: &Restorable) {
     }
     let lines = super::reopen::removed_lines(removed);
     let (workspaces, chats): (Vec<_>, Vec<_>) =
-        (removed.iter().zip(lines)).partition(|(space, _)| space.workspace().is_some());
+        (removed.iter().zip(lines)).partition(|(space, _)| space.worktree.is_some());
     for (heading, group) in [
         ("Removed workspaces:", workspaces),
         ("Removed chats:", chats),

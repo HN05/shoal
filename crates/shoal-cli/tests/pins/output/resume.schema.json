@@ -2020,26 +2020,6 @@
       ],
       "type": "object"
     },
-    "KeptChat": {
-      "properties": {
-        "mode": {
-          "$ref": "#/$defs/ModeName"
-        },
-        "narrowing": {
-          "$ref": "#/$defs/PermissionsConfig"
-        },
-        "root_dir": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "mode"
-      ],
-      "type": "object"
-    },
     "KeptKind": {
       "enum": [
         "simulator",
@@ -2102,7 +2082,7 @@
       ],
       "type": "object"
     },
-    "KeptWorkspace": {
+    "KeptWorktree": {
       "oneOf": [
         {
           "properties": {
@@ -3771,22 +3751,6 @@
       "type": "object"
     },
     "RemovedSpace": {
-      "anyOf": [
-        {
-          "properties": {
-            "chat": {
-              "$ref": "#/$defs/KeptChat"
-            }
-          },
-          "required": [
-            "chat"
-          ],
-          "type": "object"
-        },
-        {
-          "$ref": "#/$defs/KeptWorkspace"
-        }
-      ],
       "properties": {
         "agents": {
           "items": {
@@ -3819,8 +3783,21 @@
         "links": {
           "$ref": "#/$defs/SpaceLinks"
         },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "name": {
           "$ref": "#/$defs/SpaceName"
+        },
+        "narrowing": {
+          "$ref": "#/$defs/PermissionsConfig"
         },
         "parent": {
           "anyOf": [
@@ -3845,6 +3822,12 @@
             }
           ]
         },
+        "root_dir": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "session_files": {
           "items": {
             "$ref": "#/$defs/SessionFile"
@@ -3853,6 +3836,16 @@
         },
         "workspace_id": {
           "$ref": "#/$defs/SpaceId"
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeptWorktree"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
