@@ -187,6 +187,11 @@ CREATE TABLE "agent_queue_blockers" (
     PRIMARY KEY(entry_id, kind, target)
 );
 
+CREATE TABLE queue_waits (
+    started_at INTEGER NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE INDEX reply_times_space ON reply_times(space_id, id);
 
 CREATE INDEX agent_operations_subjects ON agent_operations(subject, kind);
@@ -194,3 +199,5 @@ CREATE INDEX agent_operations_subjects ON agent_operations(subject, kind);
 CREATE INDEX agent_operations_ages ON agent_operations(created_at);
 
 CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
+
+CREATE INDEX queue_waits_started ON queue_waits(started_at);

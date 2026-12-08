@@ -8,7 +8,7 @@ use shoal_store::schema::{Migration, Schema};
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 14,
+    version: 15,
     floor: 11,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -39,6 +39,7 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0014_no_saved_file_imports.sql"),
         None,
     ),
+    (15, include_str!("migrations/0015_queue_waits.sql"), None),
 ];
 
 #[cfg(test)]

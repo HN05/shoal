@@ -1,0 +1,126 @@
+use super::*;
+use crate::queue::waits::{Hold, WaitKind, WaitRank, WaitReason};
+use shoal_daemon_base::run_usage::RunKey;
+use shoal_protocol::runs::CommandKey;
+use shoal_schedule::{
+    priority::Priority,
+    rank::{First, Tier},
+};
+
+const REASONS: [WaitReason; 15] = [
+    WaitReason::Memory,
+    WaitReason::Disk,
+    WaitReason::MaxHeavyAgents,
+    WaitReason::MaxJobs,
+    WaitReason::RepositoryLimit,
+    WaitReason::Permits,
+    WaitReason::Reading,
+    WaitReason::Cpu,
+    WaitReason::Moving,
+    WaitReason::Hub,
+    WaitReason::UpstreamLimit,
+    WaitReason::Blocked,
+    WaitReason::Update,
+    WaitReason::Recovery,
+    WaitReason::Other,
+];
+
+fn at(seconds: i64) -> UnixTime {
+    UnixTime::from_seconds(seconds)
+}
+
+/// A wait of `kind` for `run`, holding each sample a different part.
+fn wait(number: usize, kind: WaitKind, run: Option<RunKey>) -> QueueWait {
+    QueueWait {
+        entry: format!("entry-{number}").into(),
+        kind,
+        repository: Some("repo".into()),
+        space: Some("work".into()),
+        run,
+        rank: Some(WaitRank {
+            priority: Priority::NORMAL,
+            tier: Tier::Finishing,
+            base: Tier::New,
+            first: None,
+        }),
+        light: false,
+        memory: Some(1 << 30),
+        queued_at: at(10),
+        holds: vec![Hold {
+            reason: WaitReason::Memory,
+            seconds: 60,
+        }],
+    }
+}
+
+/// A wait of each kind, each reason and each run key, with each optional
+/// part present and absent.
+pub(super) fn waits() -> Vec<QueueWait> {
+    let command = RunKey::Command(CommandKey::Named("test".into()));
+    let job = RunKey::CiJob {
+        workflow: "ci.yml".into(),
+        name: "rust".into(),
+    };
+    let mut waits = vec![
+        wait(0, WaitKind::Launch, None),
+        wait(1, WaitKind::Restore, None),
+        wait(2, WaitKind::Job, Some(job)),
+        wait(3, WaitKind::Review, None),
+        wait(4, WaitKind::Command, Some(command)),
+        wait(5, WaitKind::SeedBuild, Some(RunKey::SeedBuild)),
+    ];
+    waits[2].rank = Some(WaitRank {
+        priority: Priority::URGENT,
+        tier: Tier::Checking,
+        base: Tier::Checking,
+        first: None,
+    });
+    waits[5].rank = Some(WaitRank {
+        first: Some(First::SeedBuild),
+        ..waits[5].rank.unwrap()
+    });
+    waits[1].rank = Some(WaitRank {
+        priority: Priority::LOW,
+        tier: Tier::Started,
+        base: Tier::Conflicting,
+        first: None,
+    });
+    let argv = RunKey::Command(CommandKey::Argv(vec!["cargo".into(), "test".into()]));
+    waits.push(wait(7, WaitKind::Command, Some(argv)));
+    let mut chat = wait(6, WaitKind::Launch, None);
+    (chat.repository, chat.space, chat.rank, chat.memory) = (None, None, None, None);
+    chat.light = true;
+    chat.holds = (REASONS.iter().enumerate())
+        .map(|(seconds, reason)| Hold {
+            reason: *reason,
+            seconds: seconds as u64 + 1,
+        })
+        .collect();
+    waits.push(chat);
+    waits
+}
+
+#[test]
+fn waits_read_back_from_when_they_started_and_go_after_the_runs_window() {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let [first, second, third] = [0, 1, 2].map(|n| wait(n, WaitKind::Launch, None));
+    let week = DEMAND_WINDOW.as_secs() as i64;
+    record_waits(&tx, at(100), [first]).unwrap();
+    record_waits(&tx, at(200), [second.clone()]).unwrap();
+
+    record_waits(&tx, at(150 + week), [third.clone()]).unwrap();
+
+    let read = waits_since(&tx, at(0)).unwrap();
+    let kept: Vec<_> = read.iter().map(|started| started.at).collect();
+    assert_eq!(kept, [at(200), at(150 + week)]);
+    assert_eq!(read[0].wait, second);
+    let since = waits_since(&tx, at(201)).unwrap();
+    assert_eq!(
+        since
+            .into_iter()
+            .map(|started| started.wait)
+            .collect::<Vec<_>>(),
+        [third]
+    );
+}

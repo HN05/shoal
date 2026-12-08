@@ -1,0 +1,299 @@
+{
+  "$defs": {
+    "CommandKey": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "named": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "named"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "argv": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "argv"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "First": {
+      "oneOf": [
+        {
+          "const": "seed_build",
+          "type": "string"
+        }
+      ]
+    },
+    "Hold": {
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/WaitReason"
+        },
+        "seconds": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reason",
+        "seconds"
+      ],
+      "type": "object"
+    },
+    "Priority": {
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "QueueEntryId": {
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "RunKey": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "ci_job": {
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "workflow": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "workflow",
+                "name"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "ci_job"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "$ref": "#/$defs/CommandKey"
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "seed_build",
+          "type": "string"
+        }
+      ]
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "Tier": {
+      "enum": [
+        "conflicting",
+        "new",
+        "started",
+        "finishing",
+        "checking"
+      ],
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "WaitKind": {
+      "enum": [
+        "launch",
+        "restore",
+        "job",
+        "review",
+        "command",
+        "seed_build"
+      ],
+      "type": "string"
+    },
+    "WaitRank": {
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/Tier"
+        },
+        "first": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/First"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority"
+        },
+        "tier": {
+          "$ref": "#/$defs/Tier"
+        }
+      },
+      "required": [
+        "priority",
+        "tier",
+        "base",
+        "first"
+      ],
+      "type": "object"
+    },
+    "WaitReason": {
+      "oneOf": [
+        {
+          "enum": [
+            "disk",
+            "max_heavy_agents",
+            "max_jobs",
+            "repository_limit",
+            "permits",
+            "cpu",
+            "moving",
+            "hub",
+            "upstream_limit"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "memory",
+          "type": "string"
+        },
+        {
+          "const": "reading",
+          "type": "string"
+        },
+        {
+          "const": "blocked",
+          "type": "string"
+        },
+        {
+          "const": "update",
+          "type": "string"
+        },
+        {
+          "const": "recovery",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "entry": {
+      "$ref": "#/$defs/QueueEntryId"
+    },
+    "holds": {
+      "items": {
+        "$ref": "#/$defs/Hold"
+      },
+      "type": "array"
+    },
+    "kind": {
+      "$ref": "#/$defs/WaitKind"
+    },
+    "light": {
+      "type": "boolean"
+    },
+    "memory": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "queued_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "rank": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WaitRank"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "repository": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "run": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RunKey"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "entry",
+    "kind",
+    "repository",
+    "space",
+    "run",
+    "rank",
+    "light",
+    "memory",
+    "queued_at",
+    "holds"
+  ],
+  "title": "QueueWait",
+  "type": "object"
+}

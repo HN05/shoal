@@ -32,6 +32,7 @@ pub mod stopped;
 pub mod store;
 pub mod target;
 mod upstream;
+pub mod waits;
 pub mod wake;
 pub mod weight;
 pub mod worker;
