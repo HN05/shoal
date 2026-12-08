@@ -27,7 +27,7 @@ fn a_move_passes_on_requests_and_tells_the_agent_and_coordinators() {
 
     let calls = follow_ups.calls();
     assert!(
-        matches!(calls, [FollowUp::PassOnMoved(id), FollowUp::TellAgent(..), FollowUp::TellCoordinatorsOfMove(..)] if *id == SpaceId::from("child")),
+        matches!(calls, [FollowUp::PassOnMoved(id), FollowUp::TellAgent(..), FollowUp::TellCoordinatorsOfMove(..)] if id.as_str() == "child"),
         "{calls:?}"
     );
 }

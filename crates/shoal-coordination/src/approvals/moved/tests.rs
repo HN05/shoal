@@ -1,4 +1,5 @@
 use super::left_behind;
+use crate::approvals::ApprovalRequestExt as _;
 use crate::approvals::{
     ApprovalRequest, DecisionStatus, MergeSpecification, Specification, Target,
 };
