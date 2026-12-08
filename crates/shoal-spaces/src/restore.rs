@@ -408,7 +408,8 @@ impl Spaces {
             ))),
             Err(error) => {
                 warnings.push(format!(
-                    "{} opens at the top level, since its parent {} ({}) cannot take it: {error:#}",
+                    "{} opens at the top level, since its parent {} ({}) cannot take it: \
+                     {error:#}; `shoal reparent` moves it below another space",
                     removed.name, parent.name, parent.id
                 ));
                 Ok(None)

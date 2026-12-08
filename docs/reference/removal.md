@@ -228,7 +228,8 @@ listing gives the ID that selects a space. A space that is not removed is refuse
 A restored space keeps its ID and takes a new number. It goes below the space
 it was below while that space exists and takes it as a child, as a start
 places one. Otherwise it opens at the top level, with a warning naming that
-space. It restores alone: the spaces removed with it keep
+space and [`shoal reparent`](create.md#move-a-space-in-the-tree), which places
+it below another. It restores alone: the spaces removed with it keep
 their records.
 
 The restore resumes the space's saved agents and last sessions as
