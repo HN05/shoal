@@ -189,7 +189,15 @@ impl RunStop {
     pub fn of_job(stop: JobStop) -> Self {
         match stop {
             JobStop::Overload(_) => Self::Protection,
-            _ => Self::Other,
+            JobStop::Stop
+            | JobStop::DaemonStop
+            | JobStop::SystemShutdown
+            | JobStop::Sleep
+            | JobStop::Pause
+            | JobStop::Removal
+            | JobStop::Overrun
+            | JobStop::Untaken
+            | JobStop::Signal(_) => Self::Other,
         }
     }
 }
