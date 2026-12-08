@@ -63,6 +63,7 @@ impl<L: Lead> Scheduler for Ranking<L> {
                 id: placed.id,
                 name: placed.name,
                 rank: placed.rank,
+                base: placed.base,
             })
             .collect()
     }
@@ -299,6 +300,7 @@ struct Placed<K> {
     id: QueueEntryId,
     name: String,
     rank: QueueRank,
+    base: Tier,
     lead: K,
     /// Whether it has waited long enough to rise a tier.
     overdue: bool,
@@ -372,13 +374,15 @@ fn place<K>(entry: &Entry, lead: K, standing: &Standing, snapshot: &Snapshot) ->
         Work::Launch { .. } | Work::Restore { .. } => agent_rank(entry, tier, standing, snapshot),
     };
     // Waiting raises it from the tier of its space as well as its own.
-    let waited = aged(base_tier(entry, snapshot), entry, snapshot.now);
+    let base = base_tier(entry, snapshot);
+    let waited = aged(base, entry, snapshot.now);
     rank.tier = rank.tier.max(waited);
     // Work may wait on the entry itself, such as on a CI run's job.
     if let Some(held) = standing.get(&Node::Entry(entry.id.clone())) {
         raise(&mut rank, held.clone());
     }
-    if own_tier(&entry.work) == Tier::Conflicting {
+    let conflicting = own_tier(&entry.work) == Tier::Conflicting;
+    if conflicting {
         rank.tier = Tier::Conflicting;
         rank.tier_from = None;
     }
@@ -386,6 +390,7 @@ fn place<K>(entry: &Entry, lead: K, standing: &Standing, snapshot: &Snapshot) ->
     Placed {
         id: entry.id.clone(),
         name: entry.name.clone(),
+        base: if conflicting { Tier::Conflicting } else { base },
         lead,
         overdue: snapshot.now.duration_since(entry.queued_at) >= RISE_AFTER,
         shared: rank.shared_areas.len(),

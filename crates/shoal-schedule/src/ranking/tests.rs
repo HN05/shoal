@@ -837,3 +837,28 @@ fn seed_builds_go_in_the_order_they_arrived() {
     snapshot.entries[1].queued_at = at(NOW - 3 * 3600);
     assert_eq!(order(&snapshot), ["earlier", "later"]);
 }
+
+#[test]
+fn an_entry_keeps_the_tier_it_waits_from_beside_its_rank() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "fresh", Tier::New, 1);
+    space(&mut snapshot, "reviewed", Tier::Finishing, 2);
+    entry(&mut snapshot, "waited", launch(Some("fresh")));
+    snapshot.entries[0].queued_at = at(NOW - 2 * 3600);
+    let job = Work::Job {
+        tier: Tier::Conflicting,
+        spaces: vec!["reviewed".into()],
+    };
+    entry(&mut snapshot, "conflicting", job);
+
+    let bases: Vec<(String, Tier, Tier)> = (BALANCED.rank(&snapshot).into_iter())
+        .map(|ranked| (ranked.id.to_string(), ranked.rank.tier, ranked.base))
+        .collect();
+    assert_eq!(
+        bases,
+        [
+            ("waited".into(), Tier::Finishing, Tier::New),
+            ("conflicting".into(), Tier::Conflicting, Tier::Conflicting),
+        ]
+    );
+}

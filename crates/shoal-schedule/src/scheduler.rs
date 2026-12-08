@@ -1,6 +1,10 @@
 //! The interface of a policy that orders the agent queue. A policy owns the
 //! whole order, down to the last tie-break.
-use crate::{priority::Priority, rank::QueueRank, stopping::StopOrder};
+use crate::{
+    priority::Priority,
+    rank::{QueueRank, Tier},
+    stopping::StopOrder,
+};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 
 use super::snapshot::Snapshot;
@@ -22,4 +26,7 @@ pub struct Ranked {
     /// The entry's name in `shoal queue`.
     pub name: String,
     pub rank: QueueRank,
+    /// The tier its work has before it waits or takes rank from other
+    /// work, which waiting raises it from.
+    pub base: Tier,
 }
