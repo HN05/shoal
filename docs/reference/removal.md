@@ -610,8 +610,10 @@ unless `--yes` is given.
 
 `shoal cleanup spaces`, `branches` and `caches` each act on one kind alone.
 Only `branches` opens a picker, and only without names or `--all`.
-`spaces` takes spaces by number or ID. It reports those that stay in `kept`,
-and any it retained in `retained`. `--repo` limits each kind to one
+`spaces` takes spaces by number or ID. It removes the deepest spaces first, so
+a space whose children all go in the same run goes too, and `--dry-run` lists
+it the same way. It reports those that stay in `kept`, and any it retained in
+`retained`. `--repo` limits each kind to one
 repository.
 
 Removals record the `manual` event cause. Scoped processes run

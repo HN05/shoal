@@ -5,6 +5,8 @@ use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::Write;
+use shoal_store::among::Among;
+use std::collections::HashMap;
 
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -96,6 +98,19 @@ impl Spaces {
     pub async fn children(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
         self.store.read(move |db| children(db, &id)).await
+    }
+
+    /// How many spaces lie above each of the spaces `ids` here; none for a
+    /// top-level space.
+    pub async fn depths(&self, ids: Vec<SpaceId>) -> Result<HashMap<SpaceId, usize>> {
+        self.store
+            .read(move |db| {
+                let ancestors = shoal_store::tree::ancestors_among(db, &Among::new(&ids))?;
+                Ok((ancestors.into_iter())
+                    .map(|(id, above)| (id, above.len()))
+                    .collect())
+            })
+            .await
     }
 
     /// Counts spaces on other machines too, but not the children `gone`,

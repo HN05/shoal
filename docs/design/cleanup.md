@@ -410,9 +410,11 @@ period.
 
 Idle cleanup counts a coordinator's running agent as use of the spaces below
 it that are its work, as [spaces.md](spaces.md) describes. A space below a
-space keeps it, as [A child's lifetime](spaces.md#a-childs-lifetime) says. An
-assigned issue keeps a workspace from idle cleanup, but not from merged cleanup.
-Idle cleanup keeps saved agents and stopped commands.
+space keeps it, as [A child's lifetime](spaces.md#a-childs-lifetime) says. A
+request to clean up removes the deepest spaces first, so a parent whose
+children all go in the same run goes too. An assigned issue keeps a workspace
+from idle cleanup, but not from merged cleanup. Idle cleanup keeps saved agents
+and stopped commands.
 
 Idle cleanup keeps its timers in memory, so a daemon restart starts its timers
 and grace periods over. Resuming them would need the snapshot from before the

@@ -402,3 +402,22 @@ async fn a_done_chat_something_keeps_still_takes_the_workspaces_below_it() {
     assert!(manager.spaces.workspace_by_id(&opened.id).await.is_err());
     assert!(!opened.path.exists());
 }
+
+/// A request removes the spaces below a space first, so the space goes in
+/// the same run, and a dry run says so too.
+#[tokio::test]
+async fn a_cleanup_request_takes_an_idle_tree_in_one_run() {
+    let manager = Fixture::new().await;
+    let lead = manager.chat("lead", "chat", None, None).await;
+    let middle = manager.chat("middle", "chat", None, Some(&lead.id)).await;
+    manager.chat("worker", "chat", None, Some(&middle.id)).await;
+    let all = Selection {
+        spaces: Pick::All,
+        ..Selection::default()
+    };
+    let preview = on_request(&*manager, true, &all).await.unwrap();
+    assert_eq!(preview.removed, ["worker", "middle", "lead"]);
+    let report = on_request(&*manager, false, &all).await.unwrap();
+    assert_eq!(report.removed, ["worker", "middle", "lead"]);
+    assert!(manager.spaces.find_space(&lead.id).await.unwrap().is_none());
+}

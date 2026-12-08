@@ -470,7 +470,8 @@ pub async fn on_request(
         dry_run,
         ..ManualCleanup::default()
     };
-    remove_on_request(daemon, &mut report, targets.spaces, &selection.spaces).await?;
+    let spaces = deepest_first(daemon, targets.spaces).await?;
+    remove_on_request(daemon, &mut report, spaces, &selection.spaces).await?;
     report.caches =
         empty_caches_on_request(daemon, dry_run, targets.repositories, &selection.caches).await?;
     Ok(report)
@@ -557,6 +558,16 @@ async fn empty_caches_on_request(
     Ok(report)
 }
 
+/// `spaces`, the deepest first, so that a run removes the spaces below a
+/// space before it, which then goes in the same run.
+async fn deepest_first(daemon: &dyn Daemon, mut spaces: Vec<Space>) -> Result<Vec<Space>> {
+    let ids = spaces.iter().map(|space| space.id.clone()).collect();
+    let depths = daemon.spaces().depths(ids).await?;
+    let depth = |space: &Space| depths.get(&space.id).copied().unwrap_or_default();
+    spaces.sort_by_key(|space| std::cmp::Reverse(depth(space)));
+    Ok(spaces)
+}
+
 async fn remove_on_request(
     daemon: &dyn Daemon,
     report: &mut ManualCleanup,
@@ -573,7 +584,7 @@ async fn remove_on_request(
             report.keep(name, reason, named);
             continue;
         }
-        let snapshot = match requested_candidacy(daemon, &space).await {
+        let snapshot = match requested_candidacy(daemon, &space, &report.removed_ids).await {
             Ok(Ok(snapshot)) => snapshot,
             Ok(Err(reason)) => {
                 report.keep(name, reason, named);
@@ -616,15 +627,18 @@ async fn remove_on_request(
     Ok(())
 }
 
-/// A merged worktree needs a freshly fetched default branch.
+/// A merged worktree needs a freshly fetched default branch. The spaces
+/// `removed`, which the run removed or, in a dry run, would have, no longer
+/// count as below it.
 async fn requested_candidacy(
     daemon: &dyn Daemon,
     space: &Space,
+    removed: &[SpaceId],
 ) -> Result<Result<Snapshot, CleanupReason>> {
     let users = DirectoryUsers::default();
     let reason = match daemon
         .spaces()
-        .idle_candidacy(daemon, space, &users, &[])
+        .idle_candidacy(daemon, space, &users, removed)
         .await?
     {
         Ok(snapshot) => return Ok(Ok(snapshot)),
@@ -637,7 +651,7 @@ async fn requested_candidacy(
     }
     let merged = daemon
         .spaces()
-        .candidate_snapshot(daemon, space, Rule::Merged, &[], &users);
+        .merged_candidacy(daemon, space, &users, removed);
     Ok(merged.await?.ok_or(reason))
 }
 
