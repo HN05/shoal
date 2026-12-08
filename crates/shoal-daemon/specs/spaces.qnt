@@ -134,8 +134,10 @@ module spaces {
     // started (`saved_before`), which a move that takes nothing leaves as it
     // is; it restores only records saved since (`stopped_since`).
     savedBeforeMove: str -> bool,
-    // A space restored at the top level because its parent was gone.
-    detached: str -> bool,
+    // Each space's parent, "" for the top level: a restore opens a space
+    // at the top level once its parent cannot take it, and `shoal reparent`
+    // moves a space below another (`space_parents`).
+    parent: str -> str,
     // Whether a workspace's waiting preparation is for an agent's launch,
     // which it starts on its own only while that launch waits
     // (`claim_waiting`); a stopped agent leaves it for `shoal setup`.
@@ -199,28 +201,27 @@ module spaces {
   // A coordinating chat with a workspace below it and one below that, and a
   // top-level workspace that moves between machines.
   pure val SPACES = Set("lead", "work", "sub", "solo")
-  pure val PARENT = Map("work" -> "lead", "sub" -> "work")
+  pure val INITIAL_PARENT = Map("work" -> "lead", "sub" -> "work")
   pure val CHATS = Set("lead")
 
   pure def isChat(s: str): bool = CHATS.contains(s)
-  pure def hasParent(s: str): bool = PARENT.keys().contains(s)
 
   var st: State
 
-  // ---- The tree as it stands: a space restored at the top level stays
-  // there, outside its recorded parent's tree.
+  // ---- The tree as it stands
 
-  def attached(s: str): bool = hasParent(s) and not(st.detached.get(s))
-  def children(s: str): Set[str] =
-    PARENT.keys().filter(c => PARENT.get(c) == s and not(st.detached.get(c)))
-  // Every space below `s`, for a tree two levels deep.
-  def below(s: str): Set[str] =
-    children(s).union(children(s).map(c => children(c)).flatten())
-  // Every space above `s`.
+  def parentOf(s: str): str = st.parent.get(s)
+  def attached(s: str): bool = parentOf(s) != ""
+  def children(s: str): Set[str] = SPACES.filter(c => parentOf(c) == s)
+  // Every space above `s`: a walk up, which no tree of these spaces makes
+  // longer than there are spaces.
   def above(s: str): Set[str] =
-    if (not(attached(s))) Set()
-    else if (not(attached(PARENT.get(s)))) Set(PARENT.get(s))
-    else Set(PARENT.get(s), PARENT.get(PARENT.get(s)))
+    1.to(SPACES.size()).fold((s, Set()), (walk, _) =>
+      if (attached(walk._1)) (parentOf(walk._1), walk._2.union(Set(parentOf(walk._1))))
+      else walk
+    )._2
+  // Every space below `s`.
+  def below(s: str): Set[str] = SPACES.filter(d => above(d).contains(s))
 
   // ---- What each region's states mean
 
@@ -329,7 +330,7 @@ module spaces {
     removal: MACHINES.mapBy(m => SPACES.mapBy(s => NotRemoving)),
     movePhase: SPACES.mapBy(s => NoMove),
     savedBeforeMove: SPACES.mapBy(s => false),
-    detached: SPACES.mapBy(s => false),
+    parent: SPACES.mapBy(s => if (INITIAL_PARENT.keys().contains(s)) INITIAL_PARENT.get(s) else ""),
     prepForAgent: SPACES.mapBy(s => false),
     prepStopped: SPACES.mapBy(s => false),
     recoveryRestore: SPACES.mapBy(s => false),
@@ -356,7 +357,7 @@ module spaces {
     gone(s),
     // The pool holds a waiting start's ID, which no other start takes.
     not(st.pooled.get(s)),
-    not(hasParent(s)) or takesChildren(m, PARENT.get(s)),
+    not(attached(s)) or takesChildren(m, parentOf(s)),
   }
 
   def created(m: str, s: str, withAgent: bool, waits: bool): State = { ...st,
@@ -493,9 +494,9 @@ module spaces {
   // parent.
   def mayCascade(m: str, c: str): bool = and {
     attached(c),
-    isRemoving(at(m, PARENT.get(c))),
-    stoppedForRemoval(PARENT.get(c)),
-    removalStillHolds(m, PARENT.get(c)),
+    isRemoving(at(m, parentOf(c))),
+    stoppedForRemoval(parentOf(c)),
+    removalStillHolds(m, parentOf(c)),
     at(m, c) == Ready or at(m, c) == Failed,
   }
 
@@ -611,8 +612,8 @@ module spaces {
       presence: setPresence(m, s, Restoring),
       agentAt: st.agentAt.set(s, m),
       resumeOnReady: st.resumeOnReady.set(s, resume),
-      detached: st.detached.set(s, st.detached.get(s)
-        or hasParent(s) and not(takesChildren(m, PARENT.get(s)))),
+      parent: if (attached(s) and not(takesChildren(m, parentOf(s)))) st.parent.set(s, "")
+        else st.parent,
     },
   }
 
@@ -638,6 +639,33 @@ module spaces {
     at(m, s) == Ready,
     val resumedHere = if (isSaved(agentOf(s))) queueSaved(s, resumed(agentOf(s))) else st
     st' = { ...resumedHere, resumeOnReady: st.resumeOnReady.set(s, false) },
+  }
+
+  // ---- Places in the tree
+
+  // Whether a removal or a move holds the space `s` on `m`.
+  def heldOn(m: str, s: str): bool = isRemoving(at(m, s)) or isMoving(at(m, s))
+
+  // `shoal reparent` moves a space, with the spaces below it, below a
+  // parent that takes children, never itself or a space below it, or to
+  // the top level (`tree::reparent`). A removal or move that holds the space
+  // or either parent refuses it, and a space already there stays.
+  def mayReparent(m: str, s: str, p: str): bool = and {
+    isHome(m, s),
+    isLive(at(m, s)),
+    not(heldOn(m, s)),
+    not(attached(s)) or not(heldOn(m, parentOf(s))),
+    p != parentOf(s),
+    p == "" or and {
+      p != s,
+      not(below(s).contains(p)),
+      takesChildren(m, p),
+    },
+  }
+
+  action reparent(m: str, s: str, p: str): bool = all {
+    mayReparent(m, s, p),
+    st' = { ...st, parent: st.parent.set(s, p) },
   }
 
   // ---- Moves between joined machines, which the hub settles
@@ -773,7 +801,7 @@ module spaces {
     st.pooled.get(s),
     gone(s),
     canOpen(at(dst, s)),
-    not(hasParent(s)) or takesChildren(dst, PARENT.get(s)),
+    not(attached(s)) or takesChildren(dst, parentOf(s)),
     st' = { ...created(dst, s, true, false), pooled: st.pooled.set(s, false) },
   }
 
@@ -1439,8 +1467,10 @@ module spaces {
     nondet reason = Set(SleptIdle, MakingRoom, TurnRetry, SleptBlocked, Protection, OutsideSignal).oneOf()
     nondet cause = Set(OwnExit, CrashSignal, UserStop).oneOf()
     nondet turn = Set(Working, Waiting, Idle).oneOf()
+    nondet p = SPACES.union(Set("")).oneOf()
     any {
       create(m, s, flag, other),
+      reparent(m, s, p),
       blockersLetPreparationGo(m, s),
       setupEnds(m, s),
       setupFails(m, s),
@@ -1538,10 +1568,11 @@ module spaces {
       not(isDone(st.work.get(s))),
     })
 
-  // A child never outlives its parent, unless a restore opened it at the
-  // top level.
-  val childNeverOutlivesParent = PARENT.keys().forall(c =>
-    gone(PARENT.get(c)) implies (gone(c) or st.detached.get(c)))
+  // A child never outlives its parent: a removal takes the spaces below it,
+  // and a restore or a reparent puts a space only below a parent that
+  // takes it.
+  val childNeverOutlivesParent = SPACES.forall(c =>
+    (attached(c) and gone(parentOf(c))) implies gone(c))
 
   // A chat has no worktree, so it has no setup, failure or operation.
   val chatHasNoWorktreeStates = CHATS.forall(s => MACHINES.forall(m =>
@@ -2021,7 +2052,7 @@ module spaces {
   // A space restored at the top level while its parent was gone stays
   // outside the parent's tree once the parent is restored: the parent's
   // completion cleanup neither takes it nor waits for it.
-  run detachedSpaceStaysOutOfItsParentsTreeTest =
+  run topLevelSpaceStaysOutOfItsParentsTreeTest =
     init.then(leadAndWork)
       .then(remove("m1", "lead"))
       .then(cascade("m1", "work"))
@@ -2283,7 +2314,33 @@ module spaces {
       .then(reserve("m1", "work"))
       .expect(not(takesChildren("m1", "work")))
       .then(restore("m1", "sub", false))
-      .expect(st.detached.get("sub") and not(attached("sub")))
+      .expect(not(attached("sub")))
+
+  // A space moved to the top level before its parent's removal outlives
+  // it; once the removal holds the parent, the space stays below it and
+  // goes with it.
+  run reparentedChildOutlivesItsParentsRemovalTest =
+    init.then(leadAndWork)
+      .expect(not(mayReparent("m1", "lead", "work")) and not(mayReparent("m1", "work", "lead")))
+      .then(reparent("m1", "work", ""))
+      .then(remove("m1", "lead"))
+      .expect(mayEndRemoval("m1", "lead"))
+      .then(removalEnds("m1", "lead"))
+      .expect(at("m1", "work") == Ready and invariants)
+      .expect(not(mayReparent("m1", "work", "solo")))
+      .then(remove("m1", "work"))
+      .expect(not(mayReparent("m1", "work", "")))
+
+  // A removal of the parent refuses a reparent of the space below it, and a
+  // parent being removed takes no space.
+  run removalHoldsTheTreeAgainstReparentsTest =
+    init.then(leadAndWork)
+      .then(remove("m1", "lead"))
+      .expect(not(mayReparent("m1", "work", "")))
+      .then(removalFails("m1", "lead", false))
+      .then(reparent("m1", "work", ""))
+      .then(remove("m1", "lead"))
+      .expect(not(mayReparent("m1", "work", "lead")))
 
   // A failed removal leaves an agent the daemon stopped asleep, with its
   // restore request.
