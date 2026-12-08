@@ -32,9 +32,10 @@ that hosts an external session, or an agent.
 Releasing the last hold makes the space eligible for cleanup again. Release
 stays available through failed or active lifecycle operations and hooks, so a
 hold never traps a space. Explicit removal lists the holders and releases the
-holds with the space's record. A hold never keeps the space's parent, nor
-survives the space's removal. A deleted worktree goes even while held: the
-cleanup sweep still forgets it.
+holds with the space's record. A held space keeps its parent from idle and
+merged cleanup, as any space below does, but never from the parent's explicit
+removal. A hold never survives the space's removal. A deleted worktree goes
+even while held: the cleanup sweep still forgets it.
 
 Scoped callers hold and release the spaces below their own directly, so a
 coordinator keeps what its children need. Holding their own space is an

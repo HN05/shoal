@@ -412,8 +412,9 @@ Releasing the last hold lets cleanup check its usual conditions again. Idle
 cleanup restarts its timer after the release.
 
 Removal releases a space's holds, and a parent's removal releases those below
-it too. A hold never keeps the space's parent. `shoal rm` lists the holders
-before it asks, and its JSON result includes them.
+it too. A held space keeps its parent from idle and merged cleanup, as any
+space below does, but not from the parent's removal. `shoal rm` lists the
+holders before it asks, and its JSON result includes them.
 
 ### Placing and releasing
 
