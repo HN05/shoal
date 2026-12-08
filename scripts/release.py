@@ -193,13 +193,7 @@ def prepare(requested, dry_run, automated=False):
     tested = commit_version(version)
     run("git", "push", "-u", "origin", branch)
     if automated:
-        repository = os.environ["RELEASE_REPOSITORY"]
-        return api(f"/repos/{repository}/pulls", {
-            "title": f"Release v{version}", "base": "main", "head": branch,
-            "body": f"Prepare Shoal {version}. CI passed on main at {tested}; "
-                    "formatting and Clippy pass with the new versions. "
-                    "The Release workflow will merge this version change and publish it automatically.",
-        })
+        return open_release_pr(os.environ["RELEASE_REPOSITORY"], version, tested)
     repository = os.environ.get("RELEASE_REPOSITORY", "HN05/shoal")
     shoal_api(f"/repos/{repository}/pulls", {
         "title": f"Release v{version}", "base": "main", "head": branch,
@@ -208,6 +202,16 @@ def prepare(requested, dry_run, automated=False):
                 "versions.\n\n"
                 f"After merging, run `python3 scripts/release.py publish {version}`. "
                 "Alternatively use Actions → release for the fully automated process.\n",
+    })
+
+
+def open_release_pr(repository, version, tested):
+    """Open the PR of *version*'s release branch, whose CI passed on main at *tested*."""
+    return api(f"/repos/{repository}/pulls", {
+        "title": f"Release v{version}", "base": "main", "head": release_branch(version),
+        "body": f"Prepare Shoal {version}. CI passed on main at {tested}; "
+                "formatting and Clippy pass with the new versions. "
+                "The Release workflow will merge this version change and publish it automatically.",
     })
 
 
@@ -374,8 +378,9 @@ def released_commit(version):
 
 
 def continue_release(repository, current, requested):
-    """Check out and validate the release branch that a run which stopped before
-    its merge left, and return its PR's number; None when no such branch is left.
+    """Check out the release branch that a run which stopped before its merge
+    left, and return its open PR's number, opening the PR when there is none.
+    Return None when no such branch is left.
 
     The branch is *requested*'s, or with no version requested the lowest one
     newer than *current*, main's version."""
@@ -384,10 +389,13 @@ def continue_release(repository, current, requested):
     if version is None:
         return None
     branch = release_branch(version)
-    number = open_pull(repository, branch)
-    print(f"Continuing {branch} and its PR #{number}", flush=True)
     run("git", "switch", "--no-track", "-C", branch, f"origin/{branch}")
-    validate(git("rev-parse", "HEAD"))
+    # On a moved main, keep_on_main rebuilds the commit and validates that instead.
+    if moved_main() is None:
+        validate(git("rev-parse", "HEAD"))
+    number = (open_pull(repository, branch) or open_release_pr(
+        repository, version, tested_commit(git("rev-parse", "HEAD")))["number"])
+    print(f"Continuing {branch} and its PR #{number}", flush=True)
     return number
 
 
@@ -411,7 +419,7 @@ def branch_version(branch):
 
 
 def open_pull(repository, branch):
-    """The number of the open PR that merges *branch* into main."""
+    """The number of the open PR that merges *branch* into main, else None."""
     page = 1
     while pulls := api(f"/repos/{repository}/pulls?state=open&limit=50&page={page}"):
         for pr in pulls:
@@ -419,7 +427,7 @@ def open_pull(repository, branch):
                     and pr["head"]["repo"]["full_name"] == repository):
                 return pr["number"]
         page += 1
-    raise ValueError(f"{branch} has no open PR into main; reopen it or delete the branch")
+    return None
 
 
 def merge_release_pr(repository, number):

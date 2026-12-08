@@ -104,7 +104,7 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(release, "git", return_value="origin/release/v0.1.0"):
             self.assertIsNone(release.left_release("0.1.1", None))
 
-    def test_a_left_release_branch_needs_its_open_pr(self):
+    def test_open_pull_finds_only_the_branchs_pr_into_main(self):
         def pr(number, ref, repository="HN05/shoal", base="main"):
             return {"number": number, "base": {"ref": base},
                     "head": {"ref": ref, "repo": {"full_name": repository}}}
@@ -114,9 +114,8 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(release, "api", side_effect=pages) as api:
             self.assertEqual(release.open_pull("HN05/shoal", "release/v0.1.2"), 4)
         api.assert_called_with("/repos/HN05/shoal/pulls?state=open&limit=50&page=2")
-        with patch.object(release, "api", side_effect=pages[:1] + [[]]), \
-                self.assertRaisesRegex(ValueError, "release/v0.1.2 has no open PR"):
-            release.open_pull("HN05/shoal", "release/v0.1.2")
+        with patch.object(release, "api", side_effect=pages[:1] + [[]]):
+            self.assertIsNone(release.open_pull("HN05/shoal", "release/v0.1.2"))
 
     def test_merge_release_pr_pins_the_validated_commit(self):
         with patch.object(release, "git", return_value="a" * 40), \
@@ -487,23 +486,54 @@ class ReleaseIntegrationTests(unittest.TestCase):
             self.assertEqual(heads[-1], ("HN05/shoal", 7, head))
             self.assertEqual(len(heads), 2)
 
+    def continue_left_branch(self, temporary, open_pr, main_moves=False):
+        """Leave release/v0.1.1 on the remote as a stopped run does, then continue it.
+
+        Return the PR number, the open_release_pr and validate mocks, the left
+        commit and the main commit it was built on."""
+        _, checkout = clone(Path(temporary))
+        initial = command("git", "rev-parse", "HEAD", cwd=checkout)
+        with patch.object(release, "ROOT", checkout), \
+                patch.object(release, "validate") as validate:
+            command("git", "switch", "-c", "release/v0.1.1", cwd=checkout)
+            release.commit_version("0.1.1")
+            command("git", "push", "origin", "release/v0.1.1", cwd=checkout)
+            left = command("git", "rev-parse", "HEAD", cwd=checkout)
+            command("git", "switch", "--detach", "main", cwd=checkout)
+            command("git", "branch", "-D", "release/v0.1.1", cwd=checkout)
+            if main_moves:
+                command("git", "commit", "--allow-empty", "-m", "Move", cwd=checkout)
+                command("git", "push", "origin", "HEAD:main", cwd=checkout)
+            validate.reset_mock()
+            with patch.object(release, "open_pull", return_value=open_pr), \
+                    patch.object(release, "open_release_pr",
+                                 return_value={"number": 9}) as opened:
+                number = release.continue_release("HN05/shoal", "0.1.0", None)
+        self.assertEqual(command("git", "rev-parse", "HEAD", cwd=checkout), left)
+        self.assertEqual(command("git", "branch", "--show-current", cwd=checkout), "release/v0.1.1")
+        return number, opened, validate, left, initial
+
     def test_a_release_continues_the_branch_a_stopped_run_left(self):
         with tempfile.TemporaryDirectory() as temporary, \
                 patch.dict(release.os.environ, isolated_git.environment(temporary), clear=True):
-            remote, checkout = clone(Path(temporary))
-            with patch.object(release, "ROOT", checkout), \
-                    patch.object(release, "validate") as validate:
-                command("git", "switch", "-c", "release/v0.1.1", cwd=checkout)
-                release.commit_version("0.1.1")
-                command("git", "push", "origin", "release/v0.1.1", cwd=checkout)
-                left = command("git", "rev-parse", "HEAD", cwd=checkout)
-                command("git", "switch", "--detach", "main", cwd=checkout)
-                command("git", "branch", "-D", "release/v0.1.1", cwd=checkout)
-                with patch.object(release, "open_pull", return_value=8):
-                    self.assertEqual(release.continue_release("HN05/shoal", "0.1.0", None), 8)
-            self.assertEqual(command("git", "rev-parse", "HEAD", cwd=checkout), left)
-            self.assertEqual(command("git", "branch", "--show-current", cwd=checkout), "release/v0.1.1")
-            validate.assert_called_with(left)
+            number, opened, validate, left, _ = self.continue_left_branch(temporary, 8)
+        self.assertEqual(number, 8)
+        opened.assert_not_called()
+        validate.assert_called_once_with(left)
+
+    def test_a_continued_branch_without_a_pr_gets_one(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.dict(release.os.environ, isolated_git.environment(temporary), clear=True):
+            number, opened, _, _, initial = self.continue_left_branch(temporary, None)
+        self.assertEqual(number, 9)
+        opened.assert_called_once_with("HN05/shoal", "0.1.1", initial)
+
+    def test_a_continued_branch_on_a_moved_main_waits_for_its_rebuild_to_validate(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.dict(release.os.environ, isolated_git.environment(temporary), clear=True):
+            number, _, validate, _, _ = self.continue_left_branch(temporary, 8, main_moves=True)
+        self.assertEqual(number, 8)
+        validate.assert_not_called()
 
     def test_prepare_and_publish_use_separate_reviewed_commits(self):
         with tempfile.TemporaryDirectory() as temporary, \
