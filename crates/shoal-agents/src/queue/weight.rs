@@ -5,11 +5,13 @@ use std::collections::{HashMap, HashSet};
 use anyhow::Result;
 use rusqlite::Connection;
 
+use super::store::QueuedRow;
 use crate::Agents;
 use crate::config::modes::ModeName;
 use crate::config::modes::Weight;
 use crate::daemon::Daemon;
 use crate::execution::recovery::{SavedEntry, SavedValue};
+use crate::state::QueueKind;
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 
 /// The light modes of the repositories asked about, under `None` those of
@@ -48,6 +50,17 @@ impl Light {
             Some(execution) => self.execution(execution),
             None => self.mode(repository, mode),
         }
+    }
+
+    /// Whether the waiting queue `row` starts a light agent; a CI job's
+    /// starts none.
+    pub fn queued(&self, row: &QueuedRow) -> bool {
+        row.kind != QueueKind::Job
+            && self.entry(
+                row.execution.as_ref(),
+                row.repository.as_ref(),
+                row.mode.as_ref(),
+            )
     }
 }
 

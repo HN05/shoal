@@ -650,7 +650,7 @@ fn waiting_commands(
         let serving = oneshot.serving.map(|serving| serving.space);
         let (kind, space, command) = match (measured.kind, serving) {
             (MeasuredKind::Command(command), Some(space)) => {
-                (QueueKind::Command, space, Some(command))
+                (QueueKind::Command, space, Some(command.to_string()))
             }
             (MeasuredKind::SeedBuild(space), _) => (QueueKind::SeedBuild, space, None),
             (MeasuredKind::Command(_), None) => continue,

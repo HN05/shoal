@@ -85,6 +85,8 @@ pub struct QueuedRow {
     pub blocked: bool,
     /// Whether its start asked to start it at once once its setup lets it.
     pub at_once: bool,
+    /// When it joined the queue.
+    pub queued_at: UnixTime,
 }
 
 /// The waiting rows of the queue, in order.
@@ -115,6 +117,7 @@ pub fn queued_rows(db: &rusqlite::Connection) -> Result<Vec<QueuedRow>> {
                 moving: row.get("moving")?,
                 blocked: row.get("blocked")?,
                 at_once: queued.entry().starts_at_once,
+                queued_at: queued.entry().created_at,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)

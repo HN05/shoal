@@ -96,7 +96,8 @@ pub enum Work {
 }
 
 impl Work {
-    fn waits_for_recovery(self) -> bool {
+    /// Whether it waits for healthy readings after a stop.
+    pub fn waits_for_recovery(self) -> bool {
         matches!(
             self,
             Work::Restore {
@@ -199,6 +200,9 @@ pub struct Admission {
     pub held: HashMap<QueueEntryId, HeldBy>,
     /// The launches the limits never admit, which fail rather than wait.
     pub unadmittable: Vec<(QueueEntryId, Unadmittable)>,
+    /// What an agent's start is counted at, where admission measures
+    /// memory.
+    pub agent_memory: Option<u64>,
 }
 
 impl Admission {
@@ -367,6 +371,7 @@ pub fn admit(
         admission.admitted.push(entry.id.clone());
     }
     admission.claimants = std::mem::take(&mut target.claimants);
+    admission.agent_memory = target.budget.is_some().then_some(target.agent);
     admission.displaced = target.displaced();
     admission
 }

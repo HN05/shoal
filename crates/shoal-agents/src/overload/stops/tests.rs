@@ -7,6 +7,7 @@ use crate::state::AgentState;
 use crate::time::UnixTime;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_protocol::runs::CommandKey;
 use shoal_protocol::{executions::TrackedAgent, space_names::SpaceSelector};
 use shoal_schedule::stopping::Work;
 use shoal_schedule::stopping::{RunningJob, Stop};
@@ -264,7 +265,7 @@ async fn load_stops_a_command_holding_memory_before_an_agent() {
     let (stops, stopped) = std::sync::mpsc::channel();
     let command = |name: &str, using: u64| {
         let measured = Measured {
-            kind: MeasuredKind::Command(name.into()),
+            kind: MeasuredKind::Command(CommandKey::Named(name.into())),
             expected: 8 << 30,
         };
         let serving = Serving {

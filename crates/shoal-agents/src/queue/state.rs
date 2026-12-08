@@ -14,9 +14,11 @@ use tokio::sync::{Notify, futures::Notified, watch};
 
 use super::Grant;
 use super::target::CommandHold;
+use super::waits::{self, Hold, Tally, WaitReason};
 use crate::model::HeldBy;
 use shoal_daemon_base::run_usage::RunStop;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::runs::CommandKey;
 use shoal_protocol::time::UnixTime;
 
 /// How long a waiting chat launch stays out of admission for the caller
@@ -41,6 +43,9 @@ pub struct AgentQueue {
     oneshots: StdMutex<OneShots>,
     /// What held back each waiting entry at the last admission pass.
     held_back: StdMutex<HashMap<QueueEntryId, HeldBy>>,
+    /// What held back each waiting entry over the passes it waited
+    /// through, which its record keeps once it starts.
+    waits: StdMutex<HashMap<QueueEntryId, Tally>>,
     /// Restores whose last start failed because this machine did not reach
     /// the hub, which wait until it does.
     hub_waits: StdMutex<HashSet<QueueEntryId>>,
@@ -270,8 +275,8 @@ pub struct Measured {
 /// What a measured run is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MeasuredKind {
-    /// A `shoal run` command, as `shoal queue` names it.
-    Command(String),
+    /// A `shoal run` command, by the key its runs are kept under.
+    Command(CommandKey),
     /// A seed build, whose entry names the task space recorded for it.
     SeedBuild(SpaceId),
 }
@@ -334,6 +339,9 @@ pub struct WaitingOneShot {
     pub work: OneShotWork,
     pub requested_at: UnixTime,
     pub after_stop: bool,
+    /// Whether it is a paused command's resume, which its run's record
+    /// keeps rather than a wait's.
+    pub resume: bool,
 }
 
 /// The work a one-shot run serves, which places it in the queue.
@@ -416,6 +424,25 @@ impl AgentQueue {
     /// Replace what held back waiting entries with the pass's `held`.
     pub fn record_held_back(&self, held: HashMap<QueueEntryId, HeldBy>) {
         *self.held_back.lock().unwrap() = held;
+    }
+
+    /// Record what held back the waiting entries at a pass at `now`, which
+    /// `reasons` names, beside the entries it `admitted`.
+    pub fn observe_waits(
+        &self,
+        now: UnixTime,
+        reasons: HashMap<QueueEntryId, WaitReason>,
+        admitted: &[QueueEntryId],
+    ) {
+        let mut tallies = self.waits.lock().unwrap();
+        *tallies = waits::observed(std::mem::take(&mut tallies), now, reasons, admitted);
+    }
+
+    /// How long each reason held back the entry `id`, which leaves the
+    /// queue for its start at `now`.
+    pub fn leave(&self, id: &QueueEntryId, now: UnixTime) -> Vec<Hold> {
+        let tally = self.waits.lock().unwrap().remove(id);
+        tally.map_or_else(Vec::new, |tally| tally.holds(now))
     }
 
     /// Hand the idle sweep the idle `agents` an admission pass displaced,
@@ -662,6 +689,7 @@ impl AgentQueue {
                     false => run.requested_at,
                 },
                 after_stop: run.after_stop && !run.pause_state.paused(),
+                resume: run.pause_state.paused(),
             })
             .collect()
     }

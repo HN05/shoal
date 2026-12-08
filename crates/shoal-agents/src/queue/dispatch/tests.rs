@@ -23,7 +23,7 @@ fn a_waiting_launch_starts_on_its_base() {
     let db = shoal_store::test_support::write(&mut db).unwrap();
     launch(&db, "a", QueueState::Queued);
     let now = UnixTime::now();
-    let start = mark_entry_starting(&db, "a".into(), now, Some("base".into())).unwrap();
+    let start = mark_entry_starting(&db, "a".into(), now, Some("base".into()), None).unwrap();
     assert_eq!(start.map(|start| start.id), Some("a".into()));
     assert_eq!(marks(&db, "a"), (Some(now), Some("base".to_owned())));
 }
@@ -33,7 +33,7 @@ fn a_launch_another_pass_started_gives_no_start_and_keeps_its_marks() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     launch(&db, "a", QueueState::Starting);
-    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), Some("base".into()));
+    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), Some("base".into()), None);
     assert!(start.unwrap().is_none());
     assert_eq!(marks(&db, "a"), (None, None));
 }
@@ -42,7 +42,7 @@ fn a_launch_another_pass_started_gives_no_start_and_keeps_its_marks() {
 fn a_launch_that_left_the_queue_gives_no_start() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
-    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None);
+    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None, None);
     assert!(start.unwrap().is_none());
 }
 
@@ -70,7 +70,7 @@ fn a_launch_whose_space_a_move_took_since_its_admission_keeps_waiting() {
     let db = shoal_store::test_support::write(&mut db).unwrap();
     launch_in_moving_chat(&db);
 
-    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None);
+    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None, None);
     assert!(start.unwrap().is_none());
     assert_eq!(state(&db, "a"), QueueState::Queued);
 }

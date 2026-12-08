@@ -19,6 +19,7 @@ use shoal_schedule::{
 use crate::model::HeldBy;
 
 pub mod store;
+pub mod waiters;
 
 /// What held a waiting entry back at an admission pass.
 #[derive(

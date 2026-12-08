@@ -773,8 +773,28 @@ entry waits for shows as its blockers, apart from what held it back.
 
 ## What the queue records
 
-A policy change is measured against recorded work, not judged by a guess. Each
-measured run therefore records how its estimate held.
+A policy change is measured against recorded work, not judged by a guess. The
+queue therefore records each wait, and each measured run records how its
+estimate held.
+
+### Waits
+
+When admission starts an entry, the queue records its wait: the kind of work,
+its space and run, its rank at that pass with the tier it rose from, the
+memory admission counted it at, when it arrived and when it started. It also
+records how long each reason held it back. A reason is what the passes named,
+its blockers, the update or healthy readings a stopped run waits for, or
+`other` where a pass named nothing, such as the stagger. A reason holds from
+the pass that first sees it until the pass that sees another.
+
+The daemon keeps the reasons of waiting entries in memory, as it keeps what
+held each back at the last pass. A daemon restart forgets them, so the
+reasons cover the wait from the first pass the daemon saw it in. A paused
+command's resume records no wait, since its run records its pauses. Entries
+that leave the queue unstarted, and starts the user forces, record none.
+
+The table keeps the waits of the last week, as long as the runs table keeps
+every run, so the two cover the same work.
 
 ### Runs
 

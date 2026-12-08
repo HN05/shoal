@@ -17,6 +17,7 @@ fn row(kind: QueueKind, execution: Option<&str>, model: Option<&str>) -> QueuedR
         moving: false,
         blocked: false,
         at_once: false,
+        queued_at: crate::time::UnixTime::from_seconds(0),
     }
 }
 

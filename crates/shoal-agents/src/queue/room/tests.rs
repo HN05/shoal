@@ -19,6 +19,7 @@ fn entry(id: &str, kind: QueueKind) -> QueuedRow {
         moving: false,
         blocked: false,
         at_once: false,
+        queued_at: crate::time::UnixTime::from_seconds(0),
     }
 }
 

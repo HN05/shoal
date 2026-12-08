@@ -11,7 +11,7 @@ fn admitted_command(
     using: u64,
 ) -> (OneShotAdmission<'_>, Arc<Mutex<Vec<Pausing>>>) {
     let measured = Measured {
-        kind: MeasuredKind::Command("test".into()),
+        kind: MeasuredKind::Command(CommandKey::Named("test".into())),
         expected,
     };
     let serving = Serving {
@@ -76,7 +76,7 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
 fn a_run_that_cannot_pause_is_not_paused() {
     let queue = AgentQueue::default();
     let measured = Measured {
-        kind: MeasuredKind::Command("test".into()),
+        kind: MeasuredKind::Command(CommandKey::Named("test".into())),
         expected: GIB,
     };
     let repository: RepositoryId = "repo".into();

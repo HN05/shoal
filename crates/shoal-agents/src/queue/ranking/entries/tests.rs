@@ -42,6 +42,7 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
         work: crate::queue::state::OneShotWork::Review,
         requested_at: UnixTime::from_seconds(10),
         after_stop: false,
+        resume: false,
     };
     let entries = (fixture.agents.store)
         .read(move |tx| waiting(tx, &HashMap::new(), &|_| Ok(false), &[review]))
@@ -69,6 +70,7 @@ fn a_seed_build_is_marked_as_one_and_takes_no_priority() {
         work,
         requested_at: UnixTime::from_seconds(10),
         after_stop: false,
+        resume: false,
     };
     let seed = waiting(OneShotWork::Measured(crate::queue::state::Measured {
         kind: MeasuredKind::SeedBuild("task".into()),
