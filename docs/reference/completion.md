@@ -119,7 +119,7 @@ A completion without cleanup keeps the space from idle and PR cleanup, across
 restarts, until a `done --cleanup` or an explicit removal. It leaves tracked
 commands running. [Merged cleanup](removal.md#merged-workspaces) still applies.
 
-A linked issue likewise keeps a workspace from idle cleanup, but not from
+An assigned issue likewise keeps a workspace from idle cleanup, but not from
 merged cleanup.
 
 ### Withdraw a completion

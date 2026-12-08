@@ -507,7 +507,7 @@ These also keep it from idle cleanup:
 
 - a session Shoal saved, as saved agents keep a workspace,
 - a completion,
-- a linked issue,
+- an assigned issue,
 - a watched PR.
 
 Merged cleanup removes a chat whose agent has been stopped for its
