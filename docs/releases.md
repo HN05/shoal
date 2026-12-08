@@ -46,8 +46,10 @@ token. There is no separate Homebrew or GitHub workflow to run.
 
 No SSH access is needed. The workflow respects branch protection and will stop
 if required approvals or checks prevent merging.
-Failed runs retain their release branch or PR for inspection. Existing tags are
-never moved. If publication succeeded but a later job failed, rerun the failed
+A run that stops before its merge leaves its release branch and PR. The next
+run continues them: the one for the version entered, or with the version left
+blank, the lowest one newer than `main`'s. Close the PR and delete its branch to
+release another version instead. Existing tags are never moved. If publication succeeded but a later job failed, rerun the failed
 jobs in the same workflow run; they reuse the published tag rather than creating
 another release, and a release whose `SHA256SUMS` is attached keeps its assets,
 while a partial upload is replaced whole.

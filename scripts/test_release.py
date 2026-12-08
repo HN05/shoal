@@ -61,6 +61,7 @@ class ReleaseTests(unittest.TestCase):
     def test_one_click_release_publishes_only_after_the_merge(self):
         with patch.dict(release.os.environ, {"RELEASE_REPOSITORY": "HN05/shoal"}), \
                 patch.object(release, "versions", return_value="0.1.0"), \
+                patch.object(release, "continue_release", return_value=None), \
                 patch.object(release, "prepare", return_value={"number": 7}) as prepare, \
                 patch.object(release, "keep_on_main") as keep_on_main, \
                 patch.object(release, "git", return_value="t" * 40) as git, \
@@ -77,6 +78,45 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.release_all("0.2.0")
             publish.assert_not_called()
+
+    def test_one_click_release_continues_a_left_release_branch(self):
+        with patch.dict(release.os.environ, {"RELEASE_REPOSITORY": "HN05/shoal"}), \
+                patch.object(release, "versions", return_value="0.1.0"), \
+                patch.object(release, "continue_release", return_value=8) as continued, \
+                patch.object(release, "prepare") as prepare, \
+                patch.object(release, "keep_on_main") as keep_on_main, \
+                patch.object(release, "git", return_value="t" * 40), \
+                patch.object(release, "merge_release_pr", return_value={"merged": True}) as merge, \
+                patch.object(release, "publish_merged"):
+            release.release_all(None)
+        continued.assert_called_once_with("HN05/shoal", "0.1.0", None)
+        prepare.assert_not_called()
+        keep_on_main.assert_called_once_with("0.1.0", "HN05/shoal", 8)
+        merge.assert_called_once_with("HN05/shoal", 8)
+
+    def test_a_left_release_branch_is_the_requested_or_lowest_newer_version(self):
+        refs = "\n".join(["origin/release/v0.1.0", "origin/release/v0.1.3", "origin/release/v0.1.2",
+                          "origin/release/vnext"])
+        cases = {None: "0.1.2", "0.1.3": "0.1.3", "0.1.4": None, "0.1.0": None}
+        for requested, expected in cases.items():
+            with self.subTest(requested=requested), patch.object(release, "git", return_value=refs):
+                self.assertEqual(release.left_release("0.1.1", requested), expected)
+        with patch.object(release, "git", return_value="origin/release/v0.1.0"):
+            self.assertIsNone(release.left_release("0.1.1", None))
+
+    def test_a_left_release_branch_needs_its_open_pr(self):
+        def pr(number, ref, repository="HN05/shoal", base="main"):
+            return {"number": number, "base": {"ref": base},
+                    "head": {"ref": ref, "repo": {"full_name": repository}}}
+
+        pages = [[pr(1, "feature"), pr(2, "release/v0.1.2", "fork/shoal")],
+                 [pr(3, "release/v0.1.2", base="other"), pr(4, "release/v0.1.2")], []]
+        with patch.object(release, "api", side_effect=pages) as api:
+            self.assertEqual(release.open_pull("HN05/shoal", "release/v0.1.2"), 4)
+        api.assert_called_with("/repos/HN05/shoal/pulls?state=open&limit=50&page=2")
+        with patch.object(release, "api", side_effect=pages[:1] + [[]]), \
+                self.assertRaisesRegex(ValueError, "release/v0.1.2 has no open PR"):
+            release.open_pull("HN05/shoal", "release/v0.1.2")
 
     def test_merge_release_pr_pins_the_validated_commit(self):
         with patch.object(release, "git", return_value="a" * 40), \
@@ -446,6 +486,24 @@ class ReleaseIntegrationTests(unittest.TestCase):
             self.assertEqual(validate.call_count, 3)
             self.assertEqual(heads[-1], ("HN05/shoal", 7, head))
             self.assertEqual(len(heads), 2)
+
+    def test_a_release_continues_the_branch_a_stopped_run_left(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.dict(release.os.environ, isolated_git.environment(temporary), clear=True):
+            remote, checkout = clone(Path(temporary))
+            with patch.object(release, "ROOT", checkout), \
+                    patch.object(release, "validate") as validate:
+                command("git", "switch", "-c", "release/v0.1.1", cwd=checkout)
+                release.commit_version("0.1.1")
+                command("git", "push", "origin", "release/v0.1.1", cwd=checkout)
+                left = command("git", "rev-parse", "HEAD", cwd=checkout)
+                command("git", "switch", "--detach", "main", cwd=checkout)
+                command("git", "branch", "-D", "release/v0.1.1", cwd=checkout)
+                with patch.object(release, "open_pull", return_value=8):
+                    self.assertEqual(release.continue_release("HN05/shoal", "0.1.0", None), 8)
+            self.assertEqual(command("git", "rev-parse", "HEAD", cwd=checkout), left)
+            self.assertEqual(command("git", "branch", "--show-current", cwd=checkout), "release/v0.1.1")
+            validate.assert_called_with(left)
 
     def test_prepare_and_publish_use_separate_reviewed_commits(self):
         with tempfile.TemporaryDirectory() as temporary, \

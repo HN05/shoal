@@ -373,6 +373,55 @@ def released_commit(version):
     raise ValueError(f"main holds no tag or version commit for {version}")
 
 
+def continue_release(repository, current, requested):
+    """Check out and validate the release branch that a run which stopped before
+    its merge left, and return its PR's number; None when no such branch is left.
+
+    The branch is *requested*'s, or with no version requested the lowest one
+    newer than *current*, main's version."""
+    run("git", "fetch", "origin", "+refs/heads/*:refs/remotes/origin/*", "--tags")
+    version = left_release(current, requested)
+    if version is None:
+        return None
+    branch = release_branch(version)
+    number = open_pull(repository, branch)
+    print(f"Continuing {branch} and its PR #{number}", flush=True)
+    run("git", "switch", "--no-track", "-C", branch, f"origin/{branch}")
+    validate(git("rev-parse", "HEAD"))
+    return number
+
+
+def left_release(current, requested):
+    """The version of the release branch on origin to continue, or None."""
+    refs = git("for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/release/")
+    newer = [version for ref in refs.splitlines()
+             if (version := branch_version(ref.removeprefix("origin/")))
+             and parts(version) > parts(current)]
+    if requested:
+        return requested if requested in newer else None
+    return min(newer, key=parts, default=None)
+
+
+def branch_version(branch):
+    """The version a `release/vMAJOR.MINOR.PATCH` branch releases, else None."""
+    try:
+        return tag_version(branch.removeprefix("release/"))
+    except ValueError:
+        return None
+
+
+def open_pull(repository, branch):
+    """The number of the open PR that merges *branch* into main."""
+    page = 1
+    while pulls := api(f"/repos/{repository}/pulls?state=open&limit=50&page={page}"):
+        for pr in pulls:
+            if (pr["head"]["ref"] == branch and pr["base"]["ref"] == "main"
+                    and pr["head"]["repo"]["full_name"] == repository):
+                return pr["number"]
+        page += 1
+    raise ValueError(f"{branch} has no open PR into main; reopen it or delete the branch")
+
+
 def merge_release_pr(repository, number):
     """Merge the release PR at the checked-out validated commit and return the server's PR."""
     # Pin the merge to the exact validated release commit and respect branch
@@ -398,7 +447,8 @@ def release_all(requested):
         resume(requested)
         return
     repository = os.environ["RELEASE_REPOSITORY"]
-    number = prepare(requested, False, automated=True)["number"]
+    number = (continue_release(repository, current, requested)
+              or prepare(requested, False, automated=True)["number"])
     version = versions((ROOT / "Cargo.toml").read_text(), (ROOT / "Cargo.lock").read_text())
     keep_on_main(version, repository, number)
     # This tree passed validation; publishing validates again only when the
