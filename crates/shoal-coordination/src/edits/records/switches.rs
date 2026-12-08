@@ -1,47 +1,100 @@
 //! Which thread each space's agent works for, which its next edits are
 //! for.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
+
+use crate::ids;
+use crate::threads::ThreadStateKind;
+
+shoal_store::stored_record! {
+    /// The thread a space's agent works for, which goes with the space and
+    /// the thread.
+    pub(crate) SwitchKind(StoredSwitch) kind space_current_thread {
+        const REFERENCES: &'static [Reference<StoredSwitch>] = &[
+            Reference::table(
+                "space",
+                ("spaces", "id"),
+                |switch| Some(Key::new(switch.space_id.as_str())),
+                OnRemove::Cascade,
+            ),
+            Reference::kind::<ThreadStateKind>(
+                "thread",
+                |switch| Some(ids::key(switch.thread_id)),
+                OnRemove::Cascade,
+            ),
+        ];
+        const INDEXES: &'static [Index<StoredSwitch>] = &[BY_THREAD];
+
+        fn key(switch: &StoredSwitch) -> Key {
+            Key::new(switch.space_id.as_str())
+        }
+
+        fn space(switch: &StoredSwitch) -> Option<SpaceId> {
+            Some(switch.space_id.clone())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = SwitchWriter;
+    samples = vec![StoredSwitch { space_id: "work".into(), thread_id: 1 }];
+}
+
+/// The spaces whose agents work for each thread.
+const BY_THREAD: Index<StoredSwitch> = Index {
+    name: "by_thread",
+    key: |switch| Some(ids::key(switch.thread_id)),
+};
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredSwitch {
+    space_id: SpaceId,
+    thread_id: i64,
+}
 
 /// The thread the space `space`'s agent works for now.
-pub fn current_thread(db: &Connection, space: &SpaceId) -> Result<Option<i64>> {
-    Ok(db
-        .query_row(
-            "SELECT thread_id FROM space_current_thread WHERE space_id=?1",
-            [space],
-            |row| row.get(0),
-        )
-        .optional()?)
+pub fn current_thread(state: &State, space: &SpaceId) -> Option<i64> {
+    let switch = state.get::<SwitchKind>(&Key::new(space.as_str()))?;
+    Some(switch.thread_id)
+}
+
+/// Whether the agent of the space `space` works for the thread `thread`.
+pub(crate) fn works_for(state: &State, space: &SpaceId, thread: i64) -> bool {
+    current_thread(state, space) == Some(thread)
 }
 
 /// Record that the space `space`'s agent works for the thread `thread`,
 /// or none.
 pub(in crate::edits) fn switch(tx: &Write<'_>, space: &SpaceId, thread: Option<i64>) -> Result<()> {
     match thread {
-        Some(thread) => tx.execute(
-            "INSERT INTO space_current_thread(space_id,thread_id) VALUES (?1,?2)
-                ON CONFLICT(space_id) DO UPDATE SET thread_id=excluded.thread_id",
-            params![space, thread],
-        )?,
-        None => tx.execute(
-            "DELETE FROM space_current_thread WHERE space_id=?1",
-            [space],
-        )?,
-    };
+        Some(thread) => {
+            let switch = StoredSwitch {
+                space_id: space.clone(),
+                thread_id: thread,
+            };
+            tx.put(&SwitchWriter::new(), switch);
+        }
+        None => {
+            tx.remove(&SwitchWriter::new(), &Key::new(space.as_str()));
+        }
+    }
     Ok(())
 }
 
 /// Stop the spaces whose agents work for the thread `thread` doing so once
 /// it is resolved, or once it is neither held nor opened by their space.
 pub(crate) fn drop_stale_switches(tx: &Write<'_>, thread: i64) -> Result<()> {
-    tx.execute(
-        "DELETE FROM space_current_thread WHERE thread_id=?1 AND EXISTS (
-            SELECT 1 FROM thread_states t WHERE t.id=?1 AND (t.outcome IS NOT NULL
-                OR (space_current_thread.space_id IS NOT t.holder_id
-                    AND space_current_thread.space_id IS NOT t.space_id)))",
-        [thread],
-    )?;
+    let state = tx.state();
+    let Some(stored) = crate::threads::stored_thread(&state, thread) else {
+        return Ok(());
+    };
+    for switch in state.find::<SwitchKind>(&BY_THREAD, &ids::key(thread)) {
+        let party = switch.space_id == stored.holder_id || switch.space_id == stored.space_id;
+        if !stored.is_open() || !party {
+            tx.remove(&SwitchWriter::new(), &Key::new(switch.space_id.as_str()));
+        }
+    }
     Ok(())
 }

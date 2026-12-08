@@ -1,0 +1,187 @@
+{
+  "$defs": {
+    "Sender": {
+      "enum": [
+        "user",
+        "space",
+        "shoal"
+      ],
+      "type": "string"
+    },
+    "Side": {
+      "enum": [
+        "opener",
+        "holder"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "StoredAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "post": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "values": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "alert_id": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "alert_seq": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "answer": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredAnswer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "forwarded_name": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "forwarded_number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "forwarded_to": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "forwards": {
+      "type": "boolean"
+    },
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "in_chat": {
+      "type": "boolean"
+    },
+    "sender": {
+      "$ref": "#/$defs/Sender"
+    },
+    "sender_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sender_name": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sender_number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "side": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Side"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text": {
+      "type": "string"
+    },
+    "thread_id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "ui": {}
+  },
+  "required": [
+    "id",
+    "thread_id",
+    "created_at",
+    "sender",
+    "text"
+  ],
+  "title": "StoredPost",
+  "type": "object"
+}

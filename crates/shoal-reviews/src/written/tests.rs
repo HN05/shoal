@@ -139,7 +139,7 @@ async fn removing_the_reviewed_workspace_drops_its_pending_reviews_with_their_co
     let (records, workspace) = (fixture.records.clone(), fixture.workspace.id.clone());
     let dropped = fixture.reviews.store.write(move |tx| {
         drop_pending_of_removed(tx, &*records, &workspace)?;
-        crate::store::load(tx, &*records, review.id)
+        crate::store::load(&tx.read(), &*records, review.id)
     });
     let dropped = dropped.await.unwrap().unwrap();
     assert_eq!(dropped.state, ReviewState::Cancelled);

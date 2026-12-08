@@ -1,7 +1,7 @@
 //! What the space's status follows, read from its records together.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+use shoal_store::Read;
 
 use crate::{
     daemon::{Records, SpaceStatus, Steps, Waiting},
@@ -34,7 +34,7 @@ pub struct Facts {
 /// `pushing` telling which operations still push what the user approved;
 /// none once the space is gone.
 pub fn read(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     id: &SpaceId,
     execution: &ExecutionId,

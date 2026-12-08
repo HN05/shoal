@@ -45,7 +45,7 @@ impl Coordination {
         let number = self.thread_number(daemon, caller, number).await?;
         let thread = self
             .store
-            .read_log(move |db| records::known(db, number))
+            .read_log(move |read| records::known(read, number))
             .await?;
         ensure!(
             self.reads(daemon, caller, &thread).await?,
@@ -67,10 +67,7 @@ impl Coordination {
         if thread.held {
             return self.reads_held(daemon, caller, thread).await;
         }
-        let id = thread.id;
-        let mut parties = (self.store)
-            .read(move |db| records::earlier_parties(db, id))
-            .await?;
+        let mut parties = records::earlier_parties(&self.store.state(), thread.id);
         parties.push(thread.space_id.clone());
         parties.extend(thread.opener_id().cloned());
         for party in &parties {
@@ -91,7 +88,7 @@ impl Coordination {
         file: i64,
     ) -> Result<bool> {
         let threads = (self.store)
-            .read(move |db| records::posting_file(db, file))
+            .read_log(move |read| records::posting_file(read, file))
             .await?;
         for thread in &threads {
             if self.reads(daemon, caller, thread).await? {
@@ -160,10 +157,8 @@ impl Coordination {
         if current == Some(Side::Opener) || holds(caller, thread) {
             return Ok(current);
         }
-        let (id, space) = (thread.id, caller.space_id.clone().unless_root());
-        let earlier = (self.store)
-            .read(move |db| records::earlier_side(db, id, space.as_ref()))
-            .await?;
+        let space = caller.space_id.clone().unless_root();
+        let earlier = records::earlier_side(&self.store.state(), thread.id, space.as_ref());
         let side = match (earlier, current) {
             (Some(Side::Opener), _) => earlier,
             (_, Some(_)) => current,

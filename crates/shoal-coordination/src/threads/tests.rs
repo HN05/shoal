@@ -1052,7 +1052,7 @@ pub(crate) async fn finding(
                 },
             )?;
             super::findings::release_of_review(tx, review)?;
-            Ok(super::findings::by_ids(tx, &[thread])?.remove(0))
+            Ok(super::findings::by_ids(&tx.read(), &[thread])?.remove(0))
         })
         .await
         .unwrap()
@@ -1105,7 +1105,17 @@ async fn a_thread_that_holds_its_posts_reaches_nobody_and_its_holder_takes_no_si
     let id = thread.id;
     fixture
         .store()
-        .write(move |tx| Ok(tx.execute("UPDATE thread_states SET held=1 WHERE id=?1", [id])?))
+        .write(move |tx| {
+            let thread = super::stored::read(&tx.state(), id)?;
+            super::stored::put(
+                tx,
+                super::stored::StoredThread {
+                    held: true,
+                    ..thread
+                },
+            );
+            Ok(())
+        })
         .await
         .unwrap();
     let posted = send(fixture, Caller::root(), &thread, "Call it retries").await;

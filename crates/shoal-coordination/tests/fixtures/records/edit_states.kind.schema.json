@@ -61,6 +61,9 @@
         "end"
       ],
       "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -71,11 +74,28 @@
     "latest": {
       "$ref": "#/$defs/CodeAt"
     },
+    "number": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
     "state": {
       "$ref": "#/$defs/CodeState"
+    },
+    "thread_id": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
     }
   },
   "required": [
+    "space_id",
+    "number",
     "author",
     "latest",
     "state"

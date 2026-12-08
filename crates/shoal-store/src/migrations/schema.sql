@@ -442,10 +442,6 @@ CREATE VIEW space_numbers AS
 
 INSERT INTO "journal_pruned" VALUES (0);
 
-INSERT INTO "sqlite_sequence" VALUES ('thread_code', 0);
-
-INSERT INTO "sqlite_sequence" VALUES ('thread_posts', 0);
-
 INSERT INTO "sqlite_sequence" VALUES ('alerts', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('threads', 0);

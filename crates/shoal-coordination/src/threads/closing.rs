@@ -15,6 +15,7 @@ use std::collections::HashSet;
 use super::{
     delivery::{self, Party, Texts},
     records::{self, Author, NewRecord},
+    stored,
 };
 use crate::item_numbers::ItemNumber;
 
@@ -27,15 +28,12 @@ pub fn close(
     space_id: &SpaceId,
     cause: CloseCause,
 ) -> Result<(Vec<ItemNumber>, FollowUps)> {
-    let open = records::query(
-        tx,
-        &format!(
-            "WHERE {} AND (t.space_id=?1 OR t.opener_id=?1 OR t.holder_id=?1)
-                AND n.space_number IS NOT NULL",
-            records::OPEN
-        ),
-        [space_id],
-    )?;
+    let read = tx.read();
+    let involving =
+        stored::all(read.state()).filter(|thread| thread.is_open() && thread.involves(space_id));
+    let open: Vec<Thread> = (records::query(&read, involving)?.into_iter())
+        .filter(records::is_numbered)
+        .collect();
     let resolution = Resolution {
         outcome: Outcome::Closed { cause },
         by: Sender::Shoal,
@@ -122,11 +120,12 @@ pub fn reopen(
     space_id: &SpaceId,
     cause: CloseCause,
 ) -> Result<(Vec<ItemNumber>, FollowUps)> {
-    let closed = records::query(
-        tx,
-        "WHERE t.outcome=?1 AND n.space_number IS NOT NULL",
-        [OutcomeKind::Closed],
-    )?;
+    let read = tx.read();
+    let closed =
+        stored::all(read.state()).filter(|thread| thread.outcome() == Some(OutcomeKind::Closed));
+    let closed: Vec<Thread> = (records::query(&read, closed)?.into_iter())
+        .filter(records::is_numbered)
+        .collect();
     let gone = gone_parties(tx, &closed)?;
     let closed: Vec<Thread> = (closed.into_iter())
         .filter(|thread| reopens(thread, space_id, cause, &gone))

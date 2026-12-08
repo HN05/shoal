@@ -78,7 +78,7 @@ type Settings = HashMap<RepositoryId, Option<Effective>>;
 /// its entry's ID in `jobs`, the `oneshots` waiting for admission and the
 /// spaces waiting for the `leases` they queue for.
 fn snapshot(
-    tx: &Read,
+    tx: &Read<'_>,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
     oneshots: &[WaitingOneShot],
     leases: &[(Target, SpaceId)],

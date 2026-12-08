@@ -19,7 +19,7 @@ use shoal_protocol::{rank::Dependency, sim::SimulatorState};
 use shoal_schedule::snapshot::{Carries, Edge, Node};
 
 /// Every edge, with the spaces queued for `leases`.
-pub(super) fn waits(db: &Read, leases: &[(Target, SpaceId)]) -> Result<Vec<Edge>> {
+pub(super) fn waits(db: &Read<'_>, leases: &[(Target, SpaceId)]) -> Result<Vec<Edge>> {
     let blocking = Blocking::read(db)?;
     let mut edges = queue_blockers(db, &blocking)?;
     edges.extend(progress_blockers(db, &blocking)?);
@@ -183,7 +183,7 @@ fn children(db: &Connection) -> Result<Vec<Edge>> {
 }
 
 /// Each space with a thread it opened that waits, on that thread's holder.
-fn threads(db: &Connection) -> Result<Vec<Edge>> {
+fn threads(db: &Read<'_>) -> Result<Vec<Edge>> {
     Ok((threads::waiting_on_spaces(db)?.into_iter())
         .map(|(opener, holder)| Edge {
             waiting: Node::Space(opener),

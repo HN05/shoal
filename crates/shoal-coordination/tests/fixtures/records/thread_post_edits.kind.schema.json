@@ -1,0 +1,30 @@
+{
+  "$defs": {
+    "Sequence": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "number": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "post_id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "sequence": {
+      "$ref": "#/$defs/Sequence"
+    }
+  },
+  "required": [
+    "post_id",
+    "sequence",
+    "number"
+  ],
+  "title": "Pointer",
+  "type": "object"
+}

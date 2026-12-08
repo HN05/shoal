@@ -9,7 +9,10 @@
       },
       "path": "src/main.rs"
     },
-    "state": "changed"
+    "number": 1,
+    "space_id": "work",
+    "state": "changed",
+    "thread_id": 1
   },
   {
     "author": "mixed",
@@ -21,6 +24,8 @@
       },
       "path": "src/lib.rs"
     },
+    "number": 2,
+    "space_id": "work",
     "state": "unchanged"
   },
   {
@@ -28,6 +33,8 @@
     "latest": {
       "path": "logo.png"
     },
+    "number": 3,
+    "space_id": "work",
     "state": "outdated"
   }
 ]

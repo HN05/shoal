@@ -2,33 +2,97 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::edits::EditDiff;
-use shoal_store::{Write, log::Sequence};
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, Read, State, Write, log::Sequence};
 
 use super::{Names, index, loading};
+use crate::threads::PostKind;
+
+shoal_store::stored_record! {
+    /// A post's pointer at an edit, which goes with the post and keeps the
+    /// entry that holds the edit.
+    pub(crate) PointerKind(Pointer) kind thread_post_edits {
+        const REFERENCES: &'static [Reference<Pointer>] = &[
+            Reference::kind::<PostKind>(
+                "post",
+                |pointer| Some(crate::ids::key(pointer.post_id)),
+                OnRemove::Cascade,
+            ),
+            Reference::kind::<index::EntryKind>(
+                "entry",
+                |pointer| Some(index::key(pointer.sequence)),
+                OnRemove::Refuse,
+            ),
+        ];
+        const INDEXES: &'static [Index<Pointer>] = &[BY_POST, BY_ENTRY];
+
+        fn key(pointer: &Pointer) -> Key {
+            Key::of(&[
+                &pointer.post_id.to_string(),
+                &pointer.sequence.to_string(),
+                &pointer.number.to_string(),
+            ])
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = PointerWriter;
+    samples = vec![Pointer { post_id: 1, sequence: Sequence::new(1), number: 2 }];
+}
+
+/// The pointers of each post.
+const BY_POST: Index<Pointer> = Index {
+    name: "by_post",
+    key: |pointer| Some(crate::ids::key(pointer.post_id)),
+};
+
+/// The pointers at the edits of each entry.
+const BY_ENTRY: Index<Pointer> = Index {
+    name: "by_entry",
+    key: |pointer| Some(index::key(pointer.sequence)),
+};
+
+/// The edit `number` of the entry `sequence`, which the post `post_id`
+/// points at.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Pointer {
+    post_id: i64,
+    sequence: Sequence,
+    number: u32,
+}
 
 /// Record that the post `post` points at the edits `named` names.
 pub fn point(tx: &Write<'_>, post: i64, named: &[(SpaceId, u32)]) -> Result<()> {
-    for edit in super::named(tx, named)? {
-        tx.prepare_cached(
-            "INSERT OR IGNORE INTO thread_post_edits(post_id,sequence,number) VALUES (?1,?2,?3)",
-        )?
-        .execute(params![post, edit.sequence, edit.number])?;
+    for edit in super::named(&tx.read(), named)? {
+        let pointer = Pointer {
+            post_id: post,
+            sequence: edit.sequence,
+            number: edit.number,
+        };
+        tx.put(&PointerWriter::new(), pointer);
     }
     Ok(())
 }
 
+/// Whether a post points at an edit of the entry `sequence`.
+pub(super) fn points_at(state: &State, sequence: Sequence) -> bool {
+    (state.find::<PointerKind>(&BY_ENTRY, &index::key(sequence)))
+        .next()
+        .is_some()
+}
+
 /// The edits each of the posts `posts` points at, by post, with their
 /// lines up to a snippet's length.
-pub fn of_posts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<EditDiff>>> {
-    let pointed = pointed(db, posts)?;
+pub fn of_posts(read: &Read<'_>, posts: &[i64]) -> Result<HashMap<i64, Vec<EditDiff>>> {
+    let pointed = pointed(read.state(), posts);
     let mut sequences: Vec<Sequence> = pointed.iter().map(|(_, sequence, _)| *sequence).collect();
     sequences.sort_unstable();
     sequences.dedup();
-    let edits = loading::load(db, index::at(db, &sequences)?)?;
-    let mut names = Names::new(db);
+    let edits = loading::load(read, index::at(read.state(), &sequences))?;
+    let mut names = Names::new(read);
     let mut by_post: HashMap<i64, Vec<EditDiff>> = HashMap::new();
     for (post, sequence, number) in pointed {
         let found = (edits.iter()).find(|edit| edit.sequence == sequence && edit.number == number);
@@ -42,13 +106,11 @@ pub fn of_posts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<EditD
 
 /// What each of the posts `posts` points at, as its post, entry and
 /// number, in the order the edits were recorded.
-fn pointed(db: &Connection, posts: &[i64]) -> Result<Vec<(i64, Sequence, u32)>> {
-    let mut statement = db.prepare_cached(
-        "SELECT post_id,sequence,number FROM thread_post_edits
-            WHERE post_id IN (SELECT value FROM json_each(?1)) ORDER BY sequence,number",
-    )?;
-    let found = statement.query_map([serde_json::to_string(posts)?], |row| {
-        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-    })?;
-    Ok(found.collect::<rusqlite::Result<_>>()?)
+fn pointed(state: &State, posts: &[i64]) -> Vec<(i64, Sequence, u32)> {
+    let mut found: Vec<(i64, Sequence, u32)> = (posts.iter())
+        .flat_map(|post| state.find::<PointerKind>(&BY_POST, &crate::ids::key(*post)))
+        .map(|pointer| (pointer.post_id, pointer.sequence, pointer.number))
+        .collect();
+    found.sort_by_key(|(_, sequence, number)| (*sequence, *number));
+    found
 }

@@ -3,7 +3,7 @@
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::hub::Member;
 use shoal_protocol::protocol::{Body, Operation};
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 
@@ -470,7 +470,7 @@ pub trait ThreadRecords: Send + Sync {
     /// of `workspace` resolved `fixed`, which a later review may reopen.
     fn fixed_finding(
         &self,
-        db: &Connection,
+        read: &Read<'_>,
         workspace: &SpaceId,
         number: ItemNumber,
     ) -> Result<Option<i64>>;
@@ -497,8 +497,8 @@ pub trait ThreadRecords: Send + Sync {
     fn release_review_threads(&self, tx: &Write<'_>, review: ReviewId) -> Result<()>;
 
     /// The threads review `review` opened, in the order it opened them.
-    fn review_threads(&self, db: &Connection, review: ReviewId) -> Result<Vec<Thread>>;
+    fn review_threads(&self, read: &Read<'_>, review: ReviewId) -> Result<Vec<Thread>>;
 
     /// The threads whose records are `ids`, in that order.
-    fn threads(&self, db: &Connection, ids: &[i64]) -> Result<Vec<Thread>>;
+    fn threads(&self, read: &Read<'_>, ids: &[i64]) -> Result<Vec<Thread>>;
 }

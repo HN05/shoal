@@ -6,13 +6,13 @@ use shoal_store::Write;
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::{Side, Thread, ThreadSpace};
 
 use super::{
     delivery::{self, Party, Texts},
     post_files, records,
+    stored::{self, StoredPost},
 };
 use crate::item_numbers::ItemNumber;
 
@@ -27,15 +27,15 @@ fn move_open(
     to: &SpaceId,
     copies: &HashMap<i64, i64>,
 ) -> Result<(Vec<ItemNumber>, FollowUps)> {
-    let open = records::query(
-        tx,
-        &format!(
-            "WHERE {} AND n.space_number IS NOT NULL AND (t.space_id=?1 OR t.holder_id=?1)
-                AND t.space_id<>?2 AND t.holder_id<>?2",
-            records::OPEN
-        ),
-        params![from, to],
-    )?;
+    let read = tx.read();
+    let moving = stored::all(read.state()).filter(|thread| {
+        let ours = thread.space_id == *from || thread.holder_id == *from;
+        let theirs = thread.space_id == *to || thread.holder_id == *to;
+        thread.is_open() && ours && !theirs
+    });
+    let open: Vec<Thread> = (records::query(&read, moving)?.into_iter())
+        .filter(records::is_numbered)
+        .collect();
     let (absorber, absorbed) = (records::label(tx, to)?, records::label(tx, from)?);
     let mut moved = Vec::new();
     let mut follow_ups = delivery::changed();
@@ -79,19 +79,19 @@ fn repoint_files(
     to: &SpaceId,
     copies: &HashMap<i64, i64>,
 ) -> Result<()> {
-    let sent: Vec<i64> = tx
-        .prepare("SELECT id FROM thread_posts WHERE thread_id=?1 AND sender_id=?2")?
-        .query_map(params![id, from], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let state = tx.state();
+    let sent = (stored::posts(&state, id).into_iter())
+        .filter(|post| post.sender_id.as_ref() == Some(from));
     for post in sent {
-        let files: Vec<i64> = (post_files::ids(tx, post)?.iter())
+        let files: Vec<i64> = (post_files::ids(&state, post.id).iter())
             .filter_map(|file| copies.get(file).copied())
             .collect();
-        post_files::set(tx, post, &files)?;
-        tx.execute(
-            "UPDATE thread_posts SET sender_id=?2 WHERE id=?1",
-            params![post, to],
-        )?;
+        post_files::set(tx, post.id, &files);
+        let repointed = StoredPost {
+            sender_id: Some(to.clone()),
+            ..post.clone()
+        };
+        stored::put_post(tx, repointed);
     }
     Ok(())
 }

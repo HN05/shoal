@@ -2,7 +2,6 @@
 //! transaction, since a post, a forward or a resolution may commit after
 //! the caller's earlier read.
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::{Holder, Sender, Side, Thread};
 use shoal_store::Write;
@@ -25,13 +24,11 @@ pub(super) enum Offer {
 pub(super) fn offer(tx: &Write<'_>, id: i64, side: Side, answered: i64) -> Result<Offer> {
     // Only Shoal's notices, which offer no surface, are ever deleted, so
     // the answered post stays among these.
-    let latest: i64 = tx
-        .query_row(
-            "SELECT MAX(id) FROM thread_posts WHERE thread_id=?1 AND side=?2 AND ui IS NOT NULL",
-            params![id, side.other()],
-            |row| row.get::<_, Option<i64>>(0),
-        )?
-        .context("the thread has no surface to answer")?;
+    let state = tx.state();
+    let offers = (super::stored::posts(&state, id).into_iter())
+        .filter(|post| post.side == Some(side.other()) && post.ui.is_some());
+    let latest =
+        (offers.map(|post| post.id).max()).context("the thread has no surface to answer")?;
     Ok(match latest == answered {
         true => Offer::Latest,
         false => Offer::Replaced { latest },

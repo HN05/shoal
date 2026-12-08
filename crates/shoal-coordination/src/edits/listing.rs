@@ -2,9 +2,9 @@
 //! thread.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result};
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::edits::{Edit, EditDiff};
+use shoal_store::Read;
 
 use super::records;
 use crate::{code::Followed, protocol::EditFilter, scope::Caller, time::UnixTime};
@@ -25,7 +25,7 @@ impl Coordination {
         filter: EditFilter,
     ) -> Result<Vec<Edit>> {
         let source = self.edit_source(daemon, caller, filter).await?;
-        let read = (self.store).read_log(move |db| source.read(db, records::edit));
+        let read = (self.store).read_log(move |read| source.read(read, records::edit));
         let mut edits = read.await?;
         let followed = edits.iter_mut().map(|edit| edit as &mut dyn Followed);
         self.follow(daemon, followed.collect()).await;
@@ -41,7 +41,7 @@ impl Coordination {
         filter: EditFilter,
     ) -> Result<Vec<EditDiff>> {
         let source = self.edit_source(daemon, caller, filter).await?;
-        let read = (self.store).read_log(move |db| source.read(db, records::diff));
+        let read = (self.store).read_log(move |read| source.read(read, records::diff));
         let mut diffs: Vec<EditDiff> = (read.await?.into_iter())
             .map(EditDiff::cut_to_page)
             .collect();
@@ -87,14 +87,15 @@ impl Coordination {
 }
 
 impl Source {
+    /// The edits it names, as `map` shows each.
     fn read<T>(
         &self,
-        db: &Connection,
+        read: &Read<'_>,
         map: fn(&records::Recorded, &mut records::Names<'_>) -> Result<T>,
     ) -> Result<Vec<T>> {
         match self {
-            Self::Space(space) => records::latest(db, space, map),
-            Self::Thread { id, since } => records::of_thread(db, *id, *since, map),
+            Self::Space(space) => records::latest(read, space, map),
+            Self::Thread { id, since } => records::of_thread(read, *id, *since, map),
         }
     }
 }

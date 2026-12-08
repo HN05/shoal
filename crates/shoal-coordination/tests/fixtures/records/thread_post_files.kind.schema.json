@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "file_id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "position": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "post_id": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "post_id",
+    "position",
+    "file_id"
+  ],
+  "title": "StoredPostFile",
+  "type": "object"
+}

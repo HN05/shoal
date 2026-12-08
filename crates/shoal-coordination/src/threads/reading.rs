@@ -8,11 +8,13 @@ use anyhow::{Context as _, Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     space_names::SpaceSelector,
-    threads::{Listing, MAX_THREAD_BYTES, Post, Thread, ThreadNumber, ThreadState},
+    threads::{Listing, MAX_THREAD_BYTES, Post, Sender, Thread, ThreadNumber, ThreadState},
 };
+use shoal_store::Read;
 use shoal_store::among::Among;
 
 use super::records;
+use super::stored::{self, StoredThread};
 use crate::{item_numbers::ItemNumber, scope::Caller};
 
 /// Bytes of threads one listing returns, leaving room for the response
@@ -62,14 +64,14 @@ impl Coordination {
             Some(selector) => Some(daemon.spaces().space(selector).await?.id),
             None => None,
         };
-        let kept = match state {
-            ThreadState::Open => records::OPEN,
-            ThreadState::Resolved => "t.outcome IS NOT NULL",
-            ThreadState::All => "1",
+        let kept = move |thread: &StoredThread| match state {
+            ThreadState::Open => thread.is_open(),
+            ThreadState::Resolved => !thread.is_open(),
+            ThreadState::All => true,
         };
         let threads = self
             .store
-            .read_log(move |db| records::of_space(db, space.as_ref(), kept))
+            .read_log(move |read| records::of_space(read, space.as_ref(), kept))
             .await?;
         let mut listed = Vec::new();
         for thread in threads {
@@ -120,7 +122,9 @@ impl Coordination {
 
     /// The thread whose record's ID is `id`, while it exists.
     pub async fn thread_by_id(&self, id: i64) -> Result<Option<Thread>> {
-        self.store.read_log(move |db| records::by_id(db, id)).await
+        (self.store)
+            .read_log(move |read| records::by_id(read, id))
+            .await
     }
 
     /// Every open thread with a post, oldest first, which subscription
@@ -128,13 +132,13 @@ impl Coordination {
     /// on their own, a snapshot after each store change, where following
     /// would make a background pass over the worktrees.
     pub async fn open_threads(&self) -> Result<Vec<Thread>> {
-        self.store.read_log(|db| records::open_with_posts(db)).await
+        self.store.read_log(records::open_with_posts).await
     }
 
     /// How many threads the space `id` opened here wait for their holder.
     pub async fn waiting_here(&self, id: &SpaceId) -> Result<usize> {
         let id = id.clone();
-        self.store.read(move |db| waiting_count(db, &id)).await
+        self.store.read(move |read| waiting_count(read, &id)).await
     }
 
     /// Deliver the new posts of the thread `number` to the space
@@ -152,7 +156,7 @@ impl Coordination {
         let id = thread.id;
         let changed = self
             .store
-            .write(move |tx| records::set_link(tx, &space.id, id, linked))
+            .write(move |tx| Ok(records::set_link(tx, &space.id, id, linked)))
             .await?;
         ensure!(
             changed,
@@ -183,7 +187,7 @@ impl Coordination {
             let id = space.id.clone();
             let thread = self
                 .store
-                .read_log(move |db| records::by_item(db, &id, item))
+                .read_log(move |read| records::by_item(read, &id, item))
                 .await?
                 .with_context(|| format!("{} has no thread {}.{item}", space.name, space.number))?;
             if !checked {
@@ -211,24 +215,20 @@ impl Coordination {
 }
 
 /// How many threads the space `id` opened wait for their holder.
-pub fn waiting_count(db: &rusqlite::Connection, id: &SpaceId) -> Result<usize> {
-    let opened = records::turns(
-        db,
-        &format!("WHERE t.opener_id=?1 AND {}", records::OPEN),
-        [id],
-    )?;
+pub fn waiting_count(read: &Read<'_>, id: &SpaceId) -> Result<usize> {
+    let opened = stored::find(read.state(), &stored::BY_OPENER, &records::space_key(id))
+        .filter(|thread| thread.is_open());
+    let opened = records::turns(read, opened)?;
     Ok(opened.iter().filter(|thread| thread.is_waiting()).count())
 }
 
 /// The spaces `among` covers that opened a thread that waits for its
 /// holder.
-pub fn waiting_openers(db: &rusqlite::Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    let filter = format!(
-        "WHERE {} AND {}",
-        Among::condition("t.opener_id"),
-        records::OPEN
-    );
-    let opened = records::turns(db, &filter, [among])?.into_iter();
+pub fn waiting_openers(read: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>> {
+    let opened = (among.ids().iter())
+        .flat_map(|id| stored::find(read.state(), &stored::BY_OPENER, &records::space_key(id)))
+        .filter(|thread| thread.is_open());
+    let opened = records::turns(read, opened)?.into_iter();
     Ok(opened
         .filter(Thread::is_waiting)
         .filter_map(|thread| thread.opener_id().cloned())
@@ -237,26 +237,21 @@ pub fn waiting_openers(db: &rusqlite::Connection, among: &Among) -> Result<HashS
 
 /// The newest open thread numbered in the space `id` whose turn is the
 /// user's.
-pub fn newest_waiting_for_user(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<Thread>> {
-    let threads = records::turns(
-        db,
-        &format!("WHERE t.space_id=?1 AND {}", records::OPEN),
-        [id],
-    )?;
+pub fn newest_waiting_for_user(read: &Read<'_>, id: &SpaceId) -> Result<Option<Thread>> {
+    let state = read.state();
+    let numbered_here = stored::find(state, &stored::THREADS_BY_SPACE, &records::space_key(id))
+        .filter(|thread| thread.is_open());
+    let threads = records::turns(read, numbered_here)?;
     Ok(threads.into_iter().rev().find(Thread::waits_for_user))
 }
 
 /// Each space with a thread it opened that waits for a space that holds it,
 /// with that holder.
-pub fn waiting_on_spaces(db: &rusqlite::Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
-    let opened = records::turns(
-        db,
-        &format!(
-            "WHERE t.opener='space' AND t.holder_id<>?1 AND {}",
-            records::OPEN
-        ),
-        [SpaceId::ROOT],
-    )?;
+pub fn waiting_on_spaces(read: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
+    let opened = stored::all(read.state()).filter(|thread| {
+        thread.opener == Sender::Space && !thread.holder_id.is_root() && thread.is_open()
+    });
+    let opened = records::turns(read, opened)?;
     Ok((opened.into_iter())
         .filter(Thread::is_waiting)
         .filter_map(|thread| {

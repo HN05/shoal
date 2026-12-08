@@ -342,7 +342,7 @@ row's insert picks its first state.
 
 Every `state`, `status` or `phase` column is declared either as a lifecycle
 or as an observation, which code recomputes rather than moves, such as
-`thread_code.state`, and writes freely. `scripts/state_columns.toml` lists
+`pr_activity.state`, and writes freely. `scripts/state_columns.toml` lists
 the observations. CI's `scripts/check_transitions.py` refuses any other write
 to a lifecycle column, and any column declared neither way.
 
@@ -514,9 +514,9 @@ table. Every table outside core belongs to the schema of the crate that
 [owns](#table-owners) it.
 
 A table that stays in core for another schema's sake keeps only its key and
-the columns those schemas read. The rest of its row is a table of its owner's
-schema, keyed on the core row and deleted with it, such as a thread's state
-beside the number other schemas read.
+the columns those schemas read. The rest of its row is a record of its
+owner's schema, keyed on the core row and gone with it, such as a thread's
+record beside its number.
 
 A table references only tables of its own schema and of core. A migration
 writes only its own schema's tables, and reads core as core's migrations

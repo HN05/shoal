@@ -7,7 +7,7 @@ use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
 use super::Recorded;
 use crate::daemon::{SpaceRecords, SpaceStatus};
@@ -59,10 +59,10 @@ impl SpaceRecords for Recorded {
 
     fn space_status(
         &self,
-        db: &Connection,
+        read: &Read<'_>,
         id: &SpaceId,
         pushing: &dyn Fn(&str) -> bool,
     ) -> Result<Option<SpaceStatus>> {
-        Absent.space_status(db, id, pushing)
+        Absent.space_status(read, id, pushing)
     }
 }

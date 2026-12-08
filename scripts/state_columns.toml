@@ -6,5 +6,4 @@
 # and writes freely.
 observations = [
     "space_agent_state.state",
-    "thread_code.state",
 ]

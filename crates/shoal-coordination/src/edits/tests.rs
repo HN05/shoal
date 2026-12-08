@@ -240,7 +240,7 @@ impl Fixture {
         let space = self.workspace.id.clone();
         let forgotten = self.inner.coordination.store.write(move |tx| {
             super::records::forget_space(tx, &space)?;
-            let numbers = (super::records::every(tx)?.into_iter())
+            let numbers = (super::records::every(&tx.read())?.into_iter())
                 .map(|edit| edit.number)
                 .collect();
             let numbered = tx.state();
@@ -264,6 +264,33 @@ async fn forgetting_a_space_keeps_the_edits_a_thread_holds_and_their_numbering()
 }
 
 #[tokio::test]
+async fn an_edit_outlives_its_deleted_thread_for_no_thread() {
+    let fixture = fixture().await;
+    let (agent, coordination) = (&fixture.agent, &fixture.inner.coordination);
+    let thread = fixture.thread("Parse it").await;
+    fixture.switch(Some(&thread)).await;
+    fixture.write("lib.rs", "a\n");
+    fixture.command("1", "lib.rs", "a\nb\n").await;
+    fixture.switch(None).await;
+    fixture.command("2", "lib.rs", "a\nb\nc\n").await;
+    let (number, two) = (ThreadNumber::Full(thread.number), own(&[2]));
+    let claimed = coordination.claim_edits(&*fixture.inner.daemon, agent, None, &two, Some(number));
+    claimed.await.unwrap();
+    let id = thread.id;
+    let left = coordination.store.write(move |tx| {
+        crate::threads::delete_threads(tx, &[id])?;
+        super::records::every(&tx.read())
+    });
+    let threads: Vec<_> = left
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|edit| (edit.number, edit.thread))
+        .collect();
+    assert_eq!(threads, [(1, None), (2, None)]);
+}
+
+#[tokio::test]
 async fn forgetting_a_space_without_a_kept_edit_drops_its_numbering() {
     let fixture = fixture().await;
     fixture.write("lib.rs", "a\n");
@@ -279,14 +306,11 @@ async fn a_thread_that_leaves_the_switched_space_ends_its_switch() {
     let (space, id) = (fixture.workspace.id.clone(), thread.id);
     let switched = fixture.inner.coordination.store.write(move |tx| {
         super::records::drop_stale_switches(tx, id)?;
-        let kept = super::records::current_thread(tx, &space)?;
+        let kept = super::records::current_thread(&tx.state(), &space);
         // Space 0, the user, opens and holds it now.
-        tx.execute(
-            "UPDATE thread_states SET space_id=?2,holder_id=?2 WHERE id=?1",
-            rusqlite::params![id, shoal_ids::space_ids::SpaceId::ROOT],
-        )?;
+        crate::threads::give_to_user(tx, id)?;
         super::records::drop_stale_switches(tx, id)?;
-        Ok((kept, super::records::current_thread(tx, &space)?))
+        Ok((kept, super::records::current_thread(&tx.state(), &space)))
     });
     assert_eq!(switched.await.unwrap(), (Some(id), None));
 }
@@ -295,14 +319,8 @@ impl Fixture {
     /// The range of edit numbers each entry of the workspace holds, in
     /// order.
     async fn entries(&self) -> Vec<(u32, u32)> {
-        let space = self.workspace.id.clone();
-        let read = self.inner.coordination.store.read(move |db| {
-            let mut statement =
-                db.prepare("SELECT first,last FROM edit_entries WHERE space_id=?1 ORDER BY first")?;
-            let rows = statement.query_map([&space], |row| Ok((row.get(0)?, row.get(1)?)))?;
-            Ok(rows.collect::<rusqlite::Result<_>>()?)
-        });
-        read.await.unwrap()
+        let state = self.inner.coordination.store.state();
+        super::records::entry_ranges(&state, &self.workspace.id)
     }
 
     /// Record one entry of an edit tool's hunk to `path`, made at `at`, for
@@ -333,11 +351,7 @@ impl Fixture {
 
     /// The numbers of every edit the store keeps.
     async fn kept(&self) -> Vec<u32> {
-        let every = self
-            .inner
-            .coordination
-            .store
-            .read(|db| super::records::every(db));
+        let every = self.inner.coordination.store.read(super::records::every);
         (every.await.unwrap().iter())
             .map(|edit| edit.number)
             .collect()

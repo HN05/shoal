@@ -1,0 +1,75 @@
+[
+  {
+    "alert_id": 5,
+    "alert_seq": 7,
+    "created_at": 1795721037,
+    "forwarded_name": "lead",
+    "forwarded_number": 2,
+    "forwarded_to": "lead",
+    "forwards": true,
+    "id": 1,
+    "in_chat": true,
+    "sender": "space",
+    "sender_id": "work",
+    "sender_name": "worker",
+    "sender_number": 3,
+    "side": "opener",
+    "text": "Postgres?",
+    "thread_id": 1
+  },
+  {
+    "created_at": 1795721037,
+    "id": 2,
+    "sender": "shoal",
+    "side": "holder",
+    "text": "Postgres?",
+    "thread_id": 1,
+    "ui": {
+      "createSurface": {
+        "catalogId": "https://a2ui.org/specification/v1_0/basic_catalog.json",
+        "components": [
+          {
+            "component": "Text",
+            "id": "root",
+            "text": "Which database?"
+          }
+        ],
+        "surfaceId": "choice"
+      },
+      "version": "v1.0"
+    }
+  },
+  {
+    "answer": {
+      "action": "pick",
+      "post": 4,
+      "values": {
+        "database": "sqlite"
+      }
+    },
+    "created_at": 1795721037,
+    "id": 3,
+    "sender": "user",
+    "sender_id": "00000000-0000-0000-0000-000000000000",
+    "side": "opener",
+    "text": "Postgres?",
+    "thread_id": 1
+  },
+  {
+    "answer": {
+      "action": "choice-1"
+    },
+    "created_at": 1795721037,
+    "id": 4,
+    "sender": "shoal",
+    "text": "Postgres?",
+    "thread_id": 1
+  },
+  {
+    "created_at": 1795721037,
+    "id": 5,
+    "sender": "shoal",
+    "text": "Postgres?",
+    "thread_id": 1
+  }
+]

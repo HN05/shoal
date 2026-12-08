@@ -119,21 +119,11 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
                 params![base, stacked],
             )?;
             seeds::parent(db, asking, stacked)?;
-            db.execute(
-                "INSERT INTO threads(id,space_number,number) VALUES (1,9,1)",
-                [],
-            )?;
-            db.execute(
-                "INSERT INTO thread_states(id,space_id,opener,opener_id,holder_id,record)
-                    VALUES (1,?1,'space',?1,?2,
-                        '{\"kind\":\"question\",\"name\":\"Which?\",\"created_at\":1}')",
-                params![asking, stacked],
-            )?;
-            db.execute(
-                "INSERT INTO thread_posts(thread_id,side,sender,sender_id,record)
-                    VALUES (1,'opener','space',?1,'{\"created_at\":1,\"text\":\"Which?\"}')",
-                [asking],
-            )?;
+            let number = shoal_protocol::item_numbers::ItemNumber {
+                space: 9.into(),
+                item: 1,
+            };
+            shoal_coordination::test_support::waiting_thread(db, asking, stacked, number)?;
             shoal_links::issue::details::link(db, holder, issue);
             db.execute(
                 "INSERT INTO resource_pools VALUES (?1,'devices','{}')",

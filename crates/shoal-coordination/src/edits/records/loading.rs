@@ -12,11 +12,12 @@ use shoal_protocol::{
     threads::ThreadSpace,
 };
 use shoal_refs::CommitId;
+use shoal_store::Read;
 use shoal_store::log::{self, Sequence};
 
 use super::body::{StoredEdit, StoredEntry, StoredFile};
 use super::index::Indexed;
-use super::states::{self, Stated, StoredState};
+use super::states::{self, Stated};
 use crate::time::UnixTime;
 
 /// An edit as its entry recorded it, with what its state record changed.
@@ -46,11 +47,9 @@ impl Recorded {
     pub(super) fn stated(&self) -> Stated {
         Stated {
             thread: self.thread,
-            state: StoredState {
-                author: self.author,
-                latest: self.latest.clone(),
-                state: self.state,
-            },
+            author: self.author,
+            latest: self.latest.clone(),
+            state: self.state,
         }
     }
 
@@ -119,10 +118,10 @@ impl Loaded {
             .filter(|thread| self.indexed.thread == Some(*thread));
         let (author, thread, latest, state) = match stated {
             Some(stated) => (
-                stated.state.author,
+                stated.author,
                 stated.thread,
-                stated.state.latest.clone(),
-                stated.state.state,
+                stated.latest.clone(),
+                stated.state,
             ),
             None => (
                 edit.author,
@@ -152,11 +151,14 @@ impl Loaded {
 }
 
 /// The edits of the entries `indexed`, in sequence and then number
-/// order, merged with their state records.
-pub(super) fn load(db: &Connection, indexed: Vec<Indexed>) -> Result<Vec<Recorded>> {
+/// order, merged with their state records. An entry the log no longer
+/// keeps is left out: a read of the log beside the store's thread may
+/// begin after expiry removed an entry that `state`, published before it,
+/// still indexes.
+pub(super) fn load(read: &Read<'_>, indexed: Vec<Indexed>) -> Result<Vec<Recorded>> {
     let sequences: Vec<Sequence> = indexed.iter().map(|entry| entry.sequence).collect();
     let mut bodies: HashMap<Sequence, (UnixTime, StoredEntry)> = HashMap::new();
-    for entry in log::entries_at(db, &sequences)? {
+    for entry in log::entries_at(read, &sequences)? {
         let body = (entry.body.as_ref())
             .with_context(|| format!("edit entry {} has no body", entry.header.sequence))?
             .decode()?;
@@ -164,9 +166,10 @@ pub(super) fn load(db: &Connection, indexed: Vec<Indexed>) -> Result<Vec<Recorde
     }
     let mut recorded = Vec::new();
     for indexed in indexed {
-        let (at, body) = (bodies.remove(&indexed.sequence))
-            .with_context(|| format!("the log keeps no edit entry {}", indexed.sequence))?;
-        let stated = states::of_entry(db, &indexed)?;
+        let Some((at, body)) = bodies.remove(&indexed.sequence) else {
+            continue;
+        };
+        let stated = states::of_entry(read.state(), &indexed);
         let loaded = Loaded { indexed, at, body };
         recorded.extend(loaded.recorded(&stated));
     }

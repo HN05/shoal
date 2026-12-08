@@ -1,0 +1,66 @@
+{
+  "$defs": {
+    "RepositoryId": {
+      "type": "string"
+    },
+    "Sequence": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "blobs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "first": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "last": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "made_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "sequence": {
+      "$ref": "#/$defs/Sequence"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "thread_id": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "sequence",
+    "space_id",
+    "repository_id",
+    "first",
+    "last",
+    "made_at"
+  ],
+  "title": "Indexed",
+  "type": "object"
+}

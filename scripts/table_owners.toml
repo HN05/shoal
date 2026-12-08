@@ -41,16 +41,6 @@ shoal-agents = [
 ]
 shoal-coordination = [
     "access_requests",
-    "edit_entries",
-    "edit_states",
-    "space_current_thread",
-    "thread_code",
-    "thread_holders",
-    "thread_links",
-    "thread_post_edits",
-    "thread_post_files",
-    "thread_posts",
-    "thread_states",
     "threads",
 ]
 shoal-daemon-base = [

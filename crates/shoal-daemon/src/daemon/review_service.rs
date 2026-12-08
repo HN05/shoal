@@ -9,7 +9,7 @@ use shoal_reviews::daemon::{
     Alerts, Approvals, Daemon, Links, Machines, Notices, Permissions, Proposals,
 };
 use shoal_reviews::request::ReviewerStart;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::sync::Arc;
@@ -449,7 +449,7 @@ impl ThreadRecords for ReviewRecords {
 
     fn fixed_finding(
         &self,
-        db: &rusqlite::Connection,
+        db: &Read<'_>,
         workspace: &SpaceId,
         number: ItemNumber,
     ) -> Result<Option<i64>> {
@@ -474,11 +474,11 @@ impl ThreadRecords for ReviewRecords {
         super::threads::findings::release_of_review(tx, review)
     }
 
-    fn review_threads(&self, db: &rusqlite::Connection, review: ReviewId) -> Result<Vec<Thread>> {
+    fn review_threads(&self, db: &Read<'_>, review: ReviewId) -> Result<Vec<Thread>> {
         super::threads::findings::of_review(db, review)
     }
 
-    fn threads(&self, db: &rusqlite::Connection, ids: &[i64]) -> Result<Vec<Thread>> {
+    fn threads(&self, db: &Read<'_>, ids: &[i64]) -> Result<Vec<Thread>> {
         super::threads::findings::by_ids(db, ids)
     }
 }

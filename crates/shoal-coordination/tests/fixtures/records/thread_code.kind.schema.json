@@ -1,0 +1,132 @@
+{
+  "$defs": {
+    "CodeState": {
+      "enum": [
+        "unchanged",
+        "changed",
+        "outdated"
+      ],
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "Lines": {
+      "properties": {
+        "end": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "type": "object"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "blob": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "commit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CommitId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "latest_blob": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "latest_lines": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Lines"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "latest_path": {
+      "type": "string"
+    },
+    "lines": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Lines"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "path": {
+      "type": "string"
+    },
+    "post_id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "snippet": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "space_name": {
+      "$ref": "#/$defs/SpaceName"
+    },
+    "state": {
+      "$ref": "#/$defs/CodeState"
+    }
+  },
+  "required": [
+    "id",
+    "post_id",
+    "space_id",
+    "repository_id",
+    "space_name",
+    "path",
+    "latest_path",
+    "state"
+  ],
+  "title": "StoredCode",
+  "type": "object"
+}

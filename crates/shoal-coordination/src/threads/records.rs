@@ -1,6 +1,5 @@
-//! The rows of threads and their posts.
-use shoal_store::Write;
-use shoal_store::records::Json;
+//! Reading and writing threads and their posts: their records, with the
+//! number core's row of each thread keeps.
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result};
@@ -10,71 +9,105 @@ use shoal_protocol::{
     edits::MAX_ENTRIES_BYTES,
     space_names::SpaceName,
     threads::{
-        Finding, Holder, MAX_THREAD_BYTES, NewPost, Outcome, Post, Resolution, Sender, Side,
-        Thread, ThreadKind, ThreadSpace,
+        Finding, Holder, MAX_THREAD_BYTES, NewPost, Post, Resolution, Sender, Side, Thread,
+        ThreadKind, ThreadSpace,
     },
 };
+use shoal_store::{Key, Read, State, Write};
 
 use super::journal::{self, Posted, Subject};
-use super::stored::{self, PostRecord, StoredPost, StoredThread, ThreadRecord};
-use super::{outcomes, post_columns, post_files};
+use super::stored::{self, StoredPost, StoredResolution, StoredThread};
+use super::{post_columns, post_files};
 use crate::code::NewCode;
 use crate::item_numbers::{self, ItemKind, ItemNumber};
 use crate::time::UnixTime;
 use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::files::SentFile;
 
-/// The filter on a `thread_states` row aliased `t` that keeps open threads.
-pub(super) const OPEN: &str = "t.outcome IS NULL";
+/// The number core's row of each of the threads `ids` keeps, space 0 for
+/// one of a space without a number.
+fn numbers(db: &Connection, ids: &[i64]) -> Result<HashMap<i64, ItemNumber>> {
+    let mut statement = db.prepare_cached(
+        "SELECT id,space_number,number FROM threads WHERE id IN (SELECT value FROM json_each(?1))",
+    )?;
+    let rows = statement.query_map([serde_json::to_string(ids)?], |row| {
+        let space: Option<SpaceNumber> = row.get(1)?;
+        let number = ItemNumber {
+            space: space.unwrap_or(SpaceNumber::new(0)),
+            item: row.get(2)?,
+        };
+        Ok((row.get(0)?, number))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
 
-/// The filter that keeps the threads a number names: those of a space
-/// that has a number.
-const NUMBERED: &str = "n.space_number IS NOT NULL";
+/// Whether `thread` has a number: whether the space it is numbered in has
+/// one.
+pub(super) fn is_numbered(thread: &Thread) -> bool {
+    thread.number.space != SpaceNumber::new(0)
+}
 
-const THREADS: &str = "SELECT t.id,n.space_number,n.number,t.space_id,
-        s.record AS space_record,t.opener,t.holder_id,h.record AS holder_record,
-        h.number AS holder_number,t.opener_id,o.record AS opener_record,o.number AS opener_number,
-        t.outcome,t.outcome_details,t.resolved_by,t.resolved_at,t.severity,t.review_id,t.held,
-        t.record,EXISTS (SELECT 1 FROM space_current_thread c
-            WHERE c.thread_id=t.id AND c.space_id=t.holder_id) AS working
-    FROM thread_states t JOIN threads n ON n.id=t.id LEFT JOIN spaces s ON s.id=t.space_id
-        LEFT JOIN spaces h ON h.id=t.holder_id
-        LEFT JOIN spaces o ON o.id=t.opener_id";
+/// The spaces threads and posts name, each as this machine names it now,
+/// read once.
+struct Spaces<'a> {
+    db: &'a Connection,
+    named: HashMap<SpaceId, ThreadSpace>,
+}
 
-fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
-    let stored = row.get::<_, Json<ThreadRecord>>("record")?.into_inner();
-    let holder = match row.get::<_, SpaceId>("holder_id")?.unless_root() {
+impl<'a> Spaces<'a> {
+    fn new(db: &'a Connection) -> Self {
+        Self {
+            db,
+            named: HashMap::new(),
+        }
+    }
+
+    fn get(&mut self, id: &SpaceId) -> Result<ThreadSpace> {
+        if let Some(named) = self.named.get(id) {
+            return Ok(named.clone());
+        }
+        let named = thread_space(self.db, id)?;
+        self.named.insert(id.clone(), named.clone());
+        Ok(named)
+    }
+
+    /// The space `id`, named as this machine names it, else by `name` and
+    /// `number`, those it had when the record named it.
+    fn party(
+        &mut self,
+        id: &SpaceId,
+        name: &Option<SpaceName>,
+        number: Option<SpaceNumber>,
+    ) -> Result<ThreadSpace> {
+        let now = self.get(id)?;
+        Ok(ThreadSpace {
+            id: id.clone(),
+            name: now.name.or_else(|| name.clone()),
+            number: now.number.or(number),
+        })
+    }
+}
+
+/// `stored`, numbered `number`, without its posts and edits.
+fn thread(
+    state: &State,
+    spaces: &mut Spaces<'_>,
+    stored: &StoredThread,
+    number: ItemNumber,
+) -> Result<Thread> {
+    let holder = match stored.holder_id.clone().unless_root() {
         None => Holder::User,
-        Some(id) => Holder::Space(ThreadSpace {
-            id,
-            name: (shoal_store::space_records::name_if_any(row, "holder_record")?)
-                .or(stored.holder_name),
-            number: row
-                .get::<_, Option<_>>("holder_number")?
-                .or(stored.holder_number),
-        }),
+        Some(id) => Holder::Space(spaces.party(&id, &stored.holder_name, stored.holder_number)?),
     };
-    let opener_space = match party(row, "opener_id")? {
+    let opener_space = match stored.opener_id.clone().and_then(SpaceId::unless_root) {
         None => None,
-        Some(id) => Some(ThreadSpace {
-            id,
-            name: (shoal_store::space_records::name_if_any(row, "opener_record")?)
-                .or(stored.opener_name),
-            number: row
-                .get::<_, Option<_>>("opener_number")?
-                .or(stored.opener_number),
-        }),
+        Some(id) => Some(spaces.party(&id, &stored.opener_name, stored.opener_number)?),
     };
-    let resolution = match super::outcomes::read(row)? {
-        None => None,
-        Some(outcome) => Some(Resolution {
-            outcome,
-            by: row.get("resolved_by")?,
-            by_space: stored.resolver_id.and_then(SpaceId::unless_root),
-            resolved_at: row.get("resolved_at")?,
-        }),
-    };
-    let finding = match (row.get("severity")?, row.get("review_id")?) {
+    let resolution = (stored.resolution.as_ref())
+        .map(StoredResolution::resolution)
+        .transpose()
+        .with_context(|| format!("thread {number} has an invalid outcome"))?;
+    let finding = match (stored.severity, stored.review_id) {
         (None, None) => None,
         (severity, review) => Some(Finding {
             severity,
@@ -82,45 +115,29 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
             reviewer: stored.reviewer,
         }),
     };
+    let space = (spaces.get(&stored.space_id)?.name)
+        .unwrap_or_else(|| SpaceName::from(stored.space_id.to_string()));
     Ok(Thread {
-        id: row.get("id")?,
-        number: ItemNumber {
-            space: row.get("space_number")?,
-            item: row.get("number")?,
-        },
-        space_id: row.get("space_id")?,
-        space: match shoal_store::space_records::name_if_any(row, "space_record")? {
-            Some(name) => name,
-            None => SpaceName::from(row.get::<_, String>("space_id")?),
-        },
+        id: stored.id,
+        number,
+        space_id: stored.space_id.clone(),
+        space,
         kind: stored.kind,
         finding,
-        name: stored.name,
-        opener: row.get("opener")?,
+        name: stored.name.clone(),
+        opener: stored.opener,
         opener_space,
         holder,
         created_at: stored.created_at,
         posts: Vec::new(),
         resolution,
-        working: row.get("working")?,
-        held: row.get("held")?,
+        working: crate::edits::records::works_for(state, &stored.holder_id, stored.id),
+        held: stored.held,
         edits: Vec::new(),
     })
 }
 
-const POSTS: &str = "SELECT p.id,p.thread_id,p.side,p.sender,p.sender_id,s.record AS sender_record,
-        s.number AS sender_number,p.ui,p.answer,p.in_chat,p.forwards,p.alert_id,p.record
-    FROM thread_posts p LEFT JOIN spaces s ON s.id=p.sender_id";
-
-/// The space a party column of `row` names; none for the user, whom space 0
-/// stands for, and for Shoal.
-fn party(row: &rusqlite::Row<'_>, column: &str) -> rusqlite::Result<Option<SpaceId>> {
-    Ok(row
-        .get::<_, Option<SpaceId>>(column)?
-        .and_then(SpaceId::unless_root))
-}
-
-/// The ID a party column records for `sender` from `space`: the space's,
+/// The ID a party field records for `sender` from `space`: the space's,
 /// space 0's for the user, and none for Shoal.
 fn party_id(sender: Sender, space: Option<&SpaceId>) -> Option<SpaceId> {
     match sender {
@@ -130,303 +147,269 @@ fn party_id(sender: Sender, space: Option<&SpaceId>) -> Option<SpaceId> {
     }
 }
 
-fn post(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Post)> {
-    let stored = row.get::<_, Json<PostRecord>>("record")?.into_inner();
-    let space = match party(row, "sender_id")? {
+/// `stored`, without the files, code and edits it names, the space a
+/// forward passed its thread to named as this machine names it now.
+fn post(spaces: &mut Spaces<'_>, stored: &StoredPost) -> Result<Post> {
+    let space = match stored.sender_id.clone().and_then(SpaceId::unless_root) {
         None => None,
-        Some(id) => Some(ThreadSpace {
-            id,
-            name: (shoal_store::space_records::name_if_any(row, "sender_record")?)
-                .or(stored.sender_name),
-            number: row
-                .get::<_, Option<_>>("sender_number")?
-                .or(stored.sender_number),
-        }),
+        Some(id) => Some(spaces.party(&id, &stored.sender_name, stored.sender_number)?),
     };
-    let forwarded = stored.forwarded_to.and_then(SpaceId::unless_root);
-    let forwarded_to = match (row.get::<_, bool>("forwards")?, forwarded) {
+    let forwarded = stored.forwarded_to.clone().and_then(SpaceId::unless_root);
+    let forwarded_to = match (stored.forwards, forwarded) {
         (false, _) => None,
         (true, None) => Some(Holder::User),
-        (true, Some(id)) => Some(Holder::Space(ThreadSpace {
-            id,
-            name: stored.forwarded_name,
-            number: stored.forwarded_number,
-        })),
+        (true, Some(id)) => Some(Holder::Space(spaces.party(
+            &id,
+            &stored.forwarded_name,
+            stored.forwarded_number,
+        )?)),
     };
-    let post = Post {
-        id: row.get("id")?,
+    Ok(Post {
+        id: stored.id,
         created_at: stored.created_at,
-        side: row.get("side")?,
-        sender: row.get("sender")?,
+        side: stored.side,
+        sender: stored.sender,
         space,
         post: NewPost {
-            text: stored.text,
-            ui: (row.get::<_, Option<_>>("ui")?).map(post_columns::read_surface),
-            answer: (row.get::<_, Option<_>>("answer")?).map(post_columns::read_answer),
+            text: stored.text.clone(),
+            ui: stored.ui.clone().map(post_columns::read_surface),
+            answer: stored.answer.clone().map(post_columns::read_answer),
         },
         files: Vec::new(),
         code: Vec::new(),
         edits: Vec::new(),
-        in_chat: row.get("in_chat")?,
+        in_chat: stored.in_chat,
         forwarded_to,
-        alert: match (row.get("alert_id")?, stored.alert_seq) {
+        alert: match (stored.alert_id, stored.alert_seq) {
             (Some(id), Some(seq)) => Some(MarkedAlert { id, seq }),
             _ => None,
         },
-    };
-    Ok((row.get("thread_id")?, post))
+    })
 }
 
-/// The threads `filter` keeps, with the parameters `params`, oldest first,
-/// each with its posts.
-pub(super) fn query(
-    db: &Connection,
-    filter: &str,
-    params: impl rusqlite::Params,
+/// `selected`, oldest first, each with its posts and the files, code and
+/// edits they point at, and its own edits.
+pub(super) fn query<'a>(
+    read: &Read<'_>,
+    selected: impl IntoIterator<Item = &'a StoredThread>,
 ) -> Result<Vec<Thread>> {
-    let mut threads = thread_rows(db, filter, params)?;
+    let mut threads = turns(read, selected)?;
     let ids: Vec<i64> = threads.iter().map(|thread| thread.id).collect();
-    let mut posts = posts_of(db, &ids)?;
-    let mut edits = crate::edits::records::entries(db, &ids, &speaking_times(&posts))?;
+    let mut edits = crate::edits::records::entries(read, &ids, &speaking_times(&threads))?;
+    let post_ids: Vec<i64> = (threads.iter())
+        .flat_map(|thread| thread.posts.iter().map(|post| post.id))
+        .collect();
+    let mut files = post_files::of_posts(read, &post_ids)?;
+    let mut code = crate::code::records::of_posts(read, &post_ids)?;
+    let mut pointed = crate::edits::records::of_posts(read, &post_ids)?;
     for thread in &mut threads {
-        thread.posts = posts.remove(&thread.id).unwrap_or_default();
+        for post in &mut thread.posts {
+            post.files = files.remove(&post.id).unwrap_or_default();
+            post.code = code.remove(&post.id).unwrap_or_default();
+            post.edits = pointed.remove(&post.id).unwrap_or_default();
+        }
         thread.edits = edits.remove(&thread.id).unwrap_or_default();
     }
     Ok(threads)
 }
 
-/// The threads `filter` keeps, with the parameters `params`, oldest first,
-/// each with its posts but none of the files, code or edits they point at,
-/// nor its own edits: what a decision over whose turn it is reads, which
-/// so reads no edit history.
-pub(super) fn turns(
-    db: &Connection,
-    filter: &str,
-    params: impl rusqlite::Params,
+/// `selected`, oldest first, each with its posts but none of the files,
+/// code or edits they point at, nor its own edits: what a decision over
+/// whose turn it is reads, which so reads no edit history.
+pub(super) fn turns<'a>(
+    read: &Read<'_>,
+    selected: impl IntoIterator<Item = &'a StoredThread>,
 ) -> Result<Vec<Thread>> {
-    let mut threads = thread_rows(db, filter, params)?;
-    let ids: Vec<i64> = threads.iter().map(|thread| thread.id).collect();
-    let mut posts: HashMap<i64, Vec<Post>> = HashMap::new();
-    for (thread, post) in post_rows(db, &ids)? {
-        posts.entry(thread).or_default().push(post);
-    }
-    for thread in &mut threads {
-        thread.posts = posts.remove(&thread.id).unwrap_or_default();
+    let mut selected: Vec<&StoredThread> = selected.into_iter().collect();
+    selected.sort_by_key(|stored| stored.id);
+    selected.dedup_by_key(|stored| stored.id);
+    let ids: Vec<i64> = selected.iter().map(|stored| stored.id).collect();
+    let numbers = numbers(read, &ids)?;
+    let mut spaces = Spaces::new(read);
+    let mut threads = Vec::new();
+    for stored in selected {
+        // A thread whose core row a write deleted has no number left.
+        let Some(number) = numbers.get(&stored.id) else {
+            continue;
+        };
+        let mut thread = thread(read.state(), &mut spaces, stored, *number)?;
+        for stored in stored::posts(read.state(), stored.id) {
+            thread.posts.push(post(&mut spaces, stored)?);
+        }
+        threads.push(thread);
     }
     Ok(threads)
 }
 
-/// The rows of the threads `filter` keeps, with the parameters `params`,
-/// oldest first, without their posts and edits.
-fn thread_rows(
-    db: &Connection,
-    filter: &str,
-    params: impl rusqlite::Params,
-) -> Result<Vec<Thread>> {
-    Ok(db
-        .prepare(&format!("{THREADS} {filter} ORDER BY t.id"))?
-        .query_map(params, thread)?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
-}
-
 /// When each thread's posts that speak were made, by thread, which its
 /// edit entries fall between.
-fn speaking_times(posts: &HashMap<i64, Vec<Post>>) -> HashMap<i64, Vec<UnixTime>> {
-    (posts.iter())
-        .map(|(thread, posts)| {
-            let speaking = posts.iter().filter(|post| post.speaks());
-            (*thread, speaking.map(|post| post.created_at).collect())
+fn speaking_times(threads: &[Thread]) -> HashMap<i64, Vec<UnixTime>> {
+    (threads.iter())
+        .map(|thread| {
+            let speaking = thread.posts.iter().filter(|post| post.speaks());
+            (thread.id, speaking.map(|post| post.created_at).collect())
         })
         .collect()
 }
 
-/// The posts of each of the threads `threads`, oldest first, with the
-/// files each sent and the code and edits it points at.
-fn posts_of(db: &Connection, threads: &[i64]) -> Result<HashMap<i64, Vec<Post>>> {
-    let found = post_rows(db, threads)?;
-    let post_ids: Vec<i64> = found.iter().map(|(_, post)| post.id).collect();
-    let mut files = post_files::of_posts(db, &post_ids)?;
-    let mut code = crate::code::records::of_posts(db, &post_ids)?;
-    let mut edits = crate::edits::records::of_posts(db, &post_ids)?;
-    let mut posts: HashMap<i64, Vec<Post>> = HashMap::new();
-    for (thread, mut post) in found {
-        name_forward(db, &mut post)?;
-        post.files = files.remove(&post.id).unwrap_or_default();
-        post.code = code.remove(&post.id).unwrap_or_default();
-        post.edits = edits.remove(&post.id).unwrap_or_default();
-        posts.entry(thread).or_default().push(post);
+/// The number of the thread `id`.
+pub(super) fn number(db: &Connection, id: i64) -> Result<ItemNumber> {
+    numbers(db, &[id])?
+        .remove(&id)
+        .context("the thread was deleted meanwhile")
+}
+
+/// The open threads in which the space `space` posted in its chat.
+pub(super) fn open_with_chat_posts<'a>(state: &'a State, space: &SpaceId) -> Vec<&'a StoredThread> {
+    let posted = stored::find_posts(state, &stored::BY_SENDER, &space_key(space));
+    let threads = posted
+        .filter(|post| post.in_chat)
+        .filter_map(|post| stored::get(state, post.thread_id));
+    threads.filter(|thread| thread.is_open()).collect()
+}
+
+/// The thread core numbers `number`, while its space has that number.
+pub(super) fn by_number(read: &Read<'_>, number: ItemNumber) -> Result<Option<Thread>> {
+    let id: Option<i64> = read
+        .query_row(
+            "SELECT id FROM threads WHERE space_number=?1 AND number=?2",
+            params![number.space, number.item],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match id {
+        Some(id) => by_id(read, id),
+        None => Ok(None),
     }
-    Ok(posts)
-}
-
-/// Name the space a forward `post` passed its thread to as this machine
-/// names it now, while it has the space's record.
-fn name_forward(db: &Connection, post: &mut Post) -> Result<()> {
-    if let Some(Holder::Space(space)) = &mut post.forwarded_to {
-        let now = thread_space(db, &space.id)?;
-        space.name = now.name.or(space.name.take());
-        space.number = now.number.or(space.number);
-    }
-    Ok(())
-}
-
-/// The rows of the posts of the threads `threads`, oldest first, each with
-/// its thread's ID, without the files, code and edits they name.
-fn post_rows(db: &Connection, threads: &[i64]) -> Result<Vec<(i64, Post)>> {
-    Ok(db
-        .prepare(&format!(
-            "{POSTS} WHERE p.thread_id IN (SELECT value FROM json_each(?1)) ORDER BY p.id"
-        ))?
-        .query_map([serde_json::to_string(threads)?], post)?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
-}
-
-/// The thread `number` names, while its space has that number.
-pub(super) fn by_number(db: &Connection, number: ItemNumber) -> Result<Option<Thread>> {
-    Ok(query(
-        db,
-        "WHERE n.space_number=?1 AND n.number=?2",
-        params![number.space, number.item],
-    )?
-    .pop())
 }
 
 /// The thread whose record is `id`.
-pub(super) fn by_id(db: &Connection, id: i64) -> Result<Option<Thread>> {
-    Ok(query(db, "WHERE t.id=?1", [id])?.pop())
+pub(super) fn by_id(read: &Read<'_>, id: i64) -> Result<Option<Thread>> {
+    Ok(query(read, stored::get(read.state(), id))?.pop())
 }
 
 /// The threads a post of which sent the attached file `file`.
-pub(super) fn posting_file(db: &Connection, file: i64) -> Result<Vec<Thread>> {
-    let ids = db
-        .prepare(
-            "SELECT DISTINCT p.thread_id FROM thread_posts p
-                JOIN thread_post_files f ON f.post_id=p.id WHERE f.file_id=?1",
-        )?
-        .query_map([file], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<i64>>>()?;
-    let threads = ids.into_iter().map(|id| by_id(db, id));
-    Ok(threads
-        .collect::<Result<Vec<_>>>()?
-        .into_iter()
-        .flatten()
-        .collect())
+pub(super) fn posting_file(read: &Read<'_>, file: i64) -> Result<Vec<Thread>> {
+    let state = read.state();
+    let posts = post_files::posts_sending(state, file);
+    let threads = (posts.iter())
+        .filter_map(|post| stored::post(state, *post).ok())
+        .filter_map(|post| stored::get(state, post.thread_id));
+    query(read, threads)
 }
 
 /// The thread `item` of the space `space_id`.
-pub(super) fn by_item(db: &Connection, space_id: &SpaceId, item: u32) -> Result<Option<Thread>> {
-    Ok(query(
-        db,
-        &format!("WHERE t.space_id=?1 AND n.number=?2 AND {NUMBERED}"),
-        params![space_id, item],
-    )?
-    .pop())
+pub(super) fn by_item(read: &Read<'_>, space_id: &SpaceId, item: u32) -> Result<Option<Thread>> {
+    let numbers = numbers(read, &ids_of_space(read.state(), space_id))?;
+    let found = (numbers.into_iter())
+        .find(|(_, number)| number.space != SpaceNumber::new(0) && number.item == item);
+    match found {
+        Some((id, _)) => by_id(read, id),
+        None => Ok(None),
+    }
 }
 
 /// The thread `number`, refusing a number that names none, or that names
 /// an approval request.
-pub(super) fn known(db: &Connection, number: ItemNumber) -> Result<Thread> {
-    match by_number(db, number)? {
+pub(super) fn known(read: &Read<'_>, number: ItemNumber) -> Result<Thread> {
+    match by_number(read, number)? {
         Some(thread) => Ok(thread),
-        None => Err(item_numbers::unknown(db, ItemKind::Thread, number)?),
+        None => Err(item_numbers::unknown(read, ItemKind::Thread, number)?),
     }
 }
 
-/// The filter on a `thread_posts` row that keeps a forward of the opener's
-/// role, whose sender opened the thread before.
-const OPENER_FORWARD: &str = "forwards AND side='opener'";
+/// The key an index of threads gives the space `id`.
+pub(super) fn space_key(id: &SpaceId) -> Key {
+    Key::new(id.as_str())
+}
+
+/// Whether `post` forwards the opener's role: its sender opened the thread
+/// before.
+fn forwards_opener(post: &StoredPost) -> bool {
+    post.forwards && post.side == Some(Side::Opener)
+}
 
 /// The numbered threads `space` takes part in, as the space it is numbered
 /// in, its holder, an earlier holder or opener or a space that linked it, or
-/// every numbered thread without one, with `state` kept by `kept`.
+/// every numbered thread without one, as `kept` keeps them.
 pub(super) fn of_space(
-    db: &Connection,
+    read: &Read<'_>,
     space: Option<&SpaceId>,
-    kept: &str,
+    kept: impl Fn(&StoredThread) -> bool,
 ) -> Result<Vec<Thread>> {
-    query(
-        db,
-        &format!(
-            "WHERE {NUMBERED} AND {kept} AND (?1 IS NULL OR t.space_id=?1 OR t.holder_id=?1
-                OR EXISTS (SELECT 1 FROM thread_holders WHERE thread_id=t.id AND space_id=?1)
-                OR EXISTS (SELECT 1 FROM thread_posts
-                    WHERE thread_id=t.id AND {OPENER_FORWARD} AND sender_id=?1)
-                OR EXISTS (SELECT 1 FROM thread_links WHERE thread_id=t.id AND space_id=?1))"
-        ),
-        [space],
-    )
+    let state = read.state();
+    let selected = stored::all(state).filter(|stored| {
+        kept(stored) && space.is_none_or(|space| takes_part(state, stored, space))
+    });
+    let threads = query(read, selected)?;
+    Ok(threads.into_iter().filter(is_numbered).collect())
+}
+
+/// Whether the space `space` takes part in the thread `stored`: as the
+/// space it is numbered in, its holder, an earlier holder or opener, or a
+/// space that linked it.
+fn takes_part(state: &State, stored: &StoredThread, space: &SpaceId) -> bool {
+    stored.space_id == *space
+        || stored.holder_id == *space
+        || stored::holders(state, stored.id).contains(space)
+        || (stored::posts(state, stored.id).iter())
+            .any(|post| forwards_opener(post) && post.sender_id.as_ref() == Some(space))
+        || stored::linkers(state, stored.id).contains(space)
 }
 
 /// Every open thread with a post, oldest first.
-pub(super) fn open_with_posts(db: &Connection) -> Result<Vec<Thread>> {
-    query(
-        db,
-        &format!(
-            "WHERE {NUMBERED} AND {OPEN}
-                AND EXISTS (SELECT 1 FROM thread_posts WHERE thread_id=t.id)"
-        ),
-        [],
-    )
+pub(super) fn open_with_posts(read: &Read<'_>) -> Result<Vec<Thread>> {
+    let state = read.state();
+    let selected = stored::all(state)
+        .filter(|stored| stored.is_open() && !stored::posts(state, stored.id).is_empty());
+    let threads = query(read, selected)?;
+    Ok(threads.into_iter().filter(is_numbered).collect())
 }
 
 /// The spaces that took part in the thread `id` before: every holder it
 /// has had, and every space that passed its opener's role on.
-pub(super) fn earlier_parties(db: &Connection, id: i64) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT space_id FROM thread_holders WHERE thread_id=?1
-            UNION SELECT sender_id FROM thread_posts
-                WHERE thread_id=?1 AND {OPENER_FORWARD} AND sender_id<>?2"
-        ))?
-        .query_map(params![id, SpaceId::ROOT], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub(super) fn earlier_parties(state: &State, id: i64) -> Vec<SpaceId> {
+    let mut parties = stored::holders(state, id);
+    let forwarders = (stored::posts(state, id).into_iter())
+        .filter(|post| forwards_opener(post))
+        .filter_map(|post| post.sender_id.clone())
+        .filter(|sender| !sender.is_root());
+    for sender in forwarders {
+        if !parties.contains(&sender) {
+            parties.push(sender);
+        }
+    }
+    parties
 }
 
 /// The side of the thread `id` the space `space`, or the user without
 /// one, took part on before, which it posts on still: the opener's for one
 /// that passed the opener's role on, else the holder's for a space that
 /// held it.
-pub(super) fn earlier_side(
-    db: &Connection,
-    id: i64,
-    space: Option<&SpaceId>,
-) -> Result<Option<Side>> {
-    let opened = shoal_store::exists(
-        db,
-        &format!(
-            "SELECT 1 FROM thread_posts WHERE thread_id=?1 AND {OPENER_FORWARD} AND sender_id=?2"
-        ),
-        params![id, SpaceId::or_root(space)],
-    )?;
-    let held = shoal_store::exists(
-        db,
-        "SELECT 1 FROM thread_holders WHERE thread_id=?1 AND space_id=?2",
-        params![id, space],
-    )?;
-    Ok(match (opened, held) {
+pub(super) fn earlier_side(state: &State, id: i64, space: Option<&SpaceId>) -> Option<Side> {
+    let sender = SpaceId::or_root(space);
+    let opened = (stored::posts(state, id).into_iter())
+        .any(|post| forwards_opener(post) && post.sender_id.as_ref() == Some(&sender));
+    let held = space.is_some_and(|space| stored::holders(state, id).contains(space));
+    match (opened, held) {
         (true, _) => Some(Side::Opener),
         (false, true) => Some(Side::Holder),
         (false, false) => None,
-    })
+    }
 }
 
 /// Link the thread `id` for the space `space` while this machine has it,
 /// as a participant's post does.
 pub(super) fn link_here(tx: &Write<'_>, space: &SpaceId, id: i64) -> Result<()> {
-    tx.execute(
-        "INSERT OR IGNORE INTO thread_links(space_id,thread_id)
-            SELECT ?1,?2 WHERE EXISTS (SELECT 1 FROM spaces WHERE id=?1)",
-        params![space, id],
-    )?;
+    if shoal_store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [space])? {
+        stored::set_link(tx, space, id, true);
+    }
     Ok(())
 }
 
 /// The spaces that linked the thread `id`.
-pub(super) fn linkers(db: &Connection, id: i64) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare("SELECT space_id FROM thread_links WHERE thread_id=?1")?
-        .query_map([id], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub(super) fn linkers(state: &State, id: i64) -> Vec<SpaceId> {
+    stored::linkers(state, id)
 }
 
 /// What a new thread is: its kind and name, who opened it, the space it is
@@ -471,9 +454,9 @@ impl<'a> Opener<'a> {
 /// Record `new` under its space's next number; the thread's record ID.
 pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> {
     let number = item_numbers::next(tx, new.space_id)?;
-    let id = insert_thread_rows(tx, new, number)?;
+    let id = insert_thread_records(tx, new, number)?;
     if let Some(holder) = new.holder {
-        add_holder(tx, id, &holder.id)?;
+        stored::add_holder(tx, id, &holder.id);
     }
     if !new.held {
         let subject = Subject {
@@ -486,71 +469,53 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
     Ok(id)
 }
 
-/// Record the rows of `new` as thread `number`: its number in core and its
-/// state beside it; the thread's record ID.
-fn insert_thread_rows(tx: &Write<'_>, new: &NewThread<'_>, number: ItemNumber) -> Result<i64> {
+/// Record `new` as thread `number`: its number in core and its record
+/// beside it; the thread's record ID.
+fn insert_thread_records(tx: &Write<'_>, new: &NewThread<'_>, number: ItemNumber) -> Result<i64> {
     let opener = new.opener.space();
     tx.execute(
         "INSERT INTO threads(space_number,number) VALUES (?1,?2)",
         params![number.space, number.item],
     )?;
     let id = tx.last_insert_rowid();
-    let stored = StoredThread {
-        kind: new.kind,
-        name: new.name.to_owned(),
-        created_at: UnixTime::now(),
-        holder_name: new.holder.and_then(|holder| holder.name.clone()),
-        holder_number: new.holder.and_then(|holder| holder.number),
-        opener_name: opener.and_then(|opener| opener.name.clone()),
-        opener_number: opener.and_then(|opener| opener.number),
-        resolver_id: None,
-        reviewer: new.finding.is_some_and(|finding| finding.reviewer),
-    };
-    tx.execute(
-        "INSERT INTO thread_states(id,space_id,opener,holder_id,severity,review_id,held,
-                opener_id,record)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-        params![
+    stored::put(
+        tx,
+        StoredThread {
             id,
-            new.space_id,
-            new.opener.sender(),
-            SpaceId::or_root(new.holder.map(|holder| &holder.id)),
-            new.finding.and_then(|finding| finding.severity),
-            new.finding.and_then(|finding| finding.review),
-            new.held,
-            party_id(new.opener.sender(), opener.map(|opener| &opener.id)),
-            Json::<ThreadRecord>::new(stored)
-        ],
-    )?;
+            space_id: new.space_id.clone(),
+            kind: new.kind,
+            name: new.name.to_owned(),
+            created_at: UnixTime::now(),
+            opener: new.opener.sender(),
+            opener_id: party_id(new.opener.sender(), opener.map(|opener| &opener.id)),
+            opener_name: opener.and_then(|opener| opener.name.clone()),
+            opener_number: opener.and_then(|opener| opener.number),
+            holder_id: SpaceId::or_root(new.holder.map(|holder| &holder.id)),
+            holder_name: new.holder.and_then(|holder| holder.name.clone()),
+            holder_number: new.holder.and_then(|holder| holder.number),
+            held: new.held,
+            severity: new.finding.and_then(|finding| finding.severity),
+            review_id: new.finding.and_then(|finding| finding.review),
+            resolution: None,
+            reviewer: new.finding.is_some_and(|finding| finding.reviewer),
+        },
+    );
     Ok(id)
 }
 
 /// The thread `id` as its events name it, and whether it holds its posts;
 /// none once it is gone.
-fn subject(db: &Connection, id: i64) -> Result<Option<(Subject, bool)>> {
-    Ok(db
-        .query_row(
-            "SELECT t.space_id,n.space_number,n.number,t.record,t.held
-                FROM thread_states t JOIN threads n ON n.id=t.id WHERE t.id=?1",
-            [id],
-            |row| {
-                let number = (row.get::<_, Option<SpaceNumber>>(1)?)
-                    .map(|space| -> rusqlite::Result<_> {
-                        Ok(ItemNumber {
-                            space,
-                            item: row.get(2)?,
-                        })
-                    })
-                    .transpose()?;
-                let subject = Subject {
-                    space_id: row.get(0)?,
-                    number,
-                    name: row.get::<_, Json<ThreadRecord>>(3)?.into_inner().name,
-                };
-                Ok((subject, row.get(4)?))
-            },
-        )
-        .optional()?)
+fn subject(read: &Read<'_>, id: i64) -> Result<Option<(Subject, bool)>> {
+    let Some(stored) = stored::get(read.state(), id) else {
+        return Ok(None);
+    };
+    let number = numbers(read, &[id])?.remove(&id);
+    let subject = Subject {
+        space_id: stored.space_id.clone(),
+        number: number.filter(|number| number.space != SpaceNumber::new(0)),
+        name: stored.name.clone(),
+    };
+    Ok(Some((subject, stored.held)))
 }
 
 /// Who sends a post, from which side, none for a participant, and the
@@ -577,8 +542,8 @@ pub(super) struct NewRecord<'a> {
 /// Record `new` with the files it sent and the code it points at; the
 /// post's ID.
 pub(super) fn insert_post(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
-    let post = insert_post_row(tx, new)?;
-    if let Some((subject, false)) = subject(tx, new.thread)? {
+    let post = insert_post_record(tx, new);
+    if let Some((subject, false)) = subject(&tx.read(), new.thread)? {
         let posted = Posted {
             text: &new.post.text,
             sender: new.author.sender,
@@ -588,61 +553,55 @@ pub(super) fn insert_post(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
         journal::record(tx, &subject, journal::posted(&subject, &posted))?;
     }
     let files: Vec<i64> = new.files.iter().map(|file| file.id).collect();
-    post_files::set(tx, post, &files)?;
+    post_files::set(tx, post, &files);
     for code in new.code {
-        crate::code::records::insert(tx, post, code)?;
+        crate::code::records::insert(tx, post, code);
     }
     Ok(post)
 }
 
-/// Record the row of `new`, without the files and code it names; the
-/// post's ID.
-fn insert_post_row(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
+/// Record `new`, without the files and code it names; the post's ID.
+fn insert_post_record(tx: &Write<'_>, new: &NewRecord<'_>) -> i64 {
+    let id = stored::next_post_id(tx);
     let sender = new.author.space;
     let forwarded_to = new.forwards.flatten();
-    let stored = StoredPost {
-        created_at: UnixTime::now(),
-        text: new.post.text.clone(),
-        sender_name: sender.and_then(|space| space.name.clone()),
-        sender_number: sender.and_then(|space| space.number),
-        forwarded_to: (new.forwards.is_some())
-            .then(|| SpaceId::or_root(forwarded_to.map(|space| &space.id))),
-        forwarded_name: forwarded_to.and_then(|space| space.name.clone()),
-        forwarded_number: forwarded_to.and_then(|space| space.number),
-        alert_seq: None,
-    };
-    tx.execute(
-        "INSERT INTO thread_posts(thread_id,side,sender,sender_id,ui,answer,in_chat,forwards,
-                record)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-        params![
-            new.thread,
-            new.author.side,
-            new.author.sender,
-            party_id(new.author.sender, sender.map(|space| &space.id)),
-            (new.post.ui.as_ref()).map(post_columns::surface_column),
-            (new.post.answer.as_ref()).map(post_columns::answer_column),
-            new.in_chat,
-            new.forwards.is_some(),
-            Json::<PostRecord>::new(stored)
-        ],
-    )?;
-    Ok(tx.last_insert_rowid())
+    stored::put_post(
+        tx,
+        StoredPost {
+            id,
+            thread_id: new.thread,
+            created_at: UnixTime::now(),
+            side: new.author.side,
+            sender: new.author.sender,
+            sender_id: party_id(new.author.sender, sender.map(|space| &space.id)),
+            sender_name: sender.and_then(|space| space.name.clone()),
+            sender_number: sender.and_then(|space| space.number),
+            text: new.post.text.clone(),
+            ui: (new.post.ui.as_ref()).map(post_columns::stored_surface),
+            answer: (new.post.answer.as_ref()).map(post_columns::stored_answer),
+            in_chat: new.in_chat,
+            forwards: new.forwards.is_some(),
+            forwarded_to: (new.forwards.is_some())
+                .then(|| SpaceId::or_root(forwarded_to.map(|space| &space.id))),
+            forwarded_name: forwarded_to.and_then(|space| space.name.clone()),
+            forwarded_number: forwarded_to.and_then(|space| space.number),
+            alert_id: None,
+            alert_seq: None,
+        },
+    );
+    id
 }
 
 /// Replace the text of the post `post` with `text`.
 pub(super) fn replace_text(tx: &Write<'_>, post: i64, text: &str) -> Result<()> {
-    let mut stored = stored::post(tx, post)?;
-    stored.text = text.to_owned();
-    write_post(tx, post, stored)
-}
-
-/// Have the post `post` keep `stored` as its record.
-fn write_post(tx: &Write<'_>, post: i64, stored: StoredPost) -> Result<()> {
-    tx.execute(
-        "UPDATE thread_posts SET record=?2 WHERE id=?1",
-        params![post, Json::<PostRecord>::new(stored)],
-    )?;
+    let stored = stored::post(&tx.state(), post)?;
+    stored::put_post(
+        tx,
+        StoredPost {
+            text: text.to_owned(),
+            ..stored
+        },
+    );
     Ok(())
 }
 
@@ -656,58 +615,58 @@ pub(super) fn drop_shoal_posts_since(
     let Some(since) = since else {
         return Ok(0);
     };
-    let shoal_posts: Vec<(i64, UnixTime)> = tx
-        .prepare("SELECT id,record FROM thread_posts WHERE thread_id=?1 AND sender='shoal'")?
-        .query_map([id], |row| {
-            let stored = row.get::<_, Json<PostRecord>>(1)?.into_inner();
-            Ok((row.get(0)?, stored.created_at))
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    let since_then = (shoal_posts.into_iter())
-        .filter(|(_, made)| *made >= since)
-        .map(|(post, _)| post);
+    let state = tx.state();
+    let since_then = (stored::posts(&state, id).into_iter())
+        .filter(|post| post.sender == Sender::Shoal && post.created_at >= since);
     let mut dropped = 0;
     for post in since_then {
-        dropped += tx.execute("DELETE FROM thread_posts WHERE id=?1", [post])?;
+        dropped += usize::from(stored::remove_post(tx, post.id));
     }
     Ok(dropped)
 }
 
 /// Record that the alert `alert` carried the post `post`.
 pub(super) fn set_alert(tx: &Write<'_>, post: i64, alert: MarkedAlert) -> Result<()> {
-    let mut stored = stored::post(tx, post)?;
-    stored.alert_seq = Some(alert.seq);
-    tx.execute(
-        "UPDATE thread_posts SET alert_id=?2,record=?3 WHERE id=?1",
-        params![post, alert.id, Json::<PostRecord>::new(stored)],
-    )?;
+    let stored = stored::post(&tx.state(), post)?;
+    stored::put_post(
+        tx,
+        StoredPost {
+            alert_id: Some(alert.id),
+            alert_seq: Some(alert.seq),
+            ..stored
+        },
+    );
     Ok(())
 }
 
 /// Have the posts the alert `from` carried name its new number `to`.
 pub fn renumber_alert(tx: &Write<'_>, from: i64, to: i64) -> Result<()> {
-    tx.execute(
-        "UPDATE thread_posts SET alert_id=?2 WHERE alert_id=?1",
-        params![from, to],
-    )?;
+    let state = tx.state();
+    let carried = stored::find_posts(&state, &stored::BY_ALERT, &Key::new(from.to_string()));
+    for post in carried {
+        let renumbered = StoredPost {
+            alert_id: Some(to),
+            ..post.clone()
+        };
+        stored::put_post(tx, renumbered);
+    }
     Ok(())
 }
 
 /// Give the thread `id` to `holder`, none for the user.
 pub(super) fn set_holder(tx: &Write<'_>, id: i64, holder: Option<&ThreadSpace>) -> Result<()> {
-    let mut stored = stored::read(tx, id)?;
-    stored.holder_name = holder.and_then(|holder| holder.name.clone());
-    stored.holder_number = holder.and_then(|holder| holder.number);
-    tx.execute(
-        "UPDATE thread_states SET holder_id=?2,record=?3 WHERE id=?1",
-        params![
-            id,
-            SpaceId::or_root(holder.map(|holder| &holder.id)),
-            Json::<ThreadRecord>::new(stored)
-        ],
-    )?;
+    let thread = stored::read(&tx.state(), id)?;
+    stored::put(
+        tx,
+        StoredThread {
+            holder_id: SpaceId::or_root(holder.map(|holder| &holder.id)),
+            holder_name: holder.and_then(|holder| holder.name.clone()),
+            holder_number: holder.and_then(|holder| holder.number),
+            ..thread
+        },
+    );
     if let Some(holder) = holder {
-        add_holder(tx, id, &holder.id)?;
+        stored::add_holder(tx, id, &holder.id);
     }
     crate::edits::records::drop_stale_switches(tx, id)
 }
@@ -719,18 +678,17 @@ pub(super) fn set_opener(tx: &Write<'_>, id: i64, opener: Option<&ThreadSpace>) 
         Some(_) => Sender::Space,
         None => Sender::User,
     };
-    let mut stored = stored::read(tx, id)?;
-    stored.opener_name = opener.and_then(|opener| opener.name.clone());
-    stored.opener_number = opener.and_then(|opener| opener.number);
-    tx.execute(
-        "UPDATE thread_states SET opener=?2,opener_id=?3,record=?4 WHERE id=?1",
-        params![
-            id,
-            sender,
-            SpaceId::or_root(opener.map(|opener| &opener.id)),
-            Json::<ThreadRecord>::new(stored)
-        ],
-    )?;
+    let thread = stored::read(&tx.state(), id)?;
+    stored::put(
+        tx,
+        StoredThread {
+            opener: sender,
+            opener_id: Some(SpaceId::or_root(opener.map(|opener| &opener.id))),
+            opener_name: opener.and_then(|opener| opener.name.clone()),
+            opener_number: opener.and_then(|opener| opener.number),
+            ..thread
+        },
+    );
     Ok(())
 }
 
@@ -744,75 +702,45 @@ fn resolver_id(resolution: &Resolution) -> Option<SpaceId> {
     }
 }
 
-fn add_holder(tx: &Write<'_>, id: i64, holder: &SpaceId) -> Result<()> {
-    tx.execute(
-        "INSERT OR IGNORE INTO thread_holders(thread_id,space_id) VALUES (?1,?2)",
-        params![id, holder],
-    )?;
-    Ok(())
-}
-
 /// Record `resolution` on the thread `id`, or reopen it without one.
 pub(super) fn set_resolution(
     tx: &Write<'_>,
     id: i64,
     resolution: Option<&Resolution>,
 ) -> Result<()> {
-    let before = outcome_of(tx, id)?;
-    write_resolution(tx, id, resolution)?;
+    let thread = stored::read(&tx.state(), id)?;
+    let before = (thread.resolution.as_ref())
+        .map(StoredResolution::resolution)
+        .transpose()?
+        .map(|resolution| resolution.outcome);
+    let resolved = StoredThread {
+        resolution: resolution
+            .map(|resolution| StoredResolution::of(resolution, resolver_id(resolution))),
+        ..thread
+    };
+    stored::put(tx, resolved);
+    crate::edits::records::drop_stale_switches(tx, id)?;
     let after = resolution.map(|resolution| &resolution.outcome);
     if before.as_ref() != after
-        && let Some((subject, false)) = subject(tx, id)?
+        && let Some((subject, false)) = subject(&tx.read(), id)?
     {
         journal::record(tx, &subject, journal::resolved(&subject, after))?;
     }
     Ok(())
 }
 
-/// Have the row of the thread `id` hold `resolution`, or none.
-fn write_resolution(tx: &Write<'_>, id: i64, resolution: Option<&Resolution>) -> Result<()> {
-    let (outcome, details) = match resolution {
-        Some(resolution) => {
-            let (kind, details) = super::outcomes::columns(&resolution.outcome);
-            (Some(kind), details)
-        }
-        None => (None, None),
-    };
-    let mut stored = stored::read(tx, id)?;
-    stored.resolver_id = resolution.and_then(resolver_id);
-    tx.execute(
-        "UPDATE thread_states SET outcome=?2,outcome_details=?3,resolved_by=?4,resolved_at=?5,
-                record=?6
-            WHERE id=?1",
-        params![
-            id,
-            outcome,
-            details,
-            resolution.map(|resolution| resolution.by),
-            resolution.map(|resolution| resolution.resolved_at),
-            Json::<ThreadRecord>::new(stored)
-        ],
-    )?;
-    crate::edits::records::drop_stale_switches(tx, id)
-}
-
-/// The outcome the thread `id` records, none while it is open.
-fn outcome_of(db: &Connection, id: i64) -> Result<Option<Outcome>> {
-    Ok(db
-        .query_row(
-            "SELECT outcome,outcome_details FROM thread_states WHERE id=?1",
-            [id],
-            outcomes::read,
-        )
-        .optional()?
-        .flatten())
-}
-
 /// Let the threads `held`, which held their posts, post as any thread
 /// does, recording that each opened with the posts it held.
 pub(super) fn release(tx: &Write<'_>, held: &[Thread]) -> Result<()> {
     for thread in held {
-        tx.execute("UPDATE thread_states SET held=0 WHERE id=?1", [thread.id])?;
+        let stored = stored::read(&tx.state(), thread.id)?;
+        stored::put(
+            tx,
+            StoredThread {
+                held: false,
+                ..stored
+            },
+        );
         let subject = Subject::of(thread);
         for event in journal::released(&subject, thread) {
             journal::record(tx, &subject, Some(event))?;
@@ -823,19 +751,8 @@ pub(super) fn release(tx: &Write<'_>, held: &[Thread]) -> Result<()> {
 
 /// Link the thread `id` for the space `space`, or unlink it; whether that
 /// changed anything.
-pub(super) fn set_link(tx: &Write<'_>, space: &SpaceId, id: i64, linked: bool) -> Result<bool> {
-    let changed = if linked {
-        tx.execute(
-            "INSERT OR IGNORE INTO thread_links(space_id,thread_id) VALUES (?1,?2)",
-            params![space, id],
-        )?
-    } else {
-        tx.execute(
-            "DELETE FROM thread_links WHERE space_id=?1 AND thread_id=?2",
-            params![space, id],
-        )?
-    };
-    Ok(changed > 0)
+pub(super) fn set_link(tx: &Write<'_>, space: &SpaceId, id: i64, linked: bool) -> bool {
+    stored::set_link(tx, space, id, linked)
 }
 
 /// Refuse `thread` once it takes more than one response carries, which
@@ -900,8 +817,8 @@ pub(super) fn ensure_held_by(thread: &Thread, seen: &Holder) -> Result<()> {
 }
 
 /// The thread `id` as recorded now, which the caller just changed.
-pub(super) fn reread(db: &Connection, id: i64) -> Result<Thread> {
-    by_id(db, id)?.context("the thread was deleted meanwhile")
+pub(super) fn reread(tx: &Write<'_>, id: i64) -> Result<Thread> {
+    by_id(&tx.read(), id)?.context("the thread was deleted meanwhile")
 }
 
 /// Renumber the thread `id` as the next item of the space `to`, which it
@@ -913,11 +830,19 @@ pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumb
         "UPDATE threads SET space_number=?2,number=?3 WHERE id=?1",
         params![id, number.space, number.item],
     )?;
-    tx.execute(
-        "UPDATE thread_states SET space_id=?2,opener_id=iif(opener_id=space_id,?2,opener_id)
-            WHERE id=?1",
-        params![id, to],
-    )?;
+    let thread = stored::read(&tx.state(), id)?;
+    let opened_here = thread.opener_id.as_ref() == Some(&thread.space_id);
+    stored::put(
+        tx,
+        StoredThread {
+            opener_id: match opened_here {
+                true => Some(to.clone()),
+                false => thread.opener_id.clone(),
+            },
+            space_id: to.clone(),
+            ..thread
+        },
+    );
     crate::edits::records::drop_stale_switches(tx, id)?;
     Ok(number)
 }
@@ -925,37 +850,169 @@ pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumb
 /// Number the threads of the space `id` by `number`, the space's number
 /// from now on; 0, a space without one, leaves them unnumbered.
 pub fn number_space(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result<()> {
-    tx.execute(
-        "UPDATE threads SET space_number=NULLIF(?2,0)
-            WHERE id IN (SELECT id FROM thread_states WHERE space_id=?1)",
-        params![id, number],
-    )?;
+    for thread in ids_of_space(&tx.state(), id) {
+        tx.execute(
+            "UPDATE threads SET space_number=NULLIF(?2,0) WHERE id=?1",
+            params![thread, number],
+        )?;
+    }
     Ok(())
+}
+
+/// The threads numbered in the space `id`.
+fn ids_of_space(state: &State, id: &SpaceId) -> Vec<i64> {
+    (stored::find(state, &stored::THREADS_BY_SPACE, &space_key(id)))
+        .map(|thread| thread.id)
+        .collect()
 }
 
 /// Delete the threads of the space `id`, with their posts and the edits
 /// made for them, once this machine keeps no record of the space.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM threads WHERE id IN (SELECT id FROM thread_states WHERE space_id=?1)",
-        [id],
-    )?;
+    delete(tx, &ids_of_space(&tx.state(), id))
+}
+
+/// Delete the threads `ids`, with what goes with each. An edit for one is
+/// for no thread from then on.
+pub(crate) fn delete(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
+    for id in ids {
+        tx.execute("DELETE FROM threads WHERE id=?1", [id])?;
+    }
     Ok(())
+}
+
+/// Record an open question numbered `number` that the space `space`
+/// opened, held by `holder`; its record ID.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn seed(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    holder: &SpaceId,
+    number: ItemNumber,
+) -> Result<i64> {
+    tx.execute(
+        "INSERT INTO threads(space_number,number) VALUES (?1,?2)",
+        params![number.space, number.item],
+    )?;
+    let id = tx.last_insert_rowid();
+    stored::put(
+        tx,
+        StoredThread {
+            id,
+            space_id: space.clone(),
+            kind: ThreadKind::Question,
+            name: "Which?".into(),
+            created_at: UnixTime::from_seconds(1),
+            opener: Sender::Space,
+            opener_id: Some(space.clone()),
+            opener_name: None,
+            opener_number: None,
+            holder_id: holder.clone(),
+            holder_name: None,
+            holder_number: None,
+            held: false,
+            severity: None,
+            review_id: None,
+            resolution: None,
+            reviewer: false,
+        },
+    );
+    stored::add_holder(tx, id, holder);
+    Ok(id)
+}
+
+/// The number each thread numbered in the space `id` has, none for an
+/// unnumbered one, by the thread's record ID.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn numbers_of_space(read: &Read<'_>, id: &SpaceId) -> Result<Vec<Option<u32>>> {
+    let ids = ids_of_space(read.state(), id);
+    let numbers = numbers(read, &ids)?;
+    Ok((ids.iter())
+        .map(|id| {
+            numbers
+                .get(id)
+                .map(|number| number.space.get())
+                .filter(|space| *space != 0)
+        })
+        .collect())
+}
+
+/// Have the user open and hold the thread `id`, numbered in space 0, as a
+/// test of who takes part in it needs.
+#[cfg(test)]
+pub(crate) fn give_to_user(tx: &Write<'_>, id: i64) -> Result<()> {
+    let thread = stored::read(&tx.state(), id)?;
+    let root = SpaceId::root();
+    stored::put(
+        tx,
+        StoredThread {
+            space_id: root.clone(),
+            holder_id: root,
+            ..thread
+        },
+    );
+    Ok(())
+}
+
+/// Make the thread numbered `number` the space `space`'s, numbered and
+/// opened there.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn give_to(tx: &Write<'_>, number: ItemNumber, space: &SpaceId) -> Result<()> {
+    let id: Option<i64> = tx
+        .query_row(
+            "SELECT id FROM threads WHERE space_number=?1 AND number=?2",
+            params![number.space, number.item],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(thread) = id.and_then(|id| stored::get(&tx.state(), id).cloned()) else {
+        return Ok(());
+    };
+    stored::put(
+        tx,
+        StoredThread {
+            space_id: space.clone(),
+            opener_id: Some(space.clone()),
+            ..thread
+        },
+    );
+    Ok(())
+}
+
+/// Record a post of the space `space` in the thread `thread`; its record
+/// ID.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn seed_post(tx: &Write<'_>, thread: i64, space: &SpaceId) -> Result<i64> {
+    let post = NewPost {
+        text: "Here".into(),
+        ..NewPost::default()
+    };
+    let new = NewRecord {
+        thread,
+        author: Author {
+            side: Some(Side::Opener),
+            sender: Sender::Space,
+            space: Some(&ThreadSpace::here(space.clone())),
+        },
+        post: &post,
+        files: &[],
+        code: &[],
+        in_chat: false,
+        forwards: None,
+    };
+    insert_post(tx, &new)
 }
 
 /// The space `id` by its number and name while this machine has it.
 pub fn thread_space(db: &Connection, id: &SpaceId) -> Result<ThreadSpace> {
     let named: Option<(Option<SpaceNumber>, SpaceName)> = db
-        .query_row(
-            "SELECT number,record FROM spaces WHERE id=?1",
-            [id],
-            |row| {
-                Ok((
-                    row.get(0)?,
-                    shoal_store::space_records::name(row, "record")?,
-                ))
-            },
-        )
+        .prepare_cached("SELECT number,record FROM spaces WHERE id=?1")?
+        .query_row([id], |row| {
+            Ok((
+                row.get(0)?,
+                shoal_store::space_records::name(row, "record")?,
+            ))
+        })
         .optional()?;
     Ok(match named {
         Some((number, name)) => ThreadSpace {

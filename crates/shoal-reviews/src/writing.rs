@@ -83,7 +83,7 @@ impl Reviews {
                     code: &code,
                 };
                 let thread = records.threads().open_finding(tx, &finding)?;
-                records.threads().threads(tx, &[thread])
+                records.threads().threads(&tx.read(), &[thread])
             })
             .await?;
         daemon
@@ -119,7 +119,11 @@ impl Reviews {
             .store
             .write(move |tx| {
                 ensure_pending(store::state(tx, id)?, id)?;
-                let Some(thread) = records.threads().fixed_finding(tx, &workspace, number)? else {
+                let Some(thread) =
+                    records
+                        .threads()
+                        .fixed_finding(&tx.read(), &workspace, number)?
+                else {
                     return Ok(None);
                 };
                 ensure!(
@@ -127,7 +131,11 @@ impl Reviews {
                     "say why the problem of finding {number} remains"
                 );
                 store::reopens::hold(tx, id, thread, &reason)?;
-                Ok(records.threads().threads(tx, &[thread])?.into_iter().next())
+                Ok(records
+                    .threads()
+                    .threads(&tx.read(), &[thread])?
+                    .into_iter()
+                    .next())
             })
             .await?;
         Ok(thread)

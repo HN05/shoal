@@ -12,7 +12,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{space_names::SpaceSelector, state::SpaceOperationKind};
 use shoal_spaces::space_operations::SpaceOperations;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::collections::{HashMap, HashSet};
 
 impl SpaceRecords for AgentRecords {
@@ -62,7 +62,7 @@ impl SpaceRecords for AgentRecords {
 
     fn space_status(
         &self,
-        db: &Connection,
+        db: &Read<'_>,
         id: &SpaceId,
         pushing: &dyn Fn(&str) -> bool,
     ) -> Result<Option<SpaceStatus>> {

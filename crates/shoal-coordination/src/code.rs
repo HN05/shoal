@@ -13,6 +13,7 @@ mod versions;
 pub use following::Followed;
 pub(crate) use recording::NewCode;
 pub use recording::{canonical, relative};
+pub(crate) use records::CodeKind;
 
 /// The spaces whose versions `code` keeps, by repository.
 pub(crate) fn versioned(code: &[NewCode]) -> BTreeMap<RepositoryId, BTreeSet<SpaceId>> {

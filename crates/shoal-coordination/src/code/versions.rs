@@ -43,7 +43,7 @@ impl Coordination {
     async fn keep_versions_of(&self, repo: &Repository, space: &SpaceId) -> Result<bool> {
         let reference = git::code_versions::reference(space.as_str());
         let id = space.clone();
-        let blobs = self.store.read(move |db| records::kept(db, &id)).await?;
+        let blobs = records::kept(&self.store.state(), &id);
         git::code_versions::keep(&repo.path, &reference, &blobs).await
     }
 
@@ -52,9 +52,7 @@ impl Coordination {
     /// caller holds; whether one changed, which leaves versions to prune.
     pub async fn expire_code_versions(&self, repo: &Repository) -> Result<bool> {
         let repository = repo.id.clone();
-        let recorded = (self.store)
-            .read(move |db| records::spaces_in(db, &repository))
-            .await?;
+        let recorded = records::spaces_in(&self.store.state(), &repository);
         let mut spaces: BTreeSet<String> = recorded.iter().map(|space| space.to_string()).collect();
         spaces.extend(git::code_versions::spaces(&repo.path).await?);
         let mut changed = false;

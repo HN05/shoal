@@ -900,7 +900,7 @@ pub trait SpaceRecords: Send + Sync {
     /// approved; none once the space is gone.
     fn space_status(
         &self,
-        db: &Connection,
+        read: &Read<'_>,
         id: &SpaceId,
         pushing: &dyn Fn(&str) -> bool,
     ) -> Result<Option<SpaceStatus>>;
@@ -1019,7 +1019,7 @@ pub trait ApprovalRecords: Send + Sync {
 #[interface]
 pub trait ThreadRecords: Send + Sync {
     /// Whether a thread the space `id` opened waits for its holder.
-    fn waits_for_holder(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+    fn waits_for_holder(&self, read: &Read<'_>, id: &SpaceId) -> Result<bool>;
 }
 
 /// The registered repositories.

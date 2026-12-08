@@ -459,7 +459,7 @@ pub(super) fn deliver_post(
         }
         reached.push(party);
     }
-    for linker in super::records::linkers(tx, thread.id)? {
+    for linker in super::records::linkers(&tx.state(), thread.id) {
         let linker = Party::Space(linker);
         if !reached.contains(&linker) {
             let texts = Texts::linked(thread, post, &linker);

@@ -53,7 +53,7 @@ struct Below<'a> {
 /// Whether what the store records keeps the space `id` waiting, the spaces
 /// `own` having agents of their own.
 fn recorded_waits(
-    db: &Read,
+    db: &Read<'_>,
     records: &dyn Records,
     id: &SpaceId,
     own: &OwnAgents,

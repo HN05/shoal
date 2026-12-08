@@ -3,7 +3,7 @@
 //! Each interface is `Absent` unless the fixture's records stand in for it.
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_daemon_base::operations::Operations;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -559,7 +559,7 @@ impl ThreadRecords for StandInRecords {
 
     fn fixed_finding(
         &self,
-        _db: &Connection,
+        _read: &Read<'_>,
         workspace: &SpaceId,
         number: ItemNumber,
     ) -> Result<Option<i64>> {
@@ -604,7 +604,7 @@ impl ThreadRecords for StandInRecords {
         Ok(())
     }
 
-    fn review_threads(&self, _db: &Connection, review: ReviewId) -> Result<Vec<Thread>> {
+    fn review_threads(&self, _read: &Read<'_>, review: ReviewId) -> Result<Vec<Thread>> {
         let threads = self.threads.lock().unwrap();
         Ok((threads.iter())
             .filter(|thread| thread.finding.and_then(|finding| finding.review) == Some(review))
@@ -612,7 +612,7 @@ impl ThreadRecords for StandInRecords {
             .collect())
     }
 
-    fn threads(&self, _db: &Connection, ids: &[i64]) -> Result<Vec<Thread>> {
+    fn threads(&self, _read: &Read<'_>, ids: &[i64]) -> Result<Vec<Thread>> {
         let threads = self.threads.lock().unwrap();
         Ok((ids.iter())
             .filter_map(|id| threads.iter().find(|thread| thread.id == *id).cloned())

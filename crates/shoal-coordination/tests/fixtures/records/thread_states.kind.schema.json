@@ -1,0 +1,281 @@
+{
+  "$defs": {
+    "CloseCause": {
+      "enum": [
+        "completion",
+        "removal"
+      ],
+      "type": "string"
+    },
+    "Details": {
+      "additionalProperties": false,
+      "properties": {
+        "cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CloseCause"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "of": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ItemNumber": {
+      "properties": {
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "number": {
+          "type": "string"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "space_number",
+        "item",
+        "number"
+      ],
+      "type": "object"
+    },
+    "OutcomeKind": {
+      "enum": [
+        "answered",
+        "done",
+        "fixed",
+        "false-positive",
+        "wont-fix",
+        "deferred",
+        "duplicate",
+        "withdrawn",
+        "closed"
+      ],
+      "type": "string"
+    },
+    "ReviewId": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "Sender": {
+      "enum": [
+        "user",
+        "space",
+        "shoal"
+      ],
+      "type": "string"
+    },
+    "Severity": {
+      "enum": [
+        "blocker",
+        "should-fix",
+        "nit"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "StoredResolution": {
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/Sender"
+        },
+        "details": {
+          "$ref": "#/$defs/Details"
+        },
+        "outcome": {
+          "$ref": "#/$defs/OutcomeKind"
+        },
+        "resolved_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "resolver_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "outcome",
+        "by",
+        "resolved_at"
+      ],
+      "type": "object"
+    },
+    "ThreadKind": {
+      "enum": [
+        "question",
+        "request",
+        "review"
+      ],
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "held": {
+      "type": "boolean"
+    },
+    "holder_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "holder_name": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "holder_number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "kind": {
+      "$ref": "#/$defs/ThreadKind"
+    },
+    "name": {
+      "type": "string"
+    },
+    "opener": {
+      "$ref": "#/$defs/Sender"
+    },
+    "opener_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "opener_name": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "opener_number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "resolution": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredResolution"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "review_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReviewId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reviewer": {
+      "type": "boolean"
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Severity"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "id",
+    "space_id",
+    "kind",
+    "name",
+    "created_at",
+    "opener",
+    "holder_id"
+  ],
+  "title": "StoredThread",
+  "type": "object"
+}

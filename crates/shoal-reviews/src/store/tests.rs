@@ -65,7 +65,7 @@ fn submit_with(
         records.open_finding(tx, &finding)?;
     }
     for reopen in reopened {
-        if let Some(thread) = records.fixed_finding(tx, &workspace, reopen.thread)? {
+        if let Some(thread) = records.fixed_finding(&tx.read(), &workspace, reopen.thread)? {
             reopens::hold(tx, id, thread, &reopen.reason)?;
         }
     }
@@ -105,7 +105,7 @@ async fn findings_open_threads_and_a_later_review_reopens_a_fix_still_present() 
             // A second submit finds it finished.
             let again = submit_with(tx, &records, first, (0, Vec::new()))?;
             assert_eq!(again, Transition::Stale(ReviewState::Finished));
-            let review = load(tx, &records, first)?.unwrap();
+            let review = load(&tx.read(), &records, first)?.unwrap();
             assert_eq!(review.workspace, "fix-login");
             assert_eq!(review.state, ReviewState::Finished);
             assert_eq!(review.verdict, Some(Verdict::RequestChanges));
@@ -134,17 +134,17 @@ async fn findings_open_threads_and_a_later_review_reopens_a_fix_still_present() 
             let checked = (0, vec![still(fixed), still(wrong)]);
             let submitted = submit_with(tx, &records, second, checked)?;
             assert_eq!(submitted, Transition::Moved);
-            let review = load(tx, &records, second)?.unwrap();
+            let review = load(&tx.read(), &records, second)?.unwrap();
             let reopened: Vec<_> = review.reopened.iter().map(|thread| thread.number).collect();
             assert_eq!(reopened, [fixed]);
             assert_eq!(review.unresolved().count(), 1);
 
-            let listed = list(tx, &records, &["work".into()])?;
+            let listed = list(&tx.read(), &records, &["work".into()])?;
             assert_eq!(
                 listed.iter().map(|review| review.id).collect::<Vec<_>>(),
                 [second, first]
             );
-            let status = latest_status(tx, &records, &SpaceId::from("work"))?.unwrap();
+            let status = latest_status(&tx.read(), &records, &SpaceId::from("work"))?.unwrap();
             assert_eq!((status.id, status.unresolved), (second, 1));
             Ok(())
         })
@@ -198,7 +198,7 @@ async fn submitting_a_cancelled_review_records_nothing_and_is_refused_by_its_sta
             );
             let submitted = submit_with(tx, &records, id, (1, Vec::new()))?;
             assert_eq!(submitted, Transition::Stale(ReviewState::Cancelled));
-            let review = load(tx, &records, id)?.unwrap();
+            let review = load(&tx.read(), &records, id)?.unwrap();
             assert_eq!((review.summary, review.verdict), (None, None));
             let refused = ensure_moved(id, submitted).unwrap_err().to_string();
             assert!(refused.contains("is cancelled"), "{refused}");
@@ -233,7 +233,7 @@ async fn a_reviewer_writes_one_review_at_a_time_and_the_newest_shows_while_it_do
                 "{refused}"
             );
             // The pending review a reviewer writes shows as the latest.
-            let status = latest_status(tx, &records, &SpaceId::from("work"))?.unwrap();
+            let status = latest_status(&tx.read(), &records, &SpaceId::from("work"))?.unwrap();
             assert_eq!((status.id, status.status.as_str()), (first, "reviewing"));
             let submitted = submit_with(tx, &records, first, (0, Vec::new()))?;
             assert_eq!(submitted, Transition::Moved);

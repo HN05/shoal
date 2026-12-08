@@ -529,12 +529,12 @@ author after a claim, its thread after a move, and where following took its
 lines. A read merges an edit with its state record, which most edits never
 have.
 
-An index of the entries by space and range of numbers finds an edit by its
-number without reading the log. It also finds a thread's edits, by the
-thread each entry was recorded for and the thread each state record names.
-A post points at an edit by its entry and number.
+An index record of each entry, by space and range of numbers, finds an edit
+by its number without reading the log. It also finds a thread's edits, by
+the thread each entry was recorded for and the thread each state record
+names. A post points at an edit by its entry and number.
 
-Each index row also names the file versions its entry's edits made. The
+Each index record also names the file versions its entry's edits made. The
 space's ref keeps those, with the versions its state records name, so
 rewriting the ref reads no entry from the log.
 
@@ -543,8 +543,11 @@ rewriting the ref reads no entry from the log.
 An entry stays while the thread it was recorded for lasts, while a state
 record puts one of its edits in a thread, and while a post points at one of
 its edits. Otherwise it expires as checkpoints do, and when this machine
-forgets its space. Expiry removes a whole entry, from its row or its block,
-with its edits' state records.
+forgets its space. Expiry removes a whole entry, from the log or its block,
+with its index record and its edits' state records.
+
+A thread that goes leaves the edits recorded for it, or moved into it, for no
+thread, so they expire as any other edit does.
 
 ## Posting from the chat
 
@@ -732,3 +735,17 @@ The crate's interface reaches what it routes between: the spaces with their
 files and holds, the agents and their queue, the hub, the repositories, the
 reviews and the links. Confining each request to its caller's scope stays with
 the daemon's request dispatch.
+
+### Its records
+
+The crate keeps what it records as record kinds of the store's
+[live state](daemon.md#live-state): threads, their posts with the files and
+code they point at, the spaces that held or linked a thread or work for one,
+scope tokens, the index and state records of edits, and what recording edits
+diffs against. Each goes with what it belongs to, such as a post with its
+thread and a scope token with its space.
+
+Core keeps each thread's row with its number, since other schemas' tables
+refer to a thread, and the thread's record goes with that row. Posts and code
+references take their numbers from their kinds' sequences, which never give
+a number twice, so a number a client holds never names a later record.

@@ -3,9 +3,9 @@ use anyhow::{Result, anyhow};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
-use shoal_store::Write;
 use shoal_store::records::Json;
 use shoal_store::transitions::Transition;
+use shoal_store::{Read, Write};
 
 use records::{ReviewRecord, StoredReview};
 
@@ -287,7 +287,7 @@ pub fn submit(
     if moved != Transition::Moved {
         return Ok(moved);
     }
-    let comments = records.threads().review_threads(tx, id)?.len();
+    let comments = records.threads().review_threads(&tx.read(), id)?.len();
     tx.execute(
         "UPDATE reviews SET verdict=?2 WHERE id=?1",
         params![id, verdict(submitted.approve, comments)],
@@ -345,7 +345,7 @@ pub fn set_posted(db: &Write<'_>, id: ReviewId, posted: &Posted) -> Result<()> {
 const COLUMNS: &str = "id,workspace_id,target,agent,state,verdict,posted,opener,opener_id,record";
 
 /// Review `id` with its threads.
-pub fn load(db: &Connection, records: &dyn Records, id: ReviewId) -> Result<Option<Review>> {
+pub fn load(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Option<Review>> {
     load_record(db, records, id)?
         .map(|review| with_threads(db, records, review))
         .transpose()
@@ -377,7 +377,7 @@ fn named(db: &Connection, records: &dyn Records, mut review: Review) -> Result<O
 }
 
 /// The reviews of the workspaces `ids`, newest first.
-pub fn list(db: &Connection, records: &dyn Records, ids: &[SpaceId]) -> Result<Vec<Review>> {
+pub fn list(db: &Read<'_>, records: &dyn Records, ids: &[SpaceId]) -> Result<Vec<Review>> {
     let reviews = db
         .prepare(&format!(
             "SELECT {COLUMNS} FROM reviews
@@ -397,7 +397,7 @@ pub fn list(db: &Connection, records: &dyn Records, ids: &[SpaceId]) -> Result<V
 /// The finished reviews of commit `head`, oldest first: until each
 /// resolves its threads, no other review of the commit opens a gate.
 pub fn finished_all_at(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     workspace_id: &SpaceId,
     head: &CommitId,
@@ -416,7 +416,7 @@ pub fn finished_all_at(
 /// any reviewer's, or one its writer submitted with comments or approving
 /// the work, so a review that only comments never decides a gate.
 pub fn finished_at(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     workspace_id: &SpaceId,
     head: &CommitId,
@@ -452,7 +452,7 @@ fn records_where(
 /// The workspace's newest review but one its writer has yet to submit; a
 /// reviewer's shows while it reviews.
 pub fn latest(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     workspace_id: &SpaceId,
 ) -> Result<Option<Review>> {
@@ -464,7 +464,7 @@ pub fn latest(
 
 /// The workspace's newest review as lists show it, as [`latest`] picks it.
 pub fn latest_status(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     workspace_id: &SpaceId,
 ) -> Result<Option<ReviewStatus>> {
@@ -524,7 +524,7 @@ fn author(row: &Row) -> rusqlite::Result<Author> {
 }
 
 /// `review` with the threads it opened and those it reopened.
-fn with_threads(db: &Connection, records: &dyn Records, mut review: Review) -> Result<Review> {
+fn with_threads(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Review> {
     review.threads = records.threads().review_threads(db, review.id)?;
     let reopened = reopens::threads(db, review.id)?;
     review.reopened = records.threads().threads(db, &reopened)?;

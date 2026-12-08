@@ -1,0 +1,213 @@
+[
+  {
+    "created_at": 1795721037,
+    "holder_id": "00000000-0000-0000-0000-000000000000",
+    "id": 1,
+    "kind": "question",
+    "name": "Which database?",
+    "opener": "shoal",
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "holder_id": "00000000-0000-0000-0000-000000000000",
+    "id": 2,
+    "kind": "request",
+    "name": "Which database?",
+    "opener": "shoal",
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "held": true,
+    "holder_id": "work",
+    "holder_name": "worker",
+    "holder_number": 3,
+    "id": 3,
+    "kind": "review",
+    "name": "Which database?",
+    "opener": "space",
+    "opener_id": "lead",
+    "opener_name": "lead",
+    "opener_number": 2,
+    "resolution": {
+      "by": "user",
+      "outcome": "fixed",
+      "resolved_at": 1795721100,
+      "resolver_id": "00000000-0000-0000-0000-000000000000"
+    },
+    "review_id": 7,
+    "severity": "should-fix",
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "holder_id": "work",
+    "id": 13,
+    "kind": "review",
+    "name": "Which database?",
+    "opener": "space",
+    "opener_id": "reviewer",
+    "reviewer": true,
+    "severity": "nit",
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "holder_id": "00000000-0000-0000-0000-000000000000",
+    "id": 4,
+    "kind": "question",
+    "name": "Which database?",
+    "opener": "shoal",
+    "resolution": {
+      "by": "space",
+      "details": {
+        "reason": "the caller checks"
+      },
+      "outcome": "wont-fix",
+      "resolved_at": 1795721100,
+      "resolver_id": "work"
+    },
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "holder_id": "00000000-0000-0000-0000-000000000000",
+    "id": 5,
+    "kind": "question",
+    "name": "Which database?",
+    "opener": "shoal",
+    "resolution": {
+      "by": "space",
+      "details": {
+        "issue": "#12"
+      },
+      "outcome": "deferred",
+      "resolved_at": 1795721100,
+      "resolver_id": "work"
+    },
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "holder_id": "00000000-0000-0000-0000-000000000000",
+    "id": 6,
+    "kind": "question",
+    "name": "Which database?",
+    "opener": "shoal",
+    "resolution": {
+      "by": "space",
+      "details": {
+        "of": {
+          "item": 2,
+          "number": "3.2",
+          "space_number": 3
+        }
+      },
+      "outcome": "duplicate",
+      "resolved_at": 1795721100,
+      "resolver_id": "work"
+    },
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "holder_id": "00000000-0000-0000-0000-000000000000",
+    "id": 7,
+    "kind": "question",
+    "name": "Which database?",
+    "opener": "shoal",
+    "resolution": {
+      "by": "space",
+      "details": {
+        "cause": "completion"
+      },
+      "outcome": "closed",
+      "resolved_at": 1795721100,
+      "resolver_id": "work"
+    },
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "holder_id": "00000000-0000-0000-0000-000000000000",
+    "id": 8,
+    "kind": "question",
+    "name": "Which database?",
+    "opener": "shoal",
+    "resolution": {
+      "by": "user",
+      "outcome": "answered",
+      "resolved_at": 1795721100,
+      "resolver_id": "00000000-0000-0000-0000-000000000000"
+    },
+    "severity": "blocker",
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "holder_id": "00000000-0000-0000-0000-000000000000",
+    "id": 9,
+    "kind": "question",
+    "name": "Which database?",
+    "opener": "shoal",
+    "resolution": {
+      "by": "space",
+      "outcome": "done",
+      "resolved_at": 1795721100,
+      "resolver_id": "work"
+    },
+    "severity": "nit",
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "holder_id": "00000000-0000-0000-0000-000000000000",
+    "id": 10,
+    "kind": "question",
+    "name": "Which database?",
+    "opener": "shoal",
+    "resolution": {
+      "by": "space",
+      "details": {
+        "reason": "the caller checks"
+      },
+      "outcome": "false-positive",
+      "resolved_at": 1795721100,
+      "resolver_id": "work"
+    },
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "holder_id": "00000000-0000-0000-0000-000000000000",
+    "id": 11,
+    "kind": "question",
+    "name": "Which database?",
+    "opener": "shoal",
+    "resolution": {
+      "by": "shoal",
+      "outcome": "withdrawn",
+      "resolved_at": 1795721100
+    },
+    "space_id": "work"
+  },
+  {
+    "created_at": 1795721037,
+    "holder_id": "00000000-0000-0000-0000-000000000000",
+    "id": 12,
+    "kind": "question",
+    "name": "Which database?",
+    "opener": "shoal",
+    "resolution": {
+      "by": "shoal",
+      "details": {
+        "cause": "removal"
+      },
+      "outcome": "closed",
+      "resolved_at": 1795721100,
+      "resolver_id": "work"
+    },
+    "space_id": "work"
+  }
+]

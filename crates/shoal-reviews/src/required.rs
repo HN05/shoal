@@ -132,7 +132,7 @@ async fn gate_settings(
 /// the commit whose threads are not all resolved, since a later review
 /// settles none of them, else the newest that judges the commit.
 fn deciding(
-    db: &rusqlite::Connection,
+    db: &shoal_store::Read<'_>,
     records: &dyn Records,
     id: &SpaceId,
     head: &CommitId,

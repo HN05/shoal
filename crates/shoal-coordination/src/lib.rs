@@ -28,10 +28,13 @@ mod coordinators;
 pub mod daemon;
 pub mod edits;
 pub mod follow_ups;
+mod ids;
 mod migrations;
 pub mod permissions;
 pub mod queues;
 pub mod scope;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 pub mod threads;
 
 pub struct Coordination {

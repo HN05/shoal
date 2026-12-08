@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{code::CodeAt, reviews::Severity};
@@ -17,9 +17,10 @@ use shoal_protocol::{
     validate::MAX_MESSAGE_LEN,
 };
 use shoal_refs::CommitId;
-use shoal_store::Write;
+use shoal_store::{Key, Read, State, Write};
 
 use super::records::{self, Author, NewRecord, NewThread, Opener};
+use super::stored::{self, StoredThread};
 use crate::{
     code::NewCode,
     follow_ups::{FollowUp, FollowUps},
@@ -118,11 +119,11 @@ fn finding_code(db: &Connection, workspace: &SpaceId, code: &FindingCode<'_>) ->
 /// The record ID of the thread `number` when it is a finding the workspace
 /// `workspace` holds resolved `fixed`, which a later review may reopen.
 pub fn fixed_finding(
-    db: &Connection,
+    read: &Read<'_>,
     workspace: &SpaceId,
     number: ItemNumber,
 ) -> Result<Option<i64>> {
-    let thread = records::by_number(db, number)?;
+    let thread = records::by_number(read, number)?;
     Ok(thread
         .filter(|thread| is_fixed_finding(thread, workspace))
         .map(|thread| thread.id))
@@ -168,32 +169,36 @@ pub fn is_finding(thread: &Thread) -> bool {
 /// Delete the threads of review `review`, which its writer cancelled while
 /// it was pending.
 pub fn drop_of_review(tx: &Write<'_>, review: ReviewId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM threads WHERE id IN (SELECT id FROM thread_states WHERE review_id=?1)",
-        [review.0],
-    )?;
-    Ok(())
+    let state = tx.state();
+    let ids: Vec<i64> = (of_review_stored(&state, review))
+        .map(|thread| thread.id)
+        .collect();
+    records::delete(tx, &ids)
+}
+
+/// The records of the threads review `review` opened, oldest first.
+fn of_review_stored(state: &State, review: ReviewId) -> impl Iterator<Item = &StoredThread> {
+    stored::find(state, &stored::BY_REVIEW, &Key::new(review.0.to_string()))
 }
 
 /// Let the threads of review `review`, which its writer submitted, post as
 /// any thread does.
 pub fn release_of_review(tx: &Write<'_>, review: ReviewId) -> Result<()> {
-    let held = records::query(tx, "WHERE t.review_id=?1 AND t.held", [review.0])?;
+    let read = tx.read();
+    let held = of_review_stored(read.state(), review).filter(|thread| thread.held);
+    let held = records::query(&read, held)?;
     records::release(tx, &held)
 }
 
 /// The threads review `review` opened, oldest first.
-pub fn of_review(db: &Connection, review: ReviewId) -> Result<Vec<Thread>> {
-    records::query(db, "WHERE t.review_id=?1", [review.0])
+pub fn of_review(read: &Read<'_>, review: ReviewId) -> Result<Vec<Thread>> {
+    records::query(read, of_review_stored(read.state(), review))
 }
 
 /// The threads whose records are `ids`, in that order.
-pub fn by_ids(db: &Connection, ids: &[i64]) -> Result<Vec<Thread>> {
-    let mut threads = records::query(
-        db,
-        "WHERE t.id IN (SELECT value FROM json_each(?1))",
-        params![serde_json::to_string(ids)?],
-    )?;
+pub fn by_ids(read: &Read<'_>, ids: &[i64]) -> Result<Vec<Thread>> {
+    let selected = ids.iter().filter_map(|id| stored::get(read.state(), *id));
+    let mut threads = records::query(read, selected)?;
     threads.sort_by_key(|thread| ids.iter().position(|id| *id == thread.id));
     Ok(threads)
 }

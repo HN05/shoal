@@ -4,7 +4,7 @@ use shoal_protocol::threads::{CloseCause, Outcome};
 use super::*;
 
 #[test]
-fn each_outcome_comes_back_from_its_columns() -> Result<()> {
+fn each_outcome_comes_back_from_its_kind_and_details() -> Result<()> {
     let of = ItemNumber {
         space: 3.into(),
         item: 2,
@@ -31,38 +31,24 @@ fn each_outcome_comes_back_from_its_columns() -> Result<()> {
             cause: CloseCause::Removal,
         },
     ] {
-        let (kind, details) = columns(&recorded);
-        assert_eq!(outcome(kind, details.map(Json::into_inner))?, recorded);
+        let (kind, details) = split(&recorded);
+        assert_eq!(outcome(kind, details)?, recorded);
     }
     Ok(())
 }
 
 #[test]
-fn columns_that_do_not_fit_the_kind_are_refused() {
-    let reason = || {
-        Some(Details {
-            reason: Some("why".into()),
-            ..Details::default()
-        })
+fn details_that_do_not_fit_the_kind_are_refused() {
+    let reason = || Details {
+        reason: Some("why".into()),
+        ..Details::default()
     };
-    let cause = Some(Details {
+    let cause = Details {
         cause: Some(CloseCause::Completion),
         ..Details::default()
-    });
+    };
     assert!(outcome(OutcomeKind::Answered, reason()).is_err());
-    assert!(outcome(OutcomeKind::WontFix, None).is_err());
-    assert!(outcome(OutcomeKind::Closed, None).is_err());
+    assert!(outcome(OutcomeKind::WontFix, Details::default()).is_err());
+    assert!(outcome(OutcomeKind::Closed, Details::default()).is_err());
     assert!(outcome(OutcomeKind::Done, cause).is_err());
-}
-
-/// Details as threads' rows keep them, which take every part of their shape.
-pub(super) fn details() -> Vec<Details> {
-    let details = serde_json::json!([
-        {"reason": "the caller checks"},
-        {"issue": "#12"},
-        {"of": {"space_number": 3, "item": 2, "number": "3.2"}},
-        {"cause": "completion"},
-        {"cause": "removal"},
-    ]);
-    serde_json::from_value(details).unwrap()
 }

@@ -23,7 +23,7 @@ use crate::{model::Space, scope::Caller};
 
 /// The number of the thread of record ID `id`.
 pub fn number_of(db: &Connection, id: i64) -> Result<ItemNumber> {
-    Ok(records::reread(db, id)?.number)
+    records::number(db, id)
 }
 
 /// The reply in the chat that a prompt without text, or one too long for
@@ -64,16 +64,9 @@ fn side_of(thread: &Thread, id: &SpaceId) -> Option<Side> {
 
 /// The open threads whose last post from a side the space `space_id` made
 /// in its chat, each with that post, which a reply there answers.
-fn answered_in_chat(tx: &Connection, space_id: &SpaceId) -> Result<Vec<(Thread, Post)>> {
-    let open = records::query(
-        tx,
-        &format!(
-            "WHERE {} AND EXISTS (SELECT 1 FROM thread_posts
-                WHERE thread_id=t.id AND sender_id=?1 AND in_chat)",
-            records::OPEN
-        ),
-        [space_id],
-    )?;
+fn answered_in_chat(tx: &Write<'_>, space_id: &SpaceId) -> Result<Vec<(Thread, Post)>> {
+    let read = tx.read();
+    let open = records::query(&read, records::open_with_chat_posts(read.state(), space_id))?;
     Ok(open
         .into_iter()
         .filter_map(|thread| {

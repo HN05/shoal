@@ -118,10 +118,7 @@ impl Coordination {
         selector: &SpaceSelector,
     ) -> Result<Option<Thread>> {
         let space = daemon.spaces().space(selector).await?.id;
-        let Some(id) = (self.store)
-            .read(move |tx| records::current_thread(tx, &space))
-            .await?
-        else {
+        let Some(id) = records::current_thread(&self.store.state(), &space) else {
             return Ok(None);
         };
         self.thread_by_id(id).await
@@ -191,7 +188,7 @@ pub(super) fn claim(
     if let Some(thread) = thread {
         rechecks::ensure_receiving(tx, thread, spaces(named))?;
     }
-    restate(tx, records::named(tx, named)?, |edit| {
+    restate(tx, records::named(&tx.read(), named)?, |edit| {
         edit.author = EditAuthor::Agent;
         edit.thread = thread.or(edit.thread);
     })
@@ -199,7 +196,7 @@ pub(super) fn claim(
 
 /// Make the edits `named` someone else's, for no thread.
 fn unclaim(tx: &Write<'_>, named: &[(SpaceId, u32)]) -> Result<Vec<Edit>> {
-    restate(tx, records::named(tx, named)?, |edit| {
+    restate(tx, records::named(&tx.read(), named)?, |edit| {
         edit.author = EditAuthor::Others;
         edit.thread = None;
     })
@@ -209,7 +206,7 @@ fn unclaim(tx: &Write<'_>, named: &[(SpaceId, u32)]) -> Result<Vec<Edit>> {
 /// of any other.
 pub(super) fn add(tx: &Write<'_>, named: &[(SpaceId, u32)], thread: i64) -> Result<Vec<Edit>> {
     rechecks::ensure_receiving(tx, thread, spaces(named))?;
-    restate(tx, records::named(tx, named)?, |edit| {
+    restate(tx, records::named(&tx.read(), named)?, |edit| {
         edit.thread = Some(thread);
     })
 }
@@ -217,7 +214,7 @@ pub(super) fn add(tx: &Write<'_>, named: &[(SpaceId, u32)], thread: i64) -> Resu
 /// Take the edits `named`, which each must be in the thread `thread`,
 /// labelled `label`, out of it.
 fn remove(tx: &Write<'_>, named: &[(SpaceId, u32)], thread: i64, label: &str) -> Result<Vec<Edit>> {
-    let found = records::named(tx, named)?;
+    let found = records::named(&tx.read(), named)?;
     ensure!(
         found.iter().all(|edit| edit.thread == Some(thread)),
         "an edit named is not in thread {label}"
@@ -233,7 +230,7 @@ fn restate(
     change: impl FnMut(&mut records::Recorded),
 ) -> Result<Vec<Edit>> {
     edits.iter_mut().for_each(change);
-    records::restate(tx, &edits)?;
+    records::restate(tx, &edits);
     records::protocol(tx, &edits)
 }
 

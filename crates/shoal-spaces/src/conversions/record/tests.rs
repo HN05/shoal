@@ -33,28 +33,25 @@ async fn a_workspace_becoming_a_chat_keeps_its_threads_and_requests_to_take_acti
     let (kept, replaced): (Vec<(String, String)>, _) = (manager.store)
         .write(move |tx| {
             seeds::ready_workspace(tx, "repo", "w", "fix")?;
-            tx.execute_batch(
-                "INSERT INTO threads(id,space_number,number) VALUES (1,1,1);
-                 INSERT INTO thread_states(id,space_id,opener,opener_id,holder_id,record)
-                     VALUES (1,'w','space','w','00000000-0000-0000-0000-000000000000',
-                         '{\"kind\":\"question\",\"name\":\"Which?\",\"created_at\":1}');",
-            )?;
             let number = |item| shoal_protocol::item_numbers::ItemNumber {
                 space: 1.into(),
                 item,
             };
             let space = "w".into();
+            shoal_coordination::test_support::thread(tx, &space, number(1))?;
             seeds::access_request(tx, "action", &space, ("action/merge", "merge"), number(2))?;
             seeds::access_request(tx, "port", &space, ("port/web", "web"), number(3))?;
             let replaced =
                 crate::conversions::record::replace_workspace(tx, &*records, &"w".into(), &chat)?;
-            let mut kept: Vec<(String, String)> = tx
-                .prepare(
-                    "SELECT 'thread',space_id FROM thread_states
-                     UNION ALL SELECT id,space_id FROM access_requests",
-                )?
+            let threads = shoal_coordination::test_support::thread_numbers(&tx.read(), &space)?;
+            let mut kept: Vec<(String, String)> = (threads.iter())
+                .map(|_| ("thread".to_owned(), space.to_string()))
+                .collect();
+            let requests = tx
+                .prepare("SELECT id,space_id FROM access_requests")?
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?;
+                .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+            kept.extend(requests);
             kept.sort();
             Ok((kept, replaced))
         })

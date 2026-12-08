@@ -139,13 +139,17 @@ fn schema_of(schema: &Schema, db: &Connection, owns: impl Fn(&str) -> bool) -> R
         sql.extend(inserts.map(|row| format!("INSERT INTO \"{table}\" VALUES {row}")));
     }
     sql.extend(statements(db, "trigger", &owns)?);
+    // A schema whose kinds hold all it records makes no objects of its own.
+    let body = match sql.is_empty() {
+        true => String::new(),
+        false => format!("\n{};\n", sql.join(";\n\n")),
+    };
     Ok(format!(
         "-- The schema the migrations of the {} schema make, which a new database\n\
          -- takes. Written by\n\
-         -- {}\n\n{};\n",
+         -- {}\n{body}",
         schema.name,
         command(schema),
-        sql.join(";\n\n")
     ))
 }
 

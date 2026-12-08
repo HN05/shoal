@@ -42,8 +42,15 @@ mod stored;
 pub use chat::{number_of, record_replies as record_chat_replies};
 pub use closing::{close, reopen};
 pub use delivery::Elsewhere;
+pub(crate) use post_files::PostFileKind;
 pub use reading::{newest_waiting_for_user, waiting_count, waiting_on_spaces, waiting_openers};
+#[cfg(test)]
+pub(crate) use records::give_to_user;
 pub use records::{forget_space, number_space, renumber_alert, thread_space};
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use records::{give_to, numbers_of_space, seed, seed_post};
+pub(crate) use stored::get as stored_thread;
+pub(crate) use stored::{HolderKind, LinkKind, PostKind, ThreadStateKind};
 
 impl Coordination {
     /// Open a thread of `kind` named `name` from `caller`, or from the

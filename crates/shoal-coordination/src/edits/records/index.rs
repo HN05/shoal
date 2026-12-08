@@ -1,38 +1,93 @@
-//! The index of edit entries, `edit_entries`: each entry's space, range of
-//! edit numbers and thread, so an edit is found by its number, and a
-//! thread's edits by the thread, without reading the log. Its record names
-//! the file versions the entry's edits made, which the space's ref keeps.
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _, Row, params};
+//! The index of edit entries: each entry's space, range of edit numbers
+//! and thread, so an edit is found by its number, and a thread's edits by
+//! the thread, without reading the log. It also names the file versions
+//! the entry's edits made, which the space's ref keeps.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
-use shoal_store::{Write, log::Sequence, records::Json};
+use shoal_store::kinds::{Index, Reference};
+use shoal_store::{Key, State, Write, log::Sequence};
 
 shoal_store::stored_record! {
-    /// What an index row keeps of its entry beside the columns.
-    pub(super) IndexRecord(StoredIndex) in edit_entries.record;
+    /// An edit entry of the log as the index keeps it.
+    pub(crate) EntryKind(Indexed) kind edit_entries {
+        const REFERENCES: &'static [Reference<Indexed>] = &[Reference::table_cleared(
+            "thread",
+            ("threads", "id"),
+            |entry| entry.thread.map(|thread| Key::new(thread.to_string())),
+            |entry| Indexed {
+                thread: None,
+                ..entry.clone()
+            },
+        )];
+        const UNIQUE: &'static [Index<Indexed>] = &[BY_NUMBERS];
+        const INDEXES: &'static [Index<Indexed>] = &[BY_SPACE, BY_THREAD, BY_REPOSITORY];
+
+        fn key(entry: &Indexed) -> Key {
+            key(entry.sequence)
+        }
+
+        fn space(entry: &Indexed) -> Option<SpaceId> {
+            Some(entry.space.clone())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = EntryWriter;
     samples = tests::samples();
 }
 
-/// The file versions an entry's edits made, each once.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub(super) struct StoredIndex {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub blobs: Vec<String>,
+/// The entry of each space whose first edit has each number.
+const BY_NUMBERS: Index<Indexed> = Index {
+    name: "by_numbers",
+    key: |entry| Some(Key::of(&[entry.space.as_str(), &entry.first.to_string()])),
+};
+
+/// The entries of each space.
+const BY_SPACE: Index<Indexed> = Index {
+    name: "by_space",
+    key: |entry| Some(Key::new(entry.space.as_str())),
+};
+
+/// The entries recorded for each thread.
+pub(super) const BY_THREAD: Index<Indexed> = Index {
+    name: "by_thread",
+    key: |entry| entry.thread.map(thread_key),
+};
+
+/// The entries of edits in each repository.
+const BY_REPOSITORY: Index<Indexed> = Index {
+    name: "by_repository",
+    key: |entry| Some(Key::new(entry.repository.as_str())),
+};
+
+/// The key of the entry `sequence`, which sorts as the number does.
+pub(super) fn key(sequence: Sequence) -> Key {
+    Key::new(format!("{:020}", sequence.get()))
+}
+
+/// The key the thread whose record ID is `thread` takes in an index.
+pub(super) fn thread_key(thread: i64) -> Key {
+    Key::new(thread.to_string())
 }
 
 /// An entry as the index keeps it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Indexed {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Indexed {
     pub sequence: Sequence,
+    #[serde(rename = "space_id")]
     pub space: SpaceId,
+    #[serde(rename = "repository_id")]
+    pub repository: RepositoryId,
     pub first: u32,
     pub last: u32,
     /// The thread its edits were recorded for while the thread lasts.
+    #[serde(rename = "thread_id", default, skip_serializing_if = "Option::is_none")]
     pub thread: Option<i64>,
+    pub made_at: UnixTime,
+    /// The file versions its edits made, each once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blobs: Vec<String>,
 }
 
 impl Indexed {
@@ -40,176 +95,141 @@ impl Indexed {
     pub(super) fn count(&self) -> u32 {
         self.last - self.first + 1
     }
+
+    fn holds(&self, number: u32) -> bool {
+        (self.first..=self.last).contains(&number)
+    }
 }
 
-/// The columns [`indexed`] reads, in its order.
-const COLUMNS: &str = "e.sequence,e.space_id,e.first,e.last,e.thread_id";
-
-fn indexed(row: &Row<'_>) -> rusqlite::Result<Indexed> {
-    Ok(Indexed {
-        sequence: row.get(0)?,
-        space: row.get(1)?,
-        first: row.get(2)?,
-        last: row.get(3)?,
-        thread: row.get(4)?,
-    })
+/// Index `indexed`.
+pub(super) fn insert(tx: &Write<'_>, indexed: Indexed) {
+    tx.put(&EntryWriter::new(), indexed);
 }
 
-/// Index `indexed`, an entry of edits of the repository `repository` made
-/// at `made_at`, which keeps `stored`.
-pub(super) fn insert(
-    tx: &Write<'_>,
-    indexed: &Indexed,
-    repository: &RepositoryId,
-    made_at: UnixTime,
-    stored: StoredIndex,
-) -> Result<()> {
-    tx.prepare_cached(
-        "INSERT INTO edit_entries(sequence,space_id,repository_id,first,last,thread_id,made_at,
-                record)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-    )?
-    .execute(params![
-        indexed.sequence,
-        indexed.space,
-        repository,
-        indexed.first,
-        indexed.last,
-        indexed.thread,
-        made_at,
-        Json::<IndexRecord>::new(stored)
-    ])?;
-    Ok(())
+/// The entries of the space `space`, in number order.
+pub(super) fn of_space(state: &State, space: &SpaceId) -> Vec<Indexed> {
+    let mut found: Vec<Indexed> = (state.find::<EntryKind>(&BY_SPACE, &Key::new(space.as_str())))
+        .cloned()
+        .collect();
+    found.sort_by_key(|entry| entry.first);
+    found
 }
 
 /// The file versions the entries of the space `space` made.
-pub(super) fn blobs_of_space(db: &Connection, space: &SpaceId) -> Result<Vec<String>> {
-    let mut statement = db.prepare_cached("SELECT record FROM edit_entries WHERE space_id=?1")?;
-    let stored = statement.query_map([space], |row| row.get::<_, Json<IndexRecord>>(0))?;
-    let mut blobs = Vec::new();
-    for stored in stored {
-        blobs.extend(stored?.into_inner().blobs);
-    }
-    Ok(blobs)
+pub(super) fn blobs_of_space(state: &State, space: &SpaceId) -> Vec<String> {
+    (state.find::<EntryKind>(&BY_SPACE, &Key::new(space.as_str())))
+        .flat_map(|entry| entry.blobs.iter().cloned())
+        .collect()
 }
 
 /// The entry that holds the edit `number` of the space `space`.
-pub(super) fn holding(db: &Connection, space: &SpaceId, number: u32) -> Result<Option<Indexed>> {
-    let found = (db.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM edit_entries e WHERE e.space_id=?1 AND e.first<=?2
-            ORDER BY e.first DESC LIMIT 1"
-    ))?)
-    .query_row(params![space, number], indexed)
-    .optional()?;
-    Ok(found.filter(|found| found.last >= number))
+pub(super) fn holding(state: &State, space: &SpaceId, number: u32) -> Option<Indexed> {
+    (state.find::<EntryKind>(&BY_SPACE, &Key::new(space.as_str())))
+        .find(|entry| entry.holds(number))
+        .cloned()
 }
 
 /// The newest entries of the space `space` that hold its latest `edits`
 /// edits, newest first.
-pub(super) fn newest(db: &Connection, space: &SpaceId, edits: u32) -> Result<Vec<Indexed>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM edit_entries e WHERE e.space_id=?1 ORDER BY e.first DESC"
-    ))?;
-    let mut rows = statement.query([space])?;
+pub(super) fn newest(state: &State, space: &SpaceId, edits: u32) -> Vec<Indexed> {
     let (mut found, mut held) = (Vec::new(), 0);
-    while held < edits
-        && let Some(row) = rows.next()?
-    {
-        let entry = indexed(row)?;
+    for entry in of_space(state, space).into_iter().rev() {
+        if held >= edits {
+            break;
+        }
         held += entry.count();
         found.push(entry);
     }
-    Ok(found)
+    found
 }
 
 /// The entries that hold an edit for one of the threads `threads`: those
-/// recorded for one, and those whose edits a state record moved into one.
-pub(super) fn of_threads(db: &Connection, threads: &[i64]) -> Result<Vec<Indexed>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM edit_entries e
-            WHERE e.thread_id IN (SELECT value FROM json_each(?1))
-        UNION SELECT {COLUMNS} FROM edit_states s JOIN edit_entries e
-            ON e.sequence=(SELECT sequence FROM edit_entries
-                WHERE space_id=s.space_id AND first<=s.number ORDER BY first DESC LIMIT 1)
-            WHERE s.thread_id IN (SELECT value FROM json_each(?1))
-        ORDER BY 1"
-    ))?;
-    let found = statement.query_map([serde_json::to_string(threads)?], indexed)?;
-    Ok(found.collect::<rusqlite::Result<_>>()?)
+/// recorded for one, and those whose edits a state record moved into
+/// one, in sequence order.
+pub(super) fn of_threads(state: &State, threads: &[i64]) -> Vec<Indexed> {
+    let mut found = std::collections::BTreeMap::new();
+    for thread in threads {
+        for entry in state.find::<EntryKind>(&BY_THREAD, &thread_key(*thread)) {
+            found.insert(entry.sequence, entry.clone());
+        }
+        for (space, number) in super::states::moved_into(state, *thread) {
+            if let Some(entry) = holding(state, &space, number) {
+                found.insert(entry.sequence, entry);
+            }
+        }
+    }
+    found.into_values().collect()
 }
 
 /// The entries `sequences` names, in sequence order.
-pub(super) fn at(db: &Connection, sequences: &[Sequence]) -> Result<Vec<Indexed>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM edit_entries e
-            WHERE e.sequence IN (SELECT value FROM json_each(?1)) ORDER BY e.sequence"
-    ))?;
-    let numbers: Vec<i64> = sequences.iter().map(|sequence| sequence.get()).collect();
-    let found = statement.query_map([serde_json::to_string(&numbers)?], indexed)?;
-    Ok(found.collect::<rusqlite::Result<_>>()?)
+pub(super) fn at(state: &State, sequences: &[Sequence]) -> Vec<Indexed> {
+    let mut found: Vec<Indexed> = (sequences.iter())
+        .filter_map(|sequence| state.get::<EntryKind>(&key(*sequence)))
+        .cloned()
+        .collect();
+    found.sort_by_key(|entry| entry.sequence);
+    found
 }
 
 /// Every entry, in sequence order.
 #[cfg(any(test, feature = "test-support"))]
-pub(super) fn every(db: &Connection) -> Result<Vec<Indexed>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM edit_entries e ORDER BY e.sequence"
-    ))?;
-    let found = statement.query_map([], indexed)?;
-    Ok(found.collect::<rusqlite::Result<_>>()?)
+pub(super) fn every(state: &State) -> Vec<Indexed> {
+    state.all::<EntryKind>().cloned().collect()
 }
 
 /// Whether the space `space` has an entry.
-pub(super) fn has_entries(db: &Connection, space: &SpaceId) -> Result<bool> {
-    shoal_store::exists(db, "SELECT 1 FROM edit_entries WHERE space_id=?1", [space])
+pub(super) fn has_entries(state: &State, space: &SpaceId) -> bool {
+    (state.find::<EntryKind>(&BY_SPACE, &Key::new(space.as_str())))
+        .next()
+        .is_some()
 }
 
 /// The spaces with entries of edits in the repository `repository`.
-pub(super) fn spaces_in(db: &Connection, repository: &RepositoryId) -> Result<Vec<SpaceId>> {
-    let mut statement =
-        db.prepare_cached("SELECT DISTINCT space_id FROM edit_entries WHERE repository_id=?1")?;
-    let found = statement.query_map([repository], |row| row.get(0))?;
-    Ok(found.collect::<rusqlite::Result<_>>()?)
+pub(super) fn spaces_in(state: &State, repository: &RepositoryId) -> Vec<SpaceId> {
+    let spaces: std::collections::BTreeSet<SpaceId> = (state
+        .find::<EntryKind>(&BY_REPOSITORY, &Key::new(repository.as_str())))
+    .map(|entry| entry.space.clone())
+    .collect();
+    spaces.into_iter().collect()
 }
 
-/// What keeps an entry `e`: the thread it was recorded for, a thread a
-/// state record moved one of its edits into, or a post that points at one.
-const UNKEPT: &str = "e.thread_id IS NULL
-    AND NOT EXISTS (SELECT 1 FROM edit_states s WHERE s.space_id=e.space_id
-        AND s.number BETWEEN e.first AND e.last AND s.thread_id IS NOT NULL)
-    AND NOT EXISTS (SELECT 1 FROM thread_post_edits p WHERE p.sequence=e.sequence)";
+/// Whether nothing keeps `entry`: neither the thread it was recorded for,
+/// nor a thread a state record moved one of its edits into, nor a post
+/// that points at one.
+fn unkept(state: &State, entry: &Indexed) -> bool {
+    entry.thread.is_none()
+        && !super::states::any_in_thread(state, entry)
+        && !super::posts::points_at(state, entry.sequence)
+}
 
 /// Up to `limit` of the oldest entries of the repository `repository` made
 /// before `before` that nothing keeps.
 pub(super) fn unkept_before(
-    db: &Connection,
+    state: &State,
     repository: &RepositoryId,
     before: UnixTime,
     limit: u32,
-) -> Result<Vec<Indexed>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM edit_entries e WHERE e.repository_id=?1 AND e.made_at<?2
-            AND {UNKEPT} ORDER BY e.made_at LIMIT ?3"
-    ))?;
-    let found = statement.query_map(params![repository, before, limit], indexed)?;
-    Ok(found.collect::<rusqlite::Result<_>>()?)
+) -> Vec<Indexed> {
+    let mut found: Vec<&Indexed> = (state
+        .find::<EntryKind>(&BY_REPOSITORY, &Key::new(repository.as_str())))
+    .filter(|entry| entry.made_at < before && unkept(state, entry))
+    .collect();
+    found.sort_by_key(|entry| (entry.made_at, entry.sequence));
+    (found.into_iter().take(limit as usize)).cloned().collect()
 }
 
 /// The entries of the space `space` that nothing keeps.
-pub(super) fn unkept_of_space(db: &Connection, space: &SpaceId) -> Result<Vec<Indexed>> {
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT {COLUMNS} FROM edit_entries e WHERE e.space_id=?1 AND {UNKEPT}
-            ORDER BY e.sequence"
-    ))?;
-    let found = statement.query_map([space], indexed)?;
-    Ok(found.collect::<rusqlite::Result<_>>()?)
+pub(super) fn unkept_of_space(state: &State, space: &SpaceId) -> Vec<Indexed> {
+    let mut found: Vec<Indexed> = (of_space(state, space).into_iter())
+        .filter(|entry| unkept(state, entry))
+        .collect();
+    found.sort_by_key(|entry| entry.sequence);
+    found
 }
 
 /// Drop the entry `indexed` from the index.
-pub(super) fn delete(tx: &Write<'_>, indexed: &Indexed) -> Result<()> {
-    tx.prepare_cached("DELETE FROM edit_entries WHERE sequence=?1")?
-        .execute([indexed.sequence])?;
-    Ok(())
+pub(super) fn delete(tx: &Write<'_>, indexed: &Indexed) {
+    tx.remove(&EntryWriter::new(), &key(indexed.sequence));
 }
 
 #[cfg(test)]

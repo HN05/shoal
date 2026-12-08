@@ -9,9 +9,12 @@ fn loaded(thread: Option<i64>) -> Loaded {
         indexed: Indexed {
             sequence: Sequence::new(40),
             space: SpaceId::from("work"),
+            repository: "repo".into(),
             first: 1,
             last: 3,
             thread,
+            made_at: UnixTime::from_seconds(1_795_721_037),
+            blobs: Vec::new(),
         },
         at: UnixTime::from_seconds(1_795_721_037),
         body: super::super::body::tests::samples().remove(0),
@@ -72,27 +75,23 @@ fn an_edit_leaves_the_thread_it_was_recorded_for_once_the_thread_is_gone() {
 fn a_state_record_says_who_made_an_edit_its_thread_and_where_it_went() {
     let claimed = Stated {
         thread: Some(5),
-        state: StoredState {
-            author: EditAuthor::Agent,
-            latest: CodeAt {
-                path: "logo.png".into(),
-                lines: None,
-                blob: None,
-            },
-            state: CodeState::Unchanged,
+        author: EditAuthor::Agent,
+        latest: CodeAt {
+            path: "logo.png".into(),
+            lines: None,
+            blob: None,
         },
+        state: CodeState::Unchanged,
     };
     let followed = Stated {
         thread: None,
-        state: StoredState {
-            author: EditAuthor::Mixed,
-            latest: CodeAt {
-                path: "src/main.rs".into(),
-                lines: Some(Lines { start: 20, end: 20 }),
-                blob: Some("5716ca5987cbf97d6bb54920bea6adde242d87e6".into()),
-            },
-            state: CodeState::Outdated,
+        author: EditAuthor::Mixed,
+        latest: CodeAt {
+            path: "src/main.rs".into(),
+            lines: Some(Lines { start: 20, end: 20 }),
+            blob: Some("5716ca5987cbf97d6bb54920bea6adde242d87e6".into()),
         },
+        state: CodeState::Outdated,
     };
     let stated = HashMap::from([(2, followed), (3, claimed)]);
     let edits = loaded(Some(1)).recorded(&stated);

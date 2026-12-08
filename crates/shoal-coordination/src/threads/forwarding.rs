@@ -101,7 +101,7 @@ impl Forward {
             return Ok(());
         };
         if self.unlink {
-            records::set_link(tx, &forwarder.id, id, false)?;
+            records::set_link(tx, &forwarder.id, id, false);
             Ok(())
         } else {
             records::link_here(tx, &forwarder.id, id)
@@ -150,9 +150,7 @@ fn tell_reopened(
 ) -> Result<()> {
     let text = reopened_text(before, thread, forward);
     let mut reached = reached.to_vec();
-    let linkers = records::linkers(tx, thread.id)?
-        .into_iter()
-        .map(Party::Space);
+    let linkers = (records::linkers(&tx.state(), thread.id).into_iter()).map(Party::Space);
     for party in Party::of(thread, Side::Holder).into_iter().chain(linkers) {
         if !reached.contains(&party) {
             let texts = Texts::notice(text.clone());

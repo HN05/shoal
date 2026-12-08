@@ -669,10 +669,7 @@ impl Edits<'_> {
     /// Every edit recorded, as `number author kind path:lines`.
     async fn recorded(&self) -> Vec<String> {
         use shoal_coordination::edits::records;
-        let edits = (self.f.manager.store)
-            .read(|db| records::every(db))
-            .await
-            .unwrap();
+        let edits = (self.f.manager.store).read(records::every).await.unwrap();
         (edits.iter())
             .map(|edit| {
                 let (number, author, kind) = (edit.number, edit.author, edit.kind);

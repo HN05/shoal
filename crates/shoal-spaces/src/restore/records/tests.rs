@@ -147,15 +147,7 @@ fn removal_records_round_trip_through_their_columns_and_json() -> anyhow::Result
 async fn thread_numbers(manager: &Fixture, id: &SpaceId) -> Vec<Option<u32>> {
     let id = id.clone();
     (manager.store)
-        .read(move |db| {
-            Ok(db
-                .prepare(
-                    "SELECT n.space_number FROM threads n JOIN thread_states t ON t.id=n.id
-                        WHERE t.space_id=?1 ORDER BY n.id",
-                )?
-                .query_map([&id], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?)
-        })
+        .read(move |read| shoal_coordination::test_support::thread_numbers(read, &id))
         .await
         .unwrap()
 }

@@ -1,0 +1,44 @@
+[
+  {
+    "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "id": 1,
+    "latest_blob": "5716ca5987cbf97d6bb54920bea6adde242d87e6",
+    "latest_lines": {
+      "end": 2,
+      "start": 2
+    },
+    "latest_path": "src/lexer.rs",
+    "lines": {
+      "end": 1,
+      "start": 1
+    },
+    "path": "src/lib.rs",
+    "post_id": 1,
+    "repository_id": "repo",
+    "snippet": "fn lex() {}",
+    "space_id": "work",
+    "space_name": "worker",
+    "state": "changed"
+  },
+  {
+    "id": 2,
+    "latest_path": "docs",
+    "path": "docs",
+    "post_id": 1,
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_name": "worker",
+    "state": "unchanged"
+  },
+  {
+    "id": 3,
+    "latest_path": "gone.rs",
+    "path": "gone.rs",
+    "post_id": 1,
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_name": "worker",
+    "state": "outdated"
+  }
+]
