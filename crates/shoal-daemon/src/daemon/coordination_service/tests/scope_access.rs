@@ -820,10 +820,20 @@ async fn below_lead(
         .await
         .unwrap()
         .space_id;
+    let space = manager
+        .spaces
+        .space(&SpaceSelector::id(&lead))
+        .await
+        .unwrap();
+    let repository = space
+        .repository_id()
+        .cloned()
+        .expect("the lead has a repository");
+    let repo = manager.repositories.repository(&repository).await.unwrap();
     let mut below = Vec::new();
     for name in names {
         let given = control_any_space(Acting::Propose);
-        let chat = given_chat(manager, name, "chat", None, Some(&lead), given).await;
+        let chat = given_chat(manager, name, "chat", Some(&repo), Some(&lead), given).await;
         below.push(chat.id);
     }
     (lead, <[SpaceId; 2]>::try_from(below).unwrap())
