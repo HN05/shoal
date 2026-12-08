@@ -331,9 +331,8 @@ shoal reparent 7 0    # Space 7 becomes top-level
 ```
 
 `shoal reparent` moves a space below another one that could take it as a new
-child, or to the top level. Only its parent changes. Its pending approval requests go to the
-parties above it now. Its agent and the coordinators it leaves and gains get an
-alert. A removal or move of either parent or the space refuses it. Removing a
+child, or to the top level. Only its parent changes. Its agent and the
+coordinators it leaves and gains get an alert. A removal or move of either parent or the space refuses it. Removing a
 space removes the spaces below it, so move a child away first to keep it. You
 move only the spaces below your own, into a parent your scope reaches.
 

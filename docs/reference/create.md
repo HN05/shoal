@@ -229,8 +229,8 @@ below the parent stays as it is.
 
 Only its parent changes, as [Reparenting](../design/spaces.md#reparenting)
 says; [`shoal branch base set`](workspaces.md#base-branch) changes the base.
-Its pending approval requests, and those of the spaces below it, go to the
-parties above it now. Its agent and the coordinators it leaves and gains get
+That section also says which pending approval requests go to the parties
+above the space now. Its agent and the coordinators it leaves and gains get
 an alert, except the party that moved it. `shoal log` shows the change as
 `parent_changed`.
 
