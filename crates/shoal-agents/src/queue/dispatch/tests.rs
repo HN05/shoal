@@ -103,6 +103,18 @@ fn waiting(id: &str, work: Work) -> Waiting {
     }
 }
 
+/// What a launch's record keeps once it starts.
+fn launch_waiter() -> Waiter {
+    Waiter {
+        kind: WaitKind::Launch,
+        repository: None,
+        space: None,
+        run: None,
+        queued_at: UnixTime::from_seconds(1),
+        light: false,
+    }
+}
+
 #[test]
 fn each_entry_a_pass_passed_over_waits_for_what_held_it_its_blockers_or_else_its_wake() {
     let update = Work::Restore {
@@ -118,6 +130,8 @@ fn each_entry_a_pass_passed_over_waits_for_what_held_it_its_blockers_or_else_its
             waiting("staggered", launch),
         ],
         blocked: vec!["blocked".into()],
+        waiters: HashMap::from([("no carrier".into(), launch_waiter())]),
+        kept_out: vec!["held by its caller".into()],
         ..WaitingWork::default()
     };
     let admission = Admission {
@@ -140,7 +154,9 @@ fn each_entry_a_pass_passed_over_waits_for_what_held_it_its_blockers_or_else_its
         [
             ("blocked".into(), WaitReason::Blocked),
             ("held".into(), WaitReason::MaxHeavyAgents),
+            ("held by its caller".into(), WaitReason::Other),
             ("moving".into(), WaitReason::Moving),
+            ("no carrier".into(), WaitReason::Other),
             ("restore".into(), WaitReason::Update),
             ("staggered".into(), WaitReason::Other),
         ]

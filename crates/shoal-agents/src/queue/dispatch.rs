@@ -122,6 +122,9 @@ struct WaitingWork {
     blocked: Vec<QueueEntryId>,
     /// The paused commands among `entries`, whose admission resumes them.
     resumes: HashSet<QueueEntryId>,
+    /// The entries a caller holds to start itself, or that wait for their
+    /// chat's attach, which the pass leaves out.
+    kept_out: Vec<QueueEntryId>,
 }
 
 impl WaitingWork {
@@ -179,9 +182,10 @@ impl WaitingWork {
             })
     }
 
-    /// What held back each entry the pass did not admit: what `admission`
-    /// names, its blockers, or else what it waits for besides room, which
-    /// healthy readings published or not, `recovered`, decides.
+    /// What held back each waiting entry the pass did not admit: what
+    /// `admission` names, its blockers, or else what it waits for besides
+    /// room, which healthy readings published or not, `recovered`, decides.
+    /// An entry the pass left out waits for nothing it names.
     fn wait_reasons(
         &self,
         admission: &Admission,
@@ -197,6 +201,11 @@ impl WaitingWork {
             if !admission.admitted.contains(&entry.id) {
                 (reasons.entry(entry.id.clone())).or_insert(unnamed_wait(entry.work, recovered));
             }
+        }
+        // Entries the pass left out still wait, so their tallies go on.
+        let left_out = (self.waiters.keys()).chain(&self.kept_out);
+        for id in left_out.filter(|id| !admission.admitted.contains(id)) {
+            reasons.entry(id.clone()).or_insert(WaitReason::Other);
         }
         reasons
     }
@@ -528,8 +537,10 @@ impl Agents {
         caller: Option<&QueueEntryId>,
     ) -> Result<WaitingWork> {
         let held = self.agent_queue.held();
-        let mut queued = self.store.read(|db| queued_rows(db)).await?;
-        queued.retain(|row| !held.contains(&row.id) || Some(&row.id) == caller);
+        let rows = self.store.read(|db| queued_rows(db)).await?;
+        let (kept, queued): (Vec<_>, Vec<_>) =
+            (rows.into_iter()).partition(|row| held.contains(&row.id) && Some(&row.id) != caller);
+        let kept_out = kept.into_iter().map(|row| row.id).collect();
         let oneshots = self.agent_queue.waiting_oneshots();
         let light = match queued.is_empty() && oneshots.is_empty() {
             true => Light::default(),
@@ -631,6 +642,7 @@ impl Agents {
             ranks,
             blocked: Vec::new(),
             resumes,
+            kept_out,
         })
     }
 
