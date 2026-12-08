@@ -1,4 +1,6 @@
 //! What `shoal repo rm` asks the user to confirm.
+use std::path::PathBuf;
+
 use anyhow::Result;
 use shoal_protocol::model::{RepositoryRemovalPreview, SpaceWork, WorktreeWork};
 
@@ -6,9 +8,10 @@ use super::{Target, machine_name, request};
 use crate::cli::context::Context;
 
 /// The removal of `targets`, each machine's spaces and their work as the
-/// machine reads them now, or, where it cannot read them for the caller,
-/// what this machine knows of the target and why.
-pub(super) async fn describe(ctx: &Context, targets: &[Target]) -> Result<String> {
+/// machine reads them now, and the worktrees outside Shoal that `force`
+/// deletes, or, where it cannot read them for the caller, what this machine
+/// knows of the target and why.
+pub(super) async fn describe(ctx: &Context, targets: &[Target], force: bool) -> Result<String> {
     let mut blocks = Vec::new();
     for target in targets {
         let (selector, machine) = request(target);
@@ -17,7 +20,7 @@ pub(super) async fn describe(ctx: &Context, targets: &[Target]) -> Result<String
         // yet asks for the removal, which the daemon decides.
         blocks.push(
             match ctx.progress("Reading what removal deletes", preview).await {
-                Ok(preview) => block(&preview, machine_name(target).as_deref()),
+                Ok(preview) => block(&preview, machine_name(target).as_deref(), force),
                 Err(error) => unread(target, &error),
             },
         );
@@ -59,7 +62,7 @@ fn unread(target: &Target, error: &anyhow::Error) -> String {
     format!("{named}\nSpaces: not listed: {error:#}")
 }
 
-fn block(preview: &RepositoryRemovalPreview, machine: Option<&str>) -> String {
+fn block(preview: &RepositoryRemovalPreview, machine: Option<&str>, force: bool) -> String {
     let repository = &preview.repository;
     let on = machine
         .map(|machine| format!(" on {machine}"))
@@ -73,7 +76,22 @@ fn block(preview: &RepositoryRemovalPreview, machine: Option<&str>) -> String {
         let label = if index == 0 { "Spaces:" } else { "" };
         lines.push(format!("{label:<8}{}", space_line(space)));
     }
+    lines.extend(foreign_worktrees(&preview.foreign_worktrees, force));
     lines.join("\n")
+}
+
+/// The lines that list the worktrees outside Shoal of `paths`, which the
+/// removal deletes when `force`d and is refused for otherwise.
+fn foreign_worktrees(paths: &[PathBuf], force: bool) -> Vec<String> {
+    if paths.is_empty() {
+        return Vec::new();
+    }
+    let heading = match force {
+        true => "Worktrees outside Shoal, which --force deletes:",
+        false => "Worktrees outside Shoal, which refuse the removal without --force:",
+    };
+    let listed = paths.iter().map(|path| format!("  {}", path.display()));
+    std::iter::once(heading.to_owned()).chain(listed).collect()
 }
 
 fn space_line(space: &SpaceWork) -> String {

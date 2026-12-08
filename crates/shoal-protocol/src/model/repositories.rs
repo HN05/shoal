@@ -84,6 +84,10 @@ pub struct RepositoryRemovalPreview {
     pub repository: Repository,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spaces: Vec<SpaceWork>,
+    /// The checkout's linked worktrees outside Shoal, which the removal
+    /// refuses unless forced, and then deletes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub foreign_worktrees: Vec<PathBuf>,
 }
 
 /// A space a repository's removal removes.

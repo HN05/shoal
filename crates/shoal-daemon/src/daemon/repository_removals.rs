@@ -71,6 +71,9 @@ impl Manager {
             return RepositoryRemovalPreview::try_from(body);
         }
         let repository = self.repositories.repository(selector).await?;
+        let foreign_worktrees = (self.repositories)
+            .worktrees_outside_shoal(&repository)
+            .await?;
         let of_repository = (self.spaces.present_spaces(self).await?.into_iter())
             .filter(|space| space.repository_id() == Some(&repository.id));
         let spaces = (stream::iter(of_repository))
@@ -78,7 +81,11 @@ impl Manager {
             .buffered(PREVIEW_CONCURRENCY)
             .collect()
             .await;
-        Ok(RepositoryRemovalPreview { repository, spaces })
+        Ok(RepositoryRemovalPreview {
+            repository,
+            spaces,
+            foreign_worktrees,
+        })
     }
 
     /// What `machine` answers `method` from `caller` with, through the hub;

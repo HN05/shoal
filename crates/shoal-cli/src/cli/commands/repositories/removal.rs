@@ -222,7 +222,7 @@ async fn confirm(ctx: &Context, targets: &[Target], options: Options) -> Result<
         return Ok(());
     }
     let action = match ctx.interactive() {
-        true => confirmation::describe(ctx, targets).await?,
+        true => confirmation::describe(ctx, targets, options.force).await?,
         false => confirmation::briefly(targets),
     };
     ensure!(

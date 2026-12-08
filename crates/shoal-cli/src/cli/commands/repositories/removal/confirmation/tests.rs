@@ -22,7 +22,7 @@ fn each_space_shows_the_work_its_removal_loses_on_its_machine() {
         {"id": "c", "name": "lost", "worktree": {}, "number": 5},
         {"id": "d", "name": "notes", "number": 6},
     ]));
-    let block = block(&preview, Some("desk"));
+    let block = block(&preview, Some("desk"), false);
     let lines: Vec<&str> = block.lines().collect();
     assert!(lines[0].ends_with("app on desk"), "{block}");
     assert!(
@@ -32,6 +32,31 @@ fn each_space_shows_the_work_its_removal_loses_on_its_machine() {
     assert!(lines[4].trim_end().ends_with("4 clean"), "{block}");
     assert!(lines[5].contains("5 lost: work unknown"), "{block}");
     assert!(lines[6].trim_end().ends_with("6 notes"), "{block}");
+}
+
+#[test]
+fn worktrees_outside_shoal_follow_the_spaces_with_what_force_does_to_them() {
+    let mut preview = preview(json!([{"id": "d", "name": "notes", "number": 6}]));
+    preview.foreign_worktrees = vec![
+        "/shoal/app/.checkout/.claude/worktrees/a".into(),
+        "/elsewhere/b".into(),
+    ];
+    for force in [true, false] {
+        let block = block(&preview, None, force);
+        let lines: Vec<&str> = block.lines().collect();
+        let deletes = lines[4].contains("which --force deletes");
+        assert_eq!(deletes, force, "{block}");
+        assert_eq!(
+            lines[5..],
+            [
+                "  /shoal/app/.checkout/.claude/worktrees/a",
+                "  /elsewhere/b"
+            ],
+            "{block}"
+        );
+    }
+    preview.foreign_worktrees.clear();
+    assert_eq!(block(&preview, None, true).lines().count(), 4);
 }
 
 #[test]
