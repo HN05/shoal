@@ -1,7 +1,7 @@
 //! Acquiring a resource lease: claiming it in one transaction, renewing one
 //! held under the same name, and freeing capacity asleep agents hold.
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use std::collections::BTreeSet;
@@ -10,8 +10,7 @@ use uuid::Uuid;
 use super::{
     freeing,
     records::{
-        ResourceLeaseExt, insert_lease, named_lease, pool_leases, save_definition,
-        stored_definition,
+        ResourceLeaseExt, named_lease, pool_leases, put_lease, save_definition, stored_definition,
     },
     repositories,
     usage::{PoolUsage, ResourceConfigExt, select_member},
@@ -240,7 +239,8 @@ pub(super) fn acquire_lease(
         ahead,
     } = claimant;
     store::require_ready(&tx, &workspace_id)?;
-    if let Some(existing) = named_lease(&tx, &workspace_id, &request.pool, &request.name)? {
+    let state = tx.state();
+    if let Some(existing) = named_lease(&state, &workspace_id, &request.pool, &request.name) {
         return renew_lease(tx, &existing, &scope, request, &acquirer).map(Claim::from);
     }
     if let Some(resource) = &request.resource {
@@ -250,14 +250,14 @@ pub(super) fn acquire_lease(
             request.pool
         );
     }
-    let active = pool_leases(&tx, &scope, &request.pool)?;
-    if let Some(stored) = stored_definition(&tx, &scope, &request.pool)? {
+    let active = pool_leases(&state, &scope, &request.pool);
+    if let Some(stored) = stored_definition(&state, &scope, &request.pool) {
         ensure!(
             active.is_empty() || stored == definition,
             "resource definition changed while leases are active; align repo configs or release all leases before changing kind/capacity/members"
         );
     }
-    save_definition(&tx, &scope, &request.pool, &definition)?;
+    save_definition(&tx, &scope, &request.pool, &definition);
     let target = Target::Resource {
         scope: scope.clone(),
         pool: request.pool.clone(),
@@ -359,8 +359,7 @@ pub(super) fn acquire_lease(
         created_at: crate::time::UnixTime::now(),
         acquirer,
     };
-    insert_lease(&tx, &lease)?;
-    repositories::record(&tx, &lease)?;
+    put_lease(&tx, &lease)?;
     tx.commit()?;
     Ok(Allocation::Granted(lease).into())
 }
@@ -388,19 +387,9 @@ pub(super) fn renew_lease(
     let mut lease = existing.clone();
     if let Some(reason) = request.reason {
         lease.reason = Some(reason);
-        tx.execute(
-            "UPDATE resource_leases SET record=?2 WHERE id=?1",
-            params![lease.id, super::records::lease_record(&lease)],
-        )?;
     }
-    let renewed = lease.acquirer.renewed_by(acquirer);
-    if renewed != lease.acquirer {
-        tx.execute(
-            "UPDATE resource_leases SET acquirer=?2,acquirer_id=?3 WHERE id=?1",
-            params![lease.id, renewed.kind(), renewed.id()],
-        )?;
-        lease.acquirer = renewed;
-    }
+    lease.acquirer = lease.acquirer.renewed_by(acquirer);
+    put_lease(&tx, &lease)?;
     tx.commit()?;
     Ok(Allocation::Granted(lease))
 }

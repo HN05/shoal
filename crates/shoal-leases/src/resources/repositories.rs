@@ -1,18 +1,14 @@
 //! Borrow registered checkouts without creating or deleting filesystem views.
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, params};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use rusqlite::Connection;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::{Read, State};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
 };
 
-use super::{Definition, RepositoryView, ResourceLease};
+use super::{Definition, RepositoryView};
 use crate::{
     daemon::{Daemon, Records, Unborrowable},
     model::Repository,
@@ -81,51 +77,10 @@ pub(super) fn resolve(
     })
 }
 
-shoal_store::stored_record! {
-    /// Where the checkout a repository lease borrows is, beside the lease
-    /// and the repository.
-    CheckoutRecord(StoredCheckout) in repository_resource_leases.record;
-    schema = crate::SCHEMA;
-    samples = tests::checkouts();
-}
-
-/// The path of the checkout a repository lease borrows.
-#[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredCheckout {
-    path: String,
-}
-
-pub(super) fn record(db: &Write<'_>, lease: &ResourceLease) -> Result<()> {
-    if let Some(repo) = &lease.repository {
-        let path = repo.path.to_str().context("repository path is not UTF-8")?;
-        let checkout = Json::<CheckoutRecord>::new(StoredCheckout {
-            path: path.to_owned(),
-        });
-        db.execute(
-            "INSERT INTO repository_resource_leases(lease_id,repository_id,record) VALUES (?1,?2,?3)",
-            params![lease.id, repo.id, checkout],
-        )?;
-    }
-    Ok(())
-}
-
-/// The repository a lease row of [`super::records::LEASE_COLUMNS`] borrows,
-/// none for a lease of another kind.
-pub(super) fn row_view(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<RepositoryView>> {
-    let Some(id) = row.get::<_, Option<RepositoryId>>("repository_id")? else {
-        return Ok(None);
-    };
-    let checkout = row.get::<_, Json<CheckoutRecord>>("repository_record")?;
-    Ok(Some(RepositoryView {
-        id,
-        path: checkout.into_inner().path.into(),
-    }))
-}
-
 /// Check in the transaction that records removal, excluding its own workspaces
 /// whose leases will be released by the shared workspace removal path.
 pub fn ensure_no_external_leases(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     repository_id: &RepositoryId,
 ) -> Result<()> {
@@ -139,18 +94,11 @@ pub fn ensure_no_external_leases(
 /// Whether a workspace of another repository holds a lease on one of the
 /// repository's resources.
 pub fn borrowed(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     repository_id: &RepositoryId,
 ) -> Result<bool> {
-    let holders: Vec<SpaceId> = db
-        .prepare(
-            "SELECT DISTINCT l.workspace_id FROM repository_resource_leases r
-             JOIN resource_leases l ON l.id=r.lease_id WHERE r.repository_id=?1",
-        )?
-        .query_map([repository_id], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    for holder in holders {
+    for holder in super::records::borrowers(db.state(), repository_id) {
         let repository = records.spaces().space_repository(db, &holder)?;
         if repository.is_some_and(|repository| repository != *repository_id) {
             return Ok(true);
@@ -159,5 +107,7 @@ pub fn borrowed(
     Ok(false)
 }
 
-#[cfg(test)]
-mod tests;
+/// Whether a lease handed the checkout of `repository` to a caller.
+pub fn checkout_leased(state: &State, repository: &RepositoryId) -> bool {
+    !super::records::borrowers(state, repository).is_empty()
+}

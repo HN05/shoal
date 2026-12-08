@@ -90,6 +90,16 @@ impl Base {
         self.restart_with_env(&[]);
     }
 
+    /// [`Self::restart`], making `change` while the daemon is stopped, such
+    /// as to the records its store keeps, which a running daemon would not
+    /// read until it restarts and could overwrite with a snapshot.
+    pub fn restart_after(&mut self, change: impl FnOnce()) {
+        self.daemon.kill();
+        change();
+        let mut command = support::cli(self.root.path());
+        self.daemon = DaemonGuard::start(self.root.path(), &mut command);
+    }
+
     /// [`Self::restart`], with the daemon running with `env` added.
     pub fn restart_with_env(&mut self, env: &[(&str, &str)]) {
         let mut command = support::cli(self.root.path());

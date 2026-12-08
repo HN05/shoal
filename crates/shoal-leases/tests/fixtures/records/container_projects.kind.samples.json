@@ -1,0 +1,57 @@
+[
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "compose": "compose.yaml",
+    "error": "port taken",
+    "project": "shoal-work",
+    "reason": "Run the API",
+    "runtime": "docker",
+    "state": "failed",
+    "workspace_id": "work"
+  },
+  {
+    "acquirer": {
+      "kind": "agent",
+      "space_id": "other"
+    },
+    "compose": "compose.yaml",
+    "for_agent": true,
+    "project": "shoal-other",
+    "runtime": "podman",
+    "state": "running",
+    "workspace_id": "other"
+  },
+  {
+    "acquirer": {
+      "execution_id": "run",
+      "kind": "demo"
+    },
+    "compose": "compose.yaml",
+    "project": "shoal-demo",
+    "runtime": "docker",
+    "state": "starting",
+    "workspace_id": "demo"
+  },
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "compose": "compose.yaml",
+    "project": "shoal-stopping",
+    "runtime": "docker",
+    "state": "stopping",
+    "workspace_id": "stopping"
+  },
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "compose": "compose.yaml",
+    "project": "shoal-stopped",
+    "runtime": "podman",
+    "state": "stopped",
+    "workspace_id": "stopped"
+  }
+]

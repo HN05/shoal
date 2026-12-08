@@ -229,7 +229,7 @@ async fn a_release_for_a_request_holding_the_simulators_lock_never_waits_on_it()
         .record_simulator("booting", agent(&asleep), booting)
         .await;
     fixture.sleep(&asleep, UnixTime::now());
-    let held = fixture.leases.list_simulators(None).await.unwrap();
+    let held = fixture.leases.list_simulators(None);
     let freeing = vec![held.into_iter().filter_map(Acquired::simulator).collect()];
     let _lock = fixture.leases.gates.lock_simulators().await;
 

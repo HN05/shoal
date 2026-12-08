@@ -903,12 +903,7 @@ fn repository_removal_deletes_local_checkout_workspaces_and_leases_and_stops_com
     );
     let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
         .unwrap();
-    for table in [
-        "ports",
-        "resource_leases",
-        "executions",
-        "repository_operations",
-    ] {
+    for table in ["executions", "repository_operations"] {
         assert_eq!(
             db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r
                 .get::<_, i64>(0))
@@ -916,24 +911,17 @@ fn repository_removal_deletes_local_checkout_workspaces_and_leases_and_stops_com
             0
         );
     }
-    assert_eq!(
-        db.query_row(
-            "SELECT COUNT(*) FROM resource_pools WHERE scope<>'global'",
-            [],
-            |r| r.get::<_, i64>(0)
-        )
-        .unwrap(),
-        0
-    );
-    assert_eq!(
-        db.query_row(
-            "SELECT COUNT(*) FROM resource_pools WHERE scope='global'",
-            [],
-            |r| r.get::<_, i64>(0)
-        )
-        .unwrap(),
-        1
-    );
+    let kept = |kind| shoal_store::test_support::kept_records(&db, kind).unwrap();
+    for kind in ["ports", "resource_leases"] {
+        let left = kept(kind);
+        assert!(left.is_empty(), "{kind}: {left:?}");
+    }
+    // Only the global pool's definition outlives the repository.
+    let pools = kept("resource_pools");
+    let scopes: Vec<&str> = (pools.iter())
+        .map(|(_, pool)| pool["scope"].as_str().unwrap())
+        .collect();
+    assert_eq!(scopes, ["global"]);
 }
 
 #[test]
@@ -1261,14 +1249,8 @@ fn repository_removal_preserves_resources_on_failure_and_retries_after_restart()
     );
     let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
         .unwrap();
-    assert!(
-        db.query_row("SELECT COUNT(*) FROM simulator_clean_requests", [], |r| r
-            .get::<_, i64>(
-            0
-        ))
-        .unwrap()
-            > 0
-    );
+    let requests = shoal_store::test_support::kept_keys(&db, "simulator_clean_requests").unwrap();
+    assert!(!requests.is_empty());
 }
 
 #[test]

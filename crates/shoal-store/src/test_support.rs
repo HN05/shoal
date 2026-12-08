@@ -83,6 +83,31 @@ pub fn kept_keys(db: &Connection, kind: &str) -> Result<Vec<String>> {
     Ok(records.map(|key| key.as_str().to_owned()).collect())
 }
 
+/// The records of `kind` the store in `db` keeps, each by its key as
+/// JSON, read without their types, for a test whose package links none of
+/// the kind's.
+pub fn kept_records(db: &Connection, kind: &str) -> Result<Vec<(String, serde_json::Value)>> {
+    let kept = crate::state::load::kept(db)?;
+    let records = kept.records.get(kind).into_iter().flatten();
+    records
+        .map(|(key, body)| Ok((key.as_str().to_owned(), rmp_serde::from_slice(body)?)))
+        .collect()
+}
+
+/// Put `record` as the record `key` of `kind`, in `space`, into the store
+/// in `db`, which no store holds open, for a test whose package links none
+/// of the kind's types. Nothing checks the record against its kind.
+pub fn put_kept(
+    db: &Connection,
+    kind: &str,
+    key: &str,
+    space: Option<&str>,
+    record: &serde_json::Value,
+) -> Result<()> {
+    let space = space.map(|space| shoal_ids::space_ids::SpaceId::from(space.to_owned()));
+    crate::kinds::put_moved(db, kind, &crate::Key::new(key), space.as_ref(), record)
+}
+
 /// Remove the record `key` of `kind` from the store in `db`, which no
 /// store holds open, for a test whose package links none of the kind's
 /// types. Nothing checks what refers to the record.

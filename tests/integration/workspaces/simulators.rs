@@ -989,8 +989,18 @@ fn simulator_mutations_observe_persisted_audits_and_failure_retains_ownership(fa
         .iter()
         .find(|event| event["command"] == failure)
         .unwrap();
-    let saved = &event["simulators"][0];
-    let audit = &event["simulator_clean_requests"][0];
+    let observed = shoal_store::test_support::open_database(
+        (fixture.root.path()).join(event["database"].as_str().unwrap()),
+    )
+    .unwrap();
+    let kept = |kind| shoal_store::test_support::kept_records(&observed, kind).unwrap();
+    let (simulators, audits) = (kept("simulators"), kept("simulator_clean_requests"));
+    let [(_, saved)] = &simulators[..] else {
+        panic!("one simulator: {simulators:?}");
+    };
+    let [(_, audit)] = &audits[..] else {
+        panic!("one clean request: {audits:?}");
+    };
     assert_eq!(audit["status"], "requested");
     assert_eq!(audit["workspace_id"], workspace["id"]);
     if failure == "delete" {

@@ -17,10 +17,10 @@ impl shoal_spaces::daemon::Leases for Manager {
         &'a self,
         id: &'a SpaceId,
     ) -> BoxFuture<'a, Result<Option<ContainerProject>>> {
-        Box::pin(async move {
-            let recorded = self.leases.container_project(id).await?;
-            Ok(recorded.map(|recorded| recorded.project))
-        })
+        let recorded = self.leases.container_project(id);
+        Box::pin(std::future::ready(Ok(
+            recorded.map(|recorded| recorded.project)
+        )))
     }
 
     fn list_resources<'a>(
@@ -34,7 +34,7 @@ impl shoal_spaces::daemon::Leases for Manager {
         &'a self,
         owner: Option<&'a SpaceId>,
     ) -> BoxFuture<'a, Result<Vec<Simulator>>> {
-        Box::pin(self.leases.list_simulators(owner))
+        Box::pin(std::future::ready(Ok(self.leases.list_simulators(owner))))
     }
 
     fn remove_containers<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>> {

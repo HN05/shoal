@@ -1,12 +1,11 @@
 //! Releasing a resource lease, after its release hook, and giving one to the
 //! user.
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, params};
 use shoal_daemon_base::claims::ClaimMode;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
-use super::records::named_lease;
+use super::records::{named_lease, put_lease, remove_lease};
 use crate::{
     Leases,
     daemon::{Daemon, Records},
@@ -92,18 +91,11 @@ impl Leases {
         let (workspace, pool, name) = (workspace.clone(), pool.to_owned(), name.to_owned());
         self.store
             .write(move |tx| {
-                tx.execute(
-                    "UPDATE resource_leases SET acquirer=?4,acquirer_id=?5
-                        WHERE workspace_id=?1 AND pool=?2 AND name=?3",
-                    params![
-                        workspace,
-                        pool,
-                        name,
-                        Acquirer::User.kind(),
-                        Acquirer::User.id()
-                    ],
-                )?;
-                Ok(())
+                let Some(mut lease) = named_lease(&tx.state(), &workspace, &pool, &name) else {
+                    return Ok(());
+                };
+                lease.acquirer = Acquirer::User;
+                put_lease(tx, &lease)
             })
             .await
     }
@@ -131,13 +123,13 @@ impl Leases {
 
 /// The workspace's lease a release would delete, once the workspace is ready.
 pub(super) fn releasable_lease(
-    db: &Connection,
+    db: &Read<'_>,
     workspace: &SpaceId,
     pool: &str,
     name: &str,
 ) -> Result<Option<ResourceLease>> {
     store::require_ready(db, workspace)?;
-    named_lease(db, workspace, pool, name)
+    Ok(named_lease(db.state(), workspace, pool, name))
 }
 
 /// Delete a lease and end its approval atomically, in either scope, so
@@ -154,7 +146,7 @@ pub(super) fn release_lease(
 ) -> Result<bool> {
     store::require_ready(tx, &workspace.id)?;
     if let Some(holder) = holder {
-        let current = named_lease(tx, &workspace.id, pool, name)?;
+        let current = named_lease(&tx.state(), &workspace.id, pool, name);
         if current.is_none_or(|lease| lease.acquirer != *holder) {
             return Ok(false);
         }
@@ -173,11 +165,7 @@ pub(super) fn release_lease(
             .release_approval(tx, &workspace.id, &target, name)?;
     }
     ensure!(
-        tx.execute(
-            "DELETE FROM resource_leases WHERE workspace_id=?1 AND pool=?2 AND name=?3",
-            params![workspace.id, pool, name]
-        )? == 1
-            || released,
+        remove_lease(tx, &workspace.id, pool, name) || released,
         "unknown resource lease or approval request"
     );
     Ok(true)

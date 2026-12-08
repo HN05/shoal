@@ -76,16 +76,16 @@ struct Starter {
 
 impl Leases {
     /// The leases of the container projects that may hold running containers.
-    pub(crate) async fn container_leases(&self) -> Result<Vec<Acquired>> {
-        let recorded = self.store.read(|db| records::list(db, None)).await?;
-        Ok((recorded.into_iter())
+    pub(crate) fn container_leases(&self) -> Vec<Acquired> {
+        let recorded = records::list(&self.store.state(), None);
+        (recorded.into_iter())
             .filter(|recorded| recorded.project.state.active())
             .map(|recorded| Acquired {
                 workspace: recorded.project.workspace_id,
                 acquirer: recorded.project.acquirer,
                 held: Held::Containers,
             })
-            .collect())
+            .collect()
     }
 
     /// The configuration of the containers of `selector`'s workspace, and
@@ -124,10 +124,7 @@ impl Leases {
         selector: Option<&SpaceSelector>,
     ) -> Result<ContainerOverview> {
         let owner = self.workspace_filter(daemon, selector).await?;
-        let recorded = self
-            .store
-            .read(move |db| records::list(db, owner.as_ref()))
-            .await?;
+        let recorded = records::list(&self.store.state(), owner.as_ref());
         let projects = stream::iter(recorded)
             .map(|recorded| self.describe_containers(daemon, recorded.project))
             .buffered(PROJECTS_LISTED_AT_ONCE)
@@ -137,9 +134,8 @@ impl Leases {
     }
 
     /// The project of the workspace `id`.
-    pub async fn container_project(&self, id: &SpaceId) -> Result<Option<Recorded>> {
-        let id = id.to_owned();
-        self.store.read(move |db| records::find(db, &id)).await
+    pub fn container_project(&self, id: &SpaceId) -> Option<Recorded> {
+        records::find(&self.store.state(), id)
     }
 
     /// Start the containers of `selector`'s workspace for `caller`, or
@@ -186,7 +182,7 @@ impl Leases {
         {
             return Ok(pending);
         }
-        let recorded = self.container_project(&workspace.id).await?;
+        let recorded = self.container_project(&workspace.id);
         let project = match recorded {
             Some(running) if running.project.state == ContainerState::Running => {
                 self.renew_containers(running, starter).await?
@@ -301,7 +297,7 @@ impl Leases {
         if holder.is_none() {
             daemon.spaces().touch(&workspace.id).await;
         }
-        let recorded = self.container_project(&workspace.id).await?;
+        let recorded = self.container_project(&workspace.id);
         if let Some(holder) = holder
             && recorded.as_ref().is_none_or(|recorded| {
                 recorded.project.acquirer != *holder || !recorded.project.state.active()
@@ -345,7 +341,7 @@ impl Leases {
     /// the record, and with it the workspace.
     pub async fn remove_containers(&self, workspace: &Workspace) -> Result<()> {
         let _gate = self.gates.lock_containers(&workspace.id).await;
-        let Some(recorded) = self.container_project(&workspace.id).await? else {
+        let Some(recorded) = self.container_project(&workspace.id) else {
             return Ok(());
         };
         let compose = (self.compose(&recorded.project, Some(&workspace.path))).await?;
@@ -356,7 +352,12 @@ impl Leases {
             )
         })?;
         let id = workspace.id.clone();
-        self.store.write(move |tx| records::delete(tx, &id)).await
+        (self.store)
+            .write(move |tx| {
+                records::delete(tx, &id);
+                Ok(())
+            })
+            .await
     }
 
     /// Stop the services a failed `up` left of the project of `workspace`,
@@ -366,7 +367,7 @@ impl Leases {
     async fn stop_failed_containers(&self, daemon: &dyn Daemon, workspace: &SpaceId) {
         let _gate = self.gates.lock_containers(workspace).await;
         let stopped = async {
-            let Some(recorded) = self.container_project(workspace).await? else {
+            let Some(recorded) = self.container_project(workspace) else {
                 return Ok(());
             };
             if recorded.project.state != ContainerState::Failed {
@@ -389,10 +390,14 @@ impl Leases {
     /// Make the project of `workspace` the user's.
     pub async fn give_containers_to_user(&self, workspace: &SpaceId) -> Result<()> {
         let _gate = self.gates.lock_containers(workspace).await;
-        if let Some(mut recorded) = self.container_project(workspace).await? {
+        if let Some(mut recorded) = self.container_project(workspace) {
             recorded.project.acquirer = Acquirer::User;
             recorded.for_agent = false;
-            (self.record_containers(&recorded, records::update)).await?;
+            let update = |tx: &Write<'_>, recorded: &Recorded| {
+                records::update(tx, recorded);
+                Ok(())
+            };
+            (self.record_containers(&recorded, update)).await?;
         }
         Ok(())
     }

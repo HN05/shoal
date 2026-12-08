@@ -195,7 +195,7 @@ impl Fixture {
     /// The names of the workspace's simulator leases.
     pub(crate) async fn simulators(&self) -> Vec<String> {
         let sims = self.leases.list_simulators(Some(&self.workspace.id));
-        let mut names: Vec<_> = (sims.await.unwrap().into_iter())
+        let mut names: Vec<_> = (sims.into_iter())
             .filter(|sim| sim.workspace_id.is_some())
             .filter_map(|sim| sim.lease_name)
             .collect();

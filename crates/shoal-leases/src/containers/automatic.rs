@@ -79,7 +79,7 @@ impl Leases {
 
     /// Whether the project of `workspace` runs.
     async fn containers_run(&self, workspace: &Workspace) -> Result<bool> {
-        let recorded = self.container_project(&workspace.id).await?;
+        let recorded = self.container_project(&workspace.id);
         Ok(recorded.is_some_and(|recorded| recorded.project.state == ContainerState::Running))
     }
 

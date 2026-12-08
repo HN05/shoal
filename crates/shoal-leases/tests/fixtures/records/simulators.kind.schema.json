@@ -1,0 +1,159 @@
+{
+  "$defs": {
+    "Acquirer": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "agent",
+              "type": "string"
+            },
+            "space_id": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "space_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "execution_id": {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            "kind": {
+              "const": "demo",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "execution_id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "SimulatorState": {
+      "enum": [
+        "creating",
+        "booting",
+        "leased",
+        "idle",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "acquirer": {
+      "$ref": "#/$defs/Acquirer"
+    },
+    "device": {
+      "type": "string"
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "installed_apps": {
+      "format": "uint",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "last_used": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "last_workspace_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "lease_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "runtime": {
+      "type": "string"
+    },
+    "state": {
+      "$ref": "#/$defs/SimulatorState"
+    },
+    "udid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "workspace_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "state",
+    "device",
+    "runtime",
+    "last_used",
+    "acquirer"
+  ],
+  "title": "StoredSimulator",
+  "type": "object"
+}

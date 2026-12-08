@@ -221,10 +221,10 @@ impl Leases {
     /// Every simulator lease, running project and resource permit an agent
     /// or demo acquired.
     pub(crate) async fn acquired_leases(&self) -> Result<Vec<Acquired>> {
-        let permits = self.permit_leases().await?.into_iter();
-        let simulators = self.list_simulators(None).await?.into_iter();
+        let permits = self.permit_leases().into_iter();
+        let simulators = self.list_simulators(None).into_iter();
         let simulators = simulators.filter_map(Acquired::simulator);
-        let projects = self.container_leases().await?.into_iter();
+        let projects = self.container_leases().into_iter();
         Ok(permits
             .map(Acquired::permit)
             .chain(simulators)

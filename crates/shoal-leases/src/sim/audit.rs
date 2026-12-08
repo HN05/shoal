@@ -11,10 +11,19 @@ pub use shoal_protocol::sim::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-mod records;
+pub(crate) mod records;
 #[cfg(feature = "test-support")]
 pub use records::insert as record_clean_request;
 pub use records::interrupt as interrupt_clean_requests;
+
+/// Every clean request the store records, newest first, as the daemon's
+/// tests read them.
+#[cfg(any(test, feature = "test-support"))]
+pub fn recorded_clean_requests(state: &shoal_store::State) -> Vec<CleanRequest> {
+    (records::history(state, None, u32::MAX, None).into_iter())
+        .map(|entry| entry.request)
+        .collect()
+}
 
 /// Operations on the client type [`CleanRequest`] that only the `shoal` command uses.
 pub(super) trait CleanRequestExt {
@@ -147,8 +156,11 @@ impl Leases {
             (1..=50).contains(&limit),
             "history limit must be between 1 and 50"
         );
-        self.store
-            .read(move |db| records::history(db, owner.as_ref(), limit, before))
-            .await
+        Ok(records::history(
+            &self.store.state(),
+            owner.as_ref(),
+            limit,
+            before,
+        ))
     }
 }

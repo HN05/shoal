@@ -8,6 +8,16 @@
       ],
       "type": "string"
     },
+    "CleanRequestStatus": {
+      "enum": [
+        "requested",
+        "acquired",
+        "busy",
+        "failed",
+        "interrupted"
+      ],
+      "type": "string"
+    },
     "EvictedDevice": {
       "properties": {
         "id": {
@@ -90,6 +100,9 @@
       ],
       "type": "object"
     },
+    "SpaceId": {
+      "type": "string"
+    },
     "SpaceName": {
       "type": "string"
     },
@@ -149,11 +162,18 @@
         }
       ]
     },
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
     "repository_id": {
       "$ref": "#/$defs/RepositoryId"
     },
     "request": {
       "$ref": "#/$defs/Request"
+    },
+    "request_id": {
+      "type": "string"
     },
     "requested_at": {
       "$ref": "#/$defs/UnixTime"
@@ -164,6 +184,9 @@
         "null"
       ]
     },
+    "status": {
+      "$ref": "#/$defs/CleanRequestStatus"
+    },
     "udid": {
       "type": [
         "string",
@@ -173,11 +196,18 @@
     "updated_at": {
       "$ref": "#/$defs/UnixTime"
     },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
     "workspace_name": {
       "$ref": "#/$defs/SpaceName"
     }
   },
   "required": [
+    "id",
+    "request_id",
+    "workspace_id",
+    "status",
     "workspace_name",
     "repository_id",
     "execution_id",
@@ -193,6 +223,6 @@
     "evicted",
     "error"
   ],
-  "title": "Record",
+  "title": "StoredRequest",
   "type": "object"
 }

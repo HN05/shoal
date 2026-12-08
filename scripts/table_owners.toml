@@ -63,12 +63,9 @@ shoal-demos = [
     "demos",
 ]
 shoal-leases = [
-    "container_projects",
     "ports",
-    "repository_resource_leases",
     "resource_leases",
     "resource_pools",
-    "simulator_clean_requests",
     "simulators",
 ]
 shoal-links = [

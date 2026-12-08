@@ -1,0 +1,153 @@
+{
+  "$defs": {
+    "Acquirer": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "agent",
+              "type": "string"
+            },
+            "space_id": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "space_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "execution_id": {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            "kind": {
+              "const": "demo",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "execution_id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "LockMode": {
+      "enum": [
+        "permit",
+        "read",
+        "write"
+      ],
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "Scope": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredCheckout": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "acquirer": {
+      "$ref": "#/$defs/Acquirer"
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "type": "string"
+    },
+    "mode": {
+      "$ref": "#/$defs/LockMode"
+    },
+    "name": {
+      "type": "string"
+    },
+    "pool": {
+      "type": "string"
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "repository": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredCheckout"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "resource": {
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "id",
+    "workspace_id",
+    "scope",
+    "pool",
+    "name",
+    "mode",
+    "acquirer",
+    "resource",
+    "created_at"
+  ],
+  "title": "StoredLease",
+  "type": "object"
+}

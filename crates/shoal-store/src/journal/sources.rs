@@ -46,6 +46,9 @@ pub(super) fn event(
         // The demo triggers that core's migrations make until 442 drops
         // them; the demos' records journal these events themselves.
         EventKind::DemoStarted | EventKind::DemoStopped => built::<Demo>,
+        // The simulator triggers that core's migrations make until 457
+        // drops them; the simulators' records journal these events
+        // themselves.
         EventKind::SimulatorAcquired | EventKind::SimulatorReleased => built::<Simulator>,
         EventKind::Converted => built::<Conversion>,
         other => bail!("no trigger records {other}"),

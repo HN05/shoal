@@ -260,10 +260,32 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
     ]);
     let owner = workspaces[0]["id"].as_str().unwrap();
     let simulator = serde_json::json!({
-        "udid": null, "device": "type.Phone", "runtime": "runtime.iOS",
-        "lease_name": "default", "reason": null, "last_used": 1, "error": null,
-        "installed_apps": null, "acquirer": {"kind": "user"}
+        "id": "simulator", "state": "creating", "workspace_id": owner,
+        "last_workspace_id": owner, "device": "type.Phone", "runtime": "runtime.iOS",
+        "lease_name": "default", "last_used": 1, "acquirer": {"kind": "user"}
     });
+    let statuses = ["requested", "acquired", "busy", "failed", "interrupted"];
+    // The clean request keyed by `status`, which it arrived with, as it is
+    // in `now`.
+    let request = |status: &str, now: &str| {
+        let id = statuses
+            .iter()
+            .position(|arrived| *arrived == status)
+            .unwrap()
+            + 1;
+        serde_json::json!({
+            "id": id, "request_id": status, "workspace_id": owner, "status": now,
+            "workspace_name": "preparing", "repository_id": "repo", "execution_id": null,
+            "requested_at": 1, "updated_at": 1, "attempts": 0,
+            "request": {
+                "clean": false, "name": "default", "profile": null, "device": null,
+                "runtime": null, "reason": "preserve audit", "queue": false
+            },
+            "action": null, "simulator_id": null, "udid": null, "apps_removed": null,
+            "erase_completed": false, "error": null,
+            "evicted": [{"id": "recorded-device", "installed_apps": null, "udid": null}]
+        })
+    };
     let mut db =
         shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
             .unwrap();
@@ -280,18 +302,25 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
         .unwrap();
     }
     db.execute("INSERT INTO executions(id,space_id,state) VALUES ('execution',?1,'running'),('legacy',?1,'unknown')", [owner]).unwrap();
-    db.execute(
-        "INSERT INTO simulators(id,state,workspace_id,last_workspace_id,record)
-            VALUES ('simulator','creating',?1,?1,?2)",
-        rusqlite::params![owner, simulator.to_string()],
-    )
-    .unwrap();
-    for status in ["requested", "acquired", "busy", "failed", "interrupted"] {
-        db.execute("INSERT INTO simulator_clean_requests(request_id,workspace_id,status,record) VALUES (?1,?2,?1,?3)",
-            rusqlite::params![status, owner, serde_json::json!({"reason": "preserve audit", "evicted": ["recorded-device"]}).to_string()]).unwrap();
-    }
-    for _ in 0..2 {
-        fixture.restart();
+    fixture.restart_after(|| {
+        let put = shoal_store::test_support::put_kept;
+        put(&db, "simulators", "simulator", Some(owner), &simulator).unwrap();
+        for status in statuses {
+            let request = request(status, status);
+            put(
+                &db,
+                "simulator_clean_requests",
+                status,
+                Some(owner),
+                &request,
+            )
+            .unwrap();
+        }
+    });
+    for restart in 0..2 {
+        if restart > 0 {
+            fixture.restart();
+        }
         for (state, workspace) in states.iter().zip(&workspaces) {
             let inspection = fixture.ok(&["status", &fixture.id(state)]);
             let saved = &inspection["workspace"];
@@ -339,40 +368,19 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
             fixture.ok(&["leases", "resource", "--space", &fixture.id("preparing")])["leases"][0],
             resource
         );
-        let (state, current, last, saved): (String, String, String, String) = db
-            .query_row(
-                "SELECT state,workspace_id,last_workspace_id,record FROM simulators",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-            )
-            .unwrap();
-        assert_eq!((&*state, &*current, &*last), ("creating", owner, owner));
-        assert_eq!(serde_json::from_str::<Value>(&saved).unwrap(), simulator);
-        let audits = db
-            .prepare("SELECT request_id,status,record FROM simulator_clean_requests")
-            .unwrap()
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                ))
-            })
-            .unwrap()
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .unwrap();
-        assert_eq!(audits.len(), 5);
-        for (request_id, status, record) in audits {
-            let expected = if request_id == "requested" {
+        let simulators = shoal_store::test_support::kept_records(&db, "simulators").unwrap();
+        assert_eq!(simulators, [("simulator".to_owned(), simulator.clone())]);
+        let audits =
+            shoal_store::test_support::kept_records(&db, "simulator_clean_requests").unwrap();
+        assert_eq!(audits.len(), statuses.len());
+        // Startup interrupts what was requested and keeps every other part.
+        for (status, audit) in audits {
+            let now = if status == "requested" {
                 "interrupted"
             } else {
-                &request_id
+                &status
             };
-            assert_eq!(status, expected);
-            assert_eq!(
-                serde_json::from_str::<Value>(&record).unwrap(),
-                serde_json::json!({"reason": "preserve audit", "evicted": ["recorded-device"]})
-            );
+            assert_eq!(audit, request(&status, now));
         }
     }
 }

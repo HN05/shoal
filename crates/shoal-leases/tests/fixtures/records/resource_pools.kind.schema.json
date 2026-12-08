@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "Lifetime": {
+      "enum": [
+        "lease",
+        "workspace"
+      ],
+      "type": "string"
+    },
+    "ResourceConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_lifetime": {
+          "$ref": "#/$defs/Lifetime",
+          "default": "lease"
+        },
+        "capacity": {
+          "default": 1,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ResourceKind",
+          "default": "semaphore"
+        },
+        "reason": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requires_approval": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "requires_approval",
+        "approval_lifetime",
+        "kind",
+        "capacity",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "ResourceKind": {
+      "enum": [
+        "semaphore",
+        "rwlock",
+        "repo"
+      ],
+      "type": "string"
+    },
+    "Scope": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "capacity": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "name": {
+      "type": "string"
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "resources": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ResourceConfig"
+      },
+      "type": "object"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    }
+  },
+  "required": [
+    "scope",
+    "name",
+    "capacity",
+    "resources"
+  ],
+  "title": "StoredPool",
+  "type": "object"
+}

@@ -1,0 +1,61 @@
+[
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "created_at": 5,
+    "id": "lease-0",
+    "mode": "write",
+    "name": "default",
+    "pool": "devices",
+    "reason": "Test on a device",
+    "resource": "phone",
+    "scope": "global",
+    "workspace_id": "work"
+  },
+  {
+    "acquirer": {
+      "kind": "agent",
+      "space_id": "work"
+    },
+    "created_at": 5,
+    "id": "lease-1",
+    "mode": "permit",
+    "name": "ci",
+    "pool": "devices",
+    "resource": "tablet",
+    "scope": "global",
+    "workspace_id": "work"
+  },
+  {
+    "acquirer": {
+      "execution_id": "run-0",
+      "kind": "demo"
+    },
+    "created_at": 5,
+    "id": "lease-2",
+    "mode": "permit",
+    "name": "default",
+    "pool": "checkouts",
+    "repository": {
+      "id": "repo",
+      "path": "/checkouts/app"
+    },
+    "resource": "app",
+    "scope": "repo/repo",
+    "workspace_id": "work"
+  },
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "created_at": 6,
+    "id": "lease-3",
+    "mode": "read",
+    "name": "reader",
+    "pool": "devices",
+    "resource": "phone",
+    "scope": "global",
+    "workspace_id": "work"
+  }
+]

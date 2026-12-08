@@ -324,7 +324,10 @@ impl RepositoryRecords for SpaceRecords {
 
 impl LeaseRecords for SpaceRecords {
     fn leasing_workspaces(&self, db: &Read<'_>, name: &str) -> Result<Vec<SpaceId>> {
-        shoal_leases::resources::holding_workspaces(db, name)
+        Ok(shoal_leases::resources::holding_workspaces(
+            db.state(),
+            name,
+        ))
     }
 
     fn interrupt_clean_requests(&self, tx: &Write<'_>) -> Result<()> {
@@ -332,7 +335,7 @@ impl LeaseRecords for SpaceRecords {
     }
 
     fn held_leases(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, HeldLeases>> {
-        shoal_leases::held::held_among(db, among)
+        Ok(shoal_leases::held::held_among(db.state(), among))
     }
 
     fn workspace_ports(

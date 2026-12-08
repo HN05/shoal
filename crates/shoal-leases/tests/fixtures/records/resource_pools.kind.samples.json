@@ -1,0 +1,40 @@
+[
+  {
+    "capacity": 2,
+    "name": "devices",
+    "reason": "Builds share the devices",
+    "resources": {
+      "phone": {
+        "approval_lifetime": "workspace",
+        "capacity": 1,
+        "kind": "rwlock",
+        "reason": "A phone",
+        "repo": "app",
+        "requires_approval": true
+      },
+      "tablet": {
+        "approval_lifetime": "lease",
+        "capacity": 1,
+        "kind": "semaphore",
+        "reason": null,
+        "requires_approval": false
+      }
+    },
+    "scope": "global"
+  },
+  {
+    "capacity": 1,
+    "name": "checkouts",
+    "resources": {
+      "app": {
+        "approval_lifetime": "lease",
+        "capacity": 1,
+        "kind": "repo",
+        "reason": null,
+        "repo": "app",
+        "requires_approval": false
+      }
+    },
+    "scope": "repo/repo"
+  }
+]

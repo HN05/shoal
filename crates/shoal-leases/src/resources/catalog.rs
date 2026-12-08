@@ -52,12 +52,12 @@ impl Leases {
         selector: Option<&SpaceSelector>,
     ) -> Result<Vec<ResourceLease>> {
         let owner = self.workspace_filter(daemon, selector).await?;
-        self.store.read(move |db| leases(db, owner.as_ref())).await
+        Ok(leases(&self.store.state(), owner.as_ref()))
     }
 
     /// Every resource and repository permit of every workspace.
-    pub(crate) async fn permit_leases(&self) -> Result<Vec<ResourceLease>> {
-        self.store.read(|db| leases(db, None)).await
+    pub(crate) fn permit_leases(&self) -> Vec<ResourceLease> {
+        leases(&self.store.state(), None)
     }
 
     pub async fn resource_catalog(
@@ -86,32 +86,29 @@ impl Leases {
     ) -> Result<Overview> {
         let workspace = daemon.spaces().workspace(selector).await?;
         let definitions = self.resource_definitions(daemon, &workspace).await?;
-        self.store
-            .read(move |tx| {
-                let all = leases(tx, None)?;
-                let mut grouped = grouped_usage(&all);
-                let mut pools = Vec::new();
-                for (name, (scope, definition)) in &definitions {
-                    let usage = grouped.remove(&(scope, name.as_str())).unwrap_or_default();
-                    let matches = usage.slots == 0
-                        || stored_definition(tx, scope, name)?.as_ref() == Some(definition);
-                    pools.push(pool_status(
-                        name.clone(),
-                        scope.clone(),
-                        definition,
-                        &usage,
-                        matches,
-                    ));
-                }
-                Ok(Overview {
-                    pools,
-                    leases: all
-                        .into_iter()
-                        .filter(|l| l.workspace_id == workspace.id)
-                        .collect(),
-                })
-            })
-            .await
+        let state = self.store.state();
+        let all = leases(&state, None);
+        let mut grouped = grouped_usage(&all);
+        let mut pools = Vec::new();
+        for (name, (scope, definition)) in &definitions {
+            let usage = grouped.remove(&(scope, name.as_str())).unwrap_or_default();
+            let matches = usage.slots == 0
+                || stored_definition(&state, scope, name).as_ref() == Some(definition);
+            pools.push(pool_status(
+                name.clone(),
+                scope.clone(),
+                definition,
+                &usage,
+                matches,
+            ));
+        }
+        Ok(Overview {
+            pools,
+            leases: all
+                .into_iter()
+                .filter(|l| l.workspace_id == workspace.id)
+                .collect(),
+        })
     }
 }
 

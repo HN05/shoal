@@ -127,10 +127,6 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
             };
             shoal_coordination::test_support::waiting_thread(db, asking, stacked, number)?;
             shoal_links::issue::details::link(db, holder, issue);
-            db.execute(
-                "INSERT INTO resource_pools VALUES (?1,'devices','{}')",
-                params![Scope::Global],
-            )?;
             let lease = crate::daemon::resources::ResourceLease {
                 repository: None,
                 mode: crate::daemon::resources::LockMode::Write,
@@ -144,7 +140,12 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
                 created_at: shoal_protocol::time::UnixTime::from_seconds(1),
                 acquirer: shoal_protocol::acquirers::Acquirer::User,
             };
-            shoal_leases::resources::record_granted(db, &lease)?;
+            let definition = shoal_leases::resources::Definition {
+                capacity: 1,
+                reason: None,
+                resources: Default::default(),
+            };
+            shoal_leases::resources::record_granted(db, &lease, &definition)?;
             Ok(())
         })
         .await

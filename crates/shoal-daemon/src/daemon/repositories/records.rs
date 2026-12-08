@@ -131,7 +131,8 @@ impl LeaseRecords for RepositoryRecords {
     }
 
     fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
-        resources::forget_repository_pools(tx, id)
+        resources::forget_repository_pools(tx, id);
+        Ok(())
     }
 
     fn borrowed(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
@@ -139,8 +140,7 @@ impl LeaseRecords for RepositoryRecords {
     }
 
     fn checkout_leased(&self, db: &Read<'_>, id: &RepositoryId) -> Result<bool> {
-        let leased = "SELECT 1 FROM repository_resource_leases WHERE repository_id=?1";
-        store::exists(db, leased, [id])
+        Ok(resources::checkout_leased(db.state(), id))
     }
 }
 

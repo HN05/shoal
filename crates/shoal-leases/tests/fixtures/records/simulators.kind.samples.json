@@ -1,0 +1,71 @@
+[
+  {
+    "acquirer": {
+      "kind": "agent",
+      "space_id": "work"
+    },
+    "device": "phone",
+    "error": "boot failed",
+    "id": "sim-0",
+    "installed_apps": 2,
+    "last_used": 42,
+    "lease_name": "default",
+    "reason": "first launch",
+    "runtime": "ios",
+    "state": "leased",
+    "udid": "U",
+    "workspace_id": "work"
+  },
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "device": "tablet",
+    "id": "sim-1",
+    "last_used": 7,
+    "last_workspace_id": "work",
+    "runtime": "ios",
+    "state": "idle"
+  },
+  {
+    "acquirer": {
+      "execution_id": "run",
+      "kind": "demo"
+    },
+    "device": "phone",
+    "id": "sim-2",
+    "installed_apps": 0,
+    "last_used": 9,
+    "lease_name": "app",
+    "runtime": "ios",
+    "state": "booting",
+    "udid": "V",
+    "workspace_id": "work"
+  },
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "device": "phone",
+    "id": "sim-3",
+    "last_used": 10,
+    "lease_name": "default",
+    "runtime": "ios",
+    "state": "creating",
+    "workspace_id": "work"
+  },
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "device": "phone",
+    "error": "boot failed",
+    "id": "sim-4",
+    "last_used": 11,
+    "lease_name": "default",
+    "runtime": "ios",
+    "state": "failed",
+    "udid": "W",
+    "workspace_id": "work"
+  }
+]

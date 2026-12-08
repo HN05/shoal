@@ -26,7 +26,7 @@ impl Leases {
         &self,
         limit: Duration,
     ) -> Result<Vec<(SpaceId, Result<ContainerUsage>)>> {
-        let recorded = self.store.read(|db| records::list(db, None)).await?;
+        let recorded = records::list(&self.store.state(), None);
         let active: Vec<ContainerProject> = (recorded.into_iter())
             .filter(|recorded| recorded.project.state.active())
             .map(|recorded| recorded.project)

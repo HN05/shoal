@@ -81,11 +81,16 @@ async fn a_borrowed_contribution_stays_available() {
         created_at: shoal_protocol::time::UnixTime::from_seconds(0),
         acquirer: Acquirer::User,
     };
+    let granted = lease.clone();
     manager
         .store
         .write(move |db| {
-            db.execute_batch("INSERT INTO resource_pools VALUES ('global','pool','{}');")?;
-            shoal_leases::resources::record_granted(db, &lease)
+            let definition = shoal_leases::resources::Definition {
+                capacity: 1,
+                reason: None,
+                resources: Default::default(),
+            };
+            shoal_leases::resources::record_granted(db, &granted, &definition)
         })
         .await
         .unwrap();
@@ -103,8 +108,8 @@ async fn a_borrowed_contribution_stays_available() {
         .unwrap();
     manager
         .store
-        .write(|db| {
-            db.execute("DELETE FROM resource_leases WHERE id='lease'", [])?;
+        .write(move |db| {
+            assert!(shoal_leases::resources::forget_granted(db, &lease));
             Ok(())
         })
         .await

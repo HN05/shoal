@@ -5,12 +5,12 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::sim::{CleanRequest, CleanRequestStatus, SimRequest};
 use shoal_protocol::test_support;
 use shoal_protocol::time::UnixTime;
+use shoal_store::Read;
 use shoal_store::test_support::seeds;
 use std::path::Path;
 
 use crate::state::ExecutionState;
 use anyhow::Result;
-use rusqlite::Connection;
 use std::sync::Arc;
 
 /// The records of the daemon's other subsystems, which quarantine also
@@ -38,7 +38,7 @@ fn seed_interrupted_operations(db: &shoal_store::Write<'_>) -> Result<()> {
     }
     let preparing = SpaceId::from("preparing");
     seeds::bare_execution(db, "execution", &preparing, ExecutionState::Running)?;
-    shoal_leases::sim::record_clean_request(db, &requested_clean(preparing))?;
+    shoal_leases::sim::record_clean_request(db, &requested_clean(preparing));
     Ok(())
 }
 
@@ -64,15 +64,14 @@ fn requested_clean(workspace: SpaceId) -> CleanRequest {
     }
 }
 
-fn operation_snapshot(db: &Connection) -> Result<Vec<String>> {
+/// Each workspace's and execution's state, and each clean request's
+/// status, as rows of text.
+fn operation_snapshot(db: &Read<'_>) -> Result<Vec<String>> {
     let mut rows = shoal_store::test_support::workspace_states(db)?;
-    rows.extend(shoal_store::test_support::text_rows(
-        db,
-        &[
-            "SELECT id,state FROM executions",
-            "SELECT status FROM simulator_clean_requests",
-        ],
-    )?);
+    let executions = ["SELECT id,state FROM executions"];
+    rows.extend(shoal_store::test_support::text_rows(db, &executions)?);
+    let requests = shoal_leases::sim::recorded_clean_requests(db.state());
+    rows.extend((requests.iter()).map(|request| serde_json::json!([request.status]).to_string()));
     rows.sort();
     Ok(rows)
 }
@@ -123,7 +122,7 @@ async fn startup_quarantines_transient_workspaces_and_preserves_settled_states()
     for _ in 0..2 {
         interrupted_operations(&store, records()).await?;
         assert_eq!(
-            store.read(|db| operation_snapshot(db)).await?,
+            store.read(operation_snapshot).await?,
             quarantined_snapshot()
         );
     }
@@ -148,19 +147,19 @@ async fn failed_quarantine_rolls_back_until_a_retry_succeeds() -> Result<()> {
             Ok(())
         })
         .await?;
-    let before = store.read(|db| operation_snapshot(db)).await?;
+    let before = store.read(operation_snapshot).await?;
     let error = interrupted_operations(&store, records()).await.unwrap_err();
     assert!(
         format!("{error:#}").contains("quarantine blocked"),
         "{error:#}"
     );
-    assert_eq!(store.read(|db| operation_snapshot(db)).await?, before);
+    assert_eq!(store.read(operation_snapshot).await?, before);
     store
         .write(|db| Ok(db.execute_batch("DROP TRIGGER fail_quarantine;")?))
         .await?;
     interrupted_operations(&store, records()).await?;
     assert_eq!(
-        store.read(|db| operation_snapshot(db)).await?,
+        store.read(operation_snapshot).await?,
         quarantined_snapshot()
     );
     Ok(())

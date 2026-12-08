@@ -1,45 +1,77 @@
-//! The rows of `simulator_clean_requests`: a clean request's ID, workspace
-//! and status in columns, which queries read, and its other fields in its
-//! record.
-use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+//! The store's records of simulator clean requests, each numbered in the
+//! order the requests arrived, which the history pages by.
+use anyhow::{Result, bail, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
-use shoal_store::Write;
-use shoal_store::records::Json;
-use shoal_store::transitions::Transition;
+use shoal_store::kinds::{Index, Lifecycle};
+use shoal_store::{Key, State, Write};
 
 use super::{AuditEntry, CleanAction, CleanRequest, CleanRequestStatus, EvictedDevice, SimRequest};
 use crate::time::UnixTime;
 
-const COLUMNS: &str = "id,request_id,workspace_id,status,record";
+shoal_store::stored_record! {
+    /// A clean request, by the ID its caller gave it.
+    pub(crate) CleanRequestKind(StoredRequest) kind simulator_clean_requests {
+        const UNIQUE: &'static [Index<StoredRequest>] = &[BY_NUMBER];
+        const INDEXES: &'static [Index<StoredRequest>] = &[BY_WORKSPACE, BY_STATUS];
+        const LIFECYCLE: Option<Lifecycle<StoredRequest>> = Some(Lifecycle {
+            field: "status",
+            state: |request| request.status.as_str(),
+            moves: &[
+                (REQUESTED.as_str(), CleanRequestStatus::Acquired.as_str()),
+                (REQUESTED.as_str(), CleanRequestStatus::Busy.as_str()),
+                (REQUESTED.as_str(), CleanRequestStatus::Failed.as_str()),
+                (REQUESTED.as_str(), CleanRequestStatus::Interrupted.as_str()),
+                (CleanRequestStatus::Busy.as_str(), REQUESTED.as_str()),
+            ],
+        });
 
-shoal_store::lifecycle! {
-    /// Where a clean request stands. A new request is recorded `requested`.
-    pub CleanRequestLifecycle(CleanRequestStatus) in simulator_clean_requests.status
-        by request_id: String {
-        Requested => Acquired, Busy, Failed, Interrupted;
-        Busy => Requested;
+        fn key(request: &StoredRequest) -> Key {
+            Key::new(request.request_id.as_str())
+        }
+
+        fn space(request: &StoredRequest) -> Option<SpaceId> {
+            Some(request.workspace_id.clone())
+        }
     }
     schema = crate::SCHEMA;
+    writer = CleanRequestWriter;
+    samples = tests::requests();
 }
 
-shoal_store::stored_record! {
-    /// A clean request, as its row keeps it beside its ID, workspace and
-    /// status.
-    CleanRequestRecord(Record) in simulator_clean_requests.record;
-    schema = crate::SCHEMA;
-    samples = tests::records();
-}
+const REQUESTED: CleanRequestStatus = CleanRequestStatus::Requested;
 
-/// A clean request's fields that its columns do not hold.
+/// The request of each number, of which there is one at most.
+const BY_NUMBER: Index<StoredRequest> = Index {
+    name: "by_number",
+    key: |request| Some(Key::new(request.id.to_string())),
+};
+
+/// The requests of each workspace.
+const BY_WORKSPACE: Index<StoredRequest> = Index {
+    name: "by_workspace",
+    key: |request| Some(Key::new(request.workspace_id.as_str())),
+};
+
+/// The requests of each status.
+const BY_STATUS: Index<StoredRequest> = Index {
+    name: "by_status",
+    key: |request| Some(Key::new(request.status.as_str())),
+};
+
+/// A clean request as its record keeps it.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Record {
+pub(crate) struct StoredRequest {
+    /// The order it arrived in, which no other request takes.
+    id: i64,
+    request_id: String,
+    workspace_id: SpaceId,
+    status: CleanRequestStatus,
     workspace_name: SpaceName,
     repository_id: RepositoryId,
     execution_id: Option<ExecutionId>,
@@ -56,7 +88,7 @@ struct Record {
     error: Option<String>,
 }
 
-/// What a clean request asked for, without the ID its column holds.
+/// What a clean request asked for, without the ID its record keys it by.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Request {
@@ -70,64 +102,29 @@ struct Request {
     queue: bool,
 }
 
-/// The clean request recorded under `request_id`, if any.
-pub(super) fn find(db: &Connection, request_id: &str) -> Result<Option<CleanRequest>> {
-    let found = db
-        .query_row(
-            &format!("SELECT {COLUMNS} FROM simulator_clean_requests WHERE request_id=?1"),
-            [request_id],
-            |row| Ok(entry(row)),
-        )
-        .optional()?;
-    found
-        .transpose()
-        .map(|entry| entry.map(|entry| entry.request))
-}
-
-/// Up to `limit` clean requests before `before`, of `owner` or of every
-/// workspace, newest first.
-pub(super) fn history(
-    db: &Connection,
-    owner: Option<&SpaceId>,
-    limit: u32,
-    before: Option<i64>,
-) -> Result<Vec<AuditEntry>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT {COLUMNS} FROM simulator_clean_requests
-            WHERE (?1 IS NULL OR workspace_id=?1) AND (?2 IS NULL OR id<?2)
-            ORDER BY id DESC LIMIT ?3"
-    ))?;
-    let entries = statement.query_map(params![owner, before, limit], |row| Ok(entry(row)))?;
-    entries.map(|entry| entry?).collect()
-}
-
-/// The history entry that `row`, of [`COLUMNS`], holds.
-fn entry(row: &Row<'_>) -> Result<AuditEntry> {
-    let id: i64 = row.get(0)?;
-    decoded(id, row).with_context(|| format!("decode clean request {id}"))
-}
-
-fn decoded(id: i64, row: &Row<'_>) -> Result<AuditEntry> {
-    let record = row.get::<_, Json<CleanRequestRecord>>(4)?.into_inner();
-    let Request {
-        clean,
-        name,
-        profile,
-        device,
-        runtime,
-        reason,
-        queue,
-    } = record.request;
-    let request = CleanRequest {
-        workspace_id: row.get(2)?,
-        workspace_name: record.workspace_name,
-        repository_id: record.repository_id,
-        execution_id: record.execution_id,
-        requested_at: record.requested_at,
-        updated_at: record.updated_at,
-        attempts: record.attempts,
-        request: SimRequest {
-            request_id: row.get(1)?,
+impl StoredRequest {
+    /// The record of `audit`, which arrived `id`th.
+    fn of(id: i64, audit: &CleanRequest) -> Self {
+        let CleanRequest {
+            workspace_id,
+            workspace_name,
+            repository_id,
+            execution_id,
+            requested_at,
+            updated_at,
+            attempts,
+            request,
+            status,
+            action,
+            simulator_id,
+            udid,
+            apps_removed,
+            erase_completed,
+            evicted,
+            error,
+        } = audit.clone();
+        let SimRequest {
+            request_id,
             clean,
             name,
             profile,
@@ -135,27 +132,108 @@ fn decoded(id: i64, row: &Row<'_>) -> Result<AuditEntry> {
             runtime,
             reason,
             queue,
-        },
-        status: row.get(3)?,
-        action: record.action,
-        simulator_id: record.simulator_id,
-        udid: record.udid,
-        apps_removed: record.apps_removed,
-        erase_completed: record.erase_completed,
-        evicted: record.evicted,
-        error: record.error,
+        } = request;
+        Self {
+            id,
+            request_id,
+            workspace_id,
+            status,
+            workspace_name,
+            repository_id,
+            execution_id,
+            requested_at,
+            updated_at,
+            attempts,
+            request: Request {
+                clean,
+                name,
+                profile,
+                device,
+                runtime,
+                reason,
+                queue,
+            },
+            action,
+            simulator_id,
+            udid,
+            apps_removed,
+            erase_completed,
+            evicted,
+            error,
+        }
+    }
+
+    fn entry(&self) -> AuditEntry {
+        let request = CleanRequest {
+            workspace_id: self.workspace_id.clone(),
+            workspace_name: self.workspace_name.clone(),
+            repository_id: self.repository_id.clone(),
+            execution_id: self.execution_id.clone(),
+            requested_at: self.requested_at,
+            updated_at: self.updated_at,
+            attempts: self.attempts,
+            request: SimRequest {
+                request_id: self.request_id.clone(),
+                clean: self.request.clean,
+                name: self.request.name.clone(),
+                profile: self.request.profile.clone(),
+                device: self.request.device.clone(),
+                runtime: self.request.runtime.clone(),
+                reason: self.request.reason.clone(),
+                queue: self.request.queue,
+            },
+            status: self.status,
+            action: self.action,
+            simulator_id: self.simulator_id.clone(),
+            udid: self.udid.clone(),
+            apps_removed: self.apps_removed,
+            erase_completed: self.erase_completed,
+            evicted: self.evicted.clone(),
+            error: self.error.clone(),
+        };
+        AuditEntry {
+            id: self.id,
+            request,
+        }
+    }
+}
+
+/// The clean request recorded under `request_id`, if any.
+pub(super) fn find(state: &State, request_id: &str) -> Option<CleanRequest> {
+    let stored = state.get::<CleanRequestKind>(&Key::new(request_id))?;
+    Some(stored.entry().request)
+}
+
+/// Up to `limit` clean requests before `before`, of `owner` or of every
+/// workspace, newest first.
+pub(super) fn history(
+    state: &State,
+    owner: Option<&SpaceId>,
+    limit: u32,
+    before: Option<i64>,
+) -> Vec<AuditEntry> {
+    let mut requests: Vec<&StoredRequest> = match owner {
+        Some(owner) => {
+            (state.find::<CleanRequestKind>(&BY_WORKSPACE, &Key::new(owner.as_str()))).collect()
+        }
+        None => state.all::<CleanRequestKind>().collect(),
     };
-    Ok(AuditEntry { id, request })
+    requests.retain(|request| before.is_none_or(|before| request.id < before));
+    requests.sort_by_key(|request| std::cmp::Reverse(request.id));
+    (requests.into_iter())
+        .take(limit as usize)
+        .map(StoredRequest::entry)
+        .collect()
 }
 
 /// Record the new clean request `audit`, or begin its request's next
 /// attempt when an earlier attempt left it busy, returning what it records.
 /// An attempt that ended any other way, or one in progress, needs a new
 /// request ID.
-pub fn begin(db: &Write<'_>, audit: CleanRequest) -> Result<CleanRequest> {
+pub fn begin(tx: &Write<'_>, audit: CleanRequest) -> Result<CleanRequest> {
     let id = &audit.request.request_id;
-    let Some(mut recorded) = find(db, id)? else {
-        insert(db, &audit)?;
+    let Some(mut recorded) = find(&tx.state(), id) else {
+        insert(tx, &audit);
         return Ok(audit);
     };
     ensure!(
@@ -164,129 +242,70 @@ pub fn begin(db: &Write<'_>, audit: CleanRequest) -> Result<CleanRequest> {
             && recorded.request == audit.request,
         "clean request ID already belongs to a different request"
     );
-    let (busy, requested) = (CleanRequestStatus::Busy, CleanRequestStatus::Requested);
-    match CleanRequestLifecycle::transition(db, id, &[busy], requested)? {
-        Transition::Moved => {}
-        Transition::Stale(status) => bail!(
-            "clean request is {status}; inspect its history before retrying with a new request ID"
-        ),
-        Transition::Gone => bail!("clean request {id} is no longer recorded"),
+    if recorded.status != CleanRequestStatus::Busy {
+        bail!(
+            "clean request is {}; inspect its history before retrying with a new request ID",
+            recorded.status
+        );
     }
-    recorded.status = requested;
+    recorded.status = REQUESTED;
     recorded.updated_at = audit.updated_at;
     recorded.attempts += 1;
     recorded.error = None;
-    write_record(db, &recorded)?;
+    put(tx, &recorded)?;
     Ok(recorded)
 }
 
 /// Record what the attempt in progress of `audit` did so far, or how it
 /// ended, as its status says. Refuses a request no longer in progress.
-pub fn record(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
+pub fn record(tx: &Write<'_>, audit: &CleanRequest) -> Result<()> {
     let id = &audit.request.request_id;
-    let requested = CleanRequestStatus::Requested;
-    match CleanRequestLifecycle::transition(db, id, &[requested], audit.status)? {
-        Transition::Moved => write_record(db, audit),
-        Transition::Stale(status) => {
-            bail!("clean request {id} is {status}, no longer in progress")
-        }
-        Transition::Gone => bail!("clean request {id} is no longer recorded"),
+    let Some(recorded) = find(&tx.state(), id) else {
+        bail!("clean request {id} is no longer recorded");
+    };
+    if recorded.status != REQUESTED {
+        bail!(
+            "clean request {id} is {}, no longer in progress",
+            recorded.status
+        );
     }
+    put(tx, audit)
 }
 
-/// Record the new clean request `audit` with its status.
-pub fn insert(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
-    db.execute(
-        "INSERT INTO simulator_clean_requests(request_id,workspace_id,status,record)
-            VALUES (?1,?2,?3,?4)",
-        params![
-            audit.request.request_id,
-            audit.workspace_id,
-            audit.status,
-            stored(audit),
-        ],
-    )?;
+/// Record the new clean request `audit` with its status, after every
+/// request recorded before it.
+pub fn insert(tx: &Write<'_>, audit: &CleanRequest) {
+    let writer = CleanRequestWriter::new();
+    let id = shoal_store::kind_ids::next(tx, &writer);
+    tx.put(&writer, StoredRequest::of(id, audit));
+}
+
+/// Write `audit` over the record of its request, keeping its number.
+fn put(tx: &Write<'_>, audit: &CleanRequest) -> Result<()> {
+    let state = tx.state();
+    let key = Key::new(audit.request.request_id.as_str());
+    let Some(recorded) = state.get::<CleanRequestKind>(&key) else {
+        bail!("clean request {key} is no longer recorded");
+    };
+    tx.put(
+        &CleanRequestWriter::new(),
+        StoredRequest::of(recorded.id, audit),
+    );
     Ok(())
-}
-
-/// Write the record of `audit`, whose status its lifecycle moves.
-fn write_record(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
-    db.execute(
-        "UPDATE simulator_clean_requests SET record=?2 WHERE request_id=?1",
-        params![audit.request.request_id, stored(audit)],
-    )?;
-    Ok(())
-}
-
-/// The record of `audit`: its fields that its columns do not hold.
-fn stored(audit: &CleanRequest) -> Json<CleanRequestRecord> {
-    let CleanRequest {
-        workspace_id: _,
-        workspace_name,
-        repository_id,
-        execution_id,
-        requested_at,
-        updated_at,
-        attempts,
-        request,
-        status: _,
-        action,
-        simulator_id,
-        udid,
-        apps_removed,
-        erase_completed,
-        evicted,
-        error,
-    } = audit.clone();
-    let SimRequest {
-        request_id: _,
-        clean,
-        name,
-        profile,
-        device,
-        runtime,
-        reason,
-        queue,
-    } = request;
-    Json::new(Record {
-        workspace_name,
-        repository_id,
-        execution_id,
-        requested_at,
-        updated_at,
-        attempts,
-        request: Request {
-            clean,
-            name,
-            profile,
-            device,
-            runtime,
-            reason,
-            queue,
-        },
-        action,
-        simulator_id,
-        udid,
-        apps_removed,
-        erase_completed,
-        evicted,
-        error,
-    })
 }
 
 /// Mark the clean requests a stopped daemon left in progress as
 /// interrupted.
 pub fn interrupt(tx: &Write<'_>) -> Result<()> {
-    let requested = CleanRequestStatus::Requested;
-    let mut statement =
-        tx.prepare("SELECT request_id FROM simulator_clean_requests WHERE status=?1")?;
-    let ids = statement.query_map([requested], |row| row.get::<_, String>(0))?;
-    for id in ids.collect::<rusqlite::Result<Vec<_>>>()? {
-        let interrupted = CleanRequestStatus::Interrupted;
-        match CleanRequestLifecycle::transition(tx, &id, &[requested], interrupted)? {
-            // This transaction read it in progress, so nothing else moved it.
-            Transition::Moved | Transition::Stale(_) | Transition::Gone => {}
-        }
+    let state = tx.state();
+    let requested = Key::new(REQUESTED.as_str());
+    for stored in state.find::<CleanRequestKind>(&BY_STATUS, &requested) {
+        let mut audit = stored.entry().request;
+        audit.status = CleanRequestStatus::Interrupted;
+        tx.put(
+            &CleanRequestWriter::new(),
+            StoredRequest::of(stored.id, &audit),
+        );
     }
     Ok(())
 }

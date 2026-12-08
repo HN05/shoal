@@ -22,7 +22,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 456;
+pub const SCHEMA_VERSION: i64 = 457;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -106,6 +106,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     (
         456,
         include_str!("migrations/0456_space_number_holds.sql"),
+        None,
+    ),
+    (
+        457,
+        include_str!("migrations/0457_simulator_records.sql"),
         None,
     ),
 ];

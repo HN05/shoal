@@ -1,8 +1,6 @@
 use super::acquire::renew_lease;
 use super::catalog::pool_status;
-use super::records::{
-    LEASE_COLUMNS, insert_lease, leases_query, named_lease, pool_leases, row_lease,
-};
+use super::records::{named_lease, pool_leases, put_lease, save_definition};
 use super::usage::{PoolUsage, grouped_usage, select_member};
 use super::*;
 use crate::allocation::Allocation;
@@ -14,72 +12,61 @@ use shoal_daemon_base::claims::ClaimMode;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::approvals::{DecisionStatus, PortSpecification, Specification};
-use shoal_store::test_support::queries::{check_query_growth, populated_database_with};
-use shoal_store::test_support::seeds;
+use shoal_store::State;
+use shoal_store::test_support::{migrated_with, seeds, write_with};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
 mod accounting;
 
-#[test]
-fn owner_lease_reads_search_existing_index() -> Result<()> {
-    let db = populated_database_with(crate::migrations::TESTED)?;
-    check_query_growth(
-        &db,
-        &leases_query(true),
-        "resource_leases",
-        "workspace_id",
-        "owner-0",
-    )
+/// A database of the leases' schemas whose workspaces `owners` are ready.
+fn database(owners: &[&str]) -> Result<Connection> {
+    let db = migrated_with(crate::migrations::TESTED)?;
+    for owner in owners {
+        seeds::ready_workspace(&db, owner, owner, owner)?;
+    }
+    Ok(db)
 }
 
-#[test]
-fn lease_lists_preserve_global_order_and_owner_selection() -> Result<()> {
-    let db = populated_database_with(crate::migrations::TESTED)?;
-    let all_leases = leases(&db, None)?;
-    assert_eq!(all_leases.len(), 20);
-    let lease_key = |lease: &ResourceLease| {
-        (
-            lease.scope.to_string(),
-            lease.pool.clone(),
-            lease.resource.clone(),
-            lease.name.clone(),
-            lease.id.clone(),
-        )
+/// The records `db` holds.
+fn records_of(db: &mut Connection) -> Result<State> {
+    Ok(write_with(db, crate::migrations::TESTED)?.state())
+}
+
+/// Record `leases`, each with a pool of its scope and name.
+fn record(db: &mut Connection, leases: &[ResourceLease]) -> Result<()> {
+    let tx = write_with(db, crate::migrations::TESTED)?;
+    let definition = Definition {
+        capacity: 2,
+        reason: None,
+        resources: Default::default(),
     };
-    assert!(
-        all_leases
-            .windows(2)
-            .all(|pair| lease_key(&pair[0]) < lease_key(&pair[1]))
-    );
-    for owner in ["owner-0", "owner-9", "missing", ""] {
-        let expected_leases: Vec<_> = all_leases
-            .iter()
-            .filter(|l| l.workspace_id == owner)
-            .collect();
-        assert_eq!(
-            serde_json::to_value(leases(&db, Some(&SpaceId::from(owner)))?)?,
-            serde_json::to_value(expected_leases)?
-        );
+    for lease in leases {
+        save_definition(&tx, &lease.scope, &lease.pool, &definition);
+        put_lease(&tx, lease)?;
     }
-    Ok(())
+    tx.commit()
 }
 
 #[test]
-fn lease_lists_propagate_decoding_and_prepare_errors() -> Result<()> {
-    let db = populated_database_with(crate::migrations::TESTED)?;
-    db.execute_batch(
-        "PRAGMA ignore_check_constraints=ON;
-        UPDATE resource_leases SET mode='invalid' WHERE workspace_id='owner-0';",
+fn lease_lists_keep_their_order_and_select_their_owner() -> Result<()> {
+    let mut db = database(&["a", "b"])?;
+    record(
+        &mut db,
+        &[
+            granted("one", "b", "global", "pool", "z", LockMode::Permit),
+            granted("two", "a", "global", "pool", "a", LockMode::Read),
+            granted("three", "a", "repo/a", "pool", "a", LockMode::Write),
+            granted("four", "b", "global", "other", "a", LockMode::Permit),
+        ],
     )?;
-    for owner in [None, Some(SpaceId::from("owner-0"))] {
-        assert!(leases(&db, owner.as_ref()).is_err());
-    }
-    assert_eq!(leases(&db, Some(&SpaceId::from("owner-1")))?.len(), 2);
-    db.execute_batch("DROP TABLE resource_leases;")?;
-    for owner in [None, Some(SpaceId::from("owner-0"))] {
-        assert!(leases(&db, owner.as_ref()).is_err());
-    }
+    let state = records_of(&mut db)?;
+    let ids = |leases: Vec<ResourceLease>| -> Vec<String> {
+        leases.into_iter().map(|lease| lease.id).collect()
+    };
+    assert_eq!(ids(leases(&state, None)), ["four", "two", "one", "three"]);
+    assert_eq!(ids(leases(&state, Some(&"a".into()))), ["two", "three"]);
+    assert!(leases(&state, Some(&"missing".into())).is_empty());
     Ok(())
 }
 
@@ -112,36 +99,6 @@ fn scopes_keep_their_stored_spelling() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn leases_use_named_columns() -> Result<()> {
-    let db = Connection::open_in_memory()?;
-    // Deliberately use a physical order different from LEASE_COLUMNS.
-    db.execute_batch(
-        r#"CREATE TABLE repository_resource_leases (lease_id TEXT, repository_id TEXT, record TEXT);
-            CREATE TABLE resource_leases AS SELECT
-            '{"resource":"member","reason":null,"created_at":123}' AS record,
-            'space' AS acquirer_id, 'agent' AS acquirer, 'read' AS mode,
-            'default' AS name, 'pool' AS pool, 'global' AS scope,
-            'workspace' AS workspace_id, 'lease' AS id;"#,
-    )?;
-    let expected = serde_json::json!({
-        "id": "lease", "workspace_id": "workspace", "scope": "global", "pool": "pool",
-        "name": "default", "resource": "member", "reason": null, "created_at": 123, "mode": "read",
-        "acquirer": {"kind": "agent", "space_id": "space"}
-    });
-    assert_eq!(serde_json::to_value(&leases(&db, None)?[0])?, expected);
-    assert_eq!(leases(&db, Some(&SpaceId::from("workspace")))?.len(), 1);
-    assert!(leases(&db, Some(&SpaceId::from("other")))?.is_empty());
-    let reordered = LEASE_COLUMNS.split(',').rev().collect::<Vec<_>>().join(",");
-    let lease = db.query_row(
-        &format!("SELECT {reordered} FROM resource_leases"),
-        [],
-        row_lease,
-    )?;
-    assert_eq!(serde_json::to_value(lease)?, expected);
-    Ok(())
-}
-
 /// The user's lease `id` of `member` in `pool` of `scope`, held by the
 /// workspace `owner` in `mode`.
 fn granted(
@@ -169,40 +126,29 @@ fn granted(
 
 #[test]
 fn allocation_reads_only_the_named_lease_and_selected_pool() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    for owner in ["a", "b"] {
-        seeds::ready_workspace(&db, owner, owner, owner)?;
-    }
-    db.execute_batch(
-        "INSERT INTO resource_pools VALUES ('global','target','{}'),('repo/a','target','{}'),
-             ('repo/b','target','{}'),('global','other','{}');",
-    )?;
-    let tx = shoal_store::test_support::write(&mut db)?;
-    for (id, owner, scope, pool, member, mode) in [
+    let mut db = database(&["a", "b"])?;
+    let mut granted_leases: Vec<_> = [
         ("one", "a", "global", "target", "z", LockMode::Permit),
         ("two", "b", "global", "target", "a", LockMode::Read),
         ("three", "a", "repo/a", "target", "a", LockMode::Write),
         ("four", "b", "repo/b", "target", "a", LockMode::Read),
         ("five", "a", "global", "other", "a", LockMode::Permit),
-    ] {
-        insert_lease(&tx, &granted(id, owner, scope, pool, member, mode))?;
-    }
-    // Leases of another pool are left out of the selection.
-    for i in 0..100 {
-        let id = format!("noise-{i}");
-        insert_lease(
-            &tx,
-            &granted(&id, "b", "global", "other", "a", LockMode::Permit),
-        )?;
-    }
-    tx.commit()?;
-    let all = leases(&db, None)?;
+    ]
+    .into_iter()
+    .map(|(id, owner, scope, pool, member, mode)| granted(id, owner, scope, pool, member, mode))
+    .collect();
+    granted_leases[2].acquirer = Acquirer::Agent {
+        space_id: "agent".into(),
+    };
+    record(&mut db, &granted_leases)?;
+    let state = records_of(&mut db)?;
+    let all = leases(&state, None);
     for scope in [
         Scope::Global,
         Scope::Repo("a".into()),
         Scope::Repo("b".into()),
     ] {
-        let selected = pool_leases(&db, &scope, "target")?;
+        let selected = pool_leases(&state, &scope, "target");
         let expected: Vec<_> = all
             .iter()
             .filter(|l| l.scope == scope && l.pool == "target")
@@ -212,19 +158,14 @@ fn allocation_reads_only_the_named_lease_and_selected_pool() -> Result<()> {
             serde_json::to_value(expected)?
         );
     }
-    let selected = pool_leases(&db, &Scope::Global, "target")?;
-    assert_eq!(selected.len(), 2);
-    db.execute(
-        "UPDATE resource_leases SET acquirer='agent',acquirer_id='agent' WHERE id='three'",
-        [],
-    )?;
+    assert_eq!(pool_leases(&state, &Scope::Global, "target").len(), 2);
     let agent = Acquirer::Agent {
         space_id: "agent".into(),
     };
-    let existing = named_lease(&db, &SpaceId::from("a"), "target", "three")?.unwrap();
+    let existing = named_lease(&state, &SpaceId::from("a"), "target", "three").unwrap();
     assert_eq!(existing.scope, Scope::Repo("a".into()));
-    assert!(named_lease(&db, &SpaceId::from("b"), "target", "three")?.is_none());
-    assert!(named_lease(&db, &SpaceId::from("a"), "other", "three")?.is_none());
+    assert!(named_lease(&state, &SpaceId::from("b"), "target", "three").is_none());
+    assert!(named_lease(&state, &SpaceId::from("a"), "other", "three").is_none());
     let request = ResourceRequest {
         mode: None,
         kind: None,
@@ -234,39 +175,36 @@ fn allocation_reads_only_the_named_lease_and_selected_pool() -> Result<()> {
         reason: Some("renewed".into()),
         queue: false,
     };
+    let renew = |db: &mut Connection, lease: &ResourceLease, scope: &Scope, by: &Acquirer| {
+        let tx = write_with(db, crate::migrations::TESTED)?;
+        renew_lease(tx, lease, scope, request.clone(), by)
+    };
     // A new global definition cannot hide a repository-scoped name.
-    let renewed = renew_lease(
-        shoal_store::test_support::write(&mut db)?,
-        &existing,
-        &Scope::Global,
-        request.clone(),
-        &Acquirer::User,
-    );
-    assert!(renewed.is_err());
+    assert!(renew(&mut db, &existing, &Scope::Global, &Acquirer::User).is_err());
     // Another agent's acquire leaves the lease the agent's.
     let other = Acquirer::Agent {
         space_id: "other".into(),
     };
-    renew_lease(
-        shoal_store::test_support::write(&mut db)?,
-        &existing,
-        &existing.scope,
-        request.clone(),
-        &other,
-    )?;
-    let renewed = named_lease(&db, &SpaceId::from("a"), "target", "three")?.unwrap();
+    renew(&mut db, &existing, &existing.scope, &other)?;
+    let renewed = named_lease(
+        &records_of(&mut db)?,
+        &SpaceId::from("a"),
+        "target",
+        "three",
+    )
+    .unwrap();
     assert_eq!(renewed.id, existing.id);
     assert_eq!(renewed.reason.as_deref(), Some("renewed"));
     assert_eq!(renewed.acquirer, agent);
     // The user's makes it the user's.
-    renew_lease(
-        shoal_store::test_support::write(&mut db)?,
-        &renewed,
-        &renewed.scope,
-        request,
-        &Acquirer::User,
-    )?;
-    let taken = named_lease(&db, &SpaceId::from("a"), "target", "three")?.unwrap();
+    renew(&mut db, &renewed, &renewed.scope, &Acquirer::User)?;
+    let taken = named_lease(
+        &records_of(&mut db)?,
+        &SpaceId::from("a"),
+        "target",
+        "three",
+    )
+    .unwrap();
     assert_eq!(taken.acquirer, Acquirer::User);
     Ok(())
 }
@@ -442,17 +380,31 @@ async fn a_global_resource_takes_another_ones_definition() {
 
 #[test]
 fn forgetting_a_repositorys_pools_keeps_every_other_scope() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    db.execute_batch(
-        "INSERT INTO resource_pools VALUES ('global','pool','{}'),('repo/a','pool','{}'),
-             ('repo/a','other','{}'),('repo/b','pool','{}');",
-    )?;
-    let tx = shoal_store::test_support::write(&mut db)?;
-    forget_repository_pools(&tx, &"a".into())?;
-    let scopes = tx
-        .prepare("SELECT scope FROM resource_pools ORDER BY scope")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<String>>>()?;
-    assert_eq!(scopes, ["global", "repo/b"]);
+    let mut db = database(&[])?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
+    let definition = Definition {
+        capacity: 1,
+        reason: None,
+        resources: Default::default(),
+    };
+    for (scope, pool) in [
+        ("global", "pool"),
+        ("repo/a", "pool"),
+        ("repo/a", "other"),
+        ("repo/b", "pool"),
+    ] {
+        save_definition(&tx, &scope.parse()?, pool, &definition);
+    }
+    tx.commit()?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
+    forget_repository_pools(&tx, &"a".into());
+    tx.commit()?;
+    let state = records_of(&mut db)?;
+    let kept = |scope: &str, pool: &str| {
+        let scope = scope.parse().unwrap();
+        super::records::stored_definition(&state, &scope, pool).is_some()
+    };
+    assert!(kept("global", "pool") && kept("repo/b", "pool"));
+    assert!(!kept("repo/a", "pool") && !kept("repo/a", "other"));
     Ok(())
 }

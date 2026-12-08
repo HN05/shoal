@@ -482,24 +482,6 @@ WHEN OLD.session IS NULL AND NEW.session IS NOT NULL BEGIN
         json_object('record', json(NEW.record), 'session', NEW.session));
 END;
 
-CREATE TRIGGER simulator_acquired AFTER UPDATE OF state ON simulators
-WHEN NEW.state='leased' AND OLD.state IS NOT 'leased' BEGIN
-    SELECT journal_append('simulator_acquired', NEW.workspace_id,
-        json_object('record', json(NEW.record)));
-END;
-
-CREATE TRIGGER simulator_released AFTER UPDATE OF state ON simulators
-WHEN OLD.state='leased' AND NEW.state IS NOT 'leased' BEGIN
-    SELECT journal_append('simulator_released', OLD.workspace_id,
-        json_object('record', json(OLD.record)));
-END;
-
-CREATE TRIGGER simulator_deleted AFTER DELETE ON simulators
-WHEN OLD.state='leased' BEGIN
-    SELECT journal_append('simulator_released', OLD.workspace_id,
-        json_object('record', json(OLD.record)));
-END;
-
 CREATE TRIGGER workspace_base_recorded AFTER UPDATE OF base_ref ON workspaces
 WHEN OLD.base_ref IS NULL AND NEW.base_ref IS NOT NULL BEGIN
     SELECT journal_amend_created_base(NEW.id, NEW.base_ref);

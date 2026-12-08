@@ -25,6 +25,6 @@
     "reason",
     "created_at"
   ],
-  "title": "StoredLease",
+  "title": "LeaseColumns",
   "type": "object"
 }

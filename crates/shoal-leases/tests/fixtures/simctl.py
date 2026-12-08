@@ -35,18 +35,15 @@ with (root / 'sim-events').open('a') as log:
 # Opt-in keeps standalone adapter tests independent of the daemon database.
 if (root / 'sim-observe-db').exists() and command in {
         'create', 'shutdown', 'erase', 'delete', 'bootstatus'}:
-    with sqlite3.connect(f"file:{root / 'state/state.db'}?mode=ro", uri=True) as db:
-        db.row_factory = sqlite3.Row
-        snapshot = {'command': command, 'args': args}
-        # Each row as one object: its columns beside the fields of its record.
-        for table in ['simulators', 'simulator_clean_requests']:
-            snapshot[table] = [
-                {**json.loads(row['record']),
-                 **{key: row[key] for key in row.keys() if key != 'record'}}
-                for row in db.execute(f'SELECT * FROM {table}')
-            ]
-    with (root / 'sim-persistence-events').open('a') as log:
-        log.write(json.dumps(snapshot) + '\n')
+    # Copy the database whole: the records live in its change log, which
+    # the test decodes through the store.
+    events = root / 'sim-persistence-events'
+    observed = f'sim-observed-{len(events.read_text().splitlines()) if events.exists() else 0}.db'
+    with sqlite3.connect(f"file:{root / 'state/state.db'}?mode=ro", uri=True) as db, \
+            sqlite3.connect(root / observed) as copy:
+        db.backup(copy)
+    with events.open('a') as log:
+        log.write(json.dumps({'command': command, 'args': args, 'database': observed}) + '\n')
 failure = root / 'sim-fail'
 if failure.exists() and failure.read_text().strip() == command:
     print('injected simulator failure', file=sys.stderr)

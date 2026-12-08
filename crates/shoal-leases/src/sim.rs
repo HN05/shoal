@@ -1,7 +1,7 @@
 //! Exclusive, worktree-owned Xcode simulator leases. Claims are persisted
 //! before every simctl mutation so interrupted work can be reconciled.
 use crate::sim::audit::CleanRequestExt;
-mod audit;
+pub(crate) mod audit;
 mod planning;
 pub(crate) mod records;
 mod simctl;
@@ -16,6 +16,9 @@ use audit::CleanRequest;
 pub use audit::interrupt_clean_requests;
 #[cfg(feature = "test-support")]
 pub use audit::record_clean_request;
+#[cfg(any(test, feature = "test-support"))]
+pub use audit::recorded_clean_requests;
+pub use records::leasing_workspaces;
 pub use shoal_protocol::sim::{
     Profile, SimConfig, SimRequest, Simulator, SimulatorCatalog, SimulatorOverview, SimulatorState,
 };
@@ -216,21 +219,23 @@ impl Leases {
         selector: Option<&SpaceSelector>,
     ) -> Result<Vec<Simulator>> {
         let owner = self.workspace_filter(daemon, selector).await?;
-        self.list_simulators(owner.as_ref()).await
+        Ok(self.list_simulators(owner.as_ref()))
     }
 
     /// Managed simulators; current ownership takes precedence over last ownership.
-    pub async fn list_simulators(&self, owner: Option<&SpaceId>) -> Result<Vec<Simulator>> {
-        let owner = owner.cloned();
-        self.store
-            .read(move |db| records::list(db, owner.as_ref()))
-            .await
+    pub fn list_simulators(&self, owner: Option<&SpaceId>) -> Vec<Simulator> {
+        records::list(&self.store.state(), owner)
     }
 
     /// Record the new simulator `sim`.
     async fn insert_sim(&self, sim: &Simulator) -> Result<()> {
         let sim = sim.clone();
-        self.store.write(move |db| records::insert(db, &sim)).await
+        (self.store)
+            .write(move |tx| {
+                records::insert(tx, &sim);
+                Ok(())
+            })
+            .await
     }
 
     /// Record the new simulator `sim` as it is, without simctl.
@@ -289,7 +294,10 @@ impl Leases {
             {
                 let (id, udid) = (sim.id.clone(), device.udid.clone());
                 sim.udid = Some(udid.clone());
-                let found = move |db: &Write<'_>| records::record_found_device(db, &id, &udid);
+                let found = move |tx: &Write<'_>| {
+                    records::record_found_device(tx, &id, &udid);
+                    Ok(())
+                };
                 self.store.write(found).await?;
             }
         }
@@ -328,7 +336,12 @@ impl Leases {
             );
         }
         let id = sim.id.clone();
-        self.store.write(move |db| records::delete(db, &id)).await
+        (self.store)
+            .write(move |tx| {
+                records::delete(tx, &id);
+                Ok(())
+            })
+            .await
     }
 
     pub async fn acquire_simulator(
@@ -417,7 +430,7 @@ impl Leases {
         daemon.spaces().touch(&workspace.id).await;
         let config = self.config.current();
         let limits = &config.machine.simulators;
-        let mut records = self.list_simulators(None).await?;
+        let mut records = self.list_simulators(None);
         let inventory = simctl::inventory().await?;
         let explicit =
             request.profile.is_some() || request.device.is_some() || request.runtime.is_some();
@@ -606,7 +619,7 @@ impl Leases {
                     .as_ref()
                     .is_none_or(|inventory| sim.is_booted(inventory))
         };
-        let simulators = self.list_simulators(None).await?.into_iter();
+        let simulators = self.list_simulators(None).into_iter();
         Ok((simulators.filter(frees))
             .filter_map(Acquired::simulator)
             .map(|lease| vec![lease])
@@ -616,7 +629,7 @@ impl Leases {
     /// A plan is not ownership evidence: confirm its devices are still unowned
     /// and the reused one still exists. Returns the inventory it checked.
     async fn recheck_plan(&self, plan: &planning::Plan<'_>) -> Result<Inventory> {
-        let records = self.list_simulators(None).await?;
+        let records = self.list_simulators(None);
         for sim in plan.unowned_candidates.iter().copied().chain(plan.reusable) {
             planning::check_unowned_record(sim, &records)?;
         }
@@ -808,7 +821,6 @@ impl Leases {
         }
         let sim = self
             .list_simulators(Some(&workspace.id))
-            .await?
             .into_iter()
             .find(|s| s.is_leased_by(&workspace.id, &name));
         if let Some(holder) = holder
@@ -884,7 +896,7 @@ impl Leases {
             return Ok(true);
         };
         let _guard = self.gates.lock_simulators().await;
-        let leased = self.list_simulators(Some(workspace)).await?.into_iter();
+        let leased = self.list_simulators(Some(workspace)).into_iter();
         let device = leased.filter(|sim| {
             sim.workspace_id.as_ref() == Some(workspace) && sim.udid.as_ref() == Some(udid)
         });
@@ -930,7 +942,7 @@ impl Leases {
             Device::ForRequest => None,
             Device::Keep | Device::ShutDown => Some(self.gates.lock_simulators().await),
         };
-        let leased = self.list_simulators(Some(workspace)).await?.into_iter();
+        let leased = self.list_simulators(Some(workspace)).into_iter();
         if let Some(sim) = leased.into_iter().find(|s| s.is_leased_by(workspace, name)) {
             let user = |_: &Acquirer| Acquirer::User;
             // A lease released since it was read is the user's device already.
@@ -941,7 +953,7 @@ impl Leases {
 
     pub async fn remove_simulators(&self, owner: &SpaceId) -> Result<()> {
         let _guard = self.gates.lock_simulators().await;
-        for mut sim in self.list_simulators(Some(owner)).await? {
+        for mut sim in self.list_simulators(Some(owner)) {
             self.delete_sim(&mut sim).await?;
         }
         Ok(())
@@ -954,7 +966,7 @@ impl Leases {
             return Ok(());
         };
         let idle_seconds = self.config.current().machine.simulators.idle_seconds;
-        for mut sim in self.list_simulators(None).await? {
+        for mut sim in self.list_simulators(None) {
             if sim.workspace_id.is_none()
                 && UnixTime::now().duration_since(sim.last_used)
                     >= std::time::Duration::from_secs(idle_seconds)

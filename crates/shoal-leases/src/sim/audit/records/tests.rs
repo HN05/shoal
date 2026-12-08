@@ -1,5 +1,4 @@
 use super::*;
-use serde_json::Value;
 
 fn clean_request(workspace: &str, name: &str) -> CleanRequest {
     let mut request = SimRequest::new(name.into());
@@ -29,36 +28,25 @@ fn clean_request(workspace: &str, name: &str) -> CleanRequest {
 }
 
 #[test]
-fn a_clean_request_round_trips_through_its_columns_and_record() -> Result<()> {
+fn a_clean_request_round_trips_through_its_record() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let mut audit = clean_request("A", "default");
-    insert(db, &audit)?;
+    insert(db, &audit);
     (audit.status, audit.attempts) = (CleanRequestStatus::Busy, 2);
     record(db, &audit)?;
 
-    let found = find(db, &audit.request.request_id)?.expect("the saved request");
+    let found = find(&db.state(), &audit.request.request_id).expect("the saved request");
     assert_eq!(serde_json::to_value(&found)?, serde_json::to_value(&audit)?);
-    let (status, record): (String, String) = db.query_row(
-        "SELECT status,record FROM simulator_clean_requests",
-        [],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    assert_eq!(status, "busy");
-    let record: Value = serde_json::from_str(&record)?;
-    for moved in ["workspace_id", "status"] {
-        assert_eq!(record.get(moved), None, "{record}");
-    }
-    assert_eq!(record["request"].get("request_id"), None, "{record}");
     Ok(())
 }
 
 #[test]
 fn history_lists_a_workspace_s_requests_newest_first() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     for (workspace, name) in [("A", "first"), ("B", "other"), ("A", "second")] {
-        insert(db, &clean_request(workspace, name))?;
+        insert(db, &clean_request(workspace, name));
     }
     let names = |entries: Vec<AuditEntry>| -> Vec<String> {
         entries
@@ -68,25 +56,30 @@ fn history_lists_a_workspace_s_requests_newest_first() -> Result<()> {
     };
     let owner = SpaceId::from("A");
     assert_eq!(
-        names(history(db, Some(&owner), 10, None)?),
+        names(history(&db.state(), Some(&owner), 10, None)),
         ["second", "first"]
     );
-    assert_eq!(names(history(db, None, 10, Some(3))?), ["other", "first"]);
+    assert_eq!(
+        names(history(&db.state(), None, 10, Some(3))),
+        ["other", "first"]
+    );
     Ok(())
 }
 
 #[test]
 fn interrupting_marks_only_requests_in_progress() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let mut busy = clean_request("A", "busy");
     busy.status = CleanRequestStatus::Busy;
     let running = clean_request("A", "running");
-    insert(db, &busy)?;
-    insert(db, &running)?;
+    insert(db, &busy);
+    insert(db, &running);
     interrupt(db)?;
     let status = |audit: &CleanRequest| -> Result<CleanRequestStatus> {
-        Ok(find(db, &audit.request.request_id)?.expect("saved").status)
+        Ok(find(&db.state(), &audit.request.request_id)
+            .expect("saved")
+            .status)
     };
     assert_eq!(status(&busy)?, CleanRequestStatus::Busy);
     assert_eq!(status(&running)?, CleanRequestStatus::Interrupted);
@@ -96,10 +89,10 @@ fn interrupting_marks_only_requests_in_progress() -> Result<()> {
 #[test]
 fn only_a_busy_request_begins_another_attempt() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let mut busy = clean_request("A", "busy");
     busy.status = CleanRequestStatus::Busy;
-    insert(db, &busy)?;
+    insert(db, &busy);
 
     let retried = begin(db, clean_request_like(&busy))?;
     assert_eq!(
@@ -111,7 +104,7 @@ fn only_a_busy_request_begins_another_attempt() -> Result<()> {
         .unwrap_err()
         .to_string();
     assert!(error.contains("is requested"), "{error}");
-    let found = find(db, &busy.request.request_id)?.expect("the request");
+    let found = find(&db.state(), &busy.request.request_id).expect("the request");
     assert_eq!(
         (found.status, found.attempts),
         (CleanRequestStatus::Requested, 2)
@@ -122,7 +115,7 @@ fn only_a_busy_request_begins_another_attempt() -> Result<()> {
 #[test]
 fn a_request_interrupted_since_its_attempt_began_records_nothing_more() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let mut audit = begin(db, clean_request("A", "default"))?;
     interrupt(db)?;
 
@@ -132,7 +125,7 @@ fn a_request_interrupted_since_its_attempt_began_records_nothing_more() -> Resul
     audit.status = CleanRequestStatus::Acquired;
     let error = record(db, &audit).unwrap_err().to_string();
     assert!(error.contains("is interrupted"), "{error}");
-    let found = find(db, &audit.request.request_id)?.expect("the request");
+    let found = find(&db.state(), &audit.request.request_id).expect("the request");
     assert_eq!(found.status, CleanRequestStatus::Interrupted);
     assert!(!found.erase_completed);
     Ok(())
@@ -148,11 +141,12 @@ fn clean_request_like(audit: &CleanRequest) -> CleanRequest {
     }
 }
 
-/// Clean requests as their rows keep them, which take every part of their
-/// shape.
-pub(super) fn records() -> Vec<Record> {
-    let records = serde_json::json!([
+/// Clean requests as their records keep them, which take every part of
+/// their shape.
+pub(super) fn requests() -> Vec<StoredRequest> {
+    let requests = serde_json::json!([
         {
+            "id": 1, "request_id": "req-0", "workspace_id": "work", "status": "acquired",
             "workspace_name": "fix", "repository_id": "repo", "execution_id": "run",
             "requested_at": 1, "updated_at": 2, "attempts": 1,
             "request": {"clean": true, "name": "default", "profile": "phone",
@@ -164,6 +158,7 @@ pub(super) fn records() -> Vec<Record> {
             "error": "simctl failed",
         },
         {
+            "id": 2, "request_id": "req-1", "workspace_id": "work", "status": "busy",
             "workspace_name": "fix", "repository_id": "repo", "execution_id": null,
             "requested_at": 1, "updated_at": 1, "attempts": 0,
             "request": {"clean": false, "name": "default", "profile": null,
@@ -172,14 +167,7 @@ pub(super) fn records() -> Vec<Record> {
             "erase_completed": false, "evicted": [], "error": null,
         },
         {
-            "workspace_name": "app", "repository_id": "repo", "execution_id": null,
-            "requested_at": 3, "updated_at": 4, "attempts": 1,
-            "request": {"clean": false, "name": "default", "profile": null,
-                "device": null, "runtime": null, "reason": null, "queue": false},
-            "action": "create", "simulator_id": "new", "udid": "X", "apps_removed": null,
-            "erase_completed": false, "evicted": [], "error": null,
-        },
-        {
+            "id": 3, "request_id": "req-2", "workspace_id": "other", "status": "requested",
             "workspace_name": "app", "repository_id": "repo", "execution_id": null,
             "requested_at": 5, "updated_at": 6, "attempts": 2,
             "request": {"clean": false, "name": "default", "profile": null,
@@ -188,6 +176,24 @@ pub(super) fn records() -> Vec<Record> {
             "apps_removed": null, "erase_completed": false,
             "evicted": [{"id": "old", "udid": null, "installed_apps": null}], "error": null,
         },
+        {
+            "id": 4, "request_id": "req-3", "workspace_id": "work", "status": "failed",
+            "workspace_name": "app", "repository_id": "repo", "execution_id": null,
+            "requested_at": 3, "updated_at": 4, "attempts": 1,
+            "request": {"clean": false, "name": "default", "profile": null,
+                "device": null, "runtime": null, "reason": null, "queue": false},
+            "action": "create", "simulator_id": "new", "udid": "X", "apps_removed": null,
+            "erase_completed": false, "evicted": [], "error": "simctl create failed",
+        },
+        {
+            "id": 5, "request_id": "req-4", "workspace_id": "work", "status": "interrupted",
+            "workspace_name": "app", "repository_id": "repo", "execution_id": null,
+            "requested_at": 7, "updated_at": 7, "attempts": 1,
+            "request": {"clean": true, "name": "default", "profile": null,
+                "device": null, "runtime": null, "reason": "retry", "queue": false},
+            "action": null, "simulator_id": null, "udid": null, "apps_removed": null,
+            "erase_completed": false, "evicted": [], "error": null,
+        },
     ]);
-    serde_json::from_value(records).unwrap()
+    serde_json::from_value(requests).unwrap()
 }

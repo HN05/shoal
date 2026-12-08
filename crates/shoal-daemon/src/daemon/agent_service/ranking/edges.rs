@@ -1,7 +1,7 @@
 //! What waits on what, from the waiting work to the work it waits on, for
 //! the queue's ranking.
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use shoal_store::{Read, State};
 use std::collections::BTreeSet;
 
@@ -15,7 +15,8 @@ use crate::{
     state::{BlockerKind, QueueState},
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::{rank::Dependency, sim::SimulatorState};
+use shoal_leases::resources;
+use shoal_protocol::rank::Dependency;
 use shoal_schedule::snapshot::{Carries, Edge, Node};
 
 /// Every edge, with the spaces queued for `leases`.
@@ -26,7 +27,7 @@ pub(super) fn waits(db: &Read<'_>, leases: &[(Target, SpaceId)]) -> Result<Vec<E
     edges.extend(children(db)?);
     edges.extend(threads(db)?);
     edges.extend(bases(db)?);
-    edges.extend(lease_holders(db, leases)?);
+    edges.extend(lease_holders(db.state(), leases));
     Ok(edges)
 }
 
@@ -210,23 +211,12 @@ fn bases(db: &Connection) -> Result<Vec<Edge>> {
 }
 
 /// Each space queued for a lease on the other spaces holding one of it.
-fn lease_holders(db: &Connection, leases: &[(Target, SpaceId)]) -> Result<Vec<Edge>> {
+fn lease_holders(state: &State, leases: &[(Target, SpaceId)]) -> Vec<Edge> {
     let mut edges = Vec::new();
     for (target, waiting) in leases {
         let holders: Vec<SpaceId> = match target {
-            Target::Resource { scope, pool } => db
-                .prepare(
-                    "SELECT DISTINCT workspace_id FROM resource_leases WHERE scope=?1 AND pool=?2",
-                )?
-                .query_map(params![scope, pool], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?,
-            Target::Simulator => db
-                .prepare(
-                    "SELECT DISTINCT workspace_id FROM simulators
-                     WHERE state=?1 AND workspace_id IS NOT NULL",
-                )?
-                .query_map([SimulatorState::Leased], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?,
+            Target::Resource { scope, pool } => resources::pool_holders(state, scope, pool),
+            Target::Simulator => shoal_leases::sim::leasing_workspaces(state),
             _ => Vec::new(),
         };
         edges.extend(
@@ -240,5 +230,5 @@ fn lease_holders(db: &Connection, leases: &[(Target, SpaceId)]) -> Result<Vec<Ed
                 }),
         );
     }
-    Ok(edges)
+    edges
 }

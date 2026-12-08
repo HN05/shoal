@@ -511,11 +511,8 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
             let Specification::Resource(spec) = resource(LockMode::Read) else {
                 unreachable!()
             };
-            db.execute(
-                "INSERT INTO resource_pools VALUES ('global','lock',?1)",
-                [serde_json::to_string(&spec.definition)?],
-            )?;
-            shoal_leases::resources::record_granted(db, &held("owner", "lock", LockMode::Read))?;
+            let held = held("owner", "lock", LockMode::Read);
+            shoal_leases::resources::record_granted(db, &held, &spec.definition)?;
             // Unrelated port history cannot block release, even without configured definitions.
             coordination::access_request(
                 db,
@@ -540,11 +537,7 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
         .store
         .write(|db| {
             assert!(by_key(&db.read(), "global")?.is_some());
-            assert_eq!(
-                db.query_row("SELECT COUNT(*) FROM resource_leases", [], |r| r
-                    .get::<_, i64>(0))?,
-                1
-            );
+            assert_eq!(shoal_leases::resources::leases(&db.state(), None).len(), 1);
             let mut repo = sample(
                 &SpaceId::from("owner"),
                 Target::Resource {
@@ -561,16 +554,12 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
         .leases
         .release_resource(&*manager, &"owner".into(), "lock".into(), "default".into())
         .await?;
+    assert!(shoal_leases::resources::leases(&manager.store.state(), None).is_empty());
     manager
         .store
         .read(|db| {
             assert!(by_key(db, "global")?.is_none());
             assert!(!by_key(db, "repo")?.unwrap().active);
-            assert_eq!(
-                db.query_row("SELECT COUNT(*) FROM resource_leases", [], |r| r
-                    .get::<_, i64>(0))?,
-                0
-            );
             // The port history's empty record does not decode, so the list
             // leaves it out.
             let listed = list(db, Some(&SpaceId::from("owner")))?;

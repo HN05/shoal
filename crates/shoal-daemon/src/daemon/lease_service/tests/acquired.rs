@@ -202,7 +202,7 @@ impl Fixture {
             .manager
             .leases
             .list_simulators(Some(&self.workspace.id));
-        let mut names: Vec<_> = (sims.await.unwrap().into_iter())
+        let mut names: Vec<_> = (sims.into_iter())
             .filter(|sim| sim.workspace_id.is_some())
             .filter_map(|sim| sim.lease_name)
             .collect();
@@ -376,7 +376,7 @@ impl Fixture {
             .manager
             .leases
             .list_simulators(Some(&self.workspace.id));
-        let mut leases: Vec<_> = (sims.await.unwrap().into_iter())
+        let mut leases: Vec<_> = (sims.into_iter())
             .filter_map(|sim| Some((sim.lease_name?, sim.acquirer)))
             .collect();
         leases.sort_by(|a, b| a.0.cmp(&b.0));

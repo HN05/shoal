@@ -4,7 +4,10 @@
 //! that two changes that each add a migration conflict here.
 use shoal_store::schema::{Migration, Schema, Step};
 
+use crate::containers::records::ProjectKind;
 use crate::ports::records::PortKind;
+use crate::resources::records::{LeaseKind, PoolKind};
+use crate::sim::{audit::records::CleanRequestKind, records::SimulatorKind};
 
 mod records;
 
@@ -12,12 +15,19 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "leases",
     package: "crates/shoal-leases",
-    version: 4,
+    version: 6,
     floor: 2,
     migrations: MIGRATIONS,
     rebuilds: &[],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[PortKind::INFO],
+    kinds: &[
+        PortKind::INFO,
+        PoolKind::INFO,
+        LeaseKind::INFO,
+        SimulatorKind::INFO,
+        CleanRequestKind::INFO,
+        ProjectKind::INFO,
+    ],
     table_references: &[],
 };
 
@@ -37,6 +47,16 @@ const MIGRATIONS: &[Migration] = &[
         4,
         include_str!("migrations/0004_ports_in_records.sql"),
         Some(Step::Before(records::move_ports)),
+    ),
+    (
+        5,
+        include_str!("migrations/0005_resources_in_records.sql"),
+        Some(Step::Before(records::move_resources)),
+    ),
+    (
+        6,
+        include_str!("migrations/0006_simulators_and_containers_in_records.sql"),
+        Some(Step::Before(records::move_simulators_and_containers)),
     ),
 ];
 
