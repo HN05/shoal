@@ -65,6 +65,12 @@ pub enum SpaceMethod {
         space: SpaceSelector,
         name: crate::space_names::SpaceName,
     },
+    /// Move `space`, with the spaces below it, below `parent`, or to the
+    /// top level for space 0, answered with [`super::Body::Reparented`].
+    ReparentSpace {
+        space: SpaceSelector,
+        parent: SpaceSelector,
+    },
     /// Issue a new scope token that acts for the space `space` until it is
     /// revoked or the space is removed.
     IssueScope {
@@ -198,6 +204,7 @@ impl SpaceMethod {
             | Self::ReadSessionFile { .. }
             | Self::SpaceLog { .. } => true,
             Self::RenameSpace { .. }
+            | Self::ReparentSpace { .. }
             | Self::ReadWorktrees { .. }
             | Self::UnreadWorktrees { .. }
             | Self::IssueScope { .. }
@@ -228,6 +235,8 @@ impl SpaceMethod {
             | Self::SpaceEnvironment { .. }
             | Self::WatchSpaceEvents { .. }
             | Self::ReadWorktrees { .. } => true,
+            // A repeat finds the space below the parent and changes nothing.
+            Self::ReparentSpace { .. } => true,
             // A repeat refuses the worktrees the first one stopped reading.
             Self::UnreadWorktrees { .. }
             | Self::RenameSpace { .. }
@@ -253,6 +262,7 @@ impl SpaceMethod {
             | Self::LocateSpace { .. }
             | Self::SelectSpaces { .. }
             | Self::RenameSpace { .. }
+            | Self::ReparentSpace { .. }
             | Self::ReadWorktrees { .. }
             | Self::UnreadWorktrees { .. }
             | Self::IssueScope { .. }
@@ -272,6 +282,7 @@ impl SpaceMethod {
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::RenameSpace { .. }
+            | Self::ReparentSpace { .. }
             | Self::ReadWorktrees { .. }
             | Self::UnreadWorktrees { .. }
             | Self::SpaceLog { .. }
@@ -303,6 +314,7 @@ impl SpaceMethod {
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
             Self::RenameSpace { space, .. }
+            | Self::ReparentSpace { space, .. }
             | Self::ReadWorktrees { space, .. }
             | Self::UnreadWorktrees { space, .. }
             | Self::IssueScope { space }

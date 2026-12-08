@@ -297,6 +297,7 @@ response_bodies! {
     Demos(Vec<crate::demos::Running>),
     Demo(Box<crate::demos::Running>),
     RenamedSpace(crate::model::RenamedSpace),
+    Reparented(Box<crate::model::Reparented>),
     Reads(crate::model::Reads),
     Launched(super::Launched),
     Settling(crate::launches::settling::Settling),

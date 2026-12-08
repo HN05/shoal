@@ -95,6 +95,8 @@ states!(AlertKind: Variants {
     BlockersChanged => "blockers_changed",
     /// Another space's work was absorbed into the space.
     SpaceAbsorbed => "space_absorbed",
+    /// A space moved to another place in the tree, as `shoal reparent` asks.
+    SpaceReparented => "space_reparented",
     /// The branch the space builds on changed.
     BaseChanged => "base_changed",
     /// A space's branch conflicts with another unfinished space's.

@@ -49,6 +49,12 @@ pub enum FollowUp {
     UserAlertsRecorded,
     /// Tell the space's agent on its next turn.
     TellAgent(SpaceId, AlertKind, String),
+    /// Pass the pending requests of the space, which moved to another
+    /// place in the tree, and of those below it, up the tree they are in.
+    PassOnMoved(SpaceId),
+    /// Tell the coordinators a space left and gained, but for the party
+    /// of the space that moved it.
+    TellCoordinatorsOfMove(Box<crate::model::Reparented>, SpaceId),
 }
 
 /// An alert about a space to its coordinator, or else the user.
@@ -186,6 +192,16 @@ impl Spaces {
                 if let Err(error) = told.await {
                     crate::log!("{id}'s agent not told: {error:#}");
                 }
+            }
+            FollowUp::PassOnMoved(id) => {
+                let coordination = daemon.coordination();
+                let passed = coordination.pass_on_moved(daemon.coordination_daemon(), &id);
+                if let Err(error) = passed.await {
+                    crate::log!("requests below {id} not passed on: {error:#}");
+                }
+            }
+            FollowUp::TellCoordinatorsOfMove(reparented, by) => {
+                (self.tell_coordinators_of_move(daemon, &reparented, &by)).await;
             }
             FollowUp::Notify(notice) => {
                 (daemon.coordination().notify_space(

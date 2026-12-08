@@ -46,7 +46,7 @@ async fn a_space_moves_below_another_with_the_spaces_below_it() {
     let [root, middle, leaf, other] = tree(&manager).await;
 
     let moved = (manager.spaces)
-        .reparent(&*manager, &middle.id, &other.id)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
         .await
         .unwrap();
 
@@ -63,7 +63,7 @@ async fn space_0_as_the_parent_makes_the_space_top_level() {
     let [_, middle, ..] = tree(&manager).await;
 
     let moved = (manager.spaces)
-        .reparent(&*manager, &middle.id, &SpaceId::root())
+        .reparent(&*manager, &middle.id, &SpaceId::root(), &SpaceId::root())
         .await
         .unwrap();
 
@@ -77,7 +77,7 @@ async fn a_space_already_below_the_parent_stays_unchanged() {
     let [root, middle, ..] = tree(&manager).await;
 
     let moved = (manager.spaces)
-        .reparent(&*manager, &middle.id, &root.id)
+        .reparent(&*manager, &middle.id, &root.id, &SpaceId::root())
         .await
         .unwrap();
 
@@ -92,7 +92,7 @@ async fn a_space_never_goes_below_itself_or_a_space_below_it() {
 
     for below in [&root, &middle, &leaf] {
         let refused = (manager.spaces)
-            .reparent(&*manager, &root.id, &below.id)
+            .reparent(&*manager, &root.id, &below.id, &SpaceId::root())
             .await;
         assert!(refused.is_err(), "{} took its own ancestor", below.name);
     }
@@ -106,7 +106,7 @@ async fn a_removal_of_the_new_parent_refuses_the_move() {
     let _removing = manager.spaces.space_removals.reserve(&other.id).unwrap();
 
     let refused = (manager.spaces)
-        .reparent(&*manager, &middle.id, &other.id)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
         .await
         .expect_err("a removal holds the new parent");
 
@@ -126,7 +126,7 @@ async fn a_move_of_the_space_refuses_the_reparent() {
         .unwrap();
 
     let refused = (manager.spaces)
-        .reparent(&*manager, &middle.id, &other.id)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
         .await
         .expect_err("a move holds the space");
 
@@ -140,7 +140,7 @@ async fn a_space_moved_out_survives_its_old_parent_s_removal() {
     let manager = Fixture::new().await;
     let [root, middle, leaf, other] = tree(&manager).await;
     (manager.spaces)
-        .reparent(&*manager, &middle.id, &other.id)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
         .await
         .unwrap();
 

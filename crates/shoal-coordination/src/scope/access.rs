@@ -36,12 +36,29 @@ impl Coordination {
         caller: &Caller,
         parent: &mut Option<SpaceSelector>,
     ) -> Result<()> {
-        let id = match parent.as_ref() {
-            Some(named) if named.selects_root() => self.reached_root(daemon, caller).await?,
-            Some(named) => self.reached_space(daemon, caller, named).await?,
-            None => caller.space_id.clone(),
+        match parent {
+            Some(named) => self.reached_parent(daemon, caller, named).await,
+            None => {
+                *parent = Some(SpaceSelector::id(&caller.space_id));
+                Ok(())
+            }
+        }
+    }
+
+    /// Name by ID the space `named`, which `caller`'s scope must reach, as
+    /// the parent a space goes below: space 0, one here, or one another
+    /// joined machine runs.
+    pub async fn reached_parent(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        named: &mut SpaceSelector,
+    ) -> Result<()> {
+        let id = match named.selects_root() {
+            true => self.reached_root(daemon, caller).await?,
+            false => self.reached_space(daemon, caller, named).await?,
         };
-        *parent = Some(SpaceSelector::id(&id));
+        *named = SpaceSelector::id(&id);
         Ok(())
     }
 

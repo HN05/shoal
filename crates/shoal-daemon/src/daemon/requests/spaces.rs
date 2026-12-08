@@ -12,6 +12,7 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{self, Body, ErrorCode, Response, SpaceMethod};
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::{
     events::EventCursor, model::Everywhere, scope_tokens::ScopeToken, space_names::SpaceSelector,
 };
@@ -86,6 +87,12 @@ pub(super) async fn handle(
         SpaceMethod::RenameSpace { space, name } => {
             Body::RenamedSpace(manager.spaces.rename_space(&space, &name).await?)
         }
+        SpaceMethod::ReparentSpace { space, parent } => Body::Reparented(Box::new(
+            manager
+                .spaces
+                .reparent_space(&**manager, &space, &parent, caller)
+                .await?,
+        )),
         SpaceMethod::ReadWorktrees { space, reads } => {
             let reader = manager.spaces.space(&space).await?.id;
             (manager.spaces.read(&**manager, &reader, &reads)).await?;
@@ -254,6 +261,7 @@ impl Checked for SpaceMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
             Self::RenameSpace { .. }
+            | Self::ReparentSpace { .. }
             | Self::ReadWorktrees { .. }
             | Self::UnreadWorktrees { .. }
             | Self::IssueScope { .. }
@@ -304,6 +312,25 @@ impl Scoped for SpaceMethod {
                     confine_target(manager, caller, read, false).await?;
                 }
                 Some(space)
+            }
+            // A space below the caller's own, into a parent its scope
+            // reaches. Both are refused together, so that the command asks
+            // to reach both at once.
+            SpaceMethod::ReparentSpace { space, parent } => {
+                let placed = (manager.coordination)
+                    .reached_parent(manager, caller, parent)
+                    .await;
+                const REFUSAL: &str = "scoped processes move only the spaces below their own";
+                let moved = (manager.coordination)
+                    .workspace_below(manager, caller, space, REFUSAL)
+                    .await;
+                let moved = match moved {
+                    Ok(space) => confine_target(manager, caller, space, false)
+                        .await
+                        .map(|()| space),
+                    Err(error) => Err(error),
+                };
+                return OutsideReach::alongside(moved, [placed]).map(Some);
             }
             // Ending a reading grants nothing, so it needs only the reader,
             // whatever the caller reaches of what it reads.
