@@ -76,9 +76,10 @@ async fn grant_pooled<C: Prints<PoolAnswer>>(
 ) -> Result<i32> {
     let selector = SpaceSelector::id(&space.id);
     let granted = queue::grant_pooled(&ctx.paths, selector, machine).await?;
+    let machine = (granted.granted_to.clone()).unwrap_or_else(|| granted.space.machine.to_string());
     let message = format!(
-        "Starting space {} {} on machine {}",
-        space.number, space.name, granted.space.machine
+        "Starting space {} {} on machine {machine}",
+        space.number, space.name
     );
     ctx.emit(&message, granted)?;
     Ok(0)

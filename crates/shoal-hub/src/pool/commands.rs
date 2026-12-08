@@ -178,6 +178,7 @@ pub(super) fn answer(
             Body::PooledSpace(Box::new(PoolAnswer {
                 space: listed(&entry.task),
                 previous_name: None,
+                granted_to: None,
             }))
         }
         Command::Rename(name) => {
@@ -186,6 +187,7 @@ pub(super) fn answer(
             Body::PooledSpace(Box::new(PoolAnswer {
                 space: listed(&renamed),
                 previous_name: Some(previous_name),
+                granted_to: None,
             }))
         }
         Command::Prioritize(priority) => {

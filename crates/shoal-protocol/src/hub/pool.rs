@@ -257,12 +257,14 @@ pub struct Grant {
 
 /// The hub's answer to a command on a pooled space, which no machine
 /// records yet: the space as the pool keeps it now, with its name before
-/// a rename.
+/// a rename, or the name of the machine a start now went to.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PoolAnswer {
     pub space: Listed,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_name: Option<SpaceName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub granted_to: Option<String>,
 }
 
 impl TryFrom<crate::protocol::Body> for PoolAnswer {

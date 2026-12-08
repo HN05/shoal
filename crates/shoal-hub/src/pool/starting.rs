@@ -66,6 +66,7 @@ impl Hub {
         Ok(Body::PooledSpace(Box::new(PoolAnswer {
             space: task.listed(&member.id, entry.pooled_at),
             previous_name: None,
+            granted_to: Some(member.name.clone()),
         })))
     }
 
