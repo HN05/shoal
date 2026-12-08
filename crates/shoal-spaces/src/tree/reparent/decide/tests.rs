@@ -3,6 +3,7 @@ use shoal_ids::space_ids::SpaceId;
 
 fn placement(current: Option<&SpaceId>, wanted: Option<&SpaceId>, holds: &[Hold]) -> Placement {
     Placement {
+        machine_work: false,
         current: current.cloned(),
         wanted: wanted.cloned(),
         wanted_exists: true,
@@ -58,4 +59,19 @@ fn a_parent_gone_since_the_request_found_it_refuses_the_change() {
         .to_string();
 
     assert!(refusal.contains("no longer exists"), "{refusal}");
+}
+
+#[test]
+fn the_machine_s_own_work_never_moves() {
+    let (old, new) = (SpaceId::generate(), SpaceId::generate());
+    for wanted in [Some(&new), None, Some(&old)] {
+        let work = Placement {
+            machine_work: true,
+            ..placement(Some(&old), wanted, &[])
+        };
+
+        let refusal = decide(&work).expect_err("machine work stays").to_string();
+
+        assert!(refusal.contains("machine's own work"), "{refusal}");
+    }
 }

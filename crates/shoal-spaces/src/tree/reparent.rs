@@ -5,7 +5,7 @@ mod report;
 
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_store::Write;
@@ -93,7 +93,6 @@ fn reparent(
     held: &[Removing; 2],
     by: SpaceId,
 ) -> Result<(Reparented, FollowUps)> {
-    ensure_moves_out_of_no_machine_work(tx, id)?;
     let placement = placement(tx, id, wanted, held)?;
     let from = shoal_store::parent_records::named_parent(tx, id)?;
     let change = decide::decide(&placement)?;
@@ -129,6 +128,8 @@ fn placement(
         _ => true,
     };
     let wanted = wanted.map(|parent| &parent.id);
+    let above = shoal_store::tree::ancestors(db, id)?;
+    let machine_work = above.iter().any(|space| space.id.is_system());
     let current = super::parent_id(db, id)?;
     let involved = [Some(id), current.as_ref(), wanted];
     let mut holds = Vec::new();
@@ -141,22 +142,12 @@ fn placement(
         }
     }
     Ok(Placement {
+        machine_work,
         current,
         wanted: wanted.cloned(),
         wanted_exists,
         holds,
     })
-}
-
-/// The machine's own work stays below the system space, so none of it
-/// escapes its restrictions.
-fn ensure_moves_out_of_no_machine_work(db: &Connection, id: &SpaceId) -> Result<()> {
-    let above = shoal_store::tree::ancestors(db, id)?;
-    ensure!(
-        !above.iter().any(|space| space.id.is_system()),
-        "the space is the machine's own work, which stays below the system space"
-    );
-    Ok(())
 }
 
 fn repository_of(db: &Connection, id: &SpaceId) -> Result<Option<RepositoryId>> {

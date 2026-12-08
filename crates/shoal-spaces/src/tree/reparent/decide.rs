@@ -14,10 +14,12 @@ pub enum Hold {
 
 /// What a reparent read inside its transaction: the parent the space has,
 /// the one asked for, none for the top level, whether that one still
-/// exists here or as the hub listed it elsewhere, and what holds the space
-/// or either parent.
+/// exists here or as the hub listed it elsewhere, whether the space is the
+/// machine's own work below the system space, and what holds the space or
+/// either parent.
 #[derive(Debug, Clone)]
 pub struct Placement {
+    pub machine_work: bool,
     pub current: Option<SpaceId>,
     pub wanted: Option<SpaceId>,
     pub wanted_exists: bool,
@@ -35,6 +37,11 @@ pub enum Change {
 /// change: a removal that listed the spaces below one of them would miss
 /// the space or take it, and a move would carry the tree as it was.
 pub fn decide(placement: &Placement) -> Result<Change> {
+    // The machine's own work stays below the system space, so none of it
+    // escapes its restrictions.
+    if placement.machine_work {
+        bail!("the space is the machine's own work, which stays below the system space");
+    }
     if placement.current == placement.wanted {
         return Ok(Change::Unchanged);
     }
