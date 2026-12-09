@@ -257,6 +257,8 @@ impl Scoped for QueueMethod {
                 ..
             } => {
                 if *now {
+                    // An out-of-reach space must ask for no approval.
+                    crate::daemon::scope::confine_target(manager, caller, space, false).await?;
                     let repository = manager.spaces.space(space).await?.repository_id().cloned();
                     let start = format!("run {command} now");
                     (manager

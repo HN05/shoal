@@ -185,7 +185,7 @@ async fn workspace_processes_see_the_whole_queue_and_act_only_below_theirs() {
             .unwrap();
         children.push(child);
     }
-    add(&manager, &repo, "other").await;
+    let other = add(&manager, &repo, "other").await.entry.unwrap();
     let caller = &caller;
 
     // Every caller sees every entry, and what holds each waiting one back.
@@ -251,6 +251,16 @@ async fn workspace_processes_see_the_whole_queue_and_act_only_below_theirs() {
     };
     let refused = start(manager.queued("other").await).await;
     let refusal = format!("{refused:#}");
+    assert!(refusal.contains("outside this space's scope"), "{refusal}");
+    let mut run_now = crate::protocol::QueueMethod::AdmitCommand {
+        space: SpaceSelector::id(other.space().unwrap()),
+        command: shoal_protocol::runs::CommandKey::Named("test".into()),
+        now: true,
+        admit_as: Default::default(),
+    };
+    let token = "scope".into();
+    let refused = crate::daemon::scope::authorize(&manager, Some(&token), &mut run_now);
+    let refusal = format!("{:#}", refused.await.unwrap_err());
     assert!(refusal.contains("outside this space's scope"), "{refusal}");
     let requests = manager.coordination.approval_requests(&*manager, None);
     assert_eq!(requests.await.unwrap(), []);
