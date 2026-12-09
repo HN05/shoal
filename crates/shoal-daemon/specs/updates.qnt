@@ -145,7 +145,8 @@ module updates {
     keepOperations,
   }
 
-  // `shoal hub update`: the hub installs the latest release.
+  // `shoal update` on the hub or a machine joined to it: the hub installs
+  // the latest release.
   action updateHub = all {
     hub < LATEST,
     hub' = LATEST,

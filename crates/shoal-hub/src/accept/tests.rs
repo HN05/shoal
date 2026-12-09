@@ -65,7 +65,7 @@ fn the_alert_names_the_update_by_how_the_member_updates() {
         "{update}"
     );
     let update = advice(Updates::Homebrew, true).update;
-    assert!(update.contains("shoal hub update"), "{update}");
+    assert!(update.contains("shoal update on the hub"), "{update}");
 }
 
 #[test]

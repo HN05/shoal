@@ -133,7 +133,7 @@ impl Hub {
         let stays = "so this machine stays off the hub until it runs that version";
         let message = match self.way(daemon) {
             _ if !reads_state(schema, self.store.state_version()) => format!(
-                "The hub runs Shoal {version}, older than this machine's {}, which cannot read the state this machine keeps, {stays}: run shoal update on the hub, or shoal hub update from a machine connected to it",
+                "The hub runs Shoal {version}, older than this machine's {}, which cannot read the state this machine keeps, {stays}: run shoal update on the hub, or on a machine connected to it",
                 env!("CARGO_PKG_VERSION")
             ),
             Ok(Way::Install(installation)) => {
@@ -149,7 +149,7 @@ impl Hub {
                 }
             }
             Ok(Way::Homebrew) if !homebrew_reaches(version) => format!(
-                "The hub runs Shoal {version}, older than this machine's {}, which Homebrew never installs, {stays}: run shoal update on the hub, or shoal hub update from a machine connected to it",
+                "The hub runs Shoal {version}, older than this machine's {}, which Homebrew never installs, {stays}: run shoal update on the hub, or on a machine connected to it",
                 env!("CARGO_PKG_VERSION")
             ),
             Ok(Way::Homebrew) => format!(

@@ -425,8 +425,8 @@ module membership {
     st' = { ...st, follow: NoFollow },
   }
 
-  // The hub's daemon restarts on release `r`: `shoal hub update`, or
-  // `shoal update` on the hub, which may install an older release. Every
+  // The hub's daemon restarts on release `r`: `shoal update` on the hub
+  // or a machine joined to it, which may install an older release. Every
   // link and admission ends.
   action restartHub(r: int): bool = all {
     st' = { ...st,
