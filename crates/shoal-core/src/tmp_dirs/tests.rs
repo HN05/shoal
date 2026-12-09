@@ -58,9 +58,6 @@ fn a_symlink_in_place_of_a_directory_is_refused() {
     assert!(layout.prepare(&SpaceId::from("linked")).is_err());
 }
 
-/// What works in a space's temporary directory counts as the space's, so
-/// only the directory Shoal created leads there, never a link put in its
-/// place.
 #[test]
 fn only_a_created_directory_is_an_existing_one() {
     let root = tempfile::tempdir().unwrap();

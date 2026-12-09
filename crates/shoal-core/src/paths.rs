@@ -1,7 +1,3 @@
-//! The state directory of this build of the `shoal` command. A development
-//! build leaves the user's own state directory, whose daemon serves every
-//! running agent, to the installed Shoal, as it leaves the user's other files;
-//! apps reach that daemon whatever their build.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, ensure};
@@ -12,8 +8,6 @@ pub use shoal_protocol::paths::{Paths, SESSION_LOG, config_home};
 
 use crate::env::Environment;
 
-/// The files and directories the daemon and the `shoal` command keep in the
-/// state directory, which apps never read.
 pub trait StateFiles {
     fn state(&self) -> &Path;
 
@@ -30,51 +24,35 @@ pub trait StateFiles {
         self.state().join("state.db")
     }
 
-    /// The reports agents' hooks keep while they send them, in a directory
-    /// per space, where those the daemon did not receive stay for it to find.
     fn hook_reports(&self) -> PathBuf {
         self.state().join("hook-reports")
     }
 
-    /// The workspaces each command last acted on, which `-` selects from.
     fn recent_workspaces(&self) -> PathBuf {
         self.state().join("recent-workspaces.json")
     }
 
-    /// The copies of Shoal's release that execution wrappers run from, kept
-    /// while one runs from them.
     fn releases(&self) -> PathBuf {
         self.state().join("releases")
     }
 
-    /// The clones of the content sources' repositories, one per source,
-    /// named by the source.
     fn source_clones(&self) -> PathBuf {
         self.state().join("sources")
     }
 
-    /// The requests proxies kept after a limit refused them, which the
-    /// daemon sends again to probe the limit: a directory per execution.
     fn refused_requests(&self) -> PathBuf {
         self.state().join("refused-requests")
     }
 
-    /// The directory of each space's [`Self::space_state`], named by its ID.
     /// It keeps the name it had when only workspaces had one.
     fn spaces_state(&self) -> PathBuf {
         self.state().join("workspaces")
     }
 
-    /// Run data Shoal keeps for one space, a workspace or a chat, such as
-    /// its agents' recovery records and detached session logs; deleted with
-    /// the space's record.
     fn space_state(&self, space_id: &SpaceId) -> PathBuf {
         self.spaces_state().join(space_id)
     }
 
-    /// What the viewer of the space's demo `demo` writes to its standard
-    /// error, kept from its latest start, so it outlives the daemon that
-    /// started it.
     fn viewer_log(&self, space_id: &SpaceId, demo: &str) -> PathBuf {
         self.space_state(space_id)
             .join("viewers")
@@ -88,19 +66,13 @@ impl StateFiles for Paths {
     }
 }
 
-/// Operations on the client type [`Paths`] that only the `shoal` command uses.
 pub trait PathsExt: Sized {
-    /// [`Paths::new`] for this build, refusing the user's state directory
-    /// in a development build.
     fn of_command(env: &Environment, state: Option<PathBuf>) -> Result<Self>;
 
-    /// [`Paths::state_dir`] for this build, as [`Self::of_command`] refuses it.
     fn command_state_dir(env: &Environment, state: Option<PathBuf>) -> Result<PathBuf>;
 
-    /// The push helper's launcher, held for one launch or seed build.
     fn push_gate_directory(&self) -> std::io::Result<tempfile::TempDir>;
 
-    /// Secret tool launchers, held for one tracked agent launch.
     fn secret_tools_directory(&self) -> std::io::Result<tempfile::TempDir>;
 }
 
@@ -130,9 +102,8 @@ impl PathsExt for Paths {
     }
 }
 
-/// Refuse the user's state directory in a development build. The user's home
-/// comes from the password database, so a temporary `HOME` neither hides nor
-/// imitates it.
+/// The user's home comes from the password database, so a temporary `HOME`
+/// neither hides nor imitates it.
 fn refuse_user_state(state: &Path) -> Result<()> {
     if crate::build::changes_user_files() {
         return Ok(());

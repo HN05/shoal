@@ -1,7 +1,3 @@
-//! A setting's value, as written, from a variable of the agent's
-//! environment, or from a command's standard output. A command another
-//! machine runs only the daemon reads, through
-//! [`crate::config::values::Values`].
 use std::{
     ffi::{OsStr, OsString},
     process::Stdio,
@@ -11,7 +7,6 @@ use anyhow::{Context, Result, bail, ensure};
 
 pub use shoal_protocol::config::value::Value;
 
-/// The variable or command `value` names is one Shoal can read or run.
 pub(crate) fn validate(value: &Value, setting: &str) -> Result<()> {
     match value {
         Value::Written(_) => Ok(()),
@@ -29,8 +24,6 @@ pub(crate) fn validate(value: &Value, setting: &str) -> Result<()> {
     }
 }
 
-/// The value itself, reading `variable` of the agent's environment for one
-/// it names.
 pub async fn resolve(value: &Value, variable: impl Fn(&str) -> Option<OsString>) -> Result<String> {
     let source = match value {
         Value::Written(value) => return Ok(value.clone()),
@@ -43,9 +36,6 @@ pub async fn resolve(value: &Value, variable: impl Fn(&str) -> Option<OsString>)
         .map_err(|_| anyhow::anyhow!("{source} is not UTF-8"))
 }
 
-/// The value's bytes, reading `variable` for one it names, and running a
-/// command with PATH replaced by `path`. One another machine prints is
-/// refused: its process asks the daemon for it.
 pub(crate) async fn output(
     value: &Value,
     variable: impl Fn(&str) -> Option<OsString>,
@@ -64,17 +54,11 @@ pub(crate) async fn output(
     }
 }
 
-/// Bounds a command that prints a value for the daemon, which may wait on
-/// a password manager.
+/// Generous, since the command may wait on a password manager.
 const BOUNDED_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// The most such a command may print.
 const MAX_BOUNDED_BYTES: usize = 64 * 1024;
 
-/// What `command` prints for the daemon, less one trailing line break,
-/// bounded in time and size; its diagnostics go into the error rather than
-/// to the daemon's stderr. A command that prints nothing or NUL gives no
-/// value, as one [`command_output`] runs gives none.
 pub async fn bounded_output(command: &[String]) -> Result<String> {
     let (program, args) = command
         .split_first()
@@ -98,7 +82,6 @@ pub async fn bounded_output(command: &[String]) -> Result<String> {
     Ok(output)
 }
 
-/// `setting`, an argument array, names a program and holds no NUL.
 pub(crate) fn validate_command(setting: &str, command: &[String]) -> Result<()> {
     ensure!(
         command.first().is_some_and(|program| !program.is_empty()),
@@ -111,11 +94,8 @@ pub(crate) fn validate_command(setting: &str, command: &[String]) -> Result<()> 
     Ok(())
 }
 
-/// Run `command` without input, so it never consumes the launching
-/// terminal's or a tool's; its diagnostics reach the caller's stderr. `path`
-/// replaces PATH for it. One trailing line break is the command's
-/// formatting, not the value's. A command that fails, prints nothing or
-/// prints NUL gives no value.
+/// `command` runs without input, so it never consumes the launching
+/// terminal's or a tool's.
 pub(crate) async fn command_output(command: &[String], path: Option<&OsStr>) -> Result<OsString> {
     use std::os::unix::ffi::OsStringExt;
     let program = &command[0];

@@ -41,7 +41,6 @@ fn explicit_numbers_and_ids_win_and_misses_do_not_fall_back() {
                     "id-explicit"
                 );
             }
-            // A name selects nothing.
             for missing in ["explicit", "missing"] {
                 assert!(
                     context
@@ -60,8 +59,7 @@ fn scope_order_and_disabled_directory_inference_are_explicit() {
         workspace("own", Path::new("/unused")),
         workspace("current", Path::new("/elsewhere")),
     ];
-    // Deliberately unfiltered input makes the ordering observable. Production
-    // lists are filtered by the daemon, not trusted as authorization here.
+    // Deliberately unfiltered input makes the ordering observable.
     let context = WorkspaceContext {
         workspaces: &workspaces,
         current: workspaces.get(1),
@@ -114,7 +112,6 @@ fn directory_capture_matches_nested_and_symlink_paths() {
             .name,
         "inner"
     );
-    // Adapters retain the choice of canonical versus raw cwd.
     let raw = alias.join("nested");
     let context = WorkspaceContext::from_directory(&workspaces, Some(&raw));
     assert!(

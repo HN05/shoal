@@ -1,8 +1,3 @@
-//! Temporary directories: every workspace and chat of a repository gets its
-//! own in the repository directory's `.tmp`, and every chat without a
-//! repository in `root_dir`'s, named by its ID, which its processes receive
-//! as `TMPDIR`. The directory goes with its workspace or chat, so nothing in
-//! it is ever kept.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use std::{
@@ -19,8 +14,6 @@ use crate::{
     shoal_dirs::{Contents, ShoalDir, remove_dir_opening},
 };
 
-/// The directory of one repository's temporary directories, or of those of
-/// the chats without a repository.
 #[derive(Debug, Clone)]
 pub struct Layout {
     dir: ShoalDir,
@@ -33,9 +26,6 @@ impl Layout {
         }
     }
 
-    /// The temporary directories of the chats without a repository, in
-    /// `root_dir`, marked as those of the daemon whose state directory is
-    /// `state`.
     pub fn outside_repositories(root_dir: &Path, state: &Path) -> Self {
         Self {
             dir: ShoalDir::outside_repositories(root_dir, state, Contents::TmpDirs),
@@ -52,20 +42,14 @@ impl Layout {
         self.dir.root()
     }
 
-    /// The directory, when Shoal created it for this repository, or for
-    /// the chats without one.
     pub fn own_root(&self) -> Option<&Path> {
         self.dir.is_own().then(|| self.dir.root())
     }
 
-    /// The temporary directory of the workspace or chat `id`, without
-    /// creating it.
     pub fn locate(&self, id: &SpaceId) -> PathBuf {
         self.root().join(id)
     }
 
-    /// The temporary directory of the workspace or chat `id`, created private
-    /// to the user when missing.
     pub fn prepare(&self, id: &SpaceId) -> Result<PathBuf> {
         self.dir.create()?;
         let directory = self.locate(id);
@@ -83,10 +67,8 @@ impl Layout {
         Ok(directory)
     }
 
-    /// The temporary directory of the workspace or chat `id` when it is one
-    /// Shoal created: a directory, not a link, in the directory marked for
-    /// this repository. What works in it counts as the space's, so a link
-    /// put in its place must not lead elsewhere.
+    /// What works in the directory counts as the space's, so a link put in
+    /// its place must not lead elsewhere.
     pub fn existing(&self, id: &SpaceId) -> Option<PathBuf> {
         let directory = self.locate(id);
         (self.dir.is_own()
@@ -94,8 +76,6 @@ impl Layout {
         .then_some(directory)
     }
 
-    /// The IDs whose temporary directories exist; none when the directory is
-    /// not the one Shoal created for this repository.
     pub fn list(&self) -> Result<Vec<String>> {
         if !self.dir.is_own() {
             return Ok(Vec::new());
@@ -113,7 +93,6 @@ impl Layout {
         Ok(ids)
     }
 
-    /// Delete the temporary directory of the workspace or chat `id`.
     pub fn remove_one(&self, id: &SpaceId) -> Result<()> {
         if !self.dir.is_own() {
             return Ok(());
@@ -121,22 +100,15 @@ impl Layout {
         remove_dir_opening(&self.locate(id))
     }
 
-    /// Delete every temporary directory with the directory itself, when the
-    /// repository goes; a directory Shoal did not create is the user's and
-    /// stays.
     pub fn remove(&self) -> Result<()> {
         self.dir.remove()
     }
 }
 
-/// The temporary directory of the repository's workspace or chat `id`,
-/// without creating it.
 pub fn locate(repo: &Repository, id: &SpaceId) -> PathBuf {
     Layout::of(repo).locate(id)
 }
 
-/// The temporary directory of the repository's workspace or chat `id`,
-/// created when missing.
 pub fn directory(repo: &Repository, id: &SpaceId) -> Result<PathBuf> {
     Layout::of(repo).prepare(id)
 }

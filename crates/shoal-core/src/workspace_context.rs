@@ -1,4 +1,3 @@
-//! Noninteractive workspace selection over a captured directory context.
 use std::path::Path;
 
 use crate::model::Workspace;
@@ -14,16 +13,11 @@ pub enum ScopeOrder {
 }
 
 impl ScopeOrder {
-    /// Whether selection with this order consults the current directory: a
-    /// scoped caller that puts its scope first never does, so it needs no
-    /// readable working directory.
     pub(crate) fn reads_directory(self, scoping: Scoping) -> bool {
         !(scoping == Scoping::Scoped && matches!(self, Self::BeforeDirectory))
     }
 }
 
-/// No workspace is named or current, where the caller takes none from a
-/// picker.
 #[derive(Debug)]
 pub struct NoCurrentWorkspace;
 
@@ -35,11 +29,6 @@ impl std::fmt::Display for NoCurrentWorkspace {
 
 impl std::error::Error for NoCurrentWorkspace {}
 
-/// The workspace this process acts in among `workspaces`, those it sees,
-/// its own first when `scoping`, its workspace scope, is scoped, as `order`
-/// puts its scope and its current directory, which it reads only where
-/// `order` needs it. A scoped process whose workspace is not listed is
-/// refused; `None` means an unscoped one runs in no workspace.
 pub fn current(
     workspaces: &[Workspace],
     order: ScopeOrder,
@@ -60,9 +49,6 @@ pub fn current(
     Ok(None)
 }
 
-/// The workspace containing the current directory, for a caller whose
-/// workspace scope `scoping` is unscoped; a scoped one takes its workspace
-/// from its scope, never its directory.
 pub fn of_directory(workspaces: &[Workspace], scoping: Scoping) -> Result<Option<&Workspace>> {
     if scoping == Scoping::Scoped {
         return Ok(None);
@@ -78,8 +64,6 @@ pub struct WorkspaceContext<'a> {
 }
 
 impl<'a> WorkspaceContext<'a> {
-    /// Capture filesystem matching separately from the pure selection policy.
-    /// The adapter supplies cwd in its chosen form, or None to skip inference.
     pub fn from_directory(workspaces: &'a [Workspace], cwd: Option<&Path>) -> Self {
         Self {
             workspaces,
@@ -87,10 +71,8 @@ impl<'a> WorkspaceContext<'a> {
         }
     }
 
-    /// Lists must already be daemon-filtered for scope. This selects context;
-    /// authorization remains with the daemon. Explicit misses never infer a target.
-    /// Execution adapters may forward explicit selectors directly to the daemon
-    /// without fetching a list; completion requires a known number or ID here.
+    /// Lists must already be daemon-filtered for scope: this selects context,
+    /// and authorization remains with the daemon.
     pub fn resolve(
         &self,
         explicit: Option<&SpaceSelector>,

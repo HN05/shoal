@@ -1,8 +1,5 @@
-//! Tool caches every workspace of a repository shares, such as `GOCACHE` or
-//! sccache's directory. Each lives in the repository directory's
-//! `.caches/shared`,
-//! and `[env]` names it with `{cache.NAME}`. Only caches whose tools lock or
-//! address entries by content are safe to share between live workspaces.
+//! Only caches whose tools lock or address entries by content are safe to
+//! share between live workspaces.
 #[cfg(test)]
 use shoal_ids::repository_ids::RepositoryId;
 use std::{
@@ -20,13 +17,11 @@ use crate::{
     shoal_dirs::{Contents, ShoalDir, remove_dir},
 };
 
-/// Holds the caches, apart from the owner marker.
 const SHARED: &str = "shared";
 /// Where emptied caches wait for deletion, inside `.caches` so moving one
 /// there never crosses filesystems.
 const TRASH: &str = "trash";
 
-/// The directory of one repository's shared caches.
 #[derive(Debug, Clone)]
 pub struct Layout {
     dir: ShoalDir,
@@ -50,7 +45,6 @@ impl Layout {
         self.dir.root()
     }
 
-    /// Each configured cache's directory, without creating it.
     pub fn locate(&self, caches: &BTreeMap<String, Cache>) -> BTreeMap<String, PathBuf> {
         caches
             .keys()
@@ -58,9 +52,9 @@ impl Layout {
             .collect()
     }
 
-    /// The directory of the cache `name` when the caches directory is the
-    /// one Shoal created for this repository and no symlink leads out of it
-    /// on the way, so its entries may be deleted.
+    /// `None` unless Shoal created the caches directory for this repository
+    /// and no symlink leads out of it on the way, so its entries may be
+    /// deleted.
     pub fn owned(&self, name: &str) -> Option<PathBuf> {
         let shared = self.root().join(SHARED);
         let cache = shared.join(name);
@@ -70,7 +64,6 @@ impl Layout {
         (self.dir.is_own() && real(&shared) && real(&cache)).then_some(cache)
     }
 
-    /// Each configured cache's directory, created when missing.
     pub(crate) fn prepare(
         &self,
         caches: &BTreeMap<String, Cache>,
@@ -88,9 +81,8 @@ impl Layout {
         Ok(directories)
     }
 
-    /// The caches that exist, configured or not, apart from those a preset
-    /// fills only with its own files, which emptying keeps: processes
-    /// started with an exported environment still name them.
+    /// Emptying keeps the caches a preset fills only with its own files:
+    /// processes started with an exported environment still name them.
     pub fn list(&self) -> Result<Vec<String>> {
         let shared = self.root().join(SHARED);
         let entries = match fs::read_dir(&shared) {
@@ -106,10 +98,7 @@ impl Layout {
         Ok(names)
     }
 
-    /// Move every cache [`Self::list`] names aside for [`Self::purge`] and
-    /// return the names moved; the next process Shoal starts recreates the
-    /// directories it uses. Callers keep tracked executions from starting
-    /// meanwhile.
+    /// Callers keep tracked executions from starting meanwhile.
     pub fn move_aside(&self) -> Result<Vec<String>> {
         let names = self.list()?;
         if names.is_empty() {
@@ -130,8 +119,6 @@ impl Layout {
         Ok(names)
     }
 
-    /// Delete the caches [`Self::move_aside`] moved, including any an
-    /// interrupted pass left behind; a directory Shoal did not create stays.
     pub fn purge(&self) -> Result<()> {
         if !self.dir.is_own() {
             return Ok(());
@@ -139,19 +126,15 @@ impl Layout {
         remove_dir(&self.root().join(TRASH))
     }
 
-    /// Delete every cache with the directory itself, when the repository
-    /// goes; a directory Shoal did not create is the user's and stays.
     pub fn remove(&self) -> Result<()> {
         self.dir.remove()
     }
 }
 
-/// The directories of the repository's configured caches, without creating them.
 pub fn locate(repo: &Repository, caches: &BTreeMap<String, Cache>) -> BTreeMap<String, PathBuf> {
     Layout::of(repo).locate(caches)
 }
 
-/// The directories of the repository's configured caches, created when missing.
 pub fn directories(
     repo: &Repository,
     caches: &BTreeMap<String, Cache>,

@@ -64,7 +64,6 @@ fn caches_are_created_emptied_and_removed_only_when_owned() {
     assert!(!directory.join(TRASH).exists());
     let directories = layout.prepare(&configured(&["go", "sccache"])).unwrap();
 
-    // Another repository's directory is never used or deleted.
     let other = Layout::new(root.path(), &"other".into());
     assert!(other.prepare(&configured(&["go"])).is_err());
     assert!(other.move_aside().is_err());

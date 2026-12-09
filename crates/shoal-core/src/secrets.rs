@@ -1,5 +1,5 @@
-//! Secrets that the config gives tracked agents. Shoal keeps where each
-//! value comes from, and no value but in memory.
+//! Shoal keeps where each secret's value comes from, and no value but in
+//! memory.
 use crate::paths::PathsExt;
 use anyhow::{Context, Result, ensure};
 use std::{
@@ -17,8 +17,6 @@ use shoal_protocol::approvals::SecretSpecification;
 pub use shoal_protocol::secrets::Secret;
 pub(crate) use shoal_protocol::secrets::Secrets;
 
-/// What a grant for `secret` binds: where its value comes from, a written
-/// one as its digest, and the tools it serves.
 pub fn specification(secret: &Secret) -> SecretSpecification {
     SecretSpecification {
         value: secret.value.recorded(),
@@ -26,18 +24,12 @@ pub fn specification(secret: &Secret) -> SecretSpecification {
     }
 }
 
-/// The specification of each tool-scoped secret a launcher directory
-/// serves, beside its launchers, so no value written in the config is in a
-/// file. Tool names cannot start with a dot, so no launcher can take its
-/// name.
+/// Holds specifications, so no value written in the config is in a file.
+/// Tool names cannot start with a dot, so no launcher can take its name.
 pub const MANIFEST: &str = ".secrets.json";
 
-/// What a launcher directory's [`MANIFEST`] holds: each secret's
-/// specification by name.
 pub type Manifest = std::collections::BTreeMap<String, SecretSpecification>;
 
-/// The secret variables an agent launch adds to its child's environment, and
-/// the launchers that give tool-scoped secrets to their tools.
 #[derive(Debug, Default)]
 pub struct Launch {
     environment: Vec<(String, OsString)>,
@@ -45,10 +37,8 @@ pub struct Launch {
 }
 
 impl Launch {
-    /// Fetch every environment secret now, so a failing command stops the
-    /// launch before the agent starts, but those `elsewhere` holds, which
-    /// another machine printed, from this process, which inherited `env`.
-    /// Tool-scoped secrets are fetched each time their tool runs.
+    /// Environment secrets are fetched now, so a failing command stops the
+    /// launch before the agent starts.
     pub async fn prepare(
         secrets: &Secrets,
         mut elsewhere: BTreeMap<String, OsString>,
@@ -82,9 +72,8 @@ impl Launch {
         self.environment.iter().cloned()
     }
 
-    /// Put the launchers first on the child's PATH, ahead of directories an
-    /// earlier step prepended, and the names of the secrets after those the
-    /// launching process, which inherited `inherited`, exports.
+    /// The launchers go ahead of directories an earlier step prepended to
+    /// PATH.
     pub fn apply(&self, command: &mut tokio::process::Command, inherited: &Environment) {
         if !self.environment.is_empty() {
             for (name, value) in &self.environment {
@@ -105,8 +94,6 @@ impl Launch {
     }
 }
 
-/// One executable per tool that hands its arguments to the secret tool
-/// worker, beside the manifest it reads.
 fn write_launchers(secrets: &Secrets, paths: &Paths) -> Result<tempfile::TempDir> {
     let directory = paths.secret_tools_directory()?;
     std::env::join_paths([directory.path()]).with_context(|| {
@@ -146,14 +133,10 @@ fn write_launchers(secrets: &Secrets, paths: &Paths) -> Result<tempfile::TempDir
     Ok(directory)
 }
 
-/// The environment secrets of `secrets` whose value another machine
-/// prints, which a launch asks its daemon for.
 pub fn environment_elsewhere(secrets: &Secrets) -> impl Iterator<Item = (&String, &Secret)> {
     (secrets.iter()).filter(|(_, secret)| secret.tools.is_empty() && secret.value.on().is_some())
 }
 
-/// [`env::SECRET_ENV`] after adding `names` to the ones `inherited`
-/// exports.
 pub fn exported_names<'a>(
     names: impl Iterator<Item = &'a String>,
     inherited: &Environment,
@@ -165,9 +148,6 @@ pub fn exported_names<'a>(
     all.join(":")
 }
 
-/// Fetch the value `value` gives the secret `name`, a command's with PATH
-/// replaced by `path` and a variable's from `env`, this process's
-/// environment.
 pub async fn fetch(
     name: &str,
     value: &Value,
@@ -179,7 +159,6 @@ pub async fn fetch(
         .with_context(|| format!("secrets.{name}"))
 }
 
-/// Configured secrets name variables Shoal may set, with commands it can run.
 pub(crate) fn validate(secrets: &Secrets) -> Result<()> {
     for (name, secret) in secrets {
         crate::env::validate_configured_name("[secrets]", name)?;
