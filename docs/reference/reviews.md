@@ -74,6 +74,17 @@ findings of earlier reviewers' reviews of the work, each with its outcome. It ch
 reopens it with a post saying why when the problem is still present. It raises
 a settled claim again only when the claim's reason no longer holds.
 
+### The design question
+
+From round
+[`[review] design_check_after`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#reviews)
+of reviews of the same work, 3 by default, the request also gives the round
+and the files the earlier findings name most. It asks whether those findings
+are symptoms of the design, and whether another approach would remove them.
+The reviewer answers with a design finding, or says in its review's summary
+why the design holds. A request asks nothing when the earlier reviews raised
+no findings.
+
 ### Findings
 
 Each finding is a [thread](threads.md) of the `review` kind that the reviewer

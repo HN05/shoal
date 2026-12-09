@@ -32,7 +32,7 @@ fn a_request_names_the_commit_its_base_and_what_it_reviews() {
         "review",
         Path::new("/reviews/fix-login"),
     );
-    let told = message(ReviewId(7), &subject(None), &reviewer, &[]);
+    let told = message(ReviewId(7), &subject(None), &reviewer, &[], 3);
     for part in [
         "Review 7",
         "/reviews/fix-login",
@@ -76,7 +76,7 @@ fn a_request_lists_the_earlier_findings_with_their_outcomes() {
         threads: vec![fixed, open],
         ..review()
     };
-    let told = message(ReviewId(8), &subject(None), &reviewer, &[earlier]);
+    let told = message(ReviewId(8), &subject(None), &reviewer, &[earlier], 3);
     // A fixed finding names the files changed for it, for its recheck.
     assert!(
         told.contains("Problem 1 (fixed); changed src/a.rs"),
@@ -84,4 +84,36 @@ fn a_request_lists_the_earlier_findings_with_their_outcomes() {
     );
     assert!(told.contains("Problem 2 (unresolved)"), "{told}");
     assert!(told.contains("latest post: It panics."), "{told}");
+}
+
+#[test]
+fn the_third_round_asks_about_the_design_with_the_count_and_the_places() {
+    let reviewer = workspace(
+        "reviewer",
+        "repo",
+        "review",
+        Path::new("/reviews/fix-login"),
+    );
+    let finding =
+        |item| crate::stand_in::finding(item, "src/a.rs", crate::reviews::Severity::Nit, "Again.");
+    let earlier = [
+        Review {
+            threads: vec![finding(1)],
+            ..review()
+        },
+        Review {
+            threads: vec![finding(2)],
+            ..review()
+        },
+    ];
+    let second = message(ReviewId(8), &subject(None), &reviewer, &earlier[..1], 3);
+    assert!(!second.contains("symptoms of the design"), "{second}");
+    let third = message(ReviewId(9), &subject(None), &reviewer, &earlier, 3);
+    for part in [
+        "review round 3",
+        "src/a.rs (2 findings)",
+        "symptoms of the design",
+    ] {
+        assert!(third.contains(part), "{part}: {third}");
+    }
 }

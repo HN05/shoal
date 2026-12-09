@@ -91,6 +91,17 @@ thread. The next review checks those changes and reopens the finding with a
 post saying why when the problem remains. So no review rereads free text to
 judge a fix.
 
+### A request asks about the design once rounds pile up
+
+From round `[review] design_check_after` of reviews of the same work, the
+request gives the reviewer the round and the files the earlier findings name
+most, and asks whether those findings are symptoms of the design. A reviewer
+otherwise raises one narrow finding per round, and names the design as their
+cause only when someone asks. The reviewer answers with a design finding, or
+says in its summary why the design holds. The round and the files come from
+the earlier reviews alone, as inputs to the message, so the question carries
+no cap on rounds and no score.
+
 ### Wrong claims are fixed in the rules
 
 A finding resolved `false-positive` stays with its review. Later reviews of

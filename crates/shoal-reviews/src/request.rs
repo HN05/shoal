@@ -25,6 +25,7 @@ use crate::{
     store::{self, select},
 };
 
+mod design;
 mod plan;
 mod task;
 
@@ -120,6 +121,7 @@ impl Reviews {
         let settings = subject_settings(daemon, &subject).await?;
         let agent = reviewer_agent(request.agent.clone(), &settings)?;
         let target = subject.target(settings.review.post);
+        let check_after = settings.review.design_check_after;
         let rows = self.reviewer_rows(&subject).await?;
         let found = select::reviewer_of(&rows, &agent, subject.top_level_pull());
         let live = is_live(daemon, caller, found).await?;
@@ -127,7 +129,7 @@ impl Reviews {
             Plan::Reviewing { review } => {
                 let row = found.context("a pending review without its reviewer")?;
                 let start = self
-                    .resume(daemon, review, row, &subject, &request.model)
+                    .resume(daemon, review, row, &subject, (&request.model, check_after))
                     .await?;
                 Ok(Requested {
                     review: self.review(daemon, review).await?,
@@ -137,13 +139,12 @@ impl Reviews {
             Plan::Wake { reviewer } => {
                 let space = daemon.spaces().workspace_by_id(&reviewer).await?;
                 let reviewer = (&space, &agent, &request.model);
-                self.wake(daemon, &subject, &target, reviewer).await
+                (self.wake(daemon, &subject, &target, reviewer, check_after)).await
             }
             Plan::Start => {
                 let parent = reviewer_parent(&subject, caller);
                 let reviewer = (&agent, &request.model);
-                self.start(daemon, &subject, &target, parent, reviewer)
-                    .await
+                (self.start(daemon, &subject, &target, parent, reviewer, check_after)).await
             }
         }
     }
@@ -167,13 +168,15 @@ impl Reviews {
     /// `subject`: the review is recorded, then its workspace moves to the
     /// commit to review, then it is told; or, where no agent of its own has
     /// started there, as after a launch that failed, its agent starts with
-    /// `model`, told by its start.
+    /// `model`, told by its start. Its message asks about the design from
+    /// round `check_after`.
     async fn wake(
         &self,
         daemon: &dyn Daemon,
         subject: &Subject,
         target: &ReviewTarget,
         (space, agent, model): (&Workspace, &Agent, &ModelChoice),
+        check_after: u32,
     ) -> Result<Requested> {
         let reviewed = subject.reviewed.as_ref().unwrap_or(space);
         let earlier = self.earlier(daemon, subject, space).await?;
@@ -188,7 +191,7 @@ impl Reviews {
             self.drop_request(id).await?;
             return Err(error);
         }
-        let task = task::message(id, subject, space, &earlier);
+        let task = task::message(id, subject, space, &earlier, check_after);
         let start = match starts {
             true => Some(ReviewerStart {
                 task,
@@ -211,18 +214,19 @@ impl Reviews {
     /// which a request cut short may have left undone: the start of its
     /// agent when none started there, as after a launch that failed, else
     /// its move to the commit and its message while it is untold, as after
-    /// a crash; none once it took the review.
+    /// a crash; none once it took the review. A start runs with `model`,
+    /// and the message asks about the design from round `check_after`.
     async fn resume(
         &self,
         daemon: &dyn Daemon,
         id: ReviewId,
         row: &select::ReviewerRow,
         subject: &Subject,
-        model: &ModelChoice,
+        (model, check_after): (&ModelChoice, u32),
     ) -> Result<Option<ReviewerStart>> {
         let space = daemon.spaces().workspace_by_id(&row.reviewer).await?;
         let earlier = self.earlier(daemon, subject, &space).await?;
-        let task = task::message(id, subject, &space, &earlier);
+        let task = task::message(id, subject, &space, &earlier, check_after);
         if space.agent.is_none() {
             return Ok(Some(ReviewerStart {
                 task,
@@ -265,7 +269,8 @@ impl Reviews {
 
     /// Make a reviewer that runs `agent` with `model` for a review of
     /// `subject`, in a workspace at its commit below `parent`, or at the top
-    /// without one, for the caller to start its agent.
+    /// without one, for the caller to start its agent. Its first message
+    /// asks about the design from round `check_after`.
     async fn start(
         &self,
         daemon: &dyn Daemon,
@@ -273,6 +278,7 @@ impl Reviews {
         target: &ReviewTarget,
         parent: Option<SpaceId>,
         (agent, model): (&Agent, &ModelChoice),
+        check_after: u32,
     ) -> Result<Requested> {
         let new = NewReviewer {
             repository: subject.repository.clone(),
@@ -287,7 +293,7 @@ impl Reviews {
             .record_request(subject, target, (reviewed, &space), (agent, false))
             .await?;
         let start = ReviewerStart {
-            task: task::message(id, subject, &space, &earlier),
+            task: task::message(id, subject, &space, &earlier, check_after),
             space: space.id,
             agent: agent.clone(),
             model: model.clone(),

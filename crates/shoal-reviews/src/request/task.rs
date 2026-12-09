@@ -9,19 +9,25 @@ use crate::{
 };
 use shoal_protocol::threads::Thread;
 
-use super::Subject;
+use super::{Subject, design};
 
 /// The request of review `id` of `subject`, for the reviewer whose
 /// workspace `reviewer` has its commit checked out, with the findings of
-/// the `earlier` reviews of the same work that fit.
+/// the `earlier` reviews of the same work that fit, and from round
+/// `design_check_after` the [design question](design::question).
 pub(super) fn message(
     id: ReviewId,
     subject: &Subject,
     reviewer: &Workspace,
     earlier: &[Review],
+    design_check_after: u32,
 ) -> String {
     let mut message = request(id, subject, reviewer);
     message.push_str(&earlier_findings(earlier, message.len()));
+    if let Some(question) = design::question(earlier, design_check_after) {
+        message.push_str("\n\n");
+        message.push_str(&question);
+    }
     message
 }
 
