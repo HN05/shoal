@@ -293,3 +293,27 @@ fn workspace_and_chat_agents_start_the_mcp_servers_of_their_settings() {
     let off = settings("setup.presets = ['xcode']\n[mcp.xcode]\nenabled = false\n");
     assert!(mcp(&off, "claude", homes[0]).is_empty());
 }
+
+#[test]
+fn a_workspace_agent_gets_the_worktrees_it_reads_but_not_its_own() {
+    let defaults = crate::config::Config::from_toml("")
+        .unwrap()
+        .resolve(&crate::config::repo::ConfigLayers::default())
+        .unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let mut workspace = workspace();
+    workspace.accesses = serde_json::from_value(serde_json::json!([
+        {"worktree": {"id": "id", "number": 1, "path": "/work/topic"}, "access": "write",
+            "hold": true},
+        {"worktree": {"id": "read", "number": 2, "path": "/work/read"}, "access": "read"},
+    ]))
+    .unwrap();
+    let dirs = AgentHome::Workspace(&workspace).dirs(
+        &defaults,
+        &"codex".into(),
+        &Paths::for_test(home.path()),
+        &[],
+    );
+    assert!(dirs.contains(&PathBuf::from("/work/read")), "{dirs:?}");
+    assert!(!dirs.contains(&PathBuf::from("/work/topic")), "{dirs:?}");
+}
