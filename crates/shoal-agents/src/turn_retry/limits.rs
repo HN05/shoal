@@ -8,6 +8,7 @@ use super::store::{self, Recorded, StoredRetry, WaitedKey};
 use crate::Agents;
 use crate::follow_ups::FollowUps;
 use crate::log;
+use crate::state::TurnFailure;
 use crate::time::UnixTime;
 use crate::upstream_limits::standing::{Key, Limits, Route};
 
@@ -19,17 +20,32 @@ pub struct Waited {
     pub until: UnixTime,
 }
 
-/// The limit a retry of `execution`'s turn waits for at `now`: that of the
-/// key its proxy last met, while it stands. A proxy that forwards each
-/// agent's own login names no key a lift can be told of, so its turns back
-/// off as other failures do.
-pub fn waited(limits: &Limits, execution: &ExecutionId, now: UnixTime) -> Option<Waited> {
+/// The limit a retry of `execution`'s turn, which ended on `failure`, waits
+/// for at `now`: that of the key its proxy last met, while it stands, when a
+/// limit ended the turn. A proxy that forwards each agent's own login names
+/// no key a lift can be told of, so its turns back off as other failures do.
+pub fn waited(
+    limits: &Limits,
+    execution: &ExecutionId,
+    failure: TurnFailure,
+    now: UnixTime,
+) -> Option<Waited> {
+    if !ends_on_limit(failure) {
+        return None;
+    }
     let key = limits.last(execution)?;
     let met = limits.standing(now).remove(key)?;
     Some(Waited {
         key: WaitedKey::of(key)?,
         until: met.until,
     })
+}
+
+/// Whether a turn that ended on `failure` met a limit, whose key its retry
+/// may wait for. Any other failure, such as a server error while a limit
+/// of another model stands, backs off.
+fn ends_on_limit(failure: TurnFailure) -> bool {
+    failure == TurnFailure::RateLimited
 }
 
 impl WaitedKey {
@@ -80,7 +96,7 @@ fn held(
 ) -> Option<StoredRetry> {
     let holds = match &recorded.retry.limit {
         Some(waits) => waits == key,
-        None => recorded.execution == *execution,
+        None => recorded.execution == *execution && ends_on_limit(recorded.retry.failure),
     };
     holds.then(|| {
         let retry = recorded.retry.clone();

@@ -444,7 +444,9 @@ impl Agents {
         let upstream_limits = self.upstream_limits.clone();
         let follow_ups = (self.store)
             .write(move |tx| {
-                let waited = limits::waited(&upstream_limits.lock().unwrap(), &execution, now);
+                let standing = upstream_limits.lock().unwrap();
+                let waited = limits::waited(&standing, &execution, failed.failure, now);
+                drop(standing);
                 let attempt = Attempt {
                     now,
                     spread,

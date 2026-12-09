@@ -8,6 +8,8 @@ use super::*;
 use crate::state::TurnFailure;
 use crate::upstream_limits::standing::{Met, Route};
 
+const LIMITED: TurnFailure = TurnFailure::RateLimited;
+
 fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
 }
@@ -63,7 +65,7 @@ fn pending(execution: &str, limit: Option<WaitedKey>) -> Recorded {
 fn a_retry_waits_for_the_standing_limit_its_proxy_last_met() {
     let mut limits = Limits::default();
     let execution = ExecutionId::from("agent");
-    assert_eq!(waited(&limits, &execution, at(0)), None);
+    assert_eq!(waited(&limits, &execution, LIMITED, at(0)), None);
     limits.keep(&execution, None, keyed("haiku"), met(500));
     limits.keep(&execution, None, keyed("opus"), met(1_000));
     limits.keep(&"other".into(), None, keyed("opus"), met(2_000));
@@ -71,8 +73,24 @@ fn a_retry_waits_for_the_standing_limit_its_proxy_last_met() {
         key: waited_key(&keyed("opus")),
         until: at(2_000),
     };
-    assert_eq!(waited(&limits, &execution, at(0)), Some(expected));
-    assert_eq!(waited(&limits, &execution, at(2_000)), None);
+    assert_eq!(waited(&limits, &execution, LIMITED, at(0)), Some(expected));
+    assert_eq!(waited(&limits, &execution, LIMITED, at(2_000)), None);
+}
+
+/// A turn that a limit did not end, such as a server error while a limit
+/// of the key its proxy last met stands, waits for no key.
+#[test]
+fn a_failure_no_limit_caused_waits_for_no_key() {
+    let mut limits = Limits::default();
+    let execution = ExecutionId::from("agent");
+    limits.keep(&execution, None, keyed("haiku"), met(1_000));
+    for failure in [
+        TurnFailure::ServerError,
+        TurnFailure::Overloaded,
+        TurnFailure::Other,
+    ] {
+        assert_eq!(waited(&limits, &execution, failure, at(0)), None);
+    }
 }
 
 /// A limit of an agent's own login names no key a lift reaches, so its
@@ -82,7 +100,7 @@ fn a_limit_of_an_agents_own_login_holds_no_retry() {
     let mut limits = Limits::default();
     let execution = ExecutionId::from("agent");
     limits.keep(&execution, None, own_login("opus"), met(1_000));
-    assert_eq!(waited(&limits, &execution, at(0)), None);
+    assert_eq!(waited(&limits, &execution, LIMITED, at(0)), None);
 }
 
 /// A retry that waits for a key is due a margin past the limit's end,
@@ -101,8 +119,9 @@ fn a_retry_waiting_for_a_key_is_due_past_its_end() {
 }
 
 /// A limit of its key holds a retry past the limit's end, and so does the
-/// limit its own execution's proxy met after the failure was recorded,
-/// which gives it the key. It holds no retry of another key or execution.
+/// limit its own execution's proxy met after a limit's failure was
+/// recorded, which gives it the key. It holds no retry of another key or
+/// execution, nor one of a failure no limit caused.
 #[test]
 fn a_limit_holds_the_retries_of_its_key_and_of_its_execution() {
     let (opus, haiku) = (waited_key(&keyed("opus")), waited_key(&keyed("haiku")));
@@ -114,6 +133,9 @@ fn a_limit_holds_the_retries_of_its_key_and_of_its_execution() {
     assert_eq!(held_until(&pending("other", Some(opus.clone()))), past);
     assert_eq!(held_until(&pending("agent", None)), past);
     assert_eq!(held_until(&pending("other", None)), None);
+    let mut server_error = pending("agent", None);
+    server_error.retry.failure = TurnFailure::ServerError;
+    assert_eq!(held_until(&server_error), None);
     assert_eq!(held_until(&pending("agent", Some(haiku))), None);
     let mut later = pending("other", Some(opus.clone()));
     later.retry.due_at = at(5_000);
