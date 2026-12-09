@@ -35,8 +35,14 @@ pub(super) fn current_boot() -> Option<&'static str> {
     .as_deref()
 }
 
+/// The lineage of the process `pid` when it runs as this user. Root owns
+/// the `/proc` directory of a process that is not dumpable, as one is for a
+/// moment during its exec, so [`runs`] settles the user.
 pub(super) fn lineage(pid: u32) -> Result<Option<Lineage>> {
-    proc_lineage(pid, |owner| owner == rustix::process::geteuid().as_raw())
+    match runs(pid, rustix::process::geteuid().as_raw())? {
+        Some(Runs::AsUser) => proc_lineage(pid, |_| true),
+        Some(Runs::Elevated) | None => Ok(None),
+    }
 }
 
 pub(super) fn elevated_lineage(pid: u32) -> Result<Option<Lineage>> {

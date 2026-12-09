@@ -127,3 +127,31 @@ fn elapsed_time_counts_from_the_start_tick() {
     );
     assert_eq!(elapsed_since(2_000, 100, uptime), Duration::ZERO);
 }
+
+#[test]
+fn an_undumpable_process_of_this_user_has_its_lineage() {
+    use std::io::BufRead;
+    // PR_SET_DUMPABLE is 4; the line printed after it says it took effect.
+    let script = "import ctypes, time\n\
+        ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)\n\
+        print('undumpable', flush=True)\n\
+        time.sleep(60)";
+    let mut child = std::process::Command::new("python3")
+        .args(["-c", script])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let found = lineage(child.id());
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_eq!(line.trim(), "undumpable");
+    assert!(
+        found.unwrap().is_some(),
+        "no lineage for process {}",
+        child.id()
+    );
+}
