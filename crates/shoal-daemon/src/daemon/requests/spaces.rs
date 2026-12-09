@@ -391,7 +391,7 @@ async fn confine_reparent(
         .workspace_below(manager, caller, space, REFUSAL)
         .await
     {
-        Ok(space) => confine_target(manager, caller, space, Need::CONTROL).await,
+        Ok(space) => confine_target(manager, caller, space, Need::Control).await,
         Err(error) => Err(error),
     };
     OutsideReach::together([moved, placed])

@@ -56,7 +56,7 @@ impl shoal_spaces::daemon::Agents for Manager {
             // space its scope reaches.
             let mut space = space.clone();
             if !caller.controls_every_space() {
-                confine_target(self, caller, &mut space, Need::READS_CONTROLLED).await?;
+                confine_target(self, caller, &mut space, Need::ReadsControlled).await?;
             }
             (self.agents)
                 .agent_session(self, &space, caller.execution_id())

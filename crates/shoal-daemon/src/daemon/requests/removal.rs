@@ -513,7 +513,7 @@ impl Scoped for RemovalMethod {
                     .workspace_below(manager, caller, &mut absorb.space, ABSORB)
                     .await;
                 let absorbed = match absorbed {
-                    Ok(space) => confine_target(manager, caller, space, Need::CONTROL)
+                    Ok(space) => confine_target(manager, caller, space, Need::Control)
                         .await
                         .map(|()| space),
                     Err(error) => Err(error),

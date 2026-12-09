@@ -263,7 +263,7 @@ impl Scoped for OperationMethod {
                     }
                     None => Ok(()),
                 };
-                let placed = confine_target(manager, caller, parent, Need::CONTROL).await;
+                let placed = confine_target(manager, caller, parent, Need::Control).await;
                 OutsideReach::together([copied, placed])?;
                 Some(parent)
             }

@@ -6,28 +6,30 @@ use crate::config::permissions::{Acting, PermissionsConfig};
 use crate::daemon::test_support::{chat, given_chat, manager, repository};
 use crate::protocol::{SpaceMethod, WorkspaceMethod};
 
-const READ: Need = Need {
-    question: Question::Read,
-    reads: true,
-};
+#[test]
+fn a_read_request_needs_the_read_question_whatever_else_it_says() {
+    assert_eq!(Need::of(Question::Read, false), Need::Read);
+    assert_eq!(Need::of(Question::Control, true), Need::ReadsControlled);
+    assert_eq!(Need::of(Question::Control, false), Need::Control);
+}
 
 #[test]
 fn a_request_goes_on_where_its_caller_answers_yes() {
-    for need in [Need::CONTROL, Need::READS_CONTROLLED, READ] {
+    for need in [Need::Control, Need::ReadsControlled, Need::Read] {
         assert_eq!(refused(need, true, false), None);
     }
 }
 
 #[test]
 fn a_reader_reads_the_space_whose_worktree_it_reads_and_changes_nothing_there() {
-    assert_eq!(refused(READ, false, true), None);
-    assert_eq!(refused(Need::READS_CONTROLLED, false, true), None);
-    assert_eq!(refused(Need::CONTROL, false, true), Some(Refused::Reader));
+    assert_eq!(refused(Need::Read, false, true), None);
+    assert_eq!(refused(Need::ReadsControlled, false, true), None);
+    assert_eq!(refused(Need::Control, false, true), Some(Refused::Reader));
 }
 
 #[test]
 fn a_request_is_refused_outside_what_its_caller_answers_yes_for() {
-    for need in [Need::CONTROL, Need::READS_CONTROLLED, READ] {
+    for need in [Need::Control, Need::ReadsControlled, Need::Read] {
         assert_eq!(refused(need, false, false), Some(Refused::Outside));
     }
 }

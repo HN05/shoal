@@ -162,7 +162,7 @@ impl Scoped for FileMethod {
                 // runs in.
                 let read = match narrow_files(manager, caller, space).await {
                     Ok(Some(source)) => {
-                        confine_target(manager, caller, source, Need::READS_CONTROLLED).await
+                        confine_target(manager, caller, source, Need::ReadsControlled).await
                     }
                     Ok(None) => Ok(()),
                     Err(error) => Err(error),

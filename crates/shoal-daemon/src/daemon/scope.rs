@@ -75,27 +75,44 @@ const READER_READS: &str = "a reader changes nothing in the space whose worktree
 
 /// What a request needs of the space it targets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Need {
-    /// The question its caller must answer yes to for the space.
-    pub question: Question,
-    /// Whether it only reads the space, which a space whose worktree the
-    /// caller's space reads also allows.
-    pub reads: bool,
+pub(crate) enum Need {
+    /// It changes the space, which its caller controls.
+    Control,
+    /// It only reads the space, as one its caller controls or one whose
+    /// worktree the caller's space reads.
+    ReadsControlled,
+    /// It only reads the space, which its caller reads, or whose worktree
+    /// the caller's space reads.
+    Read,
 }
 
 impl Need {
-    /// What a request that changes the space it targets needs.
-    pub const CONTROL: Self = Self {
-        question: Question::Control,
-        reads: false,
-    };
+    /// What a request that asks `question` of its target needs, where it
+    /// `reads` only, never changing the space.
+    pub fn of(question: Question, reads: bool) -> Self {
+        match (question, reads) {
+            (Question::Read, _) => Self::Read,
+            (Question::Control, true) => Self::ReadsControlled,
+            (Question::Control, false) => Self::Control,
+        }
+    }
 
-    /// What a request that only reads the space it targets needs while it
-    /// still asks the control question.
-    pub const READS_CONTROLLED: Self = Self {
-        question: Question::Control,
-        reads: true,
-    };
+    /// The question its caller must answer yes to for the space.
+    pub fn question(self) -> Question {
+        match self {
+            Self::Read => Question::Read,
+            Self::Control | Self::ReadsControlled => Question::Control,
+        }
+    }
+
+    /// Whether it only reads the space, which a space whose worktree the
+    /// caller's space reads also allows.
+    fn reads(self) -> bool {
+        match self {
+            Self::Read | Self::ReadsControlled => true,
+            Self::Control => false,
+        }
+    }
 }
 
 /// Why a request may not go on in the space it targets.
@@ -112,7 +129,7 @@ enum Refused {
 /// `answered` yes to the question for it, and where it only reads a space
 /// whose worktree the caller's space `reads_worktree`.
 fn refused(need: Need, answered: bool, reads_worktree: bool) -> Option<Refused> {
-    match (answered, reads_worktree, need.reads) {
+    match (answered, reads_worktree, need.reads()) {
         (true, _, _) | (false, true, true) => None,
         (false, true, false) => Some(Refused::Reader),
         (false, false, _) => Some(Refused::Outside),
@@ -135,7 +152,7 @@ pub(in crate::daemon) async fn confine_target(
     let space = manager.spaces.space(target).await?;
     let id = space.id.to_owned();
     let answered = (manager.coordination)
-        .reaches(manager, caller, &id, need.question)
+        .reaches(manager, caller, &id, need.question())
         .await?;
     let reads_worktree = match answered {
         true => false,
@@ -152,7 +169,7 @@ pub(in crate::daemon) async fn confine_target(
     };
     if let Some(refusal) = refusal {
         let refused =
-            (manager.coordination).outside_scope(manager, caller, &id, refusal, need.question);
+            (manager.coordination).outside_scope(manager, caller, &id, refusal, need.question());
         return Err(refused.await?);
     }
     *target = SpaceSelector::id(&id);
@@ -202,10 +219,7 @@ pub(crate) trait Scoped {
 
     /// What the request needs of the space it targets.
     fn need(&self) -> Need {
-        Need {
-            question: self.question(),
-            reads: self.reads_space(),
-        }
+        Need::of(self.question(), self.reads_space())
     }
 
     /// Whether the request changes nothing at all, which a read-only scope

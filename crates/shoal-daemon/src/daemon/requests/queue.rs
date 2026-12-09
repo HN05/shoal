@@ -258,7 +258,7 @@ impl Scoped for QueueMethod {
             } => {
                 if *now {
                     // An out-of-reach space must ask for no approval.
-                    confine_target(manager, caller, space, Need::CONTROL).await?;
+                    confine_target(manager, caller, space, Need::Control).await?;
                     let repository = manager.spaces.space(space).await?.repository_id().cloned();
                     let start = format!("run {command} now");
                     (manager
