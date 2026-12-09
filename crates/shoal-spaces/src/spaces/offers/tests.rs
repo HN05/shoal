@@ -1,4 +1,4 @@
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::Need;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{Offer, Space};
 
@@ -12,14 +12,17 @@ fn chats(ids: &[&str]) -> Vec<Space> {
         .collect()
 }
 
-fn offers(question: Question, reached: Option<&[&str]>) -> Vec<(String, Offer)> {
+fn ids(ids: &[&str]) -> Vec<SpaceId> {
+    (ids.iter())
+        .map(|id| SpaceId::from((*id).to_owned()))
+        .collect()
+}
+
+fn offers(need: Need, reached: Option<&[&str]>, read_worktrees: &[&str]) -> Vec<(String, Offer)> {
     let reached = Reached {
-        question,
-        reached: reached.map(|ids| {
-            (ids.iter())
-                .map(|id| SpaceId::from((*id).to_owned()))
-                .collect()
-        }),
+        need,
+        reached: reached.map(ids),
+        read_worktrees: ids(read_worktrees),
     };
     let judged = judged(None, &chats(&["own", "other"]), &Facts::default(), &reached);
     (judged.into_iter())
@@ -32,7 +35,7 @@ fn offers(question: Question, reached: Option<&[&str]>) -> Vec<(String, Offer)> 
 #[test]
 fn a_control_command_lacks_a_space_its_caller_does_not_control() {
     assert_eq!(
-        offers(Question::Control, Some(&["own"])),
+        offers(Need::Control, Some(&["own"]), &["other"]),
         [
             ("own".to_owned(), Offer::Accepted),
             ("other".to_owned(), Offer::Lacking),
@@ -42,12 +45,20 @@ fn a_control_command_lacks_a_space_its_caller_does_not_control() {
 
 #[test]
 fn a_read_command_takes_every_space_listed_for_its_caller() {
-    let offered = offers(Question::Read, Some(&["own"]));
+    let offered = offers(Need::Read, Some(&["own"]), &[]);
     assert!(offered.iter().all(|(_, offer)| *offer == Offer::Accepted));
 }
 
 #[test]
 fn a_caller_that_controls_every_space_is_offered_each() {
-    let offered = offers(Question::Control, None);
+    let offered = offers(Need::Control, None, &[]);
+    assert!(offered.iter().all(|(_, offer)| *offer == Offer::Accepted));
+}
+
+/// A request that only reads takes a space whose worktree its caller's
+/// space reads, though it asks the control question of it.
+#[test]
+fn a_reading_command_takes_a_space_whose_worktree_its_caller_reads() {
+    let offered = offers(Need::ReadsControlled, Some(&["own"]), &["other"]);
     assert!(offered.iter().all(|(_, offer)| *offer == Offer::Accepted));
 }

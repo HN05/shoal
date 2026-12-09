@@ -21,8 +21,9 @@ fn workspace(state: WorkspaceState) -> Space {
 /// The one offer `acting` makes of `space`.
 fn offer(acting: Operation, space: Space) -> Offer {
     let reached = Reached {
-        question: Question::Read,
+        need: shoal_daemon_base::callers::reach::Need::Read,
         reached: None,
+        read_worktrees: Vec::new(),
     };
     let judged = judged(acting.target_check(), &[space], &Facts::default(), &reached);
     let [judged] = <[_; 1]>::try_from(judged).unwrap();

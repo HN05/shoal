@@ -206,3 +206,10 @@ fn a_direct_key_answers_yes_everywhere_for_its_question() {
     assert!(everywhere(stances, Question::Read, None));
     assert!(!everywhere(stances, Question::Control, None));
 }
+
+#[test]
+fn a_read_request_needs_the_read_question_whatever_else_it_says() {
+    assert_eq!(Need::of(Question::Read, false), Need::Read);
+    assert_eq!(Need::of(Question::Control, true), Need::ReadsControlled);
+    assert_eq!(Need::of(Question::Control, false), Need::Control);
+}

@@ -7,6 +7,7 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::Requester;
+pub(crate) use shoal_daemon_base::callers::reach::Need;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -72,48 +73,6 @@ fn permitted(access: Access, method: &impl Scoped) -> Result<()> {
 
 /// Why a space may not change a space whose worktree it reads.
 const READER_READS: &str = "a reader changes nothing in the space whose worktree it reads";
-
-/// What a request needs of the space it targets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Need {
-    /// It changes the space, which its caller controls.
-    Control,
-    /// It only reads the space, as one its caller controls or one whose
-    /// worktree the caller's space reads.
-    ReadsControlled,
-    /// It only reads the space, which its caller reads, or whose worktree
-    /// the caller's space reads.
-    Read,
-}
-
-impl Need {
-    /// What a request that asks `question` of its target needs, where it
-    /// `reads` only, never changing the space.
-    pub fn of(question: Question, reads: bool) -> Self {
-        match (question, reads) {
-            (Question::Read, _) => Self::Read,
-            (Question::Control, true) => Self::ReadsControlled,
-            (Question::Control, false) => Self::Control,
-        }
-    }
-
-    /// The question its caller must answer yes to for the space.
-    pub fn question(self) -> Question {
-        match self {
-            Self::Read => Question::Read,
-            Self::Control | Self::ReadsControlled => Question::Control,
-        }
-    }
-
-    /// Whether it only reads the space, which a space whose worktree the
-    /// caller's space reads also allows.
-    fn reads(self) -> bool {
-        match self {
-            Self::Read | Self::ReadsControlled => true,
-            Self::Control => false,
-        }
-    }
-}
 
 /// Why a request may not go on in the space it targets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

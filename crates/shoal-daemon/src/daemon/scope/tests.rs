@@ -1,17 +1,9 @@
-use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::{Access, Caller, Need, Refused, authorize, refused};
 use crate::config::permissions::{Acting, PermissionsConfig};
 use crate::daemon::test_support::{chat, given_chat, manager, repository};
 use crate::protocol::{SpaceMethod, WorkspaceMethod};
-
-#[test]
-fn a_read_request_needs_the_read_question_whatever_else_it_says() {
-    assert_eq!(Need::of(Question::Read, false), Need::Read);
-    assert_eq!(Need::of(Question::Control, true), Need::ReadsControlled);
-    assert_eq!(Need::of(Question::Control, false), Need::Control);
-}
 
 #[test]
 fn a_request_goes_on_where_its_caller_answers_yes() {

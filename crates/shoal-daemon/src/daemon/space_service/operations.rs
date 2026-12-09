@@ -2,7 +2,7 @@
 use shoal_protocol::protocol::{Body, Operation};
 
 use crate::daemon::Manager;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::Need;
 use shoal_spaces::target_checks::TargetCheck;
 
 impl shoal_spaces::daemon::Operations for Manager {
@@ -10,8 +10,8 @@ impl shoal_spaces::daemon::Operations for Manager {
         crate::daemon::target_checks::Checked::target_check(operation)
     }
 
-    fn question(&self, operation: &Operation) -> Question {
-        crate::daemon::scope::Scoped::question(operation)
+    fn need(&self, operation: &Operation) -> Need {
+        crate::daemon::scope::Scoped::need(operation)
     }
 
     fn failure(&self, error: &anyhow::Error) -> Body {
