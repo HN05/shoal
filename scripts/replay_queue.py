@@ -8,10 +8,14 @@ must have the shape this checkout reads, so run it from the release the
 machine runs, or after the machine upgraded.
 
 `--memory-gib` gives the memory below the warning threshold that the
-machine's work may use, which the store does not record. Running it from two
-checkouts over the same copy compares a changed policy with the current one:
+machine's work may use, and `--critical-gib` the memory past which protection
+stops work, which the store does not record. `--estimates recorded` counts
+work at the estimates the queue recorded, which a stop never raises, instead
+of calibrating them as the daemon now does. Running it from two checkouts
+over the same copy compares a changed policy with the current one:
 
   python3 scripts/replay_queue.py ~/.local/state/shoal/state.db --memory-gib 48
+  python3 scripts/replay_queue.py copy.db --memory-gib 48 --critical-gib 56 --estimates recorded
   python3 scripts/replay_queue.py copy.db --memory-gib 48 --hours 6 --json
 
 `docs/design/queue.md` says what the queue records and what the replay
@@ -49,6 +53,8 @@ def replay_command(copy, options):
                "--example", "replay", "--",
                "--store", str(copy),
                "--memory-gib", str(options.memory_gib),
+               "--critical-gib", str(options.critical_gib or options.memory_gib),
+               "--estimates", options.estimates,
                "--hours", str(options.hours)]
     if options.json:
         command.append("--json")
@@ -60,6 +66,10 @@ def parse(argv):
     parser.add_argument("store", help="the machine's state.db, or a copy of it")
     parser.add_argument("--memory-gib", type=int, required=True,
                         help="the memory below the warning threshold the machine's work may use")
+    parser.add_argument("--critical-gib", type=int,
+                        help="the memory past which protection stops work; --memory-gib by default")
+    parser.add_argument("--estimates", choices=["calibrated", "recorded"], default="calibrated",
+                        help="the estimates work counts at")
     parser.add_argument("--hours", type=int, default=24,
                         help="how far before the latest recorded start to replay from")
     parser.add_argument("--json", action="store_true", help="print JSON")

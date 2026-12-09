@@ -1,0 +1,69 @@
+use std::{collections::HashMap, time::Duration};
+
+use shoal_daemon_base::run_usage::{RunHistory, RunStop, RunUsage};
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::time::UnixTime;
+
+use super::{Arrival, Estimates};
+
+/// The estimates a replay counts work at, and the runs that set them.
+pub(super) struct Estimator {
+    estimates: Estimates,
+    history: HashMap<RepositoryId, RunHistory>,
+}
+
+/// How a replayed run ended, as its key's estimate reads it.
+pub(super) enum Ended {
+    Whole,
+    /// Protection stopped it once it held its peak.
+    Protection,
+}
+
+impl Estimator {
+    pub(super) fn new(estimates: Estimates, history: HashMap<RepositoryId, RunHistory>) -> Self {
+        Self { estimates, history }
+    }
+
+    /// The bytes admission counts `arrival` at as it joins the queue, none
+    /// while its estimate is unknown. Work without runs of a key keeps
+    /// what the queue recorded.
+    pub(super) fn estimate(&self, arrival: &Arrival) -> Option<u64> {
+        match (self.estimates, &arrival.run) {
+            (Estimates::Calibrated, Some(run)) => {
+                let history = self.history.get(&run.repository)?;
+                Some(history.expected(&run.key)?.memory)
+            }
+            (Estimates::Recorded, _) | (Estimates::Calibrated, None) => arrival.estimate,
+        }
+    }
+
+    /// Keep the run of `arrival`, counted at `estimate`, that ended at `at`
+    /// after `ran`, as the daemon keeps it.
+    pub(super) fn ended(
+        &mut self,
+        arrival: &Arrival,
+        estimate: Option<u64>,
+        (at, ran): (UnixTime, Duration),
+        ended: Ended,
+    ) {
+        let Some(run) = &arrival.run else {
+            return;
+        };
+        let usage = RunUsage {
+            ended_at: at,
+            peak_memory: arrival.peak,
+            duration: ran,
+            whole: matches!(ended, Ended::Whole),
+            oom_killed: false,
+            estimate,
+            pauses: Vec::new(),
+            stop: match ended {
+                Ended::Whole => None,
+                Ended::Protection => Some(RunStop::Protection),
+            },
+        };
+        (self.history.entry(run.repository.clone()))
+            .or_default()
+            .record(&run.key, &usage);
+    }
+}

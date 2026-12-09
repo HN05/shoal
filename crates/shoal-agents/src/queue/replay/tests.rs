@@ -1,6 +1,8 @@
 use super::*;
 use crate::queue::waits::{Hold, QueueWait, Started, WaitRank};
 use proptest::prelude::*;
+use shoal_daemon_base::run_usage::RunUsage;
+use shoal_protocol::runs::CommandKey;
 
 const GIB: u64 = 1 << 30;
 const START: i64 = 1_000_000;
@@ -29,9 +31,28 @@ fn launch(name: &str, seconds: i64) -> Arrival {
         tier: Tier::New,
         at: at(seconds),
         light: false,
-        estimate: GIB,
+        run: None,
+        estimate: Some(GIB),
         peak: GIB,
         runs_for: None,
+    }
+}
+
+/// A machine whose work may use `gib` GiB, which is critical past that.
+fn memory(gib: u64) -> Memory {
+    Memory {
+        work: gib * GIB,
+        critical: gib * GIB,
+    }
+}
+
+/// A recording of `arrivals` on a machine of `gib` GiB, without earlier
+/// runs.
+fn recording(gib: u64, arrivals: Vec<Arrival>) -> Recording {
+    Recording {
+        memory: memory(gib),
+        arrivals,
+        history: HashMap::new(),
     }
 }
 
@@ -43,7 +64,7 @@ fn build(space: &str, seconds: i64, gib: u64, runs_for: Duration) -> Arrival {
         kind: WaitKind::Command,
         space: Some(space.to_owned().into()),
         tier: Tier::Finishing,
-        estimate: gib * GIB,
+        estimate: Some(gib * GIB),
         peak: gib * GIB,
         runs_for: Some(runs_for),
         ..launch(space, seconds)
@@ -59,12 +80,9 @@ fn a_build_that_does_not_fit_waits_while_new_agents_start_behind_it() {
     arrivals.extend((0..8).map(|n| launch(&format!("early {n}"), 0)));
     arrivals.push(build("finishing", 60, 15, minutes(20)));
     arrivals.extend((1..=6).map(|n| launch(&format!("late {n}"), n * 600)));
-    let recording = Recording {
-        memory: 20 * GIB,
-        arrivals,
-    };
+    let recording = recording(20, arrivals);
 
-    let report = replay(&recording, HORIZON);
+    let report = replay(&recording, HORIZON, Estimates::Recorded);
 
     let commands = report.waits.by_kind[&WaitKind::Command];
     let launches = report.waits.by_kind[&WaitKind::Launch];
@@ -89,12 +107,9 @@ fn launches_that_waited_for_hours_start_after_a_later_finishing_build() {
     let mut arrivals = vec![running];
     arrivals.extend((0..4).map(|n| launch(&format!("launch {n}"), 0)));
     arrivals.push(build("finishing", 90 * 60, 18, minutes(10)));
-    let recording = Recording {
-        memory: 20 * GIB,
-        arrivals,
-    };
+    let recording = recording(20, arrivals);
 
-    let report = replay(&recording, HORIZON);
+    let report = replay(&recording, HORIZON, Estimates::Recorded);
 
     let finishing = report.waits.by_tier[&Tier::Finishing];
     let launches = report.waits.by_kind[&WaitKind::Launch];
@@ -111,17 +126,105 @@ fn higher_ranked_work_pauses_a_lower_ranked_command_and_resumes_it() {
         tier: Tier::New,
         ..build("new", 0, 12, minutes(30))
     };
-    let recording = Recording {
-        memory: 20 * GIB,
-        arrivals: vec![low, build("finishing", 60, 12, minutes(8))],
-    };
+    let recording = recording(20, vec![low, build("finishing", 60, 12, minutes(8))]);
 
-    let report = replay(&recording, HORIZON);
+    let report = replay(&recording, HORIZON, Estimates::Recorded);
 
     assert_eq!((report.pauses, report.stops), (1, 0), "{}", report.render());
     assert_eq!(report.finished, 2);
     let finishing = report.waits.by_tier[&Tier::Finishing];
     assert!(finishing.max < 60, "{}", report.render());
+}
+
+/// The CI job `name`, arriving `seconds` in, counted at 4 GiB as its
+/// earlier runs used, that holds `peak` GiB for half an hour.
+fn job(name: &str, seconds: i64, peak: u64) -> Arrival {
+    Arrival {
+        id: name.to_owned().into(),
+        kind: WaitKind::Job,
+        run: Some(RunOf {
+            repository: "repo".into(),
+            key: RunKey::CiJob {
+                workflow: "ci.yml".into(),
+                name: name.into(),
+            },
+        }),
+        estimate: Some(4 * GIB),
+        peak: peak * GIB,
+        runs_for: Some(minutes(30)),
+        ..launch(name, seconds)
+    }
+}
+
+/// What 2026-12-07 and 2026-12-08 showed: a job that needs more than its
+/// estimate, beside one that fits, on a machine with room for both
+/// estimates but not both peaks. Each of their earlier runs used 4 GiB.
+fn overrunning_job() -> Recording {
+    let mut history = RunHistory::default();
+    for name in ["lint", "rust"] {
+        let key = RunKey::CiJob {
+            workflow: "ci.yml".into(),
+            name: name.into(),
+        };
+        for run in 0..3 {
+            history.record(&key, &whole(run, 4 * GIB));
+        }
+    }
+    Recording {
+        history: HashMap::from([("repo".into(), history)]),
+        ..recording(16, vec![job("lint", 0, 4), job("rust", 60, 14)])
+    }
+}
+
+#[test]
+fn a_job_past_its_recorded_estimate_is_stopped_again_at_that_estimate() {
+    let report = replay(&overrunning_job(), HORIZON, Estimates::Recorded);
+
+    let rust = report.protection.runs["repo: ci.yml rust"];
+    assert!(rust.repeated >= 1, "{}", report.render());
+    assert_eq!(rust.repeated, rust.stops - 1, "{}", report.render());
+    assert_eq!(report.finished, 2);
+    let text = report.render();
+    let line = format!(
+        "repo: ci.yml rust: {} ({} repeated)",
+        rust.stops, rust.repeated
+    );
+    assert!(text.contains(&line), "{text}");
+}
+
+#[test]
+fn a_calibrated_job_is_stopped_once_and_runs_once_its_raised_estimate_fits() {
+    let report = replay(&overrunning_job(), HORIZON, Estimates::Calibrated);
+
+    let rust = report.protection.runs["repo: ci.yml rust"];
+    assert_eq!((rust.stops, rust.repeated), (1, 0), "{}", report.render());
+    assert_eq!(report.finished, 2);
+}
+
+/// Protection stops the lowest-ranked work first, as the daemon's stop
+/// order says: a new agent before a finishing build that passed its
+/// estimate.
+#[test]
+fn protection_stops_a_new_agent_before_a_finishing_build() {
+    let agent = Arrival {
+        estimate: Some(2 * GIB),
+        peak: 2 * GIB,
+        ..launch("new", 0)
+    };
+    let finishing = Arrival {
+        estimate: Some(4 * GIB),
+        ..build("finishing", 60, 9, minutes(30))
+    };
+
+    let report = replay(
+        &recording(10, vec![agent, finishing]),
+        HORIZON,
+        Estimates::Recorded,
+    );
+
+    assert_eq!(report.protection.agents, 1, "{}", report.render());
+    assert!(report.protection.runs.is_empty(), "{}", report.render());
+    assert_eq!(report.finished, 1);
 }
 
 #[test]
@@ -206,7 +309,8 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
                 tier,
                 at: at(at_),
                 light: agent && light,
-                estimate: estimate * GIB,
+                run: None,
+                estimate: Some(estimate * GIB),
                 peak: peak * GIB,
                 runs_for: (!agent).then(|| minutes(runs_for)),
             }
@@ -220,19 +324,124 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
     })
 }
 
+/// Runs of keys of one repository, each with earlier whole runs at one
+/// size and later runs that may need more, but never more than 11 GiB,
+/// among agents' launches; with what the earlier runs tell.
+fn keyed() -> impl Strategy<Value = (HashMap<RepositoryId, RunHistory>, Vec<Arrival>)> {
+    let key = (any::<bool>(), 1..8u64, 1..12u64, 2..6usize);
+    let arrival = (0..4usize, 0..3600i64, 1..30u64, 0..2u8);
+    let keys = proptest::collection::vec(key, 1..4);
+    let arrivals = proptest::collection::vec(arrival, 1..10);
+    (keys, arrivals).prop_map(|(keys, arrivals)| {
+        let repository = RepositoryId::from("repo");
+        let run_key = |index: usize, job: bool| match job {
+            true => RunKey::CiJob {
+                workflow: "ci.yml".into(),
+                name: format!("key {index}"),
+            },
+            false => RunKey::Command(CommandKey::Named(format!("key {index}"))),
+        };
+        let mut history = RunHistory::default();
+        for (index, (job, gib, _, runs)) in keys.iter().enumerate() {
+            for run in 0..*runs {
+                history.record(&run_key(index, *job), &whole(run as i64, gib * GIB));
+            }
+        }
+        let arrivals = (arrivals.into_iter().enumerate())
+            .map(|(n, (index, seconds, runs_for, tier))| {
+                let name = format!("entry {n}");
+                let Some((job, gib, peak, _)) = keys.get(index) else {
+                    return launch(&name, seconds);
+                };
+                let tier = [Tier::New, Tier::Finishing][usize::from(tier)];
+                Arrival {
+                    id: name.clone().into(),
+                    kind: [WaitKind::Command, WaitKind::Job][usize::from(*job)],
+                    tier,
+                    run: Some(RunOf {
+                        repository: repository.clone(),
+                        key: run_key(index, *job),
+                    }),
+                    estimate: Some(gib * GIB),
+                    peak: peak * GIB,
+                    runs_for: Some(minutes(runs_for)),
+                    ..launch(&name, seconds)
+                }
+            })
+            .collect();
+        (HashMap::from([(repository, history)]), arrivals)
+    })
+}
+
+/// A whole run that ended `seconds` before the replay, holding `peak`
+/// bytes.
+fn whole(seconds: i64, peak: u64) -> RunUsage {
+    RunUsage {
+        ended_at: at(-3600 + seconds),
+        peak_memory: peak,
+        duration: minutes(10),
+        whole: true,
+        oom_killed: false,
+        estimate: None,
+        pauses: Vec::new(),
+        stop: None,
+    }
+}
+
 proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
     /// With memory enough for everything, nothing waits for memory.
     #[test]
     fn with_ample_memory_nothing_waits_for_memory(arrivals in arrivals()) {
-        let recording = Recording { memory: 1 << 50, arrivals };
+        let recording = recording(1 << 20, arrivals);
 
-        let report = replay(&recording, HORIZON);
+        let report = replay(&recording, HORIZON, Estimates::Recorded);
 
         prop_assert_eq!(report.waits.held.get(&WaitReason::Memory), None);
         prop_assert_eq!(report.idle_memory, 0);
         prop_assert_eq!(report.unstarted, 0);
+    }
+
+    /// With memory for every peak at once, protection stops nothing,
+    /// whichever estimates count the work.
+    #[test]
+    fn with_memory_for_every_peak_nothing_is_stopped(
+        (history, arrivals) in keyed(),
+        calibrated in any::<bool>(),
+    ) {
+        let peaks: u64 = arrivals.iter().map(|arrival| arrival.peak).sum();
+        let recording = Recording {
+            memory: Memory { work: peaks, critical: peaks },
+            arrivals,
+            history,
+        };
+        let estimates = match calibrated {
+            true => Estimates::Calibrated,
+            false => Estimates::Recorded,
+        };
+
+        let report = replay(&recording, PAST_LIMITS, estimates);
+
+        prop_assert_eq!(report.protection.stops(), 0, "{}", report.render());
+    }
+
+    /// With calibrated estimates, protection never stops work that passes
+    /// its estimate twice at that estimate: its first stop raises it.
+    #[test]
+    fn calibrated_work_is_stopped_at_most_once_for_an_estimate_it_passes(
+        (history, arrivals) in keyed(),
+        gib in 12..40u64,
+    ) {
+        let recording = Recording {
+            memory: memory(gib),
+            arrivals,
+            history,
+        };
+
+        let report = replay(&recording, PAST_LIMITS, Estimates::Calibrated);
+
+        prop_assert_eq!(report.protection.repeated(), 0, "{}", report.render());
     }
 
     /// A replay depends on its recording alone.
@@ -241,11 +450,11 @@ proptest! {
         arrivals in arrivals(),
         gib in 4..64u64,
     ) {
-        let recording = Recording { memory: gib * GIB, arrivals };
+        let recording = recording(gib, arrivals);
 
         prop_assert_eq!(
-            replay(&recording, PAST_LIMITS),
-            replay(&recording, PAST_LIMITS)
+            replay(&recording, PAST_LIMITS, Estimates::Recorded),
+            replay(&recording, PAST_LIMITS, Estimates::Recorded)
         );
     }
 }

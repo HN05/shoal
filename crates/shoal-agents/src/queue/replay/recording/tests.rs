@@ -5,6 +5,11 @@ use shoal_protocol::runs::CommandKey;
 
 const GIB: u64 = 1 << 30;
 
+const MEMORY: Memory = Memory {
+    work: 32 * GIB,
+    critical: 32 * GIB,
+};
+
 fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(1_000_000 + seconds)
 }
@@ -64,14 +69,21 @@ fn a_command_runs_as_the_run_of_its_key_that_started_nearest_its_start() {
         agent_ends: Vec::new(),
     };
 
-    let (recording, left_out) = recording(recorded, 32 * GIB);
+    let (recording, left_out) = recording(recorded, MEMORY);
 
-    assert_eq!(left_out, 0);
+    assert_eq!(left_out, LeftOut::default());
     let arrival = &recording.arrivals[0];
     assert_eq!(
         (arrival.at, arrival.estimate, arrival.peak, arrival.runs_for),
-        (at(900), 2 * GIB, 5 * GIB, Some(Duration::from_secs(300)))
+        (
+            at(900),
+            Some(2 * GIB),
+            5 * GIB,
+            Some(Duration::from_secs(300))
+        )
     );
+    let run = arrival.run.as_ref().map(|run| &run.key);
+    assert_eq!(run, Some(&test_key()));
     assert_eq!(
         (arrival.priority, arrival.tier),
         (Priority::URGENT, Tier::Started)
@@ -86,10 +98,77 @@ fn a_command_whose_run_the_store_lost_is_left_out() {
         agent_ends: Vec::new(),
     };
 
-    let (recording, left_out) = recording(recorded, 32 * GIB);
+    let (recording, left_out) = recording(recorded, MEMORY);
 
     assert!(recording.arrivals.is_empty());
-    assert_eq!(left_out, 1);
+    assert_eq!(
+        left_out,
+        LeftOut {
+            lost: 1,
+            stopped: 0
+        }
+    );
+}
+
+/// The replay makes its own stops, so an attempt Shoal stopped is left
+/// to it, while a run the user stopped runs as recorded.
+#[test]
+fn a_command_whose_run_shoal_stopped_is_left_to_the_replay() {
+    let stopped = |start, stop| RecordedRun {
+        usage: RunUsage {
+            whole: false,
+            stop: Some(stop),
+            ..run(start, 60, 9).usage
+        },
+        ..run(start, 60, 9)
+    };
+    let recorded = Recorded {
+        waits: vec![
+            started(WaitKind::Command, "protected", 1000),
+            started(WaitKind::Command, "displaced", 5000),
+            started(WaitKind::Command, "user", 9000),
+        ],
+        runs: vec![
+            stopped(1000, RunStop::Protection),
+            stopped(5000, RunStop::Displaced),
+            stopped(9000, RunStop::Other),
+        ],
+        agent_ends: Vec::new(),
+    };
+
+    let (recording, left_out) = recording(recorded, MEMORY);
+
+    assert_eq!(
+        left_out,
+        LeftOut {
+            lost: 0,
+            stopped: 2
+        }
+    );
+    let ran: Vec<_> = (recording.arrivals.iter())
+        .map(|arrival| arrival.space.clone())
+        .collect();
+    assert_eq!(ran, [Some("user".into())]);
+}
+
+/// The runs that ended before the first arrival set the estimates the
+/// replay starts from; later ones run as the waits they started after.
+#[test]
+fn runs_that_ended_before_the_first_arrival_tell_the_estimates() {
+    let recorded = Recorded {
+        waits: vec![started(WaitKind::Command, "work", 1000)],
+        runs: vec![run(100, 60, 3), run(300, 60, 3), run(1010, 300, 5)],
+        agent_ends: Vec::new(),
+    };
+
+    let (recording, _) = recording(recorded, MEMORY);
+
+    let history = &recording.history[&RepositoryId::from("repo")];
+    let estimate = history
+        .expected(&test_key())
+        .map(|estimate| estimate.memory);
+    assert_eq!(estimate, Some(3 * GIB));
+    assert_eq!(recording.arrivals[0].peak, 5 * GIB);
 }
 
 #[test]
@@ -107,7 +186,7 @@ fn an_agent_runs_until_the_first_stop_of_its_space_after_its_start() {
         ],
     };
 
-    let (recording, _) = recording(recorded, 32 * GIB);
+    let (recording, _) = recording(recorded, MEMORY);
 
     let ran: Vec<_> = (recording.arrivals.iter())
         .map(|arrival| (arrival.peak, arrival.runs_for))

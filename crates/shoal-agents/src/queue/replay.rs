@@ -4,7 +4,9 @@
 //! `docs/design/queue.md` says what it models.
 use std::{collections::HashMap, time::Duration};
 
-use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use serde::Serialize;
+use shoal_daemon_base::run_usage::{RunHistory, RunKey};
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     priority::Priority,
     rank::{Band, Tier},
@@ -14,11 +16,12 @@ use shoal_schedule::{ranking::Ranking, scheduler::Scheduler};
 
 use super::waits::{WaitKind, WaitReason};
 
+mod estimator;
 mod machine;
 pub mod recording;
 pub mod report;
 
-pub use report::{Report, WaitStats, Waits};
+pub use report::{KeyStops, ProtectionStops, Report, WaitStats, Waits};
 
 /// How far the simulated clock moves between admission passes: within the
 /// stagger, so a pass sees each start the stagger lets through.
@@ -29,12 +32,35 @@ const STEP: Duration = Duration::from_secs(5);
 pub const HORIZON: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// The work a machine ran, and the memory it ran in.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Recording {
-    /// The bytes of memory below the warning threshold that work may use
-    /// while none runs.
-    pub memory: u64,
+    pub memory: Memory,
     pub arrivals: Vec<Arrival>,
+    /// What the runs that ended before the first arrival tell each
+    /// repository's estimates.
+    pub history: HashMap<RepositoryId, RunHistory>,
+}
+
+/// The memory of the simulated machine, which the store does not record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Memory {
+    /// The bytes below the warning threshold that work may use while none
+    /// runs.
+    pub work: u64,
+    /// The bytes of running work past which memory is critical, and
+    /// protection stops work.
+    pub critical: u64,
+}
+
+/// Which estimates a replay counts CI jobs, commands and seed builds at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Estimates {
+    /// Those the queue recorded, which a stop leaves as they were.
+    Recorded,
+    /// Those the daemon computes from the runs before each arrival, the
+    /// replay's own runs and stops included.
+    Calibrated,
 }
 
 /// Work that joined the queue, with what it used once it ran.
@@ -48,8 +74,10 @@ pub struct Arrival {
     pub tier: Tier,
     pub at: UnixTime,
     pub light: bool,
-    /// The bytes admission counts it at.
-    pub estimate: u64,
+    /// The runs whose estimate counts a CI job, command or seed build.
+    pub run: Option<RunOf>,
+    /// The bytes admission counted it at, none where it counted none.
+    pub estimate: Option<u64>,
     /// The bytes it holds once it runs.
     pub peak: u64,
     /// How long it runs once it starts; none until the replay ends, as for
@@ -57,16 +85,25 @@ pub struct Arrival {
     pub runs_for: Option<Duration>,
 }
 
-/// Replay `recording` with the queue ordered as the daemon orders it, until
-/// nothing is left to happen or `horizon` after the last arrival.
-pub fn replay(recording: &Recording, horizon: Duration) -> Report {
+/// The key of a repository's runs, which one estimate reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunOf {
+    pub repository: RepositoryId,
+    pub key: RunKey,
+}
+
+/// Replay `recording` with the queue ordered as the daemon orders it and
+/// work counted at `estimates`, until nothing is left to happen or
+/// `horizon` after the last arrival.
+pub fn replay(recording: &Recording, horizon: Duration, estimates: Estimates) -> Report {
     let mut arrivals = recording.arrivals.clone();
     arrivals.sort_by_key(|arrival| arrival.at);
     let Some(first) = arrivals.first().map(|arrival| arrival.at) else {
         return Report::default();
     };
     let last = arrivals.last().map_or(first, |arrival| arrival.at);
-    let mut machine = machine::Machine::new(recording.memory, arrivals, first);
+    let estimator = estimator::Estimator::new(estimates, recording.history.clone());
+    let mut machine = machine::Machine::new(recording.memory, arrivals, estimator, first);
     while !machine.settled() && machine.now <= last + horizon {
         machine.step(&Ranking, STEP);
     }

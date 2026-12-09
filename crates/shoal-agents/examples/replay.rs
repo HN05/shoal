@@ -6,7 +6,7 @@ use std::{path::PathBuf, time::Duration};
 use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
-use shoal_agents::queue::replay::{self, Report, Waits, recording};
+use shoal_agents::queue::replay::{self, Estimates, Memory, Report, Waits, recording};
 
 /// The schemas whose records the recording reads.
 const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA];
@@ -14,8 +14,8 @@ const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA];
 /// What the command line asks for.
 struct Options {
     store: PathBuf,
-    /// The bytes below the warning threshold the machine's work may use.
-    memory: u64,
+    memory: Memory,
+    estimates: Estimates,
     /// How far before the latest recorded start the replay begins.
     window: Duration,
     json: bool,
@@ -25,8 +25,8 @@ struct Options {
 #[derive(Serialize)]
 struct Printed {
     recorded: Waits,
-    /// The waits left out of the replay, whose run the store lost.
-    left_out: usize,
+    left_out: recording::LeftOut,
+    estimates: Estimates,
     replay: Report,
 }
 
@@ -42,7 +42,8 @@ fn main() -> Result<()> {
     let printed = Printed {
         recorded: waits,
         left_out,
-        replay: replay::replay(&recording, replay::HORIZON),
+        estimates: options.estimates,
+        replay: replay::replay(&recording, replay::HORIZON, options.estimates),
     };
     match options.json {
         true => shoal_core::outln!("{}", serde_json::to_string_pretty(&printed)?),
@@ -54,16 +55,29 @@ fn main() -> Result<()> {
 /// `printed` for people to read.
 fn text(printed: &Printed) -> String {
     let mut text = format!("Recorded waits\n{}", printed.recorded.render());
-    if printed.left_out > 0 {
-        text += &format!("\nLeft out of the replay: {} waits\n", printed.left_out);
+    let left_out = printed.left_out;
+    if left_out.lost > 0 {
+        text += &format!("\nLeft out, their runs lost: {} waits\n", left_out.lost);
     }
-    text + &format!("\nReplay\n{}", printed.replay.render())
+    if left_out.stopped > 0 {
+        text += &format!("Left out, stopped by Shoal: {} waits\n", left_out.stopped);
+    }
+    let estimates = match printed.estimates {
+        Estimates::Recorded => "recorded",
+        Estimates::Calibrated => "calibrated",
+    };
+    text + &format!(
+        "\nReplay with {estimates} estimates\n{}",
+        printed.replay.render()
+    )
 }
 
 /// The options `args` give.
 fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut store = None;
     let mut memory = None;
+    let mut critical = None;
+    let mut estimates = Estimates::Calibrated;
     let mut hours = 24;
     let mut json = false;
     while let Some(arg) = args.next() {
@@ -71,14 +85,27 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
         match arg.as_str() {
             "--store" => store = Some(PathBuf::from(value()?)),
             "--memory-gib" => memory = Some(value()?.parse::<u64>()? << 30),
+            "--critical-gib" => critical = Some(value()?.parse::<u64>()? << 30),
+            "--estimates" => {
+                estimates = match value()?.as_str() {
+                    "recorded" => Estimates::Recorded,
+                    "calibrated" => Estimates::Calibrated,
+                    other => bail!("--estimates is recorded or calibrated, not {other}"),
+                }
+            }
             "--hours" => hours = value()?.parse()?,
             "--json" => json = true,
             other => bail!("unknown option {other}"),
         }
     }
+    let work = memory.context("--memory-gib gives the memory the machine's work may use")?;
     Ok(Options {
         store: store.context("--store names the copy of the store")?,
-        memory: memory.context("--memory-gib gives the memory the machine's work may use")?,
+        memory: Memory {
+            work,
+            critical: critical.unwrap_or(work),
+        },
+        estimates,
         window: Duration::from_secs(hours * 3600),
         json,
     })

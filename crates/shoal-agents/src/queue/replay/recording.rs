@@ -4,12 +4,13 @@
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::Result;
-use shoal_daemon_base::run_usage::{RecordedRun, runs_since};
-use shoal_ids::space_ids::SpaceId;
+use serde::Serialize;
+use shoal_daemon_base::run_usage::{RecordedRun, RunHistory, RunStop, runs_since};
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 use shoal_store::Read;
 
-use super::{Arrival, Recording};
+use super::{Arrival, Memory, Recording, RunOf};
 use crate::queue::waits::{Started, WaitKind, store::waits_since};
 
 /// How far apart a run's start, its end less its duration, and the start of
@@ -17,10 +18,11 @@ use crate::queue::waits::{Started, WaitKind, store::waits_since};
 /// its admission, and its duration leaves its pauses out.
 const RUN_START_TOLERANCE: Duration = Duration::from_secs(30 * 60);
 
-/// What a store holds of the work since a moment.
+/// What a store holds of the work since a moment, with every run it keeps.
 #[derive(Debug, Clone, Default)]
 pub struct Recorded {
     pub waits: Vec<Started>,
+    /// The earliest ended first.
     pub runs: Vec<RecordedRun>,
     /// When an agent of each space stopped or exited, the earliest first.
     pub agent_ends: Vec<(SpaceId, UnixTime)>,
@@ -36,39 +38,44 @@ pub fn read(db: &Read<'_>, window: Duration) -> Result<Recorded> {
     waits.retain(|started| started.at >= since);
     Ok(Recorded {
         waits,
-        runs: runs_since(db.state(), since)?,
+        runs: runs_since(db.state(), UnixTime::EPOCH)?,
         agent_ends: shoal_daemon_base::events::agent_ends(db, since)?,
     })
 }
 
-/// The recording of the work `recorded` holds, on a machine whose work may
-/// use `memory` bytes, and how many waits it leaves out: those of a run the
-/// store no longer keeps.
-pub fn recording(recorded: Recorded, memory: u64) -> (Recording, usize) {
+/// The recording of the work `recorded` holds, on a machine of `memory`,
+/// and the waits it leaves out.
+pub fn recording(recorded: Recorded, memory: Memory) -> (Recording, LeftOut) {
     let Recorded {
         waits,
-        mut runs,
+        runs,
         agent_ends,
     } = recorded;
+    let first = waits.iter().map(|started| started.wait.queued_at).min();
+    let (before, mut runs): (Vec<_>, Vec<_>) =
+        (runs.into_iter()).partition(|run| first.is_some_and(|first| run.usage.ended_at < first));
     let mut ends: HashMap<SpaceId, Vec<UnixTime>> = HashMap::new();
     for (space, at) in agent_ends {
         ends.entry(space).or_default().push(at);
     }
     let mut arrivals = Vec::new();
-    let mut left_out = 0;
+    let mut left_out = LeftOut::default();
     for (number, started) in waits.into_iter().enumerate() {
         let wait = &started.wait;
-        let estimate = wait.memory.unwrap_or(0);
         let (peak, runs_for) = match wait.kind {
             WaitKind::Launch | WaitKind::Restore | WaitKind::Review => (
-                estimate,
+                wait.memory.unwrap_or(0),
                 agent_runs_for(&ends, wait.space.as_ref(), started.at),
             ),
             WaitKind::Job | WaitKind::Command | WaitKind::SeedBuild => {
                 match take_run(&mut runs, &started) {
+                    Some(run) if stopped_by_shoal(&run) => {
+                        left_out.stopped += 1;
+                        continue;
+                    }
                     Some(run) => (run.usage.peak_memory, Some(run.usage.duration)),
                     None => {
-                        left_out += 1;
+                        left_out.lost += 1;
                         continue;
                     }
                 }
@@ -77,6 +84,9 @@ pub fn recording(recorded: Recorded, memory: u64) -> (Recording, usize) {
         let (priority, tier) = wait.rank.map_or((Priority::default(), Tier::New), |rank| {
             (rank.priority, rank.base)
         });
+        let run = (wait.repository.clone())
+            .zip(wait.run.clone())
+            .map(|(repository, key)| RunOf { repository, key });
         arrivals.push(Arrival {
             id: format!("{} {number}", wait.entry).into(),
             kind: wait.kind,
@@ -85,12 +95,49 @@ pub fn recording(recorded: Recorded, memory: u64) -> (Recording, usize) {
             tier,
             at: wait.queued_at,
             light: wait.light,
-            estimate,
+            run,
+            estimate: wait.memory,
             peak,
             runs_for,
         });
     }
-    (Recording { memory, arrivals }, left_out)
+    let recording = Recording {
+        memory,
+        arrivals,
+        history: histories(before),
+    };
+    (recording, left_out)
+}
+
+/// The waits a recording leaves out, each of a CI job, command or seed
+/// build.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct LeftOut {
+    /// Those whose run the store no longer keeps.
+    pub lost: usize,
+    /// Those whose run Shoal stopped, for protection or higher-ranked work,
+    /// whose stops the replay makes itself.
+    pub stopped: usize,
+}
+
+/// Whether Shoal cut `run` short for a reason the replay decides itself.
+fn stopped_by_shoal(run: &RecordedRun) -> bool {
+    matches!(
+        run.usage.stop,
+        Some(RunStop::Protection | RunStop::Displaced | RunStop::LongPause)
+    )
+}
+
+/// What `runs`, the earliest ended first, tell each repository's
+/// estimates.
+fn histories(runs: Vec<RecordedRun>) -> HashMap<RepositoryId, RunHistory> {
+    let mut histories: HashMap<RepositoryId, RunHistory> = HashMap::new();
+    for run in runs {
+        (histories.entry(run.repository))
+            .or_default()
+            .record(&run.key, &run.usage);
+    }
+    histories
 }
 
 /// How long an agent of `space` that started at `started` ran: until the

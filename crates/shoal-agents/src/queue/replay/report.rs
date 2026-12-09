@@ -1,11 +1,18 @@
 //! What a replay, or the recorded waits, show of a policy: how long work
 //! waited by tier and kind and for what, how much ran, and what memory sat
 //! free while work waited for it.
-use std::{collections::BTreeMap, fmt::Write as _, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap},
+    fmt::Write as _,
+    time::Duration,
+};
 
 use serde::Serialize;
+use shoal_daemon_base::run_usage::RunKey;
+use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::{rank::Tier, time::UnixTime};
 
+use super::{Arrival, RunOf};
 use crate::queue::waits::{Started, WaitKind, WaitReason};
 
 /// What a replay of recorded work showed.
@@ -21,10 +28,65 @@ pub struct Report {
     /// The commands stopped, by higher-ranked work or a pause that lasted
     /// too long, which ran again from their start.
     pub stops: usize,
+    pub protection: ProtectionStops,
     /// The byte-seconds of memory left free while work waited for memory.
     pub idle_memory: u128,
     /// The work that never started before the replay ended.
     pub unstarted: usize,
+}
+
+/// What protection stopped because the running work held more memory than
+/// the machine has.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ProtectionStops {
+    /// The stops of agents and reviews.
+    pub agents: usize,
+    /// The stops of CI jobs, commands and seed builds, by their key as
+    /// `repository: key` names it.
+    pub runs: BTreeMap<String, KeyStops>,
+}
+
+/// The protection stops of the runs of one key.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct KeyStops {
+    pub stops: usize,
+    /// The stops of work that protection had stopped before at the same
+    /// estimate, which its peak passes: the earlier stop taught its
+    /// estimate nothing. A stop of work that fits its estimate, for what
+    /// other work holds, counts as no repeat.
+    pub repeated: usize,
+}
+
+impl ProtectionStops {
+    pub fn stops(&self) -> usize {
+        self.agents + self.runs.values().map(|key| key.stops).sum::<usize>()
+    }
+
+    pub fn repeated(&self) -> usize {
+        self.runs.values().map(|key| key.repeated).sum()
+    }
+
+    /// The stops as lines for people to read.
+    fn render(&self) -> String {
+        let mut text = String::new();
+        let _ = writeln!(
+            text,
+            "Protection stops    {} ({} at an unchanged estimate)",
+            self.stops(),
+            self.repeated()
+        );
+        if self.agents > 0 {
+            let _ = writeln!(text, "  agents and reviews {}", self.agents);
+        }
+        for (key, stops) in &self.runs {
+            let _ = writeln!(
+                text,
+                "  {key}: {} ({} repeated)",
+                stops.stops, stops.repeated
+            );
+        }
+        text
+    }
 }
 
 /// How long work waited before it started, and what held it.
@@ -149,6 +211,7 @@ impl Report {
         );
         let _ = writeln!(text, "Pauses              {}", self.pauses);
         let _ = writeln!(text, "Stops               {}", self.stops);
+        text += &self.protection.render();
         let _ = writeln!(text, "Idle memory         {idle:.1} GiB-hours");
         let _ = writeln!(text, "Never started       {}", self.unstarted);
         text
@@ -178,6 +241,16 @@ fn duration(seconds: u64) -> String {
     }
 }
 
+/// The name a report gives the runs of `run`.
+fn label(run: &RunOf) -> String {
+    let key = match &run.key {
+        RunKey::CiJob { workflow, name } => format!("{workflow} {name}"),
+        RunKey::Command(command) => command.to_string(),
+        RunKey::SeedBuild => "seed build".to_owned(),
+    };
+    format!("{}: {key}", run.repository)
+}
+
 /// What a replay counts as it runs.
 #[derive(Debug)]
 pub(super) struct Tallies {
@@ -187,6 +260,9 @@ pub(super) struct Tallies {
     pub(super) finished: usize,
     pub(super) pauses: usize,
     pub(super) stops: usize,
+    protection: ProtectionStops,
+    /// The estimates protection stopped each piece of work at.
+    stopped_at: HashMap<QueueEntryId, Vec<Option<u64>>>,
     idle: u128,
 }
 
@@ -199,8 +275,25 @@ impl Tallies {
             finished: 0,
             pauses: 0,
             stops: 0,
+            protection: ProtectionStops::default(),
+            stopped_at: HashMap::new(),
             idle: 0,
         }
+    }
+
+    /// Count protection's stop of `arrival`, counted at `estimate`.
+    pub(super) fn protection_stop(&mut self, arrival: &Arrival, estimate: Option<u64>) {
+        let Some(run) = &arrival.run else {
+            self.protection.agents += 1;
+            return;
+        };
+        let overran = estimate.is_none_or(|estimate| arrival.peak > estimate);
+        let earlier = self.stopped_at.entry(arrival.id.clone()).or_default();
+        let repeated = overran && earlier.contains(&estimate);
+        earlier.push(estimate);
+        let key = self.protection.runs.entry(label(run)).or_default();
+        key.stops += 1;
+        key.repeated += usize::from(repeated);
     }
 
     /// Count the wait of work of a tier and kind that started.
@@ -227,6 +320,7 @@ impl Tallies {
             finished: self.finished,
             pauses: self.pauses,
             stops: self.stops,
+            protection: self.protection,
             idle_memory: self.idle,
             unstarted,
         }

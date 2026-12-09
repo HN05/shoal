@@ -4,16 +4,17 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 use shoal_schedule::{
     scheduler::Scheduler,
     snapshot::{self, Snapshot, Space, Steps},
-    stopping::{self, Running, RunningRun, StopOrder},
+    stopping::{self, Running, RunningAgent, RunningJob, RunningRun, StopOrder},
 };
 
+use super::estimator::{Ended, Estimator};
 use super::report::Tallies;
-use super::{Arrival, Report, band, ranked, reason};
+use super::{Arrival, Memory, Report, band, ranked, reason};
 use crate::capacity::{self, Activity, HostSample, JobCost, MemoryState};
 use crate::config::overload::Overload;
 use crate::queue::dispatch::PAUSE_LIMIT;
@@ -21,15 +22,18 @@ use crate::queue::limits::{self, Admission, JobLimits, Limits, Waiting, Wake};
 use crate::queue::target::{CommandHold, Giver, Giving, give_back};
 use crate::queue::waits::{WaitKind, WaitReason};
 
+mod protection;
+
 /// Where a piece of work stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
     /// It has yet to arrive.
     Ahead,
-    /// It waits since `since`, a paused command with the time it has `left`.
+    /// It waits since `since`, to take up where it stopped where it
+    /// `resumes`.
     Waiting {
         since: UnixTime,
-        left: Option<Duration>,
+        resumes: Option<Resume>,
     },
     /// It runs since `since`, until `ends` where it ends.
     Running {
@@ -39,6 +43,27 @@ enum State {
     Done,
 }
 
+/// Where work that stopped part way takes up again once it starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Resume {
+    /// A paused command, with the time it has left.
+    Paused(Duration),
+    /// An agent protection stopped, which the daemon restores once readings
+    /// recover, with the time it has left; none where it runs until the
+    /// replay ends.
+    Restored(Option<Duration>),
+}
+
+impl State {
+    /// Waiting since `since` to run from the start.
+    fn queued(since: UnixTime) -> Self {
+        Self::Waiting {
+            since,
+            resumes: None,
+        }
+    }
+}
+
 /// A piece of recorded work and where it stands.
 #[derive(Debug, Clone)]
 struct Work {
@@ -46,6 +71,12 @@ struct Work {
     state: State,
     /// Whether it has started, which a later pause or stop leaves as it is.
     started: bool,
+    /// The bytes admission counts it at, none while its estimate is
+    /// unknown, as it last joined the queue.
+    estimate: Option<u64>,
+    /// Whether protection stopped it since it last ran, so it waits for
+    /// healthy readings.
+    after_stop: bool,
 }
 
 impl Work {
@@ -62,13 +93,30 @@ impl Work {
         matches!(self.arrival.kind, WaitKind::Command | WaitKind::SeedBuild)
     }
 
+    /// The workspace a CI job runs in, which the stop order names it by:
+    /// one of its own, named after its entry.
+    fn job_space(&self) -> SpaceId {
+        format!("job {}", self.arrival.id).into()
+    }
+
+    /// The execution an agent runs as, which the stop order names it by.
+    fn execution(&self) -> ExecutionId {
+        self.arrival.id.to_string().into()
+    }
+
     fn waiting(&self) -> bool {
         matches!(self.state, State::Waiting { .. })
     }
 
-    /// Whether it waits as a paused command's resume.
+    /// Whether it waits to take up where it stopped.
     fn resuming(&self) -> bool {
-        matches!(self.state, State::Waiting { left: Some(_), .. })
+        matches!(
+            self.state,
+            State::Waiting {
+                resumes: Some(_),
+                ..
+            }
+        )
     }
 
     /// How long it has run at `now`, while it runs.
@@ -93,11 +141,11 @@ impl Work {
             WaitKind::Review => Activity::Running { age, memory: None },
             WaitKind::Job => Activity::Job {
                 age,
-                cost: JobCost::counted_at(arrival.estimate),
+                cost: cost(self.estimate),
                 memory: Some(arrival.peak),
             },
             WaitKind::Command | WaitKind::SeedBuild => Activity::Measured {
-                expected: Some(arrival.estimate),
+                expected: self.estimate,
                 using: arrival.peak,
             },
         })
@@ -105,20 +153,24 @@ impl Work {
 
     /// What admission weighs it as while it waits.
     fn weighed(&self) -> limits::Work {
-        let arrival = &self.arrival;
-        match arrival.kind {
+        let after_stop = self.after_stop;
+        match self.arrival.kind {
+            WaitKind::Launch | WaitKind::Restore if after_stop => limits::Work::Restore {
+                holds_slot: false,
+                wake: Wake::Recovery { keeps_slot: false },
+            },
             WaitKind::Launch => limits::Work::Launch { at_once: false },
             WaitKind::Restore => limits::Work::Restore {
                 holds_slot: false,
                 wake: Wake::Slot,
             },
             WaitKind::Job => limits::Work::Job {
-                cost: JobCost::counted_at(arrival.estimate),
+                cost: cost(self.estimate),
             },
-            WaitKind::Review => limits::Work::OneShot { after_stop: false },
+            WaitKind::Review => limits::Work::OneShot { after_stop },
             WaitKind::Command | WaitKind::SeedBuild => limits::Work::Measured {
-                expected: Some(arrival.estimate),
-                after_stop: false,
+                expected: self.estimate,
+                after_stop,
             },
         }
     }
@@ -142,7 +194,7 @@ impl Work {
 /// The work of a replay and the memory it runs in, at one moment.
 pub(super) struct Machine {
     pub(super) now: UnixTime,
-    memory: u64,
+    memory: Memory,
     /// In the order it arrives.
     work: Vec<Work>,
     /// The index of the next work to arrive.
@@ -150,6 +202,7 @@ pub(super) struct Machine {
     /// The spaces of the work that has arrived, as its latest arrival
     /// describes each.
     spaces: HashMap<SpaceId, Space>,
+    estimator: Estimator,
     tallies: Tallies,
 }
 
@@ -159,12 +212,19 @@ struct Pass {
 }
 
 impl Machine {
-    pub(super) fn new(memory: u64, arrivals: Vec<Arrival>, start: UnixTime) -> Self {
+    pub(super) fn new(
+        memory: Memory,
+        arrivals: Vec<Arrival>,
+        estimator: Estimator,
+        start: UnixTime,
+    ) -> Self {
         let work = (arrivals.into_iter())
             .map(|arrival| Work {
                 arrival,
                 state: State::Ahead,
                 started: false,
+                estimate: None,
+                after_stop: false,
             })
             .collect();
         Self {
@@ -173,6 +233,7 @@ impl Machine {
             work,
             next: 0,
             spaces: HashMap::new(),
+            estimator,
             tallies: Tallies::new(start),
         }
     }
@@ -193,6 +254,7 @@ impl Machine {
         self.arrive();
         self.finish();
         self.end_long_pauses();
+        self.protect(scheduler);
         let pass = self.pass(scheduler);
         self.account(&pass, step);
         self.apply(pass);
@@ -210,10 +272,8 @@ impl Machine {
             if work.arrival.at > self.now {
                 break;
             }
-            work.state = State::Waiting {
-                since: work.arrival.at,
-                left: None,
-            };
+            work.state = State::queued(work.arrival.at);
+            work.estimate = self.estimator.estimate(&work.arrival);
             if let (Some(space), false) = (&work.arrival.space, work.arrival.kind == WaitKind::Job)
             {
                 let described = describe(&work.arrival);
@@ -229,16 +289,19 @@ impl Machine {
         }
     }
 
-    /// End the runs whose time has come.
+    /// End the runs whose time has come, each a whole run of its key.
     fn finish(&mut self) {
         for work in &mut self.work {
             if let State::Running {
-                ends: Some(ends), ..
+                since,
+                ends: Some(ends),
             } = work.state
                 && ends <= self.now
             {
                 work.state = State::Done;
                 self.tallies.finished += 1;
+                let ran = (self.now, self.now.duration_since(since));
+                (self.estimator).ended(&work.arrival, work.estimate, ran, Ended::Whole);
             }
         }
     }
@@ -249,14 +312,11 @@ impl Machine {
         for work in &mut self.work {
             if let State::Waiting {
                 since,
-                left: Some(_),
+                resumes: Some(Resume::Paused(_)),
             } = work.state
                 && since + PAUSE_LIMIT <= self.now
             {
-                work.state = State::Waiting {
-                    since: self.now,
-                    left: None,
-                };
+                work.state = State::queued(self.now);
                 self.tallies.stops += 1;
             }
         }
@@ -287,7 +347,8 @@ impl Machine {
             .filter(|work| work.agent() && !work.arrival.light)
             .filter(|work| matches!(work.state, State::Running { .. }))
             .count();
-        let admission = limits::admit(&vec![None; heavy], &waiting, &limits, true);
+        let recovered = self.used() <= self.memory.work;
+        let admission = limits::admit(&vec![None; heavy], &waiting, &limits, recovered);
         Pass { admission }
     }
 
@@ -313,6 +374,19 @@ impl Machine {
                 })
             })
             .collect();
+        Snapshot {
+            entries,
+            spaces: self.spaces.clone(),
+            running: self.running(),
+            ..Snapshot::default()
+        }
+    }
+
+    /// The running work the stop order reads: CI jobs, commands and seed
+    /// builds, and agents of a space, all counted as working, since the
+    /// store records no turns.
+    fn running(&self) -> Running {
+        let now = self.now;
         let runs = (self.work.iter())
             .filter(|work| work.measured())
             .filter_map(|work| {
@@ -321,19 +395,41 @@ impl Machine {
                     space: (work.arrival.kind == WaitKind::Command)
                         .then(|| work.arrival.space.clone())
                         .flatten(),
-                    running_for: work.running_for(self.now)?,
+                    running_for: work.running_for(now)?,
                     paused: false,
                 })
             })
             .collect();
-        Snapshot {
-            entries,
-            spaces: self.spaces.clone(),
-            running: Running {
-                runs,
-                ..Running::default()
-            },
-            ..Snapshot::default()
+        let jobs = (self.work.iter())
+            .filter(|work| work.arrival.kind == WaitKind::Job)
+            .filter_map(|work| {
+                let State::Running { since, .. } = work.state else {
+                    return None;
+                };
+                Some(RunningJob {
+                    space: work.job_space(),
+                    started: since,
+                })
+            })
+            .collect();
+        let agents = (self.work.iter())
+            .filter(|work| work.agent())
+            .filter_map(|work| {
+                Some(RunningAgent {
+                    execution: work.execution(),
+                    space: work.arrival.space.clone()?,
+                    light: work.arrival.light,
+                    running_for: work.running_for(now)?,
+                    interacted_at: None,
+                    idle_since: None,
+                })
+            })
+            .collect();
+        Running {
+            jobs,
+            runs,
+            agents,
+            ..Running::default()
         }
     }
 
@@ -346,11 +442,11 @@ impl Machine {
             .collect();
         let used = self.used();
         let sample = HostSample {
-            memory: match used <= self.memory {
+            memory: match used <= self.memory.work {
                 true => MemoryState::Healthy,
                 false => MemoryState::Unhealthy,
             },
-            memory_room: Some(self.memory.saturating_sub(used)),
+            memory_room: Some(self.memory.work.saturating_sub(used)),
             disk_free: Some(u64::MAX),
         };
         let overload = Overload::default();
@@ -386,7 +482,7 @@ impl Machine {
                 Some(Giver {
                     work: Giving::Run(id.clone()),
                     band,
-                    cost: work.arrival.estimate.max(work.arrival.peak),
+                    cost: work.estimate.unwrap_or(0).max(work.arrival.peak),
                 })
             })
             .collect()
@@ -416,7 +512,7 @@ impl Machine {
             self.tallies.held(reason, step);
         }
         if memory_waits {
-            let free = self.memory.saturating_sub(self.used());
+            let free = self.memory.work.saturating_sub(self.used());
             self.tallies.idle(free, step);
         }
     }
@@ -463,20 +559,25 @@ impl Machine {
         self.work.iter_mut().find(|work| work.arrival.id == *id)
     }
 
-    /// Start the waiting work `id`, or resume it where a pause left it.
+    /// Start the waiting work `id`, or resume it where it stopped.
     fn start(&mut self, id: &QueueEntryId) {
         let now = self.now;
         let Some(work) = self.find(id) else {
             return;
         };
-        let State::Waiting { since, left } = work.state else {
+        let State::Waiting { since, resumes } = work.state else {
             return;
         };
-        let runs_for = left.or(work.arrival.runs_for);
+        let runs_for = match resumes {
+            Some(Resume::Paused(left)) => Some(left),
+            Some(Resume::Restored(left)) => left,
+            None => work.arrival.runs_for,
+        };
         work.state = State::Running {
             since: now,
             ends: runs_for.map(|runs_for| now + runs_for),
         };
+        work.after_stop = false;
         if work.started {
             return;
         }
@@ -498,9 +599,10 @@ impl Machine {
         let State::Running { ends, .. } = work.state else {
             return;
         };
+        let left = ends.map_or(Duration::ZERO, |ends| ends.duration_since(now));
         work.state = State::Waiting {
             since: now,
-            left: Some(ends.map_or(Duration::ZERO, |ends| ends.duration_since(now))),
+            resumes: Some(Resume::Paused(left)),
         };
         self.tallies.pauses += 1;
     }
@@ -511,11 +613,16 @@ impl Machine {
         let Some(work) = self.find(id) else {
             return;
         };
-        work.state = State::Waiting {
-            since: now,
-            left: None,
-        };
+        work.state = State::queued(now);
         self.tallies.stops += 1;
+    }
+}
+
+/// The cost of a CI job counted at `estimate`, unknown without one.
+fn cost(estimate: Option<u64>) -> JobCost {
+    match estimate {
+        Some(memory) => JobCost::counted_at(memory),
+        None => JobCost { estimate: None },
     }
 }
 
