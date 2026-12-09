@@ -73,7 +73,7 @@ pub fn protocol(root: &Path) -> u64 {
 /// gives itself, which selects nothing.
 pub fn space_id(root: &Path, name: &str) -> String {
     let protocol = protocol(root);
-    let listed = |method: &str| {
+    let listed = |method: Value| {
         let response = exchange(
             root,
             &json!({"protocol": protocol, "id": 1, "method": method}),
@@ -81,12 +81,14 @@ pub fn space_id(root: &Path, name: &str) -> String {
         response["data"].as_array().cloned().unwrap_or_default()
     };
     let named = |space: &&Value| space["name"] == name;
-    let found = (listed("list_spaces").iter().find(named))
-        .map(|space| space["id"].clone())
-        .or_else(|| {
-            (listed("removed_spaces").iter().find(named))
-                .map(|removed| removed["workspace_id"].clone())
-        });
+    let found = (listed(json!({"list_spaces": {"question": "read"}}))
+        .iter()
+        .find(named))
+    .map(|space| space["id"].clone())
+    .or_else(|| {
+        (listed(json!("removed_spaces")).iter().find(named))
+            .map(|removed| removed["workspace_id"].clone())
+    });
     found
         .and_then(|id| id.as_str().map(str::to_owned))
         .unwrap_or_else(|| name.to_owned())

@@ -115,7 +115,11 @@ const HANG: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// A request that `caller` forwards, for the space `space` when given.
 fn forwarded(caller: Vouched, space: Option<&str>) -> Call {
-    forwarded_method(caller, space, serde_json::json!("list_spaces"))
+    forwarded_method(
+        caller,
+        space,
+        serde_json::json!({"list_spaces": {"question": "control"}}),
+    )
 }
 
 /// The request `method` that `caller` forwards, for the space `space` when

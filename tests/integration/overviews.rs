@@ -37,7 +37,7 @@ async fn reply(stream: &mut UnixStream, request: &Value, kind: &str, data: Value
 async fn overview_responses(listener: UnixListener, noun: &str, count: usize) {
     let (mut stream, _) = listener.accept().await.unwrap();
     let request = read(&mut stream).await;
-    assert_eq!(request["method"], "list_spaces");
+    assert_eq!(request["method"]["list_spaces"]["question"], "control");
     reply(
         &mut stream,
         &request,

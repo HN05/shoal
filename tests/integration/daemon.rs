@@ -980,13 +980,13 @@ fn cli_typed_response_errors_preserve_output_and_exit_contracts() {
             loop {
                 let stream = support::fake_daemon::accept(&listener);
                 let request = support::fake_daemon::answer(stream, |request| {
-                    if request["method"] == "list_spaces" {
+                    if request["method"].get("list_spaces").is_some() {
                         json!({"type": "spaces", "data": []})
                     } else {
                         body.clone()
                     }
                 });
-                if request["method"] != "list_spaces" {
+                if request["method"].get("list_spaces").is_none() {
                     break;
                 }
             }
