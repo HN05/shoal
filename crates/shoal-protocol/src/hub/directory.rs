@@ -414,7 +414,7 @@ impl Directory {
     pub fn named_machine(&self, named: &str) -> Result<&Member, String> {
         let machines =
             || (self.machines.iter()).filter(|member| member.kind == super::MemberKind::Machine);
-        let unknown = || format!("the hub has no machine {named}; shoal network ls lists them");
+        let unknown = || format!("the network has no machine {named}; shoal network ls lists them");
         if MemberNumber::selects(named) {
             let number = named.parse::<MemberNumber>().ok();
             return machines()

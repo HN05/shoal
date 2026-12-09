@@ -295,7 +295,7 @@ answers none. It links the thread for its space, so that space hears the
 replies.
 
 A thread lives on the machine of the space it is numbered in. Its holder may run
-on any machine of the hub, which carries the posts between them.
+on any machine of the network, which carries the posts between them.
 
 ### How a post arrives
 

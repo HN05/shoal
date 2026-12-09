@@ -201,7 +201,7 @@ running watch. An agent thus receives activity without watching for it, as
 ### Shared polls
 
 On a machine joined to a hub, each linked item is read by one machine of the
-hub at a time, and its read reaches every machine whose spaces follow it. A
+network at a time, and its read reaches every machine whose spaces follow it. A
 machine that cannot reach a forge, or has no login for it, thus still hears
 of its items. Without a hub, each machine polls its own items.
 
@@ -660,7 +660,7 @@ request comes from and the repository it acts in, and reads the forge. It also:
 - links items to spaces under their relations, and keeps the spaces' PR
   watches, merge acknowledgements and merge runs,
 - polls linked items, in watches and in the background, and takes its turn
-  in the polls a hub's machines share,
+  in the polls a network's machines share,
 - starts, reads, reruns, cancels and approves CI runs,
 - lists and deletes the forge's branches, and reads failed check logs and item
   views,

@@ -115,7 +115,7 @@ pub struct StandIn {
     /// The repositories a sync was requested of, in order.
     pub sync_requests: Mutex<Vec<RepositoryId>>,
     /// The hub's directory of the other machines' spaces; none for a
-    /// machine that joined no hub, an error for a hub it cannot reach.
+    /// machine that joined no network, an error for a hub it cannot reach.
     pub hub: Option<Result<Directory, String>>,
 }
 

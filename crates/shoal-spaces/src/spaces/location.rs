@@ -227,7 +227,7 @@ impl Spaces {
         {
             true => None,
             false => Some((daemon.hub().hub_view(caller).await?).context(
-                "this machine joined no hub, so it runs every space it has; name no machine",
+                "this machine joined no network, so it runs every space it has; name no machine",
             )?),
         };
         let mut found = Vec::new();

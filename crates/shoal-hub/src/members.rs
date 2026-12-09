@@ -226,7 +226,7 @@ pub fn select(state: &State, selector: &str, own: &PublicKey) -> Result<Member> 
 fn unknown(selector: &str) -> anyhow::Error {
     Refusal::new(
         Reason::NotFound,
-        format!("no machine or device of the hub is {selector}; shoal network ls lists them"),
+        format!("no machine or device of the network is {selector}; shoal network ls lists them"),
     )
     .into()
 }

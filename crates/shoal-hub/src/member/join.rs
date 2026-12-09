@@ -149,7 +149,7 @@ impl Hub {
     pub async fn leave_hub(&self) -> Result<Left> {
         let _change = self.claim(ClaimKind::Membership, MEMBERSHIP).await?;
         let Some(joined) = membership::load(&self.store.state()) else {
-            return Err(Refusal::new(Reason::NotFound, "this machine joined no hub").into());
+            return Err(Refusal::new(Reason::NotFound, "this machine joined no network").into());
         };
         let member = &joined.membership.member;
         let revoked = joined.revoked || self.through_hub_as(member, Call::Leave).await.is_ok();
@@ -186,7 +186,7 @@ fn joinable(updated: bool, is_hub: bool, joined: Option<&Joined>) -> Result<(), 
         return Err(Refusal::new(
             Reason::NameTaken,
             format!(
-                "this machine joined the hub already, as {} ({}); run shoal network leave first",
+                "this machine joined the network already, as {} ({}); run shoal network leave first",
                 joined.membership.name, joined.membership.member
             ),
         ));

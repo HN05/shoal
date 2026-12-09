@@ -19,7 +19,7 @@ flag that selects one is `--space`.
 ### Numbers
 
 Each space has a number: the smallest that no other space holds when it is
-recorded. One sequence covers every repository and every machine of a hub, as
+recorded. One sequence covers every repository and every machine of a network, as
 [Space numbers](hub.md#space-numbers) says. The number thus stays short to
 type and read.
 
@@ -161,7 +161,7 @@ shows. What follows runs after the commit:
 - Open threads keep their parties, which `shoal thread forward` changes.
 
 Permissions follow the new parent on their own, since each check caps them by
-the space above. A new parent on another machine of the hub is judged as that
+the space above. A new parent on another machine of the network is judged as that
 machine last reported it, as a start below it is. The request goes to the
 machine that runs the space.
 
@@ -184,7 +184,7 @@ A request without a scope token comes from the user, and acts as the root,
 the caller at space 0. Its scope and permissions come from space 0 as any
 caller's come from its space: its scope reaches every space, and its `root` mode holds every
 permission at `direct`. What the user does that no space's process does, such
-as confirming on a terminal or managing the hub's machines, the daemon asks
+as confirming on a terminal or managing the network's machines, the daemon asks
 of the root by name.
 
 Records still name the user as a party apart from the spaces. The daemon
@@ -230,7 +230,7 @@ failed seed build's alert or a cut-off job's rerun notice, goes on to space
 0. The user's scope reaches it and its children through the tree, as it
 reaches every space.
 
-Each machine of a hub records it under the same ID and never reports it to
+Each machine of a network records it under the same ID and never reports it to
 the hub as one of its spaces. A child's summary names the system space as its
 parent and its own machine as where it runs.
 
@@ -464,7 +464,7 @@ first:
   `--fork` forks, where the directory the start was made in gives none;
 - a repository the launch names that none registered is, to register;
 - the repository, among this machine's and then the origins only other
-  machines of the hub register, each with its machine, or only those of the
+  machines of the network register, each with its machine, or only those of the
   machine `--machine` names;
 - the issue, PR or CI run the launch asks for without naming it, or the
   mode;

@@ -143,7 +143,7 @@ impl Hub {
                 .map(drop);
         }
         if membership::load(&self.store.state()).is_none() {
-            anyhow::bail!("this machine joined no hub to pass the event to");
+            anyhow::bail!("this machine joined no network to pass the event to");
         }
         self.call_or_hold(Call::Tell { told }).await.map(drop)
     }

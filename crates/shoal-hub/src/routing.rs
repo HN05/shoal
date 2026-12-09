@@ -206,7 +206,7 @@ impl Hub {
         let members = self.local_hub_overview(daemon).await?.members;
         (members.into_iter())
             .find(|member| &member.id == id && member.kind == MemberKind::Machine)
-            .ok_or_else(|| anyhow!("the hub has no machine {id}"))
+            .ok_or_else(|| anyhow!("the network has no machine {id}"))
     }
 
     /// This machine's answer to `call`, which the hub passes it, or which the

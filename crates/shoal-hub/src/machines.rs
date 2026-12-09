@@ -21,7 +21,9 @@ impl Hub {
     /// hub cannot be asked. Refused on a machine in no hub.
     pub async fn named_machine(&self, daemon: &dyn Daemon, named: &str) -> Result<Named> {
         let Some((own, directory)) = self.directory_or_known(daemon).await? else {
-            bail!("this machine joined no hub, so --machine names no other machine; leave it out");
+            bail!(
+                "this machine joined no network, so --machine names no other machine; leave it out"
+            );
         };
         let machine = (directory.named_machine(named))
             .map_err(|message| Refusal::new(Reason::NotFound, message))?

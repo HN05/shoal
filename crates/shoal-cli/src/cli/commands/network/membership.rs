@@ -33,7 +33,7 @@ pub(super) async fn join(ctx: &CommandContext<JoinArgs>, args: JoinArgs) -> Resu
     };
     let membership = crate::client::hub::join(&ctx.paths, via, name).await?;
     let message = format!(
-        "Joined the hub as {} ({})",
+        "Joined the network as {} ({})",
         membership.name, membership.member
     );
     ctx.emit_styled(Style::Success, &message, membership)?;
@@ -49,9 +49,9 @@ fn command_words(command: &str) -> Result<Vec<String>> {
 pub(super) async fn leave(ctx: &CommandContext<NetworkLeaveArgs>) -> Result<i32> {
     let left = crate::client::hub::leave(&ctx.paths).await?;
     let message = match left.revoked {
-        true => "Left the hub, which revoked this machine's credential".to_owned(),
+        true => "Left the network; the hub revoked this machine's credential".to_owned(),
         false => format!(
-            "Left the hub, which could not be reached; run shoal network revoke {} there",
+            "Left the network, but the hub could not be reached; run shoal network revoke {} there",
             left.membership.member
         ),
     };

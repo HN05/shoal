@@ -180,7 +180,7 @@ pub(in crate::cli::commands) fn role_line(role: &HubRole) -> String {
                 number => format!("{number} "),
             };
             format!(
-                "Member of the hub as {number}{} ({}) through {route}, {state}{availability}",
+                "Member of the network as {number}{} ({}) through {route}, {state}{availability}",
                 membership.name, membership.member
             )
         }

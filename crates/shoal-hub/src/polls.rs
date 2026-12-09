@@ -55,7 +55,7 @@ impl Hub {
     async fn share_polls(&self, calls: &Calls) -> Result<()> {
         let joined = membership::load(&self.store.state());
         let own = joined
-            .context("this machine joined no hub")?
+            .context("this machine joined no network")?
             .membership
             .member;
         let incoming = calls.stream(Call::FollowPolls).await?;

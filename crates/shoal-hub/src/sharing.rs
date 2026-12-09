@@ -330,7 +330,7 @@ impl Hub {
             return Ok(self.hub_identity().await?.public.clone());
         }
         let joined = membership::load(&self.store.state());
-        let joined = joined.ok_or_else(|| anyhow!("this machine joined no hub"))?;
+        let joined = joined.ok_or_else(|| anyhow!("this machine joined no network"))?;
         Ok(joined.hub_key)
     }
 

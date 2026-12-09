@@ -124,7 +124,7 @@ fn on_machine(
     };
     let Some(view) = registered.view else {
         bail!(
-            "this machine joined no hub, so its repositories are here; pass --machine without a value"
+            "this machine joined no network, so its repositories are here; pass --machine without a value"
         );
     };
     let member = view

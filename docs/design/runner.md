@@ -185,7 +185,7 @@ Conditional reads keep unchanged answers off the forge's rate limit.
 
 ### The hub pools the jobs
 
-Every machine of a hub that registers a repository polls its jobs. Each
+Every machine of a network that registers a repository polls its jobs. Each
 queueing what it found would list one job on several machines, and whichever
 polled first would claim it. So a machine in a hub reports each poll to the
 hub instead, and the hub keeps one entry per forge job in its

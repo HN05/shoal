@@ -23,7 +23,9 @@ impl Machines for Alone {
     }
 
     fn named_machine<'a>(&'a self, named: &'a str) -> BoxFuture<'a, Result<(Member, bool)>> {
-        Box::pin(async move { anyhow::bail!("this machine joined no hub, so no machine {named}") })
+        Box::pin(
+            async move { anyhow::bail!("this machine joined no network, so no machine {named}") },
+        )
     }
 
     fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>> {

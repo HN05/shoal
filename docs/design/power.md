@@ -19,7 +19,7 @@ says when each value holds the machine.
 ### Handing over is the default
 
 `keep_awake` defaults to `handover`. Work on a machine its user walks away
-from then continues on another machine of the hub, instead of stopping until
+from then continues on another machine of the network, instead of stopping until
 the machine wakes. The machine sleeps once its work has been handed over. On
 a machine in no hub, the default only stops new work once the user walks
 away.

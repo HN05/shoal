@@ -77,6 +77,6 @@ fn a_join_is_refused_on_the_hub() {
 #[test]
 fn a_join_is_refused_until_the_hub_revoked_the_membership_it_holds() {
     let refused = refusal(false, false, Some(&joined("laptop", false))).unwrap();
-    assert!(refused.contains("joined the hub already"), "{refused}");
+    assert!(refused.contains("joined the network already"), "{refused}");
     assert_eq!(refusal(false, false, Some(&joined("laptop", true))), None);
 }

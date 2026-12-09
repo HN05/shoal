@@ -85,7 +85,7 @@ impl Hub {
         let machine = decide::starting_machine(&entry.task.request, &machines, named)
             .map_err(|message| Refusal::new(Reason::NotReady, message))?;
         let member = (members.iter()).find(|member| member.id == machine);
-        member.ok_or_else(|| anyhow!("the hub has no machine {machine}"))
+        member.ok_or_else(|| anyhow!("the network has no machine {machine}"))
     }
 
     /// How the hub reaches `machine` to have it record a grant; refused

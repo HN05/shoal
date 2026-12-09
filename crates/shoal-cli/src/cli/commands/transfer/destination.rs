@@ -131,8 +131,9 @@ async fn machine_named(ctx: &Context, machine: &MachineSelector) -> Result<Strin
     let MachineSelector::Named(named) = machine else {
         let everywhere =
             crate::client::spaces::everywhere(&ctx.paths, false, HiddenSpaces::Left).await?;
-        let view = (everywhere.elsewhere)
-            .context("this machine joined no hub, so no move reaches it from another machine")?;
+        let view = (everywhere.elsewhere).context(
+            "this machine joined no network, so no move reaches it from another machine",
+        )?;
         return Ok(view.machine.as_str().to_owned());
     };
     Ok(named.clone())

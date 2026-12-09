@@ -263,7 +263,7 @@ pub trait Hub: Send + Sync {
     fn coordinator_elsewhere<'a>(&'a self, below: &'a SpaceId) -> BoxFuture<'a, bool>;
 
     /// The other machines' spaces the hub's directory lists, with its
-    /// machines; none on a machine that joined no hub. Fails while the hub
+    /// machines; none on a machine that joined no network. Fails while the hub
     /// cannot be reached.
     fn other_machines(&self) -> BoxFuture<'_, Result<Option<Directory>>>;
 }

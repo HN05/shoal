@@ -128,7 +128,7 @@ global file, so a machine's own file overrides any of its keys.
 
 ## Sharing across a hub
 
-The machines of a hub, the hub's own included, share items of several kinds,
+The machines of a network, the hub's own included, share items of several kinds,
 each under keys of its own: the shared files, repositories and the local
 configs of shared repositories. The
 [network reference](../reference/network.md#shared-config) says when an edit goes and

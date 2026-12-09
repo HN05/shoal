@@ -138,7 +138,7 @@ The dependency keeps its issue's URL as the space links it, which its
 watches name, and its claim names the issue as every URL of it does. When several blockers tie a dependency, one owns it, and the ownership
 passes to another when its blocker goes, so a dependency stays while any
 blocker needs it. Each machine records only its own blockers, so a dependency
-whose issue a space on another machine of the hub works stays on the forge,
+whose issue a space on another machine of the network works stays on the forge,
 as the agent account does on such an issue: that machine's blockers may tie
 it. A blocker that clears, or goes with its space's removal,
 takes its dependency along as one removed in Shoal does, so an issue never
@@ -210,7 +210,7 @@ rewrite of a body through Shoal, a section's or an agent's edit, holds the
 item's `item_body` claim from its read to its write, so none loses another's.
 
 Each machine writes the lines of its own blockers, so a space of another
-machine of the hub that works the same issue rewrites the section with its
+machine of the network that works the same issue rewrites the section with its
 own. Where one does, deleting a line there lifts no blocker of this machine,
 since a line that is gone may be one that machine left out.
 
