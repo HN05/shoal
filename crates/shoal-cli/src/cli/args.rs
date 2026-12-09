@@ -135,16 +135,6 @@ pub(in crate::cli) fn run_input(
     kind_input(input, crate::forge::items::link::LinkKind::Ci)
 }
 
-/// The prefix of a selector of `kind`'s items.
-pub(in crate::cli) fn selector_kind(kind: crate::forge::items::link::LinkKind) -> Kind {
-    use crate::forge::items::link::LinkKind;
-    match kind {
-        LinkKind::Issue => Kind::Issue,
-        LinkKind::Pr => Kind::Pr,
-        LinkKind::Ci => Kind::Ci,
-    }
-}
-
 /// An argument that takes only `kind`'s items: their URL, or a selector of
 /// the kind, where a bare number is the kind's.
 fn kind_input(

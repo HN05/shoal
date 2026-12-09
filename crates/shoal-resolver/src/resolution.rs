@@ -106,7 +106,7 @@ async fn forge_item(
     kind: LinkKind,
     item: RepositoryItem,
 ) -> Result<(Entity, Selector)> {
-    let named = item_selector(kind, item);
+    let named = kind.item_selector(item);
     let repository = match item.repository {
         Some(number) => {
             let found = daemon.repositories().numbered(number).await?;
@@ -128,7 +128,7 @@ async fn forge_item(
         repository: Some(repository.number),
         ..item
     };
-    Ok((Entity::Item { url }, item_selector(kind, whole)))
+    Ok((Entity::Item { url }, kind.item_selector(whole)))
 }
 
 /// The thread or approval request `item` names, in its own space or else
@@ -166,14 +166,6 @@ async fn numbered(
         ItemKind::Approval => Entity::Approval { number },
     };
     Ok((entity, whole))
-}
-
-fn item_selector(kind: LinkKind, item: RepositoryItem) -> Selector {
-    match kind {
-        LinkKind::Issue => Selector::Issue(item),
-        LinkKind::Pr => Selector::Pr(item),
-        LinkKind::Ci => Selector::Ci(item),
-    }
 }
 
 /// The refusal of `selector`, which names nothing the caller reads.

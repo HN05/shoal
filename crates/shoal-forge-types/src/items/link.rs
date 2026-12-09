@@ -3,6 +3,7 @@
 use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_selectors::{Kind, RepositoryItem, Selector};
 
 use crate::{
     ForgeRepo, IssueInput,
@@ -18,12 +19,18 @@ shoal_states::states!(ItemKind {
 });
 
 impl ItemKind {
-    /// The kind's name in a sentence, as in `PR #12` or `issue #3`.
+    /// The kind's name in a sentence, as in `no PR selected`.
     pub fn noun(self) -> &'static str {
         match self {
             Self::Issue => "issue",
             Self::Pr => "PR",
         }
+    }
+
+    /// The selector of this kind's item numbered `number` in the reader's
+    /// repository, such as `pr12`.
+    pub fn selector(self, number: u64) -> Selector {
+        LinkKind::from(self).selector(number)
     }
 
     /// The kind's name as a heading or a label of its own.
@@ -81,12 +88,39 @@ impl LinkKind {
         }
     }
 
-    /// The kind's name in a sentence, as in `PR 12` or `CI run 2765`.
+    /// The kind's name in a sentence, as in `no CI run selected`.
     pub fn noun(self) -> &'static str {
         match self.item() {
             Some(kind) => kind.noun(),
             None => "CI run",
         }
+    }
+
+    /// The kind a selector of this kind's items names.
+    pub fn selector_kind(self) -> Kind {
+        match self {
+            Self::Issue => Kind::Issue,
+            Self::Pr => Kind::Pr,
+            Self::Ci => Kind::Ci,
+        }
+    }
+
+    /// The selector of this kind's item `item`, such as `r3/pr12`.
+    pub fn item_selector(self, item: RepositoryItem) -> Selector {
+        match self {
+            Self::Issue => Selector::Issue(item),
+            Self::Pr => Selector::Pr(item),
+            Self::Ci => Selector::Ci(item),
+        }
+    }
+
+    /// The selector of this kind's item numbered `number` in the reader's
+    /// repository, such as `ci2765`.
+    pub fn selector(self, number: u64) -> Selector {
+        self.item_selector(RepositoryItem {
+            repository: None,
+            number,
+        })
     }
 
     /// The kind's name as a heading or a label of its own.

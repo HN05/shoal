@@ -216,3 +216,13 @@ fn a_branch_link_splits_at_the_route_that_leaves_a_repository() {
         );
     }
 }
+
+#[test]
+fn an_item_s_selector_names_its_kind_and_any_repository() {
+    let Ok(Selector::Pr(item)) = "r3/pr12".parse() else {
+        panic!("r3/pr12 is a PR's selector");
+    };
+    assert_eq!(LinkKind::Issue.item_selector(item).to_string(), "r3/i12");
+    assert_eq!(ItemKind::Issue.selector(42).to_string(), "i42");
+    assert_eq!(LinkKind::Ci.selector(2765).to_string(), "ci2765");
+}

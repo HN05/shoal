@@ -31,18 +31,9 @@ pub fn item_text(
     kind: crate::forge::items::link::LinkKind,
     input: &crate::forge::items::reference::ItemInput,
 ) -> String {
-    use crate::forge::items::{link::LinkKind, reference::ItemInput};
-    let ItemInput::Number(number) = input else {
-        return input.to_string();
-    };
-    let item = shoal_selectors::RepositoryItem {
-        repository: None,
-        number: *number,
-    };
-    match kind {
-        LinkKind::Issue => Selector::Issue(item),
-        LinkKind::Pr => Selector::Pr(item),
-        LinkKind::Ci => Selector::Ci(item),
+    use crate::forge::items::reference::ItemInput;
+    match input {
+        ItemInput::Number(number) => kind.selector(*number).to_string(),
+        input => input.to_string(),
     }
-    .to_string()
 }

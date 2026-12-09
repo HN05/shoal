@@ -39,6 +39,11 @@ impl ItemNumber {
             Self::Run(number) => number.get(),
         }
     }
+
+    /// Its selector in the reader's repository, such as `pr12`.
+    pub fn selector(self) -> shoal_selectors::Selector {
+        self.kind().selector(self.get())
+    }
 }
 
 /// An issue, PR or CI run of a repository, read from its URL. Two are the
@@ -113,6 +118,12 @@ impl ItemRef {
 
     pub fn number(&self) -> ItemNumber {
         self.0.number
+    }
+
+    /// Its selector without its repository, such as `pr12`, for a reader
+    /// in its repository.
+    pub fn selector(&self) -> shoal_selectors::Selector {
+        self.0.number.selector()
     }
 
     /// Its number, refusing any item but an issue.

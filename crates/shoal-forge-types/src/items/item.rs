@@ -37,6 +37,13 @@ pub struct Item {
     pub pr: Option<PrSummary>,
 }
 
+impl Item {
+    /// Its selector in the reader's repository, such as `pr12`.
+    pub fn selector(&self) -> shoal_selectors::Selector {
+        self.kind.selector(self.number)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PrSummary {
     pub head: BranchName,

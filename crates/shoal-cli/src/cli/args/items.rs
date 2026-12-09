@@ -182,15 +182,10 @@ impl NamedItem {
         let ItemInput::Number(number) = self.input else {
             return None;
         };
-        let item = shoal_selectors::RepositoryItem {
+        Some(self.kind.item_selector(shoal_selectors::RepositoryItem {
             repository: self.repository,
             number,
-        };
-        Some(match self.kind {
-            LinkKind::Issue => Selector::Issue(item),
-            LinkKind::Pr => Selector::Pr(item),
-            LinkKind::Ci => Selector::Ci(item),
-        })
+        }))
     }
 }
 
@@ -336,7 +331,7 @@ impl ItemWords {
 
 /// The prefix alone that names `kind`'s linked items.
 fn prefix(kind: LinkKind) -> &'static str {
-    super::selector_kind(kind).prefix()
+    kind.selector_kind().prefix()
 }
 
 impl clap::builder::TypedValueParser for ItemWords {

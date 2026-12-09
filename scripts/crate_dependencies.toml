@@ -186,7 +186,14 @@ dependencies = [
 dependencies = []
 
 [shoal-forge-types]
-dependencies = ["shoal-forge-derive", "shoal-refs", "shoal-states", "shoal-text", "shoal-time"]
+dependencies = [
+    "shoal-forge-derive",
+    "shoal-refs",
+    "shoal-selectors",
+    "shoal-states",
+    "shoal-text",
+    "shoal-time",
+]
 
 [shoal-git]
 dependencies = [

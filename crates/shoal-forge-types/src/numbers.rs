@@ -108,5 +108,24 @@ forge_number!(
     CommentId
 );
 
+/// Defines how `$name`, the number of an item of `$kind`, prints as the
+/// item's selector in the reader's repository, such as `pr12`.
+macro_rules! item_selector {
+    ($name:ident, $kind:ident) => {
+        impl $name {
+            pub const fn selector(self) -> shoal_selectors::Selector {
+                shoal_selectors::Selector::$kind(shoal_selectors::RepositoryItem {
+                    repository: None,
+                    number: self.0,
+                })
+            }
+        }
+    };
+}
+
+item_selector!(IssueNumber, Issue);
+item_selector!(PullNumber, Pr);
+item_selector!(RunNumber, Ci);
+
 #[cfg(test)]
 mod tests;

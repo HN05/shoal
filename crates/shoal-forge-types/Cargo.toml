@@ -28,6 +28,7 @@ serde.workspace = true
 serde_json.workspace = true
 shoal-forge-derive.workspace = true
 shoal-refs.workspace = true
+shoal-selectors.workspace = true
 shoal-states.workspace = true
 shoal-text.workspace = true
 tokio = { workspace = true, features = ["sync"] }
