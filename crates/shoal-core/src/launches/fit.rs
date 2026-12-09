@@ -1,7 +1,7 @@
 use anyhow::Result;
 use shoal_protocol::launches::Launch;
 
-use super::{fitting_worktree, named_issue, names_repository, numbers_issue_blocker};
+use super::{fitting_worktree, named_issue, names_repository, numbers_item_blocker};
 use crate::config::modes::ModeShape;
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -39,7 +39,7 @@ pub fn fit(launch: &Launch) -> Result<ModeFit> {
 pub fn requires_repository(launch: &Launch) -> Result<bool> {
     Ok(launch.in_workspace.is_some()
         || launch.issue.is_some()
-        || numbers_issue_blocker(launch)
+        || numbers_item_blocker(launch)
         || fitting_worktree(launch).is_some()
         || names_repository(launch)?
         || named_issue(launch)?.is_some())

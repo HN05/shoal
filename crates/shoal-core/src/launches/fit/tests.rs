@@ -18,13 +18,22 @@ fn a_start_on_an_issue_number_takes_only_modes_in_a_repository() {
 }
 
 #[test]
-fn a_numbered_issue_blocker_takes_a_mode_in_a_repository_with_or_without_a_worktree() {
+fn a_numbered_item_blocker_takes_a_mode_in_a_repository_with_or_without_a_worktree() {
     let blocked = |blocker: &str| Launch {
         blockers: vec![blocker.into()],
         ..Launch::default()
     };
-    let numbered = fit(&blocked("i41")).unwrap();
-    assert_eq!((numbered.worktree, numbered.repository), (None, Some(true)));
+    for numbered in ["i41", "pr41", "ci41"] {
+        let fitted = fit(&blocked(numbered)).unwrap();
+        assert_eq!(
+            (fitted.worktree, fitted.repository),
+            (None, Some(true)),
+            "{numbered}"
+        );
+    }
+    // One of another repository resolves to its URL before the launch.
+    let owned = fit(&blocked("r3/pr41")).unwrap();
+    assert_eq!(owned.repository, None);
     let url = fit(&blocked("https://forge.example/o/r/issues/41")).unwrap();
     assert_eq!((url.worktree, url.repository), (None, None));
 }

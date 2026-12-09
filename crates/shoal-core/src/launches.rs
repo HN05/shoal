@@ -1,6 +1,6 @@
 use anyhow::{Result, ensure};
 use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
-use shoal_protocol::progress::Blocker;
+use shoal_protocol::progress::NamedBlocker;
 use shoal_refs::BranchName;
 
 use crate::{
@@ -113,9 +113,11 @@ pub(crate) fn fitting_worktree(launch: &Launch) -> Option<bool> {
     worktree.then_some(true)
 }
 
-pub(crate) fn numbers_issue_blocker(launch: &Launch) -> bool {
+/// Whether a blocker names an item by number alone, which the launch's
+/// repository gives.
+pub(crate) fn numbers_item_blocker(launch: &Launch) -> bool {
     (launch.blockers.iter())
-        .any(|named| matches!(named.parse(), Ok(Blocker::Issue(ItemInput::Number(_)))))
+        .any(|named| NamedBlocker::parse(named).is_ok_and(|named| named.numbered().is_some()))
 }
 
 pub fn decides_space(launch: &Launch) -> bool {

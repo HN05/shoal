@@ -95,7 +95,7 @@ impl Forge {
 }
 
 /// A Forgejo forge for `team/repo` with open issues 41 and 42, which 41
-/// blocks.
+/// blocks, and open PR 7.
 fn server() -> shoal_forge::test_support::Server {
     shoal_forge::test_support::Server::start(move |request| {
         let path = request.line.split(' ').nth(1).unwrap_or_default();
@@ -112,6 +112,12 @@ fn server() -> shoal_forge::test_support::Server {
             Some("issues/41") => issue(41),
             Some("issues/42") => issue(42),
             Some("issues/42/dependencies") => serde_json::json!([issue(41)]),
+            Some("pulls/7") => serde_json::json!({
+                "number": 7, "title": "Fix", "state": "open", "merged": false, "draft": false,
+                "html_url": format!("http://{host}/team/repo/pulls/7"),
+                "head": {"ref": "fix", "sha": "c0ffee", "repo": {"full_name": "team/repo"}},
+                "base": {"ref": "main"}, "labels": [],
+            }),
             Some(dependencies) if dependencies.ends_with("/dependencies") => serde_json::json!([]),
             _ => return (404, Vec::new(), Vec::new()),
         };
@@ -154,6 +160,16 @@ async fn a_chat_on_an_issue_waits_for_the_issues_its_forge_records_as_blocking_i
 }
 
 #[tokio::test]
+async fn a_pr_named_by_number_blocks_in_the_launchs_repository() {
+    let forge = Forge::new().await;
+
+    let planned = forge.start(|launch| launch.blockers = vec!["pr7".into()]);
+
+    let entry = forge.entry(&planned.await.unwrap()).await;
+    assert_eq!(entry.blockers, [format!("{}/pulls/7", forge.url)]);
+}
+
+#[tokio::test]
 async fn a_chat_waits_for_the_issue_it_names_until_it_closes() {
     let forge = Forge::new().await;
 
@@ -190,7 +206,7 @@ async fn a_chat_without_a_repository_names_an_issue_blocker_by_its_url() {
     };
 
     let error = master("i41".into()).await.unwrap_err();
-    assert!(format!("{error:#}").contains("issue URL"), "{error:#}");
+    assert!(format!("{error:#}").contains("with its URL"), "{error:#}");
     let master = master(forge.issue(41)).await.unwrap();
 
     assert_eq!(master.space.repository_id().cloned(), None);

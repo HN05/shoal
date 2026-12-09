@@ -677,7 +677,7 @@ reported the `ci.yml` run on `main` for its merge. Until then, keep handling its
 reviews, CI results and merge conflicts. You are finished once that run passes.
 
 When it fails, open or join its `main-broken` issue at once, by steps 1 and 2
-under A failed check. Link it with `shoal link issue <n> assigned` and open the
+under A failed check. Link it with `shoal link i<n> assigned` and open the
 PR that fixes `main` with `Closes #<n>`. You are then finished only once the
 issue closes, since a done workspace that links it clears every agent's
 blocker on it. When merges cross and the runs of both fail, each merging agent

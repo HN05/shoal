@@ -7,7 +7,7 @@ use crate::daemon::Daemon;
 use anyhow::{Result, bail};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::Launch;
-use shoal_protocol::progress::Blocker;
+use shoal_protocol::progress::{Blocker, NamedBlocker};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
@@ -94,14 +94,23 @@ impl Spaces {
         };
         let mut blockers = Vec::new();
         for input in named {
-            blockers.push(match (input.parse()?, &context) {
-                (Blocker::Issue(issue), Some(context)) => {
-                    Blocker::Issue(self.selected_issue(daemon, context, issue, caller).await?)
+            let named = NamedBlocker::parse(input)?;
+            blockers.push(match (named.numbered(), named, &context) {
+                (Some((kind, number)), _, Some(context)) => {
+                    let input = ItemInput::Number(number);
+                    self.selected_item(daemon, context, kind, input, caller)
+                        .await?
                 }
-                (Blocker::Issue(ItemInput::Number(number)), None) => bail!(
-                    "a space without a repository reads no issue #{number}; pass --add-blocker <issue URL>"
+                (Some(_), _, None) => bail!(
+                    "a space without a repository reads no {input}; pass --add-blocker with its URL"
                 ),
-                (blocker, _) => blocker,
+                (None, NamedBlocker::Blocker(Blocker::Issue(issue)), Some(context)) => {
+                    (self.selected_item(daemon, context, LinkKind::Issue, issue, caller)).await?
+                }
+                (None, NamedBlocker::Blocker(blocker), _) => blocker,
+                (None, NamedBlocker::Resolve(_), _) => {
+                    bail!("{input} names its repository; pass --add-blocker with its URL")
+                }
             });
         }
         daemon
@@ -111,16 +120,17 @@ impl Spaces {
         Ok(blockers)
     }
 
-    /// By its URL.
-    async fn selected_issue(
+    /// The blocker the `kind` item `input` names in `context`, by its URL.
+    async fn selected_item(
         &self,
         daemon: &dyn Daemon,
         context: &ItemContext,
+        kind: LinkKind,
         input: ItemInput,
         caller: &Caller,
-    ) -> Result<ItemInput> {
+    ) -> Result<Blocker> {
         let selection = Selection {
-            kind: Some(LinkKind::Issue),
+            kind: Some(kind),
             input: Some(input),
         };
         let selected = (daemon.items().select_context_items(
@@ -130,10 +140,9 @@ impl Spaces {
             caller,
         ))
         .await?;
-        let issue = selected.items.into_iter().next();
-        Ok(ItemInput::Url(
-            anyhow::Context::context(issue, "no issue selected")?.url,
-        ))
+        let item = selected.items.into_iter().next();
+        let item = anyhow::Context::with_context(item, || format!("no {} selected", kind.noun()))?;
+        Ok(Blocker::from(item.url))
     }
 
     /// Open ones only. A forge that cannot list them, such as a repository

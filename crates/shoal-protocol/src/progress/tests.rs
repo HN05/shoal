@@ -95,3 +95,14 @@ fn a_step_number_keeps_its_position() {
         .collect();
     assert_eq!(numbered, [("1".into(), true), ("2".into(), true)]);
 }
+
+#[test]
+fn a_number_alone_takes_the_repository_of_the_space_it_blocks() {
+    let numbered = |input: &str| NamedBlocker::parse(input).unwrap().numbered();
+    assert_eq!(numbered("i4"), Some((LinkKind::Issue, 4)));
+    assert_eq!(numbered("pr5"), Some((LinkKind::Pr, 5)));
+    assert_eq!(numbered("ci6"), Some((LinkKind::Ci, 6)));
+    for named in ["r2/pr5", "s3", "https://github.com/team/app/pull/8"] {
+        assert_eq!(numbered(named), None, "{named}");
+    }
+}

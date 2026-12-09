@@ -369,6 +369,26 @@ impl NamedBlocker {
     }
 }
 
+impl NamedBlocker {
+    /// The kind and number of an issue, PR or CI run it names by number
+    /// alone, which the repository of the space it blocks gives.
+    pub fn numbered(&self) -> Option<(LinkKind, u64)> {
+        use shoal_selectors::Selector;
+        match self {
+            Self::Blocker(Blocker::Issue(ItemInput::Number(number))) => {
+                Some((LinkKind::Issue, *number))
+            }
+            Self::Resolve(Selector::Pr(item)) if item.repository.is_none() => {
+                Some((LinkKind::Pr, item.number))
+            }
+            Self::Resolve(Selector::Ci(item)) if item.repository.is_none() => {
+                Some((LinkKind::Ci, item.number))
+            }
+            Self::Blocker(_) | Self::Resolve(_) => None,
+        }
+    }
+}
+
 impl std::str::FromStr for Blocker {
     type Err = anyhow::Error;
 

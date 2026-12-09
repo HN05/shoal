@@ -27,11 +27,13 @@ pub(super) async fn resolved(
 }
 
 /// Each blocker a launch's `--add-blocker` names, as the text the launch
-/// carries: a selector that resolves becomes the item's URL.
+/// carries. A selector that names its repository becomes the item's URL;
+/// the daemon resolves one without it in the launch's repository.
 pub(super) async fn resolved_texts(ctx: &Context, named: Vec<String>) -> Result<Vec<String>> {
     let mut texts = Vec::new();
     for text in named {
         texts.push(match NamedBlocker::parse(&text)? {
+            NamedBlocker::Resolve(selector) if selector.owner_number().is_none() => text,
             NamedBlocker::Blocker(_) => text,
             named => match resolved(ctx, named, None).await? {
                 Blocker::Issue(ItemInput::Url(url)) | Blocker::Pr(url) | Blocker::CiRun(url) => {
