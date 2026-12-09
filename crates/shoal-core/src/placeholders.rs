@@ -1,4 +1,3 @@
-//! Single-pass substitution shared by text templates and command arguments.
 use std::ffi::{OsStr, OsString};
 
 pub fn render(template: &str, fields: &[(&str, &str)]) -> String {
@@ -13,8 +12,6 @@ pub(crate) fn render_os(template: &str, fields: &[(&str, &OsStr)]) -> OsString {
     output
 }
 
-/// Keys include their braces. Scan only the template, never inserted values;
-/// unknown fields and unmatched braces pass through unchanged.
 fn render_into<V: ?Sized>(template: &str, fields: &[(&str, &V)], mut push: impl FnMut(&V))
 where
     str: AsRef<V>,

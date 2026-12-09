@@ -1,5 +1,3 @@
-//! Untracked user hooks receive the identity of their space, a workspace or
-//! chat, without an execution scope.
 use std::{collections::BTreeMap, ffi::OsString, path::Path, process::Stdio, time::Duration};
 
 use anyhow::{Context, Result, ensure};
@@ -15,8 +13,6 @@ use crate::{
 };
 use shoal_protocol::resources::ResourceLease;
 
-/// Give `command` the identity of `space`, whose hook it runs: its own,
-/// and the path of the worktree it owns, which a chat has none of.
 fn apply_identity<P: RepositoryPart>(
     command: &mut Command,
     space: &Space<P>,
@@ -29,7 +25,6 @@ fn apply_identity<P: RepositoryPart>(
     };
 }
 
-/// Longest a daemon-side hook may run before the operation fails.
 const DETACHED_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, Copy)]
@@ -65,8 +60,7 @@ impl Hook<'_> {
     }
 }
 
-/// The command that runs `hook` of `space` from this process, which
-/// inherited `env`, without the secrets an enclosing agent launch gave it.
+/// The hook runs without the secrets an enclosing agent launch gave `env`.
 fn command<P: RepositoryPart>(
     hook: Hook<'_>,
     space: &Space<P>,
@@ -137,14 +131,12 @@ fn command<P: RepositoryPart>(
     Ok(command)
 }
 
-/// Whether `space` runs its hooks. The machine's own work runs none: a PR's
-/// worktree config could name them, and they would run as the user.
+/// The machine's own work runs no hooks: a PR's worktree config could name
+/// them, and they would run as the user.
 fn runs_hooks<R: RepositoryPart>(space: &Space<R>) -> bool {
     !space.is_machine_work()
 }
 
-/// Run a hook without a terminal, its output on this process's, until it
-/// exits or `stop` completes, which stops its process group.
 pub async fn run_until(
     hook: Hook<'_>,
     workspace: &crate::model::Workspace,
@@ -178,9 +170,6 @@ pub async fn run_until(
     Ok(())
 }
 
-/// Stop the hook's process `group`, which `command` started it in: SIGTERM,
-/// then SIGKILL unless the whole group exits within the stop grace, as a
-/// tracked command is stopped.
 async fn stop_group(child: &mut tokio::process::Child, group: u32) -> Result<()> {
     let leader = crate::process::pid(group).context("hook process ID out of range")?;
     // A group none of whose members is left has nothing to stop.
@@ -199,8 +188,6 @@ async fn stop_group(child: &mut tokio::process::Child, group: u32) -> Result<()>
     Ok(())
 }
 
-/// Run a hook from the daemon, which inherited the environment `process`
-/// gives with its paths, without a terminal and with a time limit.
 pub async fn run_detached<P: RepositoryPart>(
     hook: Hook<'_>,
     space: &Space<P>,

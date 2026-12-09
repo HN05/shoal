@@ -1,5 +1,3 @@
-//! What an agent's first message states of its subject, with the fields
-//! of the issue it names that its mode's instructions take.
 use anyhow::{Result, bail};
 
 use crate::{
@@ -21,9 +19,7 @@ mod fit;
 
 #[derive(Debug, Clone, Default)]
 pub struct Subject {
-    /// The subject as the first message states it, the same in every mode.
     pub text: String,
-    /// The issue it names, for the `{issue.*}` fields.
     pub(crate) issue: Option<IssueFields>,
 }
 
@@ -51,9 +47,6 @@ impl Subject {
         Ok(Self { text, issue })
     }
 
-    /// The CI run `run` names, read as `view`, as an agent's subject: its
-    /// title, URL, commit and state, and its failed jobs, whose logs
-    /// `shoal view ci` shows.
     pub fn run(run: &ItemRef, view: &RunView) -> Result<Self> {
         let read = &view.run;
         let mut text = format!("CI run: {}\n{run}\n", read.title(run.run()?));
@@ -113,8 +106,6 @@ fn item_ending(view: &ItemView, left_out: LeftOut) -> String {
     )
 }
 
-/// The line of a run's subject that states `run`'s state, with the result
-/// it finished with once it finished.
 fn run_state(run: &Run) -> String {
     match run.result {
         Some(result) if !run.state.unfinished() => format!("State: {} ({result})\n", run.state),
@@ -137,14 +128,11 @@ pub(crate) struct IssueFields {
 }
 
 impl IssueFields {
-    /// The fields of the issue `links` assign, for an agent restored
-    /// without its subject.
     pub(crate) fn linked(links: &SpaceLinks) -> Option<Self> {
         let issue = links.issue()?;
         Some(Self::at(&issue.url, issue.title.clone()))
     }
 
-    /// The fields of `issue`, titled `title`, without asking the forge.
     pub(crate) fn at(issue: &ItemRef, title: Option<String>) -> Self {
         Self {
             number: issue.number().get(),

@@ -14,8 +14,6 @@ use std::{
 /// has come, then renames to the copy.
 pub const FETCHING: &str = ".partial";
 
-/// Stamp the copy at `copy`, which a fetch just renamed into place, and its
-/// directory as fetched now.
 pub fn stamp(copy: &Path) -> io::Result<()> {
     let directory = copy.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let now = SystemTime::now()
@@ -26,8 +24,6 @@ pub fn stamp(copy: &Path) -> io::Result<()> {
     File::open(directory)?.set_modified(stamp)
 }
 
-/// Whether the copy's directory `directory` holds only the copy a fetch
-/// finished, both still as [`stamp`] left them.
 pub fn is_as_fetched(directory: &Path) -> io::Result<bool> {
     let mut entries = std::fs::read_dir(directory)?;
     let (Some(copy), None) = (entries.next().transpose()?, entries.next()) else {

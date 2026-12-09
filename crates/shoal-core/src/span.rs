@@ -1,12 +1,8 @@
-//! A length of time as config writes it: whole numbers each followed by a
-//! unit, `s`, `m`, `h`, `d` or `w`, largest first, such as `90s`, `10m` or
-//! `1h30m`.
 use std::{fmt, str::FromStr, time::Duration};
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
-/// A positive length of time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Span(Duration);
 
@@ -68,7 +64,6 @@ impl FromStr for Span {
     }
 }
 
-/// The largest units first, as config writes it.
 impl fmt::Display for Span {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut rest = self.0.as_secs();

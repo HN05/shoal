@@ -1,5 +1,3 @@
-//! Keep ownership and queued connections across a managed daemon update,
-//! and reap the children it leaves the new image.
 use crate::paths::StateFiles;
 use crate::{fsutil::descriptors::set_inherited, paths::Paths, process::identity};
 use anyhow::{Context, Result, ensure};
@@ -120,7 +118,6 @@ pub fn exec(path: &Path, paths: &Paths, listener: &UnixListener, lock: &File) ->
     Err(error).context("restart updated daemon")
 }
 
-/// Wait for the child `pid` to exit and reap it.
 fn reap(pid: u32) {
     let Some(pid) = crate::process::pid(pid) else {
         return;

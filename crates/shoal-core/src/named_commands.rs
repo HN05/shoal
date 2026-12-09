@@ -1,4 +1,3 @@
-//! Configured command definitions, their validation and placeholder substitution.
 use std::{
     collections::BTreeMap,
     ffi::{OsStr, OsString},
@@ -28,16 +27,12 @@ pub(crate) fn validate(commands: &Commands) -> Result<()> {
     Ok(())
 }
 
-/// Whether `argv` needs the workspace's diff base, which only the daemon knows.
 pub fn uses_diff_base(argv: &[String]) -> bool {
     argv.iter().any(|arg| arg.contains("{diff_base}"))
 }
 
-/// The placeholders only a workspace has values for; `{path}` names a
-/// directory anywhere.
 const WORKSPACE_ONLY: &[&str] = &["{workspace}", "{branch}", "{diff_base}"];
 
-/// The first placeholder in `argv` that has no value outside a workspace.
 pub(crate) fn workspace_only_placeholder(argv: &[String]) -> Option<&'static str> {
     WORKSPACE_ONLY
         .iter()
@@ -45,8 +40,6 @@ pub(crate) fn workspace_only_placeholder(argv: &[String]) -> Option<&'static str
         .find(|key| argv.iter().any(|arg| arg.contains(key)))
 }
 
-/// The placeholders every workspace command may use; `{diff_base}` only when
-/// `diff_base` is known.
 pub(crate) fn workspace_fields<'a>(
     workspace: &'a Workspace,
     diff_base: Option<&'a CommitId>,
@@ -70,9 +63,6 @@ pub(crate) fn workspace_fields<'a>(
     fields
 }
 
-/// `name`'s command for `workspace`, with `extra_fields` beside the
-/// workspace's own placeholders, `{diff_base}` among them when `diff_base`
-/// is known.
 pub(crate) fn expand_with_fields(
     commands: &Commands,
     name: &str,
@@ -89,8 +79,6 @@ pub(crate) fn expand_with_fields(
     Ok(substitute(argv, &fields, args))
 }
 
-/// `name`'s command `argv` outside a workspace, with `fields`, refusing one
-/// that uses a placeholder only a workspace has a value for.
 pub(crate) fn substitute_outside_workspace(
     name: &str,
     argv: &[String],
@@ -105,8 +93,6 @@ pub(crate) fn substitute_outside_workspace(
     Ok(substitute(argv, fields, args))
 }
 
-/// `commands` with every argument of `name`'s command that is exactly
-/// `placeholder` left out, for a run that has no value to put there.
 pub fn without_argument(commands: &Commands, name: &str, placeholder: &str) -> Commands {
     let mut commands = commands.clone();
     if let Some(argv) = commands.get_mut(name) {
@@ -115,7 +101,6 @@ pub fn without_argument(commands: &Commands, name: &str, placeholder: &str) -> C
     commands
 }
 
-/// Render each argument once, putting `args` at `{args}` or after the command.
 pub(crate) fn substitute(
     argv: &[String],
     fields: &[(&str, &OsStr)],

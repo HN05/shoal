@@ -6,7 +6,6 @@ use std::{
 
 use super::{FETCHING, is_as_fetched, stamp};
 
-/// A copy a fetch wrote and stamped in a directory of its own.
 fn fetched(temp: &Path) -> PathBuf {
     let directory = temp.join("7");
     std::fs::create_dir(&directory).unwrap();
