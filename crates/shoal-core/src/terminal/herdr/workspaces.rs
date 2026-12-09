@@ -1,5 +1,3 @@
-//! The Herdr workspace a start without a pane of its own opens its tab in:
-//! the one `[terminal.herdr] workspace_name` names, found by label or created.
 use std::{collections::BTreeMap, path::Path};
 
 use anyhow::{Context as _, Result};
@@ -12,9 +10,6 @@ use crate::{
     subprocess::Run,
 };
 
-/// The workspace labelled `label` on the server of `near`, or the one the
-/// process that inherited `env` reaches, created at `cwd` when there is
-/// none.
 pub(super) async fn labelled(
     near: Option<&Origin>,
     (label, cwd): (&str, &Path),
@@ -45,7 +40,6 @@ pub(super) fn server_here(env: &Environment) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The first of `workspaces` labelled `label`.
 fn first_labelled<'a>(workspaces: &'a [Workspace], label: &str) -> Option<&'a str> {
     workspaces
         .iter()
@@ -64,7 +58,6 @@ async fn list(mut herdr: Command) -> Result<Vec<Workspace>> {
     Ok(listed.result.workspaces)
 }
 
-/// A new workspace labelled `label` at `cwd`, left in the background.
 async fn create(mut herdr: Command, label: &str, cwd: &Path) -> Result<String> {
     herdr
         .args(["workspace", "create", "--cwd"])

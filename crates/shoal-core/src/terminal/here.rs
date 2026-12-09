@@ -9,8 +9,6 @@ use crate::{
     sessions::{HostName, Origin},
 };
 
-/// The place the process that inherited `env` runs in, as the host serving
-/// it names it.
 pub fn current_origin(env: &Environment) -> Option<Origin> {
     let (outer, nested) = places_here(env);
     nest(
@@ -19,8 +17,6 @@ pub fn current_origin(env: &Environment) -> Option<Origin> {
     )
 }
 
-/// The place of `host` the process that inherited `env` runs in, as `host`
-/// names it, with what a later start needs to open a place beside it.
 pub fn origin_here(host: &dyn Host, env: &Environment) -> Option<Origin> {
     host.places().and_then(|places| places.origin(env))
 }
@@ -43,16 +39,12 @@ pub async fn current_place(env: &Environment) -> Option<Origin> {
     nest(outer, nested)
 }
 
-/// The host whose session the process that inherited `env` runs in, nested
-/// in a place of another host, as the launch that nested it says.
 pub(super) fn nested_host(env: &Environment) -> Option<HostName> {
     env.var(env::NESTED_SESSION)?.parse().ok()
 }
 
 type Hosted = (&'static dyn Host, Origin);
 
-/// The host and place the process that inherited `env` runs in, while no
-/// session is nested in that place.
 pub(super) fn own_place(env: &Environment) -> Option<Hosted> {
     match places_here(env) {
         (outer, None) => outer,
@@ -60,8 +52,6 @@ pub(super) fn own_place(env: &Environment) -> Option<Hosted> {
     }
 }
 
-/// The place the process that inherited `env` runs in, outside any session
-/// nested in it, and that session.
 fn places_here(env: &Environment) -> (Option<Hosted>, Option<Hosted>) {
     let nested = nested_host(env).map(named);
     let outer = hosts()
@@ -71,8 +61,6 @@ fn places_here(env: &Environment) -> (Option<Hosted>, Option<Hosted>) {
     (outer, nested)
 }
 
-/// `outer` with `nested` nested in it, or `nested` alone when this process
-/// names no place outside it.
 fn nest(outer: Option<Origin>, nested: Option<Origin>) -> Option<Origin> {
     match outer {
         Some(outer) => Some(Origin {
@@ -83,8 +71,6 @@ fn nest(outer: Option<Origin>, nested: Option<Origin>) -> Option<Origin> {
     }
 }
 
-/// `place` of `host` with what tells it apart from a later place under its
-/// ID, or as it is, with a warning, when the host cannot tell.
 async fn told_apart(host: &dyn Host, place: Origin, env: &Environment) -> Origin {
     match with_instance(host, place.clone(), env).await {
         Ok(place) => place,
@@ -98,9 +84,6 @@ async fn told_apart(host: &dyn Host, place: Origin, env: &Environment) -> Origin
     }
 }
 
-/// `place` of `host` with what tells it apart from a later place under its
-/// ID, for a host that reuses IDs, as the process that inherited `env`
-/// reads it.
 pub async fn with_instance(
     host: &dyn Host,
     mut place: Origin,

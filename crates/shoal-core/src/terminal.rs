@@ -1,6 +1,4 @@
-//! The terminal hosts Shoal runs work in, and the registry that chooses one
-//! under config. Generic code never names a host. See
-//! `docs/design/terminals.md`.
+//! Generic code never names a terminal host. See `docs/design/terminals.md`.
 mod awaiting;
 mod demo_screens;
 mod environment;

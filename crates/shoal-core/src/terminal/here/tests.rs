@@ -1,8 +1,5 @@
 use super::*;
 
-/// The environment of a process in tmux pane `%3`, inside zmx session
-/// `work`, as a launch that nested the session there marks it when
-/// `nested`.
 fn in_zmx_in_tmux(nested: bool) -> Environment {
     let env = Environment::from_iter([
         ("TMUX", "/tmp/tmux-1000/default,4242,0"),

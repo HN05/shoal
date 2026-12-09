@@ -72,7 +72,6 @@ fn a_host_serving_a_place_of_its_own_opens_places_beside_it_unless_it_cannot() {
     };
     assert!(serving(HostName::Herdr));
     assert!(serving(HostName::Rex));
-    // Starts in a zmx session run in place.
     assert!(!serving(HostName::Zmx));
     assert!(
         Configured::named(&settings, HostName::Zmx)

@@ -1,9 +1,5 @@
-//! The hosts and groups a queued start that cannot open its place falls
-//! back through: from its origin's group to its host's configured group on
-//! the same server, then to the default host's configured group.
 use crate::{config::Effective, sessions::Origin, terminal::Configured};
 
-/// The first host a queued start from `origin` tries, unless none can.
 pub(crate) fn first_queued_host(
     settings: &Effective,
     origin: Option<&Origin>,
@@ -14,17 +10,13 @@ pub(crate) fn first_queued_host(
         .map(|fallback| fallback.host)
 }
 
-/// A host a queued start may run in, and the group it joins there.
 pub struct Fallback<'a> {
     pub host: Configured,
     pub group: Group<'a>,
 }
 
-/// The group a queued start joins in its host.
 pub enum Group<'a> {
-    /// The origin itself.
     Origin(&'a Origin),
-    /// The host's configured group, on the server of the origin when given.
     Configured(Option<&'a Origin>),
 }
 

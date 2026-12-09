@@ -77,7 +77,6 @@ impl Places for Rex {
         Box::pin(async move { session(near, label, cwd, env).await.map(Some) })
     }
 
-    /// A block in a window of its own, or splitting the caller's block.
     fn open<'a>(&'a self, start: &'a Start<'a>) -> BoxFuture<'a, Result<Origin>> {
         Box::pin(open_block(start))
     }
@@ -176,9 +175,7 @@ impl Watches for Rex {
     }
 }
 
-/// Agents in Rex run in place in their block.
 impl Sessions for Rex {
-    /// The block, under the name it shows, while it is open.
     fn session_at<'a>(&'a self, place: &'a Origin) -> BoxFuture<'a, Result<Option<Session>>> {
         Box::pin(session_at(place))
     }
@@ -212,7 +209,6 @@ pub(super) fn options(config: &crate::config::Rex) -> super::Options {
     }
 }
 
-/// Whether the process that inherited `env` runs in a Rex block.
 fn in_rex(env: &Environment) -> bool {
     env.nonempty("REX_BLOCK").is_some()
 }
@@ -235,8 +231,6 @@ fn origin(env: &Environment) -> Option<Origin> {
     })
 }
 
-/// The session to open a block in beside `origin`: the one its block is in
-/// now, or else the one it names.
 async fn session_of(server: &Server, origin: &Origin) -> Result<String> {
     match &origin.place {
         Some(block) => Ok(server
@@ -262,8 +256,6 @@ fn opened(origin: &Origin, block: String) -> Origin {
     }
 }
 
-/// The server of `origin`, or else the one the process that inherited `env`
-/// reaches.
 fn server_of(origin: Option<&Origin>, env: &Environment) -> Result<Server> {
     match origin {
         Some(origin) => Server::recorded(&origin.data),
@@ -271,9 +263,6 @@ fn server_of(origin: Option<&Origin>, env: &Environment) -> Result<Server> {
     }
 }
 
-/// The session labelled `label` on the server of `near`, or else the one
-/// the process that inherited `env` reaches, created at `cwd` when there is
-/// none.
 async fn session(
     near: Option<&Origin>,
     label: &str,
@@ -418,8 +407,6 @@ async fn start_demo(demo: &Demo<'_>) -> Result<Origin> {
     Ok(place)
 }
 
-/// The session at `place`, named as its block is now, while the block is
-/// open.
 async fn session_at(place: &Origin) -> Result<Option<Session>> {
     let server = Server::recorded(&place.data)?;
     let Some(block) = server.block(place.id()).await? else {
@@ -431,9 +418,6 @@ async fn session_at(place: &Origin) -> Result<Option<Session>> {
     Ok(Some(Session::open(name, clients, place)))
 }
 
-/// Name the block at `place` `label`, on the server `place` records, and,
-/// with `expected`, only while it shows that; a block that is gone leaves
-/// nothing to rename.
 async fn rename_block(place: &Origin, expected: Option<&str>, label: &str) -> Result<()> {
     let server = Server::recorded(&place.data)?;
     let Some(block) = server.block(place.id()).await? else {

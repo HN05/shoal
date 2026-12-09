@@ -18,11 +18,8 @@ use crate::{env, workers};
 /// Shoal types anyway, as into a shell that has none, whose terminal echoes
 /// the text once.
 const PROMPT_LIMIT: Duration = Duration::from_secs(5);
-/// How often a wait for the line editor reads the terminal's mode.
 const PROMPT_POLL: Duration = Duration::from_millis(50);
 
-/// A command a host types into a new place's shell, with the file that
-/// carries it until the place runs it.
 pub(crate) struct Typed {
     text: String,
     command: [String; 3],
@@ -33,7 +30,6 @@ pub(crate) struct Typed {
 struct Launch {
     argv: Vec<String>,
     env: BTreeMap<String, String>,
-    /// Variables the place may carry that the command runs without.
     #[serde(default)]
     clear: Vec<String>,
 }
@@ -46,8 +42,6 @@ impl Typed {
         Self::clearing(state, argv, env, &[], false)
     }
 
-    /// [`Typed::new`] for a command whose end also ends the shell, closing
-    /// its place, as a demo's does.
     pub(crate) fn ending_shell(
         state: &Path,
         argv: &[OsString],
@@ -56,9 +50,6 @@ impl Typed {
         Self::clearing(state, argv, env, &[], true)
     }
 
-    /// [`Typed::new`], or [`Typed::ending_shell`] when `ends_shell`, for a
-    /// place whose environment may carry the variables `clear`, which the
-    /// command runs without.
     pub(crate) fn clearing(
         state: &Path,
         argv: &[OsString],
@@ -96,13 +87,10 @@ impl Typed {
         })
     }
 
-    /// What to type, ending with Enter.
     pub(crate) fn text(&self) -> &str {
         &self.text
     }
 
-    /// What a host that starts a place with a command starts it with
-    /// instead of typing.
     pub(crate) fn command(&self) -> &[String] {
         &self.command
     }
@@ -115,8 +103,6 @@ impl Typed {
     }
 }
 
-/// This executable's launch step for `file`, naming the state directory
-/// `state` and the output as every worker does.
 fn launch_argv(state: &Path, file: &Path) -> Result<Vec<String>> {
     workers::internal_command_for(state, false, workers::Worker::Launch { file })?
         .into_iter()
@@ -125,8 +111,6 @@ fn launch_argv(state: &Path, file: &Path) -> Result<Vec<String>> {
         .context("Shoal's launch path is not UTF-8")
 }
 
-/// The shell line that runs `launch`, keeping the `directive` the shell
-/// enters the workspace through.
 fn shell_line(launch: &[String], directive: Option<&str>) -> String {
     let export = directive.map_or_else(String::new, |path| {
         format!(

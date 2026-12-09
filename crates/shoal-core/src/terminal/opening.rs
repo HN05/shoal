@@ -1,7 +1,3 @@
-//! Opening places for Shoal's work: a restore of a workspace's agent, or
-//! any Shoal command, with the variables a command in a new place needs,
-//! running a command in an idle place an agent stopped in, and showing a
-//! place to a user on another machine.
 use std::{ffi::OsString, path::Path};
 
 use anyhow::{Context as _, Result};
@@ -82,8 +78,6 @@ pub fn shoal_command(paths: &Paths, args: &[OsString]) -> Result<Vec<OsString>> 
     Ok(argv)
 }
 
-/// Restore an agent in `stopped`, its earlier place, when that is in `host`
-/// and idle, from this process, which inherited `env`.
 pub(crate) async fn rerun_in_host(
     (paths, env): (&Paths, &Environment),
     host: &dyn Host,
@@ -114,9 +108,6 @@ pub(super) fn reusable_place<'a>(
     stopped.filter(|origin| origin.place.is_some() && origin.place != here)
 }
 
-/// Run `argv` at `cwd` with `env` in a new background place of `places`
-/// `beside`, called `label`, from this process, which inherited
-/// `inherited`.
 pub async fn open_in_background(
     (paths, inherited): (&Paths, &Environment),
     places: &dyn Places,

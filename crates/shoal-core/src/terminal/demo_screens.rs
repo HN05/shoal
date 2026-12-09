@@ -1,4 +1,3 @@
-//! Reading what a demo shows where it runs.
 use anyhow::{Context as _, Result};
 use shoal_protocol::demos::Launch;
 

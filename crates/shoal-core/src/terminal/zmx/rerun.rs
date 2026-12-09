@@ -1,5 +1,3 @@
-//! A session left at a shell once its agent stopped to continue there, and
-//! the restore Shoal types into it.
 use std::{ffi::OsString, path::Path, time::Duration};
 
 use anyhow::{Context as _, Result};
@@ -73,8 +71,6 @@ pub(super) async fn rerun_awaited(
     Ok(true)
 }
 
-/// The shell marked as waiting in `place`'s session for a rerun from the
-/// state directory whose digest is `digest`, while zmx keeps that session.
 async fn marked_shell(place: &Origin, digest: &str) -> Result<Option<u32>> {
     let sessions = list().await?;
     Ok(find(&sessions, place.id())?
@@ -82,8 +78,6 @@ async fn marked_shell(place: &Origin, digest: &str) -> Result<Option<u32>> {
         .and_then(|fields| waiting_shell(fields, digest)))
 }
 
-/// The shell that waits in the session with `fields` for a rerun from the
-/// state directory whose digest is `digest`, if one does.
 fn waiting_shell(fields: &Fields, digest: &str) -> Option<u32> {
     let (marked, shell) = field(fields, AWAITS_RERUN)?.split_once(':')?;
     (marked == digest).then(|| shell.parse().ok()).flatten()
@@ -122,8 +116,6 @@ fn line_editor_reads(shell: u32) -> bool {
     tty::of(shell).and_then(|terminal| tty::canonical(&terminal)) == Some(false)
 }
 
-/// Whether `arguments` are those of the login shell the wrapper becomes:
-/// the user's shell with `-l` alone.
 fn is_login_shell(arguments: &[OsString]) -> bool {
     matches!(arguments, [program, flag]
         if flag == "-l" && program.to_str().is_some_and(crate::shell::is_shell))
@@ -140,7 +132,6 @@ async fn hand_to_user(session: &str) -> Result<()> {
     .await
 }
 
-/// Set `labels`, or with an empty value remove each, on `session`.
 async fn set_labels(session: &str, labels: &[String]) -> Result<()> {
     let mut set = Command::new(Tool::Zmx.program());
     crate::env::hand_down(set.as_std_mut());

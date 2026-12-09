@@ -1,11 +1,7 @@
-//! What a place hosting a workspace is called: its name, or the host's name
-//! template filled with it, the repository, the branch and the issue.
 use serde::{Deserialize, Serialize};
 
 use crate::model::Repository;
 
-/// The name of the place hosting a workspace, with the repository and issue
-/// filled in, rendered once the branch is known.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PlaceName {
     template: Option<String>,
@@ -15,8 +11,6 @@ pub struct PlaceName {
 }
 
 impl PlaceName {
-    /// The name of a place for a workspace of `repo`, for the `issue` given
-    /// by its number and title, if any.
     pub fn new(template: Option<String>, repo: &Repository, issue: Option<(u64, &str)>) -> Self {
         Self {
             template,
@@ -33,8 +27,6 @@ impl PlaceName {
         }
     }
 
-    /// The label of a place hosting the workspace `name` on `branch`: the
-    /// name, or the host's template filled in.
     pub fn render(&self, branch: &str, name: &str) -> String {
         match &self.template {
             Some(template) => self.fill(template, branch, name),

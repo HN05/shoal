@@ -19,7 +19,6 @@ fn only_a_session_marked_for_this_state_directory_names_its_waiting_shell() {
 fn only_the_login_shell_the_wrapper_left_waits_for_the_rerun() {
     let words = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
     assert!(is_login_shell(&words(&["/bin/zsh", "-l"])));
-    // The user replaced the shell, or the wrapper has not become it yet.
     assert!(!is_login_shell(&words(&["cat"])));
     assert!(!is_login_shell(&words(&["vim", "-l"])));
     assert!(!is_login_shell(&words(&[

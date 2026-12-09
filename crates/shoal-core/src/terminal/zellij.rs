@@ -1,5 +1,3 @@
-//! Zellij as a terminal host: a pane per place, in a tab of its own or
-//! splitting the caller's pane. See `docs/design/terminals.md`.
 use std::{ffi::OsString, path::Path};
 
 use anyhow::{Context as _, Result, ensure};
@@ -23,7 +21,6 @@ use crate::{
     tools::{Tool, ensure_program},
 };
 
-/// Lines of scrollback a demo's screen read returns.
 const SCREEN_LINES: usize = 500;
 
 /// Zellij serves the panes it runs Shoal in, where config opts in, and runs
@@ -176,7 +173,6 @@ impl Watches for Zellij {
     }
 }
 
-/// Agents in Zellij run in place in their pane.
 impl Sessions for Zellij {
     /// The pane, under its tab's name, while it is open on the server
     /// instance it was recorded on; none for a place recorded without one.
@@ -231,8 +227,6 @@ pub(super) fn options(config: &crate::config::Zellij, default_host: HostName) ->
     }
 }
 
-/// The pane the process that inherited `env` runs in, in its session, with
-/// the socket directory the caller chose.
 fn origin(env: &Environment) -> Option<Origin> {
     let session = env.nonempty(SESSION_VAR)?.to_owned();
     let pane = pane_of_number(env.nonempty(PANE_VAR)?)?;
@@ -251,8 +245,6 @@ fn origin(env: &Environment) -> Option<Origin> {
     })
 }
 
-/// The sessions of `origin`'s session, or the ones the process that
-/// inherited `env` reaches.
 async fn server_for(origin: Option<&Origin>, env: &Environment) -> Result<Server> {
     let Some(origin) = origin else {
         return Ok(Server::here(env));
@@ -285,8 +277,6 @@ fn instance_of(place: &Origin) -> Result<&str> {
         .context("the Zellij pane records no server instance")
 }
 
-/// Open a pane for `start`, running its command and then the user's
-/// shell, which follows the shell directive once at its prompt.
 async fn open_pane(start: &Start<'_>) -> Result<Origin> {
     let typed = typed(start.state, start.argv, start.env, &[], false)?;
     let shell = Shell {
@@ -321,7 +311,6 @@ async fn open_place(
     Ok(opened_place(opened))
 }
 
-/// The session `origin` names while a client shows it.
 async fn shown_session<'a>(server: &Server, origin: Option<&'a Origin>) -> Result<Option<&'a str>> {
     let Some(session) = origin.and_then(|origin| origin.group.as_deref()) else {
         return Ok(None);
@@ -470,7 +459,6 @@ async fn reveal(place: &Origin, env: &Environment) -> Result<()> {
     caller.switch_client(here, pane.session, &open.id).await
 }
 
-/// How many clients attached to `session` show its tab `tab`.
 async fn clients_on_tab(server: &Server, session: &str, tab: u64) -> Result<u32> {
     let clients = server.clients(session).await?;
     let panes = server.panes(session).await?;

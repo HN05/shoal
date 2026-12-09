@@ -1,6 +1,3 @@
-//! Reaching the tab of a recorded pane: `shoal attach` finds it while the
-//! pane is open, and showing it focuses the tab and, from a terminal outside
-//! Herdr, attaches a Herdr client to the tab's session.
 use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result, bail};
@@ -27,9 +24,6 @@ pub(super) async fn session_at(place: &Origin) -> Result<Option<Session>> {
     Ok(Some(Session::open(name, u32::from(tab.focused), place)))
 }
 
-/// Focus the tab of the pane at `place`, attaching the terminal of the
-/// process that inherited `env` to the tab's Herdr session when it runs
-/// outside Herdr.
 pub(super) async fn reveal(place: &Origin, env: &Environment) -> Result<()> {
     let client = client_session(place, |name| env.var(name).map(ToOwned::to_owned))?;
     let pane = pane(place).await?.context("the Herdr pane is gone")?;
@@ -40,20 +34,15 @@ pub(super) async fn reveal(place: &Origin, env: &Environment) -> Result<()> {
     }
 }
 
-/// The Herdr session holding a server, as a record of the server's
-/// variables names it.
 #[derive(Debug, PartialEq, Eq)]
 enum HerdrSession<'a> {
     Named(&'a str),
-    /// The session whose server listens on this socket.
     AtSocket(&'a str),
     /// Herdr's default session, which a record of no variables reaches.
     Default,
 }
 
 impl HerdrSession<'_> {
-    /// The session's name, from the list of sessions of the `herdr` that
-    /// reaches `place` unless the record names it.
     async fn name(&self, place: &Origin) -> Result<String> {
         if let Self::Named(name) = self {
             return Ok((*name).to_owned());
@@ -63,7 +52,6 @@ impl HerdrSession<'_> {
             .context("Herdr lists no session holding the tab; open it in Herdr")
     }
 
-    /// The one of `sessions` this is.
     fn find<'a>(&self, sessions: &'a [ListedSession]) -> Option<&'a ListedSession> {
         sessions.iter().find(|session| match self {
             Self::Named(name) => session.name == *name,
@@ -141,7 +129,6 @@ fn same_server(
     }
 }
 
-/// The pane at `place`, or `None` when Herdr reports it gone.
 async fn pane(place: &Origin) -> Result<Option<Pane>> {
     super::pane(herdr(place), place.id()).await
 }
@@ -165,9 +152,6 @@ async fn focus_tab(place: &Origin, tab: &str) -> Result<()> {
     Ok(())
 }
 
-/// Attach the terminal of this process, which inherited `env`, to Herdr
-/// `session`, through the `herdr` that reaches `place`, until the user
-/// detaches.
 async fn attach_client(place: &Origin, session: &str, env: &Environment) -> Result<()> {
     let status = herdr(place)
         .args(["session", "attach", session])

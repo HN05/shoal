@@ -1,5 +1,3 @@
-//! The agent sessions hosts keep: finding them where the daemon recorded a
-//! workspace's or chat's agents, and attaching this terminal to one.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::collections::{HashMap, HashSet};
@@ -14,21 +12,15 @@ use crate::{
     terminal::{Elsewhere, Host, Places, Session, Sessions, enabled_host, named},
 };
 
-/// A place the daemon recorded, with the agent it recorded running there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Recorded<'a> {
     place: &'a Origin,
     agent: Option<&'a crate::agent::Agent>,
-    /// The execution recorded there.
     execution: Option<&'a ExecutionId>,
-    /// Why Shoal stopped that agent, while its wrapper waits to restore it.
     stopped: Option<&'a Protection>,
 }
 
 impl<'a> Recorded<'a> {
-    /// Where a space's `executions` were recorded running, with their
-    /// agents, and the `places` Shoal created for it, a workspace's or a
-    /// chat's.
     pub fn space(executions: &'a [Execution], places: &'a [Origin]) -> Vec<Self> {
         let executions = executions.iter().filter_map(|execution| {
             Some(Self {
@@ -79,8 +71,6 @@ pub async fn sessions(settings: &Effective, places: &[Recorded<'_>]) -> Result<V
     Ok(sessions)
 }
 
-/// The session open at each of `places`, in order, as [`open_at`] finds
-/// them, each shown with the session nested in it as [`with_nested`] does.
 async fn open_with_nested(
     places: &[&Origin],
     sessions_of: impl Fn(HostName) -> Option<&'static dyn Sessions>,
@@ -241,9 +231,6 @@ fn distinct_places<'a>(places: &[Recorded<'a>]) -> Vec<Recorded<'a>> {
     distinct
 }
 
-/// What the places `agents` were recorded running in, and `owned`, the
-/// places Shoal created for spaces, tell of agent sessions before any host
-/// is asked.
 #[derive(Debug, PartialEq, Eq)]
 pub struct KnownSessions<'a> {
     /// The spaces with a connected agent in a host that keeps sessions,
@@ -257,8 +244,6 @@ pub struct KnownSessions<'a> {
     pub to_ask: Vec<(&'a SpaceId, &'a Origin)>,
 }
 
-/// What the places of `agents` and `owned` tell of agent sessions; an
-/// agent without a recorded place has none.
 pub fn known_sessions<'a>(
     agents: &'a [RunningAgent],
     owned: impl IntoIterator<Item = (&'a SpaceId, &'a Origin)>,
@@ -272,7 +257,6 @@ pub fn known_sessions<'a>(
     KnownSessions { owners, to_ask }
 }
 
-/// Where agents were recorded running, as (space ID, place) pairs.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct AgentPlaces<'a> {
     /// Connected agents, which run in their places or, stopped by Shoal,
@@ -282,8 +266,6 @@ struct AgentPlaces<'a> {
     unknown: Vec<(&'a SpaceId, &'a Origin)>,
 }
 
-/// Sort the places of `agents` by what runs in them; an agent without a
-/// recorded place has none.
 fn agent_places(agents: &[RunningAgent]) -> AgentPlaces<'_> {
     let mut places = AgentPlaces::default();
     for agent in agents {
@@ -299,8 +281,6 @@ fn agent_places(agents: &[RunningAgent]) -> AgentPlaces<'_> {
     places
 }
 
-/// The IDs of the owners with an agent session: those of `places`, recorded
-/// for owners by ID, whose hosts keep sessions.
 pub fn session_owners(places: &[(&SpaceId, &Origin)]) -> HashSet<SpaceId> {
     places
         .iter()
@@ -328,8 +308,6 @@ pub async fn open_session_owners(
         .collect()
 }
 
-/// Those of `places`, recorded for owners by ID, in a host their owner's
-/// `settings` enable.
 fn enabled_places<'a>(
     places: &[(&'a SpaceId, &'a Origin)],
     settings: &HashMap<SpaceId, Effective>,
@@ -358,9 +336,6 @@ pub async fn attach(space: &str, session: &Session, env: &Environment) -> Result
     Ok(still_open(sessions, place).await)
 }
 
-/// Show `session` to `viewer`, a user on another machine, through the host
-/// that keeps it, then say how to return to it as [`attach`] does. Returns
-/// whether the session still runs once the viewer left it.
 pub async fn show_elsewhere(
     space: &str,
     session: &Session,
@@ -374,8 +349,6 @@ pub async fn show_elsewhere(
     Ok(still_open(sessions, place).await)
 }
 
-/// `shown`, `session`'s place or the session nested in it, with the name
-/// its host knows it by.
 fn shown<'a>(session: &'a Session, shown: &'a Origin) -> (&'a Origin, &'a str) {
     match std::ptr::eq(shown, &session.place) {
         true => (shown, &session.name),
@@ -400,14 +373,10 @@ pub(crate) async fn shown_elsewhere<'a>(place: &'a Origin, viewer: &Elsewhere<'_
     shown_place(place, itself)
 }
 
-/// Whether the terminal of the process that inherited `env` shows a place
-/// of `place`'s host itself: where the host serves it.
 fn shown_itself_here(place: &Origin, env: &Environment) -> bool {
     named(place.host).serves(env)
 }
 
-/// Whether `viewer` sees a place itself: where their app for its host
-/// shows it.
 fn shown_itself_elsewhere(viewer: &Elsewhere<'_>) -> bool {
     viewer.app.is_some()
 }
@@ -442,8 +411,6 @@ fn shown_place(place: &Origin, itself: bool) -> &Origin {
     }
 }
 
-/// The host that keeps the session at `place`, as it shows and reads its
-/// sessions.
 fn keeping(place: &Origin) -> Result<(&'static dyn Places, &'static dyn Sessions)> {
     let host = named(place.host);
     match (host.places(), host.sessions()) {
@@ -452,9 +419,6 @@ fn keeping(place: &Origin) -> Result<(&'static dyn Places, &'static dyn Sessions
     }
 }
 
-/// Say how to return to `session`, one `host` attached this terminal to,
-/// with `shoal attach <space>` when it still runs after this terminal left
-/// it, and whether it does.
 pub async fn report_detach(host: &dyn Sessions, space: &str, session: &str) -> Result<bool> {
     let running = host.left_running(session).await?;
     if running {

@@ -1,5 +1,3 @@
-//! Herdr as a terminal host: a tab per place beside the caller's pane. See
-//! `docs/design/terminals.md`.
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -45,7 +43,6 @@ impl Host for Herdr {
         in_herdr(env)
     }
 
-    /// The `herdr` the variables of `env` name, otherwise one on PATH.
     fn ensure_installed(&self, env: &Environment) -> Result<()> {
         ensure_reachable(&workspaces::server_here(env))
     }
@@ -90,7 +87,6 @@ impl Places for Herdr {
         })
     }
 
-    /// A tab, whose pane is the place.
     fn open<'a>(&'a self, start: &'a Start<'a>) -> BoxFuture<'a, Result<Origin>> {
         Box::pin(open_tab(start))
     }
@@ -142,7 +138,6 @@ impl Places for Herdr {
         true
     }
 
-    /// The tab holding the pane.
     fn rename_place<'a>(
         &'a self,
         place: &'a Origin,
@@ -174,7 +169,6 @@ impl Watches for Herdr {
 }
 
 impl Closes for Herdr {
-    /// The tab holding the pane.
     fn close_place<'a>(
         &'a self,
         place: &'a str,
@@ -187,7 +181,6 @@ impl Closes for Herdr {
 /// Herdr keeps no sessions of its own: an agent or chat in one of its panes
 /// is reached through its tab.
 impl Sessions for Herdr {
-    /// The pane, under its tab's label, while it is open.
     fn session_at<'a>(&'a self, place: &'a Origin) -> BoxFuture<'a, Result<Option<Session>>> {
         Box::pin(attach::session_at(place))
     }
@@ -209,8 +202,6 @@ impl Types for Herdr {
     }
 }
 
-/// Refuse when neither the `herdr` the variables `data` record nor one on
-/// PATH exists, as [`herdr::command`] runs one of them.
 fn ensure_reachable(data: &BTreeMap<String, String>) -> Result<()> {
     if herdr::named_program(data).is_some() {
         return Ok(());
@@ -258,8 +249,6 @@ fn herdr(origin: &Origin) -> Command {
     herdr::command(&origin.data)
 }
 
-/// Whether the process that inherited `env` runs in Herdr, so new tabs can
-/// open beside it.
 fn in_herdr(env: &Environment) -> bool {
     env.var("HERDR_ENV") == Some("1")
 }
@@ -297,13 +286,11 @@ async fn await_prompt(origin: &Origin, pane: &str) {
     typed::await_prompt(|| std::future::ready(terminal.as_deref().and_then(tty::canonical))).await;
 }
 
-/// The terminal of `pane`'s shell, when Herdr names the shell's process.
 async fn shell_terminal(origin: &Origin, pane: &str) -> Option<PathBuf> {
     let shell = processes(origin, pane).await?.shell_pid?;
     tty::of(u32::try_from(shell).ok()?)
 }
 
-/// The processes of `pane`, `None` when it is gone or unreadable.
 async fn processes(origin: &Origin, pane: &str) -> Option<PaneProcesses> {
     let mut info = herdr(origin);
     info.args(["pane", "process-info", "--pane"]).arg(pane);
@@ -320,8 +307,6 @@ fn current_pane(env: &Environment) -> Option<String> {
     env.nonempty("HERDR_PANE_ID").map(ToOwned::to_owned)
 }
 
-/// Run `start` in a new tab once its shell is at its prompt, returning its
-/// pane.
 async fn open_tab(start: &Start<'_>) -> Result<Origin> {
     let origin = start
         .origin
@@ -434,8 +419,6 @@ fn shell_command(argv: &[OsString]) -> Result<String> {
     Ok(crate::shell::quote(&words))
 }
 
-/// Herdr's answer to `herdr <kind> get <id>` through `herdr`, or `None`
-/// when it reports no such `kind`.
 async fn query<T: DeserializeOwned>(mut herdr: Command, kind: &str, id: &str) -> Result<Option<T>> {
     herdr.args([kind, "get", id]);
     let output = Run::new(herdr)
@@ -456,8 +439,6 @@ async fn query<T: DeserializeOwned>(mut herdr: Command, kind: &str, id: &str) ->
     )
 }
 
-/// The pane `id` on the server `herdr` reaches, or `None` when Herdr
-/// reports it gone.
 async fn pane(herdr: Command, id: &str) -> Result<Option<Pane>> {
     Ok(query::<PaneInfo>(herdr, "pane", id)
         .await?
@@ -492,7 +473,6 @@ struct TabState {
     #[serde(default)]
     agent_status: AgentStatus,
     label: Option<String>,
-    /// Whether the tab is the one Herdr shows.
     #[serde(default)]
     focused: bool,
 }
@@ -511,7 +491,6 @@ enum AgentStatus {
 }
 
 impl AgentStatus {
-    /// The turn state Shoal reads from Herdr's view.
     fn turn(self) -> Option<AgentState> {
         match self {
             Self::Idle | Self::Done => Some(AgentState::Idle),

@@ -28,7 +28,6 @@ fn a_pane_is_at_its_prompt_while_the_users_shell_runs_in_front() {
     assert!(at(false, Some(&format!("{shell} -l"))));
     assert!(!at(true, Some(shell)));
     assert!(!at(false, Some("claude --resume")));
-    // The shell runs a script or a command rather than its prompt.
     assert!(!at(false, Some(&format!("{shell} script.sh"))));
     assert!(!at(false, Some("zsh -c 'sleep 600'")));
     assert!(!at(false, None));

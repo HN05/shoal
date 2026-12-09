@@ -1,4 +1,3 @@
-//! Typing into the places hosts keep, such as a prompt for the agent there.
 use anyhow::{Context as _, Result};
 
 use super::{
@@ -8,8 +7,6 @@ use super::{
 };
 use crate::{config::Effective, env::Environment, sessions::Origin};
 
-/// What an agent's wrapper submits to wake the agent with new updates,
-/// which the prompt's hook supplies.
 pub const WAKE_PROMPT: &str = "Shoal: new alerts or activity on this workspace's issues and PRs.";
 
 /// Whether Shoal, rather than the user, submitted `prompt`: its wake
@@ -27,7 +24,6 @@ pub(crate) async fn submit_prompt(place: &Origin, text: &str) -> Result<()> {
     send_keys(place, &format!("\x1b[200~{text}\x1b[201~\r")).await
 }
 
-/// Type `keys` into `place`, as they are, through the host that keeps it.
 pub async fn send_keys(place: &Origin, keys: &str) -> Result<()> {
     let host = named(place.host);
     let types = host
@@ -36,9 +32,6 @@ pub async fn send_keys(place: &Origin, keys: &str) -> Result<()> {
     types.send_keys(place, keys).await
 }
 
-/// Whether an agent launched here, by the process that inherited `env`,
-/// runs in a session its wrapper can type a prompt into: a new one, or the
-/// session the process already runs in.
 pub(crate) fn agents_can_be_prompted(settings: &Effective, env: &Environment) -> bool {
     keeps_agents_in_sessions(settings, env) || PromptSession::current(env).is_some()
 }
@@ -53,7 +46,6 @@ pub struct PromptSession {
 }
 
 impl PromptSession {
-    /// The session the process that inherited `env` runs in.
     pub fn current(env: &Environment) -> Option<Self> {
         let place = current_origin(env).filter(|place| place.place.is_some())?;
         let place = place.into_typed();

@@ -1,5 +1,3 @@
-//! The place an agent stopped in to continue there, kept for its rerun
-//! where the host's places end with the process that runs in them.
 use std::{os::unix::process::CommandExt as _, path::Path};
 
 use anyhow::Result;
@@ -21,8 +19,6 @@ pub async fn mark_place_for_rerun(state: &Path, env: &Environment) -> Result<boo
     places.await_rerun(state, &place, env).await
 }
 
-/// Replace this process with the user's login shell in the place marked
-/// for the rerun; returns only the failure.
 pub fn leave_shell_for_rerun() -> anyhow::Error {
     eprintln!("shoal: the agent restarts here once its space is ready");
     let _ = std::io::Write::flush(&mut std::io::stdout());

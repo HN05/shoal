@@ -1,5 +1,3 @@
-//! The agent sessions hosts keep, whom each runs for, and whether a
-//! terminal shows one.
 use serde::Serialize;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -43,30 +41,22 @@ pub fn chat_session_name(chat: &SpaceId) -> String {
     format!("chat-{id}")
 }
 
-/// A terminal host's session that `shoal attach` can reach, with the agent
-/// running there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Session {
     pub name: String,
-    /// The agent the daemon recorded running there, when one runs there.
     pub agent: Option<crate::agent::Agent>,
     /// Terminals attached to the session; a host that cannot count them
     /// gives one while it shows the session.
     pub clients: u32,
-    /// The execution the daemon recorded there.
     #[serde(skip)]
     pub execution: Option<ExecutionId>,
-    /// Why Shoal stopped the agent there, while it waits to be restored.
     #[serde(skip)]
     pub stopped: Option<Protection>,
-    /// Where it was recorded, which names the host keeping it.
     #[serde(skip)]
     pub place: Origin,
 }
 
 impl Session {
-    /// The session `name` a host found open at `place`, with `clients`
-    /// attached; the daemon's records supply its agent.
     pub fn open(name: String, clients: u32, place: &Origin) -> Self {
         Self {
             name,
@@ -86,8 +76,6 @@ impl Session {
         }
     }
 
-    /// The name, agent, whether Shoal stopped the agent, and whether a
-    /// terminal is attached.
     pub fn label(&self) -> String {
         let mut label = self.name.clone();
         if let Some(agent) = &self.agent {

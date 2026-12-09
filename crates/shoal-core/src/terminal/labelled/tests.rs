@@ -8,7 +8,6 @@ use futures_util::future::BoxFuture;
 use std::sync::Mutex;
 use tempfile::TempDir;
 
-/// Whether another process could take the lock at `path` now.
 fn free(path: &Path) -> Result<bool> {
     let file = OpenOptions::new().write(true).open(path)?;
     Ok(file.try_lock().is_ok())
@@ -21,7 +20,6 @@ async fn a_group_is_looked_for_once_at_a_time_per_host_and_label() -> Result<()>
     let held = lock(repo.clone()).await?;
     assert!(!free(&repo)?);
 
-    // Other labels and other hosts' groups wait for none of it.
     let _others = (
         lock(lock_path(state.path(), "herdr", "other")).await?,
         lock(lock_path(state.path(), "rex", "repo")).await?,
@@ -31,8 +29,6 @@ async fn a_group_is_looked_for_once_at_a_time_per_host_and_label() -> Result<()>
     Ok(())
 }
 
-/// A host that records, as it looks for a group, whether another process
-/// could take the lock at `lock` meanwhile.
 struct Recorder {
     lock: PathBuf,
     free_while_looking: Mutex<Vec<bool>>,

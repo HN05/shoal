@@ -8,7 +8,6 @@ fn settings(global: &str) -> Effective {
         .unwrap()
 }
 
-/// Settings with `repository` as the repository's own config file.
 fn repository_settings(global: &str, repository: &str) -> Effective {
     let config = crate::config::Config::from_toml(global).unwrap();
     config
@@ -31,7 +30,6 @@ fn origin(host: HostName) -> Origin {
     }
 }
 
-/// Each fallback's host, and whether it joins the origin itself.
 fn order(settings: &Effective, origin: Option<&Origin>) -> Vec<(HostName, bool)> {
     fallbacks(settings, origin)
         .into_iter()
@@ -134,7 +132,6 @@ fn a_default_host_config_turns_off_leaves_queued_starts_no_host() {
         // A background start's preflight refuses what no host would start.
         assert!(first_queued_host(&settings, None).is_none(), "{repository}");
     }
-    // A start from a grouped place still joins its group.
     let settings = repository_settings(
         "terminal.default_host = 'herdr'",
         "[terminal.herdr]\nenabled = false",

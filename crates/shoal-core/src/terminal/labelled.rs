@@ -13,13 +13,8 @@ use sha2::{Digest as _, Sha256};
 use super::Configured;
 use crate::{env::Environment, sessions::Origin};
 
-/// The directory of the state directory that holds the groups' locks.
 const DIRECTORY: &str = "terminal-groups";
 
-/// The group labelled `label` in `host`, on the server of `near` or the one
-/// the process that inherited `env` reaches, created at `cwd` when there is
-/// none; `None` for a host without groups. Starts of the state directory
-/// `state` look for one host's group of one label one at a time.
 pub async fn labelled_group(
     state: &Path,
     host: &Configured,

@@ -1,5 +1,3 @@
-//! tmux as a terminal host: a pane per place, in a window of its own or
-//! splitting the caller's pane. See `docs/design/terminals.md`.
 use std::{ffi::OsString, path::Path};
 
 use anyhow::{Context as _, Result, bail};
@@ -21,7 +19,6 @@ use crate::{
 };
 
 const PANE_VAR: &str = "TMUX_PANE";
-/// Lines of scrollback a demo's screen read returns.
 const SCREEN_LINES: u32 = 500;
 
 /// tmux serves the panes it runs Shoal in, where config opts in, and runs
@@ -73,7 +70,6 @@ impl Places for Tmux {
         Box::pin(async move { session(near, label, env).await.map(Some) })
     }
 
-    /// A pane in a window of its own, or splitting the caller's pane.
     fn open<'a>(&'a self, start: &'a Start<'a>) -> BoxFuture<'a, Result<Origin>> {
         Box::pin(open_pane(start))
     }
@@ -181,7 +177,6 @@ impl Watches for Tmux {
     }
 }
 
-/// Agents in tmux run in place in their pane.
 impl Sessions for Tmux {
     /// The pane, under its window's name, while it is open on the server
     /// instance it was recorded on; none for a place recorded without one.
@@ -246,8 +241,6 @@ fn in_tmux(env: &Environment) -> bool {
     env.nonempty("TMUX").is_some() && env.nonempty(PANE_VAR).is_some()
 }
 
-/// The pane this process runs in, in the session it started in, with the
-/// server's socket.
 fn origin(env: &Environment) -> Option<Origin> {
     let pane = env.nonempty(PANE_VAR)?;
     let server = parse_tmux_var(env.nonempty("TMUX")?)?;
@@ -262,8 +255,6 @@ fn origin(env: &Environment) -> Option<Origin> {
     })
 }
 
-/// The server of `origin`, or else the one the process that inherited
-/// `env` reaches.
 fn server_of(origin: Option<&Origin>, env: &Environment) -> Server {
     origin.map_or_else(
         || Server::here(env),
@@ -321,7 +312,6 @@ fn session_of(origin: &Origin) -> Result<&str> {
         .context("the tmux origin names no session")
 }
 
-/// Open `shell` on the server of `origin`, as a place in its group.
 async fn open_place(origin: &Origin, shell: &Shell<'_>) -> Result<Origin> {
     let server = Server::recorded(&origin.data);
     server.ensure_supported().await?;

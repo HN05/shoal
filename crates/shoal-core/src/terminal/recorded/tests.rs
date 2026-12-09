@@ -141,7 +141,6 @@ fn every_record_of_a_stopped_agents_place_reports_the_stop_and_its_execution() {
     // after their windows: another agent's and a shell keep their own state.
     let running = Origin::created(HostName::Zmx, "running".to_owned());
     let shell = Origin::created(HostName::Zmx, "shell".to_owned());
-    // The stopped agent ran in a session nested in a pane Shoal opened.
     let pane = Origin::created(HostName::Herdr, "w1:p1".to_owned());
     let nested = pane_with("nested");
     let mut sessions = vec![
@@ -240,16 +239,12 @@ async fn sessions_follow_recorded_places_and_ask_each_host_once() -> anyhow::Res
     .await??;
     let printed = crate::test_support::printed(&output);
     anyhow::ensure!(output.status.success(), "{printed}");
-    // One listing answers for every recorded place, and Herdr is asked only
-    // where it is on.
     let read = |name: &str| std::fs::read_to_string(root.path().join(name)).unwrap();
     assert_eq!(read("zmx-lists"), "list\n");
     assert_eq!(read("herdr-calls"), "pane get w9:p2\n");
     Ok(())
 }
 
-/// A zmx that lists only `retained` and counts its listings, and a Herdr
-/// that records what it is asked and cannot answer.
 fn install_session_hosts(root: &std::path::Path) {
     let bin = root.join("bin");
     std::fs::create_dir(&bin).unwrap();
@@ -286,16 +281,12 @@ async fn session_hosts_child() -> anyhow::Result<()> {
         stopped: None,
         restarted_from: Vec::new(),
     };
-    // A connected agent counts as it is; executions whose wrapper is gone
-    // count only while their session is open.
     let agents = [
         agent("w1", Some("claude"), "workspace-session"),
         agent("w3", None, "stale"),
         agent("w4", None, "retained"),
         agent("c1", Some("codex"), "chat-session"),
     ];
-    // `w5` turned Herdr off, so its pane is never asked about; `w6`'s Herdr
-    // cannot answer, which leaves zmx's answers.
     let owned: Vec<(SpaceId, Origin)> = [
         ("w2", HostName::Zmx, "retained"),
         ("w3", HostName::Zmx, "gone"),
@@ -319,7 +310,6 @@ async fn session_hosts_child() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// A Herdr pane with zmx session `session` nested in it.
 fn pane_with(session: &str) -> Origin {
     Origin {
         nested: Some(Box::new(Origin::created(HostName::Zmx, session.into()))),
@@ -352,8 +342,6 @@ fn a_place_with_a_nested_session_shows_while_either_is_open() {
     assert_eq!((unseen.clients, &unseen.place), (0, &pane));
     let elsewhere = with_nested(open(0, &pane), open(2, session)).unwrap();
     assert_eq!(elsewhere.clients, 1);
-    // A pane whose session ended names none; a session whose pane closed
-    // is shown on its own.
     let ended = with_nested(open(1, &pane), None).unwrap();
     assert_eq!(ended.place.nested, None);
     let outlived = with_nested(None, open(0, session)).unwrap();

@@ -65,7 +65,6 @@ fn outside_herdr_the_session_holding_the_recorded_server_is_attached() {
         data: vars(&[("HERDR_SESSION", "work")]),
         ..plain.clone()
     };
-    // The socket wins over a session name naming another server.
     let conflicting = Origin {
         data: vars(&[
             ("HERDR_SESSION", "other"),
@@ -84,7 +83,6 @@ fn outside_herdr_the_session_holding_the_recorded_server_is_attached() {
         attached(&conflicting),
         Some(HerdrSession::AtSocket("/h/work/herdr.sock"))
     );
-    // A pane of the same server already shows it.
     let inside = |name: &str| match name {
         "HERDR_ENV" => Some("1".to_owned()),
         "HERDR_SESSION" => Some("work".to_owned()),

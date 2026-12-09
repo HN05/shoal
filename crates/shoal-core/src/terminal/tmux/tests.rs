@@ -34,7 +34,6 @@ async fn a_pane_on_a_server_that_is_gone_is_no_place_to_rerun_in() {
             &Default::default(),
         )
         .await;
-    // Without tmux the lookup fails instead; either way nothing runs there.
     assert!(!ran.unwrap_or(false));
 }
 

@@ -6,11 +6,8 @@ use serde::Deserialize;
 use super::{await_prompt, created, herdr, shell_command, tab_command};
 use crate::{sessions::Origin, subprocess::Run, terminal::Demo};
 
-/// Lines of recent output a screen read returns.
 const SCREEN_LINES: &str = "500";
 
-/// Open a background tab for the demo and run its worker in the tab's pane
-/// once its shell is at its prompt, returning the pane.
 pub(super) async fn start(demo: &Demo<'_>) -> Result<Origin> {
     let origin = demo
         .origin
@@ -37,7 +34,6 @@ pub(super) async fn start(demo: &Demo<'_>) -> Result<Origin> {
     Ok(place)
 }
 
-/// What the demo in the pane at `place` shows, read from its server.
 pub(super) async fn screen(place: &Origin) -> Result<String> {
     let mut read = herdr(place);
     read.args([
@@ -68,7 +64,6 @@ pub(super) async fn send(place: &Origin, keys: &str) -> Result<()> {
     Ok(())
 }
 
-/// The text of a pane read: Herdr's JSON response, or its plain output.
 fn read_text(stdout: &[u8]) -> String {
     serde_json::from_slice::<Response<ReadResult>>(stdout).map_or_else(
         |_| String::from_utf8_lossy(stdout).into_owned(),

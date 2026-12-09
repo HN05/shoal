@@ -1,6 +1,3 @@
-//! The terminal hosts Shoal knows, in the order they claim a terminal, and
-//! how config sets each up: which one serves this terminal, which one is the
-//! default, and where a new place goes beside the caller.
 use std::io::IsTerminal;
 
 use super::{
@@ -22,8 +19,6 @@ fn registered() -> impl Iterator<Item = Registered> {
     HostName::ALL.iter().copied().filter_map(registration)
 }
 
-/// The host named `name` with the options its own config section gives;
-/// none for the plain terminal.
 fn registration(name: HostName) -> Option<Registered> {
     Some(match name {
         HostName::Herdr => Registered {
@@ -54,18 +49,15 @@ fn registration(name: HostName) -> Option<Registered> {
     })
 }
 
-/// A host with the options `settings` give it.
 struct Registered {
     host: &'static dyn Host,
     options: fn(&Effective) -> Options,
 }
 
-/// Every host, for what it does whatever config says.
 pub fn hosts() -> impl Iterator<Item = &'static dyn Host> {
     registered().map(|registered| registered.host)
 }
 
-/// The hosts whose programs the process that inherited `env` finds.
 pub fn installed_hosts(env: &Environment) -> Vec<HostName> {
     hosts()
         .filter(|host| host.ensure_installed(env).is_ok())
@@ -73,31 +65,17 @@ pub fn installed_hosts(env: &Environment) -> Vec<HostName> {
         .collect()
 }
 
-/// What config sets for a host, from the section of its own it may have.
 pub struct Options {
-    /// Whether the host serves the terminals it runs in.
     pub enabled: bool,
-    /// Whether it opens places, such as tabs, beside the caller.
     pub(crate) opens_places: bool,
-    /// Whether a place it opens from the caller's place splits that place
-    /// instead.
     pub(crate) opens_splits: bool,
-    /// The template for the names of the places it opens, in place of the
-    /// default.
     pub name_template: Option<String>,
-    /// The template for the name of the group it opens places in when it
-    /// has none from the caller, for a host that keeps groups.
     pub group_template: Option<String>,
-    /// Whether the places it opens for a workspace close once it is done,
-    /// over the top-level `close_when_done`.
     pub(crate) close_when_done: Option<bool>,
-    /// Whether agents and demos it runs in its places run in zmx sessions
-    /// attached there, over the top-level `nested_zmx`.
     pub(crate) nested_zmx: Option<bool>,
 }
 
 impl Options {
-    /// A host without a section: config only sets what all hosts share.
     const DEFAULT: Self = Self {
         enabled: true,
         opens_places: true,
@@ -109,14 +87,10 @@ impl Options {
     };
 }
 
-/// A host as `settings` set it up.
 pub struct Configured {
     pub host: &'static dyn Host,
     pub options: Options,
-    /// Whether the places it opens for a workspace close once it is done.
     pub closes_when_done: bool,
-    /// Whether agents and demos it runs in its places run in zmx sessions
-    /// attached there.
     pub(crate) nests_sessions: bool,
 }
 
@@ -134,27 +108,22 @@ impl Configured {
         }
     }
 
-    /// Every host as `settings` set it up, in the order they claim a terminal.
     pub fn all(settings: &Effective) -> impl Iterator<Item = Self> + '_ {
         registered()
             .map(|registered| Self::new(registered.host, (registered.options)(settings), settings))
     }
 
-    /// The host named `name`, or the plain terminal.
     pub fn named(settings: &Effective, name: HostName) -> Self {
         Self::all(settings)
             .find(|host| host.host.name() == name)
             .unwrap_or_else(|| Self::plain(settings))
     }
 
-    /// The host `default_host` names for a terminal no host serves, unless
-    /// config turns it off.
     pub(crate) fn default_host(settings: &Effective) -> Option<Self> {
         Self::all(settings)
             .find(|host| host.host.name() == settings.terminal.default_host && host.options.enabled)
     }
 
-    /// The plain terminal, which every terminal falls back to.
     pub fn plain(settings: &Effective) -> Self {
         let options = Options {
             opens_places: false,
@@ -183,14 +152,10 @@ impl Configured {
             .find(|host| host.attaches(env).is_some())
     }
 
-    /// The hosts that may run agents launched by the process that inherited
-    /// `env` in sessions, in order: this one, then, in a place of its own it
-    /// serves, the host it nests sessions of there.
     fn session_hosts(&self, env: &Environment) -> impl Iterator<Item = &'static dyn Host> {
         self.session_hosts_where(self.serves(env))
     }
 
-    /// [`Self::session_hosts`] where the host `serves` the terminal or not.
     fn session_hosts_where(&self, serves: bool) -> impl Iterator<Item = &'static dyn Host> {
         let nesting = self.nesting().filter(|_| serves);
         std::iter::once(self.host).chain(nesting)
@@ -228,7 +193,6 @@ impl Configured {
             && self.places().is_some_and(|places| places.in_group(origin))
     }
 
-    /// How the host opens places, where config lets it.
     pub fn places(&self) -> Option<&'static dyn Places> {
         self.options
             .opens_places
@@ -249,8 +213,6 @@ impl Configured {
     }
 }
 
-/// Where a new place goes: into `origin`'s group, splitting `split` when
-/// set.
 #[derive(Clone, Copy)]
 pub struct Beside<'a> {
     pub origin: Option<&'a Origin>,
@@ -258,8 +220,6 @@ pub struct Beside<'a> {
 }
 
 impl<'a> Beside<'a> {
-    /// A place of its own in `origin`'s group, as a start without the
-    /// caller's place opens.
     pub fn opening(origin: Option<&'a Origin>) -> Self {
         Self {
             origin,
@@ -268,7 +228,6 @@ impl<'a> Beside<'a> {
     }
 }
 
-/// A terminal no host serves: everything runs in place.
 struct Plain;
 
 impl Host for Plain {
@@ -289,9 +248,6 @@ pub fn current(settings: &Effective, env: &Environment) -> Configured {
     current_for(settings, &serving_hosts(env), on_terminal())
 }
 
-/// [`current`] for a terminal whose environment `serving` hosts serve, in
-/// the order they claim it, and whose stdin and stdout are `on_terminal`,
-/// as the process it runs reports them.
 pub fn current_for(settings: &Effective, serving: &[HostName], on_terminal: bool) -> Configured {
     let serves = |host: &Configured| host.options.enabled && serving.contains(&host.host.name());
     match Configured::all(settings).find(serves) {
@@ -303,9 +259,6 @@ pub fn current_for(settings: &Effective, serving: &[HostName], on_terminal: bool
     }
 }
 
-/// The hosts whose environment serves the terminal of the process that
-/// inherited `env`, in the order they claim it. The host of a session
-/// nested in another host's place does not: that place's host serves it.
 pub fn serving_hosts(env: &Environment) -> Vec<HostName> {
     let nested = super::here::nested_host(env);
     hosts()
@@ -314,16 +267,10 @@ pub fn serving_hosts(env: &Environment) -> Vec<HostName> {
         .collect()
 }
 
-/// Whether an agent launched here, by the process that inherited `env`,
-/// runs in a session its terminal attaches to, leaving the caller's shell
-/// where it was once the terminal detaches.
 pub fn keeps_agents_in_sessions(settings: &Effective, env: &Environment) -> bool {
     current(settings, env).session_host(env).is_some()
 }
 
-/// The program an agent launch here, by the process that inherited `env`,
-/// needs under `settings` besides the agent's own: that of the host it runs
-/// in a session of.
 pub(crate) fn launcher_program(settings: &Effective, env: &Environment) -> Option<&'static str> {
     let terminal = Terminal {
         shows: on_terminal(),
@@ -334,8 +281,6 @@ pub(crate) fn launcher_program(settings: &Effective, env: &Environment) -> Optio
     launcher_program_for(settings, &terminal)
 }
 
-/// [`launcher_program`] for an agent launched from `terminal`, as the
-/// process it runs reports it.
 pub fn launcher_program_for(settings: &Effective, terminal: &Terminal) -> Option<&'static str> {
     let host = current_for(settings, &terminal.hosts, terminal.shows);
     let serves = terminal.hosts.contains(&host.host.name());
@@ -345,8 +290,6 @@ pub fn launcher_program_for(settings: &Effective, terminal: &Terminal) -> Option
         .map(Attaches::launcher_program)
 }
 
-/// The hosts whose new sessions the terminal of the process that inherited
-/// `env` can attach to.
 pub fn attaching_hosts(env: &Environment) -> Vec<HostName> {
     hosts()
         .filter(|host| host.attaches(env).is_some())
@@ -389,7 +332,6 @@ pub(super) fn nested_session_variables(host: HostName, outer: HostName) -> Vec<&
         .collect()
 }
 
-/// The host named `name`, where config enables it.
 pub(crate) fn enabled_host(settings: &Effective, name: HostName) -> Option<&'static dyn Host> {
     Configured::all(settings)
         .find(|host| host.options.enabled && host.host.name() == name)
@@ -400,16 +342,12 @@ pub fn names_places(host: &dyn Host) -> bool {
     host.places().is_some_and(Places::names_places)
 }
 
-/// Where `place`, a place its host opened for `name`, runs and how to reach
-/// it, as a background start reports it; `None` for a host without places.
 pub fn background_place(place: &Origin, name: &str) -> Option<String> {
     named(place.host)
         .places()
         .map(|places| places.background_place(name))
 }
 
-/// The host named `name`, or the plain terminal, which keeps places no
-/// host does.
 pub fn named(name: HostName) -> &'static dyn Host {
     hosts().find(|host| host.name() == name).unwrap_or(&Plain)
 }

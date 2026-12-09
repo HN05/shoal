@@ -1,5 +1,3 @@
-//! zmx as a terminal host: sessions that keep terminal agents running after
-//! their terminal closes. See `docs/design/terminals.md`.
 use std::{
     collections::{BTreeMap, HashSet},
     ffi::OsString,
@@ -97,8 +95,6 @@ impl Places for Zmx {
         })
     }
 
-    /// The session, attached to this terminal until the user detaches or it
-    /// ends.
     fn show<'a>(
         &'a self,
         place: &'a Origin,
@@ -214,7 +210,6 @@ impl Closes for Zmx {
 }
 
 impl Sessions for Zmx {
-    /// The session under the recorded name, while zmx keeps it.
     fn session_at<'a>(&'a self, place: &'a Origin) -> BoxFuture<'a, Result<Option<Session>>> {
         Box::pin(async move { Ok(sessions_at(&[place]).await?.pop().flatten()) })
     }
@@ -278,13 +273,10 @@ impl Types for Zmx {
     }
 }
 
-/// Whether the process that inherited `env` could attach a new session: a
-/// terminal outside zmx.
 fn on_terminal(env: &Environment) -> bool {
     std::io::stdin().is_terminal() && std::io::stdout().is_terminal() && !in_session(env)
 }
 
-/// Whether the process that inherited `env` runs in a zmx session.
 fn in_session(env: &Environment) -> bool {
     env.is_set(SESSION_VAR)
 }
@@ -329,13 +321,11 @@ fn attach_new(zmx: &mut Command, name: &str, start: &Start<'_>) {
     }
 }
 
-/// Refuse `what`, which starts a session, without a zmx Shoal supports.
 async fn ensure_zmx(what: &str) -> Result<()> {
     ensure_program(what, Tool::Zmx.program())?;
     crate::sessions::zmx::ensure_supported().await
 }
 
-/// A name for a new session called `label` that no session zmx keeps has.
 async fn unused_name(label: &str) -> Result<String> {
     let taken = list().await?.into_iter().map(|session| session.0).collect();
     Ok(free_name(label, &taken))
@@ -368,8 +358,6 @@ async fn start_detached(start: &Start<'_>) -> Result<String> {
     Ok(name)
 }
 
-/// Start `demo` in a new detached session, whose worker ends the session
-/// once the demo stops.
 async fn start_demo(demo: &Demo<'_>) -> Result<Origin> {
     ensure_zmx("demo").await?;
     let session = unused_name(demo.label).await?;
@@ -405,8 +393,6 @@ async fn nest_demo(demo: &Demo<'_>) -> Result<Nested> {
     })
 }
 
-/// The labels of `demo`'s session: its workspace's, Shoal's and the
-/// demo's own.
 fn demo_labels(demo: &Demo<'_>) -> Result<Vec<String>> {
     Ok(vec![
         owner_label(Owner::Workspace(demo.workspace)),
@@ -416,7 +402,6 @@ fn demo_labels(demo: &Demo<'_>) -> Result<Vec<String>> {
     ])
 }
 
-/// A detached session's shell setup and ownership labels.
 #[derive(Default)]
 struct NewSession<'a> {
     environment: &'a [(&'a str, String)],
@@ -563,11 +548,8 @@ async fn stalled_start(session: &str) -> Option<String> {
     })
 }
 
-/// How many lines of a stalled start's screen its error shows.
 const STALLED_SCREEN_LINES: usize = 10;
 
-/// The last [`STALLED_SCREEN_LINES`] of `screen` up to its last line with
-/// text.
 fn last_lines(screen: &str) -> String {
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let end = (lines.iter())
@@ -576,7 +558,6 @@ fn last_lines(screen: &str) -> String {
     lines[end.saturating_sub(STALLED_SCREEN_LINES)..end].join("\n")
 }
 
-/// The session's scrollback as plain text.
 async fn demo_screen(session: &str) -> Result<String> {
     let mut history = Command::new(Tool::Zmx.program());
     crate::env::hand_down(history.as_std_mut());
@@ -588,7 +569,6 @@ async fn demo_screen(session: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Type `keys` into the session as they are, control characters included.
 async fn send_keys(session: &str, keys: &str) -> Result<()> {
     let mut send = Command::new(Tool::Zmx.program());
     crate::env::hand_down(send.as_std_mut());
@@ -622,7 +602,6 @@ async fn label_current(state: &Path, owner: Owner<'_>, env: &Environment) -> Res
     Ok(())
 }
 
-/// Attach this terminal to `session` until the user detaches or it ends.
 async fn attach(session: &str, env: &Environment) -> Result<()> {
     ensure_program("attach", Tool::Zmx.program())?;
     let mut zmx = Command::new(Tool::Zmx.program());
@@ -635,7 +614,6 @@ async fn attach(session: &str, env: &Environment) -> Result<()> {
     ended(status, env)
 }
 
-/// Restore the terminal after zmx left it, refusing a failed zmx.
 fn ended(status: ExitStatus, env: &Environment) -> Result<()> {
     crate::execution::reset_input_modes(env);
     if !status.success() {
@@ -664,8 +642,6 @@ async fn sessions_at(places: &[&Origin]) -> Result<Vec<Option<Session>>> {
         .collect()
 }
 
-/// Whether the session with `fields` under `place`'s name is `place`, the
-/// instance it recorded when it has one.
 fn is_instance(fields: &Fields, place: &Origin) -> bool {
     place
         .instance

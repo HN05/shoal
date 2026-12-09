@@ -42,9 +42,7 @@ fn a_watch_follows_only_the_session_it_began_with() {
     assert_eq!(instance(&sessions[0].1), "7:100");
     assert!(hosts(watched("fix", Some("7:100"))));
     assert!(hosts(watched("fix", None)));
-    // A later session of the same workspace under the same name.
     assert!(!hosts(watched("fix", Some("6:90"))));
-    // Another workspace's session, an unlabelled one, or none at all.
     assert!(!hosts(watched("other", None)));
     assert!(!hosts(watched("bare", None)));
     assert!(!hosts(watched("gone", None)));

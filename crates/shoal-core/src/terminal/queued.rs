@@ -1,6 +1,3 @@
-//! The starts the daemon runs later for a terminal that queued them, which
-//! has none of its own: where they come from, whether a host can take them,
-//! and running one in the place an agent stopped in.
 use std::ffi::OsString;
 
 use anyhow::{Context as _, Result};
@@ -18,17 +15,10 @@ use crate::{
 
 pub const NO_QUEUED_HOST: &str = "no terminal host can start queued agents";
 
-/// Refuse a background start that the daemon's worker could not run from
-/// the terminal of the process that inherited `env` under `settings`: one
-/// no host takes, or whose first host a queued start from there would try
-/// is not installed.
 pub fn ensure_background(settings: &Effective, env: &Environment) -> Result<()> {
     ensure_background_near(settings, current_origin(env).as_ref(), env)
 }
 
-/// [`ensure_background`] for a start queued with `queued`, which records the
-/// place its caller's terminal runs in, as [`super::start_environment`]
-/// gives it.
 pub fn ensure_queued_background(
     settings: &Effective,
     queued: &std::collections::BTreeMap<String, String>,
@@ -41,9 +31,6 @@ pub fn ensure_queued_background(
     ensure_background_near(settings, origin.as_ref(), env)
 }
 
-/// Refuse a background start from `origin` that no host takes under
-/// `settings`, or whose first host the process that inherited `env` does
-/// not reach.
 fn ensure_background_near(
     settings: &Effective,
     origin: Option<&Origin>,
@@ -65,8 +52,6 @@ pub fn queued_origin(env: &Environment) -> Result<Option<Origin>> {
     }
 }
 
-/// The origin a queued start recorded: a place, or none for a start from
-/// no terminal.
 fn recorded_origin(recorded: &str) -> Result<Option<Origin>> {
     serde_json::from_str(recorded).context("invalid queued start origin")
 }

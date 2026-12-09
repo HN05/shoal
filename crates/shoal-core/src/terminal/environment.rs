@@ -1,5 +1,3 @@
-//! What work the daemon runs later, away from any terminal, such as a start
-//! or a place watcher it restarts, needs from the place it comes from.
 use std::collections::BTreeMap;
 
 use super::{Host, Places, here::current_origin, hosts, named};
@@ -17,7 +15,6 @@ pub fn place_environment(host: HostName, env: &Environment) -> BTreeMap<String, 
         .collect()
 }
 
-/// The variables of `host` that name a place and choose its server.
 pub fn place_variable_names(host: HostName) -> impl Iterator<Item = &'static str> {
     (named(host).places().into_iter())
         .flat_map(|places| {
@@ -29,9 +26,6 @@ pub fn place_variable_names(host: HostName) -> impl Iterator<Item = &'static str
         .copied()
 }
 
-/// What a start the daemon runs later for the process that inherited
-/// `inherited` needs, without a terminal: the place it comes from, the
-/// hosts' servers the process chooses, and the output setting.
 pub fn start_environment(inherited: &Environment) -> BTreeMap<String, String> {
     let mut env = BTreeMap::from([env::output_setting(inherited)]);
     let origin = current_origin(inherited).and_then(|origin| serde_json::to_string(&origin).ok());
@@ -79,7 +73,6 @@ pub fn apply_start_environment(
     }
 }
 
-/// The recorded origin of a start that comes from no place.
 const NO_ORIGIN: &str = "null";
 
 /// The variables that choose a host's server, with the values `var` gives
