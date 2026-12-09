@@ -82,7 +82,7 @@ async fn busy_request(priority: u8, from_space: bool) -> (Fixture, bool) {
     fixture.sleep(&execution).await;
     let manager = &fixture.manager;
     let id = fixture.workspace.id.clone();
-    let priority = shoal_schedule::priority::Priority::try_from(priority).unwrap();
+    let priority = shoal_protocol::priority::Priority::try_from(priority).unwrap();
     let given = manager.spaces.give_priority(&id, Some(priority));
     given.await.unwrap();
     let repository = fixture.workspace.repository_id().clone();
