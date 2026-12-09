@@ -1016,5 +1016,17 @@
     "sender": "shoal",
     "seq": 82,
     "wakes": false
+  },
+  {
+    "created_at": 0,
+    "for_user": false,
+    "id": 83,
+    "kind": "rollout",
+    "message": "Seen",
+    "read": false,
+    "recipient_id": "00000000-0000-0000-0000-000000000000",
+    "sender": "shoal",
+    "seq": 83,
+    "wakes": false
   }
 ]

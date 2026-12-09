@@ -88,3 +88,5 @@ INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user
 INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (83,83,0,'shoal','00000000-0000-0000-0000-000000000000',NULL,0,0,0,0,'{"kind":"saved_work_unreadable","space":null,"subject":null,"message":"Unreadable","relayed_files":[]}');
 INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (100,100,0,'user','00000000-0000-0000-0000-000000000000',NULL,0,0,0,0,'{"kind":"message","space":null,"subject":null,"message":"Rebase onto main","relayed_files":[]}');
 COMMIT;
+-- At daemon-base migration 6, which deletes the alert that held its number, an alert of a kind the floor lacked:
+INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,read,in_chat,record) VALUES (83,83,0,'shoal','00000000-0000-0000-0000-000000000000',NULL,0,0,0,0,'{"kind":"rollout","space":null,"subject":null,"message":"Seen","relayed_files":[]}');
