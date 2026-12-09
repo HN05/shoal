@@ -1388,7 +1388,8 @@ capacity and no machine holds its claim back.
 The hub grants at once a bidder that is the only joined machine that fits
 the start, by last reports, or a bidder in free room that no machine yet to
 bid outranks, since no later bid could beat it. A bidder that must displace
-waits for the window to close, since any later bid in free room beats it.
+waits for the window to close while a machine that fits has yet to bid, since
+a later bid in free room beats it.
 
 A grant writes the record's grant as before, and every other bid of the window
 loses. A bid for a start the hub already granted the bidder wins again, so a

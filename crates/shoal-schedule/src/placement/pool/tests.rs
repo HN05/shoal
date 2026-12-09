@@ -270,6 +270,15 @@ fn a_bid_that_must_displace_waits_for_the_window_to_close() {
 }
 
 #[test]
+fn a_bid_that_must_displace_is_granted_at_once_when_every_machine_has_bid() {
+    let server = with_memory(machine("server", 2, 0), 8);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk.clone()]);
+    let bids = [displacing(&server), displacing(&desk)];
+    assert_eq!(arbitrate(&snapshot, &bids, 2, false), granted("server"));
+}
+
+#[test]
 fn of_bids_that_must_displace_the_best_ranked_is_granted() {
     let server = with_memory(machine("server", 2, 0), 8);
     let desk = with_memory(machine("desk", 1, 0), 2);
