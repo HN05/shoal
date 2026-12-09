@@ -117,6 +117,10 @@ pub enum HeldBy {
         model: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         upstream: Option<String>,
+        /// The other machine of the hub that reported the limit; none for
+        /// one this machine met.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reported_by: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         next_probe: Option<crate::time::UnixTime>,
     },

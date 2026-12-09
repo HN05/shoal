@@ -66,9 +66,15 @@ fn a_retry_waits_for_the_standing_limit_its_proxy_last_met() {
     let mut limits = Limits::default();
     let execution = ExecutionId::from("agent");
     assert_eq!(waited(&limits, &execution, LIMITED, at(0)), None);
-    limits.keep(&execution, None, keyed("haiku"), met(500));
-    limits.keep(&execution, None, keyed("opus"), met(1_000));
-    limits.keep(&"other".into(), None, keyed("opus"), met(2_000));
+    limits.keep(&execution, None, keyed("haiku"), met(500), UnixTime::EPOCH);
+    limits.keep(&execution, None, keyed("opus"), met(1_000), UnixTime::EPOCH);
+    limits.keep(
+        &"other".into(),
+        None,
+        keyed("opus"),
+        met(2_000),
+        UnixTime::EPOCH,
+    );
     let expected = Waited {
         key: waited_key(&keyed("opus")),
         until: at(2_000),
@@ -83,7 +89,13 @@ fn a_retry_waits_for_the_standing_limit_its_proxy_last_met() {
 fn a_failure_no_limit_caused_waits_for_no_key() {
     let mut limits = Limits::default();
     let execution = ExecutionId::from("agent");
-    limits.keep(&execution, None, keyed("haiku"), met(1_000));
+    limits.keep(
+        &execution,
+        None,
+        keyed("haiku"),
+        met(1_000),
+        UnixTime::EPOCH,
+    );
     for failure in [
         TurnFailure::ServerError,
         TurnFailure::Overloaded,
@@ -99,7 +111,13 @@ fn a_failure_no_limit_caused_waits_for_no_key() {
 fn a_limit_of_an_agents_own_login_holds_no_retry() {
     let mut limits = Limits::default();
     let execution = ExecutionId::from("agent");
-    limits.keep(&execution, None, own_login("opus"), met(1_000));
+    limits.keep(
+        &execution,
+        None,
+        own_login("opus"),
+        met(1_000),
+        UnixTime::EPOCH,
+    );
     assert_eq!(waited(&limits, &execution, LIMITED, at(0)), None);
 }
 

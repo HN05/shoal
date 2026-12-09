@@ -359,6 +359,13 @@ probe itself, which then finds nothing early.
 The daemon log and `held_by` name a limit's model and upstream, never its
 account.
 
+### Across a hub
+
+The machines of a hub share the limits, lifts and probes of the keys of
+proxies with their own `upstream` and `key`, as
+[Upstream limits](hub.md#upstream-limits) says. Another machine's limit holds
+the queued agents of its key here, and its lift lifts them.
+
 ## CI jobs
 
 CI jobs go through the same admission and order as agents. A waiting job's

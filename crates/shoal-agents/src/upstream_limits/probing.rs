@@ -8,6 +8,7 @@ use anyhow::{Context, Result, ensure};
 use shoal_core::paths::StateFiles as _;
 use shoal_core::proxy::refused;
 use shoal_protocol::executions::ServiceLimit;
+use shoal_protocol::hub::upstream_limits::{LiftedBy, ReportedLift};
 use shoal_proxy::{Probed, StoredRequest};
 
 use super::standing::{Met, Route};
@@ -39,6 +40,8 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
                     agents.probe(chosen).await;
                 }
             }
+                }
+            }
             Err(error) => log!("upstream probes: {error:#}"),
         }
         tokio::time::sleep(PASS_EVERY).await;
@@ -59,7 +62,7 @@ impl Agents {
     /// Forget the requests kept for the limits that no longer stand at
     /// `now`, which their named end lifted.
     async fn forget_lapsed_upstream_limits(&self, now: UnixTime) {
-        let lapsed = self.upstream_limits.lock().unwrap().forget_lapsed(now);
+        let lapsed = self.change_upstream_limits(now, |limits| limits.forget_lapsed(now));
         for key in lapsed {
             self.forget_refused_requests(&key).await;
         }
@@ -116,7 +119,7 @@ impl Agents {
     async fn probe(&self, chosen: Chosen) {
         let now = UnixTime::now();
         // A probe that cannot go counts too, so it waits for the next one.
-        (self.upstream_limits.lock().unwrap()).probed(&chosen.key, now);
+        self.change_upstream_limits(now, |limits| limits.probed(&chosen.key, now));
         match self.send_probe(&chosen).await {
             Ok(probed) => self.probed(&chosen, probed, now).await,
             Err(error) => log!("{} not sent: {error:#}", Probe(&chosen)),
@@ -160,7 +163,12 @@ impl Agents {
         match probed {
             Probed::Answered => {
                 let why = format!("{} got an answer", Probe(chosen));
-                self.lift_upstream_limit(&chosen.key, why).await;
+                let found = ReportedLift {
+                    at: now,
+                    by: LiftedBy::Probe,
+                };
+                self.lift_upstream_limit(&chosen.key, why, Some(found))
+                    .await;
             }
             Probed::Limited {
                 failure,
@@ -186,11 +194,10 @@ impl Agents {
         now: UnixTime,
     ) {
         let met = self.refusal(chosen, failure, wait, now);
-        {
-            let mut limits = self.upstream_limits.lock().unwrap();
+        self.change_upstream_limits(now, |limits| {
             limits.refused(&chosen.key, now, retry_after.map(|wait| now + wait));
-            limits.keep(&chosen.execution, None, chosen.key.clone(), met);
-        }
+            limits.keep(&chosen.execution, None, chosen.key.clone(), met, now);
+        });
         let until = met.until.local_seconds();
         log!("{} refused until {until}", Probe(chosen));
         (self.hold_limited_retries(&chosen.execution, &chosen.key, met.until)).await;
@@ -208,7 +215,7 @@ impl Agents {
         now: UnixTime,
     ) -> Met {
         let limits = self.upstream_limits.lock().unwrap();
-        let api = (limits.standing(now).get(&chosen.key)).and_then(|met| met.api);
+        let api = (limits.standing(now).get(&chosen.key)).and_then(|standing| standing.met.api);
         Met {
             limit: match failure {
                 shoal_proxy::Failure::Exhausted => ServiceLimit::Exhausted,

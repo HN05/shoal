@@ -511,6 +511,38 @@ hub. The hub carries them:
   never in its store, and keeps them while its link is down.
 - The hub's own machine reads the hub's copies.
 
+### Upstream limits
+
+The machines of a hub share their [upstream limits](queue.md#upstream-limits)
+by key, so that one machine's limit holds every machine's agents of that key,
+and one machine's lift wakes them all. A key is shared when its proxy sends
+its own key: its upstream, its account's fingerprint and its model. A limit
+of an agent's own login stays on its machine.
+
+- Each machine reports, per key, the limit its proxies met last, with its
+  kind, its end and when it heard of it; the last lift it found, with when
+  and whether a probe or an agent's request got the answer; and its last
+  probe. It reports the whole set once its link opens, then each change. A
+  limit's end needs no report of its own, since the limit carries it.
+- The hub keeps each machine's report in memory and writes the others' on a
+  stream each member keeps open on its link: all of them, then each change.
+  It drops a revoked or departed machine's report. The hub's own machine
+  reports and follows through the hub's copies.
+- A member keeps what it last heard while its link is down, and goes on
+  probing and lifting by itself.
+
+Each machine merges the reports of a key itself. The newer limit replaces an
+older one, and a limit stands while its end has not passed and no lift came
+at or after it. The merge gives the same result in any order and for a report
+taken twice, so every machine finds the same limit standing. Times come from
+each machine's clock.
+
+A lift from another machine lifts this machine's limits of the key that came
+before it, and retries the turns that wait for the key. Another machine's
+limit holds this machine's queued agents of the key, and `held_by` names the
+machine. The daemon log names the machine that met or lifted each limit it
+hears of.
+
 ## Requests across machines
 
 The daemon alone decides where a request runs. Each request kind declares

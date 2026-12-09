@@ -34,10 +34,10 @@ pub fn waited(
         return None;
     }
     let key = limits.last(execution)?;
-    let met = limits.standing(now).remove(key)?;
+    let standing = limits.standing(now).remove(key)?;
     Some(Waited {
         key: WaitedKey::of(key)?,
-        until: met.until,
+        until: standing.met.until,
     })
 }
 

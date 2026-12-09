@@ -1,8 +1,9 @@
 //! The limits proxied agents' proxies found their upstreams under, as their
 //! wrappers report them, keyed by where the refused requests went and the
-//! model they named. They live only in memory: the proxy lives and dies
-//! with the wrapper, which reports them again. The daemon log names each
-//! limit reported and lifted, which nothing else keeps.
+//! model they named, and those the hub's other machines report. They live
+//! only in memory: the proxy lives and dies with the wrapper, which reports
+//! them again. The daemon log names each limit reported and lifted, which
+//! nothing else keeps.
 use std::{collections::HashMap, fmt::Display, time::Duration};
 
 use crate::time::UnixTime;
@@ -12,6 +13,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::agent::Agent;
 use shoal_protocol::executions::LimitKey;
+use shoal_protocol::hub::upstream_limits::{LiftedBy, ReportedLift};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::Agents;
@@ -22,13 +24,14 @@ use crate::log;
 use crate::model::HeldBy;
 pub use shoal_protocol::executions::UpstreamLimit;
 
+pub mod elsewhere;
 pub mod holds;
 pub mod probes;
 pub mod probing;
 pub mod sharing;
 pub mod standing;
 
-use standing::{Key, Met, Route};
+use standing::{Key, Limits, Met, Route};
 
 /// How long a limit whose upstream named no end stands after it was last
 /// reported: a new agent does not run into it at once, and one finds out
@@ -87,16 +90,27 @@ impl Agents {
         };
         (self.upstream_limits.lock().unwrap()).learn_account(tool.as_ref(), &key);
         let why = format!("the upstream answered execution {execution}");
-        self.lift_upstream_limit(&key, why).await;
+        let found = ReportedLift {
+            at: UnixTime::now(),
+            by: LiftedBy::Answer,
+        };
+        self.lift_upstream_limit(&key, why, Some(found)).await;
         Ok(())
     }
 
     /// Lift the limits of `key` for `why`, forgetting the requests kept to
     /// probe it, retry the turns that wait for it, and let the queue decide
     /// again when one stood. A retry's wait outlasts the limits in memory,
-    /// so it lifts whether or not one stood.
-    async fn lift_upstream_limit(&self, key: &Key, why: impl Display) {
-        let lifted = self.upstream_limits.lock().unwrap().lift(key);
+    /// so it lifts whether or not one stood. A lift this machine `found`
+    /// goes to the hub's other machines too.
+    pub(crate) async fn lift_upstream_limit(
+        &self,
+        key: &Key,
+        why: impl Display,
+        found: Option<ReportedLift>,
+    ) {
+        let now = UnixTime::now();
+        let lifted = self.change_upstream_limits(now, |limits| limits.lift(key, found, now));
         self.forget_refused_requests(key).await;
         self.lift_limited_retries(key).await;
         if lifted.is_empty() {
@@ -130,16 +144,16 @@ impl Agents {
     ) -> Result<()> {
         let tool = self.execution_tool(&execution).await?;
         self.forget_gone_upstream_limits().await?;
-        let met = Met::of(&limit, UnixTime::now(), UNNAMED_LIMIT_FOR);
+        let now = UnixTime::now();
+        let met = Met::of(&limit, now, UNNAMED_LIMIT_FOR);
         let Some(key) = Key::of(limit.key, tool.clone()) else {
             log!("upstream limit of execution {execution}, which runs no known tool, ignored");
             return Ok(());
         };
-        let changed = {
-            let mut limits = self.upstream_limits.lock().unwrap();
-            limits.refused(&key, UnixTime::now(), limit.retry_at);
-            limits.keep(&execution, tool.as_ref(), key.clone(), met)
-        };
+        let changed = self.change_upstream_limits(now, |limits| {
+            limits.refused(&key, now, limit.retry_at);
+            limits.keep(&execution, tool.as_ref(), key.clone(), met, now)
+        });
         if changed {
             log!("{}", Reported(&execution, &key, met));
         }
@@ -154,11 +168,28 @@ impl Agents {
         let gone = (self.store)
             .read(move |db| gone_executions(db, kept))
             .await?;
-        let mut limits = self.upstream_limits.lock().unwrap();
-        for execution in &gone {
-            limits.forget_execution(execution);
-        }
+        self.change_upstream_limits(UnixTime::now(), |limits| {
+            for execution in &gone {
+                limits.forget_execution(execution);
+            }
+        });
         Ok(())
+    }
+
+    /// Change the upstream limits with `change` at `now`, and report what
+    /// this machine shares of them to the hub's other machines.
+    pub(crate) fn change_upstream_limits<T>(
+        &self,
+        now: UnixTime,
+        change: impl FnOnce(&mut Limits) -> T,
+    ) -> T {
+        let (changed, report) = {
+            let mut limits = self.upstream_limits.lock().unwrap();
+            let changed = change(&mut limits);
+            (changed, limits.report(now))
+        };
+        self.shared_limits.report(report);
+        changed
     }
 
     /// The tool `execution` runs, while its record lasts.
@@ -171,7 +202,8 @@ impl Agents {
 
     /// Forget the limits `execution`'s proxy reported, if any, for `why`.
     pub(crate) fn forget_upstream_limit(&self, execution: &ExecutionId, why: impl Display) {
-        let forgotten = self.upstream_limits.lock().unwrap().forget(execution);
+        let forgotten =
+            self.change_upstream_limits(UnixTime::now(), |limits| limits.forget(execution));
         for (key, met) in forgotten {
             log!("{} lifted: {why}", Reported(execution, &key, met));
         }
@@ -192,9 +224,9 @@ impl Agents {
         (queued.into_iter())
             .filter_map(|queued| {
                 let sends = sends(&limits, &queued);
-                let (key, met) = holds::holding(&sends, &standing)?;
-                let next_probe = limits.next_probe(key, met);
-                Some((queued.entry, holds::held_by(key, met, next_probe)))
+                let (key, standing) = holds::holding(&sends, &standing)?;
+                let next_probe = limits.next_probe(key, &standing.met);
+                Some((queued.entry, holds::held_by(key, standing, next_probe)))
             })
             .collect()
     }

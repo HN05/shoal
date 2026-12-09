@@ -130,6 +130,9 @@ pub struct Agents {
     /// The limits proxied executions' proxies found their upstreams under,
     /// which a turn retry's write reads.
     upstream_limits: Arc<std::sync::Mutex<upstream_limits::standing::Limits>>,
+    /// What this machine shares of its upstream limits with the hub's other
+    /// machines, and what the hub told of theirs.
+    shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
     /// Where admission reads the free space of filesystems.
     free_space: capacity::FreeSpace,
     /// The processes that hold this daemon run's claims on saved work.
@@ -153,6 +156,7 @@ impl Agents {
         operations: Arc<Operations>,
         paths: Paths,
         inventories: crate::process::identity::Inventories,
+        shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
         records: Arc<dyn daemon::Records>,
         removals: Arc<dyn daemon::Removals>,
         session_hosts: Vec<Arc<dyn shoal_core::sessions::Host>>,
@@ -186,6 +190,7 @@ impl Agents {
             overload_recovery: Default::default(),
             proxy_retries: Default::default(),
             upstream_limits: Default::default(),
+            shared_limits,
             free_space: Default::default(),
             claimants: Default::default(),
         }
@@ -230,6 +235,13 @@ impl Agents {
     #[cfg(any(test, feature = "test-support"))]
     pub fn upstream_limits(&self) -> &std::sync::Mutex<upstream_limits::standing::Limits> {
         &self.upstream_limits
+    }
+
+    /// What this machine shares of its upstream limits with the hub's
+    /// other machines, and what the hub told of theirs.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn shared_limits(&self) -> &shoal_daemon_base::shared_limits::SharedLimits {
+        &self.shared_limits
     }
 
     /// Replace the hosts whose sessions agents run in, as a test injects.

@@ -63,7 +63,7 @@ pub fn due(limits: &Limits, chosen: Vec<Chosen>, now: UnixTime) -> Vec<Chosen> {
     (chosen.into_iter())
         .filter(|chosen| {
             (standing.get(&chosen.key))
-                .and_then(|met| limits.next_probe(&chosen.key, met))
+                .and_then(|standing| limits.next_probe(&chosen.key, &standing.met))
                 .is_some_and(|next| next <= now)
         })
         .collect()

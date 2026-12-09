@@ -8,7 +8,9 @@ use shoal_protocol::agent::Agent;
 use shoal_protocol::executions::{
     LimitKey, ServiceLimit, UpstreamAccount, UpstreamApi, UpstreamLimit,
 };
+use shoal_protocol::hub::upstream_limits::{LimitsReport, ReportedLift};
 
+use super::sharing::{Shared, Taken, merge::Merged};
 use crate::time::UnixTime;
 
 /// Where the requests a limit refused went.
@@ -86,6 +88,14 @@ impl Met {
     }
 }
 
+/// A limit that stands, with the name of the other machine that reported
+/// it; none for one this machine's proxies met.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Standing {
+    pub met: Met,
+    pub by: Option<String>,
+}
+
 /// When requests of a key were last tried while its limit stood.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Attempts {
@@ -122,22 +132,30 @@ pub struct Limits {
     /// The execution whose kept request a probe of each key sends, as the
     /// last probe pass chose it.
     probe_requests: HashMap<Key, ExecutionId>,
+    /// What this machine shares with a hub's other machines, and what it
+    /// heard of theirs.
+    shared: Shared,
 }
 
 impl Limits {
     /// Keep `met` for `key`, as `execution`'s proxy, of an agent of `tool`,
-    /// reported it; whether it changed.
+    /// reported it at `now`; whether it changed.
     pub fn keep(
         &mut self,
         execution: &ExecutionId,
         tool: Option<&Agent>,
         key: Key,
         met: Met,
+        now: UnixTime,
     ) -> bool {
         self.learn_account(tool, &key);
         self.last.insert(execution.clone(), key.clone());
-        let previous = (self.met.entry(execution.clone()).or_default()).insert(key, met);
-        previous != Some(met)
+        let previous = (self.met.entry(execution.clone()).or_default()).insert(key.clone(), met);
+        let changed = previous != Some(met);
+        if changed {
+            self.shared.met(&key, now);
+        }
+        changed
     }
 
     /// Note that a proxy reported a refusal of `key` at `at`, whose
@@ -188,6 +206,7 @@ impl Limits {
     /// Forget when the keys whose limits no longer stand at `now` were
     /// tried, returning those keys.
     pub fn forget_lapsed(&mut self, now: UnixTime) -> Vec<Key> {
+        self.shared.forget_lapsed(&self.standing_here(now), now);
         let standing = self.standing(now);
         let lapsed: Vec<Key> = (self.attempts.keys())
             .filter(|key| !standing.contains_key(*key))
@@ -224,8 +243,19 @@ impl Limits {
         self.last.remove(execution);
     }
 
-    /// Lift the limits of `key`, on every execution, returning them.
-    pub fn lift(&mut self, key: &Key) -> Vec<(ExecutionId, Met)> {
+    /// Lift the limits of `key`, on every execution, returning them. A
+    /// lift this machine `found` at `now` is kept for the hub's other
+    /// machines while a limit of the key stands.
+    pub fn lift(
+        &mut self,
+        key: &Key,
+        found: Option<ReportedLift>,
+        now: UnixTime,
+    ) -> Vec<(ExecutionId, Met)> {
+        if let Some(found) = found.filter(|_| self.standing(now).contains_key(key)) {
+            self.shared.found(key, found);
+        }
+        self.shared.lifted(key);
         self.attempts.remove(key);
         self.probe_requests.remove(key);
         let mut lifted = Vec::new();
@@ -236,9 +266,32 @@ impl Limits {
         lifted
     }
 
-    /// Each key's limit that still stands at `now`: of several, the one
-    /// that stands longest.
-    pub fn standing(&self, now: UnixTime) -> HashMap<Key, Met> {
+    /// Each key's limit that stands at `now`, on this machine or on
+    /// another of the hub: the newer of the two.
+    pub fn standing(&self, now: UnixTime) -> HashMap<Key, Standing> {
+        let mut standing: HashMap<Key, Standing> = (self.standing_here(now).into_iter())
+            .map(|(key, met)| (key, Standing { met, by: None }))
+            .collect();
+        for (key, heard) in self.shared.standing(now) {
+            let here = (self.shared.reported(key)).filter(|_| standing.contains_key(key));
+            if here.is_some_and(|reported| reported >= heard.value.reported) {
+                continue;
+            }
+            let limit = &heard.value;
+            let met = Met {
+                limit: limit.limit,
+                until: limit.until,
+                api: limit.api,
+            };
+            let by = Some(heard.machine.clone());
+            standing.insert(key.clone(), Standing { met, by });
+        }
+        standing
+    }
+
+    /// Each key's limit of this machine's proxies that still stands at
+    /// `now`: of several, the one that stands longest.
+    fn standing_here(&self, now: UnixTime) -> HashMap<Key, Met> {
         let mut longest: HashMap<Key, Met> = HashMap::new();
         for (key, met) in self.met.values().flatten() {
             if met.until <= now {
@@ -250,6 +303,17 @@ impl Limits {
             }
         }
         longest
+    }
+
+    /// Take `elsewhere`, what the hub's other machines' reports say now,
+    /// at `now`, returning what it brings.
+    pub fn take_elsewhere(&mut self, elsewhere: HashMap<Key, Merged>, now: UnixTime) -> Taken {
+        self.shared.take(elsewhere, now)
+    }
+
+    /// What this machine reports to the hub's other machines at `now`.
+    pub fn report(&self, now: UnixTime) -> LimitsReport {
+        self.shared.report(&self.standing_here(now), &self.attempts)
     }
 
     /// The key of the last limit `execution`'s proxy met.

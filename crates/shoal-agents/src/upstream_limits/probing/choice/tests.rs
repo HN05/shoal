@@ -32,7 +32,7 @@ fn limited(ago: Duration) -> Limits {
         until: now() + 24 * 60 * MINUTE,
         api: None,
     };
-    limits.keep(&ExecutionId::from("met"), None, glm(), met);
+    limits.keep(&ExecutionId::from("met"), None, glm(), met, UnixTime::EPOCH);
     limits.refused(
         &glm(),
         UnixTime::from_seconds(now().seconds() - ago.as_secs() as i64),

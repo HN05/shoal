@@ -84,7 +84,7 @@ impl Manager {
             Arc::new(super::hub_service::HubRecords),
             http,
             shared_polls.clone(),
-            shared_limits,
+            shared_limits.clone(),
         ));
         let file_access = Arc::new(super::file_access::FileAccess::default());
         let space_removals = crate::daemon::removing::Removing::default();
@@ -147,6 +147,7 @@ impl Manager {
             operations.clone(),
             paths.clone(),
             inventories.clone(),
+            shared_limits,
             Arc::new(super::agent_service::AgentRecords),
             Arc::new(super::agent_service::SpaceRemovals(space_removals.clone())),
             // Tests inject hosts and never discover or close the user's

@@ -31,7 +31,7 @@ async fn limited(now: UnixTime) -> Fixture {
     };
     {
         let mut limits = fixture.agents.upstream_limits().lock().unwrap();
-        limits.keep(&execution, None, key.clone(), met);
+        limits.keep(&execution, None, key.clone(), met, now);
         limits.refused(&key, now, None);
     }
     let request = serde_json::from_value(serde_json::json!({
@@ -78,7 +78,9 @@ async fn a_refused_probe_keeps_the_limit_until_the_end_it_names() {
     fixture.agents.probed(&chosen(), refused, later).await;
     let limits = fixture.agents.upstream_limits().lock().unwrap();
     let standing = limits.standing(later);
-    let until = standing.get(&chosen().key).map(|met| met.until);
+    let until = standing
+        .get(&chosen().key)
+        .map(|standing| standing.met.until);
     assert_eq!(until, Some(later + Duration::from_secs(7200)));
     let attempts = limits.attempts(&chosen().key).copied().unwrap();
     assert_eq!(attempts.retry_at, Some(later + Duration::from_secs(1200)));
@@ -92,7 +94,7 @@ async fn another_failure_leaves_the_limit_as_it_was() {
     let failed = Probed::Failed(shoal_proxy::Failure::ServerError);
     fixture.agents.probed(&chosen(), failed, now).await;
     let limits = fixture.agents.upstream_limits().lock().unwrap();
-    let until = limits.standing(now).get(&chosen().key).map(|met| met.until);
+    let until = (limits.standing(now).get(&chosen().key)).map(|standing| standing.met.until);
     assert_eq!(until, Some(now + Duration::from_secs(3600)));
     assert!(kept(&fixture), "the request went while its limit stands");
 }

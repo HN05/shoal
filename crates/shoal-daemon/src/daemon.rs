@@ -327,6 +327,12 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "upstream probes", |manager| {
         shoal_agents::upstream_limits::probing::run(manager.agents.clone(), manager)
     });
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "shared upstream limits",
+        |manager| shoal_agents::upstream_limits::elsewhere::follow(manager.agents.clone()),
+    );
     spawn_supervised(&mut background, &manager, "interrupted moves", |manager| {
         moves::finish_interrupted(manager.daemon())
     });

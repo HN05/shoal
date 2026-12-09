@@ -6,7 +6,7 @@ use shoal_core::proxy::Route as ProxyRoute;
 use shoal_protocol::agent::Agent;
 use shoal_protocol::executions::UpstreamAccount;
 
-use super::standing::{Key, Met, Route};
+use super::standing::{Key, Route, Standing};
 use crate::model::HeldBy;
 use crate::time::UnixTime;
 
@@ -29,20 +29,24 @@ pub struct Sends {
 /// as, with its key, if any: that of the restore's last key when it named a
 /// model, and else that of its model through its tool's proxy. An agent
 /// with no known model starts, and meets a limit itself.
-pub fn holding<'a>(sends: &Sends, standing: &'a HashMap<Key, Met>) -> Option<(&'a Key, &'a Met)> {
+pub fn holding<'a>(
+    sends: &Sends,
+    standing: &'a HashMap<Key, Standing>,
+) -> Option<(&'a Key, &'a Standing)> {
     (standing.iter())
         .filter(|(key, _)| sends.would_send(key))
-        .max_by_key(|(_, met)| met.until)
+        .max_by_key(|(_, standing)| standing.met.until)
 }
 
-/// What a limit `met` of `key` holds an agent back by, which a probe tries
-/// again at `next_probe`, if any.
-pub fn held_by(key: &Key, met: &Met, next_probe: Option<UnixTime>) -> HeldBy {
+/// What a limit `standing` of `key` holds an agent back by, which a probe
+/// tries again at `next_probe`, if any.
+pub fn held_by(key: &Key, standing: &Standing, next_probe: Option<UnixTime>) -> HeldBy {
     HeldBy::UpstreamLimit {
-        limit: met.limit,
-        until: met.until,
+        limit: standing.met.limit,
+        until: standing.met.until,
         model: key.model.clone(),
         upstream: key.upstream().map(str::to_owned),
+        reported_by: standing.by.clone(),
         next_probe,
     }
 }

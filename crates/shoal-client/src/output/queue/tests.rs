@@ -32,6 +32,7 @@ fn an_upstream_limit_names_its_model_and_upstream_when_it_knows_them() {
         until,
         model: model.map(str::to_owned),
         upstream: upstream.map(str::to_owned),
+        reported_by: None,
         next_probe: None,
     };
     let at = until.local_minutes();
@@ -46,7 +47,7 @@ fn an_upstream_limit_names_its_model_and_upstream_when_it_knows_them() {
 }
 
 #[test]
-fn an_upstream_limit_names_its_next_probe_when_one_is_due() {
+fn an_upstream_limit_names_the_machine_that_reported_it_and_its_next_probe() {
     let until = shoal_protocol::time::UnixTime::from_seconds(1_700_000_000);
     let next_probe = shoal_protocol::time::UnixTime::from_seconds(1_699_990_000);
     let limit = HeldBy::UpstreamLimit {
@@ -54,12 +55,13 @@ fn an_upstream_limit_names_its_next_probe_when_one_is_due() {
         until,
         model: None,
         upstream: None,
+        reported_by: Some("fedora".into()),
         next_probe: Some(next_probe),
     };
     assert_eq!(
         held_by_label(&limit),
         format!(
-            "upstream out of quota until {}, next probe at {}",
+            "upstream out of quota until {}, reported by fedora, next probe at {}",
             until.local_minutes(),
             next_probe.local_minutes()
         )

@@ -57,6 +57,7 @@ pub fn held_by_label(held: &HeldBy) -> String {
             until,
             ref model,
             ref upstream,
+            ref reported_by,
             next_probe,
         } => {
             let limit = match limit {
@@ -65,12 +66,14 @@ pub fn held_by_label(held: &HeldBy) -> String {
             };
             let model = model.as_ref().map(|model| format!(" on {model}"));
             let upstream = upstream.as_ref().map(|upstream| format!(" at {upstream}"));
+            let by = (reported_by.as_ref()).map(|machine| format!(", reported by {machine}"));
             let probe = next_probe.map(|at| format!(", next probe at {}", at.local_minutes()));
             format!(
-                "upstream {limit}{}{} until {}{}",
+                "upstream {limit}{}{} until {}{}{}",
                 model.unwrap_or_default(),
                 upstream.unwrap_or_default(),
                 until.local_minutes(),
+                by.unwrap_or_default(),
                 probe.unwrap_or_default()
             )
         }

@@ -307,6 +307,13 @@ queued agents of the same tool and model. They wait until:
   through any proxy, or
 - a probe of the limit gets an answer.
 
+On a machine joined to a hub, the limits of a proxy with an `upstream` and a
+`key` cross machines: a limit another machine met holds the queued agents of
+the same model, upstream and account here, and `held_by` names that machine,
+as in `upstream rate limited on glm-5.3 at https://gateway until 14:30,
+reported by fedora`. An answer or a probe's answer on any machine lifts the
+limit on every machine.
+
 While a limit of a proxy with an `upstream` and a `key` holds a restore, the
 daemon probes it: 10 minutes after the last request of the limit's model and
 account, it sends again the request the proxy kept when the limit last refused
@@ -318,6 +325,8 @@ end. A key no restore's proxy kept a request of is not probed.
 
 The daemon log names each limit a proxy reports, with its execution, kind,
 model, upstream and end, each probe and its outcome, and when a limit lifts.
+It names the machine of each limit and lift another machine of the hub
+reported.
 
 ### Where an admitted agent runs
 
