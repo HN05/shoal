@@ -188,3 +188,17 @@ async fn a_numbered_target_selects_the_space_it_was_checked_as() {
         SpaceSelector::Id(id(60))
     );
 }
+
+/// A command's item is ambiguous only among the spaces it may act on, so
+/// one it controls is selected among others the caller only reads.
+#[test]
+fn an_item_selects_among_only_the_spaces_the_command_takes() {
+    let offers = Offers::new(
+        HashMap::from([(id(52), Offer::Accepted), (id(60), Offer::Lacking)]),
+        None,
+    );
+    let taken = taken_among(&pr(), vec![found(52), found(60)], &offers, false).unwrap();
+    assert_eq!(taken, [found(52)]);
+    let none = Offers::new(HashMap::from([(id(52), Offer::Lacking)]), None);
+    assert!(taken_among(&pr(), vec![found(52)], &none, false).is_err());
+}

@@ -385,7 +385,32 @@ async fn choice_for(ctx: &Context, item: &SpaceItem) -> Result<Choice> {
     };
     let found = crate::client::spaces::find_spaces(&ctx.paths, target).await?;
     warn_left_out(&found);
-    choice(item, found.spaces, ctx.interactive())
+    let spaces = match (found.spaces.len() > 1, &ctx.acting) {
+        (true, Some(acting)) => {
+            let offers = Offers::of(ctx, acting).await;
+            taken_among(item, found.spaces, &offers, acting.acts_here())?
+        }
+        _ => found.spaces,
+    };
+    choice(item, spaces, ctx.interactive())
+}
+
+/// The spaces among `spaces`, which the lookup found for `item`, that a
+/// picker would offer for the command's request, as `offers` judges them,
+/// so an item is ambiguous only among the spaces the command may act on.
+/// Refused where it offers none.
+fn taken_among(
+    item: &SpaceItem,
+    spaces: Vec<FoundSpace>,
+    offers: &Offers,
+    here: bool,
+) -> Result<Vec<FoundSpace>> {
+    let offered = offered(spaces, offers, here);
+    ensure!(
+        !offered.is_empty(),
+        "{item} selects no space this command takes"
+    );
+    Ok(offered.into_iter().map(|(space, _)| space).collect())
 }
 
 /// The space picked among `spaces`, which `item` selects, as the daemons
