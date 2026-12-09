@@ -1,0 +1,117 @@
+//! Every answer here is decided from the values passed in, without the
+//! daemon's state.
+use shoal_protocol::config::permissions::{Acting, PermissionKey, Permissions};
+pub use shoal_protocol::reach::Question;
+
+/// What a caller holds toward one question, whatever space it names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stance {
+    /// Whether it answers yes for every space, as the root does, or as the
+    /// machine that vouches for it says.
+    pub every_space: bool,
+    /// The value of the question's permission.
+    pub key: Acting,
+}
+
+/// What a caller holds toward both questions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stances {
+    pub read: Stance,
+    pub control: Stance,
+}
+
+impl Stances {
+    /// The stances of a caller whose space holds `permissions`, which
+    /// `every_space` answers yes for every space or not, question by
+    /// question.
+    pub fn new(permissions: &Permissions, every_space: impl Fn(Question) -> bool) -> Self {
+        let stance = |question: Question| Stance {
+            every_space: every_space(question),
+            key: permissions.acting(question.key()),
+        };
+        Self {
+            read: stance(Question::Read),
+            control: stance(Question::Control),
+        }
+    }
+
+    /// What the caller holds toward `question`.
+    pub fn of(&self, question: Question) -> Stance {
+        match question {
+            Question::Read => self.read,
+            Question::Control => self.control,
+        }
+    }
+
+    /// The answer to `question` for a space that lies as `placement` says.
+    /// A caller that controls a space reads it.
+    pub fn answer(&self, question: Question, placement: Placement) -> Answer {
+        let control = self.answer_one(Question::Control, placement);
+        match question {
+            Question::Control => control,
+            Question::Read if control == Answer::Yes => Answer::Yes,
+            Question::Read => self.answer_one(Question::Read, placement),
+        }
+    }
+
+    fn answer_one(&self, question: Question, placement: Placement) -> Answer {
+        let stance = self.of(question);
+        if placement.within(question) || stance.every_space {
+            return Answer::Yes;
+        }
+        match stance.key {
+            Acting::Direct => Answer::Yes,
+            Acting::Propose => Answer::Ask(question.key()),
+            Acting::Deny => Answer::No,
+        }
+    }
+}
+
+/// Where the space a question names lies for a caller.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Placement {
+    /// In the caller's own subtree.
+    pub own_subtree: bool,
+    /// In the subtree of a space an approval of its command lets it read.
+    pub read_granted: bool,
+    /// In the subtree of a space an approval of its command lets it
+    /// control.
+    pub control_granted: bool,
+}
+
+impl Placement {
+    /// Whether the space lies where the caller answers yes to `question`
+    /// whatever it holds: in its own subtree, or below a space an approval
+    /// lets its command take for the question, or control, which reading
+    /// follows.
+    pub fn within(self, question: Question) -> bool {
+        let granted = match question {
+            Question::Read => self.read_granted || self.control_granted,
+            Question::Control => self.control_granted,
+        };
+        self.own_subtree || granted
+    }
+
+    /// This placement, or `other`'s where it is in a place this one is
+    /// not.
+    pub fn or(self, other: Self) -> Self {
+        Self {
+            own_subtree: self.own_subtree || other.own_subtree,
+            read_granted: self.read_granted || other.read_granted,
+            control_granted: self.control_granted || other.control_granted,
+        }
+    }
+}
+
+/// The answer to a question about a caller and a space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    Yes,
+    /// Not until an approval under the permission `key`, which binds the
+    /// caller's command and the space, lets its command take it.
+    Ask(PermissionKey),
+    No,
+}
+
+#[cfg(test)]
+mod tests;
