@@ -85,6 +85,7 @@ fn slots_count_by_how_far_their_memory_shows() {
         Agents {
             total: 8,
             warming: 2,
+            granted: 0,
             settled: 2,
             jobs: 3,
             settled_memory: 3 * GIB,
@@ -492,4 +493,16 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
             agent: 2 * GIB,
         }
     );
+}
+
+#[test]
+fn a_granted_start_holds_back_starts_but_leaves_its_memory_to_the_target_set() {
+    let settings = Overload::default();
+    let starting = Agents::count([Activity::Starting(Duration::ZERO)]);
+    let granted = Agents::count([Activity::Granted]);
+    assert_eq!(room(sample(20 * GIB), granted, &settings), Room::Staggered);
+    let free = |agents| budget(sample(20 * GIB), agents, &settings).unwrap().free;
+    let agent = granted.agent_memory();
+    assert_eq!(free(starting), 20 * GIB - agent);
+    assert_eq!(free(granted), 20 * GIB, "admission claims its start itself");
 }

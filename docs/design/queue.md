@@ -899,12 +899,17 @@ changed, which wakes admission.
 When a pass admits a pooled start, it records a claim that holds the start's
 slot before it releases the gate, then the machine bids for the start at the
 hub. The claim holds the slot through the bid, the recording of the space and
-its preparation, until the agent starts there. A won start's launch starts
-as soon as its preparation lets it, since its slot is already held. A lost
-bid, or one that never reached the hub, drops the claim, which frees the
-slot and wakes admission. A machine whose bid failed otherwise, or that
-restarts with a claim at its bid, bids again, which tells it how the bid
-stands.
+its preparation, until the agent starts there. A lost bid, or one that never
+reached the hub, drops the claim, which frees the slot and wakes admission. A
+machine whose bid failed otherwise, or that restarts with a claim at its bid,
+bids again, which tells it how the bid stands.
+
+A won claim makes room. From the grant until its launch starts, the claim
+counts as a start the target set takes first, in the band of its space's
+launch, so the next pass displaces the running work below it as for an entry
+of its own. The pass before the won launch starts does the same, whatever
+passes ran while it prepared, and the launch then starts in the slot its
+claim held.
 
 A pooled start passes the machine's waiting work only by its rank. A pooled
 start of a higher priority goes ahead of a pinned entry that waits, so the

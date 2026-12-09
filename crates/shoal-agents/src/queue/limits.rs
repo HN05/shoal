@@ -51,6 +51,11 @@ pub struct Limits {
     /// The memory the target set fills, under dynamic admission where
     /// readings leave a number of bytes free.
     pub budget: Option<capacity::Budget>,
+    /// The pooled starts the hub granted this machine that have yet to
+    /// start, each with its band, which take an agent's start of the
+    /// target set ahead of the waiting entries, so running work below
+    /// their band makes room for them.
+    pub won: Vec<(QueueEntryId, Band)>,
 }
 
 /// The machine's limits on CI jobs, which agents' limits do not count.
@@ -199,6 +204,9 @@ pub struct Admission {
     /// displaced work gives its memory back while any of a higher band
     /// lives.
     pub claimants: Vec<(QueueEntryId, Band)>,
+    /// The pooled starts the hub granted this machine that the pass made
+    /// room for, which stand as granted.
+    pub won: Vec<QueueEntryId>,
     /// What held back each other entry the pass could have started.
     pub held: HashMap<QueueEntryId, HeldBy>,
     /// The launches the limits never admit, which fail rather than wait.
@@ -243,6 +251,10 @@ pub fn admit(
     let mut measured = limits.measured.clone();
     let mut target = Target::new(limits);
     let mut admission = Admission::default();
+    for (id, band) in &limits.won {
+        target.claim_won(id, *band);
+        admission.won.push(id.clone());
+    }
     for entry in waiting {
         if let Work::Measured {
             expected,
@@ -452,6 +464,19 @@ impl Target {
         Some(HeldBy::Memory { needed, left })
     }
 
+    /// Take an agent's start for the pooled start `id` the hub granted
+    /// this machine, of `band`, which starts whatever is left: the running
+    /// work below its band that it needs falls out.
+    fn claim_won(&mut self, id: &QueueEntryId, band: Band) {
+        let Some(budget) = self.budget.as_mut() else {
+            return;
+        };
+        if budget.claim(band, self.agent).is_err() {
+            budget.claim_all(band);
+        }
+        self.claimants.push((id.clone(), band));
+    }
+
     fn displaced(self) -> Vec<Giver> {
         self.budget.map(Budget::displaced).unwrap_or_default()
     }
@@ -620,6 +645,7 @@ impl Agents {
             },
             givers: Vec::new(),
             budget,
+            won: Vec::new(),
         };
         for id in repositories {
             if limits.repositories.contains_key(&id) {

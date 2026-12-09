@@ -27,6 +27,9 @@ pub struct Slot {
     /// slot counts toward the machine's limit alone.
     pub repository: Option<RepositoryId>,
     pub activity: Activity,
+    /// The space of the pooled start the hub granted this machine, whose
+    /// claim holds the slot until its launch starts.
+    pub granted: Option<SpaceId>,
 }
 
 /// What the store records toward used slots, read in one pass.
@@ -201,6 +204,7 @@ impl Agents {
                 Some(Slot {
                     repository: open.get(&space)?.clone(),
                     activity,
+                    granted: None,
                 })
             })
             .collect();
@@ -209,6 +213,7 @@ impl Agents {
                 slots.push(Slot {
                     repository: launch.repository,
                     activity: starting_since(launch.seen_at),
+                    granted: None,
                 });
             }
         }
@@ -221,7 +226,9 @@ impl Agents {
 /// `waiting_at_once` have a launch that waits to start at once. A start
 /// counts once: through its claim until its agent or starting entry, whose
 /// spaces `busy` holds, takes the slot over. A claim whose space is `open`
-/// here counts toward that space's repository.
+/// here counts toward that space's repository. A bid's slot reserves an
+/// agent's start, while a won start's is granted, which admission makes
+/// room for.
 fn claimed_slots(
     claims: Vec<PoolClaim>,
     waiting_at_once: &HashSet<SpaceId>,
@@ -230,9 +237,17 @@ fn claimed_slots(
 ) -> Vec<Slot> {
     (claims.into_iter())
         .filter(|claim| claim.holds_slot(waiting_at_once) && busy.insert(claim.space.clone()))
-        .map(|claim| Slot {
-            repository: (claim.repository).or_else(|| open.get(&claim.space).cloned().flatten()),
-            activity: Activity::Starting(std::time::Duration::ZERO),
+        .map(|claim| {
+            let won = claim.won();
+            Slot {
+                repository: (claim.repository)
+                    .or_else(|| open.get(&claim.space).cloned().flatten()),
+                activity: match won {
+                    true => Activity::Granted,
+                    false => Activity::Starting(std::time::Duration::ZERO),
+                },
+                granted: won.then_some(claim.space),
+            }
         })
         .collect()
 }

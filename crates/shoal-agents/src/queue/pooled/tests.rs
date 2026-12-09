@@ -1,12 +1,12 @@
 use std::collections::HashSet;
 
-use super::PoolClaim;
+use super::{ClaimStep, PoolClaim};
 
-fn claim(recorded: bool) -> PoolClaim {
+fn claim(step: ClaimStep) -> PoolClaim {
     PoolClaim {
         space: "pooled".to_owned().into(),
         repository: None,
-        recorded,
+        step,
     }
 }
 
@@ -14,15 +14,19 @@ fn claim(recorded: bool) -> PoolClaim {
 fn a_claim_holds_its_slot_until_its_launch_waits_as_any_other() {
     let waiting = HashSet::from(["pooled".to_owned().into()]);
     assert!(
-        claim(false).holds_slot(&HashSet::new()),
+        claim(ClaimStep::Bidding).holds_slot(&HashSet::new()),
         "a bid holds its slot"
     );
     assert!(
-        claim(true).holds_slot(&waiting),
+        claim(ClaimStep::Claimed).holds_slot(&HashSet::new()),
+        "a won start holds its slot while it records its space"
+    );
+    assert!(
+        claim(ClaimStep::Recorded).holds_slot(&waiting),
         "a prepared start holds its slot"
     );
     assert!(
-        !claim(true).holds_slot(&HashSet::new()),
+        !claim(ClaimStep::Recorded).holds_slot(&HashSet::new()),
         "a launch that started, lapsed or went holds none through its claim"
     );
 }

@@ -250,3 +250,36 @@ fn a_launch_a_move_keeps_waiting_records_no_wait() {
 
     assert!(recorded_waits(&db).is_empty());
 }
+
+/// The slot of a pooled start's claim, won for `granted`.
+fn claim_slot(granted: Option<&str>) -> Slot {
+    Slot {
+        repository: None,
+        activity: crate::capacity::Activity::Granted,
+        granted: granted.map(|space| space.to_owned().into()),
+    }
+}
+
+#[test]
+fn a_won_start_ranks_with_its_spaces_launch_once_recorded() {
+    let urgent = Band::Ranked {
+        priority: shoal_schedule::priority::Priority::URGENT,
+        tier: shoal_schedule::rank::Tier::New,
+    };
+    let work = WaitingWork {
+        launch_bands: HashMap::from([("recorded".to_owned().into(), urgent)]),
+        ..WaitingWork::default()
+    };
+    let slots = [
+        claim_slot(Some("recorded")),
+        claim_slot(Some("claimed")),
+        claim_slot(None),
+    ];
+    assert_eq!(
+        work.won(&slots),
+        [
+            ("pooled-recorded".into(), urgent),
+            ("pooled-claimed".into(), Band::Unranked),
+        ]
+    );
+}

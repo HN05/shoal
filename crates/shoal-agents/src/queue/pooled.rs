@@ -29,7 +29,7 @@ impl PooledOffer {
     /// The ID it takes among the queue's entries, which no entry of this
     /// machine's own takes.
     pub fn entry_id(&self) -> QueueEntryId {
-        QueueEntryId::from(format!("pooled-{}", self.space))
+        entry_id(&self.space)
     }
 
     /// Its entry as the queue's policy ranks it, arriving `arrival`th: the
@@ -52,6 +52,12 @@ impl PooledOffer {
     }
 }
 
+/// The ID the pooled start of `space` takes among the queue's entries, as
+/// an offer and as a claim the hub granted.
+pub(super) fn entry_id(space: &SpaceId) -> QueueEntryId {
+    QueueEntryId::from(format!("pooled-{space}"))
+}
+
 /// This machine's claim of a pooled start, from its bid until the hub
 /// settles its grant.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,8 +66,18 @@ pub struct PoolClaim {
     /// The repository whose limit its slot counts toward, as its bid
     /// recorded it.
     pub repository: Option<RepositoryId>,
-    /// Whether it recorded its space and queued the space's launch.
-    pub recorded: bool,
+    pub step: ClaimStep,
+}
+
+/// Where this machine's claim of a pooled start stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClaimStep {
+    /// Its admission picked the start, which it bids for.
+    Bidding,
+    /// The hub granted it the start, whose space it records.
+    Claimed,
+    /// It recorded the space and queued the space's launch.
+    Recorded,
 }
 
 impl PoolClaim {
@@ -70,7 +86,12 @@ impl PoolClaim {
     /// its bid until its launch starts, unless that launch waits in the
     /// queue as any other, once its at-once start lapsed.
     pub fn holds_slot(&self, waiting_at_once: &HashSet<SpaceId>) -> bool {
-        !self.recorded || waiting_at_once.contains(&self.space)
+        self.step != ClaimStep::Recorded || waiting_at_once.contains(&self.space)
+    }
+
+    /// Whether the hub granted it the start.
+    pub fn won(&self) -> bool {
+        self.step != ClaimStep::Bidding
     }
 }
 

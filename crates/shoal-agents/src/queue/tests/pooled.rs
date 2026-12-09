@@ -3,7 +3,7 @@
 use shoal_schedule::priority::Priority;
 
 use super::*;
-use crate::queue::pooled::{PoolClaim, PooledOffer};
+use crate::queue::pooled::{ClaimStep, PoolClaim, PooledOffer};
 
 /// Have the hub offer this machine the pooled start of `space`, in the
 /// fixture's repository, which `scarcity` machines fit.
@@ -60,7 +60,7 @@ async fn local_work_queued_while_a_claim_prepares_waits_for_the_room_it_holds() 
     assert!(!admitted(&local), "the bid holds the only slot");
     // Once the won start's launch waits in the queue as any other, its
     // claim holds no slot of its own.
-    fixture.recorded.pool_claims.lock().unwrap()[0].recorded = true;
+    fixture.recorded.pool_claims.lock().unwrap()[0].step = ClaimStep::Recorded;
     dispatch(&fixture).await;
     assert!(started(&local.entry.unwrap().id));
 }
@@ -107,7 +107,7 @@ async fn a_claim_counts_toward_its_repositorys_limit() {
         .push(PoolClaim {
             space: "won".to_owned().into(),
             repository: Some(repository.id.clone()),
-            recorded: false,
+            step: ClaimStep::Bidding,
         });
     let local = add(&fixture, "local").await;
     assert!(!admitted(&local));

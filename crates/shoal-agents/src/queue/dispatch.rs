@@ -17,6 +17,7 @@ use super::{
     expiry,
     limits::{Admission, Waiting, Wake, Work, admit},
     pooled::PooledOffer,
+    slots::Slot,
     state::OneShotWork,
     store::{QueuedRow, queued_rows},
     waits::{
@@ -128,6 +129,9 @@ struct WaitingWork {
     kept_out: Vec<QueueEntryId>,
     /// The pooled starts the hub offers this machine, by entry ID.
     pooled: HashMap<QueueEntryId, PooledOffer>,
+    /// The band of each space's waiting launch, blocked ones included,
+    /// which ranks the pooled start the hub granted this machine there.
+    launch_bands: HashMap<SpaceId, Band>,
 }
 
 impl WaitingWork {
@@ -148,6 +152,22 @@ impl WaitingWork {
                 self.upstream_limited.get(&entry.id)?.clone(),
             ))
         })
+    }
+
+    /// The pooled starts the hub granted this machine whose claims hold
+    /// `slots`, each with the band of its space's launch, or unranked
+    /// before its space records the launch.
+    fn won(&self, slots: &[Slot]) -> Vec<(QueueEntryId, Band)> {
+        (slots.iter())
+            .filter_map(|slot| slot.granted.as_ref())
+            .map(|space| {
+                let band = self.launch_bands.get(space).copied();
+                (
+                    super::pooled::entry_id(space),
+                    band.unwrap_or(Band::Unranked),
+                )
+            })
+            .collect()
     }
 
     /// Whether `admitted` holds an entry whose work is of `kind`.
@@ -308,6 +328,9 @@ impl Agents {
             .await?;
         self.record_held_back(&work, &admission, published.is_some());
         self.give_memory_back(&admission.displaced, &admission.claimants);
+        // The hub granted them, so what they displaced stands as for a
+        // granted entry.
+        self.agent_queue.claims_admitted(&admission.won);
         let admitted = (self.hold_pooled(daemon, &work, admission.admitted)).await;
         if admitted.is_empty() {
             return Ok(false);
@@ -495,6 +518,7 @@ impl Agents {
             .agent_limits(daemon, repositories, &slots, &jobs)
             .await?;
         let mut limits = limits;
+        limits.won = work.won(&slots);
         if let Some(budget) = limits.budget {
             let now = UnixTime::now();
             let mut givers = self.memory_givers(daemon, now, budget.agent).await?;
@@ -584,6 +608,7 @@ impl Agents {
             .map(|oneshot| oneshot.id.clone())
             .collect();
         let mut waiting = Vec::new();
+        let launch_spaces = launch_spaces(&queued);
         for row in queued {
             let is_light = light.queued(&row);
             let QueuedRow {
@@ -659,6 +684,7 @@ impl Agents {
         let pooled = daemon.pool().pooled_offers().await?;
         waiting.extend(pooled.iter().map(pooled_work));
         let ranks = self.in_rank_order(daemon, &mut waiting).await?;
+        let launch_bands = launch_bands(launch_spaces, &waiting);
         Ok(WaitingWork {
             entries: waiting,
             restores,
@@ -674,6 +700,7 @@ impl Agents {
             pooled: (pooled.into_iter())
                 .map(|offer| (offer.entry_id(), offer))
                 .collect(),
+            launch_bands,
         })
     }
 
@@ -854,6 +881,25 @@ impl Agents {
             })
             .await
     }
+}
+
+/// The space each launch among `queued` starts its agent in, by entry ID.
+fn launch_spaces(queued: &[QueuedRow]) -> HashMap<QueueEntryId, SpaceId> {
+    (queued.iter())
+        .filter(|row| row.kind == QueueKind::Launch)
+        .filter_map(|row| Some((row.id.clone(), row.workspace.clone()?)))
+        .collect()
+}
+
+/// The band each of the `waiting` launches in `spaces` ranks in, by its
+/// space.
+fn launch_bands(
+    mut spaces: HashMap<QueueEntryId, SpaceId>,
+    waiting: &[Waiting],
+) -> HashMap<SpaceId, Band> {
+    (waiting.iter())
+        .filter_map(|entry| Some((spaces.remove(&entry.id)?, entry.band)))
+        .collect()
 }
 
 /// The pooled start `offer` as admission weighs it: a heavy launch in its

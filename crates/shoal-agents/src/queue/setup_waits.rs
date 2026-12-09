@@ -50,6 +50,11 @@ impl Agents {
                 .write(move |db| lapse_at_once(db, &workspace))
                 .await;
         }
+        // A won pooled start starts here: the pass makes its room first,
+        // whatever passes ran while it prepared.
+        if let Err(error) = self.admit_waiting(daemon, None).await {
+            log!("admission before the at-once starts in {workspace} failed: {error:#}");
+        }
         let workspace = workspace.to_owned();
         let released = (self.store)
             .read(move |db| released_at_once(db, &workspace))

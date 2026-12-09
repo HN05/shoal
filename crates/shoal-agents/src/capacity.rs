@@ -50,6 +50,9 @@ pub struct Agents {
     pub total: u32,
     /// Starting entries and agents running for less than [`WARM_UP`].
     pub warming: u32,
+    /// The granted pooled starts among the warming, whose memory the target
+    /// set claims rather than reserves.
+    pub granted: u32,
     /// Agents running for at least [`WARM_UP`].
     pub settled: u32,
     /// Jobs starting or running.
@@ -76,6 +79,11 @@ pub struct Agents {
 pub enum Activity {
     /// An admitted start whose agent has not registered, since this long.
     Starting(Duration),
+    /// A pooled start the hub granted this machine, which has yet to
+    /// start. It counts as a start that just began, but the target set
+    /// claims its memory in its band rather than reserving it, so running
+    /// work makes room for it.
+    Granted,
     /// A connected agent, running for `age`, whose workspace used `memory`
     /// at the latest usage sample, `None` without one.
     Running { age: Duration, memory: Option<u64> },
@@ -121,7 +129,8 @@ pub fn budget(sample: HostSample, agents: Agents, settings: &Overload) -> Option
     }
     let free = sample.memory_room?;
     let agent = agents.agent_memory();
-    let reserved = agents.reserved_memory(agent);
+    let claimed = agent.saturating_mul(u64::from(agents.granted));
+    let reserved = agents.reserved_memory(agent).saturating_sub(claimed);
     Some(Budget {
         free: free.saturating_sub(reserved),
         deficit: reserved.saturating_sub(free),
@@ -255,6 +264,10 @@ impl Agents {
             Activity::Starting(age) => {
                 self.warming += 1;
                 age
+            }
+            Activity::Granted => {
+                (self.warming, self.granted) = (self.warming + 1, self.granted + 1);
+                Duration::ZERO
             }
             Activity::Running { age, .. } if age < WARM_UP => {
                 self.warming += 1;

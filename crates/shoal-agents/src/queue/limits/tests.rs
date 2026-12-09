@@ -79,6 +79,7 @@ fn limits(global: Option<u32>, repositories: &[(&str, Option<u32>)]) -> Limits {
         jobs: JobLimits::default(),
         givers: Vec::new(),
         budget: None,
+        won: Vec::new(),
     }
 }
 
@@ -1105,4 +1106,50 @@ fn a_pooled_start_waits_out_a_critical_reading_and_the_limits_as_a_launch_does()
     assert!(admit(&["a".into()], &queue, &full, false).is_empty());
     let repository_full = limits(Some(3), &[("a", Some(1))]);
     assert!(admit(&["a".into()], &queue, &repository_full, false).is_empty());
+}
+
+/// Limits whose target set has 1 GiB free beside `givers`, where an agent
+/// counts at 2 GiB, and whose readings leave room for an agent.
+fn room_beside(givers: Vec<Giver>) -> Limits {
+    Limits {
+        room: free(4 * GIB),
+        ..one_gib_beside(givers)
+    }
+}
+
+#[test]
+fn a_won_start_displaces_lower_ranked_running_work() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let urgent = band(Priority::URGENT, Tier::New);
+    let limits = Limits {
+        won: vec![("pooled-won".into(), urgent)],
+        ..room_beside(vec![command_giver("build", new, 4 * GIB)])
+    };
+    let pass = super::admit(&[], &[], &limits, false);
+    assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
+    assert_eq!(pass.claimants, [("pooled-won".into(), urgent)]);
+    assert_eq!(pass.won, ["pooled-won"]);
+}
+
+#[test]
+fn a_won_start_keeps_its_room_from_the_waiting_entries() {
+    let urgent = band(Priority::URGENT, Tier::New);
+    let limits = Limits {
+        won: vec![("pooled-won".into(), urgent)],
+        ..room_beside(Vec::new())
+    };
+    let queue = [ranked(job("small", GIB / 4), Priority::URGENT, Tier::New)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+}
+
+#[test]
+fn a_won_start_of_the_running_works_band_displaces_nothing() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = Limits {
+        won: vec![("pooled-won".into(), new)],
+        ..room_beside(vec![command_giver("build", new, 4 * GIB)])
+    };
+    let pass = super::admit(&[], &[], &limits, false);
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
 }

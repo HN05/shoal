@@ -5,7 +5,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::{
     daemon::{Pool, PoolRecords},
-    queue::pooled::{PoolClaim, PooledOffer},
+    queue::pooled::{ClaimStep as PooledStep, PoolClaim, PooledOffer},
 };
 use shoal_hub::ClaimStep;
 
@@ -53,15 +53,25 @@ impl Pool for Manager {
 
 impl PoolRecords for AgentRecords {
     fn pool_claims(&self, state: &shoal_store::State) -> Vec<PoolClaim> {
-        // A queued CI job counts toward job room through its own entry. Its
-        // claim counts here only while the machine queues it.
         (shoal_hub::pool_claims(state).into_iter())
-            .filter(|claimed| claimed.step != ClaimStep::Queued)
-            .map(|claimed| PoolClaim {
-                space: claimed.space,
-                repository: claimed.repository,
-                recorded: claimed.step == ClaimStep::Recorded,
+            .filter_map(|claimed| {
+                Some(PoolClaim {
+                    step: start_step(claimed.step)?,
+                    space: claimed.space,
+                    repository: claimed.repository,
+                })
             })
             .collect()
+    }
+}
+
+/// The step of a pooled start's claim at `step`, none for a CI job's: a
+/// queued job counts toward job room through its own entry.
+fn start_step(step: ClaimStep) -> Option<PooledStep> {
+    match step {
+        ClaimStep::Bidding => Some(PooledStep::Bidding),
+        ClaimStep::Claimed => Some(PooledStep::Claimed),
+        ClaimStep::Recorded => Some(PooledStep::Recorded),
+        ClaimStep::Queued => None,
     }
 }
