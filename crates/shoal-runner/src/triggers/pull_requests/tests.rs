@@ -37,7 +37,7 @@ struct Pull {
     refuse_edit: bool,
     /// Whether reads fail from the next change of its labels on.
     refuse_reads_after_edit: bool,
-    /// Whether reads fail, retries included.
+    /// Whether reads fail.
     refuse_reads: bool,
 }
 
@@ -131,8 +131,10 @@ fn reply(pull: &Mutex<Pull>, request: &Received) -> (u16, Vec<String>, Vec<u8>) 
             false => json!([]),
         }
     } else if request.line == "GET /api/v1/repos/team/repo/pulls/7" {
+        // A failure no client sends again, whose resends would wait
+        // seconds of real time.
         if pull.refuse_reads {
-            return (500, Vec::new(), b"{}".to_vec());
+            return (403, Vec::new(), b"{}".to_vec());
         }
         let state = if pull.open { "open" } else { "closed" };
         json!({"number": 7, "title": "Cache the listing", "state": state,
