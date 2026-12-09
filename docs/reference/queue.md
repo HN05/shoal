@@ -321,7 +321,9 @@ one. It sends it with the proxy's key, reads only the status and first event of
 the answer, and drops the rest. No agent sees it. A refusal keeps the limit
 standing until the end it names, and the next probe waits 10 more minutes, or
 until a later `Retry-After`. No probe comes within 10 minutes of the limit's
-end. A key no restore's proxy kept a request of is not probed.
+end. A key no restore's proxy kept a request of is not probed. Across a hub,
+the 10 minutes count from any machine's last probe of the key, and each probe
+waits a random 0 to 60 seconds first, so one machine probes a key at a time.
 
 The daemon log names each limit a proxy reports, with its execution, kind,
 model, upstream and end, each probe and its outcome, and when a limit lifts.

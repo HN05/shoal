@@ -4,6 +4,7 @@ use shoal_protocol::executions::{AccountFingerprint, ServiceLimit, UpstreamAccou
 use shoal_protocol::hub::upstream_limits::{LiftedBy, MachineLimits};
 
 use super::*;
+use crate::upstream_limits::probes::PROBE_EVERY;
 use crate::upstream_limits::standing::Limits;
 
 fn gateway(model: &str) -> Key {
@@ -178,6 +179,20 @@ fn a_limit_of_an_agents_own_login_stays_on_its_machine() {
     };
     limits.keep(&ExecutionId::from("e"), None, own, met, at(100));
     assert_eq!(limits.report(at(200)), LimitsReport::default());
+}
+
+#[test]
+fn a_probe_another_machine_sent_puts_off_this_machines_probe() {
+    let mut limits = met_here(100, 50_000);
+    let key = gateway("glm-5.3");
+    limits.refused(&key, at(100), None);
+    limits.choose_probe_requests(HashMap::from([(key.clone(), ExecutionId::from("e"))]));
+    let met = limits.standing(at(100)).remove(&key).unwrap().met;
+    let alone = limits.next_probe(&key, &met).unwrap();
+    assert_eq!(alone, at(100) + PROBE_EVERY);
+    limits.take_elsewhere(fedora(None, None, Some(650)), at(700));
+    let next = limits.next_probe(&key, &met).unwrap();
+    assert_eq!(next, at(650) + PROBE_EVERY);
 }
 
 #[test]

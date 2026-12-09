@@ -11,6 +11,15 @@ use crate::time::UnixTime;
 /// [`super::UNNAMED_LIMIT_FOR`], it is a fixed value.
 pub const PROBE_EVERY: Duration = Duration::from_secs(10 * 60);
 
+/// The longest random wait before a due probe goes, so that two machines
+/// of a hub whose probes of a key come due together seldom both send one.
+pub const PROBE_SPREAD: Duration = Duration::from_secs(60);
+
+/// The wait before a due probe goes, for `spread` in `[0, 1)`.
+pub fn probe_delay(spread: f64) -> Duration {
+    PROBE_SPREAD.mul_f64(spread)
+}
+
 /// When to probe `key`, whose limit `met` stands, last tried as `attempts`
 /// says: once its last attempt is [`PROBE_EVERY`] old, or at the later
 /// time its last refusal's `Retry-After` names. None when `kept` says no

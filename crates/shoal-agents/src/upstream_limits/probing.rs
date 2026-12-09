@@ -37,9 +37,12 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         match due {
             Ok(due) => {
                 for chosen in due {
-                    agents.probe(chosen).await;
-                }
-            }
+                    let delay = super::probes::probe_delay(crate::turn_retry::spread());
+                    tokio::time::sleep(delay).await;
+                    // Another machine of the hub may have probed meanwhile.
+                    if agents.still_due(&chosen, UnixTime::now()) {
+                        agents.probe(chosen).await;
+                    }
                 }
             }
             Err(error) => log!("upstream probes: {error:#}"),
@@ -57,6 +60,12 @@ impl Agents {
         let chosen = self.choose_probes(daemon, now).await?;
         let limits = self.upstream_limits.lock().unwrap();
         Ok(choice::due(&limits, chosen, now))
+    }
+
+    /// Whether the probe `chosen` is still due at `now`.
+    fn still_due(&self, chosen: &Chosen, now: UnixTime) -> bool {
+        let limits = self.upstream_limits.lock().unwrap();
+        !choice::due(&limits, vec![chosen.clone()], now).is_empty()
     }
 
     /// Forget the requests kept for the limits that no longer stand at

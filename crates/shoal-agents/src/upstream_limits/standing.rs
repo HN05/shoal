@@ -108,6 +108,15 @@ pub struct Attempts {
 }
 
 impl Attempts {
+    /// The attempts, counting the probe another machine of the hub last
+    /// sent at `elsewhere`.
+    pub fn probed_elsewhere(self, elsewhere: Option<UnixTime>) -> Self {
+        Self {
+            probed: self.probed.max(elsewhere),
+            ..self
+        }
+    }
+
     /// When a request of the key last went: the later of its last refusal
     /// and its last probe.
     pub fn last(&self) -> UnixTime {
@@ -192,10 +201,13 @@ impl Limits {
         self.probe_requests = requests;
     }
 
-    /// When the daemon probes `key`, whose limit `met` stands, if it will.
+    /// When the daemon probes `key`, whose limit `met` stands, if it will,
+    /// counting the probes of the hub's other machines.
     pub fn next_probe(&self, key: &Key, met: &Met) -> Option<UnixTime> {
         let kept = self.probe_requests.contains_key(key);
-        super::probes::next_probe(key, met, self.attempts.get(key), kept)
+        let attempts = (self.attempts.get(key))
+            .map(|attempts| attempts.probed_elsewhere(self.shared.probed(key)));
+        super::probes::next_probe(key, met, attempts.as_ref(), kept)
     }
 
     /// The execution whose kept request a probe of `key` sends, if any.

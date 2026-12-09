@@ -364,7 +364,8 @@ account.
 The machines of a hub share the limits, lifts and probes of the keys of
 proxies with their own `upstream` and `key`, as
 [Upstream limits](hub.md#upstream-limits) says. Another machine's limit holds
-the queued agents of its key here, and its lift lifts them.
+the queued agents of its key here, and its lift lifts them. A key is probed
+once 10 minutes pass since any machine's last attempt.
 
 ## CI jobs
 

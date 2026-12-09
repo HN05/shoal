@@ -106,7 +106,7 @@ fn delay(failure: TurnFailure, attempt: u32, spread: f64) -> Duration {
 }
 
 /// A random spread in `[0, 1)`.
-fn spread() -> f64 {
+pub(crate) fn spread() -> f64 {
     (uuid::Uuid::new_v4().as_u128() % 1_000_000) as f64 / 1_000_000.0
 }
 

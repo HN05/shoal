@@ -111,6 +111,11 @@ impl Shared {
         })
     }
 
+    /// When another machine last probed `key`.
+    pub fn probed(&self, key: &Key) -> Option<UnixTime> {
+        self.elsewhere.get(key)?.probed
+    }
+
     /// Take `elsewhere`, what the other machines' reports say now, at
     /// `now`, returning what it brings: the limits that newly stand, and
     /// the new lifts that came at or after this machine's limit of their
