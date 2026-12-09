@@ -1,14 +1,16 @@
 //! Restart a managed daemon after its installed executable is replaced.
 use crate::fsutil::FileIdentity;
-use std::{
-    path::PathBuf,
-    sync::Arc,
-    time::{Duration, Instant},
+use std::{path::PathBuf, sync::Arc, time::Duration};
+
+use tokio::{sync::OwnedRwLockWriteGuard, time::Instant};
+
+use super::{
+    Manager,
+    exit_wait::{self, Passes},
+    gates::HeldBack,
+    log,
+    notifications::AlertKind,
 };
-
-use tokio::sync::OwnedRwLockWriteGuard;
-
-use super::{Manager, exit_wait, gates::HeldBack, log, notifications::AlertKind};
 use crate::protocol::{Exit, Work};
 
 /// How long a restart onto a replaced executable may wait for work in
@@ -48,11 +50,36 @@ pub(super) struct Update {
 }
 
 /// A restart onto the replaced executable that waits for the work in
-/// progress, holding new work back so that the work in progress can end.
+/// progress.
 struct Pending {
     /// When this daemon found its executable replaced.
     found: Instant,
-    _held_back: HeldBack,
+    /// New work held back so that the work in progress can end, until
+    /// requests and background passes alone have run so long that they may
+    /// have hung, as an exit that waits stops waiting for them.
+    held_back: Option<HeldBack>,
+    passes: Passes,
+}
+
+impl Pending {
+    /// Hold new work back for the restart onto the executable an update
+    /// replaced just now.
+    fn hold_back(manager: &Manager) -> Self {
+        log!("daemon executable was updated; holding back new work until the restart");
+        Self {
+            found: Instant::now(),
+            held_back: Some(manager.gates.hold_back(Exit::Restart)),
+            passes: Passes::default(),
+        }
+    }
+
+    /// Let new work start again once `running` shows that requests or
+    /// background passes may have hung, so they never hold it back for good.
+    fn release_hung(&mut self, running: &[Work], now: Instant) {
+        if self.passes.hung(running, now) && self.held_back.take().is_some() {
+            log!("requests or background passes may hang; new work starts again until the restart");
+        }
+    }
 }
 
 impl Update {
@@ -79,26 +106,22 @@ impl Update {
             self.pending = None;
             return None;
         }
-        let found = self.pending.get_or_insert_with(|| hold_back(manager)).found;
+        let pending = self
+            .pending
+            .get_or_insert_with(|| Pending::hold_back(manager));
         if let Some(quiescence) = exit_wait::quiesce(manager).await {
             return Some(quiescence);
         }
+        let running = manager.work_an_exit_cuts_off().await;
         let now = Instant::now();
-        if report_due(found, self.reported, now) {
+        if let Ok(running) = &running {
+            pending.release_hung(running, now);
+        }
+        if report_due(pending.found, self.reported, now) {
             self.reported = true;
-            report_held_back(manager).await;
+            report_held_back(manager, running, pending.held_back.is_some()).await;
         }
         None
-    }
-}
-
-/// Hold new work back for the restart onto the executable an update
-/// replaced just now.
-fn hold_back(manager: &Manager) -> Pending {
-    log!("daemon executable was updated; holding back new work until the restart");
-    Pending {
-        found: Instant::now(),
-        _held_back: manager.gates.hold_back(Exit::Restart),
     }
 }
 
@@ -109,26 +132,32 @@ fn report_due(found: Instant, reported: bool, now: Instant) -> bool {
 }
 
 /// Tell the user, and the daemon's log, what holds back its restart onto
-/// the replaced executable.
-async fn report_held_back(manager: &Manager) {
-    let work = match manager.work_an_exit_cuts_off().await {
+/// the replaced executable: the `running` work, and whether it still
+/// `holds` new work back.
+async fn report_held_back(manager: &Manager, running: anyhow::Result<Vec<Work>>, holds: bool) {
+    let work = match running {
         Ok(work) => work,
         Err(error) => {
             log!("work holding back the update not read: {error:#}");
             vec![Work::Other]
         }
     };
-    let message = held_back(&work);
+    let message = held_back(&work, holds);
     log!("{message}");
     (manager.coordination)
         .notify(manager, None, AlertKind::EnvironmentProblem, message)
         .await;
 }
 
-/// What the user reads while `work` holds back the restart.
-fn held_back(work: &[Work]) -> String {
+/// What the user reads while `work` holds back the restart, which `holds`
+/// new work back unless requests or background passes may have hung.
+fn held_back(work: &[Work], holds: bool) -> String {
+    let waits = match holds {
+        true => "new work waits for the restart, and ",
+        false => "",
+    };
     format!(
-        "An update replaced Shoal's executable {} minutes ago, and the daemon still runs the old one: it restarts once {} no longer runs. Until then new work waits for the restart, and the daemon cannot start workers, such as terminals; `shoal daemon restart --force` restarts it now and cuts that work off",
+        "An update replaced Shoal's executable {} minutes ago, and the daemon still runs the old one: it restarts once {} no longer runs. Until then {waits}the daemon cannot start workers, such as terminals; `shoal daemon restart --force` restarts it now and cuts that work off",
         PATIENCE.as_secs() / 60,
         Work::names(work),
     )

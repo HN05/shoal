@@ -15,22 +15,30 @@ fn a_held_back_restart_is_reported_once_after_its_patience() {
     assert!(!report_due(found, true, found + 2 * PATIENCE));
 }
 
-#[test]
-fn a_held_back_restart_names_the_work_it_waits_for() {
+/// The preparation of workspace 3, `api`.
+fn preparing() -> Work {
     let workspace = WorkPlace {
         id: "ws-1".into(),
         number: 3.into(),
         name: "api".parse().unwrap(),
     };
-    let work = [Work::Workspace {
+    Work::Workspace {
         workspace,
         state: WorkspaceState::Preparing,
-    }];
-    let message = held_back(&work);
+    }
+}
+
+#[test]
+fn a_held_back_restart_names_the_work_it_waits_for() {
+    let work = [preparing()];
+    let message = held_back(&work, true);
     assert!(
         message.contains("once 3 api (preparing) no longer runs"),
         "{message}"
     );
+    assert!(message.contains("new work waits"), "{message}");
+    let released = held_back(&work, false);
+    assert!(!released.contains("new work waits"), "{released}");
 }
 
 /// An update monitor of an executable that `replace` later replaces with
@@ -75,4 +83,19 @@ async fn a_replaced_executable_holds_new_work_back_until_the_running_work_ends()
 
     drop(running);
     assert!(update.quiesce(&manager).await.is_some());
+}
+
+#[tokio::test]
+async fn new_work_starts_again_once_passes_alone_may_have_hung() {
+    let (_root, manager) = crate::daemon::test_support::manager().await;
+    let mut pending = Pending::hold_back(&manager);
+    let (found, hung) = (pending.found, exit_wait::HUNG_PASSES);
+    pending.release_hung(&[Work::Other], found);
+    // Other work ends the stretch of passes alone.
+    pending.release_hung(&[preparing(), Work::Other], found + hung);
+    pending.release_hung(&[Work::Other], found + hung);
+    assert!(manager.gates.admit().is_err());
+
+    pending.release_hung(&[Work::Other], found + 2 * hung);
+    assert!(manager.gates.admit().is_ok());
 }

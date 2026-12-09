@@ -23,7 +23,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(200);
 /// forever on ones that hung, as on a claim nobody releases. The refusal
 /// cuts nothing off, so a pass that may run longer, such as a Git call
 /// within its own limit, needs no margin here.
-const HUNG_PASSES: Duration = Duration::from_secs(300);
+pub(super) const HUNG_PASSES: Duration = Duration::from_secs(300);
 
 /// Background operations held off, when none is in progress and the exit
 /// would cut off no connected execution, as their records say. Admission is
@@ -81,7 +81,7 @@ pub(super) async fn wait(
     when: ExitWhen,
 ) -> Result<Option<Quiet>> {
     let held_back = manager.gates.hold_back(exit);
-    let (mut reported, mut passes_alone) = (None, None);
+    let (mut reported, mut passes) = (None, Passes::default());
     loop {
         if let Some(quiescence) = quiesce(manager).await {
             return Ok(Some(Quiet {
@@ -90,8 +90,7 @@ pub(super) async fn wait(
             }));
         }
         let running = manager.work_an_exit_cuts_off().await?;
-        passes_alone = passes_alone_since(&running, passes_alone, Instant::now());
-        if passes_alone.is_some_and(|since| since.elapsed() >= HUNG_PASSES) {
+        if passes.hung(&running, Instant::now()) {
             refuse_for_hung_passes(stream, request_id, exit).await?;
             return Ok(None);
         }
@@ -131,10 +130,21 @@ async fn refuse_for_hung_passes(
     protocol::write(stream, &Response::new(request_id, body)).await
 }
 
-/// Since when `running` has been requests and background passes alone,
-/// `since` when it already was, or `None` while other work runs.
-fn passes_alone_since(running: &[Work], since: Option<Instant>, now: Instant) -> Option<Instant> {
-    (running == [Work::Other]).then(|| since.unwrap_or(now))
+/// Since when the work an exit waits for has been requests and background
+/// passes alone, which end on their own unless they hung.
+#[derive(Default)]
+pub(super) struct Passes {
+    alone_since: Option<Instant>,
+}
+
+impl Passes {
+    /// Whether `running`, at `now`, and the work before it have been
+    /// requests and background passes alone for [`HUNG_PASSES`], so they
+    /// may have hung.
+    pub(super) fn hung(&mut self, running: &[Work], now: Instant) -> bool {
+        self.alone_since = (running == [Work::Other]).then(|| self.alone_since.unwrap_or(now));
+        (self.alone_since).is_some_and(|since| now.duration_since(since) >= HUNG_PASSES)
+    }
 }
 
 #[cfg(test)]
