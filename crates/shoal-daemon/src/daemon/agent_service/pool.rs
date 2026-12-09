@@ -46,8 +46,13 @@ impl Pool for Manager {
         Box::pin(self.pooled_offers())
     }
 
-    fn hold_pooled<'a>(&'a self, offer: &'a PooledOffer) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.hub.hold_pooled(&offer.space, offer.repository.clone()))
+    fn hold_pooled<'a>(
+        &'a self,
+        offer: &'a PooledOffer,
+        displaces: bool,
+    ) -> BoxFuture<'a, Result<()>> {
+        let repository = offer.repository.clone();
+        Box::pin(self.hub.hold_pooled(&offer.space, repository, displaces))
     }
 }
 

@@ -29,6 +29,9 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "displaces": {
+      "type": "boolean"
+    },
     "repository_id": {
       "anyOf": [
         {
@@ -48,7 +51,8 @@
   },
   "required": [
     "space_id",
-    "step"
+    "step",
+    "displaces"
   ],
   "title": "Claimed",
   "type": "object"

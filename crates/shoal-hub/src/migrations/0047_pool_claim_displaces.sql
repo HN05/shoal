@@ -1,0 +1,2 @@
+-- Each pool claim records whether its bid must displace running work, which
+-- the migration's record edit sets to false for the claims kept before it.

@@ -1,7 +1,7 @@
 //! The hub's schema: the tables the hub owns, with the migrations that bring
 //! an older database to this build's version. They live apart from the rest
 //! of the hub so that two changes that each add a migration conflict here.
-use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
+use shoal_store::schema::{FieldEdit, Migration, RecordEdit, Schema, Step};
 
 use crate::alerts::{
     copies::AlertCopyKind,
@@ -30,13 +30,14 @@ use crate::sharing::{agreed::AgreedKind, copies::HubCopyKind};
 use crate::telling::OutboxKind;
 use crate::value_fetches::FetchKind;
 
+mod kinds;
 mod records;
 
 /// The hub's schema.
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 46,
+    version: 47,
     floor: 23,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -205,6 +206,14 @@ const MIGRATIONS: &[Migration] = &[
         46,
         include_str!("migrations/0046_members_in_records.sql"),
         Some(Step::Before(records::move_members)),
+    ),
+    (
+        47,
+        include_str!("migrations/0047_pool_claim_displaces.sql"),
+        Some(Step::Records(&[RecordEdit::Rewrite {
+            kind: "hub_pool_claims",
+            rewrite: kinds::unbid_claim,
+        }])),
     ),
 ];
 

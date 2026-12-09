@@ -23,6 +23,7 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "tokio"] }
 ring = "0.17"
+rmpv.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
 schemars.workspace = true
 serde.workspace = true

@@ -99,7 +99,9 @@ pub enum Work {
     /// while it waits, as one whose wrapper waits for healthy readings does.
     Restore { holds_slot: bool, wake: Wake },
     /// A start the hub's pool offers this machine, which admission weighs
-    /// as a heavy launch and holds a slot for while the machine bids.
+    /// as a heavy launch and holds a slot for while the machine bids. Its
+    /// bid takes only memory no running work holds, so it displaces
+    /// nothing until the hub grants it.
     Pooled,
 }
 
@@ -202,8 +204,11 @@ pub struct Admission {
     pub displaced: Vec<Giver>,
     /// The entries that took memory of the target set, each with its band:
     /// displaced work gives its memory back while any of a higher band
-    /// lives.
+    /// lives. A pooled start's bid is none, since it displaces nothing.
     pub claimants: Vec<(QueueEntryId, Band)>,
+    /// The admitted pooled starts this machine starts only by displacing
+    /// running work, as its bid says.
+    pub displacing: HashSet<QueueEntryId>,
     /// The pooled starts the hub granted this machine that the pass made
     /// room for, which stand as granted.
     pub won: Vec<QueueEntryId>,
@@ -364,11 +369,18 @@ pub fn admit(
             continue;
         }
         // An entry admitted without measuring memory takes none either.
-        let measures = limits.room.is_some();
-        if let Some(held) = measures.then(|| target.claim(entry, None)).flatten() {
-            admission.hold(entry, Some(held));
-            continue;
-        }
+        let claimed = match entry.work {
+            _ if limits.room.is_none() => Ok(false),
+            Work::Pooled => target.bid(entry),
+            _ => target.claim(entry, None).map_or(Ok(false), Err),
+        };
+        let displaces = match claimed {
+            Ok(displaces) => displaces,
+            Err(held) => {
+                admission.hold(entry, Some(held));
+                continue;
+            }
+        };
         if let Err(held) = measured_fit(limits.room.as_ref(), started, capacity::Room::fits_agent) {
             admission.hold(entry, held);
             continue;
@@ -383,6 +395,9 @@ pub fn admit(
         (started, unmeasured) = (true, true);
         // Each healthy interval restarts one stopped agent or one-shot run.
         recovered &= !entry.work.waits_for_recovery();
+        if displaces {
+            admission.displacing.insert(entry.id.clone());
+        }
         admission.admitted.push(entry.id.clone());
     }
     admission.claimants = std::mem::take(&mut target.claimants);
@@ -462,6 +477,25 @@ impl Target {
             return None;
         }
         Some(HeldBy::Memory { needed, left })
+    }
+
+    /// Take an agent's start for the pooled start `entry` bids for, from
+    /// what no running work holds, so the bid displaces nothing. Returns
+    /// whether the start, once won, must displace running work to fit, or
+    /// what holds it back where even that leaves no room.
+    fn bid(&mut self, entry: &Waiting) -> Result<bool, HeldBy> {
+        let (needed, first) = (self.agent, self.first_agent);
+        let Some(budget) = self.budget.as_mut() else {
+            return Ok(false);
+        };
+        if let Err(left) = budget.clone().claim(entry.band, needed)
+            && !first
+        {
+            return Err(HeldBy::Memory { needed, left });
+        }
+        (self.first_job, self.first_agent) = (false, false);
+        // An idle machine's exception displaces nothing, as nothing runs.
+        Ok(!budget.claim_free(needed) && !first)
     }
 
     /// Take an agent's start for the pooled start `id` the hub granted

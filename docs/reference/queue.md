@@ -55,7 +55,9 @@ update. `shoal done`, the agent's exit, `shoal restore --discard-agent` and the
 space's removal free its slot.
 
 A pooled start this machine's admission picked holds a slot from its bid
-until its agent starts. A lost bid frees it.
+until its agent starts. A lost bid frees it. The bid pauses and stops no
+running work. Once the hub grants the start, lower-ranked running work makes
+room for it, as for an entry of this machine's own.
 
 ### Light agents
 

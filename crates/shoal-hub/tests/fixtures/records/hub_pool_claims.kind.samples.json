@@ -1,18 +1,22 @@
 [
   {
+    "displaces": false,
     "repository_id": "repo",
     "space_id": "space-0",
     "step": "bidding"
   },
   {
+    "displaces": false,
     "space_id": "space-1",
     "step": "claimed"
   },
   {
+    "displaces": false,
     "space_id": "space-2",
     "step": "recorded"
   },
   {
+    "displaces": false,
     "space_id": "space-3",
     "step": "queued"
   }

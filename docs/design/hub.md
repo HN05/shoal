@@ -1370,14 +1370,25 @@ The pool also holds CI jobs, which a machine claims by its runner's room, as
 
 When a machine's admission picks a pooled start, the machine records a claim
 that holds the start's slot, then bids for the start. The bid carries the
-machine's capacity as it bids. The hub collects the bids for a start over a
-window of two seconds and grants the start to the bidder `balanced` ranks
-first over the capacities the bids carry. A bidder holds a slot for the
-start, so it ranks as one that starts it now. The hub grants at once a
-bidder that is the only joined machine that fits the start, by last reports,
-or the machine `balanced` ranks first among all connected ones, since no
-later bid could beat it. Speed decides among machines that can start now,
-since a bid carries live capacity and no machine holds its claim back.
+machine's capacity as it bids, and whether the machine starts the work in
+free room or only by displacing running work. The hub collects the bids for
+a start over a window of two seconds and grants the start to the best
+bidder.
+
+A bidder that starts the work in free room goes ahead of one that must
+displace. That comes before every other preference, the lifetime stage's
+between `always_on` and `intermittent` machines included: displacing pauses
+or stops work that runs, while that stage only keeps room for lasting work
+that may come. Among bidders
+alike in that, `balanced` ranks them over the capacities the bids carry. A
+bidder holds a slot for the start, so it ranks as one that starts it now.
+Speed decides among machines that can start now, since a bid carries live
+capacity and no machine holds its claim back.
+
+The hub grants at once a bidder that is the only joined machine that fits
+the start, by last reports, or a bidder in free room that no machine yet to
+bid outranks, since no later bid could beat it. A bidder that must displace
+waits for the window to close, since any later bid in free room beats it.
 
 A grant writes the record's grant as before, and every other bid of the window
 loses. A bid for a start the hub already granted the bidder wins again, so a
@@ -1435,7 +1446,7 @@ cancel or a claim took the start out.
 
 `crates/shoal-hub/specs/pool.qnt` models the pool's record, its grants and the
 caller's receipt, each claimer's bid and steps, the heavy slot its claim
-shares with the machine's own work, crashes and lost answers among them,
+shares with the machine's own work, which only a won claim displaces, crashes and lost answers among them,
 and the claim and number the hub keeps for the space against reports the
 hub takes late, as [the spec](states.md#the-spec) describes for specs.
 

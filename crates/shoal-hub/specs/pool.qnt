@@ -99,6 +99,15 @@ module pool {
     // Whether each machine runs heavy work of its own in its one heavy
     // slot.
     local: str -> bool,
+    // Whether each machine's own work was paused to make room for the
+    // start, so it holds no slot until it resumes.
+    displaced: str -> bool,
+    // Whether each machine's bid found its slot free; one that did not
+    // starts the start only by displacing its own work, and holds no slot
+    // while it bids.
+    freeBid: str -> bool,
+    // The machines the hub ever granted the start.
+    grantedEver: Set[str],
     // Whether the launch on each machine no longer starts at once: a pause
     // lapsed its at-once start, or the user started it again, so it waits
     // for room as any launch does.
@@ -137,6 +146,9 @@ module pool {
       endedUnrecorded: false,
       moved: false,
       local: MACHINES.mapBy(_ => false),
+      displaced: MACHINES.mapBy(_ => false),
+      freeBid: MACHINES.mapBy(_ => false),
+      grantedEver: Set(),
       lapsed: MACHINES.mapBy(_ => false),
       startedNow: false,
     },
@@ -145,18 +157,31 @@ module pool {
   def grantedTo(m: str): bool = st.row == Granted(m)
 
   // Whether the start holds `m`'s heavy slot: its agent runs there, or a
-  // claim holds the slot from its bid until the launch starts, unless that
-  // launch's at-once start lapsed (`PoolClaim::holds_slot`).
+  // claim holds the slot from a bid that found it free, or from its grant,
+  // until the launch starts, unless that launch's at-once start lapsed
+  // (`PoolClaim::holds_slot`).
   def startHolds(s: State, m: str): bool = or {
     s.launch.get(m) == Admitted,
-    s.step.get(m) == Bidding,
+    s.step.get(m) == Bidding and s.freeBid.get(m),
     s.step.get(m) == Claimed,
     s.step.get(m) == Recorded and s.launch.get(m) == Queued and not(s.lapsed.get(m)),
   }
 
+  // Whether `m`'s own work runs, rather than waits paused for the start.
+  def runs(s: State, m: str): bool = s.local.get(m) and not(s.displaced.get(m))
+
   // The heavy slots `m` uses: its own work's, and the start's.
   def used(s: State, m: str): int =
-    (if (s.local.get(m)) 1 else 0) + (if (startHolds(s, m)) 1 else 0)
+    (if (runs(s, m)) 1 else 0) + (if (startHolds(s, m)) 1 else 0)
+
+  // Whether `m` won the start, whose claim holds its slot until the launch
+  // starts: the pass after the grant has its own work make room
+  // (`claim_won`), so its slot may hold both until then.
+  def makingRoom(s: State, m: str): bool = and {
+    s.step.get(m) == Claimed or s.step.get(m) == Recorded,
+    s.launch.get(m) != Admitted,
+    startHolds(s, m),
+  }
 
   // A start that runs on `m` adds the issue's assignee where it has none.
   def assignedOn(s: State, m: str): State =
@@ -226,16 +251,19 @@ module pool {
   // it reads its grants, so a lost answer changes nothing more.
   def granted(s: State, m: str): State = { ...s,
     row: Granted(m),
+    grantedEver: s.grantedEver.union(Set(m)),
     claimFor: m,
     claimedIn: s.revision + 1,
     revision: s.revision + 1,
   }
 
   // `arbitrate_bids`: the hub grants the start to a machine that bids for
-  // it; every other bid loses.
+  // it, one whose bid found its slot free ahead of one that must displace
+  // (`arbitrate`); every other bid loses.
   action grant(m: str): bool = all {
     st.row == Waiting,
     st.step.get(m) == Bidding,
+    st.freeBid.get(m) or MACHINES.forall(o => not(st.step.get(o) == Bidding and st.freeBid.get(o))),
     st' = granted(st, m),
   }
 
@@ -319,14 +347,20 @@ module pool {
 
   // ---- A claimer's bid (`dispatch::hold_pooled`, `settle_bids`)
 
-  // Its admission picks the waiting start, under its gate, where its heavy
-  // slot is free: it records a claim that holds the slot, then bids.
+  // Its admission picks the waiting start, under its gate, where the start
+  // holds none of its slot: it records a claim, then bids. A bid that
+  // finds the slot free holds it; one beside the machine's own work says
+  // it must displace that work, which it leaves running
+  // (`Target::bid`).
   action bid(m: str): bool = all {
     st.row == Waiting,
     st.step.get(m) == NoClaim,
     not(st.paused.get(m)),
-    used(st, m) == 0,
-    st' = { ...st, step: st.step.set(m, Bidding) },
+    not(startHolds(st, m)),
+    st' = { ...st,
+      step: st.step.set(m, Bidding),
+      freeBid: st.freeBid.set(m, not(runs(st, m))),
+    },
   }
 
   // A lost bid, or one that never reached the hub, drops its claim, which
@@ -335,7 +369,22 @@ module pool {
   action dropBid(m: str): bool = all {
     st.step.get(m) == Bidding,
     not(grantedTo(m)),
-    st' = { ...st, step: st.step.set(m, NoClaim) },
+    st' = { ...st, step: st.step.set(m, NoClaim), freeBid: st.freeBid.set(m, false) },
+  }
+
+  // The pass after a grant has the machine's own work give its slot back
+  // to the won start (`claim_won`, `give_memory_back`).
+  action makeRoom(m: str): bool = all {
+    makingRoom(st, m),
+    runs(st, m),
+    st' = { ...st, displaced: st.displaced.set(m, true) },
+  }
+
+  // Displaced work resumes once its slot is free again.
+  action resume(m: str): bool = all {
+    st.displaced.get(m),
+    used(st, m) == 0,
+    st' = { ...st, displaced: st.displaced.set(m, false) },
   }
 
   // ---- Its own work
@@ -350,7 +399,7 @@ module pool {
 
   action localEnd(m: str): bool = all {
     st.local.get(m),
-    st' = { ...st, local: st.local.set(m, false) },
+    st' = { ...st, local: st.local.set(m, false), displaced: st.displaced.set(m, false) },
   }
 
   // ---- A claimer recording its grant (`record_granted`)
@@ -428,12 +477,14 @@ module pool {
   // ---- The claimer's space
 
   // The launch starts as soon as its preparation lets it, in the slot
-  // its claim held; one whose at-once start lapsed waits for room.
+  // its claim held, once the pass before it made room
+  // (`start_released_at_once`); one whose at-once start lapsed waits for
+  // room. A start `shoal queue start` made starts regardless.
   action admit(m: str): bool = all {
     st.space.get(m),
     st.launch.get(m) == Queued,
     not(st.paused.get(m)),
-    not(st.lapsed.get(m)) or not(st.local.get(m)),
+    not(runs(st, m)) or (st.startedNow and not(st.lapsed.get(m))),
     st' = { ...st, launch: st.launch.set(m, Admitted) },
   }
 
@@ -551,6 +602,8 @@ module pool {
       grant(m),
       startNow(m),
       dropBid(m),
+      makeRoom(m),
+      resume(m),
       localStart(m),
       localEnd(m),
       readHeld(m),
@@ -583,8 +636,13 @@ module pool {
 
   // A claim keeps every limit of its machine: the start and the machine's
   // own work never share its one heavy slot, save a start `shoal queue
-  // start` made regardless of the limits.
-  val slotKept = st.startedNow or MACHINES.forall(m => used(st, m) <= 1)
+  // start` made regardless of the limits, and a won start whose launch
+  // waits while the machine's own work makes room.
+  val slotKept = st.startedNow or MACHINES.forall(m => used(st, m) <= 1 or makingRoom(st, m))
+
+  // A bid pauses nothing: only a machine the hub granted the start had its
+  // own work make room for it.
+  val lostBidPausedNothing = MACHINES.forall(m => st.displaced.get(m) implies st.grantedEver.contains(m))
 
   // The start's agent runs on one machine at most.
   val oneAgent = MACHINES.filter(m => st.launch.get(m) == Admitted).size() <= 1
@@ -639,6 +697,7 @@ module pool {
 
   val invariants = and {
     slotKept,
+    lostBidPausedNothing,
     numberKept,
     moveKeepsClaim,
     keptStays,
@@ -769,6 +828,33 @@ module pool {
       .then(admit("m1"))
       .then(confirmRecorded("m1"))
       .expect(used(st, "m1") == 1 and st.row == NoRow)
+
+  // A machine whose own work fills its slot bids without pausing it, loses
+  // to a machine with a free slot, and keeps its work running.
+  run aBidBesideRunningWorkLosesToAFreeSlotAndPausesNothingTest =
+    init
+      .then(localStart("m1"))
+      .then(bid("m1"))
+      .then(bid("m2"))
+      .expect(runs(st, "m1") and not(st.freeBid.get("m1")) and st.freeBid.get("m2"))
+      .then(grant("m2"))
+      .then(dropBid("m1"))
+      .expect(runs(st, "m1") and not(st.displaced.get("m1")))
+
+  // A won start beside the machine's own work has that work make room,
+  // then starts.
+  run aWonStartMakesRoomThenStartsTest =
+    init
+      .then(localStart("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(recordClaim("m1"))
+      .then(runStart("m1", true))
+      .then(recordRecorded("m1"))
+      .expect(runs(st, "m1") and makingRoom(st, "m1"))
+      .then(makeRoom("m1"))
+      .then(admit("m1"))
+      .expect(st.launch.get("m1") == Admitted and not(runs(st, "m1")))
 
   // A bid another machine's grant beat drops its claim, which frees its
   // slot for the machine's own work.

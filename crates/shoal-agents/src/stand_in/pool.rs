@@ -19,13 +19,19 @@ impl Pool for Recorded {
         Box::pin(async move { Ok(unclaimed) })
     }
 
-    /// Records the bid's claim, which a test settles itself.
-    fn hold_pooled<'a>(&'a self, offer: &'a PooledOffer) -> BoxFuture<'a, Result<()>> {
+    /// Records the bid's claim, which a test settles itself, and whether
+    /// it displaces.
+    fn hold_pooled<'a>(
+        &'a self,
+        offer: &'a PooledOffer,
+        displaces: bool,
+    ) -> BoxFuture<'a, Result<()>> {
         self.pool_claims.lock().unwrap().push(PoolClaim {
             space: offer.space.clone(),
             repository: offer.repository.clone(),
             step: ClaimStep::Bidding,
         });
+        (self.pool_bids.lock().unwrap()).insert(offer.space.clone(), displaces);
         Box::pin(async { Ok(()) })
     }
 }

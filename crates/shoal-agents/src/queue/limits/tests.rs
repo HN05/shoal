@@ -1118,6 +1118,66 @@ fn room_beside(givers: Vec<Giver>) -> Limits {
 }
 
 #[test]
+fn a_pooled_bid_that_must_displace_displaces_nothing_and_says_so() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = room_beside(vec![command_giver("build", new, 4 * GIB)]);
+    let queue = [ranked(pooled("pooled"), Priority::URGENT, Tier::New)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["pooled"]);
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
+    assert!(pass.claimants.is_empty(), "{:?}", pass.claimants);
+    assert_eq!(pass.displacing, ["pooled".into()].into());
+}
+
+#[test]
+fn a_pooled_bid_in_free_room_says_it_displaces_nothing() {
+    let limits = Limits {
+        budget: Some(capacity::Budget {
+            free: 4 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+        }),
+        ..room_beside(Vec::new())
+    };
+    let pass = super::admit(&[], &[pooled("pooled")], &limits, false);
+    assert_eq!(pass.admitted, ["pooled"]);
+    assert!(pass.displacing.is_empty());
+}
+
+#[test]
+fn a_bid_keeps_its_room_from_local_work_after_it() {
+    // The job would fit beside the build, which it may not displace.
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = room_beside(vec![command_giver("build", new, 4 * GIB)]);
+    let queue = [
+        ranked(pooled("pooled"), Priority::URGENT, Tier::New),
+        ranked(job("small", GIB / 4), Priority::NORMAL, Tier::New),
+    ];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["pooled"]);
+    let memory = HeldBy::Memory {
+        needed: GIB / 4,
+        left: 0,
+    };
+    assert_eq!(pass.held.get("small"), Some(&memory));
+}
+
+#[test]
+fn no_bid_is_made_for_a_start_that_displacing_would_not_fit() {
+    // Running work of its own band never makes room for it.
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = room_beside(vec![command_giver("build", new, 4 * GIB)]);
+    let queue = [ranked(pooled("pooled"), Priority::NORMAL, Tier::New)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert!(pass.admitted.is_empty());
+    let memory = HeldBy::Memory {
+        needed: 2 * GIB,
+        left: GIB,
+    };
+    assert_eq!(pass.held.get("pooled"), Some(&memory));
+}
+
+#[test]
 fn a_won_start_displaces_lower_ranked_running_work() {
     let new = band(Priority::NORMAL, Tier::New);
     let urgent = band(Priority::URGENT, Tier::New);

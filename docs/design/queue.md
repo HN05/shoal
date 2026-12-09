@@ -904,6 +904,18 @@ reached the hub, drops the claim, which frees the slot and wakes admission. A
 machine whose bid failed otherwise, or that restarts with a claim at its bid,
 bids again, which tells it how the bid stands.
 
+A bidding claim displaces nothing. In [the target set](#the-target-set) it
+takes only memory that no running work holds, so it pauses and stops no
+running work. It still keeps that memory from the entries after it, so local
+work admitted while it bids cannot take its room. Only one machine wins the
+start, and every machine that bids would otherwise make room for nothing. A
+start no running work makes room for, even by displacement, waits unbid.
+
+The bid says whether the machine starts the work in free room or only by
+displacing running work, which
+[the hub prefers to avoid](hub.md#bids). The claim's record keeps that, so a
+bid made again says it too.
+
 A won claim makes room. From the grant until its launch starts, the claim
 counts as a start the target set takes first, in the band of its space's
 launch, so the next pass displaces the running work below it as for an entry

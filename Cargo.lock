@@ -3954,6 +3954,7 @@ dependencies = [
  "objc2-io-kit",
  "proptest",
  "ring",
+ "rmpv",
  "rusqlite",
  "rustls",
  "schemars 1.2.3",

@@ -821,8 +821,13 @@ pub trait Pool: Send + Sync {
     fn pooled_offers(&self) -> BoxFuture<'_, Result<Vec<PooledOffer>>>;
 
     /// Hold a slot for the pooled start `offer`, which admission picked,
-    /// and bid for it.
-    fn hold_pooled<'a>(&'a self, offer: &'a PooledOffer) -> BoxFuture<'a, Result<()>>;
+    /// and bid for it, saying whether this machine starts it only by
+    /// displacing running work, as it `displaces`.
+    fn hold_pooled<'a>(
+        &'a self,
+        offer: &'a PooledOffer,
+        displaces: bool,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The snapshot the agent queue ranks.

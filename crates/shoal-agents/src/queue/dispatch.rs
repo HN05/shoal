@@ -331,7 +331,7 @@ impl Agents {
         // The hub granted them, so what they displaced stands as for a
         // granted entry.
         self.agent_queue.claims_admitted(&admission.won);
-        let admitted = (self.hold_pooled(daemon, &work, admission.admitted)).await;
+        let admitted = (self.hold_pooled(daemon, &work, &admission)).await;
         if admitted.is_empty() {
             return Ok(false);
         }
@@ -348,19 +348,24 @@ impl Agents {
         self.start_launches(daemon, starts, caller).await
     }
 
-    /// Hold a slot for each pooled start among `admitted` of `work`, for
-    /// which this machine then bids, returning the rest. A hold that fails
-    /// leaves the start in the pool for the next pass.
+    /// Hold a slot for each pooled start `admission` admitted of `work`,
+    /// for which this machine then bids, returning the other entries it
+    /// admitted. A hold that fails leaves the start in the pool for the
+    /// next pass.
     async fn hold_pooled(
         &self,
         daemon: &dyn Daemon,
         work: &WaitingWork,
-        admitted: Vec<QueueEntryId>,
+        admission: &Admission,
     ) -> Vec<QueueEntryId> {
         let (pooled, admitted): (Vec<_>, Vec<_>) =
-            (admitted.into_iter()).partition(|id| work.pooled.contains_key(id));
-        for offer in pooled.iter().filter_map(|id| work.pooled.get(id)) {
-            if let Err(error) = daemon.pool().hold_pooled(offer).await {
+            (admission.admitted.iter().cloned()).partition(|id| work.pooled.contains_key(id));
+        for id in &pooled {
+            let Some(offer) = work.pooled.get(id) else {
+                continue;
+            };
+            let displaces = admission.displacing.contains(id);
+            if let Err(error) = daemon.pool().hold_pooled(offer, displaces).await {
                 let space = &offer.space;
                 crate::log!(
                     "could not hold a slot for the pooled start of space {space}: {error:#}"

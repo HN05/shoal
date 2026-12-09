@@ -28,7 +28,7 @@ pub enum Giving {
 
 /// The memory the target set has left, as admission walks the waiting
 /// entries in rank order.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Budget {
     /// What is left for waiting work, below nothing once givers took more
     /// than the budget held, which only an overrun from before allows.
@@ -81,6 +81,21 @@ impl Budget {
         self.left -= cost;
         self.headroom += 1;
         Ok(())
+    }
+
+    /// Take `cost` for a pooled start's bid from what is left once every
+    /// giver keeps its memory, so the bid displaces nothing, returning
+    /// whether it fits there. One that does not takes all that is left,
+    /// which keeps that room from the entries after it.
+    pub fn claim_free(&mut self, cost: u64) -> bool {
+        self.place_givers(|_| true);
+        let fits = i128::from(cost) < self.left;
+        self.left = match fits {
+            true => self.left - i128::from(cost),
+            false => self.left.min(0),
+        };
+        self.headroom += 1;
+        fits
     }
 
     /// Have the placed givers below `band` fall out, those of the lowest

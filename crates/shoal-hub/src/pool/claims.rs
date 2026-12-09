@@ -65,17 +65,27 @@ pub struct Claimed {
         skip_serializing_if = "Option::is_none"
     )]
     pub repository: Option<RepositoryId>,
+    /// Whether this machine starts the task only by displacing running
+    /// work, as its bid says; false for a claim no bid made.
+    pub displaces: bool,
 }
 
 /// Record that this machine's admission picked the start of `space` in
-/// `repository`, which it bids for, holding a slot for it meanwhile. A
-/// claim already recorded stays as it is.
-pub(super) fn bid(tx: &Write<'_>, space: &SpaceId, repository: Option<&RepositoryId>) {
+/// `repository`, which it bids for, holding a slot for it meanwhile, and
+/// starts only by displacing running work where it `displaces`. A claim
+/// already recorded stays as it is.
+pub(super) fn bid(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    repository: Option<&RepositoryId>,
+    displaces: bool,
+) {
     if claimed(&tx.state(), space).is_none() {
         let claimed = Claimed {
             space: space.clone(),
             step: Step::Bidding,
             repository: repository.cloned(),
+            displaces,
         };
         tx.put(&PoolClaimWriter::new(), claimed);
     }
@@ -104,13 +114,14 @@ pub(super) fn set(tx: &Write<'_>, space: &SpaceId, step: Step) {
 }
 
 /// Keep the claim of `space` at `step`, with the repository it holds a
-/// slot in, if any.
+/// slot in and what its bid said, if any.
 fn put(tx: &Write<'_>, space: &SpaceId, step: Step) {
-    let repository = claimed(&tx.state(), space).and_then(|claimed| claimed.repository);
+    let kept = claimed(&tx.state(), space);
     let claimed = Claimed {
         space: space.clone(),
         step,
-        repository,
+        repository: kept.as_ref().and_then(|claimed| claimed.repository.clone()),
+        displaces: kept.is_some_and(|claimed| claimed.displaces),
     };
     tx.put(&PoolClaimWriter::new(), claimed);
 }
@@ -136,8 +147,8 @@ pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) {
 /// does: no hub grants them.
 pub(super) fn forget_bidding(tx: &Write<'_>) -> bool {
     let bidding = bidding(&tx.state());
-    for space in &bidding {
-        forget(tx, space);
+    for claimed in &bidding {
+        forget(tx, &claimed.space);
     }
     !bidding.is_empty()
 }
@@ -145,18 +156,18 @@ pub(super) fn forget_bidding(tx: &Write<'_>) -> bool {
 /// The spaces of the claims at their first step, which a crash may have cut
 /// off before their launch was queued.
 pub(super) fn recording(state: &State) -> HashSet<SpaceId> {
-    at_step(state, Step::Claimed).collect()
-}
-
-/// The spaces of the claims whose bids have yet to settle.
-pub(super) fn bidding(state: &State) -> Vec<SpaceId> {
-    at_step(state, Step::Bidding).collect()
-}
-
-fn at_step(state: &State, step: Step) -> impl Iterator<Item = SpaceId> + '_ {
-    (state.all::<PoolClaimKind>())
-        .filter(move |claimed| claimed.step == step)
+    (at_step(state, Step::Claimed))
         .map(|claimed| claimed.space.clone())
+        .collect()
+}
+
+/// The claims whose bids have yet to settle.
+pub(super) fn bidding(state: &State) -> Vec<Claimed> {
+    at_step(state, Step::Bidding).cloned().collect()
+}
+
+fn at_step(state: &State, step: Step) -> impl Iterator<Item = &Claimed> + '_ {
+    (state.all::<PoolClaimKind>()).filter(move |claimed| claimed.step == step)
 }
 
 /// Every claim this machine records.

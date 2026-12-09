@@ -503,7 +503,8 @@ pub enum Call {
     /// many joined machines fit it. Answered with [`Reply::Offers`].
     Offers,
     /// The calling machine's bid for the pooled task of `space`, which its
-    /// admission picked, with the capacity it measured as it bid. The hub
+    /// admission picked, with the capacity it measured as it bid and
+    /// whether it starts the task only by displacing running work. The hub
     /// grants the task to one bidder by its placement policy, so the
     /// answer may wait for the bids' window to close. A bid for a task the
     /// hub already granted the caller wins again. Answered with
@@ -511,6 +512,7 @@ pub enum Call {
     Bid {
         space: SpaceId,
         capacity: shoal_schedule::placement::snapshot::Capacity,
+        displaces: bool,
     },
     /// The changes to the hub's pool, which the hub writes on the call's
     /// stream as [`PoolChanged`](super::pool::PoolChanged) messages,

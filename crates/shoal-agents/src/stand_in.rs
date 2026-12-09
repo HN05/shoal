@@ -154,6 +154,8 @@ pub(crate) struct State {
     /// The claims of pooled starts this machine holds, the bids its
     /// admission made among them.
     pub(crate) pool_claims: Mutex<Vec<crate::queue::pooled::PoolClaim>>,
+    /// Whether each bid of a pooled start, by its space, displaces.
+    pub(crate) pool_bids: Mutex<HashMap<SpaceId, bool>>,
     /// The CI jobs protection may stop, each until it stops.
     pub(crate) running_jobs: Mutex<Vec<shoal_schedule::stopping::RunningJob>>,
     /// The scope tokens of the chats.

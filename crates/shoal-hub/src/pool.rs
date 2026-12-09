@@ -24,7 +24,7 @@ use shoal_protocol::{
 };
 use shoal_schedule::placement::{
     Balanced, Placer, Policy,
-    pool::job_claim_delay,
+    pool::{Bid, job_claim_delay},
     snapshot::{Capacity, Machine, Snapshot},
 };
 
@@ -162,17 +162,19 @@ impl Hub {
 
     /// Hold a slot of this machine's queue for the pooled start of `space`
     /// in `repository`, which its admission picked, and have the pool's
-    /// worker bid for it. Its caller holds the queue's gate, so the next
-    /// admission counts the slot.
+    /// worker bid for it, saying whether this machine starts it only by
+    /// displacing running work, as it `displaces`. Its caller holds the
+    /// queue's gate, so the next admission counts the slot.
     pub async fn hold_pooled(
         &self,
         space: &SpaceId,
         repository: Option<RepositoryId>,
+        displaces: bool,
     ) -> Result<()> {
         let space = space.clone();
         (self.store)
             .write(move |tx| {
-                claims::bid(tx, &space, repository.as_ref());
+                claims::bid(tx, &space, repository.as_ref(), displaces);
                 Ok(())
             })
             .await?;
@@ -180,22 +182,29 @@ impl Hub {
         Ok(())
     }
 
-    /// This machine's bid, of `capacity`, for the pooled start of `space`:
-    /// the start where the hub granted it to this machine, at once or once
-    /// the bids' window closed.
+    /// This machine's bid, of `capacity`, for the pooled start of `space`,
+    /// which it starts only by displacing running work where it
+    /// `displaces`: the start where the hub granted it to this machine, at
+    /// once or once the bids' window closed.
     async fn bid(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
         capacity: Capacity,
+        displaces: bool,
     ) -> Result<BidOutcome> {
         if self.is_hub(daemon) {
-            let own = self.own_member().await?;
-            return self.record_bid(daemon, &own, space, capacity).await;
+            let bid = Bid {
+                machine: self.own_member().await?,
+                capacity,
+                displaces,
+            };
+            return self.record_bid(daemon, space, bid).await;
         }
         let call = Call::Bid {
             space: space.clone(),
             capacity,
+            displaces,
         };
         match self.through_hub(call).await? {
             Reply::Bid(outcome) => Ok(outcome),

@@ -9,7 +9,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::pool::{BidOutcome, PoolEntry};
 use shoal_schedule::placement::{
     pool::{Arbitration, Bid, arbitrate, scarcity},
-    snapshot::{Capacity, Snapshot},
+    snapshot::Snapshot,
 };
 use tokio::{
     sync::{Mutex, oneshot},
@@ -36,20 +36,19 @@ struct Window {
 }
 
 impl Hub {
-    /// As the hub: how the bid of `machine`, of `capacity`, for the pooled
-    /// start of `space` ends: won at once where the hub granted it the
-    /// start before or may grant it now, else once the window closes.
+    /// As the hub: how `bid` for the pooled start of `space` ends: won at
+    /// once where the hub granted its machine the start before or may grant
+    /// it now, else once the window closes.
     pub(crate) async fn record_bid(
         &self,
         daemon: &dyn Daemon,
-        machine: &MemberId,
         space: &SpaceId,
-        capacity: Capacity,
+        bid: Bid,
     ) -> Result<BidOutcome> {
-        if let Some(standing) = self.standing_bid(machine, space).await? {
+        if let Some(standing) = self.standing_bid(&bid.machine, space).await? {
             return Ok(standing);
         }
-        let (outcome, closes) = self.join_window(machine, space, capacity).await;
+        let (outcome, closes) = self.join_window(space, bid).await;
         let mut outcome = outcome;
         self.arbitrate_bids(daemon, space, false).await?;
         if let Ok(answered) = tokio::time::timeout_at(closes, &mut outcome).await {
@@ -89,14 +88,13 @@ impl Hub {
             .await
     }
 
-    /// Add the bid of `machine` for `space` to its window, opening one,
-    /// and return where its outcome comes and when the window closes. A
-    /// machine's earlier bid in the window loses to its new one.
+    /// Add `bid` for `space` to its window, opening one, and return where
+    /// its outcome comes and when the window closes. A machine's earlier
+    /// bid in the window loses to its new one.
     async fn join_window(
         &self,
-        machine: &MemberId,
         space: &SpaceId,
-        capacity: Capacity,
+        bid: Bid,
     ) -> (oneshot::Receiver<BidOutcome>, Instant) {
         let (sender, outcome) = oneshot::channel();
         let mut windows = self.bids.0.lock().await;
@@ -104,13 +102,7 @@ impl Hub {
             closes: Instant::now() + WINDOW,
             bids: Vec::new(),
         });
-        window.bids.retain(|(bid, _)| &bid.machine != machine);
-        // No bid says yet whether its machine must displace running work.
-        let bid = Bid {
-            machine: machine.clone(),
-            capacity,
-            displaces: false,
-        };
+        window.bids.retain(|(kept, _)| kept.machine != bid.machine);
         window.bids.push((bid, sender));
         (outcome, window.closes)
     }

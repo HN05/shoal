@@ -11,6 +11,7 @@ use shoal_protocol::hub::{
 use std::sync::Arc;
 
 use shoal_ids::member_ids::MemberId;
+use shoal_schedule::placement::pool::Bid;
 use tokio::sync::OwnedRwLockReadGuard;
 
 use super::{
@@ -212,9 +213,18 @@ impl Hub {
                 ensure_machine(member)?;
                 Reply::Offers(self.offers_for(&**daemon, &member.id).await?)
             }
-            Call::Bid { space, capacity } => {
+            Call::Bid {
+                space,
+                capacity,
+                displaces,
+            } => {
                 ensure_machine(member)?;
-                let bid = self.record_bid(&**daemon, &member.id, &space, capacity);
+                let bid = Bid {
+                    machine: member.id.clone(),
+                    capacity,
+                    displaces,
+                };
+                let bid = self.record_bid(&**daemon, &space, bid);
                 Reply::Bid(bid.await?)
             }
             Call::FollowPool => {

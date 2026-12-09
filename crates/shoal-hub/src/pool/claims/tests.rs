@@ -11,6 +11,7 @@ pub(super) fn claims() -> Vec<Claimed> {
         space: SpaceId::from(format!("space-{at}")),
         step,
         repository: repository.map(|id| id.to_owned().into()),
+        displaces: false,
     };
     vec![
         claimed(0, Step::Bidding, Some("repo")),
@@ -56,11 +57,15 @@ fn a_bid_holds_its_claim_until_the_hub_grants_it() {
     let mut db = crate::test_support::with_machines(&["laptop"]);
     let tx = crate::test_support::write(&mut db).unwrap();
     let space = pooled_task("pooled", 7, "laptop", (None, 10)).space;
-    bid(&tx, &space, None);
-    assert_eq!(bidding(&tx.state()), std::slice::from_ref(&space));
+    bid(&tx, &space, None, true);
+    let bids = bidding(&tx.state());
+    let bids: Vec<_> = (bids.iter())
+        .map(|claimed| (&claimed.space, claimed.displaces))
+        .collect();
+    assert_eq!(bids, [(&space, true)]);
     // A bid the admission makes again leaves the claim where it stands.
     claim(&tx, &space);
-    bid(&tx, &space, None);
+    bid(&tx, &space, None, false);
     assert_eq!(step_of(&tx.state(), &space), Some(Step::Claimed));
     assert!(bidding(&tx.state()).is_empty());
 }
@@ -71,7 +76,7 @@ fn a_machine_in_no_hub_forgets_only_its_bids() {
     let tx = crate::test_support::write(&mut db).unwrap();
     let [bidding_for, claimed] = ["bidding", "claimed"].map(|space| {
         let space = pooled_task(space, 7, "laptop", (None, 10)).space;
-        bid(&tx, &space, None);
+        bid(&tx, &space, None, false);
         space
     });
     set(&tx, &claimed, Step::Claimed);
