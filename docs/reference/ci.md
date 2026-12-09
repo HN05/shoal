@@ -390,7 +390,8 @@ workflow and job name:
   of every job and command of its repository.
 - A run that load protection stopped, or whose process the kernel's OOM killer
   killed, needed more than it reached. Until a whole run follows, the central
-  prediction is at least its peak, and the error it made raises the margin. A
+  prediction is at least its peak, and the margin at least the share by which
+  it passed its prediction. Its error stays among the job's errors. A
   stopped job thus waits for more than it reached before it starts again.
 - A run that another stop cut short counts for nothing, such as a stop by
   `shoal stop`, a sleep or a shutdown.

@@ -80,6 +80,25 @@ impl History {
             .reduce(f64::max)
     }
 
+    /// The share by which the runs since the latest whole one that needed
+    /// more than they reached passed the median of the whole runs before
+    /// them, nothing without one: each would have gone further, so the
+    /// margin covers at least that much until a whole run says what the
+    /// key needs.
+    pub(super) fn stopped_share(&self) -> f64 {
+        let whole = (self.0.iter()).rposition(|run| matches!(run, Observation::Exact(_)));
+        let since = whole.map_or(0, |index| index + 1);
+        (since..self.0.len())
+            .filter_map(|index| {
+                let predicted = median_of_latest(&self.0[..index])?;
+                let Observation::AtLeast(peak) = self.0[index] else {
+                    return None;
+                };
+                (predicted > 0.0).then(|| peak as f64 / predicted - 1.0)
+            })
+            .fold(0.0, f64::max)
+    }
+
     /// How far each run missed the median of the whole runs before it, as
     /// a share of that median. A run that needed more than it reached
     /// counts only where it reached past the prediction, since it says
@@ -125,9 +144,15 @@ pub(super) struct Errors {
 }
 
 /// The estimate of a run predicted at `central` from `source`'s runs, with
-/// the margin `errors` set; none without errors, which leave it unknown.
-pub(super) fn estimate(central: f64, source: EstimateSource, errors: &Errors) -> Option<Estimate> {
-    let share = margin_share(&errors.errors)?;
+/// the margin `errors` set, at least `stopped`'s share of it; none without
+/// errors, which leave it unknown.
+pub(super) fn estimate(
+    central: f64,
+    source: EstimateSource,
+    errors: &Errors,
+    stopped: f64,
+) -> Option<Estimate> {
+    let share = margin_share(&errors.errors)?.max(stopped);
     let margin = (central * share) as u64;
     Some(Estimate {
         memory: central as u64 + margin,

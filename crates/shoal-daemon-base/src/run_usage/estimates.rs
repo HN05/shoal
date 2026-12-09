@@ -40,7 +40,12 @@ pub(super) fn estimated(
     let Some(errors) = errors(db, repository, key, own)? else {
         return Ok(None);
     };
-    Ok(calibration::estimate(central, source, &errors))
+    Ok(calibration::estimate(
+        central,
+        source,
+        &errors,
+        own.stopped_share(),
+    ))
 }
 
 /// The prediction errors that set the margin of `key`, whose own runs tell

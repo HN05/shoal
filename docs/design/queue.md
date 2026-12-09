@@ -421,9 +421,10 @@ or says that it waits for other builds without one.
 A stop is a misprediction. A run that protection stopped, or whose process the
 kernel's OOM killer killed, needed more than it reached, so its peak is a
 lower bound on what the job needs. Until a later whole run says what it needs,
-the central prediction is at least the highest such peak, and its error,
-where it reached past the prediction, joins the job's errors and raises the
-margin. The next admission then waits for more than the stopped run reached,
+the central prediction is at least the highest such peak, and the margin at
+least the share by which the run passed its prediction, since it would have
+gone further. Its error also joins the job's errors, so the margin stays
+higher after a whole run follows. The next admission then waits for more than the stopped run reached,
 rather than admitting the job where it was stopped again. A run cut short for
 any other reason, such as `shoal stop` or the machine's sleep, says nothing of
 what the job needs, and the estimate leaves it out.

@@ -18,7 +18,8 @@ fn own_estimate(history: &History) -> Option<Estimate> {
         errors: history.errors(),
         source: EstimateSource::Own,
     };
-    estimate(history.central()?, EstimateSource::Own, &errors)
+    let stopped = history.stopped_share();
+    estimate(history.central()?, EstimateSource::Own, &errors, stopped)
 }
 
 fn margin(estimate: Option<Estimate>) -> u64 {
@@ -51,6 +52,19 @@ fn a_stop_raises_the_estimate_above_the_stopped_peak() {
         after > Some(14 * GIB) && after > before,
         "before {before:?}, after {after:?}"
     );
+}
+
+#[test]
+fn a_stop_raises_a_steady_key_s_estimate_by_as_much_as_it_passed_its_prediction() {
+    let mut history = whole(&[8; 30]);
+    history.0.push(Observation::AtLeast(12 * GIB));
+
+    assert_eq!(history.stopped_share(), 0.5);
+    let raised = own_estimate(&history).map(|estimate| estimate.memory);
+    assert_eq!(raised, Some(18 * GIB));
+
+    history.0.push(Observation::Exact(8 * GIB));
+    assert_eq!(history.stopped_share(), 0.0);
 }
 
 #[test]
@@ -109,7 +123,10 @@ fn a_key_without_errors_is_unknown() {
         errors: Vec::new(),
         source: EstimateSource::Repository,
     };
-    assert_eq!(estimate(GIB as f64, EstimateSource::Own, &errors), None);
+    assert_eq!(
+        estimate(GIB as f64, EstimateSource::Own, &errors, 0.0),
+        None
+    );
 }
 
 /// Histories of a few runs, whole or stopped, of up to 32 GiB.

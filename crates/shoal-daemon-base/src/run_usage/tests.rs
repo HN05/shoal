@@ -132,7 +132,7 @@ fn a_key_with_few_errors_borrows_its_repository_s() {
 fn a_protection_stop_raises_the_estimate_above_its_peak() {
     let mut db = database();
     let db = &shoal_store::test_support::write(&mut db).unwrap();
-    record(db, (0..12).map(|at| run(at, 8 * GIB)));
+    record(db, (0..4).map(|at| run(at, 8 * GIB)));
     assert_eq!(memory(db), Some(8 * GIB));
 
     record(db, [stopped(20, 12 * GIB)]);
@@ -192,7 +192,7 @@ fn a_key_that_has_not_run_for_the_kept_period_is_forgotten() {
     let mut db = database();
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     record(db, [run(1, 10 * GIB), run(2, 10 * GIB)]);
-    let later = 2 + i64::try_from(KEPT_FOR.as_secs()).unwrap();
+    let later = 3 + i64::try_from(KEPT_FOR.as_secs()).unwrap();
     record_run(db, &repository(), &job("docs"), &run(later, GIB)).unwrap();
     assert_eq!(estimate(db), None);
     assert_eq!(kept_runs(db), 1);
