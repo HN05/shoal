@@ -670,8 +670,9 @@ async fn a_grant_of_space_zero_reaches_every_space() {
 }
 
 /// Under `control_any_space = "propose"`, a reader that changes the
-/// workspace it reads is refused as one to ask to reach; under
-/// `read_any_space = "propose"`, so is one that lets a space read it.
+/// workspace it reads is refused as one to ask to reach. It reads the
+/// worktree through its own read access, so it lets a space read it
+/// without asking.
 #[tokio::test]
 async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
     let (temp, manager) = manager().await;
@@ -715,16 +716,16 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
     };
     let refused = scope::authorize(&manager, Some(&token), &mut rename).await;
     assert_eq!(outside(refused.map(drop)), Some(vec![workspace.id.clone()]));
-    // Reading the workspace gives the reader no right to let a space read
-    // it, which its read_any_space permission decides; it may stop reading
-    // it.
+    // Its read access lets it read the worktree, and let a space read it;
+    // it may stop reading it.
     let reads = || vec![SpaceSelector::id(&workspace.id)];
     let mut granting = crate::protocol::SpaceMethod::ReadWorktrees {
         space: SpaceSelector::id(&chat.id),
         reads: reads(),
     };
-    let refused = scope::authorize(&manager, Some(&token), &mut granting).await;
-    assert_eq!(outside(refused.map(drop)), Some(vec![workspace.id.clone()]));
+    scope::authorize(&manager, Some(&token), &mut granting)
+        .await
+        .unwrap();
     let mut ending = crate::protocol::SpaceMethod::UnreadWorktrees {
         space: SpaceSelector::id(&chat.id),
         reads: reads(),
@@ -734,9 +735,10 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
         .unwrap();
 }
 
-/// A coordinator ends a reading by a space below it of a workspace outside
-/// its subtree, which its `read_any_space` of `propose` keeps it from
-/// granting.
+/// Under `read_any_space = "propose"`, a coordinator asks to read a
+/// worktree no space it reads has access to, by the worktree's ID. Once a
+/// space below it reads the worktree, it reads it too, and grants and ends
+/// that space's reading without asking.
 #[tokio::test]
 async fn a_coordinator_ends_a_child_s_reading_of_a_workspace_outside_its_scope() {
     let (temp, manager) = manager().await;
@@ -772,16 +774,31 @@ async fn a_coordinator_ends_a_child_s_reading_of_a_workspace_outside_its_scope()
         .record_space_without_worktree(&*manager, repository(), child);
     let child = child.await.unwrap();
     let read = [SpaceSelector::id(&workspace.id)];
-    (manager.spaces.read(&*manager, &child.id, &read))
-        .await
-        .unwrap();
     let token = manager.spaces.chat_scope(&lead.id).await.unwrap();
-    let mut granting = crate::protocol::SpaceMethod::ReadWorktrees {
+    let granting = || crate::protocol::SpaceMethod::ReadWorktrees {
         space: SpaceSelector::id(&child.id),
         reads: read.to_vec(),
     };
-    let refused = scope::authorize(&manager, Some(&token), &mut granting).await;
-    assert_eq!(outside(refused.map(drop)), Some(vec![workspace.id.clone()]));
+    let refused = scope::authorize(&manager, Some(&token), &mut granting()).await;
+    let asked = refused
+        .unwrap_err()
+        .downcast::<OutsideReach>()
+        .unwrap()
+        .asking;
+    let worktree = workspace.repository.worktree.id.clone();
+    assert_eq!(
+        asked,
+        [Asking {
+            question: Question::Read,
+            reached: worktree.into(),
+        }]
+    );
+    (manager.spaces.read(&*manager, &child.id, &read))
+        .await
+        .unwrap();
+    scope::authorize(&manager, Some(&token), &mut granting())
+        .await
+        .unwrap();
     let mut ending = crate::protocol::SpaceMethod::UnreadWorktrees {
         space: SpaceSelector::id(&child.id),
         reads: read.to_vec(),

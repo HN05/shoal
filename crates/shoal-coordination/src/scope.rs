@@ -4,7 +4,7 @@
 mod access;
 mod reach;
 
-pub use reach::unreached;
+pub use reach::{unreached, unreached_worktree};
 pub mod tokens;
 
 pub use shoal_daemon_base::callers::{Access, Caller, Requester, ScopedExecution};

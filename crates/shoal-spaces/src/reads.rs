@@ -12,7 +12,7 @@ use crate::{
     accesses::records,
     fsutil::off_runtime,
     model::{Access, Reads, SpaceRef, Workspace, WorktreeAccess},
-    scope::Caller,
+    scope::{Caller, unreached_worktree},
 };
 use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::worktree_ids::{WorktreeId, WorktreeNumber};
@@ -51,8 +51,8 @@ impl Spaces {
             .await
     }
 
-    /// Refuses before a start records anything unless `caller` reads each
-    /// of `targets` and each has a worktree here to read.
+    /// Refuses before a start records anything unless each of `targets`
+    /// has a worktree here to read and `caller` reads that worktree.
     /// Returns them by ID, which the start grants, so a number another
     /// space takes meanwhile grants nothing the check did not reach.
     pub async fn check_reads(
@@ -61,15 +61,21 @@ impl Spaces {
         caller: &Caller,
         targets: &[SpaceSelector],
     ) -> Result<Vec<SpaceSelector>> {
-        let coordination = daemon.coordination();
         let mut checked = Vec::new();
         for target in targets {
-            let coordination_daemon = daemon.coordination_daemon();
-            let reached =
-                coordination.reached_space(coordination_daemon, caller, target, Question::Read);
-            let id = SpaceSelector::id(&reached.await?);
-            self.readable_worktree(daemon, &id).await?;
-            checked.push(id);
+            let workspace = self.readable_worktree(daemon, target).await?;
+            let message = unreached_worktree(&workspace.label());
+            let worktree = &workspace.repository.worktree.id;
+            (daemon.coordination())
+                .ensure_worktree(
+                    daemon.coordination_daemon(),
+                    caller,
+                    worktree,
+                    Question::Read,
+                    message,
+                )
+                .await?;
+            checked.push(SpaceSelector::id(&workspace.id));
         }
         Ok(checked)
     }

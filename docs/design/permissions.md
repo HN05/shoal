@@ -319,7 +319,7 @@ watched items, and what its demos show. So do the reads of what it holds:
 its threads, reviews, attached files and agent sessions. A request that
 names none asks the control question, such as linking or watching an item,
 restoring a checkpoint, and opening a demo or typing into one. `shoal read`
-and `start --read` ask the read question of the spaces they read.
+and `start --read` ask the read question of the worktrees they read.
 `files add --from` asks it of its source, and the control question of the
 space it adds to.
 

@@ -380,6 +380,11 @@ fn refusal(answer: Answer, question: Question, id: &SpaceId, message: String) ->
     }
 }
 
+/// That the worktree of the space `named` is outside the caller's scope.
+pub fn unreached_worktree(named: &impl std::fmt::Display) -> String {
+    format!("the worktree of space {named} is outside this space's scope")
+}
+
 /// That the space a request names `named` is outside the caller's scope.
 pub fn unreached(named: &impl std::fmt::Display) -> String {
     format!("space {named} is outside this space's scope")
