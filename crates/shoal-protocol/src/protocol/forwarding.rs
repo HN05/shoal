@@ -13,7 +13,6 @@ use super::{
     OperationMethod, RemovalMethod, RepoTarget,
 };
 
-/// What a daemon does with a request for another machine's space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Forwarding {
     /// It needs the caller's machine: the caller's execution, terminal or
@@ -42,7 +41,6 @@ pub enum Forwarding {
     Duplex,
 }
 
-/// What a request acts on, which decides the machine that answers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target<'a> {
     Space(&'a SpaceSelector),
@@ -61,14 +59,12 @@ pub enum Target<'a> {
 }
 
 impl RepoTarget {
-    /// The space the request acts in, if it names one.
     pub fn named_space(&self) -> Option<&SpaceSelector> {
         self.context.as_ref().and_then(ItemContext::named_space)
     }
 }
 
 impl ItemContext {
-    /// The space the request acts in, if it names one.
     pub fn named_space(&self) -> Option<&SpaceSelector> {
         match self {
             Self::Space { space, .. } => Some(space),
@@ -78,7 +74,6 @@ impl ItemContext {
 }
 
 impl ThreadNumber {
-    /// Its full number, when it gives the space it is numbered in.
     pub fn full(&self) -> Option<&ItemNumber> {
         match self {
             Self::Full(number) => Some(number),
@@ -321,7 +316,6 @@ impl Operation {
         }
     }
 
-    /// The space the request acts on, when it names it by ID.
     pub fn named_space(&self) -> Option<&SpaceId> {
         match self.target()? {
             Target::Space(space)

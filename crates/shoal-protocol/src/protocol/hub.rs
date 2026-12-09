@@ -1,5 +1,3 @@
-//! Requests about the hub: those the hub answers itself, and that a joined
-//! machine's daemon passes to it over its link.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -51,11 +49,9 @@ pub enum HubMethod {
     },
 }
 
-/// How a joining machine reaches the hub.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum JoinVia {
-    /// The hub's URL, with the code that admits it and the hub's key.
     Code(PairingCode),
     /// A command whose standard input and output relay the hub daemon's
     /// socket.
@@ -107,7 +103,6 @@ impl HubMethod {
         }
     }
 
-    /// Each is about the caller's machine's membership, or its hub role.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::PairHub

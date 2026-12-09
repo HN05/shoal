@@ -3,9 +3,6 @@ use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Target};
 
-/// Requests about a machine as a whole: this one, or the other joined
-/// machine they name by its name or ID, which the daemon asks through the
-/// hub.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MachineMethod {

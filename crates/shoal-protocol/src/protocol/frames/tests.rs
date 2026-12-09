@@ -27,7 +27,6 @@ fn frame_pages_split_long_listings_in_order() {
 #[test]
 fn text_pieces_fit_frames_and_keep_characters_whole() {
     assert!(text_pieces("").is_empty());
-    // Multibyte characters straddle piece ends.
     let text = format!("{}{}", "x".repeat(MAX_FRAME), "é".repeat(MAX_FRAME));
     let pieces = text_pieces(&text);
     for page in frame_pages(pieces.clone()).unwrap() {
@@ -36,8 +35,6 @@ fn text_pieces_fit_frames_and_keep_characters_whole() {
     assert_eq!(pieces.concat(), text);
 }
 
-/// A relay that reads a piece as JSON carries each byte as a number, which
-/// still fits a frame once written again.
 #[test]
 fn byte_pieces_fit_frames_even_as_numbers() {
     let bytes = vec![0xff; 3 * MAX_FRAME];
@@ -87,8 +84,6 @@ async fn a_frame_longer_than_the_limit_is_refused_before_it_is_read() {
     assert!(error.is::<FrameTooLarge>(), "{error:#}");
 }
 
-/// A connection's opening says how it is encoded, and leaves what follows
-/// it on the stream.
 #[tokio::test]
 async fn an_opening_reads_in_the_encoding_its_first_byte_shows() {
     let request = Request::new(crate::protocol::DaemonMethod::Status);
@@ -109,8 +104,6 @@ async fn an_opening_reads_in_the_encoding_its_first_byte_shows() {
     }
 }
 
-/// A reply to a hub link's opening is a line of JSON, which a member of
-/// any release reads.
 #[tokio::test]
 async fn a_reply_in_json_is_one_line() {
     let mut wire = Vec::new();
@@ -137,8 +130,6 @@ async fn a_response_read_cancelled_partway_keeps_what_it_read() {
     {
         write(&mut wire, &frame).await.unwrap();
     }
-    // Cancel once partway through the first page, and once after it, partway
-    // through the next.
     let first_page = 4 + u32::from_be_bytes(*wire.first_chunk().unwrap()) as usize;
     for end in [first_page / 2, first_page] {
         writer.write_all(&wire[..end]).await.unwrap();

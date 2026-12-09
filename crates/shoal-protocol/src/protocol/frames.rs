@@ -15,10 +15,8 @@ mod json;
 /// The most bytes of a frame, its length included.
 pub const MAX_FRAME: usize = 64 * 1024;
 
-/// The bytes that hold a frame's length.
 const LENGTH: usize = 4;
 
-/// The frame of `value`: its length, then its MessagePack.
 pub fn frame(value: &(impl Serialize + ?Sized)) -> Result<Vec<u8>> {
     let encoded = encoding::encode(value)?;
     let bytes = LENGTH + encoded.len();
@@ -29,7 +27,6 @@ pub fn frame(value: &(impl Serialize + ?Sized)) -> Result<Vec<u8>> {
     Ok([length.as_slice(), &encoded].concat())
 }
 
-/// The value whose MessagePack a frame's `payload` holds.
 pub fn decode<T: DeserializeOwned>(payload: &[u8]) -> Result<T> {
     encoding::decode(payload).context("invalid protocol message")
 }
@@ -40,7 +37,6 @@ pub async fn write<T: Serialize>(stream: &mut (impl AsyncWrite + Unpin), value: 
     Ok(())
 }
 
-/// The next frame's value.
 pub async fn read<T: DeserializeOwned>(stream: &mut (impl AsyncRead + Unpin)) -> Result<T> {
     let mut length = [0; LENGTH];
     stream.read_exact(&mut length).await.map_err(incomplete)?;
@@ -59,7 +55,6 @@ pub async fn read_opening(stream: &mut (impl AsyncRead + Unpin)) -> Result<(Enco
     }
 }
 
-/// The payload of the frame whose `length` bytes were read.
 async fn read_payload(
     stream: &mut (impl AsyncRead + Unpin),
     length: [u8; LENGTH],
@@ -69,8 +64,6 @@ async fn read_payload(
     Ok(payload)
 }
 
-/// The payload length that a frame's `length` bytes state, within
-/// [`MAX_FRAME`].
 fn payload_length(length: [u8; LENGTH]) -> Result<usize> {
     let payload = u32::from_be_bytes(length) as usize;
     ensure!(
@@ -80,8 +73,6 @@ fn payload_length(length: [u8; LENGTH]) -> Result<usize> {
     Ok(payload)
 }
 
-/// A read that the peer cut off, possibly partway through a frame, as the
-/// end of the stream.
 fn incomplete(error: std::io::Error) -> anyhow::Error {
     if error.kind() != std::io::ErrorKind::UnexpectedEof {
         return error.into();
@@ -93,7 +84,6 @@ fn incomplete(error: std::io::Error) -> anyhow::Error {
     .into()
 }
 
-/// A response, joining the pages of one sent in several frames.
 pub async fn read_response(stream: &mut (impl AsyncRead + Unpin)) -> Result<Response> {
     let mut response: Response = read(stream).await?;
     while response.more {
@@ -104,8 +94,6 @@ pub async fn read_response(stream: &mut (impl AsyncRead + Unpin)) -> Result<Resp
     Ok(response)
 }
 
-/// Bytes of a stream as they arrive, from which each frame is taken once it
-/// is whole.
 #[derive(Debug, Default)]
 pub struct FrameBuffer(Vec<u8>);
 
@@ -114,8 +102,6 @@ impl FrameBuffer {
         self.0.extend_from_slice(bytes);
     }
 
-    /// The payload of the first frame the buffer holds whole, taken out of
-    /// it; none while that frame is incomplete.
     pub fn take(&mut self) -> Result<Option<Vec<u8>>> {
         let Some(&length) = self.0.first_chunk::<LENGTH>() else {
             return Ok(None);
@@ -129,7 +115,6 @@ impl FrameBuffer {
         Ok(Some(payload))
     }
 
-    /// The value of the first whole frame, taken out of the buffer.
     pub fn take_value<T: DeserializeOwned>(&mut self) -> Result<Option<T>> {
         self.take()?.map(|payload| decode(&payload)).transpose()
     }
@@ -138,7 +123,6 @@ impl FrameBuffer {
         self.0.is_empty()
     }
 
-    /// Whatever the buffer holds past its whole frames.
     pub fn into_rest(self) -> Vec<u8> {
         self.0
     }
@@ -149,9 +133,7 @@ impl FrameBuffer {
 /// and the earlier pages of a response wait for the next read.
 pub struct Responses<R> {
     reader: R,
-    /// Bytes read past the last whole frame.
     buffer: FrameBuffer,
-    /// A paged response whose remaining pages have yet to arrive.
     joined: Option<Response>,
 }
 
@@ -164,7 +146,6 @@ impl<R: AsyncRead + Unpin> Responses<R> {
         }
     }
 
-    /// The next response, joining the pages of one sent in several frames.
     pub async fn next(&mut self) -> Result<Response> {
         loop {
             let page: Response = self.frame().await?;
@@ -247,7 +228,6 @@ pub fn text_pieces(text: &str) -> Vec<String> {
     pieces
 }
 
-/// The most bytes of a piece.
 const PIECE_BYTES: usize = MAX_FRAME / 4;
 
 /// A message longer than [`MAX_FRAME`]; none of it was written.

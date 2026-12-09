@@ -103,7 +103,6 @@ fn a_request_with_files_attached_here_is_one_that_attaches_files() {
     assert!(!attaches_files(&method(serde_json::json!([]))));
     let rename = serde_json::json!({"rename_space": {"space": "7", "name": "x"}});
     assert!(!attaches_files(&rename));
-    // An issue's files sit within its content.
     let issue = serde_json::json!({"open_issue": {"space": "7", "issue": {"title": "t",
         "attachments": [{"path": "/tmp/chart.png"}]}, "link": false}});
     assert!(attaches_files(&issue));

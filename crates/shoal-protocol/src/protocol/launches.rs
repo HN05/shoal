@@ -1,4 +1,3 @@
-//! Requests that launch agents, and what a launch answers.
 use shoal_selectors::Selector;
 use std::path::PathBuf;
 
@@ -74,45 +73,31 @@ impl LaunchMethod {
     }
 }
 
-/// The space a launch started its agent in, a workspace or a chat, and how
-/// that agent started.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Launched {
-    /// The space's record as the launch created or found it, before its
-    /// agent runs.
     pub space: Box<Space>,
     /// Its agent's entry in the agent queue while the agent waits there;
     /// none once it runs, or when the launch starts no agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<Box<QueueEntry>>,
-    /// What recording, linking or assigning its issue warned of, which its
-    /// starter receives.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
     pub start: Started,
-    /// The machine that started it, when another than the caller's did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
-    /// Where the hub placed a start that named no machine, and why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<crate::hub::placement::Decision>,
 }
 
-/// A start that waits in the hub's pool for a machine to claim it, which no
-/// machine records yet.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct PooledLaunch {
-    /// The space the pool keeps it for.
     pub space: crate::model::PooledEntry,
-    /// Why the hub placed it in its pool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<crate::hub::placement::Decision>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
 
-/// What a launch made: a space a machine records with its agent, or a
-/// start that waits in the hub's pool.
 #[derive(Debug)]
 pub enum LaunchAnswer {
     Launched(Box<Launched>),
@@ -120,8 +105,6 @@ pub enum LaunchAnswer {
 }
 
 impl LaunchAnswer {
-    /// The space a machine recorded with its agent; refused for a start
-    /// that waits in the hub's pool.
     pub fn launched(self) -> anyhow::Result<Launched> {
         match self {
             Self::Launched(launched) => Ok(*launched),
@@ -149,8 +132,6 @@ impl TryFrom<super::Body> for LaunchAnswer {
     }
 }
 
-/// How a launch started its agent, with what only that kind of start
-/// reports.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Started {
@@ -163,18 +144,16 @@ pub enum Started {
         #[serde(default)]
         reused: bool,
     },
-    /// As the worker of an existing workspace.
     Worker,
     /// In a new chat whose agent waits in the queue behind `waiting`
     /// entries, this one included, or which the queue starts in a
     /// background place, as its entry says.
-    Queued { waiting: usize },
-    /// In a new chat whose agent an app runs detached.
+    Queued {
+        waiting: usize,
+    },
     Detached(DetachedRun),
 }
 
-/// An agent session an app runs detached: its execution, process and log,
-/// and how its first message reached it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DetachedRun {
     pub execution_id: ExecutionId,
@@ -251,8 +230,6 @@ impl LaunchMethod {
         }
     }
 
-    /// What made the start its launch names, as a joined machine vouches;
-    /// none for a request that names no launch.
     pub fn carried_source(&self) -> Option<&LaunchSource> {
         match self {
             Self::Launch { launch }

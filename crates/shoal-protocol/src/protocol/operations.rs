@@ -49,7 +49,6 @@ pub enum OperationMethod {
         start: WorkspaceStart,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         base: Option<String>,
-        /// Where the worktree of a workspace on a branch goes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<std::path::PathBuf>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -61,10 +60,8 @@ pub enum OperationMethod {
         /// Apply only when the workspace is new.
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
-        /// An issue number or URL of the repository.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         issue: Option<crate::forge::items::reference::ItemInput>,
-        /// Whether it takes on `issue` while other spaces work it.
         #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
         claim: crate::links::issue::Claim,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -116,10 +113,8 @@ pub enum OperationMethod {
         options: CreationOptions,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         issue: Option<crate::forge::items::reference::ItemInput>,
-        /// Whether it takes on `issue` while other spaces work it.
         #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
         claim: crate::links::issue::Claim,
-        /// The agent its preparation queues, as for [`Self::StartWorkspace`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent: Option<Box<LaunchRequest>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -175,7 +170,6 @@ impl OperationRef {
         Self { id, space: None }
     }
 
-    /// Operation `id`, which works in `space`, wherever that space runs.
     pub fn in_space(id: String, space: SpaceSelector) -> Self {
         Self {
             id,
@@ -184,16 +178,13 @@ impl OperationRef {
     }
 }
 
-/// Where a workspace [`OperationMethod::StartWorkspace`] opens starts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkspaceStart {
-    /// A new branch of this name, from the request's `base`.
     Name(String),
     /// A new branch of exactly this name, as the user typed it, from the
     /// request's `base`; refused rather than suffixed when the name is taken.
     Typed(String),
-    /// An existing branch, local or remote, reopening the workspace on it.
     Branch(String),
     /// A new workspace at the request's `base`, else at the default
     /// branch's head, without a branch or setup; it takes no path or Git
@@ -222,8 +213,6 @@ pub enum WorkspaceStart {
     Workspace(SpaceSelector),
 }
 
-/// The preparation of a workspace a request opened, with the workspace as
-/// it began and the queue entry of the agent the request queued there.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StartedWorkspace {
     /// None while the preparation waits, as the workspace's
@@ -235,12 +224,10 @@ pub struct StartedWorkspace {
     pub reused: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<Box<crate::model::QueueEntry>>,
-    /// What assigning its issue on the forge warns of.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
 
-/// What the daemon hands an operation's worker on its standard input.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Order {
     pub id: String,
@@ -255,18 +242,17 @@ pub enum OperationSpec {
         #[serde(flatten)]
         steps: Preparation,
     },
-    /// Push the workspace's branch, then open its PR or link the open one.
     OpenPull {
         workspace: SpaceSelector,
         options: PullOptions,
     },
-    /// Merge the workspace's branch as `options` say.
     Merge {
         workspace: SpaceSelector,
         options: crate::model::MergeOptions,
     },
-    /// Undo the latest local merge of the workspace's branch.
-    Unmerge { workspace: SpaceSelector },
+    Unmerge {
+        workspace: SpaceSelector,
+    },
     /// Run the push the user approved in request `approval`, then let the
     /// daemon decide the request, opening the PR it proposed.
     Push {
@@ -274,8 +260,6 @@ pub enum OperationSpec {
         approval: String,
         push: crate::approvals::PushSpecification,
     },
-    /// Move spaces to another machine or a file, as
-    /// [`OperationMethod::StartMove`] starts it.
     Move {
         order: Box<crate::transfer::MoveOrder>,
     },
@@ -298,43 +282,31 @@ pub struct Preparation {
     pub pr: Option<crate::forge::items::reference::ItemInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<Box<QueuedLaunch>>,
-    /// The agent the caller starts itself once setup succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<Box<QueuedLaunch>>,
 }
 
-/// An agent to queue in a ready workspace. A request names it as a
-/// [`LaunchRequest`], which the daemon resolves into the launch it queues.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct QueuedLaunch<A = crate::agent::Agent> {
     pub agent: A,
-    /// Its first message when no issue gives it one.
     pub prompt: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<crate::config::modes::ModeName>,
-    /// The permissions `--permission` gives its agent, whatever its mode's.
     #[serde(
         default,
         skip_serializing_if = "crate::config::permissions::PermissionsConfig::is_empty"
     )]
     pub narrowing: crate::config::permissions::PermissionsConfig,
-    /// The model and effort requested over the configured ones.
     #[serde(default, skip_serializing_if = "ModelChoice::is_empty")]
     pub model: ModelChoice,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub args: Vec<String>,
-    /// The session the agent starts from a fork of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fork: Option<shoal_ids::agent_session_ids::AgentSessionId>,
-    /// The issue the agent works on, which prompts it instead of `prompt`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue: Option<LaunchIssue>,
-    /// The CI run the agent starts on where no issue prompts it, which
-    /// prompts it instead of `prompt`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<crate::forge::items::reference::ItemRef>,
-    /// The variables that place its start beside the caller's terminal;
-    /// without them it starts as one from no terminal does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<BTreeMap<String, String>>,
     /// Start at once regardless of the limits, which a scoped caller does as
@@ -345,11 +317,8 @@ pub struct QueuedLaunch<A = crate::agent::Agent> {
     /// leaves the agent's entry to it while the caller holds it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub here: bool,
-    /// Discard the stopped or asleep agent of the workspace it starts in as
-    /// it queues, so it takes that agent's place.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub replace: bool,
-    /// What made the launch, which its agent's start records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<crate::launches::LaunchSource>,
 }
@@ -448,8 +417,6 @@ pub struct LaunchIssue {
 }
 
 impl OperationSpec {
-    /// The workspace the operation works in; none for a move, which works
-    /// in its spaces.
     pub fn workspace_mut(&mut self) -> Option<&mut SpaceSelector> {
         match self {
             Self::Prepare { workspace, .. }
@@ -503,7 +470,6 @@ shoal_states::states!(
 );
 
 impl OperationKind {
-    /// What a workspace does while the operation runs, as people read it.
     pub fn doing(self) -> &'static str {
         match self {
             Self::Prepare => "preparing",
@@ -520,7 +486,6 @@ shoal_states::states!(Step {
     WorktreeStarted => "worktree_started",
     SetupStarted => "setup_started",
     PostSetupStarted => "post_setup_started",
-    /// What preparation runs after setup and its hook may start now.
     PostSetupEnded => "post_setup_ended",
     Ready => "ready",
     PrLinked => "pr_linked",
@@ -529,11 +494,8 @@ shoal_states::states!(Step {
     Pushed => "pushed",
     MergeStarted => "merge_started",
     UnmergeStarted => "unmerge_started",
-    /// A move stops a space's agents and writes its package.
     MovePacking => "move_packing",
-    /// A move hands a package to another machine.
     MoveDelivering => "move_delivering",
-    /// A move ends a delivered space here.
     MoveEnding => "move_ending",
 });
 
@@ -542,7 +504,6 @@ shoal_states::states!(Stream {
     Stderr => "stderr",
 });
 
-/// What an operation reports while it runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Progress {
@@ -578,7 +539,6 @@ pub enum Ended {
     Failed(Failure),
 }
 
-/// What a successful operation did.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
@@ -590,7 +550,6 @@ pub enum Outcome {
     Moved(crate::transfer::MoveReport),
 }
 
-/// A prepared workspace, ready, and the agent queued in it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Prepared {
     pub workspace: Box<Workspace>,
@@ -632,7 +591,6 @@ outcomes!(
     Moved(crate::transfer::MoveReport)
 );
 
-/// Why an operation failed, typed as far as its caller acts on it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum Failure {
@@ -641,7 +599,6 @@ pub enum Failure {
     WorktreeFailed {
         message: String,
     },
-    /// The setup command failed; the workspace is kept as failed.
     SetupFailed {
         message: String,
     },
@@ -672,7 +629,6 @@ pub enum Failure {
     Unconfirmed {
         question: String,
     },
-    /// The daemon refused a request of the operation.
     Refused {
         code: ErrorCode,
         message: String,
@@ -697,7 +653,6 @@ impl Failure {
         }
     }
 
-    /// The code a caller acts on.
     pub fn code(&self) -> ErrorCode {
         match self {
             Self::WorktreeFailed { .. }

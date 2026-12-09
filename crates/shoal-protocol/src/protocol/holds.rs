@@ -3,7 +3,6 @@ use crate::space_names::SpaceSelector;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Requests about the holds that keep spaces from cleanup.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum HoldMethod {
@@ -38,7 +37,6 @@ impl HoldMethod {
 }
 
 impl HoldMethod {
-    /// Each reads or changes the space's holds.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::HoldAcquire { .. } | Self::HoldRelease { .. } | Self::HoldList { .. } => {

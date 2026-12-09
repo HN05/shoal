@@ -6,11 +6,8 @@ use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
 use super::{MAX_FRAME, decode, incomplete};
 
-/// How a connection encodes its frames, which the first byte of its
-/// opening shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Encoding {
-    /// Length-prefixed MessagePack.
     MessagePack,
     /// A line of JSON a frame, which a connection that opens with `{` speaks
     /// for its lifetime.
@@ -42,7 +39,6 @@ impl Encoding {
         Ok(())
     }
 
-    /// The value a frame's payload in this encoding holds.
     pub fn decode<T: DeserializeOwned>(self, payload: &[u8]) -> Result<T> {
         match self {
             Self::MessagePack => decode(payload),
@@ -51,7 +47,6 @@ impl Encoding {
     }
 }
 
-/// The line of JSON of `value`.
 fn line(value: &impl Serialize) -> Result<Vec<u8>> {
     let mut bytes = serde_json::to_vec(value)?;
     bytes.push(b'\n');

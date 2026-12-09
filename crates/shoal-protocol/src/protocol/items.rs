@@ -9,7 +9,6 @@ use crate::forge::download::Download;
 use crate::forge::numbers::CommentId;
 use crate::space_names::SpaceSelector;
 
-/// Requests about the issues, PRs and forge of a space's repository.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemMethod {
@@ -20,7 +19,6 @@ pub enum ItemMethod {
         relation: crate::model::Relation,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
-        /// Whether an issue assigned while other spaces work it is.
         #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
         claim: crate::links::issue::Claim,
     },
@@ -48,29 +46,23 @@ pub enum ItemMethod {
     WatchItems {
         space: SpaceSelector,
         selection: crate::forge::items::link::Selection,
-        /// The registered repository of the item a chat without a
-        /// repository selects.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repository: Option<RepositoryId>,
         timeout_secs: Option<u64>,
     },
-    /// Link the open PR of the workspace's branch, or open one and link it.
     OpenPull {
         workspace: SpaceSelector,
         options: crate::forge::items::create::PullOptions,
-        /// the `push` permission held back the branch's push, which approving
+        /// The `push` permission held back the branch's push, which approving
         /// the PR runs first.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         push_held: bool,
     },
-    /// Have the forge open the revert of a merged PR: the one `item` names,
-    /// or the workspace's linked one.
     RevertPull {
         space: SpaceSelector,
         item: Option<crate::forge::items::reference::ItemInput>,
         options: crate::forge::items::create::PullOptions,
     },
-    /// A merged PR with what reverting its merge with Git needs.
     MergedPull {
         space: SpaceSelector,
         item: Option<crate::forge::items::reference::ItemInput>,
@@ -81,15 +73,11 @@ pub enum ItemMethod {
         issue: crate::forge::items::create::NewIssue,
         link: bool,
     },
-    /// What merging the PR `item` names in the target repository, or the
-    /// space's linked PR, warns about.
     MergeWarning {
         #[serde(flatten)]
         target: RepoTarget,
         item: Option<crate::forge::items::reference::ItemInput>,
     },
-    /// Change an issue or PR of the target repository: the one `item`
-    /// names, or the workspace's linked one of `kind`.
     ItemAction {
         #[serde(flatten)]
         target: RepoTarget,
@@ -150,8 +138,6 @@ pub enum ItemMethod {
         target: RepoTarget,
         url: String,
     },
-    /// What the forge of the target repository supports, asking its server
-    /// where the forge's versions differ.
     Capabilities {
         #[serde(flatten)]
         target: RepoTarget,
@@ -160,8 +146,6 @@ pub enum ItemMethod {
         #[serde(flatten)]
         target: RepoTarget,
     },
-    /// The review thread of `comment` on the PR `item` names in the target
-    /// repository, or on the space's linked PR.
     ReviewThread {
         #[serde(flatten)]
         target: RepoTarget,
@@ -195,8 +179,6 @@ pub enum ItemMethod {
         context: ItemContext,
         item: crate::forge::items::reference::ItemInput,
     },
-    /// The PR `item` names in the context's repository, with where its
-    /// head is.
     PullRequest {
         #[serde(flatten)]
         context: ItemContext,
@@ -254,13 +236,10 @@ impl DownloadPiece {
     }
 }
 
-/// A piece of the JSON of an item read the client joins: a view, or an
-/// issue's details.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct ViewPiece(pub String);
 
-/// Where an item request runs.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemContext {
@@ -271,8 +250,6 @@ pub enum ItemContext {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repository: Option<RepositoryId>,
     },
-    /// The registered checkout of a repository, by its ID, for a request
-    /// that needs only the repository.
     Checkout(RepositoryId),
 }
 
@@ -299,7 +276,6 @@ pub struct RepoTarget {
 }
 
 impl From<ItemContext> for RepoTarget {
-    /// The repository of `context`, or the one an item's URL names.
     fn from(context: ItemContext) -> Self {
         Self {
             context: Some(context),
