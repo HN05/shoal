@@ -2,7 +2,6 @@
 use shoal_agents::daemon::JobRecords;
 
 use super::AgentRecords;
-use crate::daemon::store;
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
@@ -16,7 +15,7 @@ impl JobRecords for AgentRecords {
             .collect::<rusqlite::Result<_>>()?)
     }
 
-    fn runners_registered(&self, db: &Connection) -> Result<bool> {
-        store::exists(db, "SELECT 1 FROM runners", [])
+    fn runners_registered(&self, state: &shoal_store::State) -> bool {
+        shoal_runner::jobs::runners_registered(state)
     }
 }

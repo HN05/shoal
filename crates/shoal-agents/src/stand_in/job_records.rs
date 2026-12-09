@@ -14,7 +14,7 @@ impl JobRecords for Recorded {
         Ok(self.job_workspaces.lock().unwrap().clone())
     }
 
-    fn runners_registered(&self, db: &Connection) -> Result<bool> {
-        Absent.runners_registered(db)
+    fn runners_registered(&self, state: &shoal_store::State) -> bool {
+        Absent.runners_registered(state)
     }
 }

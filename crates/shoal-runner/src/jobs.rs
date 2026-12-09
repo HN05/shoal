@@ -44,6 +44,7 @@ pub use overrun::GRACE;
 pub use passes::run;
 pub use pooled::ClaimedHere;
 pub use registration::Registration;
+pub use registration::records::any_registered as runners_registered;
 pub use waiting::queue_job;
 
 impl Runner {

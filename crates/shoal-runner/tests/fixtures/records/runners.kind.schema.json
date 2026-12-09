@@ -1,11 +1,15 @@
 {
   "$defs": {
+    "RepositoryId": {
+      "type": "string"
+    },
     "RunnerId": {
       "format": "uint64",
       "minimum": 0,
       "type": "integer"
     },
     "StoredRunner": {
+      "additionalProperties": false,
       "properties": {
         "id": {
           "$ref": "#/$defs/RunnerId"
@@ -26,9 +30,13 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
   "properties": {
     "forge_repository": {
       "type": "string"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
     },
     "runner": {
       "anyOf": [
@@ -42,6 +50,7 @@
     }
   },
   "required": [
+    "repository_id",
     "forge_repository",
     "runner"
   ],

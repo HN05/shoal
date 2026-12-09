@@ -3,6 +3,7 @@ use super::*;
 pub(super) fn registrations() -> Vec<StoredRegistration> {
     vec![
         StoredRegistration {
+            repository_id: RepositoryId::from("repo".to_owned()),
             forge_repository: "https://forge.example/team/repo".to_owned(),
             runner: Some(StoredRunner {
                 id: RunnerId::new(5),
@@ -11,6 +12,7 @@ pub(super) fn registrations() -> Vec<StoredRegistration> {
             }),
         },
         StoredRegistration {
+            repository_id: RepositoryId::from("other".to_owned()),
             forge_repository: "https://github.example/team/repo".to_owned(),
             runner: None,
         },

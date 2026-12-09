@@ -111,10 +111,7 @@ impl Runner {
         &self,
         repository_id: &RepositoryId,
     ) -> Result<Option<Registration>> {
-        let id = repository_id.to_owned();
-        self.store
-            .read(move |db| records::registration(db, &id))
-            .await
+        Ok(records::registration(&self.store.state(), repository_id))
     }
 
     /// The forge of `repository`'s checkout, refused unless this machine

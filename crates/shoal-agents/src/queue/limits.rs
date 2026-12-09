@@ -633,10 +633,7 @@ impl Agents {
     /// Whether some CI job could start now beside the agents and jobs in
     /// use; the forge's waiting jobs are read only then.
     pub async fn job_could_start(&self, daemon: &dyn Daemon) -> Result<bool> {
-        let records = self.records.clone();
-        let any_runner = (self.store)
-            .read(move |db| records.jobs().runners_registered(db))
-            .await?;
+        let any_runner = self.records.jobs().runners_registered(&self.store.state());
         if !any_runner {
             return Ok(false);
         }

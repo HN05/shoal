@@ -16,13 +16,7 @@ CREATE TABLE "ci_job_reruns" (
     PRIMARY KEY(run_url, job_id)
 );
 
-CREATE TABLE "runners" (
-    repository_id TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE "ci_job_claims" (
     id TEXT PRIMARY KEY REFERENCES ci_jobs(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK (json_valid(record))
 );
-

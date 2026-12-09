@@ -102,6 +102,20 @@ fn move_keyed(db: &Connection, table: &str, column: &str) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each repository's runner registration before its
+/// table goes.
+pub(super) fn move_registrations(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT repository_id,record FROM runners")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let repository: String = row.get(0)?;
+        let mut registration = object(row, 1)?;
+        registration.insert("repository_id".into(), Value::from(repository.as_str()));
+        put_moved(db, "runners", &Key::new(repository), None, &registration)?;
+    }
+    Ok(())
+}
+
 /// The JSON object column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let value: Value = serde_json::from_str(&row.get::<_, String>(at)?)?;

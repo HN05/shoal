@@ -88,7 +88,6 @@ shoal-runner = [
     "ci_job_reruns",
     "ci_jobs",
     "ci_passed_jobs",
-    "runners",
 ]
 shoal-spaces = [
     "moving_spaces",

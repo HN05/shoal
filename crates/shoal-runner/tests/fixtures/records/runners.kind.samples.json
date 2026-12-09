@@ -1,6 +1,7 @@
 [
   {
     "forge_repository": "https://forge.example/team/repo",
+    "repository_id": "repo",
     "runner": {
       "id": 5,
       "token": "runner-token",
@@ -9,6 +10,7 @@
   },
   {
     "forge_repository": "https://github.example/team/repo",
+    "repository_id": "other",
     "runner": null
   }
 ]

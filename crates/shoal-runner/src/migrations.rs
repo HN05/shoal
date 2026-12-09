@@ -4,6 +4,7 @@
 //! two changes that each add a migration conflict here.
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
+use crate::jobs::registration::records::RegistrationKind;
 use crate::triggers::state::{consumptions::TakenKind, records as runs};
 use crate::triggers::unowned::clock::ClockKind;
 
@@ -13,7 +14,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 12,
+    version: 13,
     floor: 5,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -25,6 +26,7 @@ pub static SCHEMA: Schema = Schema {
         runs::SubjectKind::INFO,
         ClockKind::INFO,
         TakenKind::INFO,
+        RegistrationKind::INFO,
     ],
     table_references: &[],
 };
@@ -89,6 +91,11 @@ const MIGRATIONS: &[Migration] = &[
         12,
         include_str!("migrations/0012_triggers_in_records.sql"),
         Some(Step::Before(records::move_triggers)),
+    ),
+    (
+        13,
+        include_str!("migrations/0013_runners_in_records.sql"),
+        Some(Step::Before(records::move_registrations)),
     ),
 ];
 

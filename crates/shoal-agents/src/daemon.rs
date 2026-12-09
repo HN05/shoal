@@ -987,7 +987,7 @@ pub trait LeaseRecords: Send + Sync {
 pub trait JobRecords: Send + Sync {
     fn recorded_job_workspaces(&self, db: &Connection) -> Result<HashSet<SpaceId>>;
 
-    fn runners_registered(&self, db: &Connection) -> Result<bool>;
+    fn runners_registered(&self, state: &shoal_store::State) -> bool;
 }
 
 /// The records of the commands agents run.
