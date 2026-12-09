@@ -249,7 +249,7 @@ fn branch_ls_says_what_decides_whether_each_branch_can_go() {
             .find(|line| line.starts_with(name))
             .unwrap_or("")
     };
-    assert!(row("topic ").contains("PR #7"), "{text}");
+    assert!(row("topic ").contains("pr7"), "{text}");
     assert!(row("main ").contains("default"), "{text}");
 }
 

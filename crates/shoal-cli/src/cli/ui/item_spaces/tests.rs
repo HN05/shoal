@@ -50,7 +50,7 @@ fn several_spaces_found_without_a_terminal_are_refused_naming_each() {
     let error = choice(&pr(), vec![found(52), found(60)], false).unwrap_err();
     let message = format!("{error:#}");
     assert!(
-        message.contains("PR 21") && message.contains("s52, s60"),
+        message.starts_with("pr21 ") && message.contains("s52, s60"),
         "{message}"
     );
 }
@@ -132,7 +132,7 @@ fn a_target_the_command_takes_none_of_is_refused_before_any_picker() {
     ];
     let error = keep_among(&mut targets, &[id(52), id(53)]).unwrap_err();
     let message = format!("{error:#}");
-    assert!(message.contains("PR 21"), "{message}");
+    assert!(message.contains("pr21"), "{message}");
 }
 
 #[test]

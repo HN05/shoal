@@ -397,13 +397,11 @@ fn kind_name(kind: LinkKind) -> &'static str {
     }
 }
 
-/// An issue's or PR's number as `#12`, a CI run's as `run 2765`, else the URL.
+/// An issue's, PR's or CI run's selector, such as `pr12`, else the URL.
 fn reference(url: &str) -> String {
-    let mut segments = url.trim_end_matches('/').rsplit('/');
-    match (segments.next(), segments.next()) {
-        (Some(number), Some("runs")) if number.parse::<u64>().is_ok() => format!("run {number}"),
-        (Some(number), Some(_)) if number.parse::<u64>().is_ok() => format!("#{number}"),
-        _ => url.to_owned(),
+    match url.parse::<crate::forge::items::reference::ItemRef>() {
+        Ok(item) => item.selector().to_string(),
+        Err(_) => url.to_owned(),
     }
 }
 

@@ -88,12 +88,12 @@ fn details_name_what_each_entry_is_about() {
             serde_json::json!({"kind": "review_ready", "review": {"kind": "pr",
             "url": "https://forge.example/team/repo/pulls/2131"}})
         ),
-        "#2131"
+        "pr2131"
     );
     assert_eq!(
         details(serde_json::json!({"kind": "linked", "link": {"kind": "ci",
             "url": "https://forge.example/team/repo/actions/runs/2765", "relation": "related"}})),
-        "run 2765 related"
+        "ci2765 related"
     );
     assert_eq!(
         details(serde_json::json!({"kind": "thread_posted", "thread": {
@@ -124,7 +124,7 @@ fn details_name_what_each_entry_is_about() {
             "reason": "its runner outlived its finished run",
             "stopped": [{"pid": 41, "command": "sh -c loop"}, {"pid": 42, "command": "sleep 60"}]}})
         ),
-        "rust, run 2765; its runner outlived its finished run; stopped 41 sh -c loop, 42 sleep 60"
+        "rust, ci2765; its runner outlived its finished run; stopped 41 sh -c loop, 42 sleep 60"
     );
     assert_eq!(
         details(
@@ -133,7 +133,7 @@ fn details_name_what_each_entry_is_about() {
             "reason": "stopped for critical memory pressure",
             "stopped": [{"pid": 41, "command": "sh -c loop"}], "omitted": 3}})
         ),
-        "rust, run 2765; stopped for critical memory pressure; stopped 41 sh -c loop, 3 more"
+        "rust, ci2765; stopped for critical memory pressure; stopped 41 sh -c loop, 3 more"
     );
 }
 
@@ -143,7 +143,7 @@ fn a_cancel_on_conflict_names_the_pr_its_head_and_the_runs() {
         "pr": "https://forge.example/team/repo/pulls/12",
         "commit": "0123456789abcdef0123456789abcdef01234567",
         "runs": ["https://forge.example/team/repo/actions/runs/40", "https://forge.example/team/repo/actions/runs/41"]}});
-    assert_eq!(details(cancelled), "#12 at 0123456789ab: run 40, run 41");
+    assert_eq!(details(cancelled), "pr12 at 0123456789ab: ci40, ci41");
 }
 
 #[test]
@@ -174,20 +174,20 @@ fn a_conversion_names_what_the_space_became() {
 fn shoal_s_and_the_forge_s_changes_name_the_item_and_change() {
     let (label, details) = describe(&event(serde_json::json!({"kind": "item_changed",
         "item": {"kind": "pr", "url": "https://forge.example/team/repo/pulls/7", "action": "open"}})));
-    assert_eq!((label.as_str(), details.as_str()), ("PR opened", "#7"));
+    assert_eq!((label.as_str(), details.as_str()), ("PR opened", "pr7"));
     let (label, details) = describe(&event(serde_json::json!({"kind": "item_changed",
         "item": {"kind": "pr", "url": "https://forge.example/team/repo/pulls/7",
             "action": "cancel_auto_merge"}})));
     assert_eq!(
         (label.as_str(), details.as_str()),
-        ("PR changed", "#7 cancel auto merge")
+        ("PR changed", "pr7 cancel auto merge")
     );
     let (label, details) = describe(&event(serde_json::json!({"kind": "item_changed",
         "item": {"kind": "pr", "url": "https://forge.example/team/repo/pulls/7",
             "action": "request_changes"}})));
     assert_eq!(
         (label.as_str(), details.as_str()),
-        ("PR changes requested", "#7")
+        ("PR changes requested", "pr7")
     );
     let (label, _) = describe(&event(serde_json::json!({"kind": "item_activity",
         "item_activity": {"kind": "issue", "url": "https://forge.example/team/repo/issues/3",

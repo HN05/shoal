@@ -500,7 +500,7 @@ fn queue_subject(entry: &QueueEntry) -> String {
     }
 }
 
-/// `CI job ci.yml / rust for PR #12`, naming the workflow where the forge
+/// `CI job ci.yml / rust for pr12`, naming the workflow where the forge
 /// reports it and the PR or branch the run is for.
 pub fn job_subject(queued: &crate::model::QueuedJob) -> String {
     use crate::forge::ci::runner::Trigger;

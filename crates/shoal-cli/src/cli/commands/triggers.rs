@@ -211,11 +211,8 @@ fn trigger_rows(
 /// An issue a trigger waits to fire for, under the trigger's row.
 fn pending_row(issue: &PendingIssue, palette: Palette) -> String {
     let text = format!(
-        "  issue {} unowned since {}, fires {}",
-        shoal_protocol::entities::item_text(
-            issue.url.kind(),
-            &crate::forge::items::reference::ItemInput::Number(issue.url.number().get())
-        ),
+        "  {} unowned since {}, fires {}",
+        issue.url.selector(),
         issue.unowned_since.local_minutes(),
         issue.due_at.local_minutes()
     );

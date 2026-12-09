@@ -116,7 +116,7 @@ fn notes(listed: &ListedBranch) -> Vec<String> {
     if listed.branch.protected {
         notes.push("protected".to_owned());
     }
-    notes.extend(listed.open_prs.iter().map(|number| format!("PR #{number}")));
+    notes.extend((listed.open_prs.iter()).map(|number| number.selector().to_string()));
     if let Some(space) = &listed.space {
         let (number, name) = (space.number, &space.name);
         notes.push(format!(

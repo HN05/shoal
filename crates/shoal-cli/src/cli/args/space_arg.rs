@@ -77,7 +77,8 @@ impl std::fmt::Display for SpaceArg {
 
 impl std::fmt::Display for SpaceItem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} {}", self.kind.noun(), self.input)
+        let named = shoal_protocol::entities::item_text(self.kind.into(), &self.input);
+        f.write_str(&named)
     }
 }
 

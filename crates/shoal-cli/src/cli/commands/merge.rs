@@ -88,7 +88,7 @@ async fn merge_work(ctx: &CommandContext<MergeArgs>, args: &MergeArgs) -> Result
         .await?
     {
         MergePath::Pr { pr } => {
-            args.ensure_pull_flags(&format!("PR {pr}"))?;
+            args.ensure_pull_flags(&pr.selector().to_string())?;
             let target = RepoTarget {
                 context: Some(ItemContext::space(space)),
                 repository: None,

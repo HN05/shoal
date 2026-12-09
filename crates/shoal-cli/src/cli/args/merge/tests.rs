@@ -60,11 +60,11 @@ fn only_prs_merge() {
 
 #[test]
 fn a_merge_refuses_the_flags_of_the_path_it_does_not_take() -> Result<()> {
-    assert!(parsed(&["--push"])?.ensure_pull_flags("PR 12").is_err());
-    assert!(parsed(&["--no-push"])?.ensure_pull_flags("PR 12").is_err());
+    assert!(parsed(&["--push"])?.ensure_pull_flags("pr12").is_err());
+    assert!(parsed(&["--no-push"])?.ensure_pull_flags("pr12").is_err());
     assert!(
         parsed(&["-X", "squash", "--auto"])?
-            .ensure_pull_flags("PR 12")
+            .ensure_pull_flags("pr12")
             .is_ok()
     );
     for flags in [&["--delete-branch"][..], &["--auto"], &["--cancel-auto"]] {

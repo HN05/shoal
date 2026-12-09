@@ -470,7 +470,7 @@ fn width_limits_cut_one_column_and_keep_the_rest_aligned() {
                 cell("Which database should the cache use?"),
                 cell("SQLite"),
             ],
-            [cell("ready"), cell("PR #12"), cell("")],
+            [cell("ready"), cell("pr12"), cell("")],
         ]
     };
     let limit = |width| Some(WidthLimit { column: 1, width });
@@ -481,10 +481,7 @@ fn width_limits_cut_one_column_and_keep_the_rest_aligned() {
     );
     assert_eq!(
         aligned_to(rows(), plain, limit(40)),
-        [
-            "question  Which database should…  SQLite",
-            "ready     PR #12",
-        ]
+        ["question  Which database should…  SQLite", "ready     pr12",]
     );
     // However narrow the limit, the column keeps a few characters.
     assert_eq!(

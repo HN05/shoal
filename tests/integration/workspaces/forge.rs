@@ -1554,7 +1554,7 @@ cat "$HOME/release" > /dev/null
         true,
     );
     assert!(output.status.success(), "{transcript}");
-    assert!(!transcript.contains("PR #7: Fix crash"), "{transcript}");
+    assert!(!transcript.contains("pr7: Fix crash"), "{transcript}");
     wait_until("the chooser's URL", || opened_lines() == 3);
     fs::write(&release, "").unwrap();
     assert_eq!(
