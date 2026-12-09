@@ -241,7 +241,7 @@ fn shoal_git_works_where_it_is_told_not_where_the_caller_works() {
             .filter(|(_, value)| value.is_none())
             .map(|(name, _)| name.to_owned())
             .collect();
-        for name in REPOSITORY_ENV {
+        for name in crate::env::git::REPOSITORY_ENV {
             assert!(removed.iter().any(|removed| removed == name), "{name}");
         }
     }

@@ -605,12 +605,12 @@ macro_rules! helper_tests {
 /// config down to what it starts, as a daemon or a wrapper does.
 pub const HANDS_DOWN: &str = "SHOAL_TEST_HANDS_DOWN";
 
-/// Forget the [`crate::git::REPOSITORY_ENV`] this test process inherited.
+/// Forget the [`crate::env::git::REPOSITORY_ENV`] this test process inherited.
 ///
 /// # Safety
 /// Call before any other thread exists.
 pub unsafe fn forget_inherited_repository() {
-    for name in crate::git::REPOSITORY_ENV {
+    for name in crate::env::git::REPOSITORY_ENV {
         // SAFETY: the caller guarantees no other thread reads the environment.
         unsafe { std::env::remove_var(name) };
     }
@@ -688,7 +688,7 @@ macro_rules! prepare_test_process {
                 }
                 let env = $crate::env::Environment::inherited();
                 let hands_down = env.is_set($crate::test_support::HANDS_DOWN);
-                $crate::git::keep_environment(&env, hands_down);
+                $crate::env::git::keep_environment(&env, hands_down);
                 $crate::build::keep_user_files_choice(&env);
             }
             prepare

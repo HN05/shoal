@@ -36,7 +36,6 @@ pub use queries::{
 };
 pub mod checkpoint;
 mod reader;
-pub use reader::{keep_environment, system_config_variable};
 pub(crate) mod refs;
 mod remotes;
 pub(crate) use remotes::{RemoteUrls, config_values, fetched_into, remote_urls, upstream};
@@ -57,7 +56,7 @@ mod worktree_list;
 pub use worktree_list::{Worktree, checkout_of, listed_checkout_of, listed_worktrees, worktrees};
 
 use std::{
-    ffi::{OsStr, OsString},
+    ffi::OsString,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -70,11 +69,6 @@ use crate::subprocess;
 
 /// Git's program, which only this module and those below it start.
 const PROGRAM: &str = "git";
-
-/// Where `search_path` finds Git, for the checks that it is installed.
-pub fn find(search_path: &OsStr) -> Option<PathBuf> {
-    crate::fsutil::executables::find_executable(OsStr::new(PROGRAM), search_path)
-}
 
 /// A Git command still running after this long is presumed hung, as on a
 /// volume that stopped answering, and is stopped. Clones, whose time grows
@@ -288,26 +282,6 @@ pub(crate) fn command(repo: &Path) -> Command {
     crate::env::hand_down(command.as_std_mut());
     command
 }
-
-/// The variables that point Git at a repository or its parts, which a Git
-/// hook or `git rebase --exec` exports for the repository it runs in: those
-/// Git clears itself to work in another repository (`git rev-parse
-/// --local-env-vars`), except command-scope configuration, which Shoal's Git
-/// keeps.
-pub(crate) const REPOSITORY_ENV: [&str; 12] = [
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_COMMON_DIR",
-    "GIT_INDEX_FILE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_GRAFT_FILE",
-    "GIT_SHALLOW_FILE",
-    "GIT_NO_REPLACE_OBJECTS",
-    "GIT_REPLACE_REF_BASE",
-    "GIT_PREFIX",
-];
 
 /// Git for daemon-driven ref updates with repository hooks, Git credential
 /// prompts, and SSH askpass disabled.

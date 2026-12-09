@@ -34,7 +34,7 @@ impl Check {
 }
 
 fn dependencies(path: Option<&OsStr>) -> Vec<Check> {
-    let git = dependency("git", Dependency::Required, path.and_then(crate::git::find));
+    let git = dependency("git", Dependency::Required, path.and_then(crate::env::git::find));
     let tools = Tool::dependencies().map(|(tool, needed)| {
         let program = tool.program();
         let found = path.and_then(|path| {

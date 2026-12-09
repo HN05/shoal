@@ -8,7 +8,6 @@ use crate::{
     WORKER_STACK, build, client, daemon_handoff::Handoff, env, installed, paths::Paths, profile,
     releases, stdout,
 };
-use shoal_core::git;
 
 /// Runs the daemon in this process, given its state, the environment it
 /// inherited, whether its service manager started it and the handoff from
@@ -42,7 +41,7 @@ pub fn run(daemon: RunDaemon) {
     let runs_daemon = cli.command.as_ref().is_some_and(cli::Command::runs_daemon);
     // What the daemon and agents start reads Git's system config without
     // asking Git again.
-    git::keep_environment(&env, wraps_execution || runs_daemon);
+    env::git::keep_environment(&env, wraps_execution || runs_daemon);
     if wraps_execution {
         let releases = Paths::new(&env, cli.state_dir.clone())
             .ok()

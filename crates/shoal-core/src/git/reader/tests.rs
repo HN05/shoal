@@ -230,7 +230,7 @@ fn read_system_config_handed_down(handed_by: Option<&Path>, expected: &str) {
             .env(HELPER_INSTALLATION, root.path().join("none.gitconfig"))
             .env(HELPER_SYSTEM, &asked)
             .env(
-                super::HANDED_DOWN_SYSTEM_CONFIG,
+                crate::env::git::HANDED_DOWN_SYSTEM_CONFIG,
                 format!("{}\n{}", handed_by.display(), handed.display()),
             )
             .env(HELPER_EXPECTED, expected)
@@ -272,7 +272,7 @@ fn a_system_config_handed_down_through_a_relative_path_is_asked_again() {
             .env(HELPER_INSTALLATION, root.path().join("none.gitconfig"))
             .env(HELPER_SYSTEM, &asked)
             .env(
-                super::HANDED_DOWN_SYSTEM_CONFIG,
+                crate::env::git::HANDED_DOWN_SYSTEM_CONFIG,
                 format!("bin/git\n{}", handed.display()),
             )
             .env(HELPER_EXPECTED, "asked")
@@ -290,9 +290,9 @@ async fn a_system_config_helper() {
         .unwrap();
     let expected = std::env::var(HELPER_EXPECTED).unwrap();
     assert_eq!(value, Some(expected.clone()));
-    let (_, handed) = super::handed_down_value().unwrap();
+    let (_, handed) = crate::env::git::handed_down_value().unwrap();
     let (git, file) = handed.to_str().unwrap().split_once('\n').unwrap();
-    assert_eq!(git, super::git_on_path().unwrap().to_str().unwrap());
+    assert_eq!(git, crate::env::git::git_on_path().unwrap().to_str().unwrap());
     assert!(file.ends_with(&format!("{expected}.gitconfig")), "{file}");
 }
 
@@ -305,7 +305,7 @@ fn a_process_that_hands_down_asks_git_for_its_system_config() {
             .env(crate::test_support::HANDS_DOWN, "1")
             .env_remove("GIT_CONFIG_NOSYSTEM")
             .env_remove("GIT_CONFIG_SYSTEM")
-            .env_remove(super::HANDED_DOWN_SYSTEM_CONFIG)
+            .env_remove(crate::env::git::HANDED_DOWN_SYSTEM_CONFIG)
     });
 }
 
@@ -341,7 +341,7 @@ fn no_system_config_is_asked_for_where_git_reads_none() {
             .env("PATH", search.unwrap())
             .env("GIT_CONFIG_NOSYSTEM", "true")
             .env_remove("GIT_CONFIG_SYSTEM")
-            .env_remove(super::HANDED_DOWN_SYSTEM_CONFIG)
+            .env_remove(crate::env::git::HANDED_DOWN_SYSTEM_CONFIG)
     });
     assert!(!asked.exists());
 }
@@ -654,26 +654,4 @@ fn a_relative_config_file_is_found_where_git_finds_it() {
             .current_dir(&elsewhere)
             .env("GIT_CONFIG_GLOBAL", "relative.gitconfig")
     });
-}
-
-#[test]
-fn the_system_config_of_another_git_is_asked_of_that_git() {
-    let root = tempfile::tempdir().unwrap();
-    let bin = root.path().join("bin");
-    std::fs::create_dir(&bin).unwrap();
-    let git = bin.join("git");
-    let script = "#!/bin/sh\ncase \"$*\" in\n*'var GIT_CONFIG_SYSTEM') echo /other/gitconfig;;\n*) exit 1;;\nesac\n";
-    std::fs::write(&git, script).unwrap();
-    let executable = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-    std::fs::set_permissions(&git, executable).unwrap();
-
-    assert_eq!(
-        super::system_config_of_git_on(bin.as_os_str()),
-        Some(std::path::PathBuf::from("/other/gitconfig"))
-    );
-    let path = std::env::var_os("PATH").unwrap();
-    assert_eq!(
-        super::system_config_of_git_on(&path).as_deref(),
-        super::system_config()
-    );
 }

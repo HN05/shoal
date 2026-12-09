@@ -66,10 +66,10 @@ impl Launch {
 /// of its Git where it hands that down.
 pub fn hand_down(command: &mut std::process::Command) {
     without_own(command);
-    for name in crate::git::REPOSITORY_ENV {
+    for name in super::git::REPOSITORY_ENV {
         command.env_remove(name);
     }
-    command.envs(crate::git::system_config_variable());
+    command.envs(super::git::system_config_variable());
 }
 
 /// Whether a process this one starts may inherit variable `name`: none of
@@ -80,7 +80,7 @@ pub fn hands_down(name: &str) -> bool {
     if name == super::RESPONSIBILITY_CLAIMED {
         return false;
     }
-    !OWN.contains(&name) && !crate::git::REPOSITORY_ENV.contains(&name)
+    !OWN.contains(&name) && !super::git::REPOSITORY_ENV.contains(&name)
 }
 
 /// Keep out of `command` what this process received for itself alone, and

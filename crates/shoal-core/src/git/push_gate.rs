@@ -112,7 +112,7 @@ impl Selectors {
         let search_path = super::config_env::variable(command, "PATH", env).unwrap_or_default();
         let search_path = search_path_in(&directory, &search_path);
         self.file(&directory, || {
-            super::reader::system_config_of_git_on(&search_path)
+            crate::env::git::system_config_of_git_on(&search_path)
         })
     }
 
@@ -137,7 +137,7 @@ impl Selectors {
         directory: &Path,
         own: impl FnOnce() -> Option<PathBuf>,
     ) -> Result<Option<PathBuf>> {
-        if super::reader::disables_system_config(self.no_system.clone()) {
+        if crate::env::git::disables_system_config(self.no_system.clone()) {
             return Ok(None);
         }
         if let Some(named) = &self.system {

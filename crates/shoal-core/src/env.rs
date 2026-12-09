@@ -25,6 +25,7 @@ pub use inherited::{
 pub use launch::{Launch, hand_down, hands_down, without_own};
 pub use shoal_protocol::env::*;
 
+pub mod git;
 mod inherited;
 mod launch;
 
