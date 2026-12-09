@@ -401,6 +401,11 @@ impl Effective {
         self.proxy(agent)
             .map_or(crate::proxy::Route::Direct, crate::proxy::Proxy::route)
     }
+
+    /// The key `agent`'s proxy sends its own upstream, when it has both.
+    pub fn proxy_key(&self, agent: &Agent) -> Option<&crate::value::Value> {
+        (self.proxy(agent)).and_then(|proxy| proxy.upstream.as_ref().and(proxy.key.as_ref()))
+    }
 }
 
 /// The template a one-shot run takes: its config key, what the tool does

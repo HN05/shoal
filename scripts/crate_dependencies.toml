@@ -33,6 +33,7 @@ dependencies = [
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
+    "shoal-proxy",
     "shoal-refs",
     "shoal-schedule",
     "shoal-states",

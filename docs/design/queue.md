@@ -327,6 +327,33 @@ request of its key succeeds through any proxy, since the agent that met it may
 never send another. An answer for one model never lifts another model's
 limit.
 
+### Probes
+
+Once every agent of a key is held, no request goes out, so usage that returns
+before the named reset would go unnoticed. The daemon therefore probes a held
+key. It sends again, unchanged, a request a limit of the key refused, which the
+agent's proxy kept. A request the tool itself sent stands out no more than the
+agent's own traffic does, and a probe adds nothing to any conversation. A
+hand-made request could stand out to a provider. A headless turn or a restored
+agent would add errors to a conversation or cost a restore.
+
+The probe sends the request of the held restore the queue would start first,
+so an answer leaves that agent's prompt cache warm. It reads the status and the
+first streamed event, then drops the connection. An answer lifts the limit as a
+running agent's answer does. A limit's refusal keeps it standing until the end
+the refusal names. Any other failure, such as a server error, changes nothing.
+
+A key is probed once its last attempt, its last refusal or probe, is 10 minutes
+old, or at the later time a refusal's `Retry-After` names. No probe comes
+within 10 minutes of the limit's end, which lifts it anyway. The interval is a
+fixed value, like the unnamed limit's 15 minutes.
+
+Only a proxy with its own `upstream` and `key` is probed, since the daemon
+holds no agent's own login. A machine probes only a key one of its restores'
+proxies kept a request of. A gateway that refuses on the provider's behalf
+until the same reset, such as CLIProxyAPI's own quota cooldown, answers the
+probe itself, which then finds nothing early.
+
 The daemon log and `held_by` name a limit's model and upstream, never its
 account.
 

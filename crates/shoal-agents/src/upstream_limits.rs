@@ -24,6 +24,7 @@ pub use shoal_protocol::executions::UpstreamLimit;
 
 pub mod holds;
 pub mod probes;
+pub mod probing;
 pub mod standing;
 
 use standing::{Key, Met, Route};
@@ -42,6 +43,9 @@ pub struct QueuedSender {
     /// The model it starts with, when it names one.
     pub model: Option<String>,
     pub route: shoal_core::proxy::Route,
+    /// The key its tool's proxy sends its own upstream, which a probe of
+    /// its limit sends too.
+    pub key: Option<shoal_core::value::Value>,
 }
 
 impl Agents {

@@ -299,10 +299,20 @@ queued agents of the same tool and model. They wait until:
 - the reset the upstream names, or, without one, 15 minutes after the proxy
   last met the limit, or
 - a request of the same model to the same upstream and account succeeds
-  through any proxy.
+  through any proxy, or
+- a probe of the limit gets an answer.
+
+While a limit of a proxy with an `upstream` and a `key` holds a restore, the
+daemon probes it: 10 minutes after the last request of the limit's model and
+account, it sends again the request the proxy kept when the limit last refused
+one. It sends it with the proxy's key, reads only the status and first event of
+the answer, and drops the rest. No agent sees it. A refusal keeps the limit
+standing until the end it names, and the next probe waits 10 more minutes, or
+until a later `Retry-After`. No probe comes within 10 minutes of the limit's
+end. A key no restore's proxy kept a request of is not probed.
 
 The daemon log names each limit a proxy reports, with its execution, kind,
-model, upstream and end, and when it lifts.
+model, upstream and end, each probe and its outcome, and when a limit lifts.
 
 ### Where an admitted agent runs
 
@@ -585,8 +595,9 @@ Each `entry` gives:
     `reading`,
   - `cpu`, with the `busy` and `level` percentages,
   - `upstream_limit`, with the `limit`, `rate_limited` or `exhausted`, the
-    Unix-seconds `until`, and the `model` and `upstream` it was met on when
-    they are known,
+    Unix-seconds `until`, the `model` and `upstream` it was met on when
+    they are known, and the Unix-seconds `next_probe` when the daemon will
+    probe it,
   - `moving`, while a move takes its space,
   - `hub`, for a restore whose start found the hub out of reach, until this
     machine reaches it;

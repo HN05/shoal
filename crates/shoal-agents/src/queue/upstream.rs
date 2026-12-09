@@ -8,7 +8,7 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::agent::ModelChoice;
 
-use super::store::QueuedRow;
+use super::store::{QueuedRow, queued_rows};
 use crate::Agents;
 use crate::config::Effective;
 use crate::daemon::Daemon;
@@ -31,6 +31,19 @@ impl Agents {
         }
         let senders = self.queued_senders(daemon, queued).await?;
         Ok(self.upstream_holds(senders, now))
+    }
+
+    /// What each queued agent would send its requests as, in the order the
+    /// queue would start them.
+    pub(crate) async fn ranked_senders(&self, daemon: &dyn Daemon) -> Result<Vec<QueuedSender>> {
+        let queued = self.store.read(|db| queued_rows(db)).await?;
+        let mut senders = self.queued_senders(daemon, &queued).await?;
+        let order: HashMap<QueueEntryId, usize> = (self.ranked_queue(daemon).await?.into_iter())
+            .enumerate()
+            .map(|(index, ranked)| (ranked.id, index))
+            .collect();
+        senders.sort_by_key(|sender| order.get(&sender.entry).copied().unwrap_or(usize::MAX));
+        Ok(senders)
     }
 
     /// What each agent of `queued` would send its requests as: its tool's
@@ -106,6 +119,7 @@ fn sender(row: &QueuedRow, settings: &Effective, requested: ModelChoice) -> Queu
         execution: row.execution.clone(),
         model: shoal_core::agents::resolve_model(settings, &row.agent, requested).model,
         route: settings.proxy_route(&row.agent),
+        key: settings.proxy_key(&row.agent).cloned(),
         tool: row.agent.clone(),
     }
 }

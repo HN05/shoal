@@ -325,6 +325,9 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "turn retries", |manager| {
         turn_retry::run(manager.agents.clone())
     });
+    spawn_supervised(&mut background, &manager, "upstream probes", |manager| {
+        shoal_agents::upstream_limits::probing::run(manager.agents.clone(), manager)
+    });
     spawn_supervised(&mut background, &manager, "interrupted moves", |manager| {
         moves::finish_interrupted(manager.daemon())
     });
