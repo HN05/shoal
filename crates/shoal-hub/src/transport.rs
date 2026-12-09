@@ -155,9 +155,25 @@ impl Channel {
     /// once the other side has read nothing for [`SILENCE`], whether the
     /// frame waited to be queued or to be written.
     pub async fn send_written(&self, frame: &Frame) -> Result<()> {
+        self.queue_written(Encoded::binary(frame)?).await
+    }
+
+    /// Send `frame` as JSON text, which a side of another release reads,
+    /// unless the channel is sealed by the time it goes.
+    pub async fn send_json(&self, frame: &impl Serialize) -> Result<()> {
+        self.queue(Encoded::readable(frame)?, None).await
+    }
+
+    /// Send `frame` as [`Self::send_json`] does, and return once it is
+    /// written as [`Self::send_written`] does.
+    pub async fn send_json_written(&self, frame: &impl Serialize) -> Result<()> {
+        self.queue_written(Encoded::readable(frame)?).await
+    }
+
+    async fn queue_written(&self, frame: Encoded) -> Result<()> {
         let written = async {
             let (written, wrote) = oneshot::channel();
-            self.queue(Encoded::binary(frame)?, Some(written)).await?;
+            self.queue(frame, Some(written)).await?;
             wrote
                 .await
                 .map_err(|_| anyhow!("the link closed before the frame went"))
@@ -166,12 +182,6 @@ impl Channel {
             Ok(written) => written,
             Err(_) => bail!("the other side read nothing for {}s", SILENCE.as_secs()),
         }
-    }
-
-    /// Send `frame` as JSON text, which a side of another release reads,
-    /// unless the channel is sealed by the time it goes.
-    pub async fn send_json(&self, frame: &impl Serialize) -> Result<()> {
-        self.queue(Encoded::readable(frame)?, None).await
     }
 
     async fn queue(&self, frame: Encoded, written: Option<oneshot::Sender<()>>) -> Result<()> {
@@ -192,6 +202,12 @@ impl Channel {
     /// once it went, or the other side stopped reading.
     pub async fn close_with(self, frame: &impl Serialize) {
         let _ = self.send_json(frame).await;
+        self.close().await;
+    }
+
+    /// Close the channel once the frames queued went, or the other side
+    /// stopped reading.
+    pub async fn close(self) {
         let Self {
             outgoing,
             mut writer,
