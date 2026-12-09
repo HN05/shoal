@@ -217,9 +217,15 @@ fn a_newer_request_replaces_the_target_and_stages_again() {
 
     assert_eq!(
         decision.steps,
-        vec![Step::StageOwn {
-            version: "1.2.0".into()
-        }]
+        vec![
+            Step::Cancel {
+                members: vec![id("laptop")],
+                version: "1.1.0".into(),
+            },
+            Step::StageOwn {
+                version: "1.2.0".into()
+            },
+        ]
     );
     let replaced = recorded(decision);
     assert_eq!(replaced.target, "1.2.0");

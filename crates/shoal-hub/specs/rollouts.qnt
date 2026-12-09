@@ -84,9 +84,16 @@ module rollouts {
     notices' = unnoticed(s),
   }
 
+  // Whether the machines the rollout notified still hold its notice.
+  val heldNotices = recorded and match end {
+    | Cancelled(_) => false
+    | _ => true
+  }
+
   // `decide::request`: a request for another release than a stage under
   // way, or a switch under way, records a rollout that stages it on the
-  // hub first. One for the running release ends a stage under way.
+  // hub first, and the machines the rollout it replaces notified let its
+  // notice go. One for the running release ends a stage under way.
   action request = {
     nondet release = RELEASES.oneOf()
     val joins = recorded and target == release and (end == Running or end == Switched)
@@ -109,7 +116,7 @@ module rollouts {
         stages' = Map(HUB -> Staging),
         end' = Running,
         late' = false,
-        notices' = notices,
+        notices' = if (heldNotices) unnoticed(stages) else notices,
       },
       connected' = connected, upgraded' = upgraded,
     }
@@ -242,8 +249,11 @@ module rollouts {
   val countsOnceStaged = stageRuns and stages.keys().exists(m => m != HUB)
     implies stages.get(HUB) == Staged
 
+  // Every notice a machine holds names the rollout's target.
+  val noticesNameTheTarget = MACHINES.forall(m => notices.get(m) == 0 or notices.get(m) == target)
+
   val invariants = switchesToStaged and switchesToReadable and cancelNamesTheMachine
-    and countsOnceStaged
+    and countsOnceStaged and noticesNameTheTarget
 
   // The rollout of `release` that the hub, with `machines` connected, has
   // yet to stage.

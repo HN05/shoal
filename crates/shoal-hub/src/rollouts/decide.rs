@@ -73,8 +73,9 @@ pub(crate) struct Request<'a> {
 
 /// Decide a request for a rollout while `current` is recorded. A request
 /// for the release the hub runs ends a stage under way, and one for another
-/// release replaces the rollout and stages again. A request for the release
-/// a stage or a switch under way rolls out joins it.
+/// release replaces the rollout and stages again; either way the machines
+/// the replaced rollout notified let its notice go. A request for the
+/// release a stage or a switch under way rolls out joins it.
 pub(crate) fn request(current: Option<&HubRollout>, request: Request<'_>) -> Decision {
     let joins = |rollout: &HubRollout| {
         rollout.target == request.target
@@ -92,12 +93,20 @@ pub(crate) fn request(current: Option<&HubRollout>, request: Request<'_>) -> Dec
             },
             _ => Decision::keep(),
         },
-        _ => Decision {
-            record: Change::Put(HubRollout::new(request.target, request.hub, request.now)),
-            steps: vec![Step::StageOwn {
+        _ => {
+            let replaced = current.filter(|rollout| rollout.holds_notices());
+            let cancel = replaced.map(|rollout| Step::Cancel {
+                members: rollout.notified(request.hub),
+                version: rollout.target.clone(),
+            });
+            let stage = Step::StageOwn {
                 version: request.target.to_owned(),
-            }],
-        },
+            };
+            Decision {
+                record: Change::Put(HubRollout::new(request.target, request.hub, request.now)),
+                steps: cancel.into_iter().chain([stage]).collect(),
+            }
+        }
     }
 }
 
@@ -319,6 +328,12 @@ impl HubRollout {
     /// Whether its stage of `version` runs.
     fn stages(&self, version: &str) -> bool {
         self.end.is_none() && self.target == version
+    }
+
+    /// Whether the machines it notified still hold its notice: until a
+    /// cancellation let it go.
+    fn holds_notices(&self) -> bool {
+        !matches!(self.end, Some(End::Cancelled { .. }))
     }
 
     /// The machines it notified, all but the hub's own.

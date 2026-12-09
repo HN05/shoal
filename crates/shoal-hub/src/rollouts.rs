@@ -44,8 +44,8 @@ const TICK: Duration = Duration::from_secs(60);
 pub(crate) struct Rollouts {
     steps: std::sync::Mutex<VecDeque<Step>>,
     wake: tokio::sync::Notify,
-    /// Held by the hub's own stage, so one stage at a time keeps its
-    /// release in the state directory.
+    /// Held by the hub's own stage and its switch, so one at a time keeps
+    /// or takes the release in the state directory.
     own_stage: tokio::sync::Mutex<()>,
 }
 
@@ -403,6 +403,8 @@ impl Hub {
             return;
         };
         log!("hub: the stage of Shoal {version} ended; switching to it");
+        // A stage of a newer request keeps its release where this one's is.
+        let _turn = self.rollouts.own_stage.lock().await;
         match self.install_kept(&version).await {
             Ok(()) if self.member.restarts() => {}
             Ok(()) => {
