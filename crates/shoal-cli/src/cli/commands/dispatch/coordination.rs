@@ -57,7 +57,7 @@ pub(in crate::cli::commands) async fn run(
         CoordinationCommand::Priority(args) => {
             let ctx = ctx.typed(&args);
             let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-            priority::run(&ctx, space, args.priority).await
+            priority::run(&ctx, space, args.priority, args.recursive).await
         }
         CoordinationCommand::Done(args) => done(ctx, args).await,
     }

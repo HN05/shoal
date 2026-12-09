@@ -22,6 +22,7 @@ shoal queue cancel <entry>                    # Removes a waiting entry, a faile
 shoal start <issue-url> --priority urgent      # Its queued launch and new space rank ahead of the rest
 shoal priority urgent [space]                 # Ranks the space's queued work ahead of the rest
 shoal priority 30 [space]                     # Any number from 0 to 100; low is 25, normal 50
+shoal priority urgent [space] --recursive     # The space and every space below it
 ```
 
 ## Heavy slots
@@ -668,6 +669,11 @@ entry is checked there, as that machine checks its own callers.
 number from 0 to 100. The priority ranks the space's queued work and the work
 it waits on, as [Queue order](#queue-order) says. It lasts until changed,
 through `shoal done` and conversion.
+
+`--recursive` also sets every space below it that your scope reaches, on
+every machine. The output names each space it set and each it failed on, such
+as one whose machine is offline. A failure leaves the others set, and the
+command exits 1.
 
 `shoal start --priority` sets it on the new space, and the launch ranks with
 it while queued.

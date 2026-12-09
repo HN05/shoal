@@ -213,6 +213,9 @@ pub struct PriorityArgs {
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
+    /// Set every space below it too, on every machine, within your scope.
+    #[arg(long)]
+    pub recursive: bool,
 }
 
 #[derive(Debug, Args)]

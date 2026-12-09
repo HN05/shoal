@@ -725,6 +725,11 @@ A space's agent sets at most its own space's priority, as it gives permissions.
 A label's priority comes from the repository config, so the labels an agent
 edits on its issues are not capped.
 
+`shoal priority --recursive` sets each space with the request that sets one,
+after the daemon selects the spaces below as it does for a stop. Each space's
+machine then checks the caller and records the priority itself, so a space on
+another machine needs no second path.
+
 ### Scarcity
 
 Within a priority, work fewer machines could run goes first. A pooled

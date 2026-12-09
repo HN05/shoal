@@ -1,5 +1,56 @@
 {
   "$defs": {
+    "Failure": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "error"
+      ],
+      "type": "object"
+    },
+    "Prioritized": {
+      "properties": {
+        "priority": {
+          "$ref": "#/$defs/Priority"
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "space",
+        "priority"
+      ],
+      "type": "object"
+    },
+    "PrioritizedSpaces": {
+      "properties": {
+        "failed": {
+          "items": {
+            "$ref": "#/$defs/Failure"
+          },
+          "type": "array"
+        },
+        "set": {
+          "items": {
+            "$ref": "#/$defs/Prioritized"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "set",
+        "failed"
+      ],
+      "type": "object"
+    },
     "Priority": {
       "format": "uint8",
       "maximum": 255,
@@ -11,18 +62,13 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "priority": {
-      "$ref": "#/$defs/Priority"
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Prioritized"
     },
-    "space": {
-      "$ref": "#/$defs/SpaceName"
+    {
+      "$ref": "#/$defs/PrioritizedSpaces"
     }
-  },
-  "required": [
-    "space",
-    "priority"
   ],
-  "title": "Prioritized",
-  "type": "object"
+  "title": "Priority"
 }

@@ -138,7 +138,8 @@ The daemon starts queued agents of heavy modes as `max_heavy_agents` allows,
 higher priority first. `shoal queue` lists the entries with their `position`
 and the `rank` that explains it, and `--now` starts one regardless.
 `shoal priority <low|normal|urgent|0-100> [space]` and `start --priority` set a
-space's priority, at most your own space's.
+space's priority, at most your own space's. `priority --recursive` sets the
+spaces below it too.
 
 `--add-blocker <space|queued agent|issue>`, repeatable, holds the agent, in a
 workspace or a chat, until that work is done. A bare number is an issue; a
