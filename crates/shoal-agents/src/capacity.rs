@@ -97,10 +97,11 @@ pub enum Activity {
         cost: JobCost,
         memory: Option<u64>,
     },
-    /// A command or seed build expected to use `expected` bytes, which
-    /// holds `using` now. Its reservation counts its whole expected memory
-    /// from its start, so it staggers no start.
-    Measured { expected: u64, using: u64 },
+    /// A command or seed build expected to use `expected` bytes, none while
+    /// its estimate is unknown, which holds `using` now. Its reservation
+    /// counts its whole expected memory from its start, so it staggers no
+    /// start.
+    Measured { expected: Option<u64>, using: u64 },
     /// A command higher-ranked work paused, whose memory in RAM the reading
     /// holds. It reserves nothing and counts as no running command, so the
     /// first command, its resume among them, may start beside it.
@@ -247,8 +248,10 @@ impl Agents {
         for activity in &activities {
             agents.add(*activity);
         }
-        // A new job counts at an agent's start, which the agents set.
+        // A job or command without an estimate counts at an agent's start,
+        // which the agents set.
         agents.job_reservation = agents.job_reservation(&activities);
+        agents.command_reservation = agents.command_reservation(&activities);
         agents
     }
 
@@ -257,10 +260,8 @@ impl Agents {
         if activity == Activity::Paused {
             return;
         }
-        if let Activity::Measured { expected, using } = activity {
+        if let Activity::Measured { .. } = activity {
             self.commands += 1;
-            let left = expected.saturating_sub(using);
-            self.command_reservation = self.command_reservation.saturating_add(left);
             return;
         }
         self.total += 1;
@@ -308,6 +309,22 @@ impl Agents {
                         .unwrap_or(agent)
                         .saturating_sub(memory.unwrap_or(0)),
                 ),
+                _ => None,
+            })
+            .fold(0, u64::saturating_add)
+    }
+
+    /// The memory the commands and seed builds among `activities` have yet
+    /// to use: each one's expected memory, or an agent's start while its
+    /// estimate is unknown, less what it holds now.
+    fn command_reservation(&self, activities: &[Activity]) -> u64 {
+        let agent = self.agent_memory();
+        activities
+            .iter()
+            .filter_map(|activity| match *activity {
+                Activity::Measured { expected, using } => {
+                    Some(expected.unwrap_or(agent).saturating_sub(using))
+                }
                 _ => None,
             })
             .fold(0, u64::saturating_add)

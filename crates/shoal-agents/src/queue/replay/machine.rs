@@ -97,7 +97,7 @@ impl Work {
                 memory: Some(arrival.peak),
             },
             WaitKind::Command | WaitKind::SeedBuild => Activity::Measured {
-                expected: arrival.estimate,
+                expected: Some(arrival.estimate),
                 using: arrival.peak,
             },
         })

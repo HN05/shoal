@@ -410,14 +410,17 @@ key of the repository, each against its own earlier runs.
 
 A key without errors of its own or borrowed counts as unknown, as does one
 that has not run. It counts at what an agent's start counts at, the size of
-work nobody has measured, and as the first build it starts whatever it needs.
-It never starts ahead of a build that waits ranked above it, whose estimate
-says what it needs where its own cannot. While it waits, the builds ranked
-below it wait too, so a steady stream of builds with estimates cannot keep it
-waiting for good. Waiting for every running build to end instead would never
-end beside a long-lived build, such as a server run through `shoal run`.
-`shoal queue` names each waiting build's estimate, its margin, and whose runs
-and errors set them.
+work nobody has measured. As the first build, it starts whatever it needs.
+Until it ends, it reserves that start less what it holds.
+
+It never starts ahead of a build that waits for memory ranked above it, whose
+estimate says what it needs where its own cannot. A build that a limit of its
+kind holds, such as a job at `machine.max_jobs`, holds back no other kind.
+While it waits for memory, the builds ranked below it wait too, so a steady
+stream of builds with estimates cannot keep it waiting for good. Waiting for
+every running build to end instead would never end beside a long-lived build,
+such as a server run through `shoal run`. `shoal queue` names each waiting
+build's estimate, its margin, and whose runs and errors set them.
 
 A stop is a misprediction. A run that protection stopped, or whose process the
 kernel's OOM killer killed, needed more than it reached, so its peak is a

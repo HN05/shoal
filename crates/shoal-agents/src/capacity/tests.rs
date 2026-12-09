@@ -78,7 +78,7 @@ fn slots_count_by_how_far_their_memory_shows() {
             Activity::Stopped,
             // A command holds no slot and staggers nothing.
             Activity::Measured {
-                expected: 4 * GIB,
+                expected: Some(4 * GIB),
                 using: GIB,
             },
         ]),
@@ -495,7 +495,7 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
         Room::Held(HeldBy::Disk)
     );
     let building = Activity::Measured {
-        expected: 12 * GIB,
+        expected: Some(12 * GIB),
         using: 4 * GIB,
     };
     assert_eq!(
@@ -517,4 +517,17 @@ fn a_granted_start_holds_back_starts_but_leaves_its_memory_to_the_target_set() {
     let agent = granted.agent_memory();
     assert_eq!(free(starting), 20 * GIB - agent);
     assert_eq!(free(granted), 20 * GIB, "admission claims its start itself");
+}
+
+#[test]
+fn a_running_build_without_an_estimate_reserves_an_agent_s_start_less_what_it_holds() {
+    let unknown = Activity::Measured {
+        expected: None,
+        using: GIB,
+    };
+    let agents = Agents::count([unknown]);
+    assert_eq!(
+        agents.command_reservation,
+        agents.agent_memory().saturating_sub(GIB)
+    );
 }
