@@ -1,15 +1,9 @@
-//! The `shoal run` commands the daemon admits by their measured memory:
-//! what tells one command's runs apart from another's, and what the
-//! wrapper and the daemon say to each other about a run's admission.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::model::HeldBy;
 use shoal_ids::{execution_ids::ExecutionId, report_ids::ReportId};
 
-/// What tells the runs of a `shoal run` command apart, whose peaks one
-/// estimate reads: a configured command's name, whatever arguments follow
-/// it, or the exact arguments of `shoal run -- …`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CommandKey {
@@ -41,13 +35,10 @@ impl CommandKey {
     }
 }
 
-/// What a build's run, a command's, a CI job's or a seed build's, is
-/// expected to use, and whose runs say so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Estimate {
     /// What admission counts the run at, in bytes, its margin included.
     pub memory: u64,
-    /// Whose runs its central prediction reads.
     pub source: EstimateSource,
     /// What `memory` adds to the central prediction for how far the
     /// predictions miss, none where nothing says how the estimate was made
@@ -57,48 +48,38 @@ pub struct Estimate {
 }
 
 impl Estimate {
-    /// The central prediction, `memory` without its margin.
     pub fn central(&self) -> u64 {
         let margin = self.margin.map_or(0, |margin| margin.memory);
         self.memory.saturating_sub(margin)
     }
 }
 
-/// The share of an estimate that covers how far its key's predictions
-/// miss.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Margin {
     /// In bytes.
     pub memory: u64,
-    /// Whose prediction errors set it.
     pub errors: EstimateSource,
 }
 
-/// Whose runs a part of an estimate reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EstimateSource {
-    /// Its own key's.
     Own,
-    /// Its family's, while its own key has too few runs.
     Family,
-    /// The repository's, while its family has too few runs too.
     Repository,
 }
 
-/// How a command asks for admission.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AdmitAs {
-    /// A new run, which waits until it fits.
     #[default]
     New,
-    /// A run again after protection stopped it, which waits for healthy
-    /// readings too.
     AfterStop,
     /// The run of `execution`, running already, whose wrapper lost the
     /// daemon that admitted it: admitted at once, only to that wrapper.
-    Running { execution: ExecutionId },
+    Running {
+        execution: ExecutionId,
+    },
 }
 
 /// Daemon → wrapper frames about a command's admission, after the
@@ -106,28 +87,29 @@ pub enum AdmitAs {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AdmissionFrame {
-    /// The command waits; `held` says for what at the last admission pass,
-    /// none before one has weighed it, and `estimate` what it is expected
-    /// to use, none before its repository has run a command.
     Waiting {
         held: Option<HeldBy>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         estimate: Option<Estimate>,
     },
-    /// The command may run, and holds its admission until it ends.
     Admitted,
     /// Protection stopped the command for `reason`: the wrapper stops it,
     /// then asks again to run it once it fits.
-    Stop { reason: String },
+    Stop {
+        reason: String,
+    },
     /// Higher-ranked work, as `reason` says, took the command's memory: the
     /// wrapper freezes it and pushes its memory to swap, or stops it as for
     /// `Stop` where it cannot.
-    Pause { reason: String },
-    /// The paused command fits again: the wrapper thaws it.
+    Pause {
+        reason: String,
+    },
     Resume,
     /// The paused command was cancelled for `reason`: the wrapper thaws and
     /// stops it, and runs it no more.
-    Cancel { reason: String },
+    Cancel {
+        reason: String,
+    },
     /// The daemon recorded the run's end, which the wrapper sends again
     /// until it reads this.
     Recorded,
@@ -137,9 +119,9 @@ pub enum AdmissionFrame {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RunReport {
-    /// The run registered as `execution`, whose processes take its place
-    /// in the kernel's OOM scores.
-    Registered { execution: ExecutionId },
+    Registered {
+        execution: ExecutionId,
+    },
     /// The memory, in bytes, the running command holds now, and what of it
     /// is in swap. A paused command's `memory` leaves its swap out.
     Using {
@@ -149,12 +131,13 @@ pub enum RunReport {
     },
     /// The paused command's memory went to swap, so its pause freed what
     /// it could: it holds `memory` bytes in RAM and `swapped` in swap now.
-    Reclaimed { memory: u64, swapped: u64 },
-    /// The run ended: the most memory it held, how long it ran, whether it
-    /// ran to its own end rather than being stopped or interrupted, and
-    /// whether the kernel's OOM killer killed a process of it. `report`
-    /// names this report, which the daemon records once however often the
-    /// wrapper sends it.
+    Reclaimed {
+        memory: u64,
+        swapped: u64,
+    },
+    /// `peak` is in bytes, and `whole` says the run ended on its own rather
+    /// than being stopped or interrupted. `report` names this report, which
+    /// the daemon records once however often the wrapper sends it.
     Ran {
         report: ReportId,
         peak: u64,

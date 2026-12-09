@@ -1,5 +1,3 @@
-//! What a space saved for `shoal resume` when its agents and commands
-//! stopped.
 use shoal_ids::execution_ids::ExecutionId;
 use std::collections::BTreeSet;
 
@@ -9,59 +7,39 @@ use serde::{Deserialize, Serialize};
 use crate::{agent::Agent, sessions::Origin, time::UnixTime};
 use shoal_ids::space_ids::SpaceId;
 
-/// What a space saved, in brief, as listings and pickers show it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedSummary {
     pub space: SpaceId,
-    /// The agent of each stopped agent and then each last session.
     pub agents: Vec<Option<Agent>>,
-    /// How many stopped commands it saved.
     pub commands: usize,
-    /// It saved stopped agents or commands, which are unfinished work; last
-    /// sessions alone are not.
     pub unfinished: bool,
-    /// Its stopped work waits for `shoal resume`.
     pub restorable: bool,
 }
 
-/// What `shoal stop` or overload protection saved for one workspace.
 #[derive(Debug, Default, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Saved {
-    /// The stopped agents, by execution ID.
     pub agents: Vec<SavedSession>,
-    /// The last sessions of agents that exited, by execution ID.
     pub sessions: Vec<SavedSession>,
-    /// The stopped commands, by execution ID.
     pub commands: Vec<SavedCommand>,
 }
 
-/// A stopped agent or the last session of one that exited.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedSession {
     pub id: ExecutionId,
     pub agent: Option<Agent>,
-    /// When it stopped, when known.
     pub stopped_at: Option<UnixTime>,
-    /// Why it stopped, when known.
     pub cause: Option<crate::agent_ends::EndCause>,
-    /// It stopped between turns, with no work in flight, rather than
-    /// during one.
     pub idle: bool,
-    /// A live wrapper waits to restore it, which restores it only there.
     pub waits_in_wrapper: bool,
-    /// Where it ran, when known, where a restore may run it again.
     pub origin: Option<Origin>,
 }
 
-/// A saved agent a restore claimed, as the restore reads it, with the
-/// stopped commands it claimed alongside, which its agent is told of.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ClaimedSaved {
     pub agent: crate::executions::LastSession,
     pub commands: Vec<SavedCommand>,
 }
 
-/// A stopped command, which a restored agent of its workspace is told about.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedCommand {
     pub id: ExecutionId,
@@ -69,7 +47,6 @@ pub struct SavedCommand {
 }
 
 impl Saved {
-    /// Keep only the agent, last session or command of execution `id`.
     pub fn retain_execution(&mut self, id: &ExecutionId) {
         self.retain(|execution| execution == id);
     }
@@ -86,7 +63,6 @@ impl Saved {
         }
     }
 
-    /// The stopped agent or last session of execution `id`.
     pub fn session(&self, id: &ExecutionId) -> Option<&SavedSession> {
         (self.agents.iter().chain(&self.sessions)).find(|session| session.id == *id)
     }
@@ -97,7 +73,6 @@ impl Saved {
         (self.agents.iter().chain(&self.sessions)).map(|session| session.agent.as_ref())
     }
 
-    /// This work in brief, as the workspace `workspace` saved it.
     pub fn summary(&self, space: SpaceId) -> SavedSummary {
         SavedSummary {
             space,
@@ -108,7 +83,6 @@ impl Saved {
         }
     }
 
-    /// Keep only the records of the executions `keep` selects.
     pub fn retain(&mut self, keep: impl Fn(&ExecutionId) -> bool) {
         self.agents.retain(|agent| keep(&agent.id));
         self.sessions.retain(|session| keep(&session.id));
@@ -119,24 +93,18 @@ impl Saved {
         self.sessions.is_empty() && !self.is_unfinished()
     }
 
-    /// Whether stopped agents or commands are unfinished work, which last
-    /// sessions are not.
     pub fn is_unfinished(&self) -> bool {
         !(self.agents.is_empty() && self.commands.is_empty())
     }
 
-    /// Whether stopped work waits for `shoal resume`, which an agent whose
-    /// wrapper still waits to restore it does not.
     pub fn is_restorable(&self) -> bool {
         !self.commands.is_empty() || self.agents.iter().any(|agent| !agent.waits_in_wrapper)
     }
 
-    /// The executions of the saved agents and last sessions.
     pub fn agent_ids(&self) -> impl Iterator<Item = &ExecutionId> {
         (self.agents.iter().chain(&self.sessions)).map(|session| &session.id)
     }
 
-    /// The executions of the saved agents, last sessions and commands.
     pub fn execution_ids(&self) -> Vec<ExecutionId> {
         self.agents
             .iter()
@@ -146,14 +114,10 @@ impl Saved {
             .collect()
     }
 
-    /// Drop agents whose wrapper is still waiting to restore them, which
-    /// restore on their own and only through that wrapper.
     pub fn retain_unattended(&mut self) {
         self.agents.retain(|agent| !agent.waits_in_wrapper);
     }
 
-    /// Whether an agent or last session restores outside a waiting wrapper,
-    /// receiving the stopped commands; a wrapper's restore receives none.
     pub fn restores_outside_wrappers(&self) -> bool {
         (self.agents.iter().chain(&self.sessions)).any(|session| !session.waits_in_wrapper)
     }

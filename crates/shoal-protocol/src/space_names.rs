@@ -1,5 +1,3 @@
-//! A space's name, which people read, and the selector a command takes a
-//! space by.
 use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,12 +14,9 @@ pub const MAX_SPACE_NAME_WIDTH: usize = 40;
 /// it however many combining marks it has.
 pub const MAX_SPACE_NAME_BYTES: usize = 160;
 
-/// A space's name: the one label people read, a single line within
-/// [`MAX_SPACE_NAME_WIDTH`] and [`MAX_SPACE_NAME_BYTES`], without control
-/// characters or bidirectional overrides, with no leading or trailing
-/// whitespace and single spaces inside. It never selects a space and nothing
-/// is built from it, so names may repeat. A name a record holds reads as it
-/// was stored, whatever rule it predates.
+/// A name never selects a space and nothing is built from it, so names may
+/// repeat. A name a record holds reads as it was stored, whatever rule it
+/// predates.
 #[derive(
     Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
@@ -29,9 +24,6 @@ pub const MAX_SPACE_NAME_BYTES: usize = 160;
 pub struct SpaceName(String);
 
 impl SpaceName {
-    /// The name someone sets, with its whitespace trimmed and collapsed,
-    /// refused when it is empty, longer than the limit, or holds a control
-    /// character or a bidirectional override.
     pub fn parse(value: &str) -> Result<Self> {
         ensure!(
             !value.chars().any(forbidden),
@@ -46,10 +38,6 @@ impl SpaceName {
         Ok(Self(name))
     }
 
-    /// The name Shoal gives a space from `text`, such as a branch or an
-    /// issue's title: what [`Self::parse`] refuses becomes a space, and a
-    /// name over the limit is cut to end with `…`; `fallback` when nothing
-    /// is left.
     pub fn derive(text: &str, fallback: &str) -> Self {
         let cleaned: String = (text.chars())
             .map(|c| if forbidden(c) { ' ' } else { c })
@@ -93,16 +81,10 @@ fn forbidden(c: char) -> bool {
     c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
-/// `text` without leading or trailing whitespace and with each run inside it
-/// one space.
 fn collapsed(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The name of a directory or terminal session made from `text`, such as a
-/// branch: ASCII letters, digits, `-` and `_`, with every other character
-/// `-`, never starting with `-` or `_`, cut to the longest name allowed;
-/// `workspace` when nothing is left.
 pub fn directory_name(text: &str) -> String {
     let mapped: String = text
         .chars()
@@ -119,8 +101,6 @@ pub fn directory_name(text: &str) -> String {
     }
 }
 
-/// `name`, or with `-<suffix>` from 2 on, cut to fit the longest name
-/// allowed.
 pub fn suffixed_directory(name: &str, suffix: u64) -> String {
     let suffix = match suffix {
         1 => String::new(),
@@ -132,13 +112,10 @@ pub fn suffixed_directory(name: &str, suffix: u64) -> String {
     name
 }
 
-/// A space's selector with its name, such as `s3 Fix login`, as text that
-/// names a space gives them, since names can repeat.
 pub fn label(number: SpaceNumber, name: &SpaceName) -> String {
     format!("{} {name}", Selector::from(number))
 }
 
-/// `names` joined by `separator`, as a message lists them.
 pub fn join(names: &[SpaceName], separator: &str) -> String {
     let names: Vec<&str> = names.iter().map(SpaceName::as_str).collect();
     names.join(separator)
@@ -190,8 +167,6 @@ impl std::str::FromStr for SpaceName {
     }
 }
 
-/// Arguments parse as a name someone sets, whatever other conversions a
-/// build offers.
 #[cfg(feature = "clap")]
 impl clap::builder::ValueParserFactory for SpaceName {
     type Parser = fn(&str) -> Result<Self>;
@@ -201,14 +176,12 @@ impl clap::builder::ValueParserFactory for SpaceName {
     }
 }
 
-/// A name a record holds, as it was stored.
 impl From<String> for SpaceName {
     fn from(name: String) -> Self {
         Self(name)
     }
 }
 
-/// Names tests write as literals, which must be valid.
 #[cfg(any(test, feature = "test-support"))]
 impl From<&str> for SpaceName {
     fn from(value: &str) -> Self {
@@ -258,29 +231,19 @@ impl PartialEq<SpaceName> for String {
     }
 }
 
-/// What selects a space where a command takes one: its selector, such as
-/// `s3` or, since the position takes only spaces, `3`; else its ID, or `-`
-/// for the previous space a command acted on. A name never selects a
-/// space, since names can repeat.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub enum SpaceSelector {
     Number(SpaceNumber),
     Id(SpaceId),
-    /// `-`, which the CLI resolves to the space it acted on before.
     Previous,
 }
 
 impl SpaceSelector {
-    /// The text that stands for the previous space.
     pub const PREVIOUS: &str = "-";
 
-    /// Where a space selector goes.
     pub const POSITION: Position = Position::of(&[Kind::Space]);
 
-    /// What `text` someone typed selects: a space's selector, its ID or
-    /// `-`. A selector of another kind is refused naming the right form,
-    /// and so is text that is none of these.
     pub fn parse(text: &str) -> Result<Self> {
         if text == Self::PREVIOUS {
             return Ok(Self::Previous);
@@ -294,19 +257,14 @@ impl SpaceSelector {
         }
     }
 
-    /// What recorded `text`, such as a request's, selects: its selector,
-    /// else the ID it gives, which selects nothing when no space has it.
     fn read(text: &str) -> Self {
         Self::parse(text).unwrap_or_else(|_| Self::Id(SpaceId::from(text.to_owned())))
     }
 
-    /// The space with the ID `id`.
     pub fn id(id: &SpaceId) -> Self {
         Self::Id(id.clone())
     }
 
-    /// What text for people selects the space `id`: its `number` while it
-    /// has one, else its ID, which only a removed space lacks a number for.
     pub fn shown(id: &SpaceId, number: Option<SpaceNumber>) -> Self {
         number.map_or_else(|| Self::id(id), Self::Number)
     }
@@ -320,7 +278,6 @@ impl SpaceSelector {
         }
     }
 
-    /// Whether it selects the space with this ID and number.
     pub fn selects(&self, id: &SpaceId, number: SpaceNumber) -> bool {
         match self {
             Self::Number(selected) => *selected == number,
@@ -329,7 +286,6 @@ impl SpaceSelector {
         }
     }
 
-    /// Whether it selects space 0, the root, by its number or its ID.
     pub fn selects_root(&self) -> bool {
         self.selects(&SpaceId::root(), SpaceNumber::default())
     }
@@ -353,8 +309,6 @@ impl std::str::FromStr for SpaceSelector {
     }
 }
 
-/// Arguments parse as text someone typed, whatever other conversions a
-/// build offers.
 #[cfg(feature = "clap")]
 impl clap::builder::ValueParserFactory for SpaceSelector {
     type Parser = fn(&str) -> Result<Self>;
@@ -364,7 +318,6 @@ impl clap::builder::ValueParserFactory for SpaceSelector {
     }
 }
 
-/// A request's selector, which the client that sent it already checked.
 impl TryFrom<String> for SpaceSelector {
     type Error = anyhow::Error;
 
@@ -398,7 +351,6 @@ impl From<SpaceId> for SpaceSelector {
     }
 }
 
-/// Selectors tests compare with the text that names them.
 #[cfg(any(test, feature = "test-support"))]
 impl PartialEq<str> for SpaceSelector {
     fn eq(&self, other: &str) -> bool {
@@ -424,8 +376,6 @@ impl PartialEq<String> for SpaceSelector {
     }
 }
 
-/// Selectors tests write as literals: a number, or else an ID, which tests
-/// need not write as one Shoal generates.
 #[cfg(any(test, feature = "test-support"))]
 impl From<&str> for SpaceSelector {
     fn from(value: &str) -> Self {

@@ -69,7 +69,6 @@ fn digits_select_a_number_and_other_text_an_id() {
             "{neither}: {refused}"
         );
     }
-    // A selector of another kind, or a kind spelt out, names the right form.
     for (other, right) in [("pr3", "s3"), ("space3", "s3")] {
         let refused = parse(other).unwrap_err().to_string();
         assert!(refused.contains(right), "{other}: {refused}");
@@ -87,7 +86,6 @@ fn digits_select_a_number_and_other_text_an_id() {
         serde_json::from_str::<SpaceSelector>(&json).unwrap(),
         number
     );
-    // A request's text selects what it gives, which the client checked.
     let sent = serde_json::from_str::<SpaceSelector>("\"recorded\"").unwrap();
     assert_eq!(sent, SpaceSelector::Id(SpaceId::from("recorded")));
     assert!(serde_json::from_str::<SpaceSelector>("\"\"").is_err());
@@ -106,7 +104,6 @@ fn people_read_a_live_space_by_its_number_and_a_removed_one_by_its_id() {
     let id = SpaceId::from("0b9c3a52-6f4e-4d8a-9c1e-2f7b5d3a1e09");
     let live = SpaceSelector::shown(&id, Some(3.into()));
     assert_eq!(live.to_string(), "s3");
-    // A request carries the digits, which a space's position reads alike.
     assert_eq!(String::from(live.clone()), "3");
     let removed = SpaceSelector::shown(&id, None);
     assert_eq!(removed.to_string(), id.as_str());

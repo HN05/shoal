@@ -87,8 +87,6 @@ fn a_file_kept_elsewhere_shows_how_to_copy_it_here_by_its_record() {
     let fedora = KeptCopy::Elsewhere {
         machine: "fedora".into(),
     };
-    // By its record, so neither a name like an option nor one that two
-    // files share changes the command.
     assert_eq!(
         sent("--force", fedora).shown(),
         "--force on machine fedora (shoal files cp 64bf885f --id 7)"

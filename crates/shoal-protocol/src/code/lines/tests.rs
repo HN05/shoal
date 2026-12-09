@@ -1,6 +1,5 @@
 use super::*;
 
-/// A file of the lines `a` to `j`, one per line.
 const FILE: &str = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n";
 
 fn lines(text: &str) -> Lines {

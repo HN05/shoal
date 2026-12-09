@@ -1,6 +1,5 @@
 use super::*;
 
-/// Every frame of `frames`, encoded one after another, decoded in turn.
 fn read_back<F: AttachFrame + Clone>(frames: &[F]) -> Vec<F> {
     let mut codec = AttachCodec::<F>::default();
     let mut bytes = BytesMut::new();

@@ -1,10 +1,7 @@
-//! What a subscription reports: a snapshot of its topics' records, then
-//! their changes.
 pub mod records;
 
 use records::{Record, RecordKey};
 
-/// What a subscription reports.
 #[derive(Debug, Clone)]
 pub enum Update {
     /// Every record the subscription covers, as it is now. `resynced` marks
@@ -14,8 +11,6 @@ pub enum Update {
         records: Vec<Record>,
         resynced: bool,
     },
-    /// A record was added or changed.
     Changed(Box<Record>),
-    /// A record was removed.
     Removed(RecordKey),
 }

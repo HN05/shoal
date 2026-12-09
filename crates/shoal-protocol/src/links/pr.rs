@@ -1,5 +1,3 @@
-//! The PRs a workspace watches until they merge, or the commit the user
-//! acknowledged as merged.
 use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -20,11 +18,11 @@ pub enum RegistrationKind {
         urls: Vec<ItemRef>,
         merged_head: Option<CommitId>,
     },
-    /// Manual acknowledgement is tied to exactly this commit.
-    Acknowledgement { head: CommitId },
+    Acknowledgement {
+        head: CommitId,
+    },
 }
 
-/// A registration as stored: the watched URLs, or the acknowledged head.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct RegistrationRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -83,8 +81,6 @@ impl From<Registration> for RegistrationRecord {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "ActionFields", into = "ActionFields")]
 pub enum Action {
-    /// Watch the PR a number or URL names, recording its title when the
-    /// caller knows it.
     Watch {
         url: ItemInput,
         title: Option<String>,
@@ -96,7 +92,6 @@ pub enum Action {
     Clear,
 }
 
-/// The existing SetPr fields remain flattened on the wire.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct ActionFields {
     url: Option<ItemInput>,

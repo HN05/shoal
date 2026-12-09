@@ -13,7 +13,6 @@ fn review_ids_are_positive_integers() {
     }
 }
 
-/// A review thread `item` of space 2 whose finding is `severity`.
 fn thread(item: u32, severity: &str) -> Thread {
     serde_json::from_value(serde_json::json!({
         "id": item, "space_number": 2, "item": item, "space_id": "w1", "space": "cache",

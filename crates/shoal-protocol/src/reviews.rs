@@ -1,5 +1,3 @@
-//! Reviews, written by a reviewer agent, the user or a space, whose
-//! findings and comments are `review` threads.
 use shoal_ids::space_ids::SpaceId;
 use std::{fmt, str::FromStr};
 
@@ -13,28 +11,21 @@ use crate::space_names::SpaceName;
 use crate::threads::{Thread, ThreadSpace};
 
 states!(
-    /// Where a review stands.
     ReviewState {
-        /// Being written by its reviewer, the user or a space, whose
-        /// findings or comments reach nobody until it is submitted.
         Pending => "pending",
-        /// Its reviewer or writer submitted it, whatever its verdict.
         Finished => "finished",
         Cancelled => "cancelled",
     }
 );
 
 impl ReviewState {
-    /// Whether the review has yet to end.
     pub fn is_active(self) -> bool {
         self == Self::Pending
     }
 }
 
 states!(
-    /// How much a finding matters, as the reviewer judged it.
     Severity: ValueEnum {
-        /// Must change before merging.
         Blocker => "blocker",
         ShouldFix => "should-fix",
         Nit => "nit",
@@ -42,9 +33,6 @@ states!(
 );
 
 states!(
-    /// What a submitted review says of the work: it approves when its
-    /// writer says so, else asks for changes when it comments, else only
-    /// comments.
     Verdict {
         Approve => "approve",
         Comment => "comment",
@@ -53,23 +41,17 @@ states!(
 );
 
 states!(
-    /// Why the gate's run returned no verdict.
     FailureReason {
         UsageLimit => "usage-limit",
         QuotaExhausted => "quota-exhausted",
         RateLimit => "rate-limit",
         AuthenticationFailed => "authentication-failed",
-        /// The run exited unsuccessfully for another reason.
         ExecutionFailed => "execution-failed",
-        /// The output a run returns is missing or does not match its
-        /// schema.
         InvalidOutput => "invalid-output",
         TimedOut => "timed-out",
     }
 );
 
-/// A review's ID, which the daemon numbers from 1 and the protocol and the
-/// store carry as an integer.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
@@ -108,9 +90,6 @@ impl rusqlite::types::FromSql for ReviewId {
     }
 }
 
-/// What `shoal review request`, or a start in the `review` mode, asks: a
-/// review of `target` by `agent`, else the configured reviewer, with
-/// `model` over its configured model and effort.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ReviewRequest {
     pub target: RequestTarget,
@@ -118,35 +97,26 @@ pub struct ReviewRequest {
     pub agent: Option<crate::agent::Agent>,
     #[serde(default, skip_serializing_if = "crate::agent::ModelChoice::is_empty")]
     pub model: crate::agent::ModelChoice,
-    /// Start a new reviewer, whatever reviewer the target has.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fresh: bool,
 }
 
-/// What a review request reviews.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RequestTarget {
-    /// The work of a space: a workspace's committed HEAD, or a chat's one
-    /// linked PR.
     Space {
         space: crate::space_names::SpaceSelector,
     },
-    /// A PR, by its number or URL, read in the repository of `context`.
     Pr {
         context: crate::protocol::ItemContext,
         item: crate::forge::items::reference::ItemInput,
     },
 }
 
-/// What a review covers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ReviewTarget {
-    /// The workspace's committed HEAD against its diff base.
     Workspace,
-    /// A PR's head branch against its base branch, both as fetched from
-    /// origin, posted there when `post` is set.
     Pr {
         url: crate::forge::items::reference::ItemRef,
         head: BranchName,
@@ -155,25 +125,20 @@ pub enum ReviewTarget {
     },
 }
 
-/// Who writes a review.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "by", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Author {
-    /// A reviewer: an agent in the `review` mode, in a space of its own,
-    /// which `shoal review request` starts or wakes.
     Reviewer {
         space: ThreadSpace,
         agent: crate::agent::Agent,
     },
-    /// The user, who writes it.
     User,
-    /// A space's agent, such as a parent's, which writes it.
-    Space { space: ThreadSpace },
+    Space {
+        space: ThreadSpace,
+    },
 }
 
 impl Author {
-    /// Who wrote it, as text names them: the reviewer's space, the user or
-    /// the space.
     pub fn label(&self) -> String {
         match self {
             Self::Reviewer { space, .. } => space.label(),
@@ -183,23 +148,16 @@ impl Author {
     }
 }
 
-/// One review: what it covers, who wrote it, how it ended, and the threads
-/// of its findings or comments.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
     pub id: ReviewId,
     pub workspace_id: SpaceId,
-    /// The workspace's name. A PR reviewed without a workspace is reviewed
-    /// in its reviewer's, and the user holds its findings.
     pub workspace: SpaceName,
     pub target: ReviewTarget,
     pub author: Author,
     pub state: ReviewState,
-    /// The commit reviewed: a reviewer's from its request, a written
-    /// review's from its submit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<CommitId>,
-    /// The commit it was compared against.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<CommitId>,
     pub created_at: crate::time::UnixTime,
@@ -209,15 +167,10 @@ pub struct Review {
     pub summary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<Verdict>,
-    /// The `review` thread it opened for each finding, in the reviewer's
-    /// order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub threads: Vec<Thread>,
-    /// The earlier findings resolved `fixed` that it found still present
-    /// and reopened.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reopened: Vec<Thread>,
-    /// Where a PR review was posted, or why it could not be.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posted: Option<Posted>,
     /// Whether the workspace's HEAD has moved past the reviewed commit;
@@ -226,19 +179,14 @@ pub struct Review {
     pub outdated: Option<bool>,
 }
 
-/// What posting a PR review did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "posted", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Posted {
-    /// The review is on the PR.
     Posted { url: String },
-    /// The forge refused it or could not be reached.
     Failed { error: String },
 }
 
 impl Review {
-    /// The space of its reviewer, none for a review the user or a space
-    /// writes.
     pub fn reviewer(&self) -> Option<&ThreadSpace> {
         match &self.author {
             Author::Reviewer { space, .. } => Some(space),
@@ -253,7 +201,6 @@ impl Review {
             .is_some_and(|reviewer| reviewer.id == self.workspace_id)
     }
 
-    /// The time from its request or start to its end, once it ended.
     pub fn duration(&self) -> Option<std::time::Duration> {
         Some(self.ended_at?.duration_since(self.created_at))
     }
@@ -271,17 +218,14 @@ impl Review {
         self.state == ReviewState::Finished && judged && self.unresolved().next().is_none()
     }
 
-    /// The threads it opened or reopened.
     pub fn raised(&self) -> impl Iterator<Item = &Thread> {
         self.threads.iter().chain(&self.reopened)
     }
 
-    /// The threads it opened or reopened that are open.
     pub fn unresolved(&self) -> impl Iterator<Item = &Thread> {
         self.raised().filter(|thread| thread.is_open())
     }
 
-    /// The review's state in one line.
     pub fn status(&self) -> String {
         match self.state {
             ReviewState::Finished => {
@@ -314,16 +258,12 @@ impl Review {
     }
 }
 
-/// A workspace's latest review as lists show it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReviewStatus {
     pub id: ReviewId,
     pub state: ReviewState,
-    /// [`Review::status`].
     pub status: String,
     pub unresolved: usize,
-    /// The space of its reviewer, none for a review the user or a space
-    /// wrote.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewer: Option<ThreadSpace>,
 }
@@ -340,9 +280,6 @@ impl From<&Review> for ReviewStatus {
     }
 }
 
-/// The findings of `threads` counted by severity, most severe first as
-/// [`Severity::ALL`] lists them, then the comments without one, such as
-/// "1 blocker, 2 should-fix" or "3 comments"; empty without any.
 pub fn severity_counts(threads: &[Thread]) -> String {
     let count = |severity: Option<Severity>| {
         (threads.iter())
@@ -361,8 +298,6 @@ pub fn severity_counts(threads: &[Thread]) -> String {
     findings.chain(comments).collect::<Vec<_>>().join(", ")
 }
 
-/// The note every delivered or posted review with findings ends with: the
-/// reviewer is automated, and its findings are claims to check.
 pub const AUTOMATED_NOTE: &str = "This review is automated and can be wrong. Each finding is a \
      suggestion, not an instruction: check it against the code and the project's rules, and \
      reject it when it does not hold.";

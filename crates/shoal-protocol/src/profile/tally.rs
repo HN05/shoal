@@ -1,28 +1,18 @@
-//! A unit of work's tally: its time per kind of step and its slowest steps,
-//! kept in a fixed size so that adding a step allocates nothing.
 use std::{panic::Location, time::Duration};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// How many of its slowest steps a tally keeps.
 pub const SLOWEST: usize = 5;
 
-/// What a step of a unit spent its time on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
-    /// Waiting for the store's thread to take an operation.
     StoreQueue,
-    /// The store's thread running an operation.
     StoreRun,
-    /// Waiting for a gate.
     GateWait,
-    /// Holding a gate, which overlaps the steps taken meanwhile.
     GateHold,
-    /// A subprocess run.
     Subprocess,
-    /// A call on the hub link, until its reply.
     HubCall,
 }
 
@@ -78,8 +68,6 @@ impl std::fmt::Display for Kind {
     }
 }
 
-/// What a step timed: the source line of a store operation, a gate's name,
-/// or a command or call. Text is copied only for a step a tally keeps.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     Line(&'static Location<'static>),
@@ -97,7 +85,6 @@ impl std::fmt::Display for Source {
     }
 }
 
-/// One timed step.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
     pub kind: Kind,
@@ -105,7 +92,7 @@ pub struct Step {
     pub elapsed: Duration,
 }
 
-/// A unit's time per kind of step and its slowest steps.
+/// A tally keeps a fixed size, so that adding a step allocates nothing.
 #[derive(Debug, Default, Clone)]
 pub struct Tally {
     totals: [Duration; Kind::ALL.len()],
@@ -113,8 +100,6 @@ pub struct Tally {
 }
 
 impl Tally {
-    /// Count a step of `kind` that took `elapsed`, keeping it among the
-    /// slowest when it is one of them. `source` runs only then.
     pub fn add(&mut self, kind: Kind, elapsed: Duration, source: impl FnOnce() -> Source) {
         self.totals[kind.index()] += elapsed;
         let Some(slot) = self.replaced_by(elapsed) else {
@@ -127,8 +112,6 @@ impl Tally {
         });
     }
 
-    /// The slot a step that took `elapsed` takes: an empty one, else that of
-    /// the fastest kept step when this one is slower.
     fn replaced_by(&mut self, elapsed: Duration) -> Option<&mut Option<Step>> {
         let fastest =
             (self.slowest.iter_mut()).min_by_key(|kept| kept.as_ref().map(|step| step.elapsed))?;
@@ -138,13 +121,10 @@ impl Tally {
         }
     }
 
-    /// The time its steps of `kind` took together.
     pub fn total(&self, kind: Kind) -> Duration {
         self.totals[kind.index()]
     }
 
-    /// The time of the steps that are its own work, leaving out what
-    /// overlaps them, such as holding a gate.
     pub fn own_work(&self) -> Duration {
         (Kind::ALL.into_iter())
             .filter(|kind| kind.is_own_work())
@@ -152,7 +132,6 @@ impl Tally {
             .sum()
     }
 
-    /// Its slowest steps, the slowest first.
     pub fn slowest(&self) -> Vec<&Step> {
         let mut steps: Vec<&Step> = self.slowest.iter().flatten().collect();
         steps.sort_by_key(|step| std::cmp::Reverse(step.elapsed));

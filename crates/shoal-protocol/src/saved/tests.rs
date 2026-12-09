@@ -34,7 +34,6 @@ fn command(id: &str) -> SavedCommand {
     }
 }
 
-/// The IDs of the agents, last sessions and commands `saved` keeps.
 fn kept(saved: &Saved) -> (Vec<&str>, Vec<&str>) {
     let sessions = saved.agents.iter().chain(&saved.sessions);
     (
@@ -47,8 +46,6 @@ fn kept(saved: &Saved) -> (Vec<&str>, Vec<&str>) {
     )
 }
 
-/// Named agents and last sessions restore with every stopped command, and
-/// named commands alone without the others.
 #[test]
 fn a_restore_of_named_agents_takes_every_stopped_command() {
     let saved = Saved {
