@@ -1,5 +1,3 @@
-//! Replace a downloaded Shoal binary or app bundle with a GitHub release,
-//! the latest or an exact one. Homebrew updates its own installations.
 mod fetch;
 
 use std::{
@@ -19,15 +17,12 @@ use crate::tools::Tool;
 
 pub mod way;
 
-/// Where Shoal's releases are published.
 pub const RELEASES: &str = "https://github.com/HN05/shoal/releases";
-/// The command that updates a Homebrew installation.
 pub const HOMEBREW_UPGRADE: &str = "brew upgrade hn05/tap/shoal";
 
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 const MAX_CHECKSUMS_BYTES: usize = 64 * 1024;
 
-/// How the Shoal this process runs was installed.
 #[derive(Debug, PartialEq)]
 pub enum Installed {
     Homebrew,
@@ -35,7 +30,6 @@ pub enum Installed {
 }
 
 impl Installed {
-    /// The installation of the file this process runs from.
     pub fn current() -> Result<Self> {
         let path = fs::canonicalize(crate::process::executable::invoked_executable()?)
             .context("resolve the shoal executable")?;
@@ -49,8 +43,6 @@ impl Installed {
         }
     }
 
-    /// The downloaded installation an update replaces, refusing one that
-    /// Homebrew installed.
     pub fn downloaded(self) -> Result<Installation> {
         match self {
             Self::Downloaded(installation) => Ok(installation),
@@ -61,7 +53,6 @@ impl Installed {
     }
 }
 
-/// What an update replaces: the binary itself, or the app bundle it runs in.
 #[derive(Debug, PartialEq)]
 pub enum Installation {
     Binary(PathBuf),
@@ -82,9 +73,6 @@ impl Installation {
         }
     }
 
-    /// The end of the name of the release asset for `platform` that
-    /// replaces this installation: the bare binary, or the archive holding
-    /// `Shoal.app`.
     pub fn asset_suffix(&self, platform: &str) -> String {
         match self {
             Self::Binary(_) => format!("-{platform}"),
@@ -92,9 +80,6 @@ impl Installation {
         }
     }
 
-    /// The replacement for this installation that the downloaded `asset`
-    /// gives, in `directory`: the binary itself, made executable, or the
-    /// bundle unpacked from its archive.
     async fn unpack(&self, asset: &Path, directory: &Path) -> Result<PathBuf> {
         match self {
             Self::Binary(_) => {
@@ -106,7 +91,6 @@ impl Installation {
         }
     }
 
-    /// The executable of `unpacked`, the replacement `unpack` gives.
     fn executable(&self, unpacked: &Path) -> PathBuf {
         match self {
             Self::Binary(_) => unpacked.to_owned(),
@@ -114,9 +98,8 @@ impl Installation {
         }
     }
 
-    /// Move `unpacked` over this installation so running commands keep the
-    /// files they started from. A bundle is swapped in one step, so no
-    /// command finds it missing, and the old one stays at `unpacked`.
+    /// Running commands keep the files they started from. A bundle is swapped
+    /// in one step, so no command finds it missing.
     fn replace_with(&self, unpacked: &Path) -> Result<()> {
         match self {
             Self::Binary(target) => fs::rename(unpacked, target),
@@ -151,7 +134,7 @@ fn homebrew_installed(path: &Path) -> bool {
         .any(|component| component.as_os_str() == "Cellar")
 }
 
-/// The release asset platform for this machine, as in `release-targets.txt`.
+/// Spelled as in `release-targets.txt`.
 pub fn platform() -> Result<String> {
     let os = match std::env::consts::OS {
         os @ ("macos" | "linux") => os,
@@ -165,17 +148,13 @@ pub fn platform() -> Result<String> {
     Ok(format!("{os}-{arch}"))
 }
 
-/// The release an update installs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
-    /// The latest, when it is newer than the running one.
     Latest,
-    /// Exactly this version, older or newer, unless it is the running one.
     Exact(String),
 }
 
 impl Target {
-    /// Whether `release` replaces `current`.
     pub fn replaces(&self, release: &str, current: &str) -> Result<bool> {
         match self {
             Self::Latest => is_newer(release, current),
@@ -184,7 +163,6 @@ impl Target {
     }
 }
 
-/// Whether release `candidate` is newer than `current`.
 pub fn is_newer(candidate: &str, current: &str) -> Result<bool> {
     Ok(version(candidate)? > version(current)?)
 }
@@ -201,7 +179,6 @@ fn version(text: &str) -> Result<(u64, u64, u64)> {
     }
 }
 
-/// One asset in a published release.
 #[derive(Debug, PartialEq)]
 pub struct Release {
     base: String,
@@ -211,9 +188,6 @@ pub struct Release {
 }
 
 impl Release {
-    /// The asset of the `target` release published under `base` whose
-    /// name ends with `suffix`, named by the release's checksum list, which
-    /// `http` fetches.
     pub async fn find(http: &Client, base: &str, target: &Target, suffix: &str) -> Result<Self> {
         let (checksums, which) = match target {
             Target::Latest => (format!("{base}/latest/download/SHA256SUMS"), "the latest"),
@@ -256,9 +230,6 @@ impl Release {
         &self.version
     }
 
-    /// Download the asset through `http`, verify and unpack it beside
-    /// `installation`, refusing a replacement that does not run here or
-    /// reports another version.
     pub async fn stage<'a>(
         &self,
         http: &Client,
@@ -296,7 +267,6 @@ impl Release {
         Ok(())
     }
 
-    /// Refuse a binary that does not run here or reports another version.
     async fn check_version(&self, binary: &Path) -> Result<()> {
         let mut command = Command::new(binary);
         crate::env::hand_down(command.as_std_mut());
@@ -317,28 +287,19 @@ impl Release {
     }
 }
 
-/// A release checked beside the installation it replaces. Only
-/// [`Release::stage`] builds one, and only [`StagedRelease::install`]
-/// replaces the installation.
 #[must_use = "a staged release replaces nothing until installed"]
 pub struct StagedRelease<'a> {
     installation: &'a Installation,
     unpacked: PathBuf,
-    /// Removed with what is left in it once the release is installed or
-    /// dropped.
     _staging: tempfile::TempDir,
 }
 
 impl StagedRelease<'_> {
-    /// Replace the installation with the staged release.
     pub fn install(self) -> Result<()> {
         self.installation.replace_with(&self.unpacked)
     }
 }
 
-/// The version of the `target` release under `base` that replaces
-/// `installation`, once `http` downloaded it and it is installed over it,
-/// or none when `target` does not replace the running version.
 pub async fn update(
     http: &Client,
     base: &str,
@@ -354,8 +315,6 @@ pub async fn update(
 }
 
 impl Release {
-    /// The `target` release under `base` built for `installation`, whose
-    /// checksums `http` fetches.
     pub async fn of(
         http: &Client,
         base: &str,
@@ -365,9 +324,6 @@ impl Release {
         Self::find(http, base, target, &installation.asset_suffix(&platform()?)).await
     }
 
-    /// This release, downloaded through `http` and staged beside
-    /// `installation`, or none when `target` does not replace the running
-    /// version.
     pub async fn stage_replacing<'a>(
         &self,
         http: &Client,
@@ -381,8 +337,7 @@ impl Release {
     }
 }
 
-/// A private directory beside `target`, so its replacement renames over it
-/// on the same filesystem.
+/// Beside `target`, so its replacement renames over it on the same filesystem.
 fn staging_directory(target: &Path) -> Result<tempfile::TempDir> {
     let directory = target
         .parent()
@@ -393,7 +348,6 @@ fn staging_directory(target: &Path) -> Result<tempfile::TempDir> {
         .with_context(|| format!("create a download directory in {}", directory.display()))
 }
 
-/// Extract `Shoal.app` from the release archive into `directory`.
 async fn unpack_bundle(archive: &Path, directory: &Path) -> Result<PathBuf> {
     const BUNDLE: &str = "Shoal.app";
     let mut tar = Command::new(Tool::Tar.program());

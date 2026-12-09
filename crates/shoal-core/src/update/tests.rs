@@ -81,9 +81,6 @@ fn an_app_bundle_executable_updates_the_whole_bundle() {
     );
 }
 
-/// Publish into `root` a release whose asset, named with `suffix`, is a
-/// bare binary reporting `version`, or with `bundle` an archive holding
-/// `Shoal.app` with that binary, and make it the latest.
 fn publish(root: &Path, version: &str, suffix: &str, bundle: bool) -> Result<()> {
     let build = root.join("build");
     let script = match bundle {
@@ -116,9 +113,8 @@ fn publish(root: &Path, version: &str, suffix: &str, bundle: bool) -> Result<()>
     Ok(())
 }
 
-/// The base URL of the releases under `root`, served on a loopback port
-/// the way GitHub serves them: `latest/download/` redirects to the latest
-/// release's own files.
+/// As on GitHub, `latest/download/` redirects to the latest release's own
+/// files.
 fn serve(root: &Path) -> String {
     let root = root.to_owned();
     let server = Server::start(move |request| {
@@ -159,7 +155,6 @@ async fn install_replaces_the_binary_with_the_verified_release() -> Result<()> {
         .arg("--version")
         .output()?;
     assert_eq!(String::from_utf8(output.stdout)?, "shoal 9.9.9\n");
-    // The staging directory is gone.
     assert_eq!(fs::read_dir(root.path().join("bin"))?.count(), 1);
     Ok(())
 }
@@ -205,7 +200,6 @@ async fn install_swaps_in_the_verified_app_bundle() -> Result<()> {
         .arg("--version")
         .output()?;
     assert_eq!(String::from_utf8(output.stdout)?, "shoal 9.9.9\n");
-    // The old bundle went with the staging directory.
     assert!(!bundle.join("Contents/stale").exists());
     assert_eq!(fs::read_dir(&apps)?.count(), 1);
     Ok(())

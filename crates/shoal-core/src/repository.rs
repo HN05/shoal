@@ -28,8 +28,6 @@ pub trait OriginReader: Send + Sync {
     fn origin<'a>(&'a self, checkout: &'a Path) -> BoxFuture<'a, Result<Option<String>>>;
 }
 
-/// How long a request waits on a checkout's origin, as on a volume that
-/// stopped answering, before taking it as unknown.
 const ORIGIN_READ_LIMIT: Duration = Duration::from_secs(3);
 
 /// The origin URLs of local checkouts, each read through its reader when a
@@ -176,9 +174,8 @@ pub async fn select<'a>(
     Err(Refusal::because(Reason::NotFound, unregistered).into())
 }
 
-/// The registered repository whose number `selector`, made only of digits,
-/// is. A miss refuses as [`NotRegistered`], so callers can still look for
-/// the number on other machines.
+/// A miss refuses as [`NotRegistered`], so callers can still look for the
+/// number on other machines.
 fn by_number<'a>(repositories: &'a [Repository], selector: &str) -> Result<&'a Repository> {
     let number = selector.parse::<RepositoryNumber>().ok();
     (repositories.iter())
@@ -193,7 +190,6 @@ fn by_number<'a>(repositories: &'a [Repository], selector: &str) -> Result<&'a R
         })
 }
 
-/// No registered repository matches the selector.
 #[derive(Debug)]
 pub struct NotRegistered {
     value: String,
@@ -202,7 +198,6 @@ pub struct NotRegistered {
 }
 
 impl NotRegistered {
-    /// Whether `error` refused a selector no registered repository matches.
     pub fn refused(error: &anyhow::Error) -> bool {
         Refusal::cause::<Self>(error).is_some()
     }
@@ -232,19 +227,14 @@ impl std::fmt::Display for NotRegistered {
     }
 }
 
-/// The repository of an issue, PR or CI run URL given where a repository was
-/// expected.
 #[derive(Debug)]
 struct ItemOf {
-    /// What the URL names, as in `an issue URL`.
     kind: &'static str,
     repository: String,
-    /// The name of the registered repository with that URL, if any.
     registered: Option<String>,
 }
 
 impl ItemOf {
-    /// The repository of the item `value` is the URL of, if it is one.
     async fn find(
         repositories: &[Repository],
         value: &str,
@@ -283,11 +273,9 @@ impl std::fmt::Display for ItemOf {
 
 impl std::error::Error for NotRegistered {}
 
-/// The local checkout or clone URL `selector` names that registration can
-/// accept, if any. An ID names a registered repository and digits select by
-/// number alone, so neither names one. An item's URL ends in its number, so
-/// no repository URL is taken for one, as a GitLab group named `tree` would
-/// be for a branch.
+/// An ID names a registered repository and digits select by number alone, so
+/// neither names one. An item's URL ends in its number, so no repository URL is
+/// taken for one, as a GitLab group named `tree` would be for a branch.
 pub fn registrable(selector: &Selector) -> Option<&str> {
     let source = selector.source().ok()?;
     let accepted = Path::new(source).exists()
@@ -295,8 +283,6 @@ pub fn registrable(selector: &Selector) -> Option<&str> {
     accepted.then_some(source)
 }
 
-/// The registered repository with the remote identity of `source`, reading
-/// the checkouts' origins through `origins`.
 pub async fn find_by_identity<'a>(
     repositories: &'a [Repository],
     source: &str,
@@ -317,15 +303,12 @@ pub async fn find_by_identity<'a>(
     Ok(None)
 }
 
-/// The registered checkout whose origin is the local repository at `path`, as
-/// a URL selects the checkout whose origin is that URL.
 async fn find_by_origin_path<'a>(
     repositories: &'a [Repository],
     path: &Path,
     origins: &Origins,
 ) -> Option<&'a Repository> {
     for repo in repositories {
-        // An unavailable checkout, or one without origin, matches nothing.
         let Ok(Some(origin)) = origins.of(&repo.path).await else {
             continue;
         };
@@ -346,7 +329,6 @@ pub async fn with_origin<'a>(
     origins: &Origins,
 ) -> Option<&'a Repository> {
     for repo in repos {
-        // A checkout whose origin cannot be read matches none.
         if origins
             .identity(&repo.source)
             .await
@@ -361,8 +343,6 @@ pub async fn with_origin<'a>(
     None
 }
 
-/// The only registered repository whose origin `item` belongs to, or none
-/// when no registered repository has that origin.
 pub async fn registered_for_item<'a>(
     repos: &'a [Repository],
     item: &ItemRef,
@@ -376,8 +356,6 @@ pub async fn registered_for_item<'a>(
     }
 }
 
-/// The refusal of a forge repository no registered repository has as its
-/// origin.
 #[derive(Debug)]
 pub struct UnregisteredRemote(pub ForgeRepo);
 
@@ -395,8 +373,6 @@ impl std::fmt::Display for UnregisteredRemote {
 
 impl std::error::Error for UnregisteredRemote {}
 
-/// The only registered repository whose origin is `forge`; `retry` names the
-/// spelling that selects one explicitly.
 pub async fn with_remote<'a>(
     repos: &'a [Repository],
     forge: ForgeRepo,
@@ -423,8 +399,6 @@ pub async fn with_remote<'a>(
     }
 }
 
-/// The repository whose checkout, or one of whose `workspaces`' worktree,
-/// is at `root`.
 pub fn at_root<'a>(
     root: &Path,
     repos: &'a [Repository],
@@ -438,14 +412,10 @@ pub fn at_root<'a>(
         .map(|workspace| workspace.repository_id())
 }
 
-/// The selector `value` names: a path, canonical once it exists, else a
-/// repository's ID or name.
 pub fn named(value: String) -> Result<Selector> {
     named_in(value, None)
 }
 
-/// [`named`] with a relative path resolved against `directory`, the one a
-/// start was made in, else this process's.
 pub fn named_in(value: String, directory: Option<&Path>) -> Result<Selector> {
     let candidate =
         directory.map_or_else(|| Path::new(&value).to_owned(), |base| base.join(&value));

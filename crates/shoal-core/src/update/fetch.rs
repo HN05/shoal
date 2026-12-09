@@ -1,16 +1,11 @@
-//! Release files fetched over HTTPS, following the redirects a release
-//! host answers with.
 use std::{net::IpAddr, path::Path, time::Duration};
 
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_http::{Client, Method, Response, Url, header::LOCATION};
 use tokio::io::AsyncWriteExt as _;
 
-/// How many redirects one fetch follows.
 const MAX_REDIRECTS: usize = 10;
 
-/// The body of `url`, refused once it is longer than `bound` bytes or takes
-/// longer than `timeout`.
 pub(super) async fn text(
     http: &Client,
     url: &str,
@@ -22,8 +17,6 @@ pub(super) async fn text(
     String::from_utf8(body).with_context(|| format!("{url} is not text"))
 }
 
-/// Write the body of `url` to `destination`, refused once it takes longer
-/// than `timeout`.
 pub(super) async fn file(
     http: &Client,
     url: &str,
@@ -41,8 +34,6 @@ pub(super) async fn file(
     Ok(())
 }
 
-/// The successful response to a GET of `url`, after its redirects. The
-/// timeout bounds each request with its body.
 async fn get(http: &Client, url: &str, timeout: Duration) -> Result<Response> {
     let mut url = allowed(Url::parse(url).with_context(|| format!("{url} is not a URL"))?)?;
     for _ in 0..=MAX_REDIRECTS {
@@ -59,7 +50,6 @@ async fn get(http: &Client, url: &str, timeout: Duration) -> Result<Response> {
     bail!("GET {url}: more than {MAX_REDIRECTS} redirects")
 }
 
-/// Where `response`, an answer to `url`, redirects to.
 fn redirect(url: &Url, response: &Response) -> Result<Url> {
     let location = (response.headers().get(LOCATION))
         .with_context(|| format!("GET {url}: a redirect without a location"))?
@@ -69,8 +59,7 @@ fn redirect(url: &Url, response: &Response) -> Result<Url> {
         .with_context(|| format!("GET {url}: a redirect to {location}, which is not a URL"))
 }
 
-/// `url`, refused unless it is HTTPS, or HTTP to this machine, which no
-/// network between can change.
+/// HTTP is allowed only to this machine, which no network between can change.
 fn allowed(url: Url) -> Result<Url> {
     let host = url.host_str().unwrap_or_default();
     let address = host.trim_start_matches('[').trim_end_matches(']');

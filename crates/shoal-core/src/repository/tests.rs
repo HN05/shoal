@@ -159,19 +159,15 @@ async fn an_item_url_is_refused_as_no_repository_and_names_its_repository() {
         item(refusal("https://example.test/team/other/pulls/3").await),
         Some(("https://example.test/team/other".to_owned(), None))
     );
-    // Registration offers neither, though both are remote URLs.
     assert_eq!(
         registrable(&"https://example.test/team/other/pulls/3".into()),
         None
     );
     let repository = "https://example.test/team/other";
     assert_eq!(registrable(&repository.into()), Some(repository));
-    // A repository nested below a group that shares a branch route's name
-    // is still a repository.
     let nested = "https://gitlab.com/team/subgroup/tree/project.git";
     assert_eq!(registrable(&nested.into()), Some(nested));
     assert_eq!(item(refusal(nested).await), None);
-    // Anything else is still an unregistered repository.
     assert_eq!(item(refusal("missing").await), None);
 }
 
@@ -183,7 +179,6 @@ async fn an_id_selects_only_the_repository_with_that_id() {
     ];
     let selected = select(&repositories, Selector::Id("registered".into()), &origins()).await;
     assert_eq!(selected.unwrap().id, "registered");
-    // A name is never read as an ID, nor an ID as a name or path.
     for text in ["registered-name", "/tmp/other"] {
         let missing = select(&repositories, Selector::Id(text.into()), &origins()).await;
         let reason = crate::refusal::Reason::of(&missing.unwrap_err());

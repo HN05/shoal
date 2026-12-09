@@ -1,6 +1,3 @@
-//! Opening a place for a plan: the place worker, which carries out the
-//! plan, a recorded space's agent or a workspace's shell, in a new place of
-//! a terminal host.
 use std::ffi::OsString;
 
 use anyhow::{Context as _, Result};
@@ -14,11 +11,6 @@ use crate::{
     terminal::{Beside, Configured, Host, Places, Start, names_places, place_env, show_opened},
 };
 
-/// Have `host` run the place worker for `plan`, a start in `space`, in a
-/// new place of its `places` `beside`, `focus`ed or in the background,
-/// returning the place. The worker reads the plan from the place's
-/// environment, and a place that keeps a shell gets the directive through
-/// which the worker has it enter a workspace. This process inherited `env`.
 pub async fn open_place(
     (paths, env): (&Paths, &Environment),
     host: &Configured,
@@ -58,9 +50,6 @@ pub async fn open_place(
     Ok(place)
 }
 
-/// The worker that carries out a plan in the place `host` opened for it,
-/// `focused` or not, closing the place with a workspace when config says
-/// so. The plan reaches it in the place's environment.
 fn place_worker(paths: &Paths, host: &Configured, focused: bool) -> Result<Vec<OsString>> {
     crate::workers::internal_command(
         paths,
@@ -73,8 +62,6 @@ fn place_worker(paths: &Paths, host: &Configured, focused: bool) -> Result<Vec<O
     )
 }
 
-/// What the place `host` opens for `plan` in `space` is called: the plan's
-/// label where the host shows names, otherwise the space's name.
 fn place_label(host: &dyn Host, plan: &PlacePlan, space: &Space) -> String {
     if names_places(host) {
         plan.label(space)
@@ -83,8 +70,6 @@ fn place_label(host: &dyn Host, plan: &PlacePlan, space: &Space) -> String {
     }
 }
 
-/// The variables of the place that carries out `plan`: a new place's, the
-/// plan, and the `directive` of a place that keeps a shell.
 fn plan_env(
     (paths, inherited): (&Paths, &Environment),
     plan: &PlacePlan,
@@ -98,10 +83,9 @@ fn plan_env(
     Ok(env)
 }
 
-/// The file in which the place worker leaves the workspace for the shell of
-/// its place to enter. Shoal removes it until the place runs its worker;
-/// then the shell removes it at its next prompt, or the watcher when it
-/// closes the place.
+/// Shoal removes the directive until the place runs its worker; then the
+/// shell removes it at its next prompt, or the watcher when it closes the
+/// place.
 struct ShellDirective(tempfile::TempPath);
 
 impl ShellDirective {
