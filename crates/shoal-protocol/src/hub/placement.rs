@@ -1,25 +1,19 @@
-//! Where the hub placed a start that named no machine, which the start's
-//! answer carries so its caller can say where the space went and why.
 use crate::placement::{Policy, Reason, SkippedBy};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 
-/// The machine the hub chose for a start, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Decision {
     pub machine: MemberId,
-    /// The machine's name.
     pub name: String,
     #[serde(flatten)]
     pub reason: Reason,
-    /// The policy that chose it.
     pub policy: Policy,
     /// Why the placer an `external` policy asks did not choose, so
     /// `balanced` did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unanswered: Option<Unanswered>,
-    /// The connected machines the start could not go to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<Skipped>,
     /// The agent the start names, which a `no_agent` skip names; none for
@@ -34,8 +28,6 @@ pub struct Decision {
 }
 
 impl Decision {
-    /// The machines it skipped as `no_agent`, each with why it cannot
-    /// launch the start's agent.
     pub fn missing_agents(&self) -> impl Iterator<Item = (&str, String)> {
         let agent = self.agent.as_deref();
         (self.skipped.iter())
@@ -53,7 +45,6 @@ pub fn missing_agent(agent: &str) -> String {
     )
 }
 
-/// A connected machine a start could not go to, by name, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Skipped {
     pub name: String,
@@ -61,20 +52,13 @@ pub struct Skipped {
 }
 
 shoal_states::states! {
-    /// Why the placer an `external` policy asks did not choose.
     Unanswered {
-        /// No app registered as the placer.
         NoPlacer => "no_placer",
-        /// The placer did not answer in time.
         Late => "late",
-        /// The placer chose no connected machine with the start's
-        /// repository and agent tool.
         Failed => "failed",
     }
 }
 
-/// A snapshot the hub asks the registered placer to place, which it
-/// answers by `number`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Asked {
     pub number: u64,
@@ -87,25 +71,19 @@ pub struct Asked {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Unreported {
     pub failed: Unreportable,
-    /// The error, at most [`Unreported::ERROR_BYTES`] long.
     pub error: String,
 }
 
 shoal_states::states! {
-    /// What a machine could not do to give the hub its capacity.
     Unreportable {
-        /// Measure its capacity.
         Measure => "measure",
-        /// Build or send the report of its spaces that carries it.
         Report => "report",
     }
 }
 
 impl Unreported {
-    /// How long an error the hub keeps, as one line of `network ls` shows it.
     pub const ERROR_BYTES: usize = 1024;
 
-    /// That the machine `failed` with `error`.
     pub fn new(failed: Unreportable, error: &anyhow::Error) -> Self {
         let error = shoal_text::cut_bytes(format!("{error:#}"), Self::ERROR_BYTES);
         Self { failed, error }

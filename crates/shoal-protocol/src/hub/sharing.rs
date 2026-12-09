@@ -24,7 +24,6 @@ pub struct Copy<K, V> {
     pub revision: i64,
 }
 
-/// A machine's edits of one kind of shared item.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Edits {
@@ -33,7 +32,6 @@ pub enum Edits {
     LocalConfigs(Vec<shared_repositories::ConfigEdit>),
 }
 
-/// The hub's copies of one kind of shared item.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Copies {

@@ -1,6 +1,4 @@
-//! The starts and CI jobs that wait unplaced in the hub's pool until a
-//! machine claims one, as the hub and its machines pass them. The pool's
-//! row is such a task's only record until its claimer records it;
+//! The pool's row is a task's only record until its claimer records it;
 //! `docs/design/hub.md#the-pool` says why.
 use std::time::Duration;
 
@@ -26,31 +24,20 @@ use crate::{
     time::UnixTime,
 };
 
-/// A start that waits for a machine: the space it records once claimed,
-/// what placement reads of it, what ranks it in a claimer's queue, and the
-/// work it does there.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PooledTask {
-    /// The space it runs in, which names it in the pool.
     pub space: SpaceId,
     pub number: SpaceNumber,
     pub name: SpaceName,
-    /// The space above it, on any machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<SpaceId>,
-    /// Its repository, as lists show it; none outside one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryOrigin>,
-    /// The issues it links as assigned, which it counts as working.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub issues: Vec<ItemRef>,
-    /// Its profile as placement reads it, made on the machine that pooled
-    /// it, its caller.
     pub request: Request,
-    /// Its priority, which ranks it with a claimer's own entries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
-    /// When it was first queued, which ranks it as an entry's arrival.
     pub queued_at: UnixTime,
     pub work: PooledWork,
     /// The user's logins the hub added to its issues' assignees, which its
@@ -60,8 +47,6 @@ pub struct PooledTask {
     pub assignees: Vec<CarriedLogin>,
 }
 
-/// A user's login the hub added to an issue a pooled start links, which
-/// the start's grant carries to its claimer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CarriedLogin {
     pub url: ItemRef,
@@ -69,8 +54,6 @@ pub struct CarriedLogin {
 }
 
 impl PooledTask {
-    /// This task at `priority`, which ranks it in the pool and which its
-    /// start gives the space it records.
     pub fn at_priority(mut self, priority: Priority) -> Self {
         self.priority = Some(priority);
         if let Some(launch) = self.launch_mut() {
@@ -79,7 +62,6 @@ impl PooledTask {
         self
     }
 
-    /// This task under `name`, which the space it records takes.
     pub fn named(mut self, name: SpaceName) -> Self {
         if let Some(launch) = self.launch_mut() {
             launch.name = Some(name.clone());
@@ -95,7 +77,6 @@ impl PooledTask {
         }
     }
 
-    /// The forge's job a pooled CI job runs; none for a start.
     pub fn job(&self) -> Option<&QueuedJob> {
         match &self.work {
             PooledWork::CiJob { job } => Some(job),
@@ -103,8 +84,6 @@ impl PooledTask {
         }
     }
 
-    /// The task as the hub's directory lists it, under the hub's machine
-    /// `hub`, which keeps its only record.
     pub fn listed(&self, hub: &MemberId, pooled_at: UnixTime) -> Listed {
         Listed {
             machine: hub.clone(),
@@ -157,7 +136,6 @@ impl PooledTask {
     }
 }
 
-/// What a pooled task does on the machine that claims it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PooledWork {
@@ -167,9 +145,9 @@ pub enum PooledWork {
         launch: Box<Launch>,
         caller: Vouched,
     },
-    /// A forge's waiting CI job, which its claimer queues in the pooled
-    /// space and runs there as its own.
-    CiJob { job: Box<QueuedJob> },
+    CiJob {
+        job: Box<QueuedJob>,
+    },
 }
 
 /// A forge's CI job as the pool keys it: the origin of its repository, by
@@ -183,11 +161,8 @@ pub struct JobKey {
     pub handle: String,
 }
 
-/// A machine's report of the CI jobs a repository's forge lists as waiting
-/// for its runner, as one poll read the list.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct JobReport {
-    /// The repository, by its origin, with the name its machine shows.
     pub repository: RepositoryOrigin,
     /// The pool's latest revision the machine heard in a reply to its job
     /// reports before the poll began: the pool's sightings and grants up to
@@ -201,7 +176,6 @@ pub struct JobReport {
     /// The handle of every job the list holds, including those the machine
     /// passed over and holds nothing more of.
     pub listed: Vec<String>,
-    /// The jobs of `listed` the machine knows, with their runs.
     pub jobs: Vec<ReportedJob>,
     /// The pooled spaces the machine claims, as its hub link reads them
     /// with the report: a grant it holds neither as a job nor as a claim
@@ -218,18 +192,14 @@ pub struct HeardRevision {
     pub revision: Revision,
 }
 
-/// What the hub's pool made of a machine's [`JobReport`].
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MergedJobs {
     /// The spaces of the jobs the machine queued itself that it drops, as
     /// the pool took them over or holds them in other spaces.
     pub dropped: Vec<SpaceId>,
-    /// The pool's revision of the merge.
     pub merged_in: Revision,
 }
 
-/// A job the forge lists, with the space the reporting machine queued it
-/// in, if any.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ReportedJob {
     pub job: QueuedJob,
@@ -237,7 +207,6 @@ pub struct ReportedJob {
     pub local: Option<LocalJob>,
 }
 
-/// A job a machine queued itself while it could not ask the hub.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct LocalJob {
     pub space: SpaceId,
@@ -248,29 +217,20 @@ pub struct LocalJob {
     pub admitted: bool,
 }
 
-/// A pooled task as the hub lists it, with the grant it is under, if any.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PoolEntry {
     pub task: PooledTask,
-    /// Since when it waits in the pool.
     pub pooled_at: UnixTime,
-    /// The machine that claimed it and has yet to confirm that it recorded
-    /// the space.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grant: Option<Grant>,
 }
 
-/// A machine's claim of a pooled task, which holds the task until that
-/// machine confirms it recorded the space.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Grant {
     pub machine: MemberId,
     pub at: UnixTime,
 }
 
-/// The hub's answer to a command on a pooled space, which no machine
-/// records yet: the space as the pool keeps it now, with its name before
-/// a rename, or the name of the machine a start now went to.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PoolAnswer {
     pub space: Listed,
@@ -305,8 +265,6 @@ impl Claimable {
     }
 }
 
-/// A pooled start a machine fits, as the hub offers it to that machine's
-/// queue.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Offer {
     pub task: PooledTask,
@@ -315,14 +273,14 @@ pub struct Offer {
     pub scarcity: u32,
 }
 
-/// How a machine's bid for a pooled task stands.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum BidOutcome {
     /// The hub granted the task to the bidder, which records its space
     /// until it confirms.
-    Won { task: Box<PooledTask> },
-    /// Another machine won the task, or it left the pool.
+    Won {
+        task: Box<PooledTask>,
+    },
     Lost,
 }
 
@@ -330,7 +288,6 @@ pub enum BidOutcome {
 /// machine reads its offers again.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub struct PoolChanged {
-    /// Counts the changes since the hub started.
     pub revision: u64,
 }
 

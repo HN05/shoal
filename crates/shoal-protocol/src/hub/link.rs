@@ -60,7 +60,6 @@ pub const MEMBER_TO_HUB: &[u8] = b"shoal hub link: member to hub";
 /// The info that derives the key of frames the hub sends.
 pub const HUB_TO_MEMBER: &[u8] = b"shoal hub link: hub to member";
 
-/// The path of the listener's WebSocket.
 pub const PATH: &str = "/hub";
 
 /// How long a side waits without a frame from the other before it takes the
@@ -76,11 +75,8 @@ pub enum Opening {
     HubLink(serde_json::Value),
 }
 
-/// The member's first message.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Hello {
-    /// The member's Shoal version, which a refusal for another protocol
-    /// names.
     pub version: String,
     /// What the hub signs to prove its key.
     pub nonce: Nonce,
@@ -90,20 +86,14 @@ pub struct Hello {
     /// it from another one holding a copy of its credential, such as a
     /// cloned state directory.
     pub instance: String,
-    /// How the member follows the hub's version, which the hub's alert
-    /// about a refused member goes by.
     pub updates: Updates,
     pub intent: Intent,
 }
 
 states! {
-    /// How a member comes to run the hub's version.
     Updates {
-        /// It installs the hub's version itself.
         Follows => "follows",
-        /// Homebrew installed it, which the user upgrades.
         Homebrew => "homebrew",
-        /// The user installs the hub's version with `shoal update`.
         Manual => "manual",
     }
 }
@@ -137,13 +127,10 @@ impl Hello {
     }
 }
 
-/// What the member opens the link for.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Intent {
-    /// Pair as a new member.
     Join(Joining),
-    /// Connect as `member`.
     Connect { member: MemberId },
 }
 
@@ -157,7 +144,6 @@ pub struct Joining {
     pub key: PublicKey,
 }
 
-/// One message of the handshake after the hello.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Frame {
@@ -189,12 +175,10 @@ pub enum Frame {
     Refused(Refusal),
 }
 
-/// Why the hub refused a link, and what the member's user reads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Refusal {
     pub reason: RefusalReason,
     pub message: String,
-    /// The hub's own version, with a refusal of another one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<HubVersion>,
     /// What a member refused for its version signs in its
@@ -263,25 +247,13 @@ impl HubVersion {
 
 states! {
     RefusalReason {
-        /// The member runs another Shoal version.
         Version => "version",
-        /// The hub revoked the member's credential.
         Revoked => "revoked",
-        /// Another link holds the credential, as from a copied state
-        /// directory.
         Duplicate => "duplicate",
-        /// The pairing code is unknown, used or expired, or a join over the
-        /// listener has none.
         Code => "code",
-        /// The member's signature does not check, or names no member.
         Proof => "proof",
-        /// The joiner's name is made only of digits, which select a member
-        /// by its number.
         Name => "name",
-        /// The daemon does not take the hub role.
         NotHub => "not_hub",
-        /// The hub's daemon is about to restart, and records no new member
-        /// meanwhile.
         Restarting => "restarting",
     }
 }
@@ -803,8 +775,6 @@ impl Call {
         }
     }
 
-    /// The call's protocol name, for timing lines, followed by that of the
-    /// request it forwards.
     pub fn name(&self) -> String {
         let name = crate::protocol::name_of(serde_json::to_value(self));
         match self {
@@ -822,7 +792,6 @@ impl Call {
     }
 }
 
-/// The answer to a [`Call`].
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Reply {
@@ -849,7 +818,6 @@ pub enum Reply {
     Settled(bool),
     Kept(Option<Box<super::packages::KeptPackage>>),
     PackagesLacking(Vec<SpaceId>),
-    /// The spaces the machine no longer has, as it ended them.
     Retired(Vec<SpaceId>),
     /// Those of the spaces a [`Call::Unconfirmed`] names that are still the
     /// machine's own, which the hub chose no other machine for.
@@ -867,7 +835,6 @@ pub enum Reply {
     /// What a value's command printed, which never shows in what Shoal
     /// prints.
     Value(crate::config::value::Resolved),
-    /// The machine a call names cannot be reached now.
     Unreachable {
         message: String,
     },
@@ -877,7 +844,6 @@ pub enum Reply {
     Pong,
 }
 
-/// The side of a link that signs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signer {
     Hub,

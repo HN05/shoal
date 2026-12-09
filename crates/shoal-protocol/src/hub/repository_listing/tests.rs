@@ -2,8 +2,6 @@ use serde_json::json;
 
 use super::*;
 
-/// An entry's JSON is this machine's registration's, so one only other
-/// machines register must not read back as one of this machine's.
 #[test]
 fn an_entry_keeps_whether_this_machine_registers_it_across_the_wire() {
     let entries: Vec<RepositoryEntry> = serde_json::from_value(json!([

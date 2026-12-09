@@ -1,5 +1,3 @@
-//! Pairing codes: what `shoal network pair` prints, and `shoal network join` or an
-//! app reads.
 use std::{fmt, str::FromStr};
 
 use anyhow::{Context as _, Result, ensure};
@@ -10,11 +8,8 @@ use shoal_states::text_key;
 use super::{Fingerprint, HubUrl};
 use crate::time::UnixTime;
 
-/// The path of a pairing code's URL on the hub.
 const PATH: &str = "/pair";
 
-/// The path of the installer the hub serves, which installs its version on
-/// a computer without Shoal and joins it with a pairing code.
 pub const INSTALL_PATH: &str = "/install";
 
 /// The hub's URL, its key's fingerprint and the single-use code, written as
@@ -69,13 +64,10 @@ impl FromStr for PairingCode {
 }
 
 impl PairingCode {
-    /// The command that joins a machine with Shoal with this code.
     pub fn join_command(&self) -> String {
         format!("shoal network join {}", quoted(&self.to_string()))
     }
 
-    /// The command that installs the hub's version on a computer without
-    /// Shoal and joins it with this code.
     pub fn installer(&self) -> String {
         let script = quoted(&format!("{}{INSTALL_PATH}", self.url));
         format!(
@@ -85,14 +77,12 @@ impl PairingCode {
     }
 }
 
-/// `text` as one word of a POSIX shell command.
 fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
 text_key!(PairingCode);
 
-/// A pairing code the hub issued, which it takes once until `expires_at`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Pairing {
     pub code: PairingCode,

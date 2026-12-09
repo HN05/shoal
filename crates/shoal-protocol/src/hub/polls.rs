@@ -1,7 +1,3 @@
-//! The polls of linked items that a hub's machines share: what each machine
-//! follows and polls, and the reads they share through the hub.
-//! [Shared polls](../../../../docs/design/links.md#shared-polls) says how the
-//! machines take turns reading.
 use std::{collections::BTreeMap, time::Duration};
 
 use schemars::JsonSchema;
@@ -11,11 +7,8 @@ use shoal_ids::member_ids::MemberId;
 
 use crate::time::UnixTime;
 
-/// What a machine announces of its polls, which replaces what it announced
-/// before.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PollsReport {
-    /// The items its spaces follow.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub follows: Vec<Follow>,
     /// The forge hosts it polls items on for the others, as it names them
@@ -24,23 +17,16 @@ pub struct PollsReport {
     pub hosts: Vec<String>,
 }
 
-/// An item a machine's spaces follow.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Follow {
-    /// The item's canonical URL.
     pub url: String,
     pub kind: LinkKind,
-    /// The host of the forge that serves it.
     pub host: String,
-    /// How often the machine wants it read, in seconds.
     pub interval_seconds: u64,
 }
 
-/// A machine's read of an item, which it shares with the machines that
-/// follow the item or poll its forge.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SharedRead {
-    /// The item's canonical URL.
     pub url: String,
     /// The release of Shoal that read it, since another release may read
     /// an item into another shape.
@@ -54,7 +40,6 @@ pub struct SharedRead {
 }
 
 impl SharedRead {
-    /// The read, sent `held` after it was received.
     pub fn held(mut self, held: Duration) -> Self {
         let held = u64::try_from(held.as_millis()).unwrap_or(u64::MAX);
         self.age_millis = self.age_millis.saturating_add(held);
@@ -79,7 +64,6 @@ impl SharedRead {
 pub const LINK_TRANSIT: Duration = Duration::from_secs(2);
 
 impl PollNews {
-    /// The news, written `held` after the hub took it.
     pub fn held(self, held: Duration) -> Self {
         match self {
             Self::Read { machine, read } => Self::Read {
@@ -91,7 +75,6 @@ impl PollNews {
     }
 }
 
-/// What a shared read found.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadOutcome {
@@ -108,23 +91,22 @@ pub enum ReadOutcome {
     Failed { errors: BTreeMap<String, String> },
 }
 
-/// The polls a machine announced, as the hub tells the others.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MachinePolls {
     pub machine: MemberId,
     pub report: PollsReport,
 }
 
-/// What the hub writes on the stream a machine follows the shared polls on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PollNews {
     /// Every connected machine's polls, which replace what the machine had:
     /// as the stream opens, and whenever a machine announces or leaves.
     Roster(Vec<MachinePolls>),
-    /// A read that `machine` shared of an item the follower follows or
-    /// whose forge it polls.
-    Read { machine: MemberId, read: SharedRead },
+    Read {
+        machine: MemberId,
+        read: SharedRead,
+    },
 }
 
 #[cfg(test)]

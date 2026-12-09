@@ -1,5 +1,3 @@
-//! The shared config's files as joined machines share them through the hub:
-//! `shared.toml` and the mode and rule files beside it, each by its name.
 use std::{fmt, str::FromStr};
 
 use anyhow::{Result, bail};
@@ -13,11 +11,8 @@ use serde::{Deserialize, Serialize};
 )]
 #[serde(try_from = "String", into = "String")]
 pub enum FileName {
-    /// `shared.toml`.
     Config,
-    /// The instructions of the mode it names.
     Mode(String),
-    /// The text of the rule it names.
     Rule(String),
 }
 
@@ -74,11 +69,8 @@ impl fmt::Display for FileName {
     }
 }
 
-/// A machine's edit of a shared file: its new text, none for a file it
-/// removed.
 pub type Edit = super::sharing::Edit<FileName, String>;
 
-/// The hub's copy of a shared file.
 pub type Copy = super::sharing::Copy<FileName, String>;
 
 #[cfg(test)]
