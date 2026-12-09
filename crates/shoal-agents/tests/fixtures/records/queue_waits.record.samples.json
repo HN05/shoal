@@ -228,6 +228,14 @@
       {
         "reason": "unestimated",
         "seconds": 16
+      },
+      {
+        "reason": "booking",
+        "seconds": 17
+      },
+      {
+        "reason": "build",
+        "seconds": 18
       }
     ],
     "kind": "launch",

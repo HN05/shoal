@@ -456,7 +456,8 @@ fn work(log: &mut Log) {
         "peak": 1610612736,
         "whole": true,
         "estimate": {"memory": 1342177280, "source": "own",
-            "margin": {"memory": 268435456, "errors": "family"}},
+            "margin": {"memory": 268435456, "errors": "family"},
+            "duration": {"seconds": 40, "margin": 10, "source": "own", "errors": "family"}},
     }}));
     log.event(json!({"kind": "no_merge_runs", "merge": {"commit": COMMIT, "pr": PR}}));
     log.event(json!({"kind": "no_merge_runs", "merge": {"commit": COMMIT}}));

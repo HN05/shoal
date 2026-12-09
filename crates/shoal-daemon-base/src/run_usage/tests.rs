@@ -93,6 +93,7 @@ fn a_key_is_unknown_until_its_runs_make_a_prediction_error() {
         memory: 10 * GIB,
         source: EstimateSource::Own,
         margin,
+        duration: None,
     };
     assert_eq!(estimate(db), Some(expected));
 }

@@ -3379,6 +3379,12 @@
       },
       "duration_ms": 30000,
       "estimate": {
+        "duration": {
+          "errors": "family",
+          "margin": 10,
+          "seconds": 40,
+          "source": "own"
+        },
         "margin": {
           "errors": "family",
           "memory": 268435456

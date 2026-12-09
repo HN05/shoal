@@ -1257,6 +1257,84 @@
         },
         {
           "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UnixTime"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "left": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "needed": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "const": "booked",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "needed",
+            "left"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "behind_build",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "booked": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UnixTime"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ends": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UnixTime"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "const": "behind_booking",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "reason": {
               "const": "unestimated",
               "type": "string"

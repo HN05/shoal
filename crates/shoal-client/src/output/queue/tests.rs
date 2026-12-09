@@ -11,6 +11,7 @@ fn a_command_waiting_for_memory_names_its_estimate() {
         memory: 4 << 30,
         source: EstimateSource::Family,
         margin: Some(margin),
+        duration: None,
     };
     let memory = HeldBy::Memory {
         needed: 4 << 30,
@@ -36,6 +37,7 @@ fn an_estimate_without_a_margin_names_its_runs_alone() {
         memory: 3 << 30,
         source: EstimateSource::Repository,
         margin: None,
+        duration: None,
     };
     assert_eq!(
         estimate_label(&estimate),
@@ -116,4 +118,69 @@ fn a_queued_agent_names_its_space_only_when_asked_and_joins_its_blockers() {
         queued_in(Some("ui"), &waiting(&[])),
         "Queued claude in ui at position 15"
     );
+}
+
+#[test]
+fn an_estimate_names_how_long_its_build_takes_where_that_is_known() {
+    let estimate = Estimate {
+        memory: 3 << 30,
+        source: EstimateSource::Repository,
+        margin: None,
+        duration: Some(shoal_protocol::runs::ExpectedDuration {
+            seconds: 720,
+            margin: 120,
+            source: EstimateSource::Own,
+            errors: EstimateSource::Family,
+        }),
+    };
+    assert_eq!(
+        estimate_label(&estimate),
+        "3.0 GiB from the repository's commands; 12m 0s: 10m 0s from its own runs, 2m 0s margin from its family's errors"
+    );
+}
+
+#[test]
+fn the_highest_ranked_build_waiting_for_memory_names_its_booking() {
+    let at = UnixTime::from_seconds(1_700_000_000);
+    let booked = |at| HeldBy::Booked {
+        needed: 4 << 30,
+        left: 1 << 30,
+        at,
+    };
+    assert_eq!(
+        held_by_label(&booked(Some(at))),
+        format!(
+            "memory: needs 4.0 GiB, 1.0 GiB left; booked for {}",
+            at.local_minutes()
+        )
+    );
+    assert!(
+        held_by_label(&booked(None)).ends_with("booked once a build of unknown length ends"),
+        "{}",
+        held_by_label(&booked(None))
+    );
+}
+
+#[test]
+fn a_build_behind_a_booking_names_when_it_would_end() {
+    let booked = UnixTime::from_seconds(1_700_000_000);
+    let ends = UnixTime::from_seconds(1_700_000_600);
+    let behind = |ends| HeldBy::BehindBooking {
+        booked: Some(booked),
+        ends,
+    };
+    let label = held_by_label(&behind(Some(ends)));
+    assert!(
+        label.contains(&format!("booked for {}", booked.local_minutes()))
+            && label.contains(&format!("would end at {}", ends.local_minutes())),
+        "{label}"
+    );
+    let unknown = held_by_label(&behind(None));
+    assert!(unknown.contains("has no predicted length"), "{unknown}");
+    let unbooked = HeldBy::BehindBooking {
+        booked: None,
+        ends: Some(ends),
+    };
+    let label = held_by_label(&unbooked);
+    assert!(label.contains("unknown length"), "{label}");
 }

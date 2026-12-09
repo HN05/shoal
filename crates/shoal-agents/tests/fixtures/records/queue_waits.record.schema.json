@@ -180,6 +180,14 @@
           "type": "string"
         },
         {
+          "const": "booking",
+          "type": "string"
+        },
+        {
+          "const": "build",
+          "type": "string"
+        },
+        {
           "const": "blocked",
           "type": "string"
         },

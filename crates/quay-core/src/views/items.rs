@@ -151,14 +151,17 @@ fn queued_text(queued: &QueuedLaunch) -> String {
 /// What kept a queued launch from starting, as a phrase.
 fn hold_text(held: &HeldBy) -> String {
     match held {
-        HeldBy::Memory { .. } => "held for memory".to_owned(),
+        HeldBy::Memory { .. } | HeldBy::Booked { .. } => "held for memory".to_owned(),
         HeldBy::Disk => "held for disk space".to_owned(),
         HeldBy::MaxHeavyAgents | HeldBy::RepositoryLimit => {
             "held by the limit on running agents".to_owned()
         }
-        HeldBy::MaxJobs | HeldBy::Permits | HeldBy::Unestimated | HeldBy::BehindUnestimated => {
-            "held behind other work".to_owned()
-        }
+        HeldBy::MaxJobs
+        | HeldBy::Permits
+        | HeldBy::Unestimated
+        | HeldBy::BehindUnestimated
+        | HeldBy::BehindBooking { .. }
+        | HeldBy::BehindBuild => "held behind other work".to_owned(),
         HeldBy::Reading | HeldBy::Cpu { .. } => "held for the machine's load".to_owned(),
         HeldBy::Moving => "held while its space moves".to_owned(),
         HeldBy::Hub => "held until the hub is in reach".to_owned(),

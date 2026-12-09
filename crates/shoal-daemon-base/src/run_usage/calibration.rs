@@ -169,6 +169,7 @@ pub(super) fn estimate(
             memory: margin,
             errors: errors.source,
         }),
+        duration: None,
     })
 }
 

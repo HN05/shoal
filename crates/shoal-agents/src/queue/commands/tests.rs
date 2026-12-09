@@ -198,6 +198,7 @@ async fn new_arguments_are_admitted_at_their_family_s_median() {
         memory: 6 * GIB,
         source: EstimateSource::Family,
         margin: Some(margin),
+        duration: None,
     };
     assert_eq!(
         estimates.first(),

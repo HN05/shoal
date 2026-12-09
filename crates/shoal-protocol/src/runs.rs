@@ -45,12 +45,42 @@ pub struct Estimate {
     /// up, as for a recorded wait's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub margin: Option<Margin>,
+    /// How long a run is expected to take, none while that is unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<ExpectedDuration>,
 }
 
 impl Estimate {
     pub fn central(&self) -> u64 {
         let margin = self.margin.map_or(0, |margin| margin.memory);
         self.memory.saturating_sub(margin)
+    }
+
+    /// How long a run is expected to take, its margin included, none
+    /// while that is unknown.
+    pub fn runs_for(&self) -> Option<std::time::Duration> {
+        self.duration.map(|duration| duration.total())
+    }
+}
+
+/// How long a run is expected to take, as its key's runs set it: a central
+/// prediction and a margin from how far those predictions missed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ExpectedDuration {
+    /// In seconds, its margin included.
+    pub seconds: u64,
+    /// What `seconds` adds to the central prediction for how far the
+    /// predictions miss, in seconds.
+    pub margin: u64,
+    /// Whose runs its central prediction reads.
+    pub source: EstimateSource,
+    /// Whose prediction errors set its margin.
+    pub errors: EstimateSource,
+}
+
+impl ExpectedDuration {
+    pub fn total(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(self.seconds)
     }
 }
 

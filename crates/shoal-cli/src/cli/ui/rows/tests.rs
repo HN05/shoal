@@ -81,6 +81,7 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         memory: 3 << 30,
         source: shoal_protocol::runs::EstimateSource::Own,
         margin: Some(margin),
+        duration: None,
     });
     assert_eq!(
         queue_status_cell(&entry).0,

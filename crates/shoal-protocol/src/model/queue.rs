@@ -65,6 +65,25 @@ pub enum HeldBy {
         needed: u64,
         left: u64,
     },
+    /// The highest-ranked build that waits for memory, booked to start by
+    /// `at`, or once a running build of unknown length ends where `at` is
+    /// none.
+    Booked {
+        needed: u64,
+        left: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<crate::time::UnixTime>,
+    },
+    BehindBuild,
+    /// A build that neither ends before the booking of one ranked above it
+    /// nor fits beside it: it would end by `ends`, none while how long it
+    /// takes is unknown, and `booked` is none while that booking is.
+    BehindBooking {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        booked: Option<crate::time::UnixTime>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ends: Option<crate::time::UnixTime>,
+    },
     Unestimated,
     BehindUnestimated,
     Disk,

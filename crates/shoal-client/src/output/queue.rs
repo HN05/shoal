@@ -1,8 +1,9 @@
 use shoal_protocol::{
     executions::ServiceLimit,
     model::{HeldBy, QueueEntry, Queues},
-    runs::{Estimate, EstimateSource},
+    runs::{Estimate, EstimateSource, ExpectedDuration},
     state::QueueState,
+    time::UnixTime,
 };
 
 pub fn blocked_by(entry: &QueueEntry) -> String {
@@ -32,6 +33,17 @@ pub fn held_by_label(held: &HeldBy) -> String {
             size_label(needed),
             size_label(left)
         ),
+        HeldBy::Booked { needed, left, at } => format!(
+            "memory: needs {}, {} left; {}",
+            size_label(needed),
+            size_label(left),
+            match at {
+                Some(at) => format!("booked for {}", at.local_minutes()),
+                None => "booked once a build of unknown length ends".into(),
+            }
+        ),
+        HeldBy::BehindBooking { booked, ends } => behind_booking_label(booked, ends),
+        HeldBy::BehindBuild => "a build waiting for memory ranked above it".into(),
         HeldBy::Unestimated => {
             "a waiting build ranked above it, since it has no estimate yet".into()
         }
@@ -73,10 +85,24 @@ pub fn held_by_label(held: &HeldBy) -> String {
     }
 }
 
+fn behind_booking_label(booked: Option<UnixTime>, ends: Option<UnixTime>) -> String {
+    let Some(booked) = booked else {
+        return "a build ranked above it, booked once a build of unknown length ends".into();
+    };
+    let ends = match ends {
+        Some(ends) => format!("would end at {}", ends.local_minutes()),
+        None => "has no predicted length".into(),
+    };
+    format!(
+        "a build booked for {} ranked above it; this one {ends} and does not fit beside it",
+        booked.local_minutes()
+    )
+}
+
 pub fn command_held_label(held: &HeldBy, estimate: Option<&Estimate>) -> String {
     let label = held_by_label(held);
     match (held, estimate) {
-        (HeldBy::Memory { .. }, Some(estimate)) => {
+        (HeldBy::Memory { .. } | HeldBy::Booked { .. }, Some(estimate)) => {
             format!("{label}; estimate {}", estimate_label(estimate))
         }
         _ => label,
@@ -89,7 +115,7 @@ pub fn estimate_label(estimate: &Estimate) -> String {
         size_label(estimate.central()),
         estimate_source_label(estimate.source)
     );
-    match estimate.margin {
+    let memory = match estimate.margin {
         Some(margin) => format!(
             "{}: {central}, {} margin from {}",
             size_label(estimate.memory),
@@ -97,6 +123,29 @@ pub fn estimate_label(estimate: &Estimate) -> String {
             errors_source_label(margin.errors)
         ),
         None => central,
+    };
+    match estimate.duration {
+        Some(duration) => format!("{memory}; {}", expected_duration_label(&duration)),
+        None => memory,
+    }
+}
+
+fn expected_duration_label(duration: &ExpectedDuration) -> String {
+    let seconds = duration.seconds;
+    format!(
+        "{}: {} from {}, {} margin from {}",
+        seconds_label(seconds),
+        seconds_label(seconds.saturating_sub(duration.margin)),
+        estimate_source_label(duration.source),
+        seconds_label(duration.margin),
+        errors_source_label(duration.errors)
+    )
+}
+
+fn seconds_label(seconds: u64) -> String {
+    match seconds {
+        ..60 => format!("{seconds}s"),
+        _ => format!("{}m {}s", seconds / 60, seconds % 60),
     }
 }
 

@@ -14,6 +14,7 @@ fn admitted_command(
         memory: expected,
         source: shoal_protocol::runs::EstimateSource::Own,
         margin: None,
+        duration: None,
     };
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Named("test".into())),

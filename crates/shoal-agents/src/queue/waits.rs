@@ -40,6 +40,12 @@ pub enum WaitReason {
     Moving,
     Hub,
     UpstreamLimit,
+    /// A build ranked above it, booked to start before this one would
+    /// end.
+    Booking,
+    /// A build ranked above it that waited for memory, which an agent's
+    /// start waits behind.
+    Build,
     /// Its blockers.
     Blocked,
     /// A restore waited for an update for its stopped agent.
@@ -53,7 +59,9 @@ pub enum WaitReason {
 impl WaitReason {
     pub fn of(held: &HeldBy) -> Self {
         match held {
-            HeldBy::Memory { .. } => Self::Memory,
+            HeldBy::Memory { .. } | HeldBy::Booked { .. } => Self::Memory,
+            HeldBy::BehindBooking { .. } => Self::Booking,
+            HeldBy::BehindBuild => Self::Build,
             HeldBy::Unestimated | HeldBy::BehindUnestimated => Self::Unestimated,
             HeldBy::Disk => Self::Disk,
             HeldBy::MaxHeavyAgents => Self::MaxHeavyAgents,

@@ -451,6 +451,116 @@
           "agent": "agent 0",
           "created_at": 1795900000,
           "estimate": {
+            "duration": {
+              "errors": "family",
+              "margin": 120,
+              "seconds": 720,
+              "source": "own"
+            },
+            "margin": {
+              "errors": "family",
+              "memory": 1073741824
+            },
+            "memory": 5368709120,
+            "source": "own"
+          },
+          "held_by": {
+            "at": 1795900660,
+            "left": 4294967296,
+            "needed": 12884901888,
+            "reason": "booked"
+          },
+          "id": "00000000-0000-0000-0000-000050140001",
+          "issue_title": "issue_title 0",
+          "kind": "launch",
+          "name": "fix-login",
+          "position": 3,
+          "repository_id": null,
+          "space_id": null,
+          "state": "queued"
+        },
+        {
+          "agent": "agent 0",
+          "created_at": 1795900000,
+          "held_by": {
+            "left": 4294967296,
+            "needed": 12884901888,
+            "reason": "booked"
+          },
+          "id": "00000000-0000-0000-0000-000050140002",
+          "issue_title": "issue_title 0",
+          "kind": "launch",
+          "name": "fix-login",
+          "position": 3,
+          "repository_id": null,
+          "space_id": null,
+          "state": "queued"
+        },
+        {
+          "agent": "agent 0",
+          "created_at": 1795900000,
+          "estimate": {
+            "duration": {
+              "errors": "family",
+              "margin": 120,
+              "seconds": 720,
+              "source": "own"
+            },
+            "margin": {
+              "errors": "family",
+              "memory": 1073741824
+            },
+            "memory": 5368709120,
+            "source": "own"
+          },
+          "held_by": {
+            "booked": 1795900660,
+            "ends": 1795901860,
+            "reason": "behind_booking"
+          },
+          "id": "00000000-0000-0000-0000-000050140003",
+          "issue_title": "issue_title 0",
+          "kind": "launch",
+          "name": "fix-login",
+          "position": 3,
+          "repository_id": null,
+          "space_id": null,
+          "state": "queued"
+        },
+        {
+          "agent": "agent 0",
+          "created_at": 1795900000,
+          "held_by": {
+            "reason": "behind_booking"
+          },
+          "id": "00000000-0000-0000-0000-000050140004",
+          "issue_title": "issue_title 0",
+          "kind": "launch",
+          "name": "fix-login",
+          "position": 3,
+          "repository_id": null,
+          "space_id": null,
+          "state": "queued"
+        },
+        {
+          "agent": "agent 0",
+          "created_at": 1795900000,
+          "held_by": {
+            "reason": "behind_build"
+          },
+          "id": "00000000-0000-0000-0000-000050140005",
+          "issue_title": "issue_title 0",
+          "kind": "launch",
+          "name": "fix-login",
+          "position": 3,
+          "repository_id": null,
+          "space_id": null,
+          "state": "queued"
+        },
+        {
+          "agent": "agent 0",
+          "created_at": 1795900000,
+          "estimate": {
             "memory": 3221225472,
             "source": "repository"
           },

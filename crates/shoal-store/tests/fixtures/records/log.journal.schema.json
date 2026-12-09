@@ -1040,6 +1040,16 @@
     },
     "Estimate": {
       "properties": {
+        "duration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExpectedDuration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "margin": {
           "anyOf": [
             {
@@ -1974,6 +1984,33 @@
     },
     "ExecutionId": {
       "type": "string"
+    },
+    "ExpectedDuration": {
+      "properties": {
+        "errors": {
+          "$ref": "#/$defs/EstimateSource"
+        },
+        "margin": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seconds": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "$ref": "#/$defs/EstimateSource"
+        }
+      },
+      "required": [
+        "seconds",
+        "margin",
+        "source",
+        "errors"
+      ],
+      "type": "object"
     },
     "FileEventDetails": {
       "properties": {

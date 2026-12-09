@@ -19,6 +19,7 @@ impl JobCost {
             memory,
             source: shoal_protocol::runs::EstimateSource::Own,
             margin: None,
+            duration: None,
         };
         Self {
             estimate: Some(estimate),
