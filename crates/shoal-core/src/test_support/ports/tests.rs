@@ -10,5 +10,6 @@ fn the_search_starts_at_the_offset_and_wraps_below_it() {
 #[test]
 fn every_offset_stays_below_the_ephemeral_range() {
     assert_eq!(free_port_from(9_999, |_| true), 29_999);
-    assert!(BELOW_EPHEMERAL.contains(&free_port(|_| true)));
+    let port = free_port(|_| true);
+    assert!(BELOW_EPHEMERAL.contains(&port), "{port}");
 }
