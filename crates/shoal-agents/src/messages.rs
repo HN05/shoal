@@ -18,7 +18,9 @@ mod settle;
 mod store;
 
 pub use settle::SettleClock;
-pub use store::{ensure_holders_fit, every_unread, hand_to_user, user_alert_unread, waking_unread};
+pub use store::{
+    ensure_holders_fit, every_unread, hand_to_user, party_alert_unread, waking_unread,
+};
 
 /// Which unread alerts that wake an agent wait for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

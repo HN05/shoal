@@ -97,7 +97,8 @@ other failures do.
 While a retry waits for its key or a known reset, the agent's updates start no
 turn and restore no agent. That turn would fail as the last one did, and each
 failure notifies. The updates arrive with the retry's alert instead. An alert
-from the user still wakes the agent.
+from the user or another agent still wakes the agent, as it wakes any asleep
+agent.
 
 ### A retry never competes
 

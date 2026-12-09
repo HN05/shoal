@@ -205,13 +205,14 @@ fn answers_nothing(alert: &Alert) -> bool {
     stopped_blocked || alert.kind == AlertKind::IdleWake
 }
 
-/// Whether an unread alert from the user waits for the agent of the space
-/// `space_id`.
-pub fn user_alert_unread(db: &Connection, space_id: &SpaceId) -> Result<bool> {
+/// Whether an unread alert that wakes the agent of the space `space_id`
+/// waits for it from a party, the user or a space's agent, rather than
+/// from Shoal.
+pub fn party_alert_unread(db: &Connection, space_id: &SpaceId) -> Result<bool> {
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM alerts
-            WHERE recipient_id=?1 AND read=0 AND sender=?2)",
-        params![space_id, alerts::Sender::User],
+            WHERE recipient_id=?1 AND read=0 AND wakes AND sender<>?2)",
+        params![space_id, Sender::Shoal],
         |row| row.get(0),
     )?)
 }

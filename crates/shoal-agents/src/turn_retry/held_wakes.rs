@@ -1,7 +1,7 @@
 //! Updates held back from waking an agent whose turn retry waits for a
 //! limit to lift: a turn they started would fail as the last one did, so
-//! they stay unread until the retry's message, or one from the user, wakes
-//! the agent, and arrive with it.
+//! they stay unread until the retry's message, or an alert from the user or
+//! another agent, wakes the agent, and arrive with it.
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
@@ -12,12 +12,12 @@ use crate::{Agents, messages, state::TurnFailure, time::UnixTime};
 impl Agents {
     /// Whether the agent of the space `id` gets no wake for its updates
     /// for now: its turn retry waits for a limit to lift, and no alert from
-    /// the user waits for it.
+    /// the user or another agent waits for it.
     pub async fn wakes_held(&self, id: &SpaceId) -> Result<bool> {
         let (id, now) = (id.to_owned(), UnixTime::now());
         self.store
             .read(move |db| {
-                Ok(waits_for_lift(db, &id, now)? && !messages::user_alert_unread(db, &id)?)
+                Ok(waits_for_lift(db, &id, now)? && !messages::party_alert_unread(db, &id)?)
             })
             .await
     }

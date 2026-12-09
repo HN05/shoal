@@ -1,4 +1,4 @@
-use shoal_daemon_base::alerts::{AlertKind, NewAlert, Sender};
+use shoal_daemon_base::alerts::{About, AlertKind, NewAlert, Sender};
 use shoal_protocol::links::Updates;
 
 use super::*;
@@ -23,9 +23,20 @@ fn in_an_hour() -> UnixTime {
 }
 
 async fn queue(manager: &Manager, workspace: &Workspace, sender: Sender, text: &str) {
+    queue_about(manager, workspace, sender, About::default(), text).await;
+}
+
+/// Queue `text` from `sender`, about the space `about` names.
+async fn queue_about(
+    manager: &Manager,
+    workspace: &Workspace,
+    sender: Sender,
+    about: About,
+    text: &str,
+) {
     let alert = NewAlert {
         sender,
-        ..NewAlert::shoal(AlertKind::Message, Default::default(), text.into())
+        ..NewAlert::shoal(AlertKind::Message, about, text.into())
     };
     (manager.agents)
         .queue_alert(&workspace.id, alert, false)
@@ -80,15 +91,38 @@ async fn an_alert_waits_for_the_retry_of_a_rate_limited_turn() {
     );
 }
 
-#[tokio::test]
-async fn a_user_message_wakes_an_agent_whose_retry_waits() {
-    let (_temp, manager, workspace, _execution, _connection) =
-        limited_with_alert(in_an_hour()).await;
+/// A message from `sender`, about the space `about` names, wakes an agent
+/// whose retry waits for its limit, with the alert the retry held.
+async fn a_message_wakes_an_agent_whose_retry_waits(
+    running: Running,
+    sender: Sender,
+    about: About,
+) {
+    let (_temp, manager, workspace, _execution, _connection) = running;
     let woken = wake_wait(&manager, &workspace);
-    queue(&manager, &workspace, Sender::User, "status?").await;
+    queue_about(&manager, &workspace, sender, about, "status?").await;
     let woken = woken.await.unwrap();
     assert_eq!(texts(&woken), ["free some memory", "status?"]);
     assert!(waiting(&manager, &workspace).await);
+}
+
+#[tokio::test]
+async fn a_user_message_wakes_an_agent_whose_retry_waits() {
+    let running = limited_with_alert(in_an_hour()).await;
+    a_message_wakes_an_agent_whose_retry_waits(running, Sender::User, About::default()).await;
+}
+
+/// A coordinator's message wakes it as the user's does, as in #5121.
+#[tokio::test]
+async fn a_coordinators_message_wakes_an_agent_whose_retry_waits() {
+    let running = limited_with_alert(in_an_hour()).await;
+    let (coordinator, _, _) = another_agent(&running.1, "coordinator").await;
+    let about = About {
+        name: Some(coordinator.name.clone()),
+        id: Some(coordinator.id.clone()),
+        subject: None,
+    };
+    a_message_wakes_an_agent_whose_retry_waits(running, Sender::Space, about).await;
 }
 
 #[tokio::test]
