@@ -50,7 +50,6 @@ async fn entries_start_now_past_the_limits_unless_they_wait_for_work() {
     assert_eq!(waiting(&fixture).await, ["a", "dependent"]);
     start(&fixture, "dependent", false).await.unwrap_err();
     assert!(!started(&dependent.unwrap().entry.unwrap().id));
-    start(&fixture, "first", false).await.unwrap_err();
 }
 
 #[tokio::test]
@@ -64,6 +63,17 @@ async fn a_launch_started_here_is_left_to_the_caller() {
     assert_eq!(here.state, QueueState::Starting);
     assert!(!started(&here.id));
     assert!(waiting(&fixture).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_start_of_an_entry_admission_started_reports_it_unless_here() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    add(&fixture, "started").await;
+
+    let again = start(&fixture, "started", false).await.unwrap();
+    assert_eq!(again.state, QueueState::Starting);
+    start(&fixture, "started", true).await.unwrap_err();
 }
 
 #[tokio::test]

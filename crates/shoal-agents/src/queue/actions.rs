@@ -57,17 +57,7 @@ impl Agents {
         starting: &str,
     ) -> Result<QueueEntry> {
         let entry = self.selected_entry(daemon, selector, caller).await?;
-        ensure!(
-            entry.state != QueueState::Failed,
-            "the start of {} failed; `shoal resume` queues it again",
-            entry.name
-        );
-        ensure!(
-            entry.state == QueueState::Queued,
-            "{} is already starting{starting}",
-            entry.name
-        );
-        Ok(entry)
+        waiting(entry, starting)
     }
 
     /// The execution of the stopped agent whose wrapper waits for `entry`,
@@ -110,8 +100,9 @@ impl Agents {
 
     /// Start the waiting entry `selector` names now, regardless of the
     /// limits, or for `here` mark the launch it names starting for the
-    /// caller, which starts it in its own process. A launch that something
-    /// still blocks is refused.
+    /// caller, which starts it in its own process. An entry already starting
+    /// is returned as it is, unless `here`. A launch that something still
+    /// blocks is refused.
     pub async fn queue_start(
         &self,
         daemon: &dyn Daemon,
@@ -120,8 +111,15 @@ impl Agents {
     ) -> Result<QueueEntry> {
         let _gate = self.claim_admission().await?;
         let entry = self
-            .waiting_entry(daemon, selector, Caller::root(), "")
+            .selected_entry(daemon, selector, Caller::root())
             .await?;
+        // A start that admission, or another caller, made first is the start
+        // this request asks for. Only a caller that runs the launch itself
+        // needs it waiting.
+        if !here && entry.state == QueueState::Starting {
+            return Ok(entry);
+        }
+        let entry = waiting(entry, "")?;
         ensure!(
             !here || entry.kind == QueueKind::Launch,
             "{} is not a launch, so only the agent queue starts it",
@@ -388,4 +386,20 @@ fn delete_launches(tx: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec<QueueEn
         .collect::<rusqlite::Result<Vec<_>>>()?;
     tx.execute(&format!("DELETE {LAUNCHES}"), selection)?;
     Ok(launches)
+}
+
+/// `entry`, refused unless it waits; `starting` says what to do with one
+/// that already starts.
+fn waiting(entry: QueueEntry, starting: &str) -> Result<QueueEntry> {
+    ensure!(
+        entry.state != QueueState::Failed,
+        "the start of {} failed; `shoal resume` queues it again",
+        entry.name
+    );
+    ensure!(
+        entry.state == QueueState::Queued,
+        "{} is already starting{starting}",
+        entry.name
+    );
+    Ok(entry)
 }
