@@ -74,6 +74,7 @@ mod queue;
 pub mod removal;
 mod renaming;
 mod reports;
+mod restart_notices;
 mod risk;
 mod role;
 pub mod routing;

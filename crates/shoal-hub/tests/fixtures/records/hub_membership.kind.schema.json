@@ -55,6 +55,16 @@
     "hub_key": {
       "$ref": "#/$defs/PublicKey"
     },
+    "hub_restarting_since": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "joined_at": {
       "$ref": "#/$defs/UnixTime"
     },

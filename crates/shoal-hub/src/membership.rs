@@ -46,6 +46,9 @@ pub(crate) struct StoredMembership {
     /// The revision of the latest rename on that link.
     #[serde(default)]
     name_revision: i64,
+    /// When the hub said it restarts, until it welcomes this machine again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hub_restarting_since: Option<UnixTime>,
 }
 
 /// The membership as the store holds it.
@@ -94,6 +97,7 @@ pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
         revoked: joined.revoked,
         name_link: None,
         name_revision: 0,
+        hub_restarting_since: None,
     };
     tx.put(&MembershipWriter::new(), stored);
     Ok(())
@@ -113,8 +117,28 @@ pub fn welcomed(
         stored.name = name.to_owned();
         stored.name_link = Some(link.0);
         stored.name_revision = 0;
+        stored.hub_restarting_since = None;
         true
     })
+}
+
+/// Record that the hub said at `since` that it restarts, until it welcomes
+/// this machine again.
+pub fn hub_restarts(tx: &Write<'_>, since: UnixTime) -> Result<()> {
+    let Some(joined) = load(&tx.state()) else {
+        return Ok(());
+    };
+    change(tx, &joined.membership.member, |stored| {
+        stored.hub_restarting_since = Some(since);
+        true
+    })
+}
+
+/// When the hub said it restarts, none since it welcomed this machine
+/// again.
+pub fn hub_restarting_since(state: &State) -> Option<UnixTime> {
+    let stored = state.get::<MembershipKind>(&Key::new(MEMBERSHIP))?;
+    stored.hub_restarting_since
 }
 
 /// Record the `name` the hub renamed the membership of `member` to, in a

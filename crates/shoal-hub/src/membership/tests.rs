@@ -57,7 +57,27 @@ fn a_rename_changes_only_the_membership_it_names() {
     assert_eq!(renamed, (0, "desk".into()));
 }
 
-/// Memberships through a URL and through a command, the latter revoked.
+#[test]
+fn the_hub_s_restart_lasts_until_it_welcomes_the_machine_again() {
+    let mut db = joined();
+    let laptop = MemberId::from("laptop".to_owned());
+    let since = UnixTime::from_seconds(5);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    hub_restarts(&tx, since).unwrap();
+    assert_eq!(hub_restarting_since(&tx.state()), Some(since));
+    welcomed(
+        &tx,
+        &laptop,
+        MemberNumber::default(),
+        "laptop",
+        LinkNumber(2),
+    )
+    .unwrap();
+    assert_eq!(hub_restarting_since(&tx.state()), None);
+}
+
+/// Memberships through a URL and through a command, the latter revoked,
+/// and one whose hub said it restarts.
 pub(super) fn memberships() -> Vec<StoredMembership> {
     let through_url = StoredMembership {
         member: MemberId::from("laptop".to_owned()),
@@ -72,6 +92,7 @@ pub(super) fn memberships() -> Vec<StoredMembership> {
         revoked: false,
         name_link: Some(4),
         name_revision: 3,
+        hub_restarting_since: None,
     };
     let through_command = StoredMembership {
         member: MemberId::from("desk".to_owned()),
@@ -88,5 +109,10 @@ pub(super) fn memberships() -> Vec<StoredMembership> {
         name_revision: 0,
         ..through_url.clone()
     };
-    vec![through_url, through_command]
+    let hub_restarting = StoredMembership {
+        member: MemberId::from("studio".to_owned()),
+        hub_restarting_since: Some(UnixTime::from_seconds(5)),
+        ..through_url.clone()
+    };
+    vec![through_url, through_command, hub_restarting]
 }

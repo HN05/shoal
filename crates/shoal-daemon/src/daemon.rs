@@ -464,6 +464,10 @@ pub async fn run(
     if let Some(requested) = &mut requested_exit {
         requested.ending_work();
     }
+    // Before the links close with the background loops.
+    if let Ok(Ending::Detach) = result {
+        manager.hub.announce_restart(&*manager).await;
+    }
     let mut stopped = manager.end_work(ending).await;
     manager.record_exit(ending, result.as_ref().err()).await;
     background.shutdown().await;

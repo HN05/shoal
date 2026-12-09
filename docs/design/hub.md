@@ -1183,14 +1183,20 @@ that it went dark.
 The daemon cannot tell a shutdown's signal from a logout's or a service
 stop's. macOS announces no shutdown at all. So on every platform, every signal
 Shoal did not send itself counts as a shutdown, as its agents stop anyway.
-Shoal's own restart, stop and upgrades go through its control path and tell
-the hub nothing.
+Shoal's own restarts, by `shoal daemon restart` or onto an update, go through
+its control path and announce a [planned restart](#planned-restarts).
+`shoal daemon stop` tells the hub nothing, so its link's end counts as any
+drop does.
 
 ## Planned restarts
 
-A machine's daemon may tell the hub over its link that it restarts. The hub
-records the notice in the machine's record, with its time, so a restart of
-the hub keeps it. The link's end after the notice is silence, and
+A daemon that restarts, by `shoal daemon restart` or onto an update, tells the
+other side of its links so just before it exits. A machine tells the hub, and
+the hub tells every machine. The notice waits a few seconds at most, so a hub
+that does not answer never holds a restart back.
+
+The hub records a machine's notice in the machine's record, with its time, so
+a restart of the hub keeps it. The link's end after the notice is silence, and
 starts the restart's window. The window lasts a fixed 10 minutes from the
 drop, not a setting, since a restart takes seconds and an update's download
 happens before it. The machine comes back once its link opens, which forgets
@@ -1210,6 +1216,9 @@ request's escalation past an offline coordinator, the hub's alert about an
 unreachable machine, and its alert about a machine it refuses for its version.
 Each counts the machine's absence from the window's end. The directory carries
 the window's end with each machine, so every machine's escalations read it.
+
+A machine records the hub's notice with its time, until the hub welcomes it
+again. Nothing acts on that record yet.
 
 `crates/shoal-daemon/specs/machines.qnt` models the notice, the window and its
 end. Its invariants include that no machine whose only absence is a planned

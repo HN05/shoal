@@ -933,8 +933,9 @@ restores its spaces at boot. Once its link opens, it
 
 The daemon counts every SIGTERM or SIGINT it receives as a shutdown, on any
 platform. So a logout that ends the daemon, a service manager's stop and
-Ctrl-C of a foreground daemon tell the hub too. `shoal daemon restart`,
-`shoal daemon stop` and upgrades tell it nothing.
+Ctrl-C of a foreground daemon tell the hub too. `shoal daemon restart` and
+upgrades announce a [planned restart](#planned-restarts) instead.
+`shoal daemon stop` tells the hub nothing.
 
 When a shutdown is cancelled, the machine tells the hub it stays, and the hub
 no longer waits for it.
@@ -957,15 +958,21 @@ wakes, so a dark wake, such as Power Nap's, changes nothing.
 
 ## Planned restarts
 
-A machine's daemon may tell the hub that it restarts. The hub then waits 10
-minutes from the drop of the machine's link for it to come back, which its
-link opening does. Until then, the machine counts as connected
+A daemon that restarts, by `shoal daemon restart` or onto an update, first
+tells the other side of its links: a machine tells the hub, and the hub tells
+every machine. The hub's own restart counts no machine as gone dark either way.
+
+The hub waits 10 minutes from the drop of a machine's link for it to come
+back, which its link opening does. Until then, the machine counts as connected
 for [`escalate_after_minutes`](#spaces-of-other-machines), the
 [`machine_unreachable` alert](#unreachable-machines) and the alert about a
 [refused machine](#follow-the-hubs-version). One that has not come back
 by then, and whose last report said it was [at risk](#at-risk),
 [went dark](#takeover-after-going-dark) at the drop. The window is fixed, not
 a setting.
+
+`shoal daemon stop` announces nothing, so the hub counts its link's end as it
+counts any drop.
 
 
 ## Takeover after going dark

@@ -213,8 +213,8 @@ impl Hub {
     /// hub's own machine answers itself. Such a call carries a forwarded
     /// request or an event for one of its spaces, or the expiry of what it
     /// sent. It may also tell the machine its availability, the spaces it
-    /// retires, a space it continues, or a CI job to rerun that another
-    /// machine cut off.
+    /// retires, a space it continues, a CI job to rerun that another
+    /// machine cut off, or that the hub restarts.
     pub(super) async fn answer_hub_call(&self, daemon: &dyn Daemon, call: Call) -> Result<Reply> {
         match call {
             Call::Serve { request } => Ok(Reply::Answered(
@@ -234,6 +234,10 @@ impl Hub {
                 Ok(Reply::Delivered)
             }
             Call::Retire { spaces } => Ok(Reply::Retired(self.retire(daemon, spaces).await)),
+            Call::Restarting => {
+                self.hear_hub_restarting().await?;
+                Ok(Reply::Delivered)
+            }
             Call::RunValue {
                 requester,
                 setting,

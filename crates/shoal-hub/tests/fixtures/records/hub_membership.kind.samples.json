@@ -31,5 +31,19 @@
         "relay"
       ]
     }
+  },
+  {
+    "hub_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "hub_restarting_since": 5,
+    "joined_at": 1,
+    "key": "305102",
+    "member": "studio",
+    "name": "laptop",
+    "name_link": 4,
+    "name_revision": 3,
+    "number": 2,
+    "through": {
+      "url": "https://hub.example.com"
+    }
   }
 ]
