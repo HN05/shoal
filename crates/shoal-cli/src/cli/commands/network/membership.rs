@@ -1,9 +1,9 @@
-//! `shoal hub join` and `shoal hub leave`.
+//! `shoal network join` and `shoal network leave`.
 use anyhow::{Context as _, Result};
 use shoal_protocol::protocol::JoinVia;
 
 use crate::cli::{
-    args::hub::{HubLeaveArgs, JoinArgs},
+    args::network::{JoinArgs, NetworkLeaveArgs},
     context::CommandContext,
     leaf::LeafCommand,
     output::Style,
@@ -11,12 +11,12 @@ use crate::cli::{
 use shoal_protocol::hub::{Left, Membership};
 
 impl LeafCommand for JoinArgs {
-    const PATH: &'static [&'static str] = &["hub", "join"];
+    const PATH: &'static [&'static str] = &["network", "join"];
     type Output = Membership;
 }
 
-impl LeafCommand for HubLeaveArgs {
-    const PATH: &'static [&'static str] = &["hub", "leave"];
+impl LeafCommand for NetworkLeaveArgs {
+    const PATH: &'static [&'static str] = &["network", "leave"];
     type Output = Left;
 }
 
@@ -46,12 +46,12 @@ fn command_words(command: &str) -> Result<Vec<String>> {
     Ok(words)
 }
 
-pub(super) async fn leave(ctx: &CommandContext<HubLeaveArgs>) -> Result<i32> {
+pub(super) async fn leave(ctx: &CommandContext<NetworkLeaveArgs>) -> Result<i32> {
     let left = crate::client::hub::leave(&ctx.paths).await?;
     let message = match left.revoked {
         true => "Left the hub, which revoked this machine's credential".to_owned(),
         false => format!(
-            "Left the hub, which could not be reached; run shoal hub revoke {} there",
+            "Left the hub, which could not be reached; run shoal network revoke {} there",
             left.membership.member
         ),
     };

@@ -110,7 +110,7 @@ async fn authorize(manager: &Manager, method: &HubMethod, caller: &Caller) -> Re
         | HubMethod::RevokeHubMember { .. }
         | HubMethod::RenameHubMember { .. } => Err(Refusal::new(
             Reason::NotReady,
-            "only the user's own terminal pairs, joins, leaves, revokes and renames the hub's machines",
+            "only the user's own terminal pairs, joins, leaves, revokes and renames the network's machines",
         )
         .into()),
     }

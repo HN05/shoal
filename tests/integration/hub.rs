@@ -90,7 +90,7 @@ impl Machine {
     /// The hub's members, by name, once `ready` holds of them.
     fn members_once(&self, ready: impl Fn(&[Value]) -> bool) -> Vec<Value> {
         wait_for("the hub's members", || {
-            let overview = self.json(&["hub", "ls"]);
+            let overview = self.json(&["network", "ls"]);
             let members = overview["members"].as_array().unwrap().clone();
             ready(&members).then_some(members)
         })
@@ -107,7 +107,14 @@ impl Machine {
 
     /// Join `hub` through the command transport, as `name`.
     fn join_through_command(&self, hub: &Machine, name: &str) -> Value {
-        self.json(&["hub", "join", "--connect", &hub.connect(), "--name", name])
+        self.json(&[
+            "network",
+            "join",
+            "--connect",
+            &hub.connect(),
+            "--name",
+            name,
+        ])
     }
 
     fn connected(&self) -> Value {
@@ -143,8 +150,8 @@ fn a_machine_joins_through_a_command_and_keeps_its_link() {
         "connect"
     );
     // A joined machine asks the hub for codes, which name the hub's URL.
-    let listener = hub.json(&["hub", "ls"])["listener"]["url"].clone();
-    let pairing = laptop.json(&["hub", "pair"]);
+    let listener = hub.json(&["network", "ls"])["listener"]["url"].clone();
+    let pairing = laptop.json(&["network", "pair"]);
     let code = pairing["code"].as_str().unwrap();
     assert!(code.starts_with(listener.as_str().unwrap()), "{code}");
 }
@@ -153,10 +160,10 @@ fn a_machine_joins_through_a_command_and_keeps_its_link() {
 fn a_machine_joins_over_the_listener_with_a_code_it_uses_once() {
     let hub = Machine::hub();
     let laptop = Machine::start("");
-    let pairing = hub.json(&["hub", "pair"]);
+    let pairing = hub.json(&["network", "pair"]);
     let code = pairing["code"].as_str().unwrap();
     // A computer without Shoal joins with the installer the hub serves.
-    let listener = hub.json(&["hub", "ls"])["listener"]["url"].clone();
+    let listener = hub.json(&["network", "ls"])["listener"]["url"].clone();
     let install = format!("{}/install", listener.as_str().unwrap());
     assert_eq!(
         pairing["installer"],
@@ -170,7 +177,7 @@ fn a_machine_joins_over_the_listener_with_a_code_it_uses_once() {
     let script = String::from_utf8(script.stdout).unwrap();
     let version = format!("version='{}'", env!("CARGO_PKG_VERSION"));
     assert!(script.contains(&version), "{script}");
-    let membership = laptop.json(&["hub", "join", code, "--name", "laptop"]);
+    let membership = laptop.json(&["network", "join", code, "--name", "laptop"]);
     assert!(
         membership["through"]["url"]
             .as_str()
@@ -182,7 +189,7 @@ fn a_machine_joins_over_the_listener_with_a_code_it_uses_once() {
         named(members, "laptop").is_some_and(|member| member["connected"] == true)
     });
     let desk = Machine::start("");
-    let reused = desk.run(&["hub", "join", code, "--name", "desk"]);
+    let reused = desk.run(&["network", "join", code, "--name", "desk"]);
     assert!(!reused.status.success(), "{}", printed(&reused));
     let error = String::from_utf8_lossy(&reused.stderr);
     assert!(error.contains("pairing code"), "{error}");
@@ -207,7 +214,7 @@ fn the_hub_refuses_a_revoked_credential() {
     let laptop = Machine::start("");
     laptop.join_through_command(&hub, "laptop");
     laptop.connected();
-    let revoked = hub.json(&["hub", "revoke", "2"]);
+    let revoked = hub.json(&["network", "revoke", "2"]);
     assert_eq!(revoked["member"]["name"], "laptop");
     let role = laptop.role_once(|role| {
         role["connected"] == false
@@ -216,7 +223,7 @@ fn the_hub_refuses_a_revoked_credential() {
                 .is_some_and(|p| p.contains("revoked"))
     });
     assert_eq!(role["membership"]["name"], "laptop");
-    let overview = hub.json(&["hub", "ls"]);
+    let overview = hub.json(&["network", "ls"]);
     let members = overview["members"].as_array().unwrap().clone();
     assert!(named(&members, "laptop").is_none());
     let revoked = overview["revoked"].as_array().unwrap().clone();
@@ -242,7 +249,7 @@ fn the_hub_refuses_a_copy_of_a_machines_credential() {
     let role = copy.role_once(|role| {
         role["problem"]
             .as_str()
-            .is_some_and(|problem| problem.contains("shoal hub join"))
+            .is_some_and(|problem| problem.contains("shoal network join"))
     });
     assert_eq!(role["connected"], false);
     assert_eq!(laptop.json(&["status"])["daemon"]["hub"]["connected"], true);
@@ -275,7 +282,7 @@ fn the_hub_refuses_another_protocol_and_alerts_the_user() {
 fn a_join_through_a_command_that_finds_no_shoal_names_the_fix() {
     let laptop = Machine::start("");
     let missing = "sh -c 'echo \"sh: shoal: command not found\" >&2; exit 127'";
-    let output = laptop.run(&["hub", "join", "--connect", missing]);
+    let output = laptop.run(&["network", "join", "--connect", missing]);
     assert!(!output.status.success(), "{}", printed(&output));
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(error.contains("absolute path"), "{error}");
@@ -299,9 +306,9 @@ fn a_machine_that_leaves_loses_its_credential_and_route() {
     let laptop = Machine::start("");
     laptop.join_through_command(&hub, "laptop");
     laptop.connected();
-    let left = laptop.json(&["hub", "leave"]);
+    let left = laptop.json(&["network", "leave"]);
     assert_eq!(left["revoked"], true);
-    let members = hub.json(&["hub", "ls"])["members"]
+    let members = hub.json(&["network", "ls"])["members"]
         .as_array()
         .unwrap()
         .clone();
@@ -313,7 +320,14 @@ fn a_machine_that_leaves_loses_its_credential_and_route() {
 fn a_machine_joins_again_after_it_left_or_was_revoked() {
     let hub = Machine::hub();
     let laptop = Machine::start("");
-    let digits = laptop.run(&["hub", "join", "--connect", &hub.connect(), "--name", "42"]);
+    let digits = laptop.run(&[
+        "network",
+        "join",
+        "--connect",
+        &hub.connect(),
+        "--name",
+        "42",
+    ]);
     assert!(!digits.status.success(), "{}", printed(&digits));
     assert!(
         String::from_utf8_lossy(&digits.stderr).contains("only of digits"),
@@ -322,11 +336,11 @@ fn a_machine_joins_again_after_it_left_or_was_revoked() {
     );
     let first = laptop.join_through_command(&hub, "laptop");
     laptop.connected();
-    laptop.json(&["hub", "leave"]);
+    laptop.json(&["network", "leave"]);
     let second = laptop.join_through_command(&hub, "laptop");
     assert_ne!(second["member"], first["member"]);
     laptop.connected();
-    hub.json(&["hub", "revoke", second["member"].as_str().unwrap()]);
+    hub.json(&["network", "revoke", second["member"].as_str().unwrap()]);
     laptop.role_once(|role| {
         (role["problem"].as_str()).is_some_and(|problem| problem.contains("revoked"))
     });
@@ -353,7 +367,7 @@ fn the_hub_takes_no_link_from_a_space_s_scope() {
         json!({"protocol": protocol, "id": 1, "scope": "token", "method": {"hub_link": {}}});
     let answer = daemon_client::exchange(hub.root.path(), &opening);
     assert_eq!(answer["type"], "error", "{answer}");
-    let members = hub.json(&["hub", "ls"])["members"]
+    let members = hub.json(&["network", "ls"])["members"]
         .as_array()
         .unwrap()
         .clone();
@@ -397,7 +411,7 @@ fn a_machine_that_revokes_itself_hears_that_it_did() {
     let laptop = Machine::start("");
     let membership = laptop.join_through_command(&hub, "laptop");
     laptop.connected();
-    let revoked = laptop.json(&["hub", "revoke", membership["member"].as_str().unwrap()]);
+    let revoked = laptop.json(&["network", "revoke", membership["member"].as_str().unwrap()]);
     assert_eq!(revoked["member"]["id"], membership["member"]);
     laptop.role_once(|role| {
         (role["problem"].as_str()).is_some_and(|problem| problem.contains("revoked"))

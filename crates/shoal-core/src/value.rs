@@ -17,7 +17,7 @@ pub(crate) fn validate(value: &Value, setting: &str) -> Result<()> {
                 on.as_ref()
                     .is_none_or(|machine| !machine.trim().is_empty()
                         && !machine.chars().any(char::is_control)),
-                "{setting}.on must name a machine of the hub"
+                "{setting}.on must name a machine of the network"
             );
             Ok(())
         }

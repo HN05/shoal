@@ -92,7 +92,10 @@ fn status_message(status: &crate::protocol::DaemonStatus) -> String {
         message.push_str(&format!("\n{error}"));
     }
     if let Some(role) = &status.hub {
-        message.push_str(&format!("\n{}", crate::cli::commands::hub::role_line(role)));
+        message.push_str(&format!(
+            "\n{}",
+            crate::cli::commands::network::role_line(role)
+        ));
     }
     message.push_str(&format!("\n{}", keep_awake_line(&status.keep_awake)));
     message.push_str(&format!("\n{}", work_memory_line(&status.work_memory)));

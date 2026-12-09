@@ -1,10 +1,10 @@
-//! `shoal hub ls` and `shoal hub revoke`.
+//! `shoal network ls` and `shoal network revoke`.
 use anyhow::Result;
 use shoal_protocol::hub::{HubRole, Listener, Member, Overview, Revoked, RevokedMember};
 
 use crate::{
     cli::{
-        args::hub::{HubLsArgs, HubRevokeArgs},
+        args::network::{NetworkLsArgs, NetworkRevokeArgs},
         context::CommandContext,
         leaf::LeafCommand,
         output::{Palette, Style},
@@ -13,17 +13,17 @@ use crate::{
     time::UnixTime,
 };
 
-impl LeafCommand for HubLsArgs {
-    const PATH: &'static [&'static str] = &["hub", "ls"];
+impl LeafCommand for NetworkLsArgs {
+    const PATH: &'static [&'static str] = &["network", "ls"];
     type Output = Overview;
 }
 
-impl LeafCommand for HubRevokeArgs {
-    const PATH: &'static [&'static str] = &["hub", "revoke"];
+impl LeafCommand for NetworkRevokeArgs {
+    const PATH: &'static [&'static str] = &["network", "revoke"];
     type Output = Revoked;
 }
 
-pub(super) async fn list(ctx: &CommandContext<HubLsArgs>) -> Result<i32> {
+pub(super) async fn list(ctx: &CommandContext<NetworkLsArgs>) -> Result<i32> {
     let overview = crate::client::hub::members(&ctx.paths).await?;
     ctx.show(overview, |overview| {
         let palette = Palette::stdout(false);
@@ -122,7 +122,7 @@ fn paused(member: &Member, now: UnixTime) -> String {
 
 /// The member may still hold the values it fetched of settings from other
 /// machines, so the report names them.
-pub(super) async fn revoke(ctx: &CommandContext<HubRevokeArgs>, member: String) -> Result<i32> {
+pub(super) async fn revoke(ctx: &CommandContext<NetworkRevokeArgs>, member: String) -> Result<i32> {
     let revoked = crate::client::hub::revoke(&ctx.paths, member).await?;
     let message = revoked_message(&revoked, UnixTime::now());
     ctx.emit_styled(Style::Success, &message, revoked)?;

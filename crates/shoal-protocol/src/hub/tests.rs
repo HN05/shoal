@@ -85,7 +85,7 @@ fn the_join_command_passes_the_code_as_one_word() {
         code: "ABC".into(),
     };
     let words = shlex::split(&code.join_command()).unwrap();
-    assert_eq!(words, ["shoal", "hub", "join", &code.to_string()]);
+    assert_eq!(words, ["shoal", "network", "join", &code.to_string()]);
 }
 
 #[test]

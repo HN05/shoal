@@ -4,12 +4,12 @@ pub mod changes;
 pub mod ci;
 pub mod coordination;
 pub mod create;
-pub mod hub;
 pub mod integration;
 pub mod internal;
 pub mod items;
 pub mod lifecycle;
 pub mod merge;
+pub mod network;
 pub mod repository;
 pub mod resources;
 pub mod run;
@@ -61,7 +61,7 @@ pub struct SpaceTargetArgs {
     #[arg(short = 'A', long, conflicts_with_all = ["space", "ItemSpace"])]
     pub all: bool,
     /// The spaces of this joined machine instead, as --all selects them here, by the number or
-    /// name shoal hub ls shows, or its ID; without a value, this machine. Repeatable.
+    /// name shoal network ls shows, or its ID; without a value, this machine. Repeatable.
     #[arg(
         long = "machine",
         value_name = "MACHINE",

@@ -137,7 +137,7 @@ impl Hub {
     ) {
         let ReservedRenumbering { from, to } = moved;
         let message = format!(
-            "The issue proposals of a removed space are numbered {to}.N now, not {from}.N, since a space on another machine of the hub held {from} first"
+            "The issue proposals of a removed space are numbered {to}.N now, not {from}.N, since a space on another machine of the network held {from} first"
         );
         let kind = AlertKind::SpaceRenumbered;
         self.notify(daemon, About::named(None), kind, message).await;
@@ -147,7 +147,7 @@ impl Hub {
     async fn announce_renumbering(&self, daemon: &dyn Daemon, space: &Renumbered) {
         let Renumbered { id, name, from, to } = space;
         let message = format!(
-            "{name} is space {to} now, not {from}, which a space on another machine of the hub held first; its threads and approval requests are numbered {to}.N"
+            "{name} is space {to} now, not {from}, which a space on another machine of the network held first; its threads and approval requests are numbered {to}.N"
         );
         let kind = AlertKind::SpaceRenumbered;
         let about = About::space(name, id);

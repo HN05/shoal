@@ -102,7 +102,7 @@ shoal_states::states! {
 }
 
 impl Unreported {
-    /// How long an error the hub keeps, as one line of `hub ls` shows it.
+    /// How long an error the hub keeps, as one line of `network ls` shows it.
     pub const ERROR_BYTES: usize = 1024;
 
     /// That the machine `failed` with `error`.

@@ -336,7 +336,7 @@ fn a_space_s_process_changes_no_hub_membership_after_clearing_its_token() {
     let output = fixture
         .command()
         .args(["run", "--workspace", &fixture.id("work"), "--", "sh", "-c"])
-        .arg(r#"env -u SHOAL_SCOPE_TOKEN "$0" hub pair; exit $?"#)
+        .arg(r#"env -u SHOAL_SCOPE_TOKEN "$0" network pair; exit $?"#)
         .arg(support::shoal_binary())
         .output()
         .unwrap();

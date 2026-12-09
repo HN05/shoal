@@ -127,7 +127,7 @@ pub enum RepoCommand {
     /// Register a local checkout (no remote required), or clone a repository URL.
     Add(RepoAddArgs),
     Rename(RepoRenameArgs),
-    /// Share a repository with the other machines of the hub, which register and clone it.
+    /// Share a repository with the network's other machines, which register and clone it.
     Share(RepoShareArgs),
     /// Stop sharing a repository; the other machines keep their registrations.
     Unshare(RepoUnshareArgs),
@@ -166,7 +166,7 @@ pub struct RepoAddArgs {
     /// Clone this URL into this exact directory instead of root_dir/<name>/.checkout.
     #[arg(long)]
     pub path: Option<PathBuf>,
-    /// Share it with the other machines of the hub, which register and clone it.
+    /// Share it with the network's other machines, which register and clone it.
     #[arg(long)]
     pub shared: bool,
 }
@@ -213,8 +213,8 @@ pub struct RepoRmArgs {
     /// Registered repository, here or on another joined machine; defaults to the current
     /// checkout or workspace, else a picker.
     pub repository: Option<String>,
-    /// Remove it on the joined machine MACHINE names, by the number, name or ID shoal hub
-    /// ls shows; without a value, this machine. Repeatable.
+    /// Remove it on the joined machine MACHINE names, by the number, name or ID shoal
+    /// network ls shows; without a value, this machine. Repeatable.
     #[arg(
         long,
         value_name = "MACHINE",

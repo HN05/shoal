@@ -1,6 +1,6 @@
 """Shoal daemons in sandboxes of their own, each a machine, and a hub among
 them that the others join through the command transport, as
-`shoal hub join --connect` does."""
+`shoal network join --connect` does."""
 import contextlib
 import json
 import shlex
@@ -79,7 +79,7 @@ class Machine:
         """Join `hub` under this machine's name, once its link is open."""
         connect = shlex.join([str(self.shoal), "--state-dir", hub.env["SHOAL_STATE_DIR"],
                               "daemon", "connect"])
-        self.json(["hub", "join", "--connect", connect, "--name", self.name])
+        self.json(["network", "join", "--connect", connect, "--name", self.name])
         wait_until(f"the link of {self.name} to the hub",
                    lambda: self.json(["status"])["daemon"]["hub"].get("connected") is True)
 

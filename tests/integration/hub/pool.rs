@@ -94,7 +94,7 @@ fn machines_with(setup: Option<&str>) -> Machines {
 /// start `free` heavy agents.
 fn heavy_free(machines: &Machines, free: u64) {
     wait_for("the server's room", || {
-        let members = machines.hub.ok(&["hub", "ls"])["members"].clone();
+        let members = machines.hub.ok(&["network", "ls"])["members"].clone();
         let server = (members.as_array().unwrap().iter())
             .find(|member| member["id"] == machines.server_id.as_str())
             .cloned()?;

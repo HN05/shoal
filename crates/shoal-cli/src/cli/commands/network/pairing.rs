@@ -1,9 +1,9 @@
-//! `shoal hub pair`.
+//! `shoal network pair`.
 use anyhow::Result;
 
 use crate::{
     cli::{
-        args::hub::HubPairArgs,
+        args::network::NetworkPairArgs,
         context::CommandContext,
         leaf::LeafCommand,
         output::{Palette, Style},
@@ -11,12 +11,12 @@ use crate::{
     client::output::hub::Paired,
 };
 
-impl LeafCommand for HubPairArgs {
-    const PATH: &'static [&'static str] = &["hub", "pair"];
+impl LeafCommand for NetworkPairArgs {
+    const PATH: &'static [&'static str] = &["network", "pair"];
     type Output = Paired;
 }
 
-pub(super) async fn pair(ctx: &CommandContext<HubPairArgs>) -> Result<i32> {
+pub(super) async fn pair(ctx: &CommandContext<NetworkPairArgs>) -> Result<i32> {
     let pairing = crate::client::hub::pair(&ctx.paths).await?;
     let url = &pairing.code.url;
     let warnings = (url.unencrypted_remote())

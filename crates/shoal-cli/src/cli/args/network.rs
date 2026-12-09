@@ -1,51 +1,52 @@
-//! Arguments of `shoal hub`.
+//! Arguments of `shoal network`.
 use clap::{Args, Subcommand};
 use shoal_protocol::hub::pairing::PairingCode;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
-pub enum HubCommand {
-    /// Print a code that joins one machine or device to the hub.
+pub enum NetworkCommand {
+    /// Print a code that joins one machine or device to the network.
     ///
     /// It runs on the hub, or on a machine that joined it. The code admits one join within
     /// ten minutes, and carries the hub's URL and its key's fingerprint.
-    Pair(HubPairArgs),
-    /// Join this machine to the hub, with a code from shoal hub pair or through a command.
+    Pair(NetworkPairArgs),
+    /// Join this machine to the network, with a code from shoal network pair or through a
+    /// command.
     ///
     /// --connect runs the command, such as "ssh desk shoal daemon connect", whose standard input
     /// and output reach the hub's daemon. That joins without a code, and the command becomes
     /// [machine.hub] connect, this machine's route to the hub.
     Join(JoinArgs),
-    /// Leave the hub, revoking this machine's credential there.
-    Leave(HubLeaveArgs),
-    /// List the hub's machines and devices, with its listener.
-    Ls(HubLsArgs),
+    /// Leave the network, revoking this machine's credential on the hub.
+    Leave(NetworkLeaveArgs),
+    /// List the network's machines and devices, with the hub's listener.
+    Ls(NetworkLsArgs),
     /// Revoke the credential of a machine or device, named by its number, ID or name.
-    Revoke(HubRevokeArgs),
+    Revoke(NetworkRevokeArgs),
     /// Rename a machine or device, named by its number, ID or name.
     ///
     /// It renames the hub's own machine, joined machines and devices alike, from the hub or any
     /// joined machine. A setting whose on names the machine by its old name stops resolving, so
     /// it lists the settings the hub saw other machines fetch from it.
-    Rename(HubRenameArgs),
+    Rename(NetworkRenameArgs),
 }
 
 #[derive(Debug, Args)]
-pub struct HubPairArgs {}
+pub struct NetworkPairArgs {}
 
 #[derive(Debug, Args)]
-pub struct HubLeaveArgs {}
+pub struct NetworkLeaveArgs {}
 
 #[derive(Debug, Args)]
-pub struct HubLsArgs {}
+pub struct NetworkLsArgs {}
 
 #[derive(Debug, Args)]
-pub struct HubRevokeArgs {
+pub struct NetworkRevokeArgs {
     pub member: String,
 }
 
 #[derive(Debug, Args)]
-pub struct HubRenameArgs {
+pub struct NetworkRenameArgs {
     pub member: String,
     /// The new name: at most 40 characters, neither digits alone nor lowercase letters followed
     /// by digits, and no other member's.
@@ -54,7 +55,7 @@ pub struct HubRenameArgs {
 
 #[derive(Debug, Args)]
 pub struct JoinArgs {
-    /// The code shoal hub pair printed.
+    /// The code shoal network pair printed.
     #[arg(required_unless_present = "connect", conflicts_with = "connect")]
     pub code: Option<PairingCode>,
     /// A command whose standard input and output reach the hub's daemon.

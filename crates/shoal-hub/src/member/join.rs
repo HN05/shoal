@@ -171,7 +171,7 @@ fn joinable(updated: bool, is_hub: bool, joined: Option<&Joined>) -> Result<(), 
     if updated {
         return Err(Refusal::new(
             Reason::NotReady,
-            "an update replaced Shoal since this daemon started, and the hub would take this machine at the release the daemon restarts from; run shoal hub join again once the daemon runs the update",
+            "an update replaced Shoal since this daemon started, and the hub would take this machine at the release the daemon restarts from; run shoal network join again once the daemon runs the update",
         ));
     }
     if is_hub {
@@ -186,7 +186,7 @@ fn joinable(updated: bool, is_hub: bool, joined: Option<&Joined>) -> Result<(), 
         return Err(Refusal::new(
             Reason::NameTaken,
             format!(
-                "this machine joined the hub already, as {} ({}); run shoal hub leave first",
+                "this machine joined the hub already, as {} ({}); run shoal network leave first",
                 joined.membership.name, joined.membership.member
             ),
         ));

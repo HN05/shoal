@@ -27,8 +27,8 @@ pub struct MoveArgs {
     /// Move to another machine's Shoal over SSH: a host, user@host or a ~/.ssh/config alias.
     #[arg(long, value_name = "HOST", conflicts_with_all = ["output", "machine"])]
     pub ssh: Option<String>,
-    /// Move to another machine joined to the same hub, by the number, name or ID shoal hub
-    /// ls shows, or without a value this machine; both machines must be online.
+    /// Move to another machine of the network, by the number, name or ID shoal network ls
+    /// shows, or without a value this machine; both machines must be online.
     #[arg(
         long,
         value_name = "MACHINE",

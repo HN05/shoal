@@ -30,11 +30,11 @@ use crate::cli::args::{
     changes::ChangesCommand,
     coordination::CoordinationCommand,
     create::CreateCommand,
-    hub::HubCommand,
     integration::IntegrationCommand,
     internal::InternalCommand,
     items::ItemsCommand,
     lifecycle::LifecycleCommand,
+    network::NetworkCommand,
     repository::{RepoCommand, RepositoryCommand},
     resources::ResourcesCommand,
     service::{ConfigCommand, DaemonCommand, ServiceCommand},
@@ -260,12 +260,12 @@ impl Command {
                 ServiceCommand::Config {
                     command: ConfigCommand::Set(args::service::ConfigSetArgs { shared: true, .. })
                         | ConfigCommand::Unset(args::service::ConfigUnsetArgs { shared: true, .. }),
-                } | ServiceCommand::Hub {
-                    command: HubCommand::Pair(_)
-                        | HubCommand::Join(_)
-                        | HubCommand::Leave(_)
-                        | HubCommand::Revoke(_)
-                        | HubCommand::Rename(_),
+                } | ServiceCommand::Network {
+                    command: NetworkCommand::Pair(_)
+                        | NetworkCommand::Join(_)
+                        | NetworkCommand::Leave(_)
+                        | NetworkCommand::Revoke(_)
+                        | NetworkCommand::Rename(_),
                 } | ServiceCommand::Daemon {
                     command: DaemonCommand::Connect(_),
                 }

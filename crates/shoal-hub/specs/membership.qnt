@@ -22,7 +22,7 @@ module membershipSteps {
   // The member a join's welcome names, and the release the hub ran then.
   type Welcome = { member: int, release: int }
 
-  // Where a `shoal hub join` request stands.
+  // Where a `shoal network join` request stands.
   type Join = JoinIdle | WaitsForClaim | WaitsForWelcome | Welcomed(Welcome)
 
   // The state version each release writes, which any migration raises:
@@ -60,7 +60,7 @@ module membership {
   // The machine's record of its membership (`membership::Joined`).
   type Membership = NotJoined | Joined(Member)
 
-  // Where a `shoal hub leave` request stands: the membership it read under
+  // Where a `shoal network leave` request stands: the membership it read under
   // its claim, and once it called the hub, the revocation it reports.
   type Leave = LeaveIdle | LeaveWaits | Calling(Member) | Called(Member)
 
@@ -175,7 +175,7 @@ module membership {
 
   // ---- Joining (`join.rs`)
 
-  // `shoal hub join` reaches the daemon.
+  // `shoal network join` reaches the daemon.
   action requestJoin = all {
     st.join == JoinIdle,
     st' = { ...st, join: WaitsForClaim },
@@ -232,7 +232,7 @@ module membership {
 
   // ---- Leaving (`Hub::leave_hub`)
 
-  // `shoal hub leave` reaches the daemon.
+  // `shoal network leave` reaches the daemon.
   action requestLeave = all {
     st.leave == LeaveIdle,
     st' = { ...st, leave: LeaveWaits },
@@ -365,7 +365,7 @@ module membership {
 
   // ---- Revocation on the hub (`revoke_member`)
 
-  // `shoal hub revoke` records the revocation of member `m`.
+  // `shoal network revoke` records the revocation of member `m`.
   action revoke(m: int): bool = all {
     m >= 1,
     m <= st.recorded,
@@ -546,11 +546,11 @@ module membership {
 
   // ---- Scenarios
 
-  // The machine joins the hub, as `shoal hub join` does when the hub
+  // The machine joins the hub, as `shoal network join` does when the hub
   // answers.
   run joins = requestJoin.then(claimJoin).then(answerJoin(true)).then(saveJoin)
 
-  // The machine leaves the hub, as `shoal hub leave` does.
+  // The machine leaves the hub, as `shoal network leave` does.
   run leaves = requestLeave.then(claimLeave).then(callLeave(true)).then(forgetLeave)
 
   // The machine opens its link, which the hub admits.

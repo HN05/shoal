@@ -2,7 +2,7 @@ use anyhow::Result;
 
 use crate::cli::{
     args::service::{ConfigCommand, ServiceCommand},
-    commands::{config_setup, configuration, hub, service, update},
+    commands::{config_setup, configuration, network, service, update},
     context::Context,
     entry::Daemon,
     ui,
@@ -43,6 +43,6 @@ pub(in crate::cli::commands) async fn run(
         },
         ServiceCommand::Update(args) => update::run(&ctx.typed(&args), args.version).await,
         ServiceCommand::Daemon { command } => service::run(ctx, command, daemon).await,
-        ServiceCommand::Hub { command } => hub::run(ctx, command).await,
+        ServiceCommand::Network { command } => network::run(ctx, command).await,
     }
 }

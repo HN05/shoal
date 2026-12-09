@@ -81,7 +81,7 @@ fn machines_with(hub: &str, server: &str) -> Machines {
     let coordinator = workspace(&hub, "coordinator");
     ready_at(&server, &coordinator, &hub_machine(&hub));
     wait_for("the server's capacity", || {
-        let members = hub.ok(&["hub", "ls"])["members"].clone();
+        let members = hub.ok(&["network", "ls"])["members"].clone();
         let server = (members.as_array().unwrap().iter())
             .find(|member| member["id"] == server_id.as_str())
             .cloned()?;
@@ -464,7 +464,7 @@ fn a_start_in_a_repository_only_another_machine_registers_goes_there() {
     // Placement reads the repositories of the server's capacity report:
     // its clone and this one.
     wait_for("the server's capacity with the repository", || {
-        let members = machines.hub.ok(&["hub", "ls"])["members"].clone();
+        let members = machines.hub.ok(&["network", "ls"])["members"].clone();
         let server = (members.as_array().unwrap().iter())
             .find(|member| member["id"] == machines.server_id.as_str())
             .cloned()?;
@@ -506,7 +506,7 @@ fn round(
 fn server_drops_out(machines: &Machines) {
     machines.server.ok(&["daemon", "stop"]);
     wait_for("the server's disconnection", || {
-        let members = machines.hub.ok(&["hub", "ls"])["members"].clone();
+        let members = machines.hub.ok(&["network", "ls"])["members"].clone();
         (members.as_array().unwrap().iter())
             .any(|member| {
                 member["id"] == machines.server_id.as_str() && member["connected"] == false

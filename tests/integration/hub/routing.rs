@@ -222,7 +222,7 @@ fn a_restart_names_the_machine_of_the_space_and_fails_at_once_while_it_is_offlin
     assert_eq!(skipped["machine"], "laptop", "{restarted}");
     reroute(&laptop, Some("false"));
     wait_for("the hub to see the laptop go", || {
-        let members = hub.ok(&["hub", "ls"])["members"].clone();
+        let members = hub.ok(&["network", "ls"])["members"].clone();
         let laptop = (members.as_array().unwrap().iter()).find(|member| member["name"] == "laptop");
         (laptop?["connected"] == false).then_some(())
     });
@@ -238,7 +238,7 @@ fn an_offline_machine_s_last_report_reaches_only_a_caller_whose_scope_reaches_it
     let here = workspace(&hub, "here");
     reroute(&laptop, Some("false"));
     wait_for("the hub to see the laptop go", || {
-        let members = hub.ok(&["hub", "ls"])["members"].clone();
+        let members = hub.ok(&["network", "ls"])["members"].clone();
         let laptop = (members.as_array().unwrap().iter()).find(|member| member["name"] == "laptop");
         (laptop?["connected"] == false).then_some(())
     });
@@ -650,7 +650,7 @@ fn an_offline_machine_closes_a_finished_writer_s_comment_once_it_connects() {
     });
     reroute(laptop, Some("false"));
     wait_for("the hub to see the laptop go", || {
-        let members = hub.ok(&["hub", "ls"])["members"].clone();
+        let members = hub.ok(&["network", "ls"])["members"].clone();
         let laptop = (members.as_array().unwrap().iter()).find(|member| member["name"] == "laptop");
         (laptop?["connected"] == false).then_some(())
     });
@@ -829,7 +829,7 @@ fn the_hub_holds_a_message_for_an_offline_machine_and_refuses_what_cannot_wait()
     let (hub, laptop, there) = laptop_space();
     reroute(&laptop, Some("false"));
     wait_for("the hub to see the laptop go", || {
-        let members = hub.ok(&["hub", "ls"])["members"].clone();
+        let members = hub.ok(&["network", "ls"])["members"].clone();
         let laptop = (members.as_array().unwrap().iter()).find(|member| member["name"] == "laptop");
         (laptop?["connected"] == false).then_some(())
     });
@@ -877,7 +877,7 @@ fn a_thread_for_an_offline_coordinator_goes_on_to_the_user() {
     working(&laptop, &child);
     reroute(&desk, Some("false"));
     wait_for("the hub to see the desk go", || {
-        let members = hub.ok(&["hub", "ls"])["members"].clone();
+        let members = hub.ok(&["network", "ls"])["members"].clone();
         let desk = (members.as_array().unwrap().iter()).find(|member| member["name"] == "desk");
         (desk?["connected"] == false).then_some(())
     });
@@ -929,7 +929,7 @@ fn an_offline_child_keeps_its_coordinator_and_goes_once_its_machine_connects() {
     } = tree_across_machines();
     reroute(&laptop, Some("false"));
     wait_for("the hub to see the laptop go", || {
-        let members = hub.ok(&["hub", "ls"])["members"].clone();
+        let members = hub.ok(&["network", "ls"])["members"].clone();
         let laptop = (members.as_array().unwrap().iter()).find(|member| member["name"] == "laptop");
         (laptop?["connected"] == false).then_some(())
     });

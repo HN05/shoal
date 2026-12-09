@@ -1,6 +1,6 @@
 use crate::cli::{
     args::{
-        hub::HubCommand,
+        network::NetworkCommand,
         service::{ConfigCommand as Config, DaemonCommand, ServiceCommand as Service},
     },
     commands::configuration,
@@ -35,14 +35,14 @@ pub(super) fn acting(command: &Service) -> Option<Acting> {
                 | DaemonCommand::Dump(_)
                 | DaemonCommand::Connect(_),
         }
-        | Service::Hub {
+        | Service::Network {
             command:
-                HubCommand::Pair(_)
-                | HubCommand::Join(_)
-                | HubCommand::Leave(_)
-                | HubCommand::Ls(_)
-                | HubCommand::Revoke(_)
-                | HubCommand::Rename(_),
+                NetworkCommand::Pair(_)
+                | NetworkCommand::Join(_)
+                | NetworkCommand::Leave(_)
+                | NetworkCommand::Ls(_)
+                | NetworkCommand::Revoke(_)
+                | NetworkCommand::Rename(_),
         } => None,
     }
 }

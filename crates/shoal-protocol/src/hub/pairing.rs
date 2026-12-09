@@ -1,4 +1,4 @@
-//! Pairing codes: what `shoal hub pair` prints, and `shoal hub join` or an
+//! Pairing codes: what `shoal network pair` prints, and `shoal network join` or an
 //! app reads.
 use std::{fmt, str::FromStr};
 
@@ -41,7 +41,7 @@ impl FromStr for PairingCode {
     fn from_str(text: &str) -> Result<Self> {
         let invalid = || {
             format!(
-                "{text} is not a pairing code: the code is the whole URL shoal hub pair printed, in quotes, as in shoal hub join '<hub url>{PATH}#code=…&key=…'"
+                "{text} is not a pairing code: the code is the whole URL shoal network pair printed, in quotes, as in shoal network join '<hub url>{PATH}#code=…&key=…'"
             )
         };
         let (page, fragment) = text.split_once('#').with_context(invalid)?;
@@ -71,7 +71,7 @@ impl FromStr for PairingCode {
 impl PairingCode {
     /// The command that joins a machine with Shoal with this code.
     pub fn join_command(&self) -> String {
-        format!("shoal hub join {}", quoted(&self.to_string()))
+        format!("shoal network join {}", quoted(&self.to_string()))
     }
 
     /// The command that installs the hub's version on a computer without

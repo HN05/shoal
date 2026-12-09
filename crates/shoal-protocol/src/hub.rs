@@ -45,7 +45,7 @@ states! {
 }
 
 /// The machine a `--machine` names: this one, which the flag without a
-/// value names, or a joined machine by the number, name or ID `shoal hub ls`
+/// value names, or a joined machine by the number, name or ID `shoal network ls`
 /// shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -394,7 +394,7 @@ pub struct Listener {
     pub error: Option<String>,
 }
 
-/// What `shoal hub ls` shows: the hub's listener, its members, and the
+/// What `shoal network ls` shows: the hub's listener, its members, and the
 /// members it revoked whose numbers it still holds back.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Overview {
@@ -513,12 +513,12 @@ pub struct FetchedFrom {
     pub last_at: UnixTime,
 }
 
-/// What `shoal hub leave` did.
+/// What `shoal network leave` did.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Left {
     pub membership: Membership,
     /// Whether the hub revoked the credential; one that could not be
-    /// reached still lists the machine until `shoal hub revoke` there.
+    /// reached still lists the machine until `shoal network revoke` there.
     pub revoked: bool,
 }
 

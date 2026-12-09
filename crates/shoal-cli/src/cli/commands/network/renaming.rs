@@ -1,20 +1,22 @@
-//! `shoal hub rename`.
+//! `shoal network rename`.
 use anyhow::Result;
 use shoal_protocol::hub::Renamed;
 
 use crate::{
-    cli::{args::hub::HubRenameArgs, context::CommandContext, leaf::LeafCommand, output::Style},
+    cli::{
+        args::network::NetworkRenameArgs, context::CommandContext, leaf::LeafCommand, output::Style,
+    },
     time::UnixTime,
 };
 
-impl LeafCommand for HubRenameArgs {
-    const PATH: &'static [&'static str] = &["hub", "rename"];
+impl LeafCommand for NetworkRenameArgs {
+    const PATH: &'static [&'static str] = &["network", "rename"];
     type Output = Renamed;
 }
 
 pub(super) async fn rename(
-    ctx: &CommandContext<HubRenameArgs>,
-    args: HubRenameArgs,
+    ctx: &CommandContext<NetworkRenameArgs>,
+    args: NetworkRenameArgs,
 ) -> Result<i32> {
     let renamed = crate::client::hub::rename(&ctx.paths, args.member, args.name).await?;
     let message = renamed_message(&renamed, UnixTime::now());

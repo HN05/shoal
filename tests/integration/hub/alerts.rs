@@ -128,7 +128,7 @@ fn a_revoked_machine_s_alerts_leave_the_other_machines() {
     let on_laptop = workspace(&laptop, "on-laptop");
     send_up(&laptop, &on_laptop, "from the laptop");
     shown(&hub, "from the laptop");
-    hub.ok(&["hub", "revoke", "laptop"]);
+    hub.ok(&["network", "revoke", "laptop"]);
     wait_for("the laptop's alert to go", || {
         let alerts = users_alerts(&hub);
         (!alerts
@@ -205,7 +205,7 @@ fn a_sender_that_moved_withdraws_its_alert_from_the_machine_that_keeps_it() {
     // once, naming that machine.
     reroute(&laptop, Some("false"));
     wait_for("the hub to see the laptop offline", || {
-        let members = hub.ok(&["hub", "ls"])["members"].clone();
+        let members = hub.ok(&["network", "ls"])["members"].clone();
         let laptop = (members.as_array().unwrap().iter()).find(|m| m["name"] == "laptop")?;
         (laptop["connected"] == false).then_some(())
     });

@@ -251,7 +251,7 @@ pub struct SshDestination {
 /// Another machine joined to the same hub.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MachineDestination {
-    /// Its name, or its ID as `shoal hub ls` shows it, as the move names it.
+    /// Its name, or its ID as `shoal network ls` shows it, as the move names it.
     pub machine: String,
     /// The machine `machine` named once the daemon took the move. Each later
     /// step goes to it, though another machine come to have that name.

@@ -58,7 +58,7 @@ pub enum SessionsCommand {
     ///
     /// The pause lasts through daemon restarts until shoal unpause. Every agent stops as shoal
     /// stop stops it, saving its session, and the spaces with something to do, an agent working
-    /// or waiting to be restored, go to other connected machines of the hub, a chat in a
+    /// or waiting to be restored, go to the network's other connected machines, a chat in a
     /// workspace's worktree with that workspace; the CI jobs this machine runs end to run again
     /// elsewhere, reviews wait in the queue, and demos stop. An alert names where each space went,
     /// or why it stays.
@@ -166,7 +166,7 @@ pub struct RestoreArgs {
     )]
     pub all: bool,
     /// Discard the agents of the spaces of this joined machine instead, as --all does here,
-    /// with --discard-agent, by the number or name shoal hub ls shows, or its ID; without a
+    /// with --discard-agent, by the number or name shoal network ls shows, or its ID; without a
     /// value, this machine. Repeatable.
     #[arg(
         long = "machine",
@@ -255,7 +255,7 @@ pub struct RestartArgs {
 
 #[derive(Debug, Args)]
 pub struct PauseArgs {
-    /// Pause this joined machine instead, by the number or name shoal hub ls shows, or its ID;
+    /// Pause this joined machine instead, by the number or name shoal network ls shows, or its ID;
     /// without a value, this machine.
     #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
     pub machine: Option<MachineSelector>,
@@ -263,7 +263,7 @@ pub struct PauseArgs {
 
 #[derive(Debug, Args)]
 pub struct UnpauseArgs {
-    /// Unpause this joined machine instead, by the number or name shoal hub ls shows, or its ID;
+    /// Unpause this joined machine instead, by the number or name shoal network ls shows, or its ID;
     /// without a value, this machine.
     #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
     pub machine: Option<MachineSelector>,
@@ -342,7 +342,7 @@ pub struct DemoArgs {
 pub struct CaffeinateArgs {
     /// The keep_awake level to put in effect; omit it to choose one.
     pub level: Option<shoal_protocol::keep_awake::KeepAwake>,
-    /// Caffeinate this joined machine instead, by the number or name shoal hub ls shows, or
+    /// Caffeinate this joined machine instead, by the number or name shoal network ls shows, or
     /// its ID; without a value, this machine.
     #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
     pub machine: Option<MachineSelector>,
@@ -435,7 +435,7 @@ pub struct QueueStartArgs {
     #[arg(long)]
     pub attach: bool,
     /// For a start that waits in the hub's pool, the machine that starts
-    /// it, by the number or name shoal hub ls shows, or its ID; without a
+    /// it, by the number or name shoal network ls shows, or its ID; without a
     /// value, this machine. Left out, the hub's placement picks one.
     #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
     pub machine: Option<shoal_protocol::hub::MachineSelector>,

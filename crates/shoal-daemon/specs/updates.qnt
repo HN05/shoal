@@ -97,7 +97,7 @@ module updates {
     keepOperations,
   }
 
-  // `shoal hub join` reaches the daemon.
+  // `shoal network join` reaches the daemon.
   action requestJoin = all {
     join == JoinIdle,
     not(joined),

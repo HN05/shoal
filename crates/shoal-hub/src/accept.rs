@@ -223,7 +223,7 @@ impl Hub {
             return Ok(Err(refusal(
                 RefusalReason::Duplicate,
                 format!(
-                    "another machine holds the link of {} {}, as one with a copy of its state directory does; run shoal hub join there to join as a machine of its own",
+                    "another machine holds the link of {} {}, as one with a copy of its state directory does; run shoal network join there to join as a machine of its own",
                     member.kind, member.name
                 ),
             )));
@@ -295,7 +295,7 @@ impl Hub {
                     None => {
                         return Ok(Err(refusal(
                             RefusalReason::Proof,
-                            "the hub has no such member; run shoal hub join to join it again",
+                            "the hub has no such member; run shoal network join to join it again",
                         )));
                     }
                 }
@@ -337,7 +337,7 @@ impl Hub {
         if !admitted {
             return Ok(Err(refusal(
                 RefusalReason::Code,
-                "the pairing code is unknown, used or expired; run shoal hub pair for a new one",
+                "the pairing code is unknown, used or expired; run shoal network pair for a new one",
             )));
         }
         self.join_member(joining).await.map(Ok)
@@ -657,7 +657,7 @@ fn revoked(member: &Member) -> Refusal {
     refusal(
         RefusalReason::Revoked,
         format!(
-            "the hub revoked the credential of {} {}; run shoal hub join to join it again",
+            "the hub revoked the credential of {} {}; run shoal network join to join it again",
             member.kind, member.name
         ),
     )

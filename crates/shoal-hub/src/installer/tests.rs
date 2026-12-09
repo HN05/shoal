@@ -96,7 +96,7 @@ fn the_installer_installs_the_hubs_version_and_joins_with_the_code() {
     );
     assert_eq!(
         fs::read_to_string(&calls).unwrap(),
-        format!("daemon install\nhub join {code}\n")
+        format!("daemon install\nnetwork join {code}\n")
     );
 }
 
@@ -112,7 +112,7 @@ fn the_installer_keeps_an_installation_it_finds() {
     let output = install(&home, &releases, "code");
     assert!(!output.status.success(), "{}", printed(&output));
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("shoal hub join"),
+        String::from_utf8_lossy(&output.stderr).contains("shoal network join"),
         "{}",
         printed(&output)
     );

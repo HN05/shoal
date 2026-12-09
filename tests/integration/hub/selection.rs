@@ -41,7 +41,7 @@ fn running_on_laptop() -> (Base, Base, String) {
 fn offline(hub: &Base, laptop: &Base) {
     reroute(laptop, Some("false"));
     wait_for("the hub to see the laptop go", || {
-        let members = hub.ok(&["hub", "ls"])["members"].clone();
+        let members = hub.ok(&["network", "ls"])["members"].clone();
         let laptop = (members.as_array().unwrap().iter()).find(|member| member["name"] == "laptop");
         (laptop?["connected"] == false).then_some(())
     });
@@ -58,7 +58,7 @@ fn stop_and_resume_take_the_spaces_another_machine_reports_by_its_name_or_number
     });
     reported(&hub, &work, |space| space["resumable"] == "saved");
 
-    let members = hub.ok(&["hub", "ls"])["members"].clone();
+    let members = hub.ok(&["network", "ls"])["members"].clone();
     let listed = (members.as_array().unwrap().iter())
         .find(|member| member["name"] == "laptop")
         .unwrap();
@@ -95,7 +95,7 @@ fn a_resume_by_machine_skips_an_offline_machine_s_spaces() {
     reported(&hub, &work, |space| space["resumable"] == "saved");
     offline(&hub, &laptop);
 
-    let members = hub.ok(&["hub", "ls"])["members"].clone();
+    let members = hub.ok(&["network", "ls"])["members"].clone();
     let listed = (members.as_array().unwrap().iter())
         .find(|member| member["name"] == "laptop")
         .unwrap();

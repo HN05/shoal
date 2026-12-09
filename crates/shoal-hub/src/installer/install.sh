@@ -12,7 +12,7 @@ fail() {
 	exit 1
 }
 
-[ $# -eq 1 ] || fail "give the pairing code from shoal hub pair: sh -s -- '<code>'"
+[ $# -eq 1 ] || fail "give the pairing code from shoal network pair: sh -s -- '<code>'"
 code=$1
 
 case $(uname -s) in
@@ -39,7 +39,7 @@ fi
 
 for existing in "$place/$entry" "$bin/shoal"; do
 	if [ -e "$existing" ] || [ -L "$existing" ]; then
-		fail "$existing exists already; where Shoal is installed, run shoal hub join '<code>' instead"
+		fail "$existing exists already; where Shoal is installed, run shoal network join '<code>' instead"
 	fi
 done
 
@@ -88,4 +88,4 @@ case ":$PATH:" in
 esac
 
 "$executable" daemon install
-"$executable" hub join "$code"
+"$executable" network join "$code"

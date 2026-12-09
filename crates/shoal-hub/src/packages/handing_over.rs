@@ -46,8 +46,8 @@ enum Route {
     Own(MemberId),
 }
 
-/// Why a machine in no hub keeps the spaces a pause would hand over.
-const IN_NO_HUB: &str = "this machine is in no hub";
+/// Why a machine in no network keeps the spaces a pause would hand over.
+const IN_NO_NETWORK: &str = "this machine is in no network";
 
 impl Hub {
     /// Whether this machine hands its spaces over as it is `leaving`: one
@@ -95,7 +95,7 @@ impl Hub {
             .collect();
         let route = match hands_over {
             true => self.begin_handing(daemon, &spaces).await,
-            false => Err(IN_NO_HUB.to_owned()),
+            false => Err(IN_NO_NETWORK.to_owned()),
         };
         let route = match route {
             Ok(route) => route,

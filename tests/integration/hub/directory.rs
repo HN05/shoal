@@ -36,7 +36,7 @@ pub(super) fn join(machine: &Base, hub: &Base, name: &str) -> String {
         shoal_binary(),
         hub.root.path().join("state").display()
     );
-    let membership = machine.ok(&["hub", "join", "--connect", &connect, "--name", name]);
+    let membership = machine.ok(&["network", "join", "--connect", &connect, "--name", name]);
     wait_for("the link to the hub", || {
         (machine.ok(&["status"])["daemon"]["hub"]["connected"] == true).then_some(())
     });
@@ -59,7 +59,7 @@ fn numbers_from_hub(machine: &Base) -> bool {
 }
 
 pub(super) fn hub_machine(hub: &Base) -> String {
-    let members = hub.ok(&["hub", "ls"])["members"].clone();
+    let members = hub.ok(&["network", "ls"])["members"].clone();
     let own = (members.as_array().unwrap().iter()).find(|member| member["hub"] == true);
     own.unwrap()["id"].as_str().unwrap().to_owned()
 }

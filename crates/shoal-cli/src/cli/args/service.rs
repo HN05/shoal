@@ -30,10 +30,10 @@ pub enum ServiceCommand {
         #[command(subcommand)]
         command: DaemonCommand,
     },
-    /// Pair your machines and devices with the hub, join it and leave it.
-    Hub {
+    /// Pair your machines and devices into a network through its hub, join it and leave it.
+    Network {
         #[command(subcommand)]
-        command: super::hub::HubCommand,
+        command: super::network::NetworkCommand,
     },
 }
 
@@ -193,7 +193,7 @@ pub struct DaemonSlowArgs {
     /// Only units that ended within this long, such as 10m or 1h.
     #[arg(long, value_name = "DURATION")]
     pub since: Option<shoal_core::span::Span>,
-    /// Read this joined machine's record instead, by the number or name shoal hub ls shows, or
+    /// Read this joined machine's record instead, by the number or name shoal network ls shows, or
     /// its ID; without a value, this machine.
     #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
     pub machine: Option<shoal_protocol::hub::MachineSelector>,

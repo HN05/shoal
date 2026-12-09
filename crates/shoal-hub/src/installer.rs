@@ -1,4 +1,4 @@
-//! The install script the hub's listener serves, which `shoal hub pair`
+//! The install script the hub's listener serves, which `shoal network pair`
 //! names.
 use http_body_util::{BodyExt as _, Full};
 use hyper::{

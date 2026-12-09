@@ -254,7 +254,7 @@ impl Hub {
         parent: &SpaceId,
     ) -> Result<()> {
         let Some((_, directory)) = self.directory_or_known(daemon).await? else {
-            bail!("this machine is in no hub that lists space {parent}");
+            bail!("this machine is in no network that lists space {parent}");
         };
         let Some(listed) = (directory.tree_spaces()).find(|listed| &listed.space.id == parent)
         else {

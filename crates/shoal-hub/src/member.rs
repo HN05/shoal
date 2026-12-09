@@ -360,7 +360,7 @@ impl Hub {
         }
         if joined.revoked {
             return Ok(Attempt::Idle(Some(
-                "the hub revoked this machine's credential; run shoal hub join to join it again"
+                "the hub revoked this machine's credential; run shoal network join to join it again"
                     .into(),
             )));
         }
@@ -655,7 +655,7 @@ fn unlinked(joined: bool, problem: Option<String>) -> Refused {
     match (joined, problem) {
         (false, _) => Refused::new(
             Reason::NotFound,
-            "this machine is not the hub and joined none; run shoal hub join, or set [machine.hub] enabled on the hub",
+            "this machine is not the hub and joined none; run shoal network join, or set [machine.hub] enabled on the hub",
         ),
         (true, Some(problem)) => Refused::new(
             Reason::MachineUnreachable,

@@ -472,7 +472,7 @@ fn file_arguments_complete_paths() {
     }
     // A pairing code shares the `code` ID but names no file.
     assert_ne!(
-        argument(&["hub", "join"], "code").get_value_hint(),
+        argument(&["network", "join"], "code").get_value_hint(),
         FilePath
     );
 }
@@ -648,7 +648,7 @@ fn record_flags_complete_their_records() {
         (&["resume"], "machine", Target::Machines),
         (&["start"], "machine", Target::Machines),
         (&["move"], "machine", Target::Machines),
-        (&["hub", "revoke"], "member", Target::HubMembers),
+        (&["network", "revoke"], "member", Target::NetworkMembers),
         (&["release", "hold"], "name", Target::Holds),
         (&["acquire", "sim"], "runtime", Target::SimulatorRuntimes),
         (&["acquire", "sim"], "device", Target::SimulatorDevices),

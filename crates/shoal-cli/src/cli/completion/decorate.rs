@@ -53,7 +53,7 @@ pub(super) enum Target {
     /// The hub's machines.
     Machines,
     /// The hub's machines and devices.
-    HubMembers,
+    NetworkMembers,
     Holds,
     SimulatorRuntimes,
     SimulatorDevices,
@@ -266,7 +266,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
             Some(Target::RunningDemos)
         }
         ("machine" | "machines", _, _) => Some(Target::Machines),
-        ("member", "hub", _) => Some(Target::HubMembers),
+        ("member", "network", _) => Some(Target::NetworkMembers),
         ("files", "files", "cp" | "rm") => Some(Target::AttachedFiles),
         ("ids", "files", "add" | "cp") => Some(Target::AttachedFileIds),
         ("remove_blocker", "", "progress") => Some(Target::Blockers),

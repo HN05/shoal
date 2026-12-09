@@ -222,7 +222,7 @@ fn opening_a_demo_on_an_offline_machine_fails_at_once_naming_it() {
     let (laptop, space, _) = laptop_demo(&hub);
     reroute(&laptop, Some("false"));
     wait_for("the hub to see the laptop go", || {
-        let members = hub.ok(&["hub", "ls"])["members"].clone();
+        let members = hub.ok(&["network", "ls"])["members"].clone();
         let laptop = (members.as_array().unwrap().iter()).find(|member| member["name"] == "laptop");
         (laptop?["connected"] == false).then_some(())
     });

@@ -14,8 +14,9 @@ use super::LeafCommand;
 use crate::cli::{
     Cli,
     args::{
-        approvals, changes, ci, coordination, create, hub, integration, internal, items, lifecycle,
-        merge, repository, resources, run, service, sessions, space, threads, transfer, workspace,
+        approvals, changes, ci, coordination, create, integration, internal, items, lifecycle,
+        merge, network, repository, resources, run, service, sessions, space, threads, transfer,
+        workspace,
     },
 };
 
@@ -132,12 +133,6 @@ pins! {
     forge_download: repository::DownloadArgs,
     forge_reactions: repository::ReactionsArgs,
     history_sim: resources::HistorySimArgs,
-    hub_join: hub::JoinArgs,
-    hub_leave: hub::HubLeaveArgs,
-    hub_ls: hub::HubLsArgs,
-    hub_pair: hub::HubPairArgs,
-    hub_rename: hub::HubRenameArgs,
-    hub_revoke: hub::HubRevokeArgs,
     inbox: space::InboxArgs,
     internal_env: internal::EnvArgs => samples::environment::exported(),
     internal_events: internal::EventsArgs => samples::events::items(),
@@ -153,6 +148,12 @@ pins! {
     list: space::ListArgs,
     log: space::LogArgs => samples::log::entries(),
     merge: merge::MergeArgs,
+    network_join: network::JoinArgs,
+    network_leave: network::NetworkLeaveArgs,
+    network_ls: network::NetworkLsArgs,
+    network_pair: network::NetworkPairArgs,
+    network_rename: network::NetworkRenameArgs,
+    network_revoke: network::NetworkRevokeArgs,
     r#move: transfer::MoveArgs,
     pause: sessions::PauseArgs,
     pr_close: changes::PrCloseArgs,

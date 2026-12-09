@@ -92,7 +92,7 @@ impl Typed {
                 agents::checkpoints(&paths, source).await
             }
             Target::Machines => machines::members(&paths, true).await,
-            Target::HubMembers => machines::members(&paths, false).await,
+            Target::NetworkMembers => machines::members(&paths, false).await,
             Target::KeptBranches => {
                 repository::kept_branches(&paths, self.cleanup_repository.clone()).await
             }
