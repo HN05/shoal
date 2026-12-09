@@ -332,8 +332,8 @@ fn a_scoped_start_runs_its_agent_here_as_the_childs() {
 }
 
 /// A scoped caller's blocked start records its workspace below the caller
-/// at once, with its agent queued there, and creates the worktree on the
-/// blocker's branch once the blocker is done.
+/// at once, with its agent queued there, and creates the worktree from the
+/// default branch once the blocker is done, building on none of its work.
 #[test]
 fn a_scoped_start_records_a_blocked_workspace_at_once() {
     let fixture = Fixture::with_config(Some("[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\n"));
@@ -381,7 +381,11 @@ fn a_scoped_start_records_a_blocked_workspace_at_once() {
     let path = Path::new(child["path"].as_str().unwrap()).to_owned();
     assert!(!path.exists());
     fixture.ok(&["done", &blocker]);
-    wait_until("the child's worktree", || path.join("blocked-on").exists());
+    let child = fixture.id("child");
+    wait_until("the child's worktree", || {
+        fixture.ok(&["status", &child])["workspace"]["state"] == "ready"
+    });
+    assert!(!path.join("blocked-on").exists());
 }
 
 #[test]
