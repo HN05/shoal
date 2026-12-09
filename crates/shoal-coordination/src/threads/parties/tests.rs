@@ -1,11 +1,11 @@
 use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::approvals::{Asking, OutsideReach};
-use shoal_protocol::threads::Thread;
+use shoal_protocol::threads::{OutcomeKind, Resolving, Thread};
 
 use crate::{
     scope::Caller,
     stand_in::Fixture,
-    threads::tests::{Tree, caller, full, open, post, reading, send, tree},
+    threads::tests::{Tree, caller, finding, full, open, post, reading, send, tree},
 };
 
 /// The tree with a thread its child opened with its parent, which holds
@@ -73,4 +73,21 @@ async fn a_space_that_only_reads_a_thread_posts_nothing_in_it() {
     );
     let refused = format!("{:#}", posted.await.unwrap_err());
     assert!(refused.contains("take no part"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_space_reads_another_space_s_finding_but_resolving_it_names_its_coordinator() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = finding(fixture, &tree.child, &tree.sibling).await;
+    let beside = caller(&tree.beside);
+    read(fixture, &beside, &thread).await.unwrap();
+    let fixed = Resolving {
+        outcome: Some(OutcomeKind::Fixed),
+        ..Resolving::default()
+    };
+    let resolved = (fixture.coordination).resolve_thread(&**fixture, &beside, full(&thread), fixed);
+    let refused = format!("{:#}", resolved.await.unwrap_err());
+    let coordinator = format!(" {} coordinates it", tree.parent.name);
+    assert!(refused.ends_with(&coordinator), "{refused}");
 }

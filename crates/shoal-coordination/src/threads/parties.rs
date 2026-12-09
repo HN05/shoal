@@ -1,6 +1,6 @@
 //! Who takes part in a thread and what each may do.
 use crate::{Coordination, daemon::Daemon};
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -261,20 +261,28 @@ impl Coordination {
 
     /// The side of `thread` whose current party `caller` acts for, which
     /// forwards that side's role and resolves; refused for any other
-    /// caller.
+    /// caller, as one that may not control the holder, which names who
+    /// coordinates it.
     pub(super) async fn acting_side(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         thread: &Thread,
     ) -> Result<Side> {
-        (self.current_side(daemon, caller, thread).await?).with_context(|| {
-            format!(
-                "thread {} is between {} and {}; only they forward or resolve it",
-                thread.number.thread(),
-                thread.party(Side::Opener),
-                thread.party(Side::Holder)
-            )
+        if let Some(side) = self.current_side(daemon, caller, thread).await? {
+            return Ok(side);
+        }
+        let message = format!(
+            "thread {} is between {} and {}; only they forward or resolve it",
+            thread.number.thread(),
+            thread.party(Side::Opener),
+            thread.party(Side::Holder)
+        );
+        Err(match &thread.holder {
+            Holder::Space(holder) => {
+                (self.outside_scope(daemon, caller, &holder.id, message, Question::Control)).await?
+            }
+            Holder::User => anyhow::Error::msg(message),
         })
     }
 
