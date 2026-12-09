@@ -369,7 +369,7 @@ fn told_above(above: SpaceId, event: Event<'_>, machine: &str) -> Told {
 
 fn push_outbox(tx: &Write<'_>, call: &Call) -> Result<()> {
     let state = tx.state();
-    let last = state.all::<OutboxKind>().map(|kept| kept.seq).last();
+    let last = state.all::<OutboxKind>().next_back().map(|kept| kept.seq);
     let outgoing = Outgoing {
         seq: last.unwrap_or(0) + 1,
         call: kept_messages::keep(call)?,

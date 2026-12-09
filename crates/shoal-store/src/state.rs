@@ -48,8 +48,8 @@ impl State {
         records.records.get(key).map(typed::<K>)
     }
 
-    /// Every record of `K`, by key.
-    pub fn all<K: Kind>(&self) -> impl Iterator<Item = &K::Record> + use<'_, K> {
+    /// Every record of `K`, by key, from either end.
+    pub fn all<K: Kind>(&self) -> impl DoubleEndedIterator<Item = &K::Record> + use<'_, K> {
         let records = self.kinds.get(K::NAME).map(|records| &records.records);
         (records.into_iter())
             .flat_map(|records| records.values())

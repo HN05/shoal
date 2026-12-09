@@ -346,7 +346,7 @@ pub(super) fn push(
     expires_at: UnixTime,
 ) -> Result<()> {
     let state = tx.state();
-    let last = state.all::<HeldKind>().map(|held| held.seq).last();
+    let last = state.all::<HeldKind>().next_back().map(|held| held.seq);
     let stored = StoredHeld {
         seq: last.unwrap_or(0) + 1,
         member_id: to.clone(),
