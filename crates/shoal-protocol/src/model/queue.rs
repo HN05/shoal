@@ -111,7 +111,8 @@ pub enum HeldBy {
     Hub,
     /// The proxy of a running agent found the upstream the entry would
     /// send its requests to under `limit`, which stands until `until`: for
-    /// `model`, at `upstream` when its proxy sends its own key.
+    /// `model`, at `upstream` when its proxy sends its own key. The daemon
+    /// sends a refused request again at `next_probe`, when it will.
     UpstreamLimit {
         limit: crate::executions::ServiceLimit,
         until: crate::time::UnixTime,
@@ -119,6 +120,8 @@ pub enum HeldBy {
         model: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         upstream: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next_probe: Option<crate::time::UnixTime>,
     },
 }
 

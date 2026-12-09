@@ -34,6 +34,7 @@
           "held_by": {
             "limit": "rate_limited",
             "model": "glm-5.3",
+            "next_probe": 1795899400,
             "reason": "upstream_limit",
             "until": 1795900000,
             "upstream": "https://gateway.example"

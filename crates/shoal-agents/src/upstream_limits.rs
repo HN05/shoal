@@ -7,6 +7,7 @@ use std::{collections::HashMap, fmt::Display, time::Duration};
 
 use crate::time::UnixTime;
 use anyhow::Result;
+use shoal_core::paths::StateFiles as _;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::agent::Agent;
@@ -22,6 +23,7 @@ use crate::model::HeldBy;
 pub use shoal_protocol::executions::UpstreamLimit;
 
 pub mod holds;
+pub mod probes;
 pub mod standing;
 
 use standing::{Key, Met, Route};
@@ -78,22 +80,37 @@ impl Agents {
         let Some(key) = Key::of(key, tool.clone()) else {
             return Ok(());
         };
-        let lifted = {
-            let mut limits = self.upstream_limits.lock().unwrap();
-            limits.learn_account(tool.as_ref(), &key);
-            limits.lift(&key)
-        };
+        (self.upstream_limits.lock().unwrap()).learn_account(tool.as_ref(), &key);
+        let why = format!("the upstream answered execution {execution}");
+        self.lift_upstream_limit(&key, why).await;
+        Ok(())
+    }
+
+    /// Lift the limits of `key` for `why`, forgetting the requests kept to
+    /// probe it, and let the queue decide again when one stood.
+    async fn lift_upstream_limit(&self, key: &Key, why: impl Display) {
+        let lifted = self.upstream_limits.lock().unwrap().lift(key);
+        self.forget_refused_requests(key).await;
         if lifted.is_empty() {
-            return Ok(());
+            return;
         }
         for (reporter, met) in lifted {
-            log!(
-                "{} lifted: the upstream answered execution {execution}",
-                Reported(&reporter, &key, met)
-            );
+            log!("{} lifted: {why}", Reported(&reporter, key, met));
         }
         self.follow_up(FollowUps::wake_queue());
-        Ok(())
+    }
+
+    /// Remove the requests proxies kept of `key`, whose limit lifted.
+    async fn forget_refused_requests(&self, key: &Key) {
+        let Some(key) = key.limit_key() else {
+            return;
+        };
+        let dir = self.paths.refused_requests();
+        let removed =
+            tokio::task::spawn_blocking(move || shoal_core::proxy::refused::remove_key(&dir, &key));
+        if let Ok(Err(error)) = removed.await {
+            log!("forget the refused requests of a lifted upstream limit: {error:#}");
+        }
     }
 
     /// Keep `limit`, standing, for `execution`, logging it when it changed.
@@ -109,12 +126,11 @@ impl Agents {
             log!("upstream limit of execution {execution}, which runs no known tool, ignored");
             return Ok(());
         };
-        let changed = (self.upstream_limits.lock().unwrap()).keep(
-            &execution,
-            tool.as_ref(),
-            key.clone(),
-            met,
-        );
+        let changed = {
+            let mut limits = self.upstream_limits.lock().unwrap();
+            limits.refused(&key, UnixTime::now(), limit.retry_at);
+            limits.keep(&execution, tool.as_ref(), key.clone(), met)
+        };
         if changed {
             log!("{}", Reported(&execution, &key, met));
         }
@@ -165,14 +181,10 @@ impl Agents {
         }
         (queued.into_iter())
             .filter_map(|queued| {
-                let sends = holds::Sends {
-                    last: (queued.execution.as_ref()).and_then(|id| limits.last(id).cloned()),
-                    account: limits.account(&queued.tool).cloned(),
-                    tool: queued.tool,
-                    model: queued.model,
-                    route: queued.route,
-                };
-                Some((queued.entry, holds::held_by(&sends, &standing)?))
+                let sends = sends(&limits, &queued);
+                let (key, met) = holds::holding(&sends, &standing)?;
+                let next_probe = limits.next_probe(key, met);
+                Some((queued.entry, holds::held_by(key, met, next_probe)))
             })
             .collect()
     }
@@ -185,6 +197,17 @@ impl Agents {
             .unwrap()
             .standing(now)
             .is_empty()
+    }
+}
+
+/// What `queued` would send its requests as, by what `limits` learned.
+fn sends(limits: &standing::Limits, queued: &QueuedSender) -> holds::Sends {
+    holds::Sends {
+        last: (queued.execution.as_ref()).and_then(|id| limits.last(id).cloned()),
+        account: limits.account(&queued.tool).cloned(),
+        tool: queued.tool.clone(),
+        model: queued.model.clone(),
+        route: queued.route.clone(),
     }
 }
 

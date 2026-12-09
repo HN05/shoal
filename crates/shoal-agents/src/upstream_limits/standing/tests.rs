@@ -105,3 +105,42 @@ fn a_gone_proxys_limits_go_while_its_last_key_stays_for_its_restore() {
     limits.forget_execution(&execution);
     assert_eq!(limits.last(&execution), None);
 }
+
+#[test]
+fn a_keys_last_attempt_is_its_later_refusal_or_probe() {
+    let mut limits = Limits::default();
+    let execution = ExecutionId::from("e");
+    limits.keep(&execution, None, on("opus"), until(9_000));
+    limits.refused(&on("opus"), UnixTime::from_seconds(1_000), None);
+    limits.probed(&on("opus"), UnixTime::from_seconds(1_600));
+    let attempts = limits.attempts(&on("opus")).copied().unwrap();
+    assert_eq!(attempts.last(), UnixTime::from_seconds(1_600));
+    // A refusal reported late counts from when it came, not before.
+    let retry_at = Some(UnixTime::from_seconds(4_000));
+    limits.refused(&on("opus"), UnixTime::from_seconds(2_000), retry_at);
+    let attempts = limits.attempts(&on("opus")).copied().unwrap();
+    assert_eq!(
+        (attempts.last(), attempts.retry_at),
+        (UnixTime::from_seconds(2_000), retry_at)
+    );
+}
+
+#[test]
+fn a_lifted_or_lapsed_key_forgets_its_attempts_and_probe_request() {
+    let mut limits = Limits::default();
+    let execution = ExecutionId::from("e");
+    for (model, end) in [("opus", 9_000), ("haiku", 2_000)] {
+        limits.keep(&execution, None, on(model), until(end));
+        limits.refused(&on(model), UnixTime::from_seconds(1_000), None);
+    }
+    let chosen = [(on("opus"), execution.clone()), (on("haiku"), execution)];
+    limits.choose_probe_requests(chosen.into_iter().collect());
+    assert_eq!(
+        limits.forget_lapsed(UnixTime::from_seconds(3_000)),
+        [on("haiku")]
+    );
+    assert!(limits.attempts(&on("haiku")).is_none());
+    assert!(limits.probe_request(&on("opus")).is_some());
+    limits.lift(&on("opus"));
+    assert!(limits.attempts(&on("opus")).is_none() && limits.probe_request(&on("opus")).is_none());
+}

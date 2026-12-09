@@ -1,6 +1,6 @@
 //! The upstream limits proxies reported, by the execution whose proxy met
-//! each and the key it belongs to, with the key each execution last met
-//! and the account each tool's proxy sends.
+//! each and the key it belongs to, with the key each execution last met,
+//! the account each tool's proxy sends, and when each key was last tried.
 use std::collections::HashMap;
 
 use shoal_ids::execution_ids::ExecutionId;
@@ -44,6 +44,18 @@ impl Key {
         })
     }
 
+    /// The key a proxy that sends its own key reports for it; none for one
+    /// that sends each agent's own login, whose reports name no account.
+    pub fn limit_key(&self) -> Option<LimitKey> {
+        match &self.route {
+            Route::Account(account) => Some(LimitKey {
+                account: Some(account.clone()),
+                model: self.model.clone(),
+            }),
+            Route::Tool(_) => None,
+        }
+    }
+
     /// The upstream its requests went to, when its proxy names one.
     pub fn upstream(&self) -> Option<&str> {
         match &self.route {
@@ -74,6 +86,26 @@ impl Met {
     }
 }
 
+/// When requests of a key were last tried while its limit stood.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Attempts {
+    /// When a proxy last reported a refusal of the key's.
+    pub refused: UnixTime,
+    /// When that refusal's `Retry-After` said to try again.
+    pub retry_at: Option<UnixTime>,
+    /// When the daemon last probed the key.
+    pub probed: Option<UnixTime>,
+}
+
+impl Attempts {
+    /// When a request of the key last went: the later of its last refusal
+    /// and its last probe.
+    pub fn last(&self) -> UnixTime {
+        self.probed
+            .map_or(self.refused, |probed| probed.max(self.refused))
+    }
+}
+
 /// The limits the daemon knows of, in memory.
 #[derive(Debug, Default)]
 pub struct Limits {
@@ -85,6 +117,11 @@ pub struct Limits {
     /// The account each tool's proxy last reported a limit or an answer
     /// of, which its queued agents would send.
     accounts: HashMap<Agent, UpstreamAccount>,
+    /// When each key's requests were last tried.
+    attempts: HashMap<Key, Attempts>,
+    /// The execution whose kept request a probe of each key sends, as the
+    /// last probe pass chose it.
+    probe_requests: HashMap<Key, ExecutionId>,
 }
 
 impl Limits {
@@ -101,6 +138,65 @@ impl Limits {
         self.last.insert(execution.clone(), key.clone());
         let previous = (self.met.entry(execution.clone()).or_default()).insert(key, met);
         previous != Some(met)
+    }
+
+    /// Note that a proxy reported a refusal of `key` at `at`, whose
+    /// `Retry-After` said to try again at `retry_at`.
+    pub fn refused(&mut self, key: &Key, at: UnixTime, retry_at: Option<UnixTime>) {
+        let attempts = (self.attempts.entry(key.clone())).or_insert(Attempts {
+            refused: at,
+            retry_at,
+            probed: None,
+        });
+        attempts.refused = attempts.refused.max(at);
+        attempts.retry_at = retry_at;
+    }
+
+    /// Note that the daemon probed `key` at `at`.
+    pub fn probed(&mut self, key: &Key, at: UnixTime) {
+        let attempts = (self.attempts.entry(key.clone())).or_insert(Attempts {
+            refused: at,
+            retry_at: None,
+            probed: None,
+        });
+        attempts.probed = Some(at);
+    }
+
+    /// When `key`'s requests were last tried, once a refusal was reported.
+    pub fn attempts(&self, key: &Key) -> Option<&Attempts> {
+        self.attempts.get(key)
+    }
+
+    /// Replace the executions whose kept requests probes send with
+    /// `requests`, by key.
+    pub fn choose_probe_requests(&mut self, requests: HashMap<Key, ExecutionId>) {
+        self.probe_requests = requests;
+    }
+
+    /// When the daemon probes `key`, whose limit `met` stands, if it will.
+    pub fn next_probe(&self, key: &Key, met: &Met) -> Option<UnixTime> {
+        let kept = self.probe_requests.contains_key(key);
+        super::probes::next_probe(key, met, self.attempts.get(key), kept)
+    }
+
+    /// The execution whose kept request a probe of `key` sends, if any.
+    pub fn probe_request(&self, key: &Key) -> Option<&ExecutionId> {
+        self.probe_requests.get(key)
+    }
+
+    /// Forget when the keys whose limits no longer stand at `now` were
+    /// tried, returning those keys.
+    pub fn forget_lapsed(&mut self, now: UnixTime) -> Vec<Key> {
+        let standing = self.standing(now);
+        let lapsed: Vec<Key> = (self.attempts.keys())
+            .filter(|key| !standing.contains_key(*key))
+            .cloned()
+            .collect();
+        for key in &lapsed {
+            self.attempts.remove(key);
+            self.probe_requests.remove(key);
+        }
+        lapsed
     }
 
     /// Note the account of `key` as the one `tool`'s proxy sends.
@@ -129,6 +225,8 @@ impl Limits {
 
     /// Lift the limits of `key`, on every execution, returning them.
     pub fn lift(&mut self, key: &Key) -> Vec<(ExecutionId, Met)> {
+        self.attempts.remove(key);
+        self.probe_requests.remove(key);
         let mut lifted = Vec::new();
         self.met.retain(|execution, met| {
             lifted.extend(met.remove(key).map(|met| (execution.clone(), met)));

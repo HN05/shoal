@@ -54,7 +54,8 @@ fn through_gateway(model: Option<&str>, account_name: Option<&str>) -> Sends {
 
 /// The model and upstream of what holds `sends`, if anything does.
 fn held(sends: &Sends, standing: &HashMap<Key, Met>) -> Option<(Option<String>, Option<String>)> {
-    match held_by(sends, standing)? {
+    let (key, met) = holding(sends, standing)?;
+    match held_by(key, met, None) {
         HeldBy::UpstreamLimit {
             model, upstream, ..
         } => Some((model, upstream)),

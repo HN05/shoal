@@ -1407,6 +1407,16 @@
                 "null"
               ]
             },
+            "next_probe": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UnixTime"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "reason": {
               "const": "upstream_limit",
               "type": "string"

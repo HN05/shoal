@@ -35,7 +35,7 @@ pub fn queued_in(name: Option<&str>, entry: &QueueEntry) -> String {
 /// `memory kept for api-tests`, a limit's setting, low disk space, a failed
 /// reading, `CPU: 97% busy, 95% level`, its space's move or the upstream
 /// limit of what it would send: `upstream rate limited on glm-5.3 at
-/// https://gateway until 12-09 21:00`.
+/// https://gateway until 12-09 21:00, next probe at 12-08 15:40`.
 pub fn held_by_label(held: &HeldBy) -> String {
     match *held {
         HeldBy::Memory { needed, left } => format!(
@@ -57,6 +57,7 @@ pub fn held_by_label(held: &HeldBy) -> String {
             until,
             ref model,
             ref upstream,
+            next_probe,
         } => {
             let limit = match limit {
                 ServiceLimit::RateLimited => "rate limited",
@@ -64,11 +65,13 @@ pub fn held_by_label(held: &HeldBy) -> String {
             };
             let model = model.as_ref().map(|model| format!(" on {model}"));
             let upstream = upstream.as_ref().map(|upstream| format!(" at {upstream}"));
+            let probe = next_probe.map(|at| format!(", next probe at {}", at.local_minutes()));
             format!(
-                "upstream {limit}{}{} until {}",
+                "upstream {limit}{}{} until {}{}",
                 model.unwrap_or_default(),
                 upstream.unwrap_or_default(),
-                until.local_minutes()
+                until.local_minutes(),
+                probe.unwrap_or_default()
             )
         }
     }

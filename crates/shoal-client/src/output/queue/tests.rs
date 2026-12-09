@@ -32,6 +32,7 @@ fn an_upstream_limit_names_its_model_and_upstream_when_it_knows_them() {
         until,
         model: model.map(str::to_owned),
         upstream: upstream.map(str::to_owned),
+        next_probe: None,
     };
     let at = until.local_minutes();
     assert_eq!(
@@ -41,6 +42,27 @@ fn an_upstream_limit_names_its_model_and_upstream_when_it_knows_them() {
     assert_eq!(
         held_by_label(&limit(Some("opus"), None)),
         format!("upstream rate limited on opus until {at}")
+    );
+}
+
+#[test]
+fn an_upstream_limit_names_its_next_probe_when_one_is_due() {
+    let until = shoal_protocol::time::UnixTime::from_seconds(1_700_000_000);
+    let next_probe = shoal_protocol::time::UnixTime::from_seconds(1_699_990_000);
+    let limit = HeldBy::UpstreamLimit {
+        limit: ServiceLimit::Exhausted,
+        until,
+        model: None,
+        upstream: None,
+        next_probe: Some(next_probe),
+    };
+    assert_eq!(
+        held_by_label(&limit),
+        format!(
+            "upstream out of quota until {}, next probe at {}",
+            until.local_minutes(),
+            next_probe.local_minutes()
+        )
     );
 }
 

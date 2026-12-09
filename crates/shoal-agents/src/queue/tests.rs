@@ -1200,6 +1200,7 @@ async fn an_upstream_limit_holds_the_queued_agents_of_its_key_while_others_start
             until,
             model: Some("opus".into()),
             upstream: Some(GATEWAY.into()),
+            next_probe: None,
         })
     );
     // Once its upstream answers again, it starts.
