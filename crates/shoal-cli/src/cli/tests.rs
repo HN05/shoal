@@ -193,7 +193,7 @@ fn the_daemon_permission_governs_the_service_commands() {
         vec!["shoal", "daemon", "install"],
         vec!["shoal", "daemon", "run"],
         vec!["shoal", "update"],
-        vec!["shoal", "hub", "update"],
+        vec!["shoal", "update", "--version", "0.40.2"],
     ] {
         let command = Cli::try_parse_from(&args).unwrap().command.unwrap();
         assert_eq!(

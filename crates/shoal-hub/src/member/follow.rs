@@ -65,7 +65,7 @@ impl Followed {
 /// Whether a release whose state version is `schema` reads the state this
 /// machine's daemon keeps at version `own`: an older one cannot start on
 /// state a newer release migrated past it.
-pub(super) fn reads_state(schema: i64, own: i64) -> bool {
+pub(crate) fn reads_state(schema: i64, own: i64) -> bool {
     schema >= own
 }
 

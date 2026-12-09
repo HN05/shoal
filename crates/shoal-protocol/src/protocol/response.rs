@@ -317,7 +317,7 @@ response_bodies! {
     Pairing(crate::hub::pairing::Pairing),
     Membership(crate::hub::Membership),
     LeftHub(crate::hub::Left),
-    HubUpdate(crate::hub::HubUpdate),
+    Updating(crate::hub::Updating),
     HubOverview(crate::hub::Overview),
     HubRevoked(crate::hub::Revoked),
     HubRenamed(crate::hub::Renamed),

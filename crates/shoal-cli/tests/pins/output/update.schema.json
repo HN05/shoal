@@ -1,33 +1,86 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "latest": {
-      "type": [
-        "string",
-        "null"
-      ]
+  "$defs": {
+    "Executable": {
+      "properties": {
+        "latest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "previous": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updated": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "updated",
+        "version",
+        "path"
+      ],
+      "type": "object"
     },
-    "path": {
-      "type": "string"
-    },
-    "previous": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "updated": {
-      "type": "boolean"
-    },
-    "version": {
-      "type": "string"
+    "HubUpdate": {
+      "properties": {
+        "installed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "previous": {
+          "type": "string"
+        },
+        "restarts": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "previous",
+        "restarts"
+      ],
+      "type": "object"
     }
   },
-  "required": [
-    "updated",
-    "version",
-    "path"
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Executable",
+      "properties": {
+        "on": {
+          "const": "this_machine",
+          "type": "string"
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    },
+    {
+      "$ref": "#/$defs/HubUpdate",
+      "properties": {
+        "on": {
+          "const": "hub",
+          "type": "string"
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    }
   ],
-  "title": "Update",
-  "type": "object"
+  "title": "Update"
 }

@@ -31,7 +31,9 @@ pub(super) async fn handle(
             Body::Membership(manager.hub.join_hub(&**manager, via, name).await?)
         }
         HubMethod::LeaveHub => Body::LeftHub(manager.hub.leave_hub().await?),
-        HubMethod::UpdateHub => Body::HubUpdate(manager.hub.update_hub(&**manager).await?),
+        HubMethod::UpdateHub { version } => {
+            Body::Updating(manager.hub.update_through_hub(&**manager, version).await?)
+        }
         HubMethod::HubMembers => Body::HubOverview(manager.hub.hub_overview(&**manager).await?),
         HubMethod::RevokeHubMember { member } => {
             Body::HubRevoked(manager.hub.revoke_hub_member(&**manager, member).await?)
@@ -92,8 +94,8 @@ async fn serve_placement(
 async fn authorize(manager: &Manager, method: &HubMethod, caller: &Caller) -> Result<()> {
     match method {
         HubMethod::HubMembers => Ok(()),
-        HubMethod::UpdateHub => {
-            let action = Action::new(PermissionKey::Daemon, "shoal hub update");
+        HubMethod::UpdateHub { .. } => {
+            let action = Action::new(PermissionKey::Daemon, "shoal update");
             manager.coordination.authorize_action(manager, caller, action).await
         }
         _ if caller.manages_hub() => Ok(()),
@@ -121,7 +123,7 @@ impl Checked for HubMethod {
             | Self::JoinHub { .. }
             | Self::LeaveHub
             | Self::HubMembers
-            | Self::UpdateHub
+            | Self::UpdateHub { .. }
             | Self::RevokeHubMember { .. }
             | Self::RenameHubMember { .. }
             | Self::ServePlacement

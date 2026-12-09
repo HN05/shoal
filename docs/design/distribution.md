@@ -48,7 +48,9 @@ the binary directly, without a shell.
 
 `shoal update` replaces a downloaded binary or bundle with a GitHub release. It
 leaves a Homebrew installation to Homebrew, so one package manager owns each
-installation.
+installation. On a machine joined to a hub, it updates the hub instead, as
+[the hub](hub.md#versions) describes, since the hub refuses a member of
+another release.
 
 ## Automatic updates
 

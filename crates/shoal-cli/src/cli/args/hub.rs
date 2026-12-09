@@ -20,12 +20,6 @@ pub enum HubCommand {
     Leave(HubLeaveArgs),
     /// List the hub's machines and devices, with its listener.
     Ls(HubLsArgs),
-    /// Install the latest release on the hub, from any machine that joined it.
-    ///
-    /// A managed hub daemon restarts on it once idle, and the machines that follow its version
-    /// install it too. A hub that Homebrew installed is refused: run brew upgrade hn05/tap/shoal
-    /// there.
-    Update(HubUpdateArgs),
     /// Revoke the credential of a machine or device, named by its number, ID or name.
     Revoke(HubRevokeArgs),
     /// Rename a machine or device, named by its number, ID or name.
@@ -44,9 +38,6 @@ pub struct HubLeaveArgs {}
 
 #[derive(Debug, Args)]
 pub struct HubLsArgs {}
-
-#[derive(Debug, Args)]
-pub struct HubUpdateArgs {}
 
 #[derive(Debug, Args)]
 pub struct HubRevokeArgs {

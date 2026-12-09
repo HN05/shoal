@@ -138,7 +138,6 @@ pins! {
     hub_pair: hub::HubPairArgs,
     hub_rename: hub::HubRenameArgs,
     hub_revoke: hub::HubRevokeArgs,
-    hub_update: hub::HubUpdateArgs,
     inbox: space::InboxArgs,
     internal_env: internal::EnvArgs => samples::environment::exported(),
     internal_events: internal::EventsArgs => samples::events::items(),

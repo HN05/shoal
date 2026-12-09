@@ -34,6 +34,8 @@ mod follow;
 mod join;
 mod open;
 
+pub(crate) use follow::reads_state;
+
 use connect::Transport;
 use open::{Expected, LinkRefused, Opened, Plan, Welcomed};
 
@@ -98,6 +100,9 @@ struct State {
     open: Option<Open>,
     /// Why the link is down.
     problem: Option<String>,
+    /// The hub's release, while the hub refuses this machine's link for
+    /// running another.
+    refused_for: Option<crate::updating::HubRelease>,
     /// Whether an attempt to open the link is under way.
     attempting: bool,
 }
@@ -200,6 +205,7 @@ impl Link {
         self.state.send_replace(State {
             open: Some(open),
             problem: None,
+            refused_for: None,
             attempting: false,
         });
     }
@@ -211,6 +217,24 @@ impl Link {
         self.state.send_replace(State {
             open: None,
             problem,
+            refused_for: None,
+            attempting: false,
+        });
+    }
+
+    /// The hub's release, while the hub refuses this machine's link for
+    /// running another.
+    pub(crate) fn refused_for_release(&self) -> Option<crate::updating::HubRelease> {
+        self.state.borrow().refused_for.clone()
+    }
+
+    /// Keep that the hub refused the link, with `problem`, for running
+    /// `release` rather than this machine's.
+    fn refused_for(&self, problem: &str, release: crate::updating::HubRelease) {
+        self.state.send_replace(State {
+            open: None,
+            problem: Some(shown(problem)),
+            refused_for: Some(release),
             attempting: false,
         });
     }
@@ -544,11 +568,18 @@ impl Hub {
         {
             log!("hub: could not record the revoked membership: {error:#}");
         }
-        self.member.down(Some(text));
         if let Some(hub) = hub_version {
-            self.follow_hub(daemon, member, &shown(&hub.version), hub.schema)
+            let release = crate::updating::HubRelease {
+                version: shown(&hub.version),
+                schema: hub.schema,
+            };
+            self.member.refused_for(&text, release.clone());
+            self.follow_hub(daemon, member, &release.version, release.schema)
                 .await;
-        } else if sealed || self.member.unsealed_alert.due() {
+            return Kept::Failed;
+        }
+        self.member.down(Some(text));
+        if sealed || self.member.unsealed_alert.due() {
             self.notify(
                 daemon,
                 About::named(None),

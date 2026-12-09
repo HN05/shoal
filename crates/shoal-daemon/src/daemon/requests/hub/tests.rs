@@ -1,11 +1,13 @@
+use shoal_protocol::hub::Updating;
+
 use super::handle;
-use crate::daemon::scope::Access;
+use crate::daemon::{answer::Answer, scope::Access};
 use crate::{
     daemon::{
         scope::Caller,
         test_support::{chat, manager, repository},
     },
-    protocol::HubMethod,
+    protocol::{Body, HubMethod},
 };
 
 fn caller(space: &shoal_ids::space_ids::SpaceId) -> Caller {
@@ -19,7 +21,7 @@ fn caller(space: &shoal_ids::space_ids::SpaceId) -> Caller {
 }
 
 #[tokio::test]
-async fn a_space_updates_the_hub_as_its_daemon_permission_allows() {
+async fn a_space_updates_as_its_daemon_permission_allows() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = (manager
@@ -37,18 +39,22 @@ async fn a_space_updates_the_hub_as_its_daemon_permission_allows() {
     let update = |space| {
         let manager = manager.clone();
         async move {
-            let caller = caller(space);
-            match handle(&manager, HubMethod::UpdateHub, &caller).await {
-                Ok(_) => String::new(),
-                Err(error) => format!("{error:#}"),
-            }
+            let update = HubMethod::UpdateHub { version: None };
+            handle(&manager, update, &caller(space)).await
         }
     };
-    let refused = update(&denied.id).await;
+    let Err(refused) = update(&denied.id).await else {
+        panic!("a space the daemon permission denies updated");
+    };
+    let refused = format!("{refused:#}");
     assert!(refused.contains("\"deny\""), "{refused}");
-    // Past its permission, it finds this machine joined no hub.
-    let allowed = update(&direct.id).await;
-    assert!(allowed.contains("joined none"), "{allowed}");
+    // Past its permission, it finds this machine in no hub, which installs
+    // the release itself.
+    let allowed = update(&direct.id).await.unwrap();
+    assert!(matches!(
+        allowed,
+        Answer::Body(Body::Updating(Updating::Here { version: None }))
+    ));
 }
 
 #[tokio::test]

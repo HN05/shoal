@@ -577,8 +577,7 @@ are the ones agents meet most:
 - `skip_queue`: starting agents, commands and jobs ahead of the queue, with
   `--now`, `--focus` or `queue start`.
 - `user_holds`: releasing the user's holds and removing what the user holds.
-- `daemon`: the daemon's service commands, `shoal update` and
-  `shoal hub update`.
+- `daemon`: the daemon's service commands and `shoal update`.
 - `notifications` and `decide`, each `deny` or `direct`: reading the user's
   alerts, and deciding the requests of the spaces below as the user does.
 
@@ -1314,10 +1313,10 @@ shells. `shoal setup` reruns the configured setup command and post-setup hook.
 
 ## Daemon
 
-Installing, starting, stopping and restarting the daemon, `shoal update`, and
-`shoal hub update`, which installs the latest release on the hub, follow the
-space's `daemon` [permission](#permitted-actions). Stopping the daemon stops
-every agent.
+Installing, starting, stopping and restarting the daemon, and `shoal update`,
+follow the space's `daemon` [permission](#permitted-actions). On a machine
+joined to a hub, `shoal update` installs the release on the hub, which its
+machines then follow. Stopping the daemon stops every agent.
 
 While a stop or restart waits for the daemon's own work, commands that start
 more work, such as `shoal rm`, wait. They run on the next daemon after a

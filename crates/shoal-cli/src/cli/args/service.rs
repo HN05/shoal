@@ -18,10 +18,12 @@ pub enum ServiceCommand {
         #[command(subcommand)]
         command: ConfigCommand,
     },
-    /// Replace a downloaded shoal with the latest GitHub release, or the one --version names.
+    /// Install the latest GitHub release, or the one --version names, here or on the hub.
     ///
-    /// --version installs exactly that release, older or newer, as a machine that joined a hub
-    /// does to follow the hub's version.
+    /// On a machine joined to a hub, the hub installs it, and the machines that follow its
+    /// version install it too. Elsewhere, it replaces this machine's downloaded shoal. --version
+    /// installs exactly that release, older or newer. A Homebrew installation is refused: run
+    /// brew upgrade hn05/tap/shoal there.
     Update(UpdateArgs),
     /// Install, start, stop or restart the local daemon.
     Daemon {

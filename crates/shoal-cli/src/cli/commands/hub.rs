@@ -8,7 +8,6 @@ mod membership;
 mod pairing;
 mod relay;
 mod renaming;
-mod updating;
 
 pub(in crate::cli::commands) use members::role_line;
 pub(in crate::cli::commands) use relay::relay;
@@ -21,6 +20,5 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: HubCommand) -> 
         HubCommand::Ls(args) => members::list(&ctx.typed(&args)).await,
         HubCommand::Revoke(args) => members::revoke(&ctx.typed(&args), args.member).await,
         HubCommand::Rename(args) => renaming::rename(&ctx.typed(&args), args).await,
-        HubCommand::Update(args) => updating::update(&ctx.typed(&args)).await,
     }
 }

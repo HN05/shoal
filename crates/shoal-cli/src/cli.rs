@@ -311,12 +311,7 @@ impl Command {
 
     pub fn permission(&self) -> Option<PermissionKey> {
         match self {
-            Command::Service(
-                ServiceCommand::Update(_)
-                | ServiceCommand::Hub {
-                    command: HubCommand::Update(_),
-                },
-            ) => Some(PermissionKey::Daemon),
+            Command::Service(ServiceCommand::Update(_)) => Some(PermissionKey::Daemon),
             Command::Service(ServiceCommand::Daemon { command }) => {
                 command.serves_the_daemon().then_some(PermissionKey::Daemon)
             }

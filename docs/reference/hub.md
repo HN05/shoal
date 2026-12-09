@@ -10,7 +10,6 @@ shoal hub join --connect "ssh desk shoal daemon connect"   # Or through a comman
 shoal hub ls                       # The listener, and every machine and device
 shoal hub revoke <machine or device>   # By the number or name hub ls shows
 shoal hub rename <machine or device> <name>   # Selected as revoke selects it
-shoal hub update                   # The latest release on the hub, from any machine
 shoal hub leave
 ```
 
@@ -172,12 +171,18 @@ A refused machine keeps working on its own.
 
 The hub updates the way it was installed. A Homebrew installation updates with
 `brew upgrade hn05/tap/shoal` on the hub. A downloaded binary updates with
-`shoal update` on the hub, or with `shoal hub update` on any of its machines.
-The [`daemon` permission](modes.md#permitted-actions) governs
-`shoal hub update`.
+`shoal update` on the hub or on any machine joined to it, whichever way that
+machine was installed. `--version` names the hub's release, older or newer,
+with the checks [`shoal update`](install.md#update-a-downloaded-binary) makes.
+A hub that Homebrew installed refuses it. The
+[`daemon` permission](modes.md#permitted-actions) governs `shoal update`.
 
-A managed daemon restarts on the new release once idle. `shoal hub update`
-says when a foreground daemon needs a restart.
+A managed daemon restarts on the new release once idle. `shoal update` says
+when a foreground daemon needs a restart.
+
+A machine the hub refuses for running another release cannot reach the hub.
+There, `shoal update` installs the hub's release, as following it does, and
+refuses any other `--version`.
 
 ## Follow the hub's version
 
@@ -189,8 +194,8 @@ once idle, with its agents running through the restart, and connects again. A
 foreground daemon tells you to restart it.
 
 A machine never installs a release too old to read the state its newer release
-migrated. It tells you to update the hub instead, on the hub or with
-`shoal hub update` from a machine connected to it. `shoal hub join` never
+migrated. It tells you to update the hub instead, with `shoal update` on the
+hub or on a machine connected to it. `shoal hub join` never
 suggests such a release either.
 
 [`[machine] auto_update = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)

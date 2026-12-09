@@ -746,7 +746,7 @@ impl Exiting {
 }
 
 /// No daemon listens on the socket or owns the state directory.
-fn not_running(error: &anyhow::Error) -> bool {
+pub(crate) fn not_running(error: &anyhow::Error) -> bool {
     is_unreachable(error) && !error.is::<Unresponsive>()
 }
 

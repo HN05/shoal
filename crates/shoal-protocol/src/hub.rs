@@ -503,13 +503,28 @@ pub struct Left {
     pub revoked: bool,
 }
 
-/// What `shoal hub update` did on the hub.
+/// Where `shoal update` installs a release, as the daemon answers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Updating {
+    /// The hub this machine joined installed it.
+    Hub(HubUpdate),
+    /// This machine installs `version`, or the latest: it is the hub, in no
+    /// hub, or refused by its hub for running another release than the
+    /// hub's, which `version` then names.
+    Here {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
+    },
+}
+
+/// What `shoal update` from a machine joined to the hub did there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HubUpdate {
     /// The version the hub ran.
     pub previous: String,
-    /// The release it installed, none when it ran the latest; its machines
-    /// follow it once its daemon runs it.
+    /// The release it installed, none when it already ran the one asked
+    /// for; its machines follow it once its daemon runs it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installed: Option<String>,
     /// Whether its daemon restarts on the release once idle, as a managed

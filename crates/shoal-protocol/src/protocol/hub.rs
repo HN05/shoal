@@ -25,9 +25,13 @@ pub enum HubMethod {
     /// The hub's listener and members. Answers with
     /// [`super::Body::HubOverview`].
     HubMembers,
-    /// Install the latest release on the hub, where it was downloaded.
-    /// Answers with [`super::Body::HubUpdate`].
-    UpdateHub,
+    /// `shoal update`: on a machine joined to a hub, have the hub install
+    /// the latest release, or exactly `version`. Answers with
+    /// [`super::Body::Updating`].
+    UpdateHub {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
+    },
     /// Revoke the credential of the member `member` names by ID or name.
     /// Answers with [`super::Body::HubRevoked`].
     RevokeHubMember { member: String },
@@ -65,7 +69,7 @@ impl HubMethod {
             Self::PairHub
             | Self::JoinHub { .. }
             | Self::LeaveHub
-            | Self::UpdateHub
+            | Self::UpdateHub { .. }
             | Self::RevokeHubMember { .. }
             | Self::RenameHubMember { .. }
             | Self::ServePlacement
@@ -79,7 +83,7 @@ impl HubMethod {
             Self::PairHub
             | Self::JoinHub { .. }
             | Self::LeaveHub
-            | Self::UpdateHub
+            | Self::UpdateHub { .. }
             | Self::RevokeHubMember { .. }
             | Self::RenameHubMember { .. }
             | Self::ServePlacement
@@ -96,7 +100,7 @@ impl HubMethod {
             | Self::JoinHub { .. }
             | Self::LeaveHub
             | Self::HubMembers
-            | Self::UpdateHub
+            | Self::UpdateHub { .. }
             | Self::RevokeHubMember { .. }
             | Self::RenameHubMember { .. }
             | Self::AnswerPlacement { .. } => Lifetime::Reply,
@@ -110,7 +114,7 @@ impl HubMethod {
             | Self::JoinHub { .. }
             | Self::LeaveHub
             | Self::HubMembers
-            | Self::UpdateHub
+            | Self::UpdateHub { .. }
             | Self::RevokeHubMember { .. }
             | Self::RenameHubMember { .. }
             | Self::ServePlacement
@@ -124,7 +128,7 @@ impl HubMethod {
             | Self::JoinHub { .. }
             | Self::LeaveHub
             | Self::HubMembers
-            | Self::UpdateHub
+            | Self::UpdateHub { .. }
             | Self::RevokeHubMember { .. }
             | Self::RenameHubMember { .. }
             | Self::ServePlacement

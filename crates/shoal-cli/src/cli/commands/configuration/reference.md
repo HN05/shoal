@@ -766,8 +766,8 @@ Each key governs these actions:
 - `push`: pushes to the repository's remotes, by `shoal pr open` or
   `git push`, and deleting branches on the forge with `shoal branch delete`.
 - `api_writes`: `shoal forge api` requests other than reads.
-- `daemon`: installing, starting, stopping and restarting the daemon,
-  `shoal update` and `shoal hub update`.
+- `daemon`: installing, starting, stopping and restarting the daemon, and
+  `shoal update`.
 - `skip_queue`: starting agents, commands and jobs ahead of the queue,
   regardless of `max_heavy_agents` and memory.
 - `user_holds`: releasing your holds, and removing the spaces you hold.

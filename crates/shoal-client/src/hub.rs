@@ -3,7 +3,7 @@
 use anyhow::{Context as _, Result};
 use shoal_protocol::{
     hub::{
-        HubUpdate, Left, Membership, Overview, Renamed, Revoked, pairing::Pairing, placement::Asked,
+        Left, Membership, Overview, Renamed, Revoked, Updating, pairing::Pairing, placement::Asked,
     },
     paths::Paths,
     placement::Placement,
@@ -14,7 +14,7 @@ use tokio::{
     net::UnixStream,
 };
 
-use crate::connection::{Daemon, open_buffered, request};
+use crate::connection::{Daemon, not_running, open_buffered, request};
 
 /// A new pairing code from the hub.
 pub async fn pair(daemon: &impl Daemon) -> Result<Pairing> {
@@ -31,8 +31,15 @@ pub async fn leave(daemon: &impl Daemon) -> Result<Left> {
     request(daemon, HubMethod::LeaveHub).await
 }
 
-pub async fn update(daemon: &impl Daemon) -> Result<HubUpdate> {
-    request(daemon, HubMethod::UpdateHub).await
+/// Where `shoal update` installs the latest release, or exactly `version`:
+/// the hub this machine joined installs it, or this machine does; none when
+/// no daemon runs to say which.
+pub async fn update(daemon: &impl Daemon, version: Option<String>) -> Result<Option<Updating>> {
+    match request(daemon, HubMethod::UpdateHub { version }).await {
+        Ok(updating) => Ok(Some(updating)),
+        Err(error) if not_running(&error) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// The hub's listener and members.

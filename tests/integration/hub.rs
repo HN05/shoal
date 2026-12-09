@@ -195,7 +195,7 @@ fn a_joined_machine_asks_the_hub_to_update_itself() {
     laptop.join_through_command(&hub, "laptop");
     laptop.connected();
     // A development build never replaces itself, which only the hub knows.
-    let output = laptop.run(&["hub", "update"]);
+    let output = laptop.run(&["update"]);
     assert!(!output.status.success(), "{}", printed(&output));
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(error.contains("development build"), "{error}");

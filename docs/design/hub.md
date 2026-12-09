@@ -257,6 +257,15 @@ again at another release, never takes it.
 A Homebrew installation is only told to upgrade, since one package manager
 owns each installation.
 
+`shoal update` is the one update command. On a member, it asks the hub,
+through the member's daemon, to install the latest release or the one
+`--version` names, and the members follow it. A member installing a release
+on its own would only be refused, so `shoal update` never does that while the
+member reaches the hub. A member the hub refuses cannot reach it, so there
+`shoal update` installs the hub's release, which the refusal signed, as
+following does. That lets a member that does not follow on its own, such as
+one with `auto_update` off, take the hub's release.
+
 ### What the hub keeps as sent
 
 The hub and its machines keep some link messages as they were sent, as JSON
