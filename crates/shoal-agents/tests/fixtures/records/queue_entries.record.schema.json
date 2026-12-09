@@ -587,9 +587,6 @@
       ],
       "type": "string"
     },
-    "ModeName": {
-      "type": "string"
-    },
     "ModelChoice": {
       "properties": {
         "effort": {
@@ -689,13 +686,9 @@
           ]
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {

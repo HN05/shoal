@@ -919,32 +919,15 @@
       "type": "object"
     },
     "Dependency": {
-      "oneOf": [
-        {
-          "const": "blocked",
-          "type": "string"
-        },
-        {
-          "const": "parent",
-          "type": "string"
-        },
-        {
-          "const": "thread",
-          "type": "string"
-        },
-        {
-          "const": "stacked",
-          "type": "string"
-        },
-        {
-          "const": "lease",
-          "type": "string"
-        },
-        {
-          "const": "serves",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "blocked",
+        "parent",
+        "thread",
+        "stacked",
+        "lease",
+        "serves"
+      ],
+      "type": "string"
     },
     "DependencyState": {
       "enum": [
@@ -1537,31 +1520,21 @@
       "type": "object"
     },
     "EstimateSource": {
-      "oneOf": [
-        {
-          "const": "own",
-          "type": "string"
-        },
-        {
-          "const": "family",
-          "type": "string"
-        },
-        {
-          "const": "repository",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "own",
+        "family",
+        "repository"
+      ],
+      "type": "string"
     },
     "ExecutionId": {
       "type": "string"
     },
     "First": {
-      "oneOf": [
-        {
-          "const": "seed_build",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "seed_build"
+      ],
+      "type": "string"
     },
     "HandedBack": {
       "properties": {
@@ -2059,9 +2032,6 @@
       "type": "object"
     },
     "MemberId": {
-      "type": "string"
-    },
-    "ModeName": {
       "type": "string"
     },
     "MovePhase": {
@@ -2721,13 +2691,9 @@
           "$ref": "#/$defs/QueueKind"
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {
@@ -3077,10 +3043,6 @@
       ],
       "type": "object"
     },
-    "ReviewId": {
-      "format": "int64",
-      "type": "integer"
-    },
     "ReviewMark": {
       "properties": {
         "created_at": {
@@ -3131,7 +3093,8 @@
     "ReviewStatus": {
       "properties": {
         "id": {
-          "$ref": "#/$defs/ReviewId"
+          "format": "int64",
+          "type": "integer"
         },
         "reviewer": {
           "anyOf": [
@@ -3216,20 +3179,12 @@
       "type": "object"
     },
     "ShoalOnly": {
-      "oneOf": [
-        {
-          "const": "setting",
-          "type": "string"
-        },
-        {
-          "const": "unassigned",
-          "type": "string"
-        },
-        {
-          "const": "own_issue",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "setting",
+        "unassigned",
+        "own_issue"
+      ],
+      "type": "string"
     },
     "SignalTarget": {
       "enum": [
@@ -3363,13 +3318,9 @@
           }
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {

@@ -547,13 +547,10 @@
     "Finding": {
       "properties": {
         "review": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ReviewId"
-            },
-            {
-              "type": "null"
-            }
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
           ]
         },
         "reviewer": {
@@ -1235,7 +1232,8 @@
           ]
         },
         "id": {
-          "$ref": "#/$defs/ReviewId"
+          "format": "int64",
+          "type": "integer"
         },
         "outdated": {
           "type": [
@@ -1357,10 +1355,6 @@
         "resolved"
       ],
       "type": "object"
-    },
-    "ReviewId": {
-      "format": "int64",
-      "type": "integer"
     },
     "ReviewState": {
       "enum": [
@@ -1777,7 +1771,8 @@
           ]
         },
         "id": {
-          "$ref": "#/$defs/ReviewId"
+          "format": "int64",
+          "type": "integer"
         },
         "kind": {
           "type": "string"

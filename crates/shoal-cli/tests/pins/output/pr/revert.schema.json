@@ -2264,9 +2264,6 @@
         }
       ]
     },
-    "ModeName": {
-      "type": "string"
-    },
     "MovePhase": {
       "enum": [
         "waiting",
@@ -3467,10 +3464,6 @@
       ],
       "type": "object"
     },
-    "ReviewId": {
-      "format": "int64",
-      "type": "integer"
-    },
     "ReviewMark": {
       "properties": {
         "created_at": {
@@ -3521,7 +3514,8 @@
     "ReviewStatus": {
       "properties": {
         "id": {
-          "$ref": "#/$defs/ReviewId"
+          "format": "int64",
+          "type": "integer"
         },
         "reviewer": {
           "anyOf": [
@@ -3607,20 +3601,12 @@
       "type": "object"
     },
     "ShoalOnly": {
-      "oneOf": [
-        {
-          "const": "setting",
-          "type": "string"
-        },
-        {
-          "const": "unassigned",
-          "type": "string"
-        },
-        {
-          "const": "own_issue",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "setting",
+        "unassigned",
+        "own_issue"
+      ],
+      "type": "string"
     },
     "SignalTarget": {
       "enum": [
@@ -3741,13 +3727,9 @@
           }
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {

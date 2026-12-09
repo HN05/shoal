@@ -42,7 +42,9 @@
     "Carrying2": {
       "oneOf": [
         {
-          "const": "subtree",
+          "enum": [
+            "subtree"
+          ],
           "type": "string"
         },
         {
@@ -68,7 +70,7 @@
           "$ref": "#/$defs/SpaceId"
         },
         "mode": {
-          "$ref": "#/$defs/ModeName"
+          "type": "string"
         },
         "narrowing": {
           "$ref": "#/$defs/PermissionsConfig"
@@ -80,13 +82,9 @@
           ]
         },
         "scope_token": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ScopeToken"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "space_completion": {
@@ -117,7 +115,9 @@
     "Consent": {
       "oneOf": [
         {
-          "const": "any",
+          "enum": [
+            "any"
+          ],
           "type": "string"
         },
         {
@@ -143,7 +143,7 @@
           "$ref": "#/$defs/ExecutionId"
         },
         "mode": {
-          "$ref": "#/$defs/ModeName"
+          "type": "string"
         },
         "narrowing": {
           "$ref": "#/$defs/PermissionsConfig"
@@ -300,9 +300,6 @@
       "type": "object"
     },
     "MemberId": {
-      "type": "string"
-    },
-    "ModeName": {
       "type": "string"
     },
     "ModelChoice": {
@@ -748,9 +745,6 @@
       ],
       "type": "object"
     },
-    "ScopeToken": {
-      "type": "string"
-    },
     "SpaceId": {
       "type": "string"
     },
@@ -864,7 +858,7 @@
           "$ref": "#/$defs/Agent"
         },
         "mode": {
-          "$ref": "#/$defs/ModeName"
+          "type": "string"
         },
         "model": {
           "$ref": "#/$defs/ModelChoice",
@@ -965,7 +959,7 @@
           ]
         },
         "mode": {
-          "$ref": "#/$defs/ModeName"
+          "type": "string"
         },
         "preparation": {
           "type": [
@@ -997,6 +991,12 @@
     },
     "UnsavedWork": {
       "oneOf": [
+        {
+          "enum": [
+            "all"
+          ],
+          "type": "string"
+        },
         {
           "additionalProperties": false,
           "properties": {
@@ -1041,10 +1041,6 @@
             "confirmed"
           ],
           "type": "object"
-        },
-        {
-          "const": "all",
-          "type": "string"
         }
       ]
     },

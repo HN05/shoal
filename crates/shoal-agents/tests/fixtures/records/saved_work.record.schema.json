@@ -62,7 +62,7 @@
           ]
         },
         "mode": {
-          "$ref": "#/$defs/ModeName"
+          "type": "string"
         },
         "model": {
           "$ref": "#/$defs/ModelChoice"
@@ -716,9 +716,6 @@
         "memory",
         "cpu"
       ],
-      "type": "string"
-    },
-    "ModeName": {
       "type": "string"
     },
     "ModelChoice": {

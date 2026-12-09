@@ -29,9 +29,6 @@
     "CommitId": {
       "type": "string"
     },
-    "ModeName": {
-      "type": "string"
-    },
     "SourceKind": {
       "enum": [
         "new",
@@ -129,13 +126,9 @@
       ]
     },
     "mode": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ModeName"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "source": {

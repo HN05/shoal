@@ -757,7 +757,7 @@
           ]
         },
         "mode": {
-          "$ref": "#/$defs/ModeName"
+          "type": "string"
         },
         "model": {
           "type": [
@@ -935,9 +935,6 @@
           "type": "object"
         }
       ]
-    },
-    "ModeName": {
-      "type": "string"
     },
     "ModelChoice": {
       "properties": {
@@ -1256,13 +1253,9 @@
           ]
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "model": {
@@ -1358,7 +1351,7 @@
           ]
         },
         "mode": {
-          "$ref": "#/$defs/ModeName"
+          "type": "string"
         },
         "model": {
           "type": [
@@ -1809,13 +1802,9 @@
       "$ref": "#/$defs/SpaceLinks"
     },
     "mode": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ModeName"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "name": {

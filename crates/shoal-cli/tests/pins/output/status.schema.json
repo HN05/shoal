@@ -727,13 +727,9 @@
           "default": {}
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         }
       },
@@ -1963,32 +1959,15 @@
       "type": "object"
     },
     "Dependency": {
-      "oneOf": [
-        {
-          "const": "blocked",
-          "type": "string"
-        },
-        {
-          "const": "parent",
-          "type": "string"
-        },
-        {
-          "const": "thread",
-          "type": "string"
-        },
-        {
-          "const": "stacked",
-          "type": "string"
-        },
-        {
-          "const": "lease",
-          "type": "string"
-        },
-        {
-          "const": "serves",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "blocked",
+        "parent",
+        "thread",
+        "stacked",
+        "lease",
+        "serves"
+      ],
+      "type": "string"
     },
     "DependencyState": {
       "enum": [
@@ -2909,20 +2888,12 @@
       "type": "object"
     },
     "EstimateSource": {
-      "oneOf": [
-        {
-          "const": "own",
-          "type": "string"
-        },
-        {
-          "const": "family",
-          "type": "string"
-        },
-        {
-          "const": "repository",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "own",
+        "family",
+        "repository"
+      ],
+      "type": "string"
     },
     "Exclusive": {
       "properties": {
@@ -2990,13 +2961,9 @@
           "$ref": "#/$defs/ExecutionId"
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "model": {
@@ -3072,13 +3039,10 @@
     "Finding": {
       "properties": {
         "review": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ReviewId"
-            },
-            {
-              "type": "null"
-            }
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
           ]
         },
         "reviewer": {
@@ -3116,12 +3080,10 @@
       "type": "object"
     },
     "First": {
-      "oneOf": [
-        {
-          "const": "seed_build",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "seed_build"
+      ],
+      "type": "string"
     },
     "FoundSpace": {
       "properties": {
@@ -4081,13 +4043,9 @@
           "$ref": "#/$defs/MemberId"
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {
@@ -4647,9 +4605,6 @@
         "weight"
       ],
       "type": "object"
-    },
-    "ModeName": {
-      "type": "string"
     },
     "MoreFiles": {
       "properties": {
@@ -6024,13 +5979,9 @@
           "$ref": "#/$defs/QueueKind"
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {
@@ -6824,10 +6775,6 @@
       ],
       "type": "string"
     },
-    "ReviewId": {
-      "format": "int64",
-      "type": "integer"
-    },
     "ReviewMark": {
       "properties": {
         "created_at": {
@@ -6887,7 +6834,8 @@
     "ReviewStatus": {
       "properties": {
         "id": {
-          "$ref": "#/$defs/ReviewId"
+          "format": "int64",
+          "type": "integer"
         },
         "reviewer": {
           "anyOf": [
@@ -7091,20 +7039,12 @@
       "type": "object"
     },
     "ShoalOnly": {
-      "oneOf": [
-        {
-          "const": "setting",
-          "type": "string"
-        },
-        {
-          "const": "unassigned",
-          "type": "string"
-        },
-        {
-          "const": "own_issue",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "setting",
+        "unassigned",
+        "own_issue"
+      ],
+      "type": "string"
     },
     "Side": {
       "enum": [
@@ -7349,13 +7289,9 @@
           }
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {
@@ -7552,13 +7488,9 @@
           }
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {

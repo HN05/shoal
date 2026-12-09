@@ -16,11 +16,6 @@
     "EntryKey": {
       "type": "string"
     },
-    "Revision": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -50,7 +45,9 @@
       "$ref": "#/$defs/EntryKey"
     },
     "revision": {
-      "$ref": "#/$defs/Revision"
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
     },
     "scope": {
       "$ref": "#/$defs/AppScope"

@@ -64,32 +64,15 @@
       "type": "string"
     },
     "Dependency": {
-      "oneOf": [
-        {
-          "const": "blocked",
-          "type": "string"
-        },
-        {
-          "const": "parent",
-          "type": "string"
-        },
-        {
-          "const": "thread",
-          "type": "string"
-        },
-        {
-          "const": "stacked",
-          "type": "string"
-        },
-        {
-          "const": "lease",
-          "type": "string"
-        },
-        {
-          "const": "serves",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "blocked",
+        "parent",
+        "thread",
+        "stacked",
+        "lease",
+        "serves"
+      ],
+      "type": "string"
     },
     "Estimate": {
       "properties": {
@@ -119,20 +102,12 @@
       "type": "object"
     },
     "EstimateSource": {
-      "oneOf": [
-        {
-          "const": "own",
-          "type": "string"
-        },
-        {
-          "const": "family",
-          "type": "string"
-        },
-        {
-          "const": "repository",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "own",
+        "family",
+        "repository"
+      ],
+      "type": "string"
     },
     "ExecutionId": {
       "type": "string"
@@ -153,12 +128,10 @@
       "type": "object"
     },
     "First": {
-      "oneOf": [
-        {
-          "const": "seed_build",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "seed_build"
+      ],
+      "type": "string"
     },
     "HeldBy": {
       "oneOf": [
@@ -474,9 +447,6 @@
       ],
       "type": "object"
     },
-    "ModeName": {
-      "type": "string"
-    },
     "Opening": {
       "enum": [
         "deny",
@@ -770,13 +740,9 @@
           "$ref": "#/$defs/QueueKind"
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {

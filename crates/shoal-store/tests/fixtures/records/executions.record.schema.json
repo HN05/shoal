@@ -41,9 +41,6 @@
       ],
       "type": "object"
     },
-    "ModeName": {
-      "type": "string"
-    },
     "Origin": {
       "properties": {
         "data": {
@@ -195,13 +192,9 @@
       ]
     },
     "mode": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ModeName"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "model": {

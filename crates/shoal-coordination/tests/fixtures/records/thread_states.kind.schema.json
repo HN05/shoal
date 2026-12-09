@@ -80,10 +80,6 @@
       ],
       "type": "string"
     },
-    "ReviewId": {
-      "format": "int64",
-      "type": "integer"
-    },
     "Sender": {
       "enum": [
         "user",
@@ -241,13 +237,10 @@
       ]
     },
     "review_id": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ReviewId"
-        },
-        {
-          "type": "null"
-        }
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
       ]
     },
     "reviewer": {

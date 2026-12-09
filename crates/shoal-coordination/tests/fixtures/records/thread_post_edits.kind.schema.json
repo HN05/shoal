@@ -1,10 +1,4 @@
 {
-  "$defs": {
-    "Sequence": {
-      "format": "int64",
-      "type": "integer"
-    }
-  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "number": {
@@ -17,7 +11,8 @@
       "type": "integer"
     },
     "sequence": {
-      "$ref": "#/$defs/Sequence"
+      "format": "int64",
+      "type": "integer"
     }
   },
   "required": [

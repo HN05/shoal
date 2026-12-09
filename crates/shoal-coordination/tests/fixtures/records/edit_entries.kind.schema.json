@@ -3,10 +3,6 @@
     "RepositoryId": {
       "type": "string"
     },
-    "Sequence": {
-      "format": "int64",
-      "type": "integer"
-    },
     "SpaceId": {
       "type": "string"
     },
@@ -40,7 +36,8 @@
       "$ref": "#/$defs/RepositoryId"
     },
     "sequence": {
-      "$ref": "#/$defs/Sequence"
+      "format": "int64",
+      "type": "integer"
     },
     "space_id": {
       "$ref": "#/$defs/SpaceId"

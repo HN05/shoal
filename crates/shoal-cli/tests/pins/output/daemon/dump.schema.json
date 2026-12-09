@@ -39,7 +39,8 @@
           ]
         },
         "sequence": {
-          "$ref": "#/$defs/Sequence"
+          "format": "int64",
+          "type": "integer"
         },
         "space": {
           "anyOf": [
@@ -92,17 +93,14 @@
       ],
       "type": "object"
     },
-    "Sequence": {
-      "format": "int64",
-      "type": "integer"
-    },
     "SpaceId": {
       "type": "string"
     },
     "StateAt": {
       "properties": {
         "sequence": {
-          "$ref": "#/$defs/Sequence"
+          "format": "int64",
+          "type": "integer"
         }
       },
       "required": [

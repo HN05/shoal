@@ -1,32 +1,15 @@
 {
   "$defs": {
     "Kind": {
-      "oneOf": [
-        {
-          "const": "store_queue",
-          "type": "string"
-        },
-        {
-          "const": "store_run",
-          "type": "string"
-        },
-        {
-          "const": "gate_wait",
-          "type": "string"
-        },
-        {
-          "const": "gate_hold",
-          "type": "string"
-        },
-        {
-          "const": "subprocess",
-          "type": "string"
-        },
-        {
-          "const": "hub_call",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "store_queue",
+        "store_run",
+        "gate_wait",
+        "gate_hold",
+        "subprocess",
+        "hub_call"
+      ],
+      "type": "string"
     },
     "KindTime": {
       "properties": {
@@ -116,24 +99,13 @@
       "type": "string"
     },
     "UnitKind": {
-      "oneOf": [
-        {
-          "const": "request",
-          "type": "string"
-        },
-        {
-          "const": "answer",
-          "type": "string"
-        },
-        {
-          "const": "refresh",
-          "type": "string"
-        },
-        {
-          "const": "pass",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "request",
+        "answer",
+        "refresh",
+        "pass"
+      ],
+      "type": "string"
     },
     "UnixTime": {
       "format": "int64",

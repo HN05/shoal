@@ -84,13 +84,9 @@
           ]
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {
@@ -1088,20 +1084,12 @@
       "type": "object"
     },
     "EstimateSource": {
-      "oneOf": [
-        {
-          "const": "own",
-          "type": "string"
-        },
-        {
-          "const": "family",
-          "type": "string"
-        },
-        {
-          "const": "repository",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "own",
+        "family",
+        "repository"
+      ],
+      "type": "string"
     },
     "EventCause": {
       "enum": [
@@ -2409,9 +2397,6 @@
       ],
       "type": "string"
     },
-    "ModeName": {
-      "type": "string"
-    },
     "OutcomeKind": {
       "enum": [
         "answered",
@@ -2726,20 +2711,12 @@
       "type": "string"
     },
     "ShoalOnly": {
-      "oneOf": [
-        {
-          "const": "setting",
-          "type": "string"
-        },
-        {
-          "const": "unassigned",
-          "type": "string"
-        },
-        {
-          "const": "own_issue",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "setting",
+        "unassigned",
+        "own_issue"
+      ],
+      "type": "string"
     },
     "SignalTarget": {
       "enum": [

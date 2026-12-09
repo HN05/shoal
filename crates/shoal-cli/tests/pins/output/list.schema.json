@@ -539,13 +539,9 @@
           "default": {}
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         }
       },
@@ -1940,13 +1936,10 @@
     "Finding": {
       "properties": {
         "review": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ReviewId"
-            },
-            {
-              "type": "null"
-            }
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
           ]
         },
         "reviewer": {
@@ -2658,13 +2651,9 @@
           "$ref": "#/$defs/MemberId"
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {
@@ -2988,9 +2977,6 @@
           "type": "object"
         }
       ]
-    },
-    "ModeName": {
-      "type": "string"
     },
     "MoreFiles": {
       "properties": {
@@ -4571,10 +4557,6 @@
       ],
       "type": "string"
     },
-    "ReviewId": {
-      "format": "int64",
-      "type": "integer"
-    },
     "ReviewMark": {
       "properties": {
         "created_at": {
@@ -4625,7 +4607,8 @@
     "ReviewStatus": {
       "properties": {
         "id": {
-          "$ref": "#/$defs/ReviewId"
+          "format": "int64",
+          "type": "integer"
         },
         "reviewer": {
           "anyOf": [
@@ -4777,20 +4760,12 @@
       "type": "string"
     },
     "ShoalOnly": {
-      "oneOf": [
-        {
-          "const": "setting",
-          "type": "string"
-        },
-        {
-          "const": "unassigned",
-          "type": "string"
-        },
-        {
-          "const": "own_issue",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "setting",
+        "unassigned",
+        "own_issue"
+      ],
+      "type": "string"
     },
     "Side": {
       "enum": [
@@ -4921,13 +4896,9 @@
           }
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "name": {

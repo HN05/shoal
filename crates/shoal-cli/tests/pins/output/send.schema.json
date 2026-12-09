@@ -399,13 +399,10 @@
     "Finding": {
       "properties": {
         "review": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ReviewId"
-            },
-            {
-              "type": "null"
-            }
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
           ]
         },
         "reviewer": {
@@ -953,10 +950,6 @@
         "resolved_at"
       ],
       "type": "object"
-    },
-    "ReviewId": {
-      "format": "int64",
-      "type": "integer"
     },
     "Sender": {
       "enum": [

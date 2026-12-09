@@ -3,9 +3,6 @@
     "Agent": {
       "type": "string"
     },
-    "ModeName": {
-      "type": "string"
-    },
     "SetAside": {
       "oneOf": [
         {
@@ -50,13 +47,9 @@
       ]
     },
     "mode": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ModeName"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "name": {

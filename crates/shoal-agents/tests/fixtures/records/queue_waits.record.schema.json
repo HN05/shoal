@@ -32,12 +32,10 @@
       ]
     },
     "First": {
-      "oneOf": [
-        {
-          "const": "seed_build",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "seed_build"
+      ],
+      "type": "string"
     },
     "Hold": {
       "properties": {

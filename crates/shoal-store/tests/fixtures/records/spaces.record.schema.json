@@ -1,8 +1,5 @@
 {
   "$defs": {
-    "ModeName": {
-      "type": "string"
-    },
     "SpaceName": {
       "type": "string"
     },
@@ -20,13 +17,9 @@
       "type": "boolean"
     },
     "mode": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ModeName"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "name": {

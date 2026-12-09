@@ -2,9 +2,6 @@
   "$defs": {
     "ExecutionId": {
       "type": "string"
-    },
-    "ScopeToken": {
-      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -26,13 +23,9 @@
       "type": "array"
     },
     "scope_token": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ScopeToken"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "stops_with_daemon": {

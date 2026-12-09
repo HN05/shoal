@@ -97,7 +97,9 @@
     "ItemChoice": {
       "oneOf": [
         {
-          "const": "pick",
+          "enum": [
+            "pick"
+          ],
           "type": "string"
         },
         {
@@ -278,13 +280,9 @@
           ]
         },
         "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "model": {
@@ -454,9 +452,6 @@
           "type": "object"
         }
       ]
-    },
-    "ModeName": {
-      "type": "string"
     },
     "ModelChoice": {
       "properties": {
@@ -721,21 +716,18 @@
       "type": "string"
     },
     "Setup": {
-      "oneOf": [
-        {
-          "const": "repository",
-          "type": "string"
-        },
-        {
-          "const": "config",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "repository",
+        "config"
+      ],
+      "type": "string"
     },
     "SpaceChoice": {
       "oneOf": [
         {
-          "const": "current",
+          "enum": [
+            "current"
+          ],
           "type": "string"
         },
         {

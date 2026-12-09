@@ -403,13 +403,10 @@
     "Finding": {
       "properties": {
         "review": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ReviewId"
-            },
-            {
-              "type": "null"
-            }
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
           ]
         },
         "reviewer": {
@@ -846,10 +843,6 @@
       ],
       "type": "object"
     },
-    "ReviewId": {
-      "format": "int64",
-      "type": "integer"
-    },
     "ReviewState": {
       "enum": [
         "pending",
@@ -1182,7 +1175,8 @@
       ]
     },
     "id": {
-      "$ref": "#/$defs/ReviewId"
+      "format": "int64",
+      "type": "integer"
     },
     "outdated": {
       "type": [
