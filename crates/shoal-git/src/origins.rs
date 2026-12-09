@@ -5,13 +5,11 @@ use futures_util::future::BoxFuture;
 
 use crate::repository::{OriginReader, Origins};
 
-/// The URL of the `origin` remote of the checkout at `path`, without taking
-/// its path for a URL; `None` without one.
+/// A checkout's path never counts as its origin's URL.
 pub async fn origin_url(path: &Path) -> Result<Option<String>> {
     super::configured_remote_url(path, "origin").await
 }
 
-/// Reads origins from each checkout's Git config.
 struct FromConfig;
 
 impl OriginReader for FromConfig {
@@ -20,8 +18,6 @@ impl OriginReader for FromConfig {
     }
 }
 
-/// The origins of local checkouts for one operation, read from their Git
-/// config as a lookup first needs each.
 pub fn origins() -> Origins {
     Origins::new(&FromConfig)
 }

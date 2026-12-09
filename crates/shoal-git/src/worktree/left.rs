@@ -79,8 +79,6 @@ impl LeftFiles {
         Ok(changed.chain(untracked).collect())
     }
 
-    /// The size of the files a snapshot would add to the commit, as
-    /// [`crate::checkpoint::unsaved_bytes`] counts it for a worktree:
     /// `None` when a directory left is a nested repository or a submodule
     /// changed, since a snapshot records only the commit of either.
     pub async fn unsaved_bytes(&self) -> Result<Option<u64>> {

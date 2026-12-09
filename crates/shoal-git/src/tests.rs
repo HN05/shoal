@@ -296,8 +296,6 @@ fn the_core_bare_fix_quotes_the_checkout_path() {
     );
 }
 
-/// A test process's reads, in process or through Git, find no repository
-/// above its temporary directory, as its Git commands find none.
 #[tokio::test]
 async fn a_read_finds_no_repository_above_the_temporary_directory() {
     use crate::test_support::{isolated_test, printed, repository};

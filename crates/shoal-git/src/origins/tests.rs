@@ -144,9 +144,8 @@ async fn a_local_origin_path_selects_the_checkout_cloned_from_it() {
     assert_eq!(selected.unwrap().id, "cloned");
 }
 
-/// An origin read that waits, as on a volume whose file access stalls,
-/// gives no origin once its limit passes, and holds no runtime thread
-/// meanwhile, which would keep the limit from ending it.
+/// A read that held a runtime thread while it waited would keep the limit from
+/// ending it.
 #[tokio::test(start_paused = true)]
 async fn an_origin_read_that_waits_ends_at_its_limit() {
     use rustix::{
