@@ -1,5 +1,3 @@
-//! The gate agent, which decides the approval requests a permission of
-//! `gate` governs, as `docs/design/reviews.md` describes it.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -12,20 +10,11 @@ use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::approvals::{ApprovalRequest, GateStep};
 use tokio::task::{Id, JoinError, JoinSet};
 
-use crate::{Reviews, daemon::Daemon, log};
-
-mod context;
-mod leftovers;
-mod outcome;
-pub mod prompt;
-mod run;
-pub mod store;
-pub mod subject;
-pub mod verdict;
+use crate::{Gate, context, daemon::Daemon, log, store, subject};
 
 /// The denials of one action after which it is refused without asking the
 /// gate again, until the action changes.
-const DENIALS: u32 = 3;
+pub(crate) const DENIALS: u32 = 3;
 
 /// The gate's runs.
 #[derive(Default)]
@@ -65,23 +54,23 @@ impl Gatekeeper {
 /// Run the gate on every request it is deciding, now and whenever one goes
 /// to it, as after a restart, which first carries out the allows it cut
 /// short.
-pub async fn run(reviews: Arc<Reviews>, daemon: Arc<dyn Daemon>) {
-    reviews.carry_out_stranded_allows(&*daemon).await;
+pub async fn run(gate: Arc<Gate>, daemon: Arc<dyn Daemon>) {
+    gate.carry_out_stranded_allows(&*daemon).await;
     let mut runs = Runs::default();
     loop {
-        let queued = reviews.gate.queued.notified();
+        let queued = gate.keeper.queued.notified();
         tokio::pin!(queued);
         queued.as_mut().enable();
-        let requests = reviews.requests.clone();
-        let read = reviews.store.read(move |tx| requests.deciding(tx));
-        match reviews.slow_record.pass("gate requests", read).await {
-            Ok(deciding) => runs.start(&reviews, &daemon, deciding),
+        let requests = gate.requests.clone();
+        let read = gate.store.read(move |tx| requests.deciding(tx));
+        match gate.slow_record.pass("gate requests", read).await {
+            Ok(deciding) => runs.start(&gate, &daemon, deciding),
             Err(error) => log!("requests for the gate: {error:#}"),
         }
         tokio::select! {
             () = &mut queued => {}
             Some(ended) = runs.running.join_next_with_id(), if !runs.running.is_empty() => {
-                runs.end(&reviews, &*daemon, ended).await;
+                runs.end(&gate, &*daemon, ended).await;
             }
         }
     }
@@ -99,7 +88,7 @@ impl Runs {
     /// Start a run for each of `requests` that has none.
     fn start(
         &mut self,
-        reviews: &Arc<Reviews>,
+        gate: &Arc<Gate>,
         daemon: &Arc<dyn Daemon>,
         requests: Vec<ApprovalRequest>,
     ) {
@@ -107,9 +96,9 @@ impl Runs {
             if self.requests.values().any(|run| run.key == request.key) {
                 continue;
             }
-            let (reviews, daemon, decided) = (reviews.clone(), daemon.clone(), request.clone());
+            let (gate, daemon, decided) = (gate.clone(), daemon.clone(), request.clone());
             self.spawn(request, async move {
-                reviews.decide_by_gate(&*daemon, decided).await
+                gate.decide_by_gate(&*daemon, decided).await
             });
         }
     }
@@ -123,12 +112,7 @@ impl Runs {
     /// Forget the run that `ended`; one that panicked denies its request as
     /// a failed run does, which would otherwise wait for the gate, out of
     /// the inbox, until a restart asked it again.
-    async fn end(
-        &mut self,
-        reviews: &Reviews,
-        daemon: &dyn Daemon,
-        ended: Result<(Id, ()), JoinError>,
-    ) {
+    async fn end(&mut self, gate: &Gate, daemon: &dyn Daemon, ended: Result<(Id, ()), JoinError>) {
         let id = match &ended {
             Ok((id, ())) => *id,
             Err(error) => error.id(),
@@ -141,12 +125,12 @@ impl Runs {
         {
             log!("approval {}: the gate's run panicked", request.number);
             let failure = "the gate's run failed unexpectedly".to_owned();
-            (reviews.conclude_gate_failure(daemon, &request, None, failure)).await;
+            (gate.conclude_gate_failure(daemon, &request, None, failure)).await;
         }
     }
 }
 
-impl Reviews {
+impl Gate {
     /// Give the gate `request`, pending and not yet routed, when the
     /// requesting space's permissions for what governs it narrow to `gate`;
     /// false leaves it to the normal route. A request the gate has is the
@@ -166,7 +150,7 @@ impl Reviews {
         let (key, requests) = (request.key.clone(), self.requests.clone());
         let given = self.store.write(move |tx| requests.give(tx, &key)).await?;
         if given {
-            self.gate.queued.notify_one();
+            self.keeper.queued.notify_one();
         }
         Ok(given)
     }
@@ -220,12 +204,16 @@ impl Reviews {
         };
         let subject = subject::Subject::in_space(&request, &space).await.key();
         // Taken before anything slow, so a session's requests keep their order.
-        let session = (self.gate.session(&request.space_id, &subject).lock_owned()).await;
+        let session = (self
+            .keeper
+            .session(&request.space_id, &subject)
+            .lock_owned())
+        .await;
         if self.gate_still_decides(&request).await {
             self.decide_in_session(daemon, &request).await;
         }
         drop(session);
-        self.gate.release(&request.space_id, &subject);
+        self.keeper.release(&request.space_id, &subject);
     }
 
     /// Have the gate decide `request` while its session is held: read its

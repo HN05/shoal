@@ -6,13 +6,9 @@ use shoal_protocol::hub::Member;
 use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::protocol::Launched;
 use shoal_protocol::protocol::{Body, Operation};
-use shoal_reviews::daemon::{
-    Alerts, Approvals, Daemon, Links, Machines, Notices, Permissions, Proposals,
-};
+use shoal_reviews::daemon::{Alerts, Daemon, Machines, Notices};
 use shoal_reviews::request::ReviewerStart;
 use shoal_store::{Read, Write};
-use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -28,14 +24,12 @@ use shoal_protocol::{
 };
 use shoal_refs::CommitId;
 use shoal_reviews::daemon::{
-    Admission, Environments, FindingThread, Forge, Messages, NewReviewer, Pulls, Queue, Records,
-    Repositories, ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces, ThreadRecords, Threads,
-    Worktrees,
+    FindingThread, Forge, Messages, NewReviewer, Pulls, Records, Repositories, ReviewerSpaces,
+    Scope, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
 };
 
 use super::{
     Manager,
-    agent_queue::{self, OneShotAdmission, Serving},
     alerts::{About, AlertKind, NewAlert},
     notifications::Source,
 };
@@ -84,15 +78,7 @@ impl Daemon for Manager {
         self
     }
 
-    fn environments(&self) -> &dyn Environments {
-        self
-    }
-
     fn threads(&self) -> &dyn Threads {
-        self
-    }
-
-    fn queue(&self) -> &dyn Queue {
         self
     }
 
@@ -112,23 +98,7 @@ impl Daemon for Manager {
         self
     }
 
-    fn links(&self) -> &dyn Links {
-        self
-    }
-
-    fn permissions(&self) -> &dyn Permissions {
-        self
-    }
-
     fn notices(&self) -> &dyn Notices {
-        self
-    }
-
-    fn approvals(&self) -> &dyn Approvals {
-        self
-    }
-
-    fn proposals(&self) -> &dyn Proposals {
         self
     }
 }
@@ -208,10 +178,6 @@ impl Pulls for Manager {
 }
 
 impl Worktrees for Manager {
-    fn verify_worktree<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.verify_worktree(self, workspace))
-    }
-
     fn head<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<CommitId>> {
         Box::pin(shoal_daemon_base::workspace_heads::current_head(workspace))
     }
@@ -225,16 +191,8 @@ impl Worktrees for Manager {
 }
 
 impl Repositories for Manager {
-    fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>> {
-        Box::pin(self.repositories.repository(id))
-    }
-
     fn select_repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>> {
         Box::pin(self.repositories.repository(selector))
-    }
-
-    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.repositories.list())
     }
 }
 
@@ -243,58 +201,14 @@ impl Settings for Manager {
         Box::pin(self.repositories.workspace_settings(self, workspace))
     }
 
-    fn settings_with_templates<'a>(
-        &'a self,
-        workspace: &'a Workspace,
-    ) -> BoxFuture<'a, Result<Effective>> {
-        Box::pin(
-            self.repositories
-                .workspace_settings_with_templates(self, workspace),
-        )
-    }
-
     fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>> {
         Box::pin(self.repositories.space_settings_in(Some(id)))
     }
 }
 
-impl Environments for Manager {
-    fn environment<'a>(
-        &'a self,
-        workspace: &'a Workspace,
-        settings: &'a Effective,
-    ) -> BoxFuture<'a, Result<BTreeMap<String, OsString>>> {
-        Box::pin(self.spaces.hook_environment(
-            self,
-            workspace,
-            Some(workspace.repository_id()),
-            settings,
-        ))
-    }
-}
-
-impl Queue for Manager {
-    fn admit<'a>(
-        &'a self,
-        repository: &'a RepositoryId,
-        space: &'a SpaceId,
-        after_stop: bool,
-        stop: Box<dyn FnOnce() + Send + Sync>,
-    ) -> BoxFuture<'a, Result<Box<dyn Admission + 'a>>> {
-        Box::pin(async move {
-            let queued_after = self.store.read(|db| agent_queue::last_seq(db)).await?;
-            let serving = Serving {
-                space: space.clone(),
-                queued_after,
-            };
-            let admission =
-                (self.agents.agent_queue()).request_oneshot(repository, serving, after_stop, stop);
-            Ok(Box::new(QueueAdmission(admission)) as Box<dyn Admission>)
-        })
-    }
-
-    fn hold_admission(&self, repository: &RepositoryId) {
-        self.agents.agent_queue().hold_oneshot(repository);
+impl Notices for Manager {
+    fn notify(&self, about: About, kind: AlertKind, message: String) -> BoxFuture<'_, ()> {
+        Box::pin(self.coordination.notify_about(self, about, kind, message))
     }
 }
 
@@ -310,15 +224,6 @@ impl Messages for Manager {
 }
 
 impl Alerts for Manager {
-    fn tell_space<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, bool> {
-        Box::pin(self.coordination.tell_space(self, id, kind, message))
-    }
-
     fn tell_coordinator<'a>(
         &'a self,
         name: &'a SpaceName,
@@ -355,19 +260,6 @@ impl Threads for Manager {
     fn review_threads_changed<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()> {
         let changed = super::threads::findings::changed(workspace);
         Box::pin(self.coordination.follow_up(self, changed))
-    }
-}
-
-/// A one-shot run's admission in the daemon's agent queue.
-struct QueueAdmission<'a>(OneShotAdmission<'a>);
-
-impl Admission for QueueAdmission<'_> {
-    fn admitted(&mut self) -> BoxFuture<'_, ()> {
-        Box::pin(self.0.admitted())
-    }
-
-    fn keep(self: Box<Self>) {
-        self.0.keep();
     }
 }
 
@@ -505,8 +397,6 @@ pub(crate) async fn start_reviewer(
     let launched = (manager.spaces).launch(&daemon, launch, LaunchSource::Manual, Caller::root());
     launched.await?.launched()
 }
-
-pub(super) mod gate;
 
 #[cfg(test)]
 mod tests;

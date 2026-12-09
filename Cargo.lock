@@ -3798,6 +3798,7 @@ dependencies = [
  "shoal-demos",
  "shoal-forge",
  "shoal-forge-types",
+ "shoal-gate",
  "shoal-git",
  "shoal-http",
  "shoal-hub",
@@ -3920,6 +3921,33 @@ dependencies = [
  "shoal-text",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "shoal-gate"
+version = "0.27.3"
+dependencies = [
+ "anyhow",
+ "futures-util",
+ "rusqlite",
+ "rustix",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "shoal-core",
+ "shoal-daemon-base",
+ "shoal-forge",
+ "shoal-forge-types",
+ "shoal-git",
+ "shoal-ids",
+ "shoal-interface-derive",
+ "shoal-protocol",
+ "shoal-refs",
+ "shoal-store",
+ "shoal-text",
+ "tempfile",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -4196,7 +4224,6 @@ dependencies = [
  "futures-util",
  "proptest",
  "rusqlite",
- "rustix",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -4210,10 +4237,8 @@ dependencies = [
  "shoal-protocol",
  "shoal-refs",
  "shoal-store",
- "shoal-text",
  "tempfile",
  "tokio",
- "uuid",
 ]
 
 [[package]]

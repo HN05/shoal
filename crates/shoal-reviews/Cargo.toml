@@ -1,7 +1,7 @@
 [package]
 name = "shoal-reviews"
 version.workspace = true
-description = "The local reviews Shoal's daemon runs, and the gate agent"
+description = "The local reviews Shoal's daemon records"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -11,15 +11,13 @@ license.workspace = true
 workspace = true
 
 [features]
-# What the daemon's tests use to wait for a review's run to end and to wake
-# the gate, and the `Absent` stand-in of each interface.
+# The `Absent` stand-in of each interface, which the daemon's tests use.
 test-support = []
 
 [dependencies]
 anyhow.workspace = true
 futures-util.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
-rustix = { workspace = true, features = ["process"] }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -33,8 +31,6 @@ shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs = { workspace = true, features = ["rusqlite"] }
 shoal-store.workspace = true
-shoal-text.workspace = true
-uuid = { workspace = true, features = ["v4"] }
 tokio = { workspace = true, features = ["process", "sync", "time"] }
 
 [dev-dependencies]

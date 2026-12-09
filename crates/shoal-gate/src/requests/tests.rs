@@ -106,9 +106,9 @@ impl Fixture {
             None,
         );
         let daemon: &dyn Daemon = &*self.daemon;
-        self.reviews.ensure_gate_hears(daemon, &request).await?;
+        self.gate.ensure_gate_hears(daemon, &request).await?;
         let request = self.requests.add(request);
-        assert!(self.reviews.give_gate(daemon, &request).await?);
+        assert!(self.gate.give_gate(daemon, &request).await?);
         Ok(request)
     }
 
@@ -171,7 +171,7 @@ impl Fixture {
     /// The verdicts the workspace's log holds.
     async fn logged_verdicts(&self) -> Vec<String> {
         let id = self.workspace.id.clone();
-        self.reviews
+        self.gate
             .store
             .read(move |tx| {
                 let records = shoal_store::test_support::journal::records(tx, &id)?;
@@ -216,9 +216,9 @@ async fn a_run_holds_a_read_only_scope_of_the_space_until_it_ends() {
     }
     let scope = std::fs::read_to_string(&path).unwrap();
     let (token, state) = scope.split_once('\n').unwrap();
-    assert_eq!(std::path::Path::new(state), fixture.reviews.paths.state);
+    assert_eq!(std::path::Path::new(state), fixture.gate.paths.state);
     let caller = || {
-        (fixture.reviews.operations).caller(&shoal_protocol::scope_tokens::ScopeToken::from(
+        (fixture.gate.operations).caller(&shoal_protocol::scope_tokens::ScopeToken::from(
             token.to_owned(),
         ))
     };
@@ -253,13 +253,10 @@ async fn an_allow_a_restart_cut_short_is_carried_out() {
     let request = fixture.push_branch().await;
     // The gate allowed it, and the daemon stopped before its approval.
     let (key, requests) = (request.key.clone(), fixture.requests.clone());
-    let allowed = fixture
-        .reviews
-        .store
-        .write(move |tx| requests.allow(tx, &key));
+    let allowed = fixture.gate.store.write(move |tx| requests.allow(tx, &key));
     allowed.await.unwrap();
     let daemon: &dyn Daemon = &*fixture.daemon;
-    fixture.reviews.carry_out_stranded_allows(daemon).await;
+    fixture.gate.carry_out_stranded_allows(daemon).await;
     let stored = fixture.requests.get(&request.key).unwrap();
     assert_eq!(stored.status, DecisionStatus::Approved);
     fixture.mark("hold", false);
@@ -293,7 +290,7 @@ async fn a_run_that_panics_denies_its_request() {
     let mut runs = Runs::default();
     runs.spawn(request, async { panic!("the gate's run broke") });
     let ended = runs.running.join_next_with_id().await.unwrap();
-    runs.end(&fixture.reviews, &*fixture.daemon, ended).await;
+    runs.end(&fixture.gate, &*fixture.daemon, ended).await;
     let denied = fixture.message().await;
     assert!(denied.contains("could not decide"), "{denied}");
     assert_eq!(fixture.logged_verdicts().await, ["failed"]);
@@ -422,10 +419,9 @@ async fn a_subject_resumes_its_session_and_another_subject_starts_one() {
 #[tokio::test]
 async fn a_gate_run_in_the_repository_directory_holds_back_its_repository() {
     let fixture = fixture().await;
-    let (reviews, daemon) = (&fixture.reviews, &*fixture.daemon);
+    let (gate, daemon) = (&fixture.gate, &*fixture.daemon);
     let repository = &fixture.repository.id;
-    reviews
-        .ensure_no_gate_runs_in(daemon, repository)
+    gate.ensure_no_gate_runs_in(daemon, repository)
         .await
         .unwrap();
     let runs = ShoalDir::of(&fixture.repository, Contents::GateRuns);
@@ -433,14 +429,12 @@ async fn a_gate_run_in_the_repository_directory_holds_back_its_repository() {
     let run = runs.root().join("request");
     std::fs::create_dir_all(&run).unwrap();
     assert!(
-        reviews
-            .ensure_no_gate_runs_in(daemon, repository)
+        gate.ensure_no_gate_runs_in(daemon, repository)
             .await
             .is_err()
     );
     std::fs::remove_dir_all(&run).unwrap();
-    reviews
-        .ensure_no_gate_runs_in(daemon, repository)
+    gate.ensure_no_gate_runs_in(daemon, repository)
         .await
         .unwrap();
 }

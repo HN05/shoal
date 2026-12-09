@@ -354,7 +354,7 @@ since the forge opens its PR and pushes its branch at once.
 A permission of `"gate"` lies between `"direct"` and `"propose"`. An agent, the
 gate, decides the request before anyone else sees it.
 [Permissions](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#permissions)
-names the keys that take `"gate"`, and [reviews](../design/reviews.md) gives
+names the keys that take `"gate"`, and [the gate](../design/gate.md) gives
 the reasons for the gate.
 
 ### Requests the gate decides

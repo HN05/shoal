@@ -1,24 +1,18 @@
 //! The service over stand-ins for the rest of the daemon, which the tests
 //! of reviews build, with one workspace in a worktree of a real repository.
 //! Each interface is `Absent` unless the fixture's records stand in for it.
-use shoal_daemon_base::forge_access::ForgeAccess;
-use shoal_daemon_base::operations::Operations;
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::{Read, Write};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::{Absent, gates::Gates};
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::space_ids::SpaceNumber;
-use shoal_protocol::alerts::AlertKind;
-use shoal_protocol::approvals::{ApprovalRequest, DecisionStatus, GateStep};
 use shoal_protocol::code::{CodeAt, CodeRef, CodeState};
 use shoal_protocol::item_numbers::ItemNumber;
-use shoal_protocol::paths::Paths;
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::threads::{
@@ -28,31 +22,22 @@ use shoal_protocol::threads::{
 use shoal_protocol::time::UnixTime;
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
-use tokio::sync::watch;
 
 use crate::{
     Reviews,
     config::{Config, Effective, repo::ConfigLayers},
     daemon::{
-        Alerts, Approvals, Daemon, Environments, FindingCode, FindingThread, Forge, Links,
-        Machines, Messages, Notices, Permissions, Proposals, Pulls, Queue, Records, Repositories,
-        Requests, ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces, ThreadRecords, Threads,
-        Worktrees,
+        Alerts, Daemon, FindingCode, FindingThread, Forge, Machines, Messages, Notices, Pulls,
+        Records, Repositories, ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces,
+        ThreadRecords, Threads, Worktrees,
     },
-    model::{Repository, Workspace},
+    model::Workspace,
     shoal_dirs, test_support,
 };
 
 mod alerts;
-mod approvals;
-mod environments;
-mod links;
 mod messages;
 mod notices;
-mod permissions;
-mod proposals;
-mod queue;
-mod repositories;
 mod settings;
 mod spaces;
 mod threads;
@@ -70,9 +55,7 @@ pub(crate) struct Fixture {
     pub(crate) daemon: Arc<Supplied>,
     /// What the stand-ins record of the rest of the daemon.
     pub(crate) recorded: Recorded,
-    pub(crate) requests: Arc<StandInRequests>,
     pub(crate) workspace: Workspace,
-    pub(crate) repository: Repository,
 }
 
 impl Drop for Fixture {
@@ -95,7 +78,6 @@ impl Fixture {
             &path,
             &["worktree", "add", "-q", "-b", "fix-login", worktree_arg],
         );
-        let repository = repository(path, workspaces_dir);
         let workspace = workspace(worktree);
         let store = store(root.path().join("state.sqlite3"), "workspace").await;
         let records = Arc::new(StandInRecords {
@@ -103,55 +85,13 @@ impl Fixture {
             name: "fix-login",
             threads: Mutex::default(),
         });
-        let state = root.path().join("state");
-        let paths = Paths {
-            home: root.path().join("home"),
-            config_home: root.path().join("home/.config"),
-            socket: state.join("daemon.sock"),
-            state,
-        };
-        let requests = Arc::new(StandInRequests::default());
         let gates = Arc::new(Gates::default());
-        let global = test_support::global_config(config);
-        let global = Arc::new(shoal_daemon_base::config_state::ConfigState::new(
-            global,
-            Default::default(),
-        ));
-        let forges = Arc::new(ForgeAccess::without_proxies(
-            store.clone(),
-            gates.clone(),
-            global,
-        ));
-        let operations = Arc::new(Operations::new(paths.clone(), gates.clone()));
         let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
         let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals);
-        let reviews = Reviews::new(
-            store,
-            gates,
-            Default::default(),
-            Arc::new(claims),
-            forges,
-            operations,
-            records.clone(),
-            requests.clone(),
-            paths,
-            Default::default(),
-            Default::default(),
-        );
+        let reviews = Reviews::new(store, gates, Arc::new(claims), records.clone());
         let recorded = Recorded(Arc::new(State {
-            requests: requests.clone(),
-            notified: Mutex::default(),
-            announced: Mutex::default(),
-            approve_fails: AtomicBool::new(false),
-            space_gone: AtomicBool::new(false),
             config: Mutex::new(test_support::global_config(config)),
-            repository: repository.clone(),
             workspace: workspace.clone(),
-            stops: Mutex::default(),
-            recovered: watch::channel(false).0,
-            holding: AtomicBool::new(false),
-            admissions: watch::channel(Vec::new()).0,
-            held: Mutex::default(),
             messages: Mutex::default(),
             notices: Mutex::default(),
             threads_changed: Default::default(),
@@ -162,35 +102,12 @@ impl Fixture {
             reviews: Arc::new(reviews),
             daemon: Arc::new(Supplied::recorded(&recorded)),
             recorded,
-            requests,
             workspace,
-            repository,
         }
-    }
-
-    /// Run the gate on the requests it decides in the background.
-    pub(crate) fn run_gate(&self) {
-        let daemon: Arc<dyn crate::daemon::Daemon> = self.daemon.clone();
-        tokio::spawn(crate::gate::run(self.reviews.clone(), daemon));
     }
 
     pub(crate) fn selector(&self) -> SpaceSelector {
         SpaceSelector::id(&self.workspace.id)
-    }
-}
-
-/// The registered repository at `path`, whose directory is `workspaces_dir`.
-fn repository(path: PathBuf, workspaces_dir: PathBuf) -> Repository {
-    Repository {
-        id: "repo".into(),
-        number: 1.into(),
-        source: path.to_string_lossy().into_owned(),
-        path,
-        last_used: 1,
-        name: None,
-        workspaces_dir,
-        contribution: false,
-        shared_url: None,
     }
 }
 
@@ -240,30 +157,8 @@ pub(crate) async fn store(path: PathBuf, id: &'static str) -> Store {
 /// What the fixture records of the rest of the daemon, as its workspace
 /// sees it, which its own stand-ins read.
 pub(crate) struct State {
-    requests: Arc<StandInRequests>,
-    /// What the user was told, by kind.
-    pub(crate) notified: Mutex<Vec<(AlertKind, String)>>,
-    /// The keys of the requests announced to whoever decides them.
-    pub(crate) announced: Mutex<Vec<String>>,
-    /// Whether approving a request fails, as when what it does cannot run.
-    pub(crate) approve_fails: AtomicBool,
-    /// Whether the workspace is gone, as a request that outlives it finds.
-    pub(crate) space_gone: AtomicBool,
     config: Mutex<Config>,
-    repository: Repository,
     workspace: Workspace,
-    /// What takes back each admission a run holds, as protection does.
-    pub(crate) stops: Mutex<Vec<Box<dyn FnOnce() + Send + Sync>>>,
-    /// Whether load recovered, which admits the runs protection stopped.
-    pub(crate) recovered: watch::Sender<bool>,
-    /// Whether every admission waits for load to recover, as one the
-    /// queue holds back does.
-    pub(crate) holding: AtomicBool,
-    /// Whether each admission asked for waited for healthy readings, in
-    /// the order they were asked for.
-    pub(crate) admissions: watch::Sender<Vec<bool>>,
-    /// The repositories of the admissions kept until a restart.
-    pub(crate) held: Mutex<Vec<RepositoryId>>,
     /// The messages queued for the workspace's agents.
     pub(crate) messages: Mutex<Vec<String>>,
     /// What its coordinator was told.
@@ -292,51 +187,38 @@ impl std::ops::Deref for Recorded {
     }
 }
 
-/// One stand-in per interface reviews and the gate take of the rest of the
-/// daemon.
+/// One stand-in per interface reviews take of the rest of the daemon.
 pub(crate) struct Supplied {
     spaces: Box<dyn Spaces>,
     worktrees: Box<dyn Worktrees>,
     repositories: Box<dyn Repositories>,
     settings: Box<dyn Settings>,
-    environments: Box<dyn Environments>,
     threads: Box<dyn Threads>,
-    queue: Box<dyn Queue>,
     messages: Box<dyn Messages>,
     alerts: Box<dyn Alerts>,
     forge: Box<dyn Forge>,
     machines: Box<dyn Machines>,
-    links: Box<dyn Links>,
-    permissions: Box<dyn Permissions>,
     notices: Box<dyn Notices>,
-    approvals: Box<dyn Approvals>,
-    proposals: Box<dyn Proposals>,
     reviewer_spaces: Box<dyn ReviewerSpaces>,
     pulls: Box<dyn Pulls>,
     scope: Box<dyn Scope>,
 }
 
 impl Supplied {
-    /// The fixture's records for every interface but the forge and the
-    /// other machines, which are `Absent`.
+    /// The fixture's records for every interface but the repositories, the
+    /// forge and the other machines, which are `Absent`.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
             worktrees: Box::new(recorded.clone()),
-            repositories: Box::new(recorded.clone()),
+            repositories: Box::new(Absent),
             settings: Box::new(recorded.clone()),
-            environments: Box::new(recorded.clone()),
             threads: Box::new(recorded.clone()),
-            queue: Box::new(recorded.clone()),
             messages: Box::new(recorded.clone()),
             alerts: Box::new(recorded.clone()),
             forge: Box::new(Absent),
             machines: Box::new(Absent),
-            links: Box::new(recorded.clone()),
-            permissions: Box::new(recorded.clone()),
             notices: Box::new(recorded.clone()),
-            approvals: Box::new(recorded.clone()),
-            proposals: Box::new(recorded.clone()),
             reviewer_spaces: Box::new(Absent),
             pulls: Box::new(Absent),
             scope: Box::new(Absent),
@@ -373,16 +255,8 @@ impl Daemon for Supplied {
         &*self.settings
     }
 
-    fn environments(&self) -> &dyn Environments {
-        &*self.environments
-    }
-
     fn threads(&self) -> &dyn Threads {
         &*self.threads
-    }
-
-    fn queue(&self) -> &dyn Queue {
-        &*self.queue
     }
 
     fn messages(&self) -> &dyn Messages {
@@ -401,24 +275,8 @@ impl Daemon for Supplied {
         &*self.machines
     }
 
-    fn links(&self) -> &dyn Links {
-        &*self.links
-    }
-
-    fn permissions(&self) -> &dyn Permissions {
-        &*self.permissions
-    }
-
     fn notices(&self) -> &dyn Notices {
         &*self.notices
-    }
-
-    fn approvals(&self) -> &dyn Approvals {
-        &*self.approvals
-    }
-
-    fn proposals(&self) -> &dyn Proposals {
-        &*self.proposals
     }
 }
 
@@ -699,164 +557,4 @@ pub(crate) fn finding(item: u32, path: &str, severity: Severity, body: &str) -> 
         code: std::slice::from_ref(&code),
     };
     finding_thread(item, "fix-login", &finding)
-}
-
-/// Approval requests in memory, in the order they were made.
-pub(crate) struct StandInRequests {
-    requests: Mutex<Vec<ApprovalRequest>>,
-    /// Counts what changed a request or told someone of one.
-    changes: watch::Sender<u64>,
-}
-
-impl Default for StandInRequests {
-    fn default() -> Self {
-        Self {
-            requests: Mutex::default(),
-            changes: watch::channel(0).0,
-        }
-    }
-}
-
-impl StandInRequests {
-    /// Wait for the next change of a request, or a message or notice of
-    /// one, after subscribing.
-    pub(crate) fn changes(&self) -> watch::Receiver<u64> {
-        self.changes.subscribe()
-    }
-
-    fn changed(&self) {
-        self.changes.send_modify(|changes| *changes += 1);
-    }
-
-    /// Record `request` under a key and number of its own.
-    pub(crate) fn add(&self, request: ApprovalRequest) -> ApprovalRequest {
-        let mut requests = self.requests.lock().unwrap();
-        let item = requests.len() as u32 + 1;
-        let request = ApprovalRequest {
-            key: format!("request-{item}"),
-            number: ItemNumber {
-                space: 1.into(),
-                item,
-            },
-            ..request
-        };
-        requests.push(request.clone());
-        request
-    }
-
-    /// The request stored under `key`.
-    pub(crate) fn get(&self, key: &str) -> Option<ApprovalRequest> {
-        let requests = self.requests.lock().unwrap();
-        requests.iter().find(|request| request.key == key).cloned()
-    }
-
-    /// Apply `change` to the request stored under `key`.
-    fn change(
-        &self,
-        key: &str,
-        change: impl FnOnce(&mut ApprovalRequest) -> Result<()>,
-    ) -> Result<ApprovalRequest> {
-        let mut requests = self.requests.lock().unwrap();
-        let request = (requests.iter_mut().find(|request| request.key == key))
-            .context("the approval request no longer exists")?;
-        change(request)?;
-        let changed = request.clone();
-        drop(requests);
-        self.changed();
-        Ok(changed)
-    }
-
-    /// Apply `change` to the request stored under `key` while the gate
-    /// still decides it.
-    fn with_gate(
-        &self,
-        key: &str,
-        change: impl FnOnce(&mut ApprovalRequest),
-    ) -> Result<ApprovalRequest> {
-        self.change(key, |request| {
-            anyhow::ensure!(
-                request.status == DecisionStatus::Pending
-                    && request.gate == Some(GateStep::Deciding),
-                "approval request {} is no longer the gate's to decide",
-                request.number
-            );
-            change(request);
-            Ok(())
-        })
-    }
-
-    fn pending_at(&self, step: GateStep) -> Vec<ApprovalRequest> {
-        let requests = self.requests.lock().unwrap();
-        (requests.iter())
-            .filter(|request| request.status == DecisionStatus::Pending)
-            .filter(|request| request.gate.as_ref() == Some(&step))
-            .cloned()
-            .collect()
-    }
-}
-
-impl Requests for StandInRequests {
-    fn request(&self, _read: &Read<'_>, key: &str) -> Result<Option<ApprovalRequest>> {
-        Ok(self.get(key))
-    }
-
-    fn give(&self, _tx: &Write<'_>, key: &str) -> Result<bool> {
-        let given = self.change(key, |request| {
-            if request.status == DecisionStatus::Pending && request.gate.is_none() {
-                request.gate = Some(GateStep::Deciding);
-            }
-            Ok(())
-        })?;
-        Ok(given.gate == Some(GateStep::Deciding))
-    }
-
-    fn deciding(&self, _read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
-        Ok(self.pending_at(GateStep::Deciding))
-    }
-
-    fn stranded(&self, _read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
-        Ok(self.pending_at(GateStep::Allowed))
-    }
-
-    fn allow(&self, _tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
-        self.with_gate(key, |request| request.gate = Some(GateStep::Allowed))
-    }
-
-    fn deny(&self, _tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
-        self.with_gate(key, |request| request.status = DecisionStatus::Denied)
-    }
-
-    fn escalate(
-        &self,
-        _tx: &Write<'_>,
-        key: &str,
-        reason: &str,
-        rule: &str,
-    ) -> Result<ApprovalRequest> {
-        let (reason, rule) = (reason.to_owned(), rule.to_owned());
-        let escalated = GateStep::Escalated { reason, rule };
-        self.with_gate(key, |request| request.gate = Some(escalated))
-    }
-
-    fn unjudged(&self, _tx: &Write<'_>, key: &str, reason: &str) -> Result<ApprovalRequest> {
-        let reason = reason.to_owned();
-        let unjudged = GateStep::Unjudged { reason };
-        self.with_gate(key, |request| request.gate = Some(unjudged))
-    }
-
-    fn unapplied(
-        &self,
-        _tx: &Write<'_>,
-        key: &str,
-        failure: &str,
-    ) -> Result<Option<ApprovalRequest>> {
-        let error = failure.to_owned();
-        let changed = self.change(key, |request| {
-            if request.status == DecisionStatus::Pending {
-                request.gate = Some(GateStep::Unapplied { error });
-            }
-            Ok(())
-        })?;
-        Ok((changed.status == DecisionStatus::Pending).then_some(changed))
-    }
 }

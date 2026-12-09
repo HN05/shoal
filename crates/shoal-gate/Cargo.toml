@@ -1,0 +1,46 @@
+[package]
+name = "shoal-gate"
+version.workspace = true
+description = "The gate agent, which decides the approval requests a permission of gate governs"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The `Absent` stand-in of each interface, which the daemon's tests use.
+test-support = []
+
+[dependencies]
+anyhow.workspace = true
+futures-util.workspace = true
+rusqlite = { workspace = true, features = ["bundled"] }
+rustix = { workspace = true, features = ["process"] }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+shoal-core.workspace = true
+shoal-daemon-base.workspace = true
+shoal-forge.workspace = true
+shoal-forge-types.workspace = true
+shoal-git.workspace = true
+shoal-ids = { workspace = true, features = ["rusqlite"] }
+shoal-interface-derive.workspace = true
+shoal-protocol = { workspace = true, features = ["rusqlite"] }
+shoal-refs = { workspace = true, features = ["rusqlite"] }
+shoal-store.workspace = true
+shoal-text.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+tokio = { workspace = true, features = ["process", "sync", "time"] }
+
+[dev-dependencies]
+shoal-core = { workspace = true, features = ["test-support"] }
+shoal-daemon-base = { workspace = true, features = ["test-support"] }
+shoal-ids = { workspace = true, features = ["test-support"] }
+shoal-protocol = { workspace = true, features = ["test-support"] }
+shoal-store = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }

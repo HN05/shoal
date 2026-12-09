@@ -3,10 +3,6 @@ use anyhow::{Context, Result};
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_refs::CommitId;
 
-use super::{
-    prompt,
-    subject::{self, Subject},
-};
 use crate::{
     agent::Agent,
     config::{Effective, gate::GateRules},
@@ -14,6 +10,10 @@ use crate::{
     forge::items::link::ItemKind,
     git, log,
     model::{Repository, Space},
+};
+use crate::{
+    prompt,
+    subject::{self, Subject},
 };
 use shoal_forge::conventions;
 use shoal_ids::space_ids::SpaceId;

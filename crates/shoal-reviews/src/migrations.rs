@@ -8,7 +8,7 @@ use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 pub static SCHEMA: Schema = Schema {
     name: "reviews",
     package: "crates/shoal-reviews",
-    version: 6,
+    version: 7,
     floor: 4,
     migrations: MIGRATIONS,
     rebuilds: &[5, 6],
@@ -31,6 +31,7 @@ const MIGRATIONS: &[Migration] = &[
             FieldEdit::drop("reviews", "record", &["session"]),
         ])),
     ),
+    (7, include_str!("migrations/0007_gate_schema.sql"), None),
 ];
 
 #[cfg(test)]

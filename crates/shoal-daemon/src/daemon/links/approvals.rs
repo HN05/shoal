@@ -43,7 +43,7 @@ impl Alerts for Manager {
 
 impl Gate for Manager {
     fn ensure_gate_hears<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.reviews.ensure_gate_hears(self, request))
+        Box::pin(self.gate.ensure_gate_hears(self, request))
     }
 }
 

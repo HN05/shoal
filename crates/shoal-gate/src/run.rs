@@ -11,20 +11,20 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 use tokio::sync::watch;
 
-use super::{
-    context::{self, Case},
-    prompt,
-    store::{self, Session},
-    verdict::{self, Invalid, Verdict},
-};
 use crate::{
-    Reviews,
+    Gate,
     agent::Agent,
     daemon::{Admission, Daemon},
     log, oneshot,
     reviews::{FailureReason, output},
     scope::RunScope,
     shoal_dirs::{Contents, ShoalDir},
+};
+use crate::{
+    context::{self, Case},
+    prompt,
+    store::{self, Session},
+    verdict::{self, Invalid, Verdict},
 };
 use shoal_daemon_base::callers::Access;
 use shoal_ids::agent_session_ids::AgentSessionId;
@@ -72,7 +72,7 @@ struct Prompts {
     resumed: Option<(AgentSessionId, String)>,
 }
 
-impl Reviews {
+impl Gate {
     /// Ask the gate about `request`, as its case describes it: its own
     /// agent, then its fallback once when that fails.
     pub(super) async fn consult_gate(

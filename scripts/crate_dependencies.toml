@@ -110,6 +110,7 @@ dependencies = [
     "shoal-demos",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-gate",
     "shoal-git",
     "shoal-http",
     "shoal-hub",
@@ -269,7 +270,7 @@ dependencies = [
     "shoal-store",
 ]
 
-[shoal-reviews]
+[shoal-gate]
 dependencies = [
     "shoal-core",
     "shoal-daemon-base",
@@ -282,6 +283,20 @@ dependencies = [
     "shoal-refs",
     "shoal-store",
     "shoal-text",
+]
+
+[shoal-reviews]
+dependencies = [
+    "shoal-core",
+    "shoal-daemon-base",
+    "shoal-forge",
+    "shoal-forge-types",
+    "shoal-git",
+    "shoal-ids",
+    "shoal-interface-derive",
+    "shoal-protocol",
+    "shoal-refs",
+    "shoal-store",
 ]
 
 [shoal-runner]

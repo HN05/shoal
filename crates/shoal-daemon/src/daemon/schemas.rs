@@ -14,6 +14,8 @@ pub(crate) const SCHEMAS: Schemas = &[
     &shoal_leases::SCHEMA,
     &shoal_apps::SCHEMA,
     &shoal_reviews::SCHEMA,
+    // After reviews, whose migration 7 drops the tables the gate's makes.
+    &shoal_gate::SCHEMA,
     &shoal_demos::SCHEMA,
 ];
 

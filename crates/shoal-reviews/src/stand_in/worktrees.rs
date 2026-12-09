@@ -12,10 +12,6 @@ use crate::git;
 use crate::model::Workspace;
 
 impl Worktrees for Recorded {
-    fn verify_worktree<'a>(&'a self, _workspace: &'a Workspace) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
     fn head<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<CommitId>> {
         Box::pin(revision(&workspace.path, &["rev-parse", "HEAD"]))
     }

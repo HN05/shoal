@@ -11,7 +11,7 @@ pub(super) async fn run(manager: Arc<Manager>) {
     loop {
         let sampled = async {
             let tracked = usage.with_workspaces(|usages| usages.tracked());
-            let oneshots = manager.reviews.unfinished_runs();
+            let oneshots = manager.gate.unfinished_runs();
             let (sample, containers) = tokio::join!(
                 sample(&manager.store, &manager.inventories, tracked, oneshots),
                 manager.leases.container_usage(CONTAINER_READ_LIMIT)

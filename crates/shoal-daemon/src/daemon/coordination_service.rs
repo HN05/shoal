@@ -460,7 +460,7 @@ impl Settings for Manager {
 
 impl Gate for Manager {
     fn give_gate<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.reviews.give_gate(self, request))
+        Box::pin(self.gate.give_gate(self, request))
     }
 }
 

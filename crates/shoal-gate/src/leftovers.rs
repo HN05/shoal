@@ -2,16 +2,16 @@
 //! the repository's move and removal.
 use anyhow::Result;
 
-use super::run::remove_run;
+use crate::run::remove_run;
 use crate::{
-    Reviews,
+    Gate,
     daemon::Daemon,
     log,
     shoal_dirs::{Contents, ShoalDir},
 };
 use shoal_ids::repository_ids::RepositoryId;
 
-impl Reviews {
+impl Gate {
     /// Refuse while a gate run is in the repository `id`'s directory, as one
     /// whose agent may still work in its checkout, which a move or removal
     /// would take from under it.

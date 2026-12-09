@@ -1,9 +1,9 @@
 # Reviews
 
 This file covers `shoal-reviews`: reviews by reviewer agents, the reviews a
-space writes, the review gates and the gate agent. [Reviews](../reference/reviews.md) and
-[The gate](../reference/approvals.md#the-gate) say what each does; this file
-gives the reasons.
+space writes and the review gates. [Reviews](../reference/reviews.md) says what
+each does; this file gives the reasons. [The gate](gate.md) covers the gate
+agent, which decides approval requests.
 
 ## Reviewers
 
@@ -111,20 +111,6 @@ never do. A wrong claim that keeps coming back shows a rule that is unclear,
 so the fix goes where the rule is stated, such as the `review` rule or the
 repository's own instructions. A store of claims beside the repository would
 grow without an owner and outlive the code it describes.
-
-## One-shot agent runs
-
-### What a run is
-
-The gate decides in one-shot agent runs. A run is an AI tool's command
-started without a terminal, in a process group of its own. It may resume a
-session that an earlier run reported. Shoal kills it on a timeout, a cancel or
-a daemon stop, and finds it again by its marker after a crash.
-
-### Protection stops a run first
-
-Protection stops a one-shot run before any agent, since a run has no running
-session to lose.
 
 ## Reviews of PRs and chats
 
@@ -246,64 +232,8 @@ A [review command](../reference/run.md#review-commands), such as tuicr, owns
 its storage, its exports and its forge login. Its feedback reaches an agent
 only when the user hands it over.
 
-## The gate
-
-### An agent decides routine requests
-
-Most requests the user approves only check routine things. So a permission of
-`"gate"`, between `"direct"` and `"propose"`, has an agent decide them first.
-It is opt-in, since no built-in mode sets it.
-
-The gate decides before a coordinator, since a coordinator's attention costs
-as the user's does. A request the gate passes on takes the `"propose"` route.
-
-### The gate saves attention
-
-The gate is no reviewer. It checks conventions and mistakes, and what it saves
-is the user's attention. So it decides even when it is unsure, and denies with
-a reason that the agent can answer by asking again. It passes a request on only
-for a case the user wrote down in `[gate] escalate`, and the daemon checks that
-it quoted that case word for word.
-
-### The gate adds no way to act
-
-Allowing a request approves it through the path that a decision takes. So the
-gate gives an agent nothing it could not do with the user's approval.
-
-The gate reads its rules from the registered checkout, never from the
-requesting worktree. So an agent cannot write the rules that judge it.
-
-The gate may look further than its prompt with the `shoal` commands that only
-read. It runs them under a scope of the requesting space that ends with the
-run, and the daemon refuses that scope every change. That scope is
-[cooperative](overview.md#scope-is-cooperative), as every scope is. The run's
-sandbox opens Unix sockets, since neither tool can open only the daemon's on
-Linux. So a run that sets its scope aside reaches only what the agent it judges
-already reaches.
-
-### The gate holds no slot
-
-The gate's run holds no heavy slot, since agents wait on it.
-
-### A session per space and subject
-
-The gate keeps a session per space and subject. It thus keeps its
-understanding and the prompt cache across retries, without mixing unrelated
-requests. Every session opens with the same text, so a new one reuses that
-cache.
-
-A retry is a new request in its session. The third denial of one action stands
-until the action changes, so an agent cannot wear the gate down.
-
-### A failure denies
-
-A failed run denies the request, since nothing is allowed without a verdict. It
-notifies no one, since the agent can retry or ask. A gate that cannot be set
-up, such as one without an agent to run, notifies the user too, since only the
-config fixes it.
-
 ## The crate's boundary
 
-The crate holds the reviews and the gate. The `Reviews` service keeps the
-gate's sessions and runs. A review request asks the spaces for the reviewer's
-workspace, and its caller launches the reviewer's agent, as any start does.
+The crate holds the reviews. A review request asks the spaces for the
+reviewer's workspace, and its caller launches the reviewer's agent, as any
+start does. The crate runs no agent of its own.

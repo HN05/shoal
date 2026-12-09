@@ -15,7 +15,7 @@ impl Imports for Manager {
 
 impl Gate for Manager {
     fn ensure_no_gate_runs_in<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.reviews.ensure_no_gate_runs_in(self, id))
+        Box::pin(self.gate.ensure_no_gate_runs_in(self, id))
     }
 }
 

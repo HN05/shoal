@@ -46,6 +46,7 @@ pub(crate) mod disk;
 mod elsewhere;
 pub mod environment;
 mod exit_wait;
+pub(crate) mod gate_service;
 mod http_client;
 pub(crate) mod hub_service;
 mod idle_sleep;
@@ -151,6 +152,7 @@ pub struct Manager {
     pub repositories: Arc<shoal_repositories::Repositories>,
     pub links: Arc<shoal_links::Links>,
     pub reviews: Arc<shoal_reviews::Reviews>,
+    pub gate: Arc<shoal_gate::Gate>,
     /// Directories whose file access stalls, shared with startup's status answer.
     pub(crate) file_access: Arc<file_access::FileAccess>,
     pub hub: Arc<shoal_hub::Hub>,
@@ -378,7 +380,7 @@ pub async fn run(
         shoal_links::issue::agent_settles::run(manager.links.clone(), manager)
     });
     spawn_supervised(&mut background, &manager, "gate", |manager| {
-        shoal_reviews::gate::run(manager.reviews.clone(), manager)
+        shoal_gate::run(manager.gate.clone(), manager)
     });
     spawn_supervised(
         &mut background,
@@ -467,7 +469,7 @@ pub async fn run(
     background.shutdown().await;
     // Aborting a run kills its process group; what it started elsewhere
     // carries its marker.
-    manager.reviews.stop_runs().await;
+    manager.gate.stop_runs().await;
     manager.stop_remaining_work(&mut stopped).await;
     if let Some(requested) = &mut requested_exit {
         requested.answer(&manager, &stopped).await;
@@ -570,7 +572,7 @@ async fn start(
     {
         log!("{error:#}");
     }
-    let gate = manager.reviews.recover_gate_runs(&*manager);
+    let gate = manager.gate.recover_gate_runs(&*manager);
     if let Err(error) = startup.step("stopping interrupted gate runs", gate).await {
         log!("{error:#}");
     }

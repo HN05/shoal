@@ -161,12 +161,16 @@ impl Manager {
         let reviews = Arc::new(shoal_reviews::Reviews::new(
             store.clone(),
             gates.clone(),
+            claims.clone(),
+            Arc::new(super::review_service::ReviewRecords),
+        ));
+        let gate = Arc::new(shoal_gate::Gate::new(
+            store.clone(),
             slow_record.clone(),
             claims.clone(),
             forges.clone(),
             operations.clone(),
-            Arc::new(super::review_service::ReviewRecords),
-            Arc::new(super::review_service::gate::GatedRequests),
+            Arc::new(super::gate_service::GatedRequests),
             paths.clone(),
             config_state.inherited().clone(),
             inventories.clone(),
@@ -230,6 +234,7 @@ impl Manager {
             repositories,
             links,
             reviews,
+            gate,
             file_access,
             hub,
             apps,

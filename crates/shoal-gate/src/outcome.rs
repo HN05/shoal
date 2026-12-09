@@ -1,13 +1,12 @@
 //! Carrying out the gate's verdict. An allowed request is approved through
 //! the path every approval takes.
-use super::{
-    DENIALS,
+use crate::{Gate, agent::Agent, daemon::Daemon, log, requests::DENIALS};
+use crate::{
     context::Case,
     run::Consulted,
     store::{self, Session},
     verdict::Verdict,
 };
-use crate::{Reviews, agent::Agent, daemon::Daemon, log};
 use shoal_daemon_base::events;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::{
@@ -27,7 +26,7 @@ struct Recorded<'a> {
     session: Option<&'a AgentSessionId>,
 }
 
-impl Reviews {
+impl Gate {
     /// Carry out what the gate made of `request`.
     pub(super) async fn conclude_gate(
         &self,
@@ -87,7 +86,7 @@ impl Reviews {
         failure: String,
     ) {
         let action = case.map_or_else(
-            || super::subject::action(request),
+            || crate::subject::action(request),
             |case| case.action.clone(),
         );
         let recorded = Recorded {

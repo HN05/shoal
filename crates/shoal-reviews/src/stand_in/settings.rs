@@ -14,14 +14,6 @@ impl Settings for Recorded {
         Box::pin(async move { settings })
     }
 
-    fn settings_with_templates<'a>(
-        &'a self,
-        _workspace: &'a Workspace,
-    ) -> BoxFuture<'a, Result<Effective>> {
-        let settings = self.settings_now();
-        Box::pin(async move { settings })
-    }
-
     fn repository_settings<'a>(
         &'a self,
         _id: &'a RepositoryId,

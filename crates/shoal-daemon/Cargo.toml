@@ -38,6 +38,7 @@ shoal-core.workspace = true
 shoal-daemon-base.workspace = true
 shoal-forge.workspace = true
 shoal-forge-types = { workspace = true, features = ["rusqlite"] }
+shoal-gate.workspace = true
 shoal-git.workspace = true
 shoal-http.workspace = true
 shoal-hub.workspace = true
@@ -66,6 +67,7 @@ shoal-core = { workspace = true, features = ["test-support"] }
 shoal-daemon-base = { workspace = true, features = ["test-support"] }
 shoal-demos = { workspace = true, features = ["test-support"] }
 shoal-forge = { workspace = true, features = ["test-support"] }
+shoal-gate = { workspace = true, features = ["test-support"] }
 shoal-hub = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-leases = { workspace = true, features = ["test-support"] }

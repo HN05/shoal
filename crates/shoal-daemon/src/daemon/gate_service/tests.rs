@@ -69,10 +69,7 @@ async fn fixture_deciding_by(gate: &str) -> Fixture {
         .create_workspace(&repo.id, "worker".into(), None, None, None)
         .await
         .unwrap();
-    tokio::spawn(shoal_reviews::gate::run(
-        manager.reviews.clone(),
-        manager.clone(),
-    ));
+    tokio::spawn(shoal_gate::run(manager.gate.clone(), manager.clone()));
     tokio::spawn(crate::daemon::queued_starts::run(
         manager.agents.clone(),
         manager.clone(),
@@ -292,7 +289,7 @@ async fn an_allowed_request_that_cannot_be_carried_out_goes_to_the_user() {
     let message = fixture.message().await;
     assert!(message.contains("carrying it out failed"), "{message}");
     // A restart leaves it to the decider it went to.
-    (fixture.manager.reviews)
+    (fixture.manager.gate)
         .carry_out_stranded_allows(fixture.manager.as_ref())
         .await;
     let stored = fixture
@@ -320,7 +317,7 @@ async fn an_allow_a_restart_cut_short_is_carried_out() {
         .write(move |tx| crate::daemon::approvals::gated::allow(tx, &key))
         .await
         .unwrap();
-    (fixture.manager.reviews)
+    (fixture.manager.gate)
         .carry_out_stranded_allows(fixture.manager.as_ref())
         .await;
     let started = fixture
@@ -354,10 +351,7 @@ async fn an_issue_proposal_whose_space_is_gone_goes_to_the_user() {
         .write(move |tx| crate::daemon::approvals::gated::give_gate(tx, &key));
     given.await.unwrap();
     // A request given before the gate's start is decided once it starts.
-    tokio::spawn(shoal_reviews::gate::run(
-        manager.reviews.clone(),
-        manager.clone(),
-    ));
+    tokio::spawn(shoal_gate::run(manager.gate.clone(), manager.clone()));
     let passed = fixture
         .request_when(&request.key, |stored| {
             matches!(stored.gate, Some(GateStep::Unjudged { .. }))

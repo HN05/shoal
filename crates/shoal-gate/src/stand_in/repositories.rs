@@ -1,9 +1,7 @@
 //! The fixture's one registered repository.
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::Absent;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::repository::Selector;
 
 use super::Recorded;
 use crate::daemon::Repositories;
@@ -16,10 +14,6 @@ impl Repositories for Recorded {
                 .then(|| self.repository.clone())
                 .with_context(|| format!("no repository {id}"))
         })
-    }
-
-    fn select_repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>> {
-        Absent.select_repository(selector)
     }
 
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
