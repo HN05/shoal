@@ -18,6 +18,10 @@ use crate::capacity::MemoryState;
 use crate::capacity::Room;
 use crate::daemon::Daemon;
 
+/// The most heavy starts the report counts, however many a pass without
+/// memory readings would start.
+const COUNTED: u32 = 64;
+
 impl Agents {
     /// What this machine's queue has room for now, without its
     /// repositories, which the hub's reports read on their own.
@@ -122,14 +126,20 @@ fn free(
     (heavy_free(occupied, limits), light_free(occupied, limits))
 }
 
-/// The heavy launches `limits` would admit beside the `occupied` slots: at
-/// most one, as one pass starts.
+/// The heavy launches `limits` would admit beside the `occupied` slots, up
+/// to [`COUNTED`]: at most one where a pass waits for the next reading after
+/// a start.
 fn heavy_free(
     occupied: &[Option<shoal_ids::repository_ids::RepositoryId>],
     limits: &Limits,
 ) -> u32 {
-    let admitted = limits::admit(occupied, &[probe(false)], limits, false).admitted;
-    u32::from(!admitted.is_empty())
+    let probes = match limits.paced {
+        true => 1,
+        false => limits.global.unwrap_or(COUNTED).min(COUNTED),
+    };
+    let probes: Vec<Waiting> = (0..probes).map(|index| probe(index, false)).collect();
+    let admitted = limits::admit(occupied, &probes, limits, false).admitted;
+    admitted.len().try_into().unwrap_or(u32::MAX)
 }
 
 /// Whether `limits` would admit a light launch beside the `occupied`
@@ -138,13 +148,13 @@ fn light_free(
     occupied: &[Option<shoal_ids::repository_ids::RepositoryId>],
     limits: &Limits,
 ) -> bool {
-    !(limits::admit(occupied, &[probe(true)], limits, false).admitted).is_empty()
+    !(limits::admit(occupied, &[probe(0, true)], limits, false).admitted).is_empty()
 }
 
 /// A launch admission weighs, `light` or heavy, in no repository.
-fn probe(light: bool) -> Waiting {
+fn probe(index: u32, light: bool) -> Waiting {
     Waiting {
-        id: QueueEntryId::from("probe".to_owned()),
+        id: QueueEntryId::from(format!("probe-{index}")),
         repository: None,
         work: Work::Launch { at_once: false },
         light,
