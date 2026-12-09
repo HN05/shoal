@@ -197,7 +197,7 @@ impl Spaces {
         workspace: &SpaceSelector,
     ) -> Result<Workspace> {
         let workspace = self.workspace(workspace).await?;
-        if let Err(error) = self.start_on_base_space(&workspace).await {
+        if let Err(error) = self.settle_pending_base(daemon, &workspace).await {
             return self.record_creation(&workspace, Err(error)).await;
         }
         let (repo, git) = daemon
@@ -494,26 +494,40 @@ impl Spaces {
     /// The space whose branch the pending workspace `id` starts from, while
     /// its creation has yet to read that branch.
     pub(crate) async fn pending_base_space(&self, id: &SpaceId) -> Result<Option<SpaceId>> {
+        Ok(match self.pending_base(id).await? {
+            Some(PendingBase::Space(space)) => Some(space),
+            Some(PendingBase::Ref(_)) | None => None,
+        })
+    }
+
+    /// The ref the new branch of the pending workspace `id` starts from.
+    pub(in crate::workspace) async fn pending_base_ref(
+        &self,
+        id: &SpaceId,
+    ) -> Result<Option<String>> {
+        Ok(match self.pending_base(id).await? {
+            Some(PendingBase::Ref(base)) => Some(base),
+            Some(PendingBase::Space(_)) | None => None,
+        })
+    }
+
+    async fn pending_base(&self, id: &SpaceId) -> Result<Option<PendingBase>> {
         let id = id.clone();
         let plan = self
             .store
             .read(move |db| rows::read_if_any(db, &id))
             .await?;
         Ok(plan.and_then(|plan| match plan.source {
-            PendingSource::New {
-                base: Some(PendingBase::Space(space)),
-                ..
-            } => Some(space),
+            PendingSource::New { base, .. } => base,
             _ => None,
         }))
     }
 }
 
 /// Starts the pending workspace `id` from `branch`, the branch of its base
-/// space `space`, and stacks it on that space, unless the space came to
-/// build on it meanwhile, which would make a cycle. The caller holds the
-/// item claims of both. A plan that no longer waits for `space` is left
-/// as it is.
+/// space `space`, and stacks it on that space as
+/// [`stack::stack_unless_stacked`] allows. The caller holds the item claims
+/// of both. A plan that no longer waits for `space` is left as it is.
 pub(in crate::workspace) fn start_on_space_branch(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -531,10 +545,7 @@ pub(in crate::workspace) fn start_on_space_branch(
     }
     *base = Some(PendingBase::Ref(branch.to_string()));
     rows::write(tx, id, &pending)?;
-    match stack::builds_on(tx, space, id)? {
-        true => Ok(()),
-        false => stack::stack_on(tx, id, space, EventCause::Manual),
-    }
+    stack::stack_unless_stacked(tx, id, space, EventCause::Manual)
 }
 
 /// None where `files` is `base` itself. Refuses a commit without a base.

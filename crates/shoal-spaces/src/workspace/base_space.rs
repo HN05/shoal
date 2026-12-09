@@ -6,8 +6,10 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_refs::BranchName;
 
 use super::creation::{WorkspaceSource, start_on_space_branch};
+use super::stack;
 use crate::Spaces;
-use crate::model::{Space, Workspace};
+use crate::daemon::Daemon;
+use crate::model::{EventCause, Repository, Space, Workspace};
 use crate::refusal::{Reason, Refusal};
 
 /// What a `--base` names: a space, by its number or ID, or else a Git ref.
@@ -136,11 +138,48 @@ impl Spaces {
         })
     }
 
+    /// Reads the base the pending `workspace` left to its creation, and
+    /// stacks it on the workspace whose branch that is.
+    pub(super) async fn settle_pending_base(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+    ) -> Result<()> {
+        self.start_on_base_space(workspace).await?;
+        let selector = crate::repository::Selector::from(workspace.repository_id());
+        let repo = daemon.repositories().repository(selector).await?;
+        self.stack_on_base_owner(&repo, &workspace.id).await
+    }
+
+    /// The pending workspace `id` stacks on the workspace whose branch its
+    /// `--base` ref names. Its record found none where the branch did not
+    /// exist yet, as a blocked start's ref may name a branch its blockers
+    /// make.
+    async fn stack_on_base_owner(&self, repo: &Repository, id: &SpaceId) -> Result<()> {
+        let Some(base) = self.pending_base_ref(id).await? else {
+            return Ok(());
+        };
+        let Some(branch) = stack::base_branch(&repo.path, &base).await? else {
+            return Ok(());
+        };
+        let owner = self.branch_owner_in(&repo.id, &branch).await?;
+        let Some(owner) = owner.filter(|owner| owner != id) else {
+            return Ok(());
+        };
+        let wanted = Wanted::exclusive(ClaimKind::SpaceItems, [&owner, id]);
+        let id = id.clone();
+        (self.claims)
+            .write_unclaimed(wanted, move |tx| {
+                stack::stack_unless_stacked(tx, &id, &owner, EventCause::Manual)
+            })
+            .await
+    }
+
     /// Starts the pending `workspace` from its base space's branch and
     /// stacks it on that space, in one transaction once no base change
     /// claims their items. Refuses a base space that is gone or has no
     /// branch, which fails the creation.
-    pub(super) async fn start_on_base_space(&self, workspace: &Workspace) -> Result<()> {
+    async fn start_on_base_space(&self, workspace: &Workspace) -> Result<()> {
         let Some(space) = self.pending_base_space(&workspace.id).await? else {
             return Ok(());
         };

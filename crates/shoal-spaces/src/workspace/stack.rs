@@ -146,6 +146,25 @@ pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause)
     record_base_changed(tx, id, cause)
 }
 
+/// Leaves a workspace that has a base already, as `shoal stack` gives one,
+/// and one that `base` came to build on, which would make a cycle.
+pub fn stack_unless_stacked(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    base: &SpaceId,
+    cause: EventCause,
+) -> Result<()> {
+    let stacked = store::exists(
+        tx,
+        "SELECT 1 FROM workspaces WHERE id=?1 AND base_workspace_id IS NOT NULL",
+        [id],
+    )?;
+    if stacked || builds_on(tx, base, id)? {
+        return Ok(());
+    }
+    stack_on(tx, id, base, cause)
+}
+
 /// Move the workspace `id`, while it builds on `base`, onto `new_base`, or
 /// off any base for `None`, journaling the change for `cause`. Returns
 /// whether it still built on `base`.

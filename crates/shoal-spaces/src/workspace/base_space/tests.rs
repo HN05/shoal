@@ -131,6 +131,32 @@ mod start_on {
     }
 
     #[tokio::test]
+    async fn a_pending_workspace_stacks_on_the_owner_of_a_branch_made_after_its_record() {
+        let manager = Fixture::new().await;
+        let repo = manager.repository("repo").await;
+        let new = NewWorkspace {
+            pending: true,
+            ..Default::default()
+        };
+        let ui = (manager.spaces)
+            .create_workspace_with(&*manager, &repo.id, "ui".into(), Some("api".into()), new)
+            .await
+            .unwrap();
+        assert_eq!(base_of(&manager, &ui.id).await, None);
+        let api = manager
+            .create_workspace(&repo.id, "api".into(), None, None, None)
+            .await
+            .unwrap();
+        manager
+            .spaces
+            .settle_pending_base(&*manager, &ui)
+            .await
+            .unwrap();
+        assert_eq!(base_of(&manager, &ui.id).await, Some(api.id));
+        manager.store.shutdown().await;
+    }
+
+    #[tokio::test]
     async fn a_base_space_that_builds_on_the_workspace_takes_no_stack() {
         let manager = Fixture::new().await;
         let (api, ui) = pending_on_a_base_space(&manager).await;

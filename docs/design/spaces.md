@@ -738,6 +738,10 @@ A, A is done before C's worktree exists. Until the space has a branch with a
 worktree, the preparation waits, as it waits for blockers. A space removed
 before then fails the creation, as a base ref that is gone does.
 
+A blocked start's base ref resolves at creation too, as its blockers may make
+the branch it names. The creation then stacks the workspace on the workspace
+that owns that branch, which the start's record could not find.
+
 A start that nothing follows also waits while disk protection holds back new
 starts.
 
