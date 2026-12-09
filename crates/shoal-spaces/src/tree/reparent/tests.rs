@@ -205,6 +205,10 @@ impl Hub for Far {
         Alone.descendants_elsewhere(id)
     }
 
+    fn below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Alone.below_elsewhere(id)
+    }
+
     fn ensure_parent_elsewhere<'a>(
         &'a self,
         space: Option<&'a SpaceId>,
