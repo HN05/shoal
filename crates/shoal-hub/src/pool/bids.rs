@@ -1,6 +1,6 @@
-//! As the hub: the bids machines make for pooled starts their admission
-//! picked. The hub collects a start's bids over one short window and
-//! grants it as `shoal_schedule::placement::pool::arbitrate` decides, at
+//! As the hub: the bids machines make for pooled starts and CI jobs their
+//! admission picked. The hub collects a task's bids over one short window
+//! and grants it as `shoal_schedule::placement::pool` arbitrates them, at
 //! once where it can; `docs/design/hub.md#bids` says why.
 use std::{collections::HashMap, time::Duration};
 
@@ -10,25 +10,25 @@ use shoal_protocol::{
     hub::pool::{BidOutcome, PoolEntry},
     placement::snapshot::Snapshot,
 };
-use shoal_schedule::placement::pool::{Arbitration, Bid, arbitrate, scarcity};
+use shoal_schedule::placement::pool::{Arbitration, Bid, arbitrate, arbitrate_job};
 use tokio::{
     sync::{Mutex, oneshot},
     time::Instant,
 };
 
-use super::records;
+use super::{decide, records};
 use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};
 
-/// How long the hub collects the bids for a start before it grants the
+/// How long the hub collects the bids for a task before it grants the
 /// best-ranked bidder: long enough for the machines that read the same
-/// offer to bid, short beside how long a start takes.
+/// offer to bid, short beside how long a start or a job takes.
 pub(crate) const WINDOW: Duration = Duration::from_secs(2);
 
-/// The windows of the starts that bids wait for, by space.
+/// The windows of the tasks that bids wait for, by space.
 #[derive(Default)]
 pub(crate) struct Bids(Mutex<HashMap<SpaceId, Window>>);
 
-/// The bids for one start, each with where its answer goes, and when the
+/// The bids for one task, each with where its answer goes, and when the
 /// window closes.
 struct Window {
     closes: Instant,
@@ -36,8 +36,8 @@ struct Window {
 }
 
 impl Hub {
-    /// As the hub: how `bid` for the pooled start of `space` ends: won at
-    /// once where the hub granted its machine the start before or may grant
+    /// As the hub: how `bid` for the pooled task of `space` ends: won at
+    /// once where the hub granted its machine the task before or may grant
     /// it now, else once the window closes.
     pub(crate) async fn record_bid(
         &self,
@@ -59,9 +59,8 @@ impl Hub {
     }
 
     /// How a bid of `machine` for `space` stands before it joins a window:
-    /// won where the hub granted it the start, lost where another machine
-    /// has it, it left the pool or it is a CI job, and none while it waits
-    /// ungranted.
+    /// won where the hub granted it the task, lost where another machine
+    /// has it or it left the pool, and none while it waits ungranted.
     async fn standing_bid(
         &self,
         machine: &MemberId,
@@ -71,9 +70,7 @@ impl Hub {
         let now = UnixTime::now();
         (self.store)
             .write(move |tx| {
-                // A CI job goes by claims instead.
-                let entry = records::entry_of(&tx.state(), &space);
-                let Some(entry) = entry.filter(|entry| entry.task.job().is_none()) else {
+                let Some(entry) = records::entry_of(&tx.state(), &space) else {
                     return Ok(Some(BidOutcome::Lost));
                 };
                 match entry.grant {
@@ -107,7 +104,7 @@ impl Hub {
         (outcome, window.closes)
     }
 
-    /// Grant the start of `space` to the bidder the arbitration picks, once
+    /// Grant the task of `space` to the bidder the arbitration picks, once
     /// its window has `closed` or at once where it may, and answer every
     /// bid of the window.
     async fn arbitrate_bids(
@@ -126,12 +123,19 @@ impl Hub {
             return Ok(());
         };
         let (snapshot, scarce) = self.bid_snapshot(daemon, &entry).await?;
-        let Arbitration::Grant(winner) = arbitrate(&snapshot, &bids, scarce, closed) else {
+        let arbitration = match entry.task.job() {
+            None => arbitrate(&snapshot, &bids, scarce, closed),
+            Some(_) => {
+                let policy = self.config.current().machine.hub.placement;
+                arbitrate_job(&snapshot, &bids, (scarce, closed), policy)
+            }
+        };
+        let Arbitration::Grant(winner) = arbitration else {
             return Ok(());
         };
         let task = self.grant_pooled(space, &winner).await?;
         log!(
-            "hub: granted the pooled start of space {space} to machine {winner} among {} bids",
+            "hub: granted the pooled task of space {space} to machine {winner} among {} bids",
             bids.len()
         );
         answer(windows.remove(space), Some(&winner), task);
@@ -139,7 +143,7 @@ impl Hub {
     }
 
     /// The snapshot the bids for `entry` are arbitrated over: the connected
-    /// machines as each last reported, with how many joined machines fit
+    /// machines as each last reported, with how many joined machines take
     /// its task.
     async fn bid_snapshot(
         &self,
@@ -154,7 +158,8 @@ impl Hub {
             request: request.clone(),
             machines: placed_machines(members.iter(), origin),
         };
-        Ok((snapshot, scarcity(request, &joined)))
+        let labels = self.runner_labels.current();
+        Ok((snapshot, decide::scarcity(&entry.task, &joined, &labels)))
     }
 
     /// The pool's entry of `space`, none once it left the pool.
@@ -162,9 +167,9 @@ impl Hub {
         Ok(records::entry_of(&self.store.state(), space))
     }
 
-    /// Grant `machine` the pooled start of `space`, returning its task,
-    /// which carries the user's logins the hub added to its issues; none
-    /// where another machine has it or it left the pool.
+    /// Grant `machine` the pooled task of `space`, returning it, carrying
+    /// the user's logins the hub added to its issues; none where another
+    /// machine has it or it left the pool.
     pub(super) async fn grant_pooled(
         &self,
         space: &SpaceId,
@@ -184,7 +189,7 @@ impl Hub {
         Ok(granted)
     }
 
-    /// Lose every bid that waits for the start of `space`, which the hub
+    /// Lose every bid that waits for the task of `space`, which the hub
     /// granted without them.
     pub(super) async fn lose_bids(&self, space: &SpaceId) {
         let mut windows = self.bids.0.lock().await;

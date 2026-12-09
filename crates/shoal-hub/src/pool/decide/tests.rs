@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
-    pool::claims::Step,
+    pool::{claims::Step, jobs::labels::Labels},
     time::UnixTime,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -103,7 +103,7 @@ fn a_machine_is_offered_the_ungranted_tasks_it_fits_with_their_scarcity() {
         machine("desk", true),
     ];
     let entries = vec![entry("open", false), entry("granted", true)];
-    let offers = offers(entries, Some(&joined[0]), &joined);
+    let offers = offers(entries, Some(&joined[0]), (&joined, &Labels::default()));
     let offered: Vec<_> = (offers.iter())
         .map(|offer| (offer.task.space.as_str(), offer.scarcity))
         .collect();
@@ -117,28 +117,80 @@ fn a_stopped_start_is_no_offer() {
         stopped: true,
         ..entry("stopped", false)
     };
-    let offers = offers(vec![stopped], Some(&joined[0]), &joined);
+    let offers = offers(
+        vec![stopped],
+        Some(&joined[0]),
+        (&joined, &Labels::default()),
+    );
     assert!(offers.is_empty(), "{offers:?}");
 }
 
 #[test]
 fn a_machine_without_the_repository_or_a_report_is_offered_nothing() {
     let joined = [machine("server", true), machine("mac", false)];
-    assert!(offers(vec![entry("open", false)], Some(&joined[1]), &joined).is_empty());
-    assert!(offers(vec![entry("open", false)], None, &joined).is_empty());
+    let unlabelled = (&joined[..], &Labels::default());
+    assert!(offers(vec![entry("open", false)], Some(&joined[1]), unlabelled).is_empty());
+    assert!(offers(vec![entry("open", false)], None, unlabelled).is_empty());
 }
 
-#[test]
-fn a_ci_job_is_no_offer() {
-    let joined = [machine("server", true)];
+/// A pooled CI job of the tasks' repository that runs on `labels`.
+fn job_entry(space: &str, labels: &[&str]) -> PoolEntry {
     let job = serde_json::from_value(serde_json::json!({
-        "job": {"handle": "h1", "id": 1, "run": 1, "name": "rust", "labels": ["shoal"]},
+        "job": {"handle": "h1", "id": 1, "run": 1, "name": "rust", "labels": labels},
         "run": {"url": "https://forge.example/team/repo/actions/runs/1", "commit": "abc", "trigger": "other"},
     }))
     .unwrap();
-    let mut job_entry = entry("job", false);
+    let mut job_entry = entry(space, false);
     job_entry.task.work = PooledWork::CiJob { job: Box::new(job) };
-    let offers = offers(vec![job_entry], Some(&joined[0]), &joined);
+    job_entry.task.request.origin = Some(ORIGIN.into());
+    job_entry
+}
+
+const ORIGIN: &str = "example.com/owner/repo";
+
+/// The labels the runners of `machines` poll the tasks' repository for.
+fn polled(machines: &[(&str, &[&str])]) -> Labels {
+    let mut labels = Labels::default();
+    for (machine, polled) in machines {
+        let polled = polled.iter().map(|label| (*label).to_owned()).collect();
+        labels.keep(&(*machine).to_owned().into(), ORIGIN, polled);
+    }
+    labels
+}
+
+#[test]
+fn a_ci_job_is_offered_to_the_machines_whose_runners_poll_for_its_labels() {
+    let joined = [
+        machine("server", true),
+        machine("desk", true),
+        machine("mac", true),
+    ];
+    let labels = polled(&[
+        ("server", &["linux", "shoal"]),
+        ("desk", &["shoal"]),
+        ("mac", &["macos"]),
+    ]);
+    let entries = || vec![job_entry("job", &["shoal"])];
+    let offered = |at: usize| {
+        let offers = offers(entries(), Some(&joined[at]), (&joined, &labels));
+        (offers.iter())
+            .map(|offer| offer.scarcity)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(offered(0), [2], "offered with the machines that take it");
+    assert_eq!(offered(1), [2]);
+    assert!(offered(2).is_empty(), "a runner without the job's labels");
+}
+
+#[test]
+fn a_machine_that_never_reported_a_repository_is_offered_none_of_its_jobs() {
+    let joined = [machine("server", true), machine("desk", true)];
+    let labels = polled(&[("server", &["shoal"])]);
+    let offers = offers(
+        vec![job_entry("job", &["shoal"])],
+        Some(&joined[1]),
+        (&joined, &labels),
+    );
     assert!(offers.is_empty(), "{offers:?}");
 }
 

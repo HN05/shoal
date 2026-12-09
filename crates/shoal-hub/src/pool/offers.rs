@@ -1,7 +1,8 @@
-//! The pooled starts the hub offers each machine's queue, which admission
-//! ranks beside the machine's own entries: the hub's listing of them, the
-//! copy a machine keeps of its own, and the hub's word that the pool
-//! changed, which has a machine read its offers again at once.
+//! The pooled starts and CI jobs the hub offers each machine's queue,
+//! which admission ranks beside the machine's own entries: the hub's
+//! listing of them, the copy a machine keeps of its own, and the hub's word
+//! that the pool changed, which has a machine read its offers again at
+//! once.
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Result, anyhow, bail};
@@ -42,7 +43,7 @@ impl Default for Changes {
 }
 
 impl Hub {
-    /// The pooled starts the hub last offered this machine that it has not
+    /// The pooled tasks the hub last offered this machine that it has not
     /// bid for: none in no hub, or while it goes dark.
     pub async fn pool_offers(&self) -> Result<Vec<Offer>> {
         let claimed = claims::all(&self.store.state());
@@ -53,12 +54,30 @@ impl Hub {
             .collect())
     }
 
-    /// Read this machine's offers again and keep them, waking the queue's
-    /// admission when they changed.
+    /// Read this machine's offers again and keep those it takes, waking
+    /// the queue's admission when they changed.
     pub(super) async fn refresh_offers(&self, daemon: &dyn Daemon) -> Result<()> {
-        let offers = self.read_offers(daemon).await?;
-        self.keep_offers(daemon, offers);
+        let mut taken = Vec::new();
+        for offer in self.read_offers(daemon).await? {
+            if self.takes_offer(daemon, &offer).await? {
+                taken.push(offer);
+            }
+        }
+        self.keep_offers(daemon, taken);
         Ok(())
+    }
+
+    /// Whether this machine takes `offer` on what only it can judge: a CI
+    /// job its runner runs, as it did not pass the job over and runs its
+    /// repository's jobs. The hub judged the rest.
+    async fn takes_offer(&self, daemon: &dyn Daemon, offer: &Offer) -> Result<bool> {
+        let Some(job) = offer.task.job() else {
+            return Ok(true);
+        };
+        match offer.task.request.origin.as_deref() {
+            Some(origin) => daemon.pooled_jobs().runs_job(origin, job).await,
+            None => Ok(false),
+        }
     }
 
     /// Keep `offers` as this machine's, waking the queue's admission when
@@ -84,7 +103,7 @@ impl Hub {
         }
     }
 
-    /// The pooled starts the hub offers this machine now.
+    /// The pooled tasks the hub offers this machine now.
     async fn read_offers(&self, daemon: &dyn Daemon) -> Result<Vec<Offer>> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
@@ -96,8 +115,8 @@ impl Hub {
         }
     }
 
-    /// As the hub: the ungranted pooled starts `machine` fits by its
-    /// latest report, each with how many joined machines fit it.
+    /// As the hub: the ungranted pooled tasks `machine` takes by its latest
+    /// reports, each with how many joined machines take it.
     pub(crate) async fn offers_for(
         &self,
         daemon: &dyn Daemon,
@@ -108,7 +127,8 @@ impl Hub {
         let connected = placed_machines(members.iter(), None);
         let own = connected.iter().find(|placed| &placed.id == machine);
         let joined = self.last_reported(&members, None);
-        Ok(decide::offers(entries, own, &joined))
+        let labels = self.runner_labels.current();
+        Ok(decide::offers(entries, own, (&joined, &labels)))
     }
 
     /// As the hub: count a change to its pool, which the machines that

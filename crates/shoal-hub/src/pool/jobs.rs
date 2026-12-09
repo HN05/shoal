@@ -27,6 +27,7 @@ use shoal_store::{State, Write};
 use crate::{Hub, daemon::Daemon, time::UnixTime};
 
 mod decide;
+pub(crate) mod labels;
 pub(crate) mod records;
 
 use records::{PooledJob, RunLinks};
@@ -173,12 +174,16 @@ impl Hub {
             .with_context(|| format!("the job of space {space} stands here already"))
     }
 
-    /// As the hub: merge `sender`'s `report` into the pool.
+    /// As the hub: merge `sender`'s `report` into the pool, keeping the
+    /// labels its runner polled for.
     pub(crate) async fn record_job_report(
         &self,
         sender: &MemberId,
         report: JobReport,
     ) -> Result<MergedJobs> {
+        if let Some(origin) = &report.repository.origin {
+            (self.runner_labels).keep(sender, origin, report.labels.clone());
+        }
         let sender = sender.clone();
         let now = UnixTime::now();
         (self.store)

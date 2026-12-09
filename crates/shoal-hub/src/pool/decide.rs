@@ -1,5 +1,5 @@
 //! What a machine does about the pooled starts and CI jobs it claimed,
-//! which CI job it claims next, and which pooled starts the hub offers a
+//! which CI job it claims next, and which pooled tasks the hub offers a
 //! machine: decisions over what the hub lists and what the machine
 //! records, without I/O.
 use shoal_selectors::Selector;
@@ -13,16 +13,16 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::pool::CarriedLogin;
 use shoal_protocol::hub::{
     Member,
-    pool::{Claimable, Offer, PoolEntry},
+    pool::{Claimable, Offer, PoolEntry, PooledTask},
     routing::Vouched,
 };
 use shoal_protocol::placement::snapshot::{Capacity, Machine, Request, Snapshot};
 use shoal_protocol::priority::Priority;
-use shoal_protocol::space_names::SpaceName;
-use shoal_schedule::placement::{Balanced, Placer, fitting::Fits, pool::scarcity};
+use shoal_protocol::{model::QueuedJob, space_names::SpaceName};
+use shoal_schedule::placement::{Balanced, Placer, fitting::Fits};
 use tokio::time::Instant;
 
-use super::claims::Step;
+use super::{claims::Step, jobs::labels::Labels};
 use crate::daemon::{ClaimedJob, PooledStart};
 
 /// What a machine does about a start it claimed.
@@ -245,31 +245,45 @@ pub(super) fn next_claim<'a>(
     })
 }
 
-/// The ungranted starts of `entries` that no stop holds and `machine`, as
-/// it last reported, fits by what it registered, each with how many of the `joined` machines
-/// fit it. A machine that has not reported fits none. A CI job is no
-/// offer: a machine claims it by its runner's room.
+/// The ungranted tasks of `entries` that no stop holds and `machine`, as
+/// it last reported, takes, each with how many of the `joined` machines
+/// take it, as [`takes`] says by the runners' `labels`. A machine that has
+/// not reported takes none.
 pub(super) fn offers(
     entries: Vec<PoolEntry>,
     machine: Option<&Machine>,
-    joined: &[Machine],
+    (joined, labels): (&[Machine], &Labels),
 ) -> Vec<Offer> {
     let Some(machine) = machine else {
         return Vec::new();
     };
     let offered = |entry: &PoolEntry| {
-        entry.grant.is_none()
-            && !entry.stopped
-            && entry.task.job().is_none()
-            && entry.task.request.fits_registered(machine)
+        entry.grant.is_none() && !entry.stopped && takes(&entry.task, machine, labels)
     };
     (entries.into_iter())
         .filter(offered)
         .map(|entry| Offer {
-            scarcity: scarcity(&entry.task.request, joined),
+            scarcity: scarcity(&entry.task, joined, labels),
             task: entry.task,
         })
         .collect()
+}
+
+/// How many of the `joined` machines take `task`, as [`takes`] says.
+pub(super) fn scarcity(task: &PooledTask, joined: &[Machine], labels: &Labels) -> u32 {
+    let taking = (joined.iter()).filter(|machine| takes(task, machine, labels));
+    taking.count().try_into().unwrap_or(u32::MAX)
+}
+
+/// Whether `machine` takes `task` by what it registered: a start it fits,
+/// or a CI job of a repository whose runner `labels` say it polls for the
+/// job's labels. Its room decides nothing: its admission does.
+fn takes(task: &PooledTask, machine: &Machine, labels: &Labels) -> bool {
+    let polled = |job: &QueuedJob| {
+        (task.request.origin.as_deref())
+            .is_some_and(|origin| labels.cover(&machine.id, origin, &job.job.labels))
+    };
+    task.request.fits_registered(machine) && task.job().is_none_or(polled)
 }
 
 /// The machine a pooled start of `request` starts on now: the one the
