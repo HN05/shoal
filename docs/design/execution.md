@@ -242,7 +242,11 @@ Protection's stop reaches the command through its admission. The wrapper stops
 the command, which counts as cut short, and reports its execution's end. It
 then asks for admission again and runs the command again in a new execution,
 after every stop. The stopped run raised its estimate, so its next admission
-waits for more memory rather than a count of stops ending it.
+waits for more memory rather than a count of stops ending it. A command larger
+than the machine thus runs again for as long as its caller waits, as the first
+build, which takes memory from the idle agents and the work ranked below it.
+A count would fail it for pressure that other work made, the error Shoal
+caused, and the caller, or `shoal stop`, ends a command it no longer wants.
 
 The command runs again only once the daemon verified that no process of the
 stopped run survives. A second run beside a survivor could clash with it,
