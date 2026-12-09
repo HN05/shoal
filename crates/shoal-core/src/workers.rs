@@ -93,19 +93,24 @@ pub enum Worker<'a> {
     },
     Demo {
         workspace: &'a SpaceId,
+        /// The JSON of a [`shoal_protocol::demos::Launch`].
         launch: &'a str,
         command: &'a [OsString],
     },
     PlaceDemo {
         workspace: &'a SpaceId,
+        /// The JSON of an [`Unplaced`](shoal_protocol::demos::Unplaced).
         demo: &'a str,
         command: &'a [OsString],
     },
+    /// The daemon writes the operation's order to standard input.
     Operation,
+    /// The daemon writes the moved package to standard input.
     ImportMoved {
         claim: &'a Claim,
         resume: bool,
     },
+    /// The daemon writes the list of session files to standard input.
     PlaceSessions {
         repository: Option<&'a RepositoryId>,
     },
@@ -142,12 +147,15 @@ pub enum Worker<'a> {
     },
     Attach {
         space: &'a SpaceId,
+        /// The JSON of a [`shoal_protocol::attaching::Viewer`].
         viewer: &'a str,
         machine: &'a str,
+        /// The descriptor the worker writes the session it chose to.
         report: i32,
     },
     ShowDemo {
         name: &'a str,
+        /// The JSON of an [`Origin`](shoal_protocol::sessions::Origin).
         place: &'a str,
         machine: &'a str,
         app: Option<&'a str>,
@@ -157,6 +165,7 @@ pub enum Worker<'a> {
     TakeOver {
         workspace: &'a SpaceId,
         agent: &'a TrackedAgent,
+        /// The descriptor of the daemon connection the agent continues over.
         connection: i32,
         saved: Option<&'a shoal_protocol::executions::LastSession>,
         log: Option<&'a Path>,
