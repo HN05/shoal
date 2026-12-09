@@ -5,6 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Read;
 use shoal_store::workspace_records::StoredCopy;
 use std::path::{Path, PathBuf};
 
@@ -734,7 +735,7 @@ fn live_source(workspace: Workspace, head: CommitId, files: SourceFiles) -> Sour
     }
 }
 
-pub(super) fn load(db: &Connection, workspace: &mut Workspace) -> Result<()> {
+pub(super) fn load(db: &Read<'_>, workspace: &mut Workspace) -> Result<()> {
     let stored = shoal_store::workspace_records::stored(db, &workspace.id)?;
     let Some(copy) = stored.and_then(|stored| stored.copy) else {
         workspace.copied_from = None;

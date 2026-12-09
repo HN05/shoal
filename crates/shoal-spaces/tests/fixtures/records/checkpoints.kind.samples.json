@@ -4,48 +4,72 @@
     "cause": "manual",
     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "created_at": 1,
+    "expires_at": 100,
     "files_omitted": true,
     "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "name": "before"
+    "name": "before",
+    "number": 1,
+    "repository_id": "repo",
+    "workspace_id": "work"
   },
   {
     "branch": null,
     "cause": "agent_stopped",
     "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "created_at": 2,
+    "expires_at": 101,
     "files_omitted": false,
-    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "number": 2,
+    "repository_id": "repo",
+    "workspace_id": "work"
   },
   {
     "branch": "topic",
     "cause": "restore",
     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "created_at": 3,
+    "expires_at": 102,
     "files_omitted": false,
-    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "number": 3,
+    "repository_id": "repo",
+    "workspace_id": "work"
   },
   {
     "branch": "topic",
     "cause": "removal",
     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "created_at": 4,
+    "expires_at": 103,
     "files_omitted": false,
-    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "number": 4,
+    "repository_id": "repo",
+    "workspace_id": "work"
   },
   {
     "branch": "copy",
     "cause": "start",
     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "created_at": 5,
+    "expires_at": 104,
     "files_omitted": false,
-    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "number": 5,
+    "repository_id": "repo",
+    "workspace_id": "work"
   },
   {
     "branch": "copy",
     "cause": "refresh",
     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "created_at": 6,
+    "expires_at": 105,
     "files_omitted": false,
-    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "number": 6,
+    "repository_id": "repo",
+    "workspace_id": "work"
   }
 ]

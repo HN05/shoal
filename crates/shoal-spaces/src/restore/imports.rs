@@ -474,7 +474,7 @@ fn record_import(
     }
     if let RemovedKind::Workspace(kept) = &mut removed.kind {
         let checkpoint = &mut kept.checkpoint;
-        checkpoint.number = super::super::workspace::checkpoints::insert_numbered(tx, checkpoint)?;
+        checkpoint.number = super::super::workspace::checkpoints::insert_numbered(tx, checkpoint);
     }
     // A record that comes back replaces what an earlier move of it left.
     crate::removed_operations::finish(tx, &removed.space_id)?;

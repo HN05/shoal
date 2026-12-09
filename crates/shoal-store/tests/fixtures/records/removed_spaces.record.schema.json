@@ -1434,66 +1434,6 @@
       },
       "type": "object"
     },
-    "RemovalCheckpoint": {
-      "properties": {
-        "branch": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/BranchName"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "cause": {
-          "$ref": "#/$defs/CheckpointCause"
-        },
-        "commit": {
-          "$ref": "#/$defs/CommitId"
-        },
-        "created_at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "expires_at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "files_omitted": {
-          "type": "boolean"
-        },
-        "head": {
-          "$ref": "#/$defs/CommitId"
-        },
-        "name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "number": {
-          "$ref": "#/$defs/CheckpointNumber"
-        },
-        "repository_id": {
-          "$ref": "#/$defs/RepositoryId"
-        },
-        "workspace_id": {
-          "$ref": "#/$defs/SpaceId"
-        }
-      },
-      "required": [
-        "workspace_id",
-        "repository_id",
-        "number",
-        "expires_at",
-        "cause",
-        "branch",
-        "head",
-        "commit",
-        "files_omitted",
-        "created_at"
-      ],
-      "type": "object"
-    },
     "RepositoryId": {
       "type": "string"
     },
@@ -1708,6 +1648,66 @@
       ],
       "type": "object"
     },
+    "StoredCheckpoint": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cause": {
+          "$ref": "#/$defs/CheckpointCause"
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "files_omitted": {
+          "type": "boolean"
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "number": {
+          "$ref": "#/$defs/CheckpointNumber"
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "number",
+        "repository_id",
+        "cause",
+        "branch",
+        "head",
+        "commit",
+        "files_omitted",
+        "created_at",
+        "expires_at"
+      ],
+      "type": "object"
+    },
     "StoredWorkspace": {
       "oneOf": [
         {
@@ -1755,7 +1755,7 @@
           ]
         },
         "checkpoint": {
-          "$ref": "#/$defs/RemovalCheckpoint"
+          "$ref": "#/$defs/StoredCheckpoint"
         },
         "setup_skipped": {
           "type": "boolean"

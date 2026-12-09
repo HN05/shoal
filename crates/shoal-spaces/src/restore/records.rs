@@ -10,7 +10,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
 use anyhow::{Context, Result};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension};
 
 use crate::{
     git,
@@ -433,10 +433,7 @@ fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
         return Ok(None);
     };
     let until = UnixTime::now() + RESTORE_CLAIM;
-    tx.execute(
-        "UPDATE checkpoints SET expires_at=?2 WHERE workspace_id=?1 AND expires_at < ?2",
-        params![removed.space_id, until],
-    )?;
+    super::super::workspace::checkpoints::keep_until(tx, &removed.space_id, until);
     crate::workspace_files::claim(tx, &removed.space_id, until)?;
     removed.expires_at = removed.expires_at.max(until);
     if let Ok(kept) = removed.kept_workspace_mut() {

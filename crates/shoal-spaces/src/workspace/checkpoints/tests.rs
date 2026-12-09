@@ -4,7 +4,6 @@ use crate::model::Workspace;
 use crate::stand_in;
 use crate::state::WorkspaceState;
 use crate::workspace::checkpoints::*;
-use rusqlite::params;
 use shoal_core::test_support::{commit, git, repository};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use std::fs;
@@ -56,11 +55,15 @@ impl Fixture {
         let id = self.workspace.id.clone();
         self.manager
             .store
-            .write(move |db| {
-                db.execute(
-                    "UPDATE checkpoints SET expires_at=?3 WHERE workspace_id=?1 AND number=?2",
-                    params![id, number, expires_at],
-                )?;
+            .write(move |tx| {
+                let checkpoint = rows::get(&tx.state(), &id, number).context("no checkpoint")?;
+                rows::put(
+                    tx,
+                    &Checkpoint {
+                        expires_at,
+                        ..checkpoint
+                    },
+                );
                 Ok(())
             })
             .await
@@ -231,7 +234,7 @@ async fn listings_come_in_pages_that_fit_a_protocol_frame() {
         .store
         .write(move |tx| {
             for _ in 0..300 {
-                insert_numbered(tx, &record)?;
+                insert_numbered(tx, &record);
             }
             Ok(())
         })
@@ -426,7 +429,7 @@ async fn expiry_deletes_expired_and_unowned_checkpoints_and_adopts_removal_refs(
     let id = f.workspace.id.clone();
     let left = manager
         .store
-        .write(move |db| workspace_checkpoints(db, &id))
+        .write(move |db| workspace_checkpoints(&db.read(), &id))
         .await
         .unwrap();
     assert!(left.is_empty());

@@ -182,10 +182,7 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
                 "UPDATE removed_spaces SET expires_at=0 WHERE space_id=?1",
                 [&id],
             )?;
-            db.execute(
-                "UPDATE checkpoints SET expires_at=0 WHERE workspace_id=?1",
-                [&id],
-            )?;
+            shoal_spaces::workspace::checkpoints::expire(db, Some(&id));
             Ok(())
         })
         .await

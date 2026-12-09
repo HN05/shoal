@@ -62,17 +62,9 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
     };
     let record = record.clone();
     let owner = record.clone();
-    let checkpoints: i64 = (manager.store)
-        .read(move |db| {
-            Ok(db.query_row(
-                "SELECT COUNT(*) FROM checkpoints WHERE workspace_id=?1",
-                [&owner],
-                |row| row.get(0),
-            )?)
-        })
-        .await
-        .unwrap();
-    assert_eq!(checkpoints, 1);
+    let state = manager.store.state();
+    let checkpoints = crate::workspace::checkpoints::rows::of_workspace(&state, &owner);
+    assert_eq!(checkpoints.len(), 1);
 
     let restored = manager
         .spaces

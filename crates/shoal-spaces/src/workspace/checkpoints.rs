@@ -5,11 +5,10 @@ use crate::daemon::Daemon;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{Read, State, Write};
 use std::collections::HashSet;
 
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, params};
 use shoal_refs::{BranchName, CommitId};
 use std::path::Path;
 
@@ -205,7 +204,7 @@ impl Spaces {
         let record = checkpoint.clone();
         checkpoint.number = self
             .store
-            .write(move |tx| insert_numbered(tx, &record))
+            .write(move |tx| Ok(insert_numbered(tx, &record)))
             .await?;
         Ok(checkpoint)
     }
@@ -230,7 +229,7 @@ impl Spaces {
         }
         latest.expires_at = latest.expires_at.max(next.expires_at);
         let record = latest.clone();
-        let extended = self.store.write(move |db| extend(db, &record)).await?;
+        let extended = self.store.write(move |db| Ok(extend(db, &record))).await?;
         Ok(extended.then_some(latest))
     }
 
@@ -509,7 +508,7 @@ impl Spaces {
             .store
             .write(move |db| {
                 delete_expired(db, &repository_id)?;
-                kept_commits(db, &repository_id)
+                Ok(kept_commits(&db.state(), &repository_id))
             })
             .await?;
         // An unreadable session file keeps no ref.
@@ -552,36 +551,92 @@ fn branch_label(branch: Option<&BranchName>) -> String {
 }
 
 /// Runs in the caller's transaction.
-pub fn insert_numbered(tx: &Write<'_>, checkpoint: &Checkpoint) -> Result<CheckpointNumber> {
+pub fn insert_numbered(tx: &Write<'_>, checkpoint: &Checkpoint) -> CheckpointNumber {
     let number = numbers::take(tx, &checkpoint.workspace_id);
     let record = Checkpoint {
         number,
         ..checkpoint.clone()
     };
-    rows::insert(tx, &record)?;
-    Ok(record.number)
+    rows::put(tx, &record);
+    record.number
 }
 
-/// False when it expired meanwhile.
-fn extend(db: &Write<'_>, checkpoint: &Checkpoint) -> Result<bool> {
-    Ok(db.execute(
-        "UPDATE checkpoints SET expires_at=?3
-            WHERE workspace_id=?1 AND number=?2 AND expires_at > unixepoch()",
-        params![
-            checkpoint.workspace_id,
-            checkpoint.number,
-            checkpoint.expires_at,
-        ],
-    )? == 1)
+/// Give the stored `checkpoint` its `expires_at`. False when it expired
+/// meanwhile.
+fn extend(tx: &Write<'_>, checkpoint: &Checkpoint) -> bool {
+    let stored = rows::get(&tx.state(), &checkpoint.workspace_id, checkpoint.number);
+    let Some(stored) = stored.filter(|stored| stored.expires_at > UnixTime::now()) else {
+        return false;
+    };
+    let expires_at = checkpoint.expires_at;
+    rows::put(
+        tx,
+        &Checkpoint {
+            expires_at,
+            ..stored
+        },
+    );
+    true
 }
 
-pub fn reassign(db: &Write<'_>, from: &SpaceId, to: &SpaceId) -> Result<()> {
-    numbers::reassign(db, from, to);
-    for checkpoint in workspace_checkpoints(db, from)? {
-        db.execute(
-            "UPDATE checkpoints SET workspace_id=?3 WHERE workspace_id=?1 AND number=?2",
-            params![from, checkpoint.number, to],
-        )?;
+/// Keep the checkpoints of the workspace `id` until `until` at least.
+pub(crate) fn keep_until(tx: &Write<'_>, id: &SpaceId, until: UnixTime) {
+    for checkpoint in rows::of_workspace(&tx.state(), id) {
+        if checkpoint.expires_at < until {
+            rows::put(
+                tx,
+                &Checkpoint {
+                    expires_at: until,
+                    ..checkpoint
+                },
+            );
+        }
+    }
+}
+
+/// Expire the checkpoints of the workspace `id`, or every checkpoint
+/// without one, for a test of what expiry forgets.
+#[cfg(any(test, feature = "test-support"))]
+pub fn expire(tx: &Write<'_>, id: Option<&SpaceId>) {
+    let state = tx.state();
+    let checkpoints: Vec<Checkpoint> = match id {
+        Some(id) => rows::of_workspace(&state, id),
+        None => (state.all::<rows::CheckpointKind>().cloned())
+            .map(Checkpoint::from)
+            .collect(),
+    };
+    for checkpoint in checkpoints {
+        let expires_at = UnixTime::from_seconds(0);
+        rows::put(
+            tx,
+            &Checkpoint {
+                expires_at,
+                ..checkpoint
+            },
+        );
+    }
+}
+
+/// Whether the repository `repository_id` has a checkpoint that has not
+/// expired.
+pub fn unexpired_in(state: &State, repository_id: &RepositoryId) -> bool {
+    let now = UnixTime::now();
+    (rows::of_repository(state, repository_id).iter()).any(|checkpoint| checkpoint.expires_at > now)
+}
+
+/// Give the workspace `to` the numbering and kept checkpoints of `from`.
+pub fn reassign(tx: &Write<'_>, from: &SpaceId, to: &SpaceId) -> Result<()> {
+    numbers::reassign(tx, from, to);
+    for checkpoint in workspace_checkpoints(&tx.read(), from)? {
+        rows::forget(tx, from, checkpoint.number);
+        let workspace_id = to.clone();
+        rows::put(
+            tx,
+            &Checkpoint {
+                workspace_id,
+                ..checkpoint
+            },
+        );
     }
     Ok(())
 }
@@ -595,28 +650,18 @@ fn delete_expired_removals(db: &Write<'_>) -> Result<()> {
 
 /// Deletes the checkpoint numbering of workspaces that neither exist nor
 /// have a removal record or checkpoint left.
-fn delete_unowned_numbering(db: &Write<'_>) -> Result<()> {
-    numbers::forget_unless(db, |id| {
-        shoal_store::exists(
-            db,
-            "SELECT 1 FROM workspaces WHERE id=?1
-             UNION ALL SELECT 1 FROM removed_spaces WHERE space_id=?1
-             UNION ALL SELECT 1 FROM checkpoints WHERE workspace_id=?1",
-            [id],
-        )
+fn delete_unowned_numbering(tx: &Write<'_>) -> Result<()> {
+    let state = tx.state();
+    numbers::forget_unless(tx, |id| {
+        Ok(retention::owned(tx, id)? || rows::any_of_workspace(&state, id))
     })
 }
 
-/// Read at once, so a pass over thousands of refs does not query the store
-/// for each.
-fn kept_commits(db: &Connection, repository_id: &RepositoryId) -> Result<HashSet<String>> {
-    db.prepare(&format!(
-        "SELECT {} FROM checkpoints WHERE repository_id=?1",
-        rows::columns("checkpoints")
-    ))?
-    .query_map([repository_id], rows::checkpoint)?
-    .map(|checkpoint| Ok(checkpoint?.commit.to_string()))
-    .collect()
+/// Read at once, so a pass over thousands of refs does not look up each.
+fn kept_commits(state: &State, repository_id: &RepositoryId) -> HashSet<String> {
+    (rows::of_repository(state, repository_id).into_iter())
+        .map(|checkpoint| checkpoint.commit.to_string())
+        .collect()
 }
 
 /// Leaves room in a protocol frame for the envelope. [`NAME_LIMIT`] keeps
@@ -627,7 +672,7 @@ pub const NAME_LIMIT: usize = 200;
 
 /// Oldest first, as many as fit in [`PAGE_BYTES`] and at least one.
 fn checkpoint_page(
-    db: &Connection,
+    db: &Read<'_>,
     workspace_id: &SpaceId,
     after: CheckpointNumber,
 ) -> Result<Vec<Checkpoint>> {

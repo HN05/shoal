@@ -14,7 +14,18 @@
       ],
       "type": "string"
     },
+    "CheckpointNumber": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
     "CommitId": {
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
       "type": "string"
     },
     "UnixTime": {
@@ -43,6 +54,9 @@
     "created_at": {
       "$ref": "#/$defs/UnixTime"
     },
+    "expires_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
     "files_omitted": {
       "type": "boolean"
     },
@@ -54,15 +68,28 @@
         "string",
         "null"
       ]
+    },
+    "number": {
+      "$ref": "#/$defs/CheckpointNumber"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
+    "workspace_id",
+    "number",
+    "repository_id",
     "cause",
     "branch",
     "head",
     "commit",
     "files_omitted",
-    "created_at"
+    "created_at",
+    "expires_at"
   ],
   "title": "StoredCheckpoint",
   "type": "object"

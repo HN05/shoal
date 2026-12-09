@@ -232,9 +232,8 @@ async fn a_contribution_goes_once_its_workspaces_and_checkpoints_are_gone() {
     manager
         .store
         .write(|db| {
-            db.execute_batch(
-                "UPDATE checkpoints SET expires_at=0; UPDATE removed_spaces SET expires_at=0;",
-            )?;
+            shoal_spaces::workspace::checkpoints::expire(db, None);
+            db.execute("UPDATE removed_spaces SET expires_at=0", [])?;
             Ok(())
         })
         .await

@@ -516,11 +516,8 @@ async fn a_checkpoint_that_kept_head_only_is_refused() {
     f.manager
         .store
         .write(move |tx| {
-            tx.execute(
-                "DELETE FROM checkpoints WHERE workspace_id=?1 AND number=?2",
-                rusqlite::params![omitted.workspace_id, omitted.number],
-            )?;
-            crate::workspace::checkpoints::rows::insert(tx, &omitted)
+            crate::workspace::checkpoints::rows::put(tx, &omitted);
+            Ok(())
         })
         .await
         .unwrap();

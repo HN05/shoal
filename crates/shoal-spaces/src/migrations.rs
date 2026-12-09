@@ -16,6 +16,7 @@ use crate::spaces::export::staying::moved::MovedKind;
 use crate::spaces::priority::PriorityKind;
 use crate::starts::waiting::records::WaitingKind;
 use crate::workspace::checkpoints::numbers::NumberingKind;
+use crate::workspace::checkpoints::rows::CheckpointKind;
 use crate::workspace::conflicts::between_spaces::reported::PairKind;
 use crate::workspace::conflicts::recorded::CheckKind;
 use crate::workspace::kept_branches::records::KeptKind;
@@ -27,7 +28,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 23,
+    version: 24,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -49,6 +50,7 @@ pub static SCHEMA: Schema = Schema {
         WaitingKind::INFO,
         RemovedOperations::INFO,
         MergeKind::INFO,
+        CheckpointKind::INFO,
     ],
     table_references: &[],
 };
@@ -100,6 +102,11 @@ const MIGRATIONS: &[Migration] = &[
         23,
         include_str!("migrations/0023_second_records.sql"),
         Some(Step::Before(records::move_second_records)),
+    ),
+    (
+        24,
+        include_str!("migrations/0024_checkpoint_records.sql"),
+        Some(Step::Before(records::move_checkpoints)),
     ),
 ];
 

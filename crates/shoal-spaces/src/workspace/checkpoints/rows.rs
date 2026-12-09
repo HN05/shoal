@@ -1,29 +1,59 @@
-//! The rows of the checkpoints table: a checkpoint's columns, and the
-//! record of the fields no query reads.
-use anyhow::Result;
-use rusqlite::{Row, params};
+//! The records of checkpoints: each workspace's checkpoints, which outlive
+//! the workspace until they expire, and go with their repository.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, space_ids::SpaceId,
 };
 use shoal_refs::{BranchName, CommitId};
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 use crate::model::{Checkpoint, CheckpointCause};
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A checkpoint, as its row keeps it.
-    pub(crate) CheckpointRecord(StoredCheckpoint) in checkpoints.record;
+    /// A checkpoint of a workspace, live or removed.
+    pub(crate) CheckpointKind(StoredCheckpoint) kind checkpoints {
+        const REFERENCES: &'static [Reference<StoredCheckpoint>] = &[Reference::table(
+            "repository",
+            ("repositories", "id"),
+            |checkpoint| Some(Key::new(checkpoint.repository_id.as_str())),
+            OnRemove::Cascade,
+        )];
+        const INDEXES: &'static [Index<StoredCheckpoint>] = &[BY_WORKSPACE, BY_REPOSITORY];
+
+        fn key(checkpoint: &StoredCheckpoint) -> Key {
+            key(&checkpoint.workspace_id, checkpoint.number)
+        }
+
+        fn space(checkpoint: &StoredCheckpoint) -> Option<SpaceId> {
+            Some(checkpoint.workspace_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = CheckpointWriter;
     samples = tests::samples();
 }
 
-/// What a checkpoint's record holds: each field no column of its row holds.
+/// The checkpoints of each workspace.
+const BY_WORKSPACE: Index<StoredCheckpoint> = Index {
+    name: "by_workspace",
+    key: |checkpoint| Some(Key::new(checkpoint.workspace_id.as_str())),
+};
+
+/// The checkpoints of each repository.
+const BY_REPOSITORY: Index<StoredCheckpoint> = Index {
+    name: "by_repository",
+    key: |checkpoint| Some(Key::new(checkpoint.repository_id.as_str())),
+};
+
+/// A checkpoint as its record keeps it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredCheckpoint {
+    workspace_id: SpaceId,
+    number: CheckpointNumber,
+    repository_id: RepositoryId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
     cause: CheckpointCause,
@@ -32,20 +62,11 @@ pub(crate) struct StoredCheckpoint {
     commit: CommitId,
     files_omitted: bool,
     created_at: UnixTime,
+    expires_at: UnixTime,
 }
 
-/// Where a checkpoint belongs and when it expires, which the columns of the
-/// rows that keep it hold.
-pub(crate) struct CheckpointKey {
-    pub workspace_id: SpaceId,
-    pub repository_id: RepositoryId,
-    pub number: CheckpointNumber,
-    pub expires_at: UnixTime,
-}
-
-impl StoredCheckpoint {
-    /// The record of `checkpoint`, and the key its columns keep.
-    pub(crate) fn split(checkpoint: &Checkpoint) -> (Self, CheckpointKey) {
+impl From<Checkpoint> for StoredCheckpoint {
+    fn from(checkpoint: Checkpoint) -> Self {
         let Checkpoint {
             workspace_id,
             repository_id,
@@ -58,8 +79,11 @@ impl StoredCheckpoint {
             files_omitted,
             created_at,
             expires_at,
-        } = checkpoint.clone();
-        let record = Self {
+        } = checkpoint;
+        Self {
+            workspace_id,
+            number,
+            repository_id,
             name,
             cause,
             branch,
@@ -67,19 +91,17 @@ impl StoredCheckpoint {
             commit,
             files_omitted,
             created_at,
-        };
-        let key = CheckpointKey {
-            workspace_id,
-            repository_id,
-            number,
             expires_at,
-        };
-        (record, key)
+        }
     }
+}
 
-    /// The checkpoint this record keeps under `key`.
-    pub(crate) fn checkpoint(self, key: CheckpointKey) -> Checkpoint {
-        let Self {
+impl From<StoredCheckpoint> for Checkpoint {
+    fn from(stored: StoredCheckpoint) -> Self {
+        let StoredCheckpoint {
+            workspace_id,
+            number,
+            repository_id,
             name,
             cause,
             branch,
@@ -87,14 +109,9 @@ impl StoredCheckpoint {
             commit,
             files_omitted,
             created_at,
-        } = self;
-        let CheckpointKey {
-            workspace_id,
-            repository_id,
-            number,
             expires_at,
-        } = key;
-        Checkpoint {
+        } = stored;
+        Self {
             workspace_id,
             repository_id,
             number,
@@ -110,46 +127,57 @@ impl StoredCheckpoint {
     }
 }
 
-/// The columns of a checkpoint's row.
-const COLUMNS: [&str; 5] = [
-    "workspace_id",
-    "number",
-    "repository_id",
-    "expires_at",
-    "record",
-];
-
-/// What a query selects to read checkpoints of the table `alias`.
-pub(crate) fn columns(alias: &str) -> String {
-    let columns = COLUMNS.map(|column| format!("{alias}.{column}"));
-    columns.join(",")
+/// The key of the checkpoint `number` of the workspace `workspace_id`,
+/// padded so that a workspace's checkpoints sort by number.
+fn key(workspace_id: &SpaceId, number: CheckpointNumber) -> Key {
+    Key::of(&[workspace_id.as_str(), &format!("{:020}", number.get())])
 }
 
-pub(crate) fn insert(db: &Write<'_>, checkpoint: &Checkpoint) -> Result<()> {
-    let (record, key) = StoredCheckpoint::split(checkpoint);
-    db.execute(
-        "INSERT INTO checkpoints(workspace_id,number,repository_id,expires_at,record)
-            VALUES (?1,?2,?3,?4,?5)",
-        params![
-            key.workspace_id,
-            key.number,
-            key.repository_id,
-            key.expires_at,
-            Json::<CheckpointRecord>::new(record),
-        ],
-    )?;
-    Ok(())
+/// Record `checkpoint`, replacing the one of its workspace and number.
+pub(crate) fn put(tx: &Write<'_>, checkpoint: &Checkpoint) {
+    tx.put(&CheckpointWriter::new(), checkpoint.clone().into());
 }
 
-/// Reads the columns [`columns`] selects.
-pub(crate) fn checkpoint(row: &Row<'_>) -> rusqlite::Result<Checkpoint> {
-    let record: Json<CheckpointRecord> = row.get("record")?;
-    Ok(record.into_inner().checkpoint(CheckpointKey {
-        workspace_id: row.get("workspace_id")?,
-        repository_id: row.get("repository_id")?,
-        number: row.get("number")?,
-        expires_at: row.get("expires_at")?,
-    }))
+/// Forget the checkpoint `number` of the workspace `workspace_id`.
+pub(crate) fn forget(tx: &Write<'_>, workspace_id: &SpaceId, number: CheckpointNumber) {
+    tx.remove(&CheckpointWriter::new(), &key(workspace_id, number));
+}
+
+/// The checkpoint `number` of the workspace `workspace_id`, kept or not.
+pub(crate) fn get(
+    state: &State,
+    workspace_id: &SpaceId,
+    number: CheckpointNumber,
+) -> Option<Checkpoint> {
+    let stored = state.get::<CheckpointKind>(&key(workspace_id, number))?;
+    Some(stored.clone().into())
+}
+
+/// The checkpoints of the workspace `workspace_id`, kept or not, oldest
+/// first.
+pub(crate) fn of_workspace(state: &State, workspace_id: &SpaceId) -> Vec<Checkpoint> {
+    let index = Key::new(workspace_id.as_str());
+    let mut checkpoints: Vec<Checkpoint> = (state.find::<CheckpointKind>(&BY_WORKSPACE, &index))
+        .map(|stored| stored.clone().into())
+        .collect();
+    checkpoints.sort_by_key(|checkpoint| checkpoint.number);
+    checkpoints
+}
+
+/// Whether the workspace `workspace_id` has a checkpoint, kept or not.
+pub(crate) fn any_of_workspace(state: &State, workspace_id: &SpaceId) -> bool {
+    let index = Key::new(workspace_id.as_str());
+    (state.find::<CheckpointKind>(&BY_WORKSPACE, &index))
+        .next()
+        .is_some()
+}
+
+/// The checkpoints of the repository `repository_id`, kept or not.
+pub(crate) fn of_repository(state: &State, repository_id: &RepositoryId) -> Vec<Checkpoint> {
+    let index = Key::new(repository_id.as_str());
+    (state.find::<CheckpointKind>(&BY_REPOSITORY, &index))
+        .map(|stored| stored.clone().into())
+        .collect()
 }
 
 #[cfg(test)]

@@ -1,10 +1,11 @@
 use crate::git;
-use crate::model::EventCause;
 use crate::model::RemovedSpace;
+use crate::model::{Checkpoint, EventCause};
 use crate::refusal::Reason;
 use crate::restore::*;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
+use crate::workspace::checkpoints;
 use futures_util::future::BoxFuture;
 use shoal_core::test_support::{commit, git, repository};
 use shoal_daemon_base::Absent;
@@ -145,10 +146,16 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
             removed.expires_at = soon;
             removed.kept_workspace_mut()?.checkpoint.expires_at = soon;
             crate::restore::records::record(db, &removed)?;
-            db.execute(
-                "UPDATE checkpoints SET expires_at=?2 WHERE workspace_id=?1",
-                rusqlite::params![id, soon],
-            )?;
+            for checkpoint in checkpoints::rows::of_workspace(&db.state(), &id) {
+                let expires_at = soon;
+                checkpoints::rows::put(
+                    db,
+                    &Checkpoint {
+                        expires_at,
+                        ..checkpoint
+                    },
+                );
+            }
             db.execute(
                 "INSERT INTO removed_space_files(space_id,expires_at) VALUES (?1,?2)",
                 rusqlite::params![id, soon],
@@ -174,14 +181,16 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
     let id = workspace.id.clone();
     let (checkpoint_expiry, files_expiry): (crate::time::UnixTime, crate::time::UnixTime) = manager
         .store
-        .write(move |db| {
-            Ok(db.query_row(
-                "SELECT expires_at,
-                        (SELECT expires_at FROM removed_space_files WHERE space_id=?1)
-                    FROM checkpoints WHERE workspace_id=?1",
-                [id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )?)
+        .read(move |db| {
+            let [checkpoint] = checkpoints::rows::of_workspace(db.state(), &id)
+                .try_into()
+                .unwrap();
+            let files = db.query_row(
+                "SELECT expires_at FROM removed_space_files WHERE space_id=?1",
+                [&id],
+                |row| row.get(0),
+            )?;
+            Ok((checkpoint.expires_at, files))
         })
         .await
         .unwrap();

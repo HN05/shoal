@@ -4,9 +4,7 @@
 use crate::forge::numbers::PullNumber;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::{
-    checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, space_ids::SpaceId,
-};
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{LastSession, StoppedAgent};
 use shoal_protocol::model::{Base, Head, KeptLaunch, SpaceLinks, SpaceRef};
@@ -15,9 +13,9 @@ use shoal_protocol::transcripts::SessionFile;
 use shoal_store::records::Json;
 use std::path::PathBuf;
 
-use crate::model::{EventCause, KeptChat, KeptWorkspace, RemovedKind, RemovedSpace};
+use crate::model::{Checkpoint, EventCause, KeptChat, KeptWorkspace, RemovedKind, RemovedSpace};
 use crate::time::UnixTime;
-use crate::workspace::checkpoints::rows::{CheckpointKey, StoredCheckpoint};
+use crate::workspace::checkpoints::rows::StoredCheckpoint;
 
 shoal_store::stored_record! {
     /// A removed space, as its removal record keeps it.
@@ -168,7 +166,8 @@ struct StoredChat {
 /// What the record keeps of a workspace only.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredWorkspace {
-    checkpoint: RemovalCheckpoint,
+    /// The checkpoint taken at removal.
+    checkpoint: StoredCheckpoint,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<Base>,
     #[serde(flatten)]
@@ -177,17 +176,6 @@ struct StoredWorkspace {
     builds_on: Option<PullNumber>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     setup_skipped: bool,
-}
-
-/// The checkpoint taken at removal.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-struct RemovalCheckpoint {
-    workspace_id: SpaceId,
-    repository_id: RepositoryId,
-    number: CheckpointNumber,
-    expires_at: UnixTime,
-    #[serde(flatten)]
-    record: StoredCheckpoint,
 }
 
 impl StoredKind {
@@ -215,14 +203,7 @@ impl StoredKind {
                     builds_on,
                     setup_skipped,
                 } = *workspace;
-                let (record, key) = StoredCheckpoint::split(&checkpoint);
-                let checkpoint = RemovalCheckpoint {
-                    workspace_id: key.workspace_id,
-                    repository_id: key.repository_id,
-                    number: key.number,
-                    expires_at: key.expires_at,
-                    record,
-                };
+                let checkpoint = StoredCheckpoint::from(checkpoint);
                 let workspace = StoredWorkspace {
                     checkpoint,
                     base,
@@ -260,19 +241,7 @@ impl StoredKind {
                     builds_on,
                     setup_skipped,
                 } = *workspace;
-                let RemovalCheckpoint {
-                    workspace_id,
-                    repository_id,
-                    number,
-                    expires_at,
-                    record,
-                } = checkpoint;
-                let checkpoint = record.checkpoint(CheckpointKey {
-                    workspace_id,
-                    repository_id,
-                    number,
-                    expires_at,
-                });
+                let checkpoint = Checkpoint::from(checkpoint);
                 RemovedKind::Workspace(Box::new(KeptWorkspace {
                     checkpoint,
                     base,

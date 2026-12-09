@@ -348,6 +348,29 @@ fn move_merges(db: &Connection) -> Result<()> {
     move_last_id(db, KIND)
 }
 
+/// Append a record for each checkpoint, before its table goes.
+pub(super) fn move_checkpoints(db: &Connection) -> Result<()> {
+    let mut statement =
+        db.prepare("SELECT workspace_id,number,repository_id,expires_at,record FROM checkpoints")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let workspace: String = row.get(0)?;
+        let number: i64 = row.get(1)?;
+        let mut checkpoint = object(row, 4)?;
+        checkpoint.insert("workspace_id".into(), Value::from(workspace.as_str()));
+        checkpoint.insert("number".into(), Value::from(number));
+        checkpoint.insert(
+            "repository_id".into(),
+            Value::from(row.get::<_, String>(2)?),
+        );
+        checkpoint.insert("expires_at".into(), Value::from(row.get::<_, i64>(3)?));
+        let key = Key::of(&[workspace.as_str(), &format!("{number:020}")]);
+        let space = SpaceId::from(workspace);
+        put_moved(db, "checkpoints", &key, Some(&space), &checkpoint)?;
+    }
+    Ok(())
+}
+
 /// Append `record` as the record of `kind` that the space `space` keys.
 fn put_space(
     db: &Connection,
