@@ -6,6 +6,7 @@ pub(crate) mod decide;
 pub mod details;
 mod elsewhere;
 mod overlaps;
+pub mod pooled;
 pub mod workers;
 
 use shoal_store::Write;

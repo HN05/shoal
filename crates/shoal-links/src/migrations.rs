@@ -4,7 +4,9 @@
 //! add a migration conflict here.
 use shoal_store::schema::{Migration, Schema, Step};
 
-use crate::issue::{agents::AgentIssueKind, assignees::AssignmentKind, details::IssueKind};
+use crate::issue::{
+    agents::AgentIssueKind, assignees::AssignmentKind, details::IssueKind, pooled::PooledIssueKind,
+};
 use crate::pr::{record::RegistrationsKind, titles::TitleKind};
 use crate::records::items::RecordedKind;
 use crate::wait::merge_lookups::LookupKind;
@@ -27,6 +29,7 @@ pub static SCHEMA: Schema = Schema {
         IssueKind::INFO,
         AssignmentKind::INFO,
         AgentIssueKind::INFO,
+        PooledIssueKind::INFO,
         RecordedKind::INFO,
         CursorKind::INFO,
         PendingKind::INFO,

@@ -1,0 +1,40 @@
+{
+  "$defs": {
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "assignee": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "granted": {
+      "type": "boolean"
+    },
+    "origin": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "url": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "space_id",
+    "url",
+    "origin",
+    "assignee",
+    "granted"
+  ],
+  "title": "StoredPooledIssue",
+  "type": "object"
+}

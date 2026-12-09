@@ -54,7 +54,7 @@ fn assignment_key(url: &str, login: &str) -> Key {
 
 /// Record that Shoal added `login` to the issue `url`'s assignees, keeping
 /// the spelling it first recorded.
-fn record_assignment(tx: &Write<'_>, url: &str, login: &str) {
+pub(super) fn record_assignment(tx: &Write<'_>, url: &str, login: &str) {
     let state = tx.state();
     if state
         .get::<AssignmentKind>(&assignment_key(url, login))
@@ -283,13 +283,17 @@ pub fn shoal_assignments(state: &State, urls: &[&ItemRef]) -> HashSet<(String, S
 }
 
 /// Forget Shoal's assignment of `login` to the issue `url` once no space
-/// links the issue for that login, returning whether Shoal had made it.
+/// here, nor a start that waits in this hub's pool, links the issue for
+/// that login, returning whether Shoal had made it.
 pub fn take_assignment(tx: &Write<'_>, url: &str, login: &str) -> bool {
-    if decide::stands_for(&details::of_issue(&tx.state(), url), login) {
+    let state = tx.state();
+    if decide::stands_for(&details::of_issue(&state, url), login)
+        || super::pooled::stands_for(&state, url, login)
+    {
         return false;
     }
     tx.remove(&AssignmentWriter::new(), &assignment_key(url, login))
 }
 
 #[cfg(test)]
-mod tests;
+pub(in crate::issue) mod tests;

@@ -160,6 +160,15 @@ A space's links carry whether an agent assigned each issue, and the user's
 login Shoal added. A restore or a move thus assigns as before and keeps Shoal's
 ownership. A moved space leaves the agent account to the machine it moved to.
 
+A start that waits in the hub's pool has no space record, so the links of the
+hub's machine keep its issues in records of their own, which the pool's
+transactions write with its record. Each counts as a space that links its issue
+with its agent queued, under the hub's config for the start's repository. Its
+grant carries the user's logins Shoal added to the claimer, as a move's
+package does, and the hub adds none from then on. The claimer takes them on
+before it confirms the grant, and the confirmation hands them over as a move
+does. A start that leaves the pool without a claim settles as a removed space.
+
 Assigning never refuses or undoes the link or the transition. Other assignees
 and forge failures come back as warnings or alerts.
 

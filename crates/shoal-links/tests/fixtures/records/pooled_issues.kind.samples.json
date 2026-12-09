@@ -1,0 +1,9 @@
+[
+  {
+    "assignee": "Octocat",
+    "granted": true,
+    "origin": "forge.example/team/repo",
+    "space_id": "2c1b8e0e-7a8a-4d0e-9a51-55f3c1bd7a10",
+    "url": "https://forge.example/team/repo/issues/12"
+  }
+]

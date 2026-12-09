@@ -218,14 +218,14 @@ impl Links {
     }
 
     /// Whether an agent works the issue `url`: that of a space linking it
-    /// as assigned.
+    /// as assigned, or of a start that waits in this hub's pool.
     async fn agent_works_issue(&self, daemon: &dyn Daemon, url: &ItemRef) -> Result<bool> {
         for linker in linkers(&self.store.state(), url.url()) {
             if self.agent_works(daemon, &linker).await? {
                 return Ok(true);
             }
         }
-        Ok(false)
+        self.pooled_agent_works(daemon, url).await
     }
 
     /// Whether the agent of `linker`'s space works the issue it links,
@@ -292,10 +292,12 @@ pub fn forget_agent_assigned(tx: &Write<'_>, url: &str) {
 }
 
 /// Leave the agent account on `issues`, which a space that moved to
-/// another machine links, to that machine, where no space here settles it.
+/// another machine, or a pooled start a machine recorded, links, to that
+/// machine, where nothing here settles it.
 pub fn hand_over_agent(tx: &Write<'_>, issues: &[ItemRef]) {
     for url in issues {
-        if linkers(&tx.state(), url.url()).is_empty() {
+        let state = tx.state();
+        if linkers(&state, url.url()).is_empty() && !super::pooled::links_issue(&state, url.url()) {
             forget_agent_assigned(tx, url.url());
         }
     }

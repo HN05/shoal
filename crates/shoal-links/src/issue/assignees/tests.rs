@@ -24,10 +24,10 @@ pub(super) fn assignments() -> Vec<super::StoredAssignment> {
 }
 
 /// The config that assigns the user's own login.
-const USER: &str = "[issue]\nassign = \"user\"\n";
+pub(in crate::issue) const USER: &str = "[issue]\nassign = \"user\"\n";
 
 /// The forge host's setting that gives the agent account a token.
-const AGENT_TOKEN: &str = "agent_token = \"agent\"\n";
+pub(in crate::issue) const AGENT_TOKEN: &str = "agent_token = \"agent\"\n";
 
 /// Which assignee edits the scripted forge refuses.
 #[derive(Clone, Copy, PartialEq)]
@@ -41,12 +41,12 @@ enum Refuse {
 /// the user's token signs in as `shoal-user` and the agent's as
 /// `shoal-agent`, and the links' service over a workspace whose origin it
 /// is, under `config`.
-struct Fixture {
+pub(in crate::issue) struct Fixture {
     _root: tempfile::TempDir,
-    links: Arc<Links>,
-    daemon: StandIn,
-    server: Server,
-    workspace: Workspace,
+    pub(in crate::issue) links: Arc<Links>,
+    pub(in crate::issue) daemon: StandIn,
+    pub(in crate::issue) server: Server,
+    pub(in crate::issue) workspace: Workspace,
     assignees: Arc<Mutex<Vec<Value>>>,
     refuse: Arc<Mutex<Refuse>>,
 }
@@ -58,7 +58,7 @@ impl Fixture {
 
     /// [`Self::new`] with the forge host's `settings` beside the user's
     /// token.
-    async fn start(assignees: &[&str], config: &str, settings: &str) -> Self {
+    pub(in crate::issue) async fn start(assignees: &[&str], config: &str, settings: &str) -> Self {
         let root = tempfile::tempdir().unwrap();
         let store = shoal_store::test_support::unsynced_store_with(
             root.path().join("state.db"),
@@ -121,18 +121,18 @@ impl Fixture {
     }
 
     /// Link issue 7 to the workspace as the user's terminal does.
-    async fn link(&self) -> Vec<String> {
+    pub(in crate::issue) async fn link(&self) -> Vec<String> {
         self.link_as(Actor::User).await
     }
 
-    async fn unlink(&self) -> Vec<String> {
+    pub(in crate::issue) async fn unlink(&self) -> Vec<String> {
         let selector = SpaceSelector::id(&self.workspace.id);
         let unlinked = self.links.clear_issue(&self.daemon, &selector, None);
         unlinked.await.unwrap()
     }
 
     /// The token of each assignee edit the forge received, in order.
-    fn change_tokens(&self) -> Vec<String> {
+    pub(in crate::issue) fn change_tokens(&self) -> Vec<String> {
         let received = self.server.received();
         (received.iter())
             .filter(|request| request.line.starts_with("PATCH"))
@@ -141,7 +141,7 @@ impl Fixture {
     }
 
     /// Each set of assignees the forge was asked to change to, in order.
-    fn changes(&self) -> Vec<Value> {
+    pub(in crate::issue) fn changes(&self) -> Vec<Value> {
         let received = self.server.received();
         (received.iter())
             .filter(|request| request.line.starts_with("PATCH"))
