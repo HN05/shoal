@@ -1263,3 +1263,26 @@ fn builds_ranked_below_one_without_an_estimate_wait_until_it_starts() {
         ]
     );
 }
+
+#[test]
+fn a_job_a_limit_of_its_kind_holds_holds_back_no_build_without_an_estimate() {
+    let limits = Limits {
+        jobs: JobLimits {
+            fixed: Some(1),
+            running: 1,
+            ..JobLimits::default()
+        },
+        ..limits(None, &[])
+    };
+    let unknown_job = Waiting {
+        work: Work::Job {
+            cost: capacity::JobCost { estimate: None },
+        },
+        ..job("ci", 0)
+    };
+    let waiting = [unknown_job, unestimated("new"), command("small", GIB)];
+    assert_eq!(
+        held(&[], &waiting, &limits),
+        [("ci".into(), HeldBy::MaxJobs)]
+    );
+}

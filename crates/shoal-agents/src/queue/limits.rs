@@ -278,12 +278,11 @@ pub fn admit(
         } = entry.work
         {
             if after_stop && !recovered {
-                builds.held(expected);
                 continue;
             }
             if let Err(held) = measured_fit(&builds, &mut target, &rooms, entry, expected) {
+                builds.held(expected, &held);
                 admission.hold(entry, held);
-                builds.held(expected);
                 continue;
             }
             rooms.start(expected, false);
@@ -301,8 +300,8 @@ pub fn admit(
                 cost,
             );
             if let Err(held) = held {
+                builds.held(cost.memory(), &held);
                 admission.hold(entry, held);
-                builds.held(cost.memory());
                 continue;
             }
             rooms.start(cost.memory(), true);
@@ -410,8 +409,13 @@ impl Builds {
         }
     }
 
-    /// A build expected to use `memory`, none while unknown, waits.
-    fn held(&mut self, memory: Option<u64>) {
+    /// A build expected to use `memory`, none while unknown, waits for
+    /// `held`. It counts as waiting only for memory, which every build
+    /// takes, rather than a limit of its kind, such as `machine.max_jobs`.
+    fn held(&mut self, memory: Option<u64>, held: &Unfit) {
+        if !matches!(held, Some(HeldBy::Memory { .. } | HeldBy::Unestimated)) {
+            return;
+        }
         self.waiting = true;
         self.unestimated_waits |= memory.is_none();
     }
@@ -635,7 +639,7 @@ fn oneshot_activity(oneshot: AdmittedOneShot) -> Activity {
             memory: None,
         },
         OneShotWork::Measured(measured) => Activity::Measured {
-            expected: measured.expected().unwrap_or(0),
+            expected: measured.expected(),
             using: oneshot.using,
         },
     }
