@@ -357,6 +357,83 @@ async fn an_agent_asleep_while_its_usage_limit_stands_is_restored_once_it_resets
     assert_eq!((again.attempt, again.delivered), (2, false));
 }
 
+/// The key a proxy with its own upstream and key reports for opus.
+fn gateway_opus() -> shoal_protocol::executions::LimitKey {
+    shoal_protocol::executions::LimitKey {
+        account: Some(shoal_protocol::executions::UpstreamAccount {
+            upstream: "https://gateway.example".into(),
+            account: shoal_core::accounts::fingerprint("sk-test"),
+        }),
+        model: Some("opus".into()),
+    }
+}
+
+/// An agent put to sleep while its turn retry waits for its key's limit,
+/// as in #4491, gets neither its retry nor its restore while the key
+/// stands, and both once another agent's answer lifts it before its end.
+#[tokio::test]
+async fn an_agent_asleep_for_its_keys_limit_is_restored_once_the_key_lifts() {
+    use shoal_protocol::executions::{ServiceLimit, UpstreamLimit};
+    let config = format!("[machine]\nmax_heavy_agents = 2\n{DISK_OFF}");
+    let (_temp, manager, workspace, execution, connection) = agent(&config).await;
+    let (other, other_execution, _other_connection) = another_agent(&manager, "other").await;
+    let limit = UpstreamLimit {
+        limit: ServiceLimit::RateLimited,
+        until: Some(now() + secs(5 * 60 * 60)),
+        retry_at: None,
+        key: gateway_opus(),
+        api: None,
+    };
+    let selector = SpaceSelector::id(&workspace.id);
+    (manager.agents)
+        .report_upstream_limit(&*manager, &selector, execution.clone(), Some(limit))
+        .await
+        .unwrap();
+    fail(
+        &manager,
+        &workspace,
+        execution.as_str(),
+        TurnFailure::RateLimited,
+    )
+    .await;
+    (manager.agents)
+        .stop_idle_agents(&*manager, now() + secs(60))
+        .await
+        .unwrap();
+    assert!(*connection.borrow(), "the idle agent sleeps");
+    (manager.agents)
+        .queue_agent_restore(&*manager, &execution)
+        .await
+        .unwrap();
+    end_execution(&manager, &execution).await;
+    let state = async || {
+        manager.agents.dispatch_queue(&*manager).await.unwrap();
+        let entries = manager.agents.queue_entries(&*manager).await.unwrap();
+        let [entry] = entries.try_into().unwrap();
+        entry.state
+    };
+
+    manager.agents.deliver_turn_retries(now()).await.unwrap();
+    assert!(messages(&manager, &workspace).await.is_empty());
+    assert_eq!(state().await, crate::state::QueueState::Queued);
+
+    (manager.agents)
+        .report_upstream_answered(
+            &*manager,
+            &SpaceSelector::id(&other.id),
+            other_execution,
+            gateway_opus(),
+        )
+        .await
+        .unwrap();
+    manager.agents.deliver_turn_retries(now()).await.unwrap();
+    assert_eq!(
+        messages(&manager, &workspace).await,
+        [continuation(TurnFailure::RateLimited, 1)]
+    );
+    assert_eq!(state().await, crate::state::QueueState::Starting);
+}
+
 /// A new execution of the connected `claude` agent in `workspace`, as a
 /// restore runs it, and the receiver keeping its connection open.
 async fn rerun(

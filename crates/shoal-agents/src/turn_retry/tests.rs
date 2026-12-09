@@ -915,6 +915,25 @@ fn a_due_retry_is_deliverable_to_its_idle_execution_or_queued_restore() {
     assert!(!deliverable(done));
 }
 
+/// A retry that waits for its key, of an agent stopped while it waits, as
+/// in #4491, is due only once the key lifts or the limit ends, and then
+/// goes to the agent's queued restore.
+#[test]
+fn a_retry_of_an_agent_asleep_for_it_is_due_once_its_key_lifts() {
+    let waited = limits::Waited {
+        key: gateway_opus(),
+        until: UnixTime::from_seconds(10_000),
+    };
+    let mut asleep = snapshot(false, None, true);
+    asleep.retry.retry = asleep.retry.retry.clone().waiting_for(waited.clone());
+    let before = UnixTime::from_seconds(500);
+    assert_eq!(due_of(&asleep, before), None);
+    let ends = waited.until + RESET_MARGIN;
+    assert!(due_of(&asleep, ends).is_some_and(|due| due.deliverable));
+    asleep.retry.retry = asleep.retry.retry.clone().lifted(before);
+    assert!(due_of(&asleep, before).is_some_and(|due| due.deliverable));
+}
+
 /// A retry that waits for a limit's key is due a margin past the limit's
 /// end, not after its backoff, and past a later reset the error stated; one
 /// that waits for none backs off.

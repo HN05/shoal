@@ -81,7 +81,8 @@ two reports arrives first.
 
 A turn that a limit of a proxy's own `upstream` and `key` ended waits for that
 limit's [key](queue.md#upstream-limits) to lift, instead of its backoff. The
-key lifts at the limit's end. The retry then fires once, on the lift, so the
+key lifts at the limit's end, or earlier once a probe or any agent's request
+of the key gets an answer. The retry then fires once, on the lift, so the
 conversation holds the original error alone. A later limit of the key, met by
 any agent or a probe, holds the retry past its new end.
 

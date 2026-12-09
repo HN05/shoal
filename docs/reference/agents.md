@@ -396,8 +396,9 @@ carries on.
 A turn that an upstream limit ended, through a proxy with its own `upstream`
 and `key`, takes no backoff. Its retry waits for the limit of the
 [key](queue.md#upstream-limits) the refused request belonged to: until half a
-minute past the limit's end. It then fires once. A later limit of the key
-holds it past that limit's end.
+minute past the limit's end, or until the key lifts before then, when a probe
+or any agent's request of the key gets an answer. It then fires once. A later
+limit of the key holds it past that limit's end.
 
 ### Known resets
 

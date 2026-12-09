@@ -48,11 +48,20 @@ impl WaitedKey {
 
 impl StoredRetry {
     /// It waits for `waited` to lift instead of its backoff: until a margin
-    /// past the limit's end.
+    /// past the limit's end, or a lift of its key before that.
     pub fn waiting_for(self, waited: Waited) -> Self {
         Self {
             due_at: waited.until + RESET_MARGIN,
             limit: Some(waited.key),
+            ..self
+        }
+    }
+
+    /// It is due at `now`, since its key lifted; a retry due earlier keeps
+    /// its time.
+    pub(super) fn lifted(self, now: UnixTime) -> Self {
+        Self {
+            due_at: self.due_at.min(now),
             ..self
         }
     }
@@ -84,6 +93,12 @@ fn held(
     })
 }
 
+/// What the lift of `key` at `now` makes of `recorded`, a pending retry,
+/// when it waits for that key.
+fn lifted(recorded: &Recorded, key: &WaitedKey, now: UnixTime) -> Option<StoredRetry> {
+    (recorded.retry.limit.as_ref() == Some(key)).then(|| recorded.retry.clone().lifted(now))
+}
+
 /// Hold the pending retries a limit of `key`, which `execution`'s proxy
 /// met, holds until past `until`, as [`held`] decides.
 fn hold(
@@ -95,6 +110,20 @@ fn hold(
     let mut changed = false;
     for recorded in store::pending(tx, None)? {
         let retry = held(&recorded, execution, key, until);
+        if let Some(retry) = retry.filter(|retry| *retry != recorded.retry) {
+            changed = true;
+            store::set(tx, &recorded.space, retry)?;
+        }
+    }
+    Ok(FollowUps::wake_if(changed, Wake::TurnRetry))
+}
+
+/// Make the pending retries that wait for `key` due at `now`, since it
+/// lifted.
+fn lift(tx: &Write<'_>, key: &WaitedKey, now: UnixTime) -> Result<FollowUps> {
+    let mut changed = false;
+    for recorded in store::pending(tx, None)? {
+        let retry = lifted(&recorded, key, now);
         if let Some(retry) = retry.filter(|retry| *retry != recorded.retry) {
             changed = true;
             store::set(tx, &recorded.space, retry)?;
@@ -124,6 +153,20 @@ impl Agents {
         match held {
             Ok(follow_ups) => self.follow_up(follow_ups),
             Err(error) => log!("hold the turn retries of an upstream limit: {error:#}"),
+        }
+    }
+
+    /// Make the pending turn retries that wait for `key` due now, since it
+    /// lifted. Failures only log, as the lift's other effects go on.
+    pub(crate) async fn lift_limited_retries(&self, key: &Key) {
+        let Some(key) = WaitedKey::of(key) else {
+            return;
+        };
+        let now = UnixTime::now();
+        let lifted = (self.store).write(move |tx| lift(tx, &key, now)).await;
+        match lifted {
+            Ok(follow_ups) => self.follow_up(follow_ups),
+            Err(error) => log!("retry the turns of a lifted upstream limit: {error:#}"),
         }
     }
 }

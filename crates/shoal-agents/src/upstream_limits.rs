@@ -91,10 +91,13 @@ impl Agents {
     }
 
     /// Lift the limits of `key` for `why`, forgetting the requests kept to
-    /// probe it, and let the queue decide again when one stood.
+    /// probe it, retry the turns that wait for it, and let the queue decide
+    /// again when one stood. A retry's wait outlasts the limits in memory,
+    /// so it lifts whether or not one stood.
     async fn lift_upstream_limit(&self, key: &Key, why: impl Display) {
         let lifted = self.upstream_limits.lock().unwrap().lift(key);
         self.forget_refused_requests(key).await;
+        self.lift_limited_retries(key).await;
         if lifted.is_empty() {
             return;
         }

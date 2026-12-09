@@ -120,6 +120,19 @@ fn a_limit_holds_the_retries_of_its_key_and_of_its_execution() {
     assert_eq!(held_until(&later), Some((at(5_000), Some(opus))));
 }
 
+/// A lift of its key makes a retry due at once, and keeps an earlier due
+/// time; it leaves the retries of another key and those of none.
+#[test]
+fn a_lift_makes_the_retries_of_its_key_due() {
+    let (opus, haiku) = (waited_key(&keyed("opus")), waited_key(&keyed("haiku")));
+    let due_at = |recorded: &Recorded, now| lifted(recorded, &opus, now).map(|retry| retry.due_at);
+    let waiting = pending("agent", Some(opus.clone()));
+    assert_eq!(due_at(&waiting, at(40)), Some(at(40)));
+    assert_eq!(due_at(&waiting, at(400)), Some(at(100)));
+    assert_eq!(due_at(&pending("agent", Some(haiku)), at(40)), None);
+    assert_eq!(due_at(&pending("agent", None), at(40)), None);
+}
+
 /// The key a proxy with its own upstream and key reports for `model`.
 fn gateway(model: &str) -> LimitKey {
     keyed(model).limit_key().unwrap()
@@ -189,6 +202,24 @@ async fn fail(
         .unwrap();
 }
 
+/// Report that the upstream answered a request of `key` from `execution`'s
+/// proxy.
+async fn answered(
+    fixture: &crate::stand_in::Fixture,
+    (workspace, execution): &(crate::model::Workspace, ExecutionId),
+    key: LimitKey,
+) {
+    (fixture.agents)
+        .report_upstream_answered(
+            &*fixture.daemon,
+            &selector(workspace),
+            execution.clone(),
+            key,
+        )
+        .await
+        .unwrap();
+}
+
 /// When the pending retry of `workspace`'s agent is due.
 async fn due_at(
     fixture: &crate::stand_in::Fixture,
@@ -221,15 +252,35 @@ async fn delivered(
         .collect()
 }
 
+/// A turn a limit of its key ended waits for that key, not its backoff,
+/// and continues once when another agent's answer of the key lifts it
+/// before its end; an answer of another model leaves it waiting.
+#[tokio::test]
+async fn a_limited_turn_continues_once_when_its_key_lifts() {
+    let (fixture, [limited, other]) = two_agents().await;
+    let until = UnixTime::now() + std::time::Duration::from_secs(5 * 60 * 60);
+    limit(&fixture, &limited, until).await;
+    fail(&fixture, &limited).await;
+    assert_eq!(due_at(&fixture, &limited.0).await, until + RESET_MARGIN);
+    assert!(fixture.agents.wakes_held(&limited.0.id).await.unwrap());
+    answered(&fixture, &other, gateway("haiku")).await;
+    assert_eq!(delivered(&fixture, &limited.0).await, Vec::<String>::new());
+    answered(&fixture, &other, gateway("opus")).await;
+    let continued = super::super::continuation(TurnFailure::RateLimited, 1);
+    assert_eq!(delivered(&fixture, &limited.0).await, [continued]);
+}
+
 /// A failure reported before its proxy's limit waits for the limit's key
 /// once the limit arrives.
 #[tokio::test]
 async fn a_failure_before_its_limit_waits_for_the_limits_key() {
-    let (fixture, [limited, _]) = two_agents().await;
+    let (fixture, [limited, other]) = two_agents().await;
     fail(&fixture, &limited).await;
     let until = UnixTime::now() + std::time::Duration::from_secs(5 * 60 * 60);
     limit(&fixture, &limited, until).await;
     assert!(fixture.agents.wakes_held(&limited.0.id).await.unwrap());
     assert_eq!(delivered(&fixture, &limited.0).await, Vec::<String>::new());
     assert_eq!(due_at(&fixture, &limited.0).await, until + RESET_MARGIN);
+    answered(&fixture, &other, gateway("opus")).await;
+    assert_eq!(delivered(&fixture, &limited.0).await.len(), 1);
 }
