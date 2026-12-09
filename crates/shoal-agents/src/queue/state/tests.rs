@@ -52,10 +52,8 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
     admission.reclaimed(GIB, 5 * GIB);
     let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
     assert_eq!(waiting.id, id);
-    let OneShotWork::Measured(measured) = waiting.work else {
-        panic!("a command waits as one");
-    };
-    assert_eq!(measured.expected, 7 * GIB);
+    assert!(matches!(waiting.work, OneShotWork::Measured(_)));
+    assert_eq!(waiting.weight, Some(7 * GIB));
     let [admitted] = queue.admitted_oneshots().try_into().ok().unwrap();
     assert!(admitted.paused);
     assert_eq!(queue.paused_swap(), 5 * GIB);
@@ -63,10 +61,7 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
     // One that holds more in swap than its estimate leaves resumes for that.
     admission.using(GIB, 9 * GIB);
     let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
-    let OneShotWork::Measured(measured) = waiting.work else {
-        panic!("a command waits as one");
-    };
-    assert_eq!(measured.expected, 9 * GIB);
+    assert_eq!(waiting.weight, Some(9 * GIB));
 
     assert_eq!(queue.admit_oneshot(&id), Some(true));
     assert_eq!(
@@ -82,7 +77,7 @@ fn a_run_that_cannot_pause_is_not_paused() {
     let queue = AgentQueue::default();
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Named("test".into())),
-        expected: GIB,
+        estimate: None,
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});

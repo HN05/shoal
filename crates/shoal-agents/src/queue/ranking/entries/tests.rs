@@ -38,6 +38,7 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
             queued_after,
         }),
         work: crate::queue::state::OneShotWork::Review,
+        weight: None,
         requested_at: UnixTime::from_seconds(10),
         after_stop: false,
         resume: false,
