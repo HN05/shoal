@@ -1,7 +1,7 @@
 //! A machine's stage of a rollout's release, the hub's own and each
 //! member's alike: the release downloaded and checked into the state
 //! directory, or the binary Homebrew replaced.
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 
 use anyhow::{Context as _, Result};
 use shoal_core::{
@@ -56,10 +56,13 @@ impl Hub {
         version: &str,
         installation: &update::Installation,
     ) -> Result<Staging> {
+        let kept = self.paths.staged_release();
+        if let Some(schema) = kept_schema(&kept, version, installation).await {
+            return Ok(Staging::Staged { schema });
+        }
         log!("hub: staging Shoal {version} for the hub's rollout");
         let target = Target::Exact(version.to_owned());
         let release = Release::of(&self.http, RELEASES, installation, &target).await?;
-        let kept = self.paths.staged_release();
         let schema = release.keep(&self.http, installation, &kept).await?;
         log!("hub: staged Shoal {version}");
         Ok(Staging::Staged { schema })
@@ -87,6 +90,27 @@ impl Hub {
     pub(crate) fn discard_staged(&self) {
         if let Err(error) = discard_kept(&self.paths.staged_release()) {
             log!("hub: could not remove the staged release: {error:#}");
+        }
+    }
+}
+
+/// The version of the state `version` writes, when the directory `kept`
+/// holds a copy of it for `installation` that still checks, as one an
+/// earlier stage left; none otherwise, which downloads it again.
+async fn kept_schema(
+    kept: &Path,
+    version: &str,
+    installation: &update::Installation,
+) -> Option<i64> {
+    let suffix = installation.asset_suffix(&platform().ok()?);
+    let release = Release::kept(kept, &suffix, version).ok()??;
+    match release.check_kept(installation, kept).await {
+        Ok(schema) => Some(schema),
+        Err(error) => {
+            log!(
+                "hub: the staged Shoal {version} no longer checks, so it downloads again: {error:#}"
+            );
+            None
         }
     }
 }

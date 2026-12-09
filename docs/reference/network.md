@@ -210,8 +210,8 @@ gets the notice then. Each machine reports one of these stages:
   release rolls it out again; the hourly check and a bare `shoal update`
   leave it.
 
-The stage ends once every connected machine reported, apart from one that
-waits for `brew upgrade`, or after 30 minutes. The hub then installs the
+The stage ends once every connected machine reported, or after 30 minutes.
+It waits for a machine's `brew upgrade` until then. The hub then installs the
 release it staged, and its managed daemon restarts on it once idle;
 `shoal update` says when a foreground daemon needs a restart. `shoal network ls`
 shows the rollout and each machine's stage.

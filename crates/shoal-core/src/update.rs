@@ -310,6 +310,15 @@ impl Release {
         Ok(schema)
     }
 
+    /// Check the copy `directory` keeps of this release, as
+    /// [`Release::kept`] found it, again for `installation`, returning the
+    /// version of the state it writes.
+    pub async fn check_kept(&self, installation: &Installation, directory: &Path) -> Result<i64> {
+        let asset = directory.join(&self.asset);
+        self.verify(&asset)?;
+        self.checked_state_version(installation, &asset).await
+    }
+
     /// The version of the state this release writes, which its `asset`
     /// unpacked for `installation` reports once its version checks. The
     /// unpacked copy goes; the asset stays.

@@ -255,6 +255,10 @@ async fn a_kept_release_installs_later_without_a_download() -> Result<()> {
     assert_eq!(fs::read_to_string(&target)?, "old");
     assert!(Release::kept(&kept, SUFFIX, "9.9.8")?.is_none());
     let release = Release::kept(&kept, SUFFIX, "9.9.9")?.context("kept")?;
+    assert_eq!(
+        release.check_kept(&installation, &kept).await?,
+        STATE_VERSION
+    );
     release.stage_kept(&kept, &installation).await?.install()?;
     assert_eq!(version_of(&target).await?, "9.9.9");
     Ok(())
