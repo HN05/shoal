@@ -36,6 +36,15 @@ fn the_listing_holds_this_users_processes_and_no_other_users() {
 }
 
 #[test]
+fn a_stat_record_s_fields_follow_the_last_parenthesis() {
+    let fields = stat_fields("42 (a (b) c) S 1 42 42 0\n").unwrap();
+
+    assert_eq!(fields, ["S", "1", "42", "42", "0"]);
+    assert_eq!(stat_fields("42 (gone)").unwrap(), Vec::<&str>::new());
+    assert!(stat_fields("42 no name").is_err());
+}
+
+#[test]
 fn a_proc_directory_s_owner_settles_only_a_user_other_than_root() {
     assert!(owner_runs_as(1000, 1000));
     assert!(!owner_runs_as(0, 1000));

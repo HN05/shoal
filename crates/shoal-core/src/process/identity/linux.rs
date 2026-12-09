@@ -138,13 +138,15 @@ fn stat_image(stat: &str) -> Result<Image> {
 }
 
 /// Fields after the parenthesized command name, starting with the state.
+/// The kernel separates them with one space each. A split on that character
+/// finds them through `memchr`, which unlike a scan for whitespace stays fast
+/// in a build without optimizations, where inventories read every process.
 pub(in crate::process) fn stat_fields(stat: &str) -> Result<Vec<&str>> {
-    Ok(stat
-        .rsplit_once(')')
-        .context("invalid process stat")?
-        .1
-        .split_ascii_whitespace()
-        .collect())
+    let fields = (stat.rsplit_once(')').context("invalid process stat")?.1).trim_ascii();
+    Ok(match fields {
+        "" => Vec::new(),
+        fields => fields.split(' ').collect(),
+    })
 }
 
 /// A `/proc` record of a process, whose name may be any bytes; `None` once
