@@ -519,7 +519,7 @@ impl Hub {
                     }
                     Some(step) => step,
                     None => {
-                        claims::claim(tx, &granted.space);
+                        claims::claim(tx, &granted.space, claims::Work::of(&granted));
                         Step::Claimed
                     }
                 };

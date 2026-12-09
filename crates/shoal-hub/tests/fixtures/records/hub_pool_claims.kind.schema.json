@@ -25,6 +25,42 @@
           "type": "string"
         }
       ]
+    },
+    "Work": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "start",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "job",
+              "type": "string"
+            },
+            "memory": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -47,11 +83,15 @@
     },
     "step": {
       "$ref": "#/$defs/Step"
+    },
+    "work": {
+      "$ref": "#/$defs/Work"
     }
   },
   "required": [
     "space_id",
     "step",
+    "work",
     "displaces"
   ],
   "title": "Claimed",

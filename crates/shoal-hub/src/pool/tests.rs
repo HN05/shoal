@@ -46,7 +46,7 @@ fn a_former_caller_has_nothing_of_the_start_to_run_again() {
     let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(10)).unwrap();
     let claimed = claim(&tx, &task().space, &member("server"), at(20)).unwrap();
-    claims::claim(&tx, &claimed.unwrap().space);
+    claims::claim(&tx, &claimed.unwrap().space, claims::Work::Start);
     confirm(&tx, &task().space, &member("server"), true).unwrap();
     assert!(
         entries(&tx.state()).is_empty(),
@@ -108,7 +108,7 @@ fn a_rename_while_the_start_waits_reaches_its_claimer() {
 fn a_space_is_unsettled_while_its_claim_may_remove_it() {
     let mut db = database();
     let tx = crate::test_support::write(&mut db).unwrap();
-    claims::claim(&tx, &task().space);
+    claims::claim(&tx, &task().space, claims::Work::Start);
     let steps = [
         (claims::Step::Claimed, true),
         (claims::Step::Recorded, false),

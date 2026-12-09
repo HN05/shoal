@@ -4,10 +4,10 @@ use rmpv::Value;
 /// Have the pool claim `record` say its bid displaces nothing: a claim kept
 /// before bids said so counts as a bid in free room.
 pub(super) fn unbid_claim(record: &mut Value) -> Result<()> {
-    let Value::Map(fields) = record else {
-        bail!("a pool claim is no map");
-    };
-    fields.push((Value::from("displaces"), Value::from(false)));
+    let fields = claim_fields(record)?;
+    if !has_field(fields, "displaces") {
+        fields.push((Value::from("displaces"), Value::from(false)));
+    }
     Ok(())
 }
 
@@ -30,4 +30,34 @@ pub(super) fn revoke_device(record: &mut Value) -> Result<()> {
     let joined_at = field("joined_at").unwrap_or(Value::Nil);
     fields.push((Value::from("revoked_at"), joined_at));
     Ok(())
+}
+
+/// Have the pool claim `record` say what it holds room for: before claims
+/// said so, only a CI job's claim was queued, and it held no room of its
+/// own.
+pub(super) fn claim_work(record: &mut Value) -> Result<()> {
+    let fields = claim_fields(record)?;
+    if has_field(fields, "work") {
+        return Ok(());
+    }
+    let queued = (fields.iter())
+        .any(|(key, value)| key.as_str() == Some("step") && value.as_str() == Some("queued"));
+    let kind = if queued { "job" } else { "start" };
+    let work = Value::Map(vec![(Value::from("kind"), Value::from(kind))]);
+    fields.push((Value::from("work"), work));
+    Ok(())
+}
+
+/// The fields of the pool claim `record`. A rewrite leaves a field the
+/// record holds already, as a record written in a later migration's shape
+/// does.
+fn claim_fields(record: &mut Value) -> Result<&mut Vec<(Value, Value)>> {
+    match record {
+        Value::Map(fields) => Ok(fields),
+        _ => bail!("a pool claim is no map"),
+    }
+}
+
+fn has_field(fields: &[(Value, Value)], name: &str) -> bool {
+    (fields.iter()).any(|(key, _)| key.as_str() == Some(name))
 }

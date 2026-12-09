@@ -1,20 +1,21 @@
-//! The hub's pool as the agent queue reads it: the starts the hub offers
-//! this machine, each in this machine's repository of its origin, and the
-//! claims that hold a slot for those its admission bid for.
+//! The hub's pool as the agent queue reads it: the starts and CI jobs the
+//! hub offers this machine, each in this machine's repository of its
+//! origin, and the claims that hold room for those its admission bid for.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::{
     daemon::{Pool, PoolRecords},
     queue::pooled::{ClaimStep as PooledStep, ClaimedWork, PoolClaim, PooledOffer},
 };
-use shoal_hub::ClaimStep;
+use shoal_daemon_base::jobs::JobCost;
+use shoal_hub::{ClaimStep, ClaimedWork as HubWork};
 
 use super::AgentRecords;
 use crate::daemon::Manager;
 
 impl Manager {
-    /// The pooled starts the hub last offered this machine that it has not
-    /// bid for, each in this machine's repository of its origin.
+    /// The pooled starts and CI jobs the hub last offered this machine that
+    /// it has not bid for, each in this machine's repository of its origin.
     pub(super) async fn pooled_offers(&self) -> Result<Vec<PooledOffer>> {
         let offers = self.hub.pool_offers().await?;
         if offers.is_empty() {
@@ -58,11 +59,11 @@ impl Pool for Manager {
     fn hold_pooled<'a>(
         &'a self,
         offer: &'a PooledOffer,
-        _claimed: ClaimedWork,
+        claimed: ClaimedWork,
         displaces: bool,
     ) -> BoxFuture<'a, Result<()>> {
-        let repository = offer.repository.clone();
-        Box::pin(self.hub.hold_pooled(&offer.space, repository, displaces))
+        let held = (&offer.space, offer.repository.clone());
+        Box::pin(self.hub.hold_pooled(held, hub_work(claimed), displaces))
     }
 }
 
@@ -71,23 +72,43 @@ impl PoolRecords for AgentRecords {
         (shoal_hub::pool_claims(state).into_iter())
             .filter_map(|claimed| {
                 Some(PoolClaim {
-                    step: start_step(claimed.step)?,
+                    step: held_step(claimed.step)?,
                     space: claimed.space,
                     repository: claimed.repository,
-                    work: ClaimedWork::Start,
+                    work: queue_work(claimed.work),
                 })
             })
             .collect()
     }
 }
 
-/// The step of a pooled start's claim at `step`, none for a CI job's: a
-/// queued job counts toward job room through its own entry.
-fn start_step(step: ClaimStep) -> Option<PooledStep> {
+/// The step of a pooled claim at `step`, none for a CI job this machine
+/// queued itself, which counts toward job room through its own entry.
+fn held_step(step: ClaimStep) -> Option<PooledStep> {
     match step {
         ClaimStep::Bidding => Some(PooledStep::Bidding),
         ClaimStep::Claimed => Some(PooledStep::Claimed),
         ClaimStep::Recorded => Some(PooledStep::Recorded),
         ClaimStep::Queued => None,
+    }
+}
+
+/// The hub's record of what a claim holds room for, of `claimed`.
+fn hub_work(claimed: ClaimedWork) -> HubWork {
+    match claimed {
+        ClaimedWork::Start => HubWork::Start,
+        ClaimedWork::Job(cost) => HubWork::Job {
+            memory: cost.memory(),
+        },
+    }
+}
+
+/// What the claim the hub records as `work` holds room for in the queue.
+fn queue_work(work: HubWork) -> ClaimedWork {
+    match work {
+        HubWork::Start => ClaimedWork::Start,
+        HubWork::Job { memory } => {
+            ClaimedWork::Job(memory.map_or(JobCost { estimate: None }, JobCost::counted_at))
+        }
     }
 }

@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::hub::pool::PooledTask;
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
@@ -52,12 +53,38 @@ pub enum Step {
     Queued,
 }
 
+/// What a claim holds room for on this machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Work {
+    /// A start, which holds an agent's slot.
+    Start,
+    /// A CI job, expected to use `memory` where its runner measured jobs
+    /// like it.
+    Job {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        memory: Option<u64>,
+    },
+}
+
+impl Work {
+    /// The work of `task`, granted without a bid, which says nothing of
+    /// what a job uses.
+    pub(super) fn of(task: &PooledTask) -> Self {
+        match task.job() {
+            Some(_) => Self::Job { memory: None },
+            None => Self::Start,
+        }
+    }
+}
+
 /// A pooled start or CI job this machine claimed.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Claimed {
     #[serde(rename = "space_id")]
     pub space: SpaceId,
     pub step: Step,
+    pub work: Work,
     /// The repository whose limit the slot it holds counts toward.
     #[serde(
         rename = "repository_id",
@@ -70,20 +97,21 @@ pub struct Claimed {
     pub displaces: bool,
 }
 
-/// Record that this machine's admission picked the start of `space` in
-/// `repository`, which it bids for, holding a slot for it meanwhile, and
-/// starts only by displacing running work where it `displaces`. A claim
-/// already recorded stays as it is.
+/// Record that this machine's admission picked the pooled task of `space`
+/// in `repository`, of `work`, which it bids for, holding room for it
+/// meanwhile, and starts only by displacing running work where it
+/// `displaces`. A claim already recorded stays as it is.
 pub(super) fn bid(
     tx: &Write<'_>,
-    space: &SpaceId,
-    repository: Option<&RepositoryId>,
+    (space, repository): (&SpaceId, Option<&RepositoryId>),
+    work: Work,
     displaces: bool,
 ) {
     if claimed(&tx.state(), space).is_none() {
         let claimed = Claimed {
             space: space.clone(),
             step: Step::Bidding,
+            work,
             repository: repository.cloned(),
             displaces,
         };
@@ -91,39 +119,40 @@ pub(super) fn bid(
     }
 }
 
-/// Record that this machine claimed the start of `space`, as the hub
-/// granted it.
-pub(super) fn claim(tx: &Write<'_>, space: &SpaceId) {
-    put(tx, space, Step::Claimed);
+/// Record that this machine claimed the task of `space`, of `work`, as the
+/// hub granted it without a bid.
+pub(super) fn claim(tx: &Write<'_>, space: &SpaceId, work: Work) {
+    let claimed = Claimed {
+        space: space.clone(),
+        step: Step::Claimed,
+        work,
+        repository: None,
+        displaces: false,
+    };
+    tx.put(&PoolClaimWriter::new(), claimed);
 }
 
 /// Record that this machine claims the CI job it queued itself in `space`,
 /// which the pool granted it, unless it records a claim of `space` already.
 pub(super) fn keep_queued(tx: &Write<'_>, space: &SpaceId) {
     if claimed(&tx.state(), space).is_none() {
-        put(tx, space, Step::Queued);
+        let claimed = Claimed {
+            space: space.clone(),
+            step: Step::Queued,
+            work: Work::Job { memory: None },
+            repository: None,
+            displaces: false,
+        };
+        tx.put(&PoolClaimWriter::new(), claimed);
     }
 }
 
 /// Record that the claim of `space`, if this machine records one, is at
 /// `step`.
 pub(super) fn set(tx: &Write<'_>, space: &SpaceId, step: Step) {
-    if claimed(&tx.state(), space).is_some() {
-        put(tx, space, step);
+    if let Some(kept) = claimed(&tx.state(), space) {
+        tx.put(&PoolClaimWriter::new(), Claimed { step, ..kept });
     }
-}
-
-/// Keep the claim of `space` at `step`, with the repository it holds a
-/// slot in and what its bid said, if any.
-fn put(tx: &Write<'_>, space: &SpaceId, step: Step) {
-    let kept = claimed(&tx.state(), space);
-    let claimed = Claimed {
-        space: space.clone(),
-        step,
-        repository: kept.as_ref().and_then(|claimed| claimed.repository.clone()),
-        displaces: kept.is_some_and(|claimed| claimed.displaces),
-    };
-    tx.put(&PoolClaimWriter::new(), claimed);
 }
 
 fn claimed(state: &State, space: &SpaceId) -> Option<Claimed> {

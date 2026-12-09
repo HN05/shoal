@@ -164,21 +164,21 @@ impl Hub {
         }
     }
 
-    /// Hold a slot of this machine's queue for the pooled start of `space`
-    /// in `repository`, which its admission picked, and have the pool's
-    /// worker bid for it, saying whether this machine starts it only by
-    /// displacing running work, as it `displaces`. Its caller holds the
-    /// queue's gate, so the next admission counts the slot.
+    /// Hold room in this machine's queue for the pooled task of `space` in
+    /// `repository`, of `work`, which its admission picked, and have the
+    /// pool's worker bid for it, saying whether this machine starts it only
+    /// by displacing running work, as it `displaces`. Its caller holds the
+    /// queue's gate, so the next admission counts the room.
     pub async fn hold_pooled(
         &self,
-        space: &SpaceId,
-        repository: Option<RepositoryId>,
+        (space, repository): (&SpaceId, Option<RepositoryId>),
+        work: claims::Work,
         displaces: bool,
     ) -> Result<()> {
         let space = space.clone();
         (self.store)
             .write(move |tx| {
-                claims::bid(tx, &space, repository.as_ref(), displaces);
+                claims::bid(tx, (&space, repository.as_ref()), work, displaces);
                 Ok(())
             })
             .await?;

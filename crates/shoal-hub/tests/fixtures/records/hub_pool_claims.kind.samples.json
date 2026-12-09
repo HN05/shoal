@@ -3,21 +3,43 @@
     "displaces": false,
     "repository_id": "repo",
     "space_id": "space-0",
-    "step": "bidding"
+    "step": "bidding",
+    "work": {
+      "kind": "start"
+    }
   },
   {
     "displaces": false,
     "space_id": "space-1",
-    "step": "claimed"
+    "step": "claimed",
+    "work": {
+      "kind": "start"
+    }
   },
   {
     "displaces": false,
     "space_id": "space-2",
-    "step": "recorded"
+    "step": "recorded",
+    "work": {
+      "kind": "start"
+    }
   },
   {
     "displaces": false,
     "space_id": "space-3",
-    "step": "queued"
+    "step": "queued",
+    "work": {
+      "kind": "job"
+    }
+  },
+  {
+    "displaces": true,
+    "repository_id": "repo",
+    "space_id": "space-4",
+    "step": "bidding",
+    "work": {
+      "kind": "job",
+      "memory": 1073741824
+    }
   }
 ]

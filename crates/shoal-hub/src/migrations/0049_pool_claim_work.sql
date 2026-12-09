@@ -1,0 +1,3 @@
+-- Each pool claim records what it holds room for, which the migration's
+-- record edit sets for the claims kept before it: a queued job's claim is a
+-- job's, any other a start's.
