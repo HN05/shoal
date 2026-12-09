@@ -266,8 +266,9 @@ fn a_won_start_ranks_with_its_spaces_launch_once_recorded() {
         priority: shoal_schedule::priority::Priority::URGENT,
         tier: shoal_schedule::rank::Tier::New,
     };
+    let launch = ("launch".into(), urgent);
     let work = WaitingWork {
-        launch_bands: HashMap::from([("recorded".to_owned().into(), urgent)]),
+        launches: HashMap::from([("recorded".to_owned().into(), launch)]),
         ..WaitingWork::default()
     };
     let slots = [
@@ -281,5 +282,23 @@ fn a_won_start_ranks_with_its_spaces_launch_once_recorded() {
             ("pooled-recorded".into(), urgent),
             ("pooled-claimed".into(), Band::Unranked),
         ]
+    );
+}
+
+#[test]
+fn a_won_start_whose_launch_admission_may_start_goes_by_that_launch() {
+    let urgent = Band::Ranked {
+        priority: shoal_schedule::priority::Priority::URGENT,
+        tier: shoal_schedule::rank::Tier::New,
+    };
+    let launch = waiting("launch", Work::Launch { at_once: true });
+    let work = WaitingWork {
+        entries: vec![launch.clone()],
+        launches: HashMap::from([("recorded".to_owned().into(), (launch.id, urgent))]),
+        ..WaitingWork::default()
+    };
+    assert_eq!(
+        work.won(&[claim_slot(Some("recorded"))]),
+        [("launch".into(), urgent)]
     );
 }

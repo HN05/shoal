@@ -54,7 +54,8 @@ pub struct Limits {
     /// The pooled starts the hub granted this machine that have yet to
     /// start, each with its band, which take an agent's start of the
     /// target set ahead of the waiting entries, so running work below
-    /// their band makes room for them.
+    /// their band makes room for them. One whose launch waits among the
+    /// entries goes by that launch's ID, which then claims nothing more.
     pub won: Vec<(QueueEntryId, Band)>,
 }
 
@@ -370,7 +371,7 @@ pub fn admit(
         }
         // An entry admitted without measuring memory takes none either.
         let claimed = match entry.work {
-            _ if limits.room.is_none() => Ok(false),
+            _ if limits.room.is_none() || admission.won.contains(&entry.id) => Ok(false),
             Work::Pooled => target.bid(entry),
             _ => target.claim(entry, None).map_or(Ok(false), Err),
         };

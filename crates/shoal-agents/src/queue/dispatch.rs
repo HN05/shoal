@@ -129,9 +129,9 @@ struct WaitingWork {
     kept_out: Vec<QueueEntryId>,
     /// The pooled starts the hub offers this machine, by entry ID.
     pooled: HashMap<QueueEntryId, PooledOffer>,
-    /// The band of each space's waiting launch, blocked ones included,
-    /// which ranks the pooled start the hub granted this machine there.
-    launch_bands: HashMap<SpaceId, Band>,
+    /// Each space's waiting launch, blocked ones included, with the band
+    /// that ranks the pooled start the hub granted this machine there.
+    launches: HashMap<SpaceId, (QueueEntryId, Band)>,
 }
 
 impl WaitingWork {
@@ -156,18 +156,22 @@ impl WaitingWork {
 
     /// The pooled starts the hub granted this machine whose claims hold
     /// `slots`, each with the band of its space's launch, or unranked
-    /// before its space records the launch.
+    /// before its space records the launch. A start whose launch admission
+    /// may start now goes by that launch, so the pass claims its memory
+    /// once.
     fn won(&self, slots: &[Slot]) -> Vec<(QueueEntryId, Band)> {
         (slots.iter())
             .filter_map(|slot| slot.granted.as_ref())
-            .map(|space| {
-                let band = self.launch_bands.get(space).copied();
-                (
-                    super::pooled::entry_id(space),
-                    band.unwrap_or(Band::Unranked),
-                )
+            .map(|space| match self.launches.get(space) {
+                Some((launch, band)) if self.is_admissible(launch) => (launch.clone(), *band),
+                Some((_, band)) => (super::pooled::entry_id(space), *band),
+                None => (super::pooled::entry_id(space), Band::Unranked),
             })
             .collect()
+    }
+
+    fn is_admissible(&self, id: &QueueEntryId) -> bool {
+        self.entries.iter().any(|entry| &entry.id == id) && !self.upstream_limited.contains_key(id)
     }
 
     /// Whether `admitted` holds an entry whose work is of `kind`.
@@ -689,7 +693,7 @@ impl Agents {
         let pooled = daemon.pool().pooled_offers().await?;
         waiting.extend(pooled.iter().map(pooled_work));
         let ranks = self.in_rank_order(daemon, &mut waiting).await?;
-        let launch_bands = launch_bands(launch_spaces, &waiting);
+        let launches = waiting_launches(launch_spaces, &waiting);
         Ok(WaitingWork {
             entries: waiting,
             restores,
@@ -705,7 +709,7 @@ impl Agents {
             pooled: (pooled.into_iter())
                 .map(|offer| (offer.entry_id(), offer))
                 .collect(),
-            launch_bands,
+            launches,
         })
     }
 
@@ -896,14 +900,14 @@ fn launch_spaces(queued: &[QueuedRow]) -> HashMap<QueueEntryId, SpaceId> {
         .collect()
 }
 
-/// The band each of the `waiting` launches in `spaces` ranks in, by its
-/// space.
-fn launch_bands(
+/// Each of the `waiting` launches in `spaces`, with the band it ranks in,
+/// by its space.
+fn waiting_launches(
     mut spaces: HashMap<QueueEntryId, SpaceId>,
     waiting: &[Waiting],
-) -> HashMap<SpaceId, Band> {
+) -> HashMap<SpaceId, (QueueEntryId, Band)> {
     (waiting.iter())
-        .filter_map(|entry| Some((spaces.remove(&entry.id)?, entry.band)))
+        .filter_map(|entry| Some((spaces.remove(&entry.id)?, (entry.id.clone(), entry.band))))
         .collect()
 }
 

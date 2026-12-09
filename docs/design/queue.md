@@ -922,7 +922,9 @@ launch, so the next pass displaces the running work below it as for an entry
 of its own. Until its space records that launch, the claim has no band: it
 takes the room that is left and displaces nothing. The pass before the won
 launch starts makes that room too, whatever passes ran while it prepared, and
-the launch then starts in the slot its claim held.
+the launch then starts in the slot its claim held. Once the launch waits among
+the entries a pass may start, it takes its claim's place in the target set, so
+the pass claims the start's memory once.
 
 A pooled start passes the machine's waiting work only by its rank. A pooled
 start of a higher priority goes ahead of a pinned entry that waits, so the

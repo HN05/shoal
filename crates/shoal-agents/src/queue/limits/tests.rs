@@ -1192,6 +1192,31 @@ fn a_won_start_displaces_lower_ranked_running_work() {
 }
 
 #[test]
+fn a_won_start_whose_launch_waits_claims_its_memory_once() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let urgent = band(Priority::URGENT, Tier::New);
+    let limits = Limits {
+        won: vec![("won".into(), urgent)],
+        ..room_beside(vec![
+            command_giver("build", new, 3 * GIB / 2),
+            command_giver("test", new, 3 * GIB / 2),
+        ])
+    };
+    let launch = Waiting {
+        work: Work::Launch { at_once: true },
+        ..waiting(&[("won", "a")]).remove(0)
+    };
+    let pass = super::admit(
+        &[],
+        &[ranked(launch, Priority::URGENT, Tier::New)],
+        &limits,
+        false,
+    );
+    assert_eq!(displaced(&pass).len(), 1, "{:?}", displaced(&pass));
+    assert_eq!(pass.claimants, [("won".into(), urgent)]);
+}
+
+#[test]
 fn a_won_start_keeps_its_room_from_the_waiting_entries() {
     let urgent = band(Priority::URGENT, Tier::New);
     let limits = Limits {
