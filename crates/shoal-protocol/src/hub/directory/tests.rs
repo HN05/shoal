@@ -4,7 +4,6 @@ use super::*;
 use crate::model::Everywhere;
 use crate::protocol::{Body, Response};
 
-/// The listing of every machine's spaces that carries `view`.
 fn everywhere(view: HubView) -> Everywhere {
     Everywhere {
         elsewhere: Some(view),

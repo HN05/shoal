@@ -11,16 +11,12 @@ use shoal_states::text_key;
 
 use super::Nonce;
 
-/// The member a request comes from, by its ID at the hub.
 pub const MEMBER: &str = "shoal-member";
 /// When the member signed the request, in seconds since the Unix epoch.
 pub const TIME: &str = "shoal-time";
-/// The request's [`Nonce`].
 pub const NONCE: &str = "shoal-nonce";
-/// The member's [`super::Signature`] of [`signed`].
 pub const SIGNATURE: &str = "shoal-signature";
 
-/// How far a request's time may be from the hub's clock.
 pub const SKEW: std::time::Duration = std::time::Duration::from_secs(300);
 
 /// What a member signs to send the request `method` to `target`, its path
@@ -52,7 +48,6 @@ impl PathPrefix {
         &self.0
     }
 
-    /// Whether the request path `path` is under it.
     pub fn covers(&self, path: &str) -> bool {
         path.starts_with(&self.0)
     }

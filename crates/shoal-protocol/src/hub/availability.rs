@@ -1,6 +1,3 @@
-//! How available a machine joined to a hub is: whether lasting work may
-//! count on it, which the hub guesses from how reachable the machine was
-//! unless `[machine] availability` sets it.
 use std::fmt;
 
 use schemars::JsonSchema;
@@ -8,18 +5,13 @@ use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
 states! {
-    /// How available a machine is.
     Availability {
-        /// It stays reachable, so lasting work may run there.
         AlwaysOn => "always_on",
-        /// It comes and goes, as a laptop does.
         Intermittent => "intermittent",
     }
 }
 
 states! {
-    /// `[machine] availability`: what a machine says of itself, or `auto`
-    /// for the hub's guess.
     #[derive(Default)]
     AvailabilitySetting {
         #[default]
@@ -30,7 +22,6 @@ states! {
 }
 
 impl AvailabilitySetting {
-    /// The availability the setting names, none for the hub's guess.
     pub fn set(self) -> Option<Availability> {
         match self {
             Self::Auto => None,
@@ -40,18 +31,20 @@ impl AvailabilitySetting {
     }
 }
 
-/// Why a machine has the availability it has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum AvailabilityReason {
-    /// `[machine] availability` sets it.
     Set,
     /// The hub has seen the machine for less than a day, and goes by
     /// whether it has a battery, none while it never said.
-    New { battery: Option<bool> },
+    New {
+        battery: Option<bool>,
+    },
     /// The share of the last week the machine was connected, in whole
     /// percent, not counting short gaps.
-    Connected { percent: u8 },
+    Connected {
+        percent: u8,
+    },
 }
 
 impl fmt::Display for AvailabilityReason {
@@ -70,7 +63,6 @@ impl fmt::Display for AvailabilityReason {
     }
 }
 
-/// A machine's availability and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Classified {
     pub availability: Availability,

@@ -17,7 +17,6 @@ fn a_machine_s_time_keeps_its_distance_from_when_it_sent_on_the_hub_s_clock() {
     };
     let on_hub = lag.on_hub_clock(ahead).since.unwrap();
     assert_eq!(on_hub, received - minutes(5));
-    // One that runs behind carries over the same way.
     let behind = Clocks {
         sent: received - minutes(20),
         received,

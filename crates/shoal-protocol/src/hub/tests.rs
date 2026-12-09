@@ -104,7 +104,6 @@ fn a_pairing_code_needs_its_code_and_key() {
     }
 }
 
-/// A transcript of a join by `key`.
 fn joining(key: u8) -> Transcript {
     let bytes = |byte: u8| [byte; 32];
     Transcript {

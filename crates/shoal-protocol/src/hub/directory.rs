@@ -1,5 +1,5 @@
-//! The hub's directory of every joined machine's spaces. It lists each space
-//! ID under one machine, the first to report it.
+//! The hub's directory lists each space ID under one machine, the first to
+//! report it.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
@@ -26,32 +26,24 @@ mod selection;
 
 pub use selection::Offered;
 
-/// A space as the machine that owns it reports it to the hub.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceSummary {
     pub id: SpaceId,
     /// Its number, from the hub's one sequence across its machines.
     pub number: SpaceNumber,
     pub name: SpaceName,
-    /// The worktree it owns; none for a space without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<RefWorktree>,
-    /// Its repository; none for a chat without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryOrigin>,
-    /// The task its machine records it for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<crate::model::SpaceTask>,
-    /// Whether lists, the inbox and pickers leave it out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
-    /// The space above it, which may run on another machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<SpaceId>,
-    /// The mode its latest agent started in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ModeName>,
-    /// What lists show it doing.
     pub status: ListStatus,
     /// Its state, as its machine derived it; none in the tree a machine
     /// last knew, which lists it while the hub cannot be reached.
@@ -82,7 +74,6 @@ pub struct SpaceSummary {
     /// activity of the spaces below it from passing further up.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own_agent: bool,
-    /// What `shoal resume` brings back in it; none when nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resumable: Option<Resumable>,
     /// Its effective permissions, which narrow those of the spaces below it
@@ -95,10 +86,8 @@ pub struct SpaceSummary {
     pub chat_modes: Vec<crate::hub::routing::ChainedMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<Progress>,
-    /// The open threads numbered in it that have a post.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub threads: Vec<Thread>,
-    /// Its pending approval requests.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub approvals: Vec<ApprovalRequest>,
     /// On an intermittent machine, which keeps its spaces' packages on the
@@ -106,7 +95,6 @@ pub struct SpaceSummary {
     /// while that package is current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsent_since: Option<UnixTime>,
-    /// The issues and PRs it links as assigned or opened, done or not.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<OwnedItem>,
     /// Its branch while it is a workspace whose work is not done, which
@@ -119,9 +107,6 @@ pub struct SpaceSummary {
     pub pooled: bool,
 }
 
-/// The branch of a workspace whose work is not done, as
-/// [conflicts between spaces](../../../../docs/design/git.md#conflicts-between-spaces)
-/// reads it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct UnfinishedBranch {
     pub branch: BranchName,
@@ -129,7 +114,6 @@ pub struct UnfinishedBranch {
     /// records them: a done one stays in the stack until it merges.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stack: Vec<SpaceId>,
-    /// The URL of its assigned PR, else of a PR it opened.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<String>,
     /// When its workspace was created, which tells the younger of two.
@@ -137,14 +121,11 @@ pub struct UnfinishedBranch {
 }
 
 impl SpaceSummary {
-    /// The issues it works: those it is assigned, while its work is not
-    /// done.
     pub fn worked_issues(&self) -> impl Iterator<Item = &ItemRef> {
         let done = (self.space_state.as_ref()).is_some_and(|state| state.work.done.is_some());
         self.assigned(LinkKind::Issue).filter(move |_| !done)
     }
 
-    /// Its assigned PRs.
     pub fn assigned_prs(&self) -> impl Iterator<Item = &ItemRef> {
         self.assigned(LinkKind::Pr)
     }
@@ -172,38 +153,31 @@ pub struct RepositoryOrigin {
     pub name: String,
 }
 
-/// A repository a machine registers, as it reports it to the hub.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RegisteredRepository {
-    /// The ID its machine gives it, which a request there names it by.
     pub id: RepositoryId,
     /// Its number: in a machine's report, the one the machine gives it; in
     /// the hub's directory, the one the hub gave it.
     pub number: RepositoryNumber,
     #[serde(flatten)]
     pub repository: RepositoryOrigin,
-    /// Whether it is shared with the hub's other machines.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shared: bool,
 }
 
-/// A repository in the hub's directory, as its machine last reported it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListedRepository {
-    /// The machine that registers it.
     pub machine: MemberId,
     #[serde(flatten)]
     pub repository: RegisteredRepository,
 }
 
-/// What a machine reports of its spaces.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Report {
     /// Every space it has, which replaces what the hub had for it, as a
     /// machine sends once its link opens.
     Whole(Vec<SpaceSummary>),
-    /// What changed since its last report.
     Changes {
         changed: Vec<SpaceSummary>,
         removed: Vec<SpaceId>,
@@ -211,8 +185,6 @@ pub enum Report {
 }
 
 impl Report {
-    /// This report with since when each space has unsent changes on the
-    /// hub's clock, as `clocks` carry it over.
     pub fn on_hub_clock(mut self, clocks: super::dark::Clocks) -> Self {
         let summaries = match &mut self {
             Self::Whole(summaries) => summaries,
@@ -225,24 +197,18 @@ impl Report {
     }
 }
 
-/// A space in the hub's directory, as its machine last reported it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Listed {
-    /// The machine that owns it.
     pub machine: MemberId,
     #[serde(flatten)]
     pub space: SpaceSummary,
     pub reported_at: UnixTime,
 }
 
-/// The machine that owns a space, with the number the directory lists the
-/// space with.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceOwner {
     pub machine: Member,
     pub number: SpaceNumber,
-    /// Whether its machine last reported the space [moved
-    /// away](crate::space_state::Presence::moved_away), so it ends there.
     pub moved_away: bool,
 }
 
@@ -251,17 +217,13 @@ pub struct SpaceOwner {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Conflict {
     pub space: SpaceId,
-    /// The name of the copy.
     pub name: SpaceName,
     pub owner: MemberId,
-    /// The machine whose copy the hub leaves out.
     pub copy: MemberId,
     pub since: UnixTime,
 }
 
 shoal_states::states! {
-    /// What `shoal resume` brings back in a space, as its machine reports
-    /// it.
     Resumable: Variants {
         /// Stopped work or last sessions, its assignment not done, which
         /// `shoal resume --all` resumes.
@@ -276,17 +238,12 @@ shoal_states::states! {
 }
 
 shoal_states::states! {
-    /// What a machine keeps of a removed space, which a request for it
-    /// reaches there.
     Keeps: Variants {
-        /// Its removal record, which a move of it reads.
         Record => "record",
-        /// Its attached files.
         Files => "files",
     }
 }
 
-/// A removed space of which a machine keeps what `keeps` says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Kept {
     pub space: SpaceId,
@@ -294,24 +251,19 @@ pub struct Kept {
     pub keeps: Keeps,
 }
 
-/// The removed spaces a machine keeps something of, as it reports them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KeptRemoved {
-    /// Those whose removal record it keeps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub records: Vec<SpaceId>,
-    /// Those whose attached files it keeps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<SpaceId>,
 }
 
 impl KeptRemoved {
-    /// Whether it lists no space.
     pub fn is_empty(&self) -> bool {
         self.records.is_empty() && self.files.is_empty()
     }
 
-    /// The spaces it lists of which the machine keeps what `keeps` says.
     pub fn of(&self, keeps: Keeps) -> &[SpaceId] {
         match keeps {
             Keeps::Record => &self.records,
@@ -320,13 +272,8 @@ impl KeptRemoved {
     }
 }
 
-/// The hub's directory: its machines, every space and repository they
-/// reported, the space IDs two of them report, and the removed spaces
-/// whose records or files they keep.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Directory {
-    /// The joined machines, the hub's own among them, with when each was
-    /// last seen.
     pub machines: Vec<Member>,
     pub spaces: Vec<Listed>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -390,27 +337,20 @@ impl Listed {
 }
 
 impl Directory {
-    /// The spaces that a list, the inbox or a picker showing `hidden`
-    /// shows, then those that wait in the hub's pool.
     pub fn shown_spaces(&self, hidden: HiddenSpaces) -> impl Iterator<Item = &Listed> {
         (self.spaces.iter())
             .filter(move |listed| hidden.shows(listed.space.hidden))
             .chain(&self.pooled)
     }
 
-    /// Every space of the tree: the machines' spaces, then those that wait
-    /// in the hub's pool.
     pub fn tree_spaces(&self) -> impl Iterator<Item = &Listed> {
         self.spaces.iter().chain(&self.pooled)
     }
 
-    /// The machine `id`.
     pub fn machine(&self, id: &MemberId) -> Option<&Member> {
         self.machines.iter().find(|machine| &machine.id == id)
     }
 
-    /// The machine `named` names, by its ID, its selector or number, or a name only one
-    /// machine has, whatever devices are named; else why none is.
     pub fn named_machine(&self, named: &str) -> Result<&Member, String> {
         let machines =
             || (self.machines.iter()).filter(|member| member.kind == super::MemberKind::Machine);
@@ -435,15 +375,11 @@ impl Directory {
     }
 }
 
-/// What a machine's callers see of the hub's directory: the spaces of the
-/// other machines that they see, and this machine's ID at the hub.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct HubView {
     pub machine: MemberId,
     #[serde(flatten)]
     pub directory: Directory,
-    /// This machine's spaces whose parent runs on another machine, each
-    /// with that parent, which the directory's other spaces leave out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub below_elsewhere: Vec<(SpaceId, SpaceId)>,
 }
@@ -464,14 +400,11 @@ pub enum ViewPart {
     Thread(Box<Thread>),
     Approval(ApprovalRequest),
     Conflict(Conflict),
-    /// One of this machine's spaces and its parent on another machine.
     BelowElsewhere(SpaceId, SpaceId),
-    /// A space that waits in the hub's pool.
     Pooled(Listed),
 }
 
 impl HubView {
-    /// The view in pieces, this machine's ID first.
     pub fn into_parts(self) -> Vec<ViewPart> {
         let Directory {
             machines,
@@ -527,8 +460,6 @@ impl HubView {
     }
 }
 
-/// `listed` as parts: the space, then each of its threads and approval
-/// requests.
 fn space_parts(mut listed: Listed) -> Vec<ViewPart> {
     let threads = std::mem::take(&mut listed.space.threads);
     let approvals = std::mem::take(&mut listed.space.approvals);

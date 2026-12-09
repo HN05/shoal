@@ -2,8 +2,6 @@ use serde_json::json;
 
 use super::*;
 
-/// A view of a laptop's workspace, running, sleeping and stopped chats, and
-/// of a server's workspace that shares the workspace's number.
 fn view() -> HubView {
     let space = |machine: &str, id: &str, number: u32, worktree: bool, running: Option<&str>| {
         let status = if id == "nap" { "asleep" } else { "working" };
@@ -70,8 +68,6 @@ fn a_number_selects_a_space_only_one_other_machine_has() {
     assert!(selected("9").unwrap().is_none());
 }
 
-/// A pooled space is found as the hub lists it, so its commands go to the
-/// hub, which answers them from the pool's row.
 #[test]
 fn a_selector_finds_a_space_that_waits_in_the_hubs_pool() {
     let mut view = view();

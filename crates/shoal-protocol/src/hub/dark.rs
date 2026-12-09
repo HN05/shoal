@@ -1,13 +1,9 @@
-//! What a machine tells the hub as it may go dark: how long to wait for it,
-//! and the packages that lag as it goes.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 
 use crate::time::UnixTime;
 
-/// `[machine] takeover_after_minutes`: how long the hub waits for a machine
-/// that went dark to come back before it takes its spaces over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct TakeoverAfter(u32);
@@ -43,7 +39,6 @@ pub struct Lagging {
 }
 
 impl Lagging {
-    /// This lag with its time on the hub's clock, as `clocks` carry it over.
     pub fn on_hub_clock(self, clocks: Clocks) -> Self {
         Self {
             since: self.since.map(|since| clocks.on_hub(since)),
