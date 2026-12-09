@@ -1,7 +1,3 @@
-//! Edit entries: what one turn of one agent changed for a thread, which
-//! its history shows between its posts. A thread's entries stay within
-//! [`MAX_ENTRIES_BYTES`] however much work it holds, so it still fits one
-//! response: older entries sum up their files, then merge.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
@@ -9,15 +5,13 @@ use shoal_ids::execution_ids::ExecutionId;
 use super::{Edit, EditKind};
 use crate::threads::ThreadSpace;
 
-/// Most bytes a thread's edit entries take as JSON.
+/// Most bytes a thread's edit entries take as JSON, so the thread still fits
+/// one response however much work it holds.
 pub const MAX_ENTRIES_BYTES: usize = 8 * 1024;
 
-/// What one turn of one agent changed for a thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EditEntry {
-    /// When its first edit was made.
     pub at: crate::time::UnixTime,
-    /// The space whose worktree it changed.
     pub space: ThreadSpace,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<i64>,
@@ -26,16 +20,12 @@ pub struct EditEntry {
     /// The numbers of its edits in that space, as ranges from the first
     /// to the last.
     pub numbers: Vec<[u32; 2]>,
-    /// Each file it changed, in the order it first changed it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<EntryFile>,
-    /// The text files it changed that it sums up without naming them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more: Option<MoreFiles>,
 }
 
-/// A file an edit entry changed, with the lines its hunks added and
-/// removed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EntryFile {
     pub path: String,
@@ -44,8 +34,6 @@ pub struct EntryFile {
     pub removed: u32,
 }
 
-/// Text files an entry no longer names, with the lines their hunks added
-/// and removed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MoreFiles {
     pub files: u32,
@@ -53,8 +41,6 @@ pub struct MoreFiles {
     pub removed: u64,
 }
 
-/// What an edit entry counts of one edit, which a thread's reading
-/// selects without the edit's lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Counted {
     pub number: u32,
@@ -63,7 +49,6 @@ pub struct Counted {
     pub made_at: crate::time::UnixTime,
     pub turn: Option<i64>,
     pub execution: Option<ExecutionId>,
-    /// Where its file is now.
     pub path: String,
     pub added: u32,
     pub removed: u32,
@@ -100,7 +85,6 @@ impl EditEntry {
         entry
     }
 
-    /// Count `edit`, the next of the entry, in it.
     fn take(&mut self, edit: &Counted) {
         self.number(edit.number);
         let path = &edit.path;
@@ -120,7 +104,6 @@ impl EditEntry {
         file.removed += edit.removed;
     }
 
-    /// Add `number` to its numbers, extending the last range it follows.
     fn number(&mut self, number: u32) {
         match self.numbers.last_mut() {
             Some([_, last]) if *last + 1 == number => *last = number,
@@ -128,14 +111,10 @@ impl EditEntry {
         }
     }
 
-    /// Whether `edit` belongs to it: made in the same space, turn and
-    /// execution.
     fn holds(&self, edit: &Counted) -> bool {
         self.space.id == edit.space.id && self.turn == edit.turn && self.execution == edit.execution
     }
 
-    /// Sum up its text files without naming them, and leave out the files
-    /// without hunks, which count in no size.
     fn sum_up(&mut self) {
         let more = self.more.get_or_insert_with(MoreFiles::default);
         for file in self
@@ -149,7 +128,6 @@ impl EditEntry {
         }
     }
 
-    /// Take the later entry `later` into it, summed up.
     fn merge(&mut self, mut later: Self) {
         later.sum_up();
         self.sum_up();
@@ -169,7 +147,6 @@ impl EditEntry {
         }
     }
 
-    /// Its numbers as text names them, such as `4–9, 12`.
     pub fn numbers_text(&self) -> String {
         let ranges = self
             .numbers
@@ -236,7 +213,6 @@ fn within_budget(mut entries: Vec<EditEntry>) -> Vec<EditEntry> {
     entries
 }
 
-/// How many bytes `entry` takes as JSON.
 fn json_len(entry: &EditEntry) -> usize {
     serde_json::to_vec(entry).map_or(usize::MAX / 2, |json| json.len())
 }

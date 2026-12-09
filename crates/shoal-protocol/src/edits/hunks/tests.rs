@@ -2,7 +2,6 @@ use super::*;
 
 #[test]
 fn a_hunk_splits_into_its_runs_of_changed_lines() {
-    // As an edit tool reports it: from line 10 on, with context around.
     let lines = [" a", "-b", "+B", "+B2", " c", " d", "-e", " f"];
     let hunks = split(9, 9, lines);
     let places: Vec<(u32, Lines, usize, usize)> = (hunks.iter())
@@ -19,7 +18,6 @@ fn a_hunk_splits_into_its_runs_of_changed_lines() {
         places,
         [
             (10, Lines { start: 10, end: 12 }, 1, 2),
-            // Removed lines leave the point where they were.
             (13, Lines { start: 14, end: 14 }, 1, 0),
         ]
     );
@@ -52,7 +50,6 @@ fn undoing_an_edit_s_hunks_gives_the_text_before_it() {
         unapply(after, &diff(before, after)).as_deref(),
         Some(before)
     );
-    // Someone else changed a line the hunk added.
     assert_eq!(unapply("a\nX\nc\nd\nnew\ne\n", &diff(before, after)), None);
 }
 

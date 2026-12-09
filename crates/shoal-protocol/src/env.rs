@@ -18,7 +18,6 @@ pub use scope::inherited_scope;
 
 pub const PREFIX: &str = "SHOAL_";
 
-/// Overrides the state directory; also isolates the daemon socket.
 pub const STATE_DIR: &str = "SHOAL_STATE_DIR";
 /// The plan the place a host opens for a recorded space hands its worker;
 /// removed at startup.
@@ -50,23 +49,16 @@ pub const RELEASE_INVOKED_IDENTITY: &str = "SHOAL_RELEASE_INVOKED_IDENTITY";
 /// Colon-separated descriptors of the release copy locks a wrapper holds,
 /// which it keeps open across replacing itself; removed at startup.
 pub const RELEASE_LOCKS: &str = "SHOAL_RELEASE_LOCKS";
-/// The ID of the space, a workspace or a chat, every process Shoal starts
-/// runs in.
 pub const SPACE: &str = "SHOAL_SPACE";
-/// Cooperative workspace scope for tracked or externally launched processes.
 pub const SCOPE_TOKEN: &str = "SHOAL_SCOPE_TOKEN";
-/// Execution marker used to discover owned processes during recovery.
 pub const EXECUTION_ID: &str = "SHOAL_EXECUTION_ID";
 /// Set for the processes of a `shoal run` command that holds an admission,
 /// whose own `shoal run` commands take none: its reads count what they
 /// hold, and waiting for memory it holds itself would never end.
 pub const ADMITTED_RUN: &str = "SHOAL_ADMITTED_RUN";
-/// The directory name of the worktree of the space, set only for a space
-/// with one.
 pub const WORKSPACE_NAME: &str = "SHOAL_WORKSPACE";
 /// Colon-separated names of the port variables exported to the command.
 pub const RESERVED_PORT_ENV: &str = "SHOAL_RESERVED_PORT_ENV";
-/// Prefix of the default environment variable for a named port reservation.
 pub const PORT_PREFIX: &str = "SHOAL_PORT_";
 /// Colon-separated names of the secret variables an agent launch exported,
 /// which hooks started beneath it drop.
@@ -78,13 +70,10 @@ pub const SECRET_TOOLS: &str = "SHOAL_SECRET_TOOLS";
 /// of the process it reaches instead of a variable to set; only presets
 /// set it.
 pub const PATH_PREFIX: &str = "SHOAL_PATH_PREFIX";
-/// Which hook is running, using the configuration key without `_cmd`.
 pub const HOOK: &str = "SHOAL_HOOK";
 /// Set on an agent hook that waits in the background for the agent's next
 /// update, outside the agent's process group, without doing work.
 pub const WAITING_HOOK: &str = "SHOAL_WAITING_HOOK";
-/// Recorded worktree path, including after removal, set only for a space
-/// with a worktree.
 pub const WORKSPACE_PATH: &str = "SHOAL_WORKSPACE_PATH";
 /// JSON resource lease passed to permit hooks.
 pub const RESOURCE_LEASE: &str = "SHOAL_RESOURCE_LEASE";
@@ -96,11 +85,9 @@ pub const REVIEW_MARKS: &str = "SHOAL_REVIEW_MARKS";
 /// with the run's directory, so the daemon stops only them after it was
 /// killed.
 pub const ONESHOT_RUN: &str = "SHOAL_ONESHOT_RUN";
-/// Shortcut or configured agent name passed to agent-exit hooks.
 pub const AGENT: &str = "SHOAL_AGENT";
 /// Reported exit code, empty when the agent disconnected without reporting.
 pub const AGENT_EXIT_CODE: &str = "SHOAL_AGENT_EXIT_CODE";
-/// Whether the tracked execution finished without surviving processes.
 pub const AGENT_EXIT_COMPLETE: &str = "SHOAL_AGENT_EXIT_COMPLETE";
 /// File the shell wrapper reads to change directory after the command exits.
 pub const SHELL_DIRECTIVE: &str = "SHOAL_SHELL_DIRECTIVE";
@@ -116,7 +103,6 @@ pub const UNGATED_GIT_CONFIG_SYSTEM: &str = "SHOAL_UNGATED_GIT_CONFIG_SYSTEM";
 /// `GIT_CONFIG_NOSYSTEM` as an agent's Git had it before its push gate
 /// removed it, as [`UNGATED_GIT_CONFIG_SYSTEM`] records its variable.
 pub const UNGATED_GIT_CONFIG_NOSYSTEM: &str = "SHOAL_UNGATED_GIT_CONFIG_NOSYSTEM";
-/// clap dynamic-completion trigger variable.
 pub const COMPLETE: &str = "SHOAL_COMPLETE";
 /// Set to `1` to print timing lines for profiling Shoal itself.
 pub const PROFILE: &str = "SHOAL_PROFILE";
@@ -129,16 +115,13 @@ pub const TEST_FORGE: &str = "SHOAL_TEST_FORGE";
 /// In a debug build, the milliseconds a shell completion's lookup waits for
 /// the daemon, for tests whose daemon may answer slowly.
 pub const TEST_COMPLETION_LIMIT_MS: &str = "SHOAL_TEST_COMPLETION_LIMIT_MS";
-/// Claude Code's configuration directory override (its `.claude.json` and skills).
 pub const CLAUDE_CONFIG_DIR: &str = "CLAUDE_CONFIG_DIR";
-/// Codex's user configuration and state directory override.
 pub const CODEX_HOME: &str = "CODEX_HOME";
 /// Variables that say where agents keep their configuration, which Shoal
 /// keeps as an agent ran with them when it trusts the agent's directory, for
 /// the repository's removal or move to clean the trust entries.
 pub const AGENT_CONFIG_VARIABLES: [&str; 2] = [CLAUDE_CONFIG_DIR, CODEX_HOME];
 
-/// Validate names configured in `[env]` before they reach a process.
 pub fn validate_configured_environment(values: &BTreeMap<String, String>) -> Result<()> {
     for (name, value) in values {
         validate_configured_name("[env]", name)?;
@@ -147,7 +130,6 @@ pub fn validate_configured_environment(values: &BTreeMap<String, String>) -> Res
     Ok(())
 }
 
-/// A variable name `table` may set: portable, and outside Shoal's own names.
 pub fn validate_configured_name(table: &str, name: &str) -> Result<()> {
     ensure!(
         name.bytes()
@@ -165,8 +147,6 @@ pub fn validate_configured_name(table: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// The [`AGENT_CONFIG_VARIABLES`] of `inherited`, this process's
-/// environment.
 pub fn agent_config_environment(inherited: &Environment) -> BTreeMap<String, OsString> {
     AGENT_CONFIG_VARIABLES
         .into_iter()
@@ -174,22 +154,16 @@ pub fn agent_config_environment(inherited: &Environment) -> BTreeMap<String, OsS
         .collect()
 }
 
-/// The configured Claude Code directory, if any, of a process whose
-/// variables `variable` reads; a relative override is an error.
 pub fn claude_config_dir_from(
     variable: impl Fn(&str) -> Option<OsString>,
 ) -> Result<Option<PathBuf>> {
     absolute_dir(CLAUDE_CONFIG_DIR, variable(CLAUDE_CONFIG_DIR))
 }
 
-/// The configured Codex directory, if any, of a process whose variables
-/// `variable` reads; a relative override is an error.
 pub fn codex_home_from(variable: impl Fn(&str) -> Option<OsString>) -> Result<Option<PathBuf>> {
     absolute_dir(CODEX_HOME, variable(CODEX_HOME))
 }
 
-/// Variable `name` as `configured` sets it for a launch, else as
-/// `inherited`, this process's environment, has it.
 pub fn configured_var(
     configured: &BTreeMap<String, OsString>,
     name: &str,
@@ -207,8 +181,6 @@ fn absolute_dir(name: &str, value: Option<OsString>) -> Result<Option<PathBuf>> 
     Ok(Some(dir))
 }
 
-/// Rendered `[env]` values as a shell or another program sets them, with a
-/// preset's directories first on the configured PATH, or else `inherited`.
 pub fn export_configured(
     mut values: BTreeMap<String, String>,
     inherited: Option<OsString>,
@@ -228,7 +200,6 @@ pub fn export_configured(
     Ok(values)
 }
 
-/// `directories` followed by `path`'s, without empty entries.
 pub fn joined_path(
     directories: &OsStr,
     path: &OsStr,
@@ -240,8 +211,6 @@ pub fn joined_path(
     )
 }
 
-/// The directory for temporary files, which Shoal sets to the workspace's
-/// or chat's own.
 pub const TMPDIR: &str = "TMPDIR";
 
 /// Variables a reserved port may never shadow when exported to a command.

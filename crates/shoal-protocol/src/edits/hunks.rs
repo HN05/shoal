@@ -1,15 +1,11 @@
-//! Hunks: the runs of lines an edit removed and added, as a unified
-//! diff's hunk holds them between its unchanged lines, so an agent's edit
-//! tool and Git's diff of two snapshots give the same records.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::code::Lines;
 
-/// One run of removed and added lines, with no unchanged line inside.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Hunk {
-    /// Where it starts in the version before, counted from 0.
+    /// Counted from 0.
     pub before: u32,
     /// Where its added lines are in the version it produced; an empty
     /// range, the point where lines were removed.
@@ -23,7 +19,6 @@ pub struct Hunk {
 }
 
 impl Hunk {
-    /// The hunk that adds every line of `text`, a new file's.
     pub fn created(text: &str) -> Self {
         let added: Vec<String> = text.lines().map(str::to_owned).collect();
         Self {
@@ -37,12 +32,10 @@ impl Hunk {
         }
     }
 
-    /// Its header and lines, as a unified diff without context shows it.
     pub fn patch(&self) -> String {
         self.header(self.removed.len(), self.added.len()) + &self.lines()
     }
 
-    /// Its removed lines marked `-`, then its added ones marked `+`.
     pub fn lines(&self) -> String {
         let removed = self.removed.iter().map(|line| format!("-{line}\n"));
         let added = self.added.iter().map(|line| format!("+{line}\n"));
@@ -109,8 +102,6 @@ pub fn split<'a>(before: u32, after: u32, lines: impl IntoIterator<Item = &'a st
     hunks
 }
 
-/// The hunks that make `after` of `before`, as the code that follows
-/// references diffs them.
 pub fn diff(before: &str, after: &str) -> Vec<Hunk> {
     let input = imara_diff::InternedInput::new(before, after);
     let mut diff = imara_diff::Diff::compute(imara_diff::Algorithm::Histogram, &input);
@@ -164,7 +155,6 @@ pub fn unapply(after: &str, hunks: &[Hunk]) -> Option<String> {
     Some(lines.concat())
 }
 
-/// `line` without its line terminator.
 fn content(line: &str) -> &str {
     let line = line.strip_suffix('\n').unwrap_or(line);
     line.strip_suffix('\r').unwrap_or(line)

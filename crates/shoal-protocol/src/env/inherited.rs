@@ -1,5 +1,3 @@
-//! Reads the environment a process inherited, once, as its entry point
-//! starts.
 use std::{
     ffi::{OsStr, OsString},
     sync::LazyLock,
@@ -15,7 +13,6 @@ impl Environment {
     }
 }
 
-/// The `PATH` this process inherited, read once.
 static SEARCH_PATH: LazyLock<OsString> =
     LazyLock::new(|| std::env::var_os("PATH").unwrap_or_default());
 

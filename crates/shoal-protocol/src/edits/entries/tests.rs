@@ -10,8 +10,6 @@ fn made(number: u32, turn: i64, seconds: i64, path: &str, added: u32) -> Edit {
     }
 }
 
-/// An entry's numbers, and each file it names with its lines added and
-/// removed.
 type Summary<'a> = (String, Vec<(&'a str, u32, u32)>);
 
 fn summary(entries: &[EditEntry]) -> Vec<Summary<'_>> {
@@ -59,7 +57,6 @@ fn a_post_made_during_a_turn_starts_a_new_entry() {
 
 #[test]
 fn a_thread_with_much_work_keeps_its_entries_within_their_budget_and_their_size() {
-    // A rewrite of 300 files in each of 40 turns.
     let edits: Vec<Edit> = (0..40)
         .flat_map(|turn| {
             (0..300).map(move |file| {
