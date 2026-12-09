@@ -39,7 +39,7 @@ installation, which Homebrew updates.
 On a machine joined to a hub, `shoal update` installs the release on the hub
 instead, and the machine follows it, as
 [Update the hub](hub.md#update-the-hub) says. A machine whose daemon does not
-run installs the release on itself.
+run, or runs another release, installs the release on itself.
 
 ## Automatic updates
 

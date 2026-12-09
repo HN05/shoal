@@ -21,7 +21,8 @@ pub(super) async fn run(ctx: &CommandContext<UpdateArgs>, version: Option<String
             version,
             hub_release,
         }) => install_here(ctx, Target::of(version), hub_release).await,
-        // No daemon runs to say whether this machine joined a hub.
+        // No daemon of this release answers whether this machine joined a
+        // hub.
         None => install_here(ctx, Target::of(version), None).await,
     }
 }

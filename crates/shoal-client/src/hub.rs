@@ -2,6 +2,7 @@
 //! this machine's daemon.
 use anyhow::{Context as _, Result};
 use shoal_protocol::{
+    connection::ProtocolMismatch,
     hub::{
         Left, Membership, Overview, Renamed, Revoked, Updating, pairing::Pairing, placement::Asked,
     },
@@ -33,11 +34,17 @@ pub async fn leave(daemon: &impl Daemon) -> Result<Left> {
 
 /// Where `shoal update` installs the latest release, or exactly `version`:
 /// the hub this machine joined installs it, or this machine does; none when
-/// no daemon runs to say which.
+/// no daemon of this release answers to say which.
 pub async fn update(daemon: &impl Daemon, version: Option<String>) -> Result<Option<Updating>> {
-    match request(daemon, HubMethod::UpdateHub { version }).await {
-        Ok(updating) => Ok(Some(updating)),
-        Err(error) if not_running(&error) => Ok(None),
+    answered_by_this_release(request(daemon, HubMethod::UpdateHub { version }).await)
+}
+
+/// The answer of a daemon of this release, none when no daemon runs or the
+/// one that runs speaks another protocol.
+fn answered_by_this_release<T>(answer: Result<T>) -> Result<Option<T>> {
+    match answer {
+        Ok(answer) => Ok(Some(answer)),
+        Err(error) if not_running(&error) || error.is::<ProtocolMismatch>() => Ok(None),
         Err(error) => Err(error),
     }
 }

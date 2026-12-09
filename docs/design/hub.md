@@ -268,6 +268,13 @@ member that does not follow on its own, such as one with `auto_update` off,
 take the hub's release. It refuses the hub's release when that release cannot
 read the member's state.
 
+A member that the hub has not refused, but cannot reach now, such as a laptop
+away from home, refuses `shoal update`. There the command updates the hub,
+which cannot be done until the link opens again. Installing a release on the
+member instead would leave it on one the hub refuses, unless the user names
+the hub's release, which the member does not know. So it waits for the link,
+and `shoal update` tells the user why.
+
 ### What the hub keeps as sent
 
 The hub and its machines keep some link messages as they were sent, as JSON
