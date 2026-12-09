@@ -2,6 +2,7 @@
 //! checkpoint of its own a removed one.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::spaces::location::Lookup;
 use anyhow::{Context as _, Result};
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::repository_ids::RepositoryId;
@@ -52,12 +53,19 @@ impl Spaces {
             // A live workspace outside the scope is one to ask to reach,
             // not a removed one.
             None if launch.checkpoint.is_some() => {
-                if let Some(outside) = self.outside_here(daemon, caller, &selector).await? {
+                if let Some(outside) = self
+                    .outside_here(daemon, caller, &selector, Lookup::Control)
+                    .await?
+                {
                     return Err(outside);
                 }
                 self.removed_copy(daemon, &selector, caller).await?
             }
-            None => return Err(self.unseen(daemon, caller, &selector).await?),
+            None => {
+                return Err(self
+                    .unseen(daemon, caller, &selector, Lookup::Control)
+                    .await?);
+            }
         };
         let source = CopySource {
             workspace: SpaceSelector::id(&workspace),

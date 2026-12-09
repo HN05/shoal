@@ -86,6 +86,9 @@ impl Spaces {
         caller: &Caller,
         listed: &[Space],
     ) -> Result<HashSet<SpaceId>> {
+        if listed.is_empty() {
+            return Ok(HashSet::new());
+        }
         let reached = (daemon.coordination())
             .reached_spaces(daemon.coordination_daemon(), caller, Question::Control)
             .await?;
@@ -109,7 +112,9 @@ impl Spaces {
             return Ok(Located::Here(Box::new(space)));
         }
         // A space here outside the scope needs no hub to ask to reach it.
-        if let Some(outside) = self.outside_here(daemon, caller, selector).await? {
+        if let Some(outside) =
+            (self.outside_here(daemon, caller, selector, Lookup::AnyRequest)).await?
+        {
             return Err(outside);
         }
         let view = (daemon.hub().hub_view(caller, Question::Read).await)
@@ -119,43 +124,47 @@ impl Spaces {
         {
             return Ok(located_elsewhere(view, listed));
         }
-        Err(self.unseen(daemon, caller, selector).await?)
+        Err(self
+            .unseen(daemon, caller, selector, Lookup::AnyRequest)
+            .await?)
     }
 
     /// The refusal of a space here that `selector` names outside `caller`'s
-    /// scope, where the caller's command may ask to reach it.
+    /// scope, where the caller's command may ask to reach it for `lookup`.
     pub(crate) async fn outside_here(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         selector: &SpaceSelector,
+        lookup: Lookup,
     ) -> Result<Option<anyhow::Error>> {
         let Ok(space) = self.space(selector).await else {
             return Ok(None);
         };
-        asking_to_reach(daemon, caller, &space.id, selector).await
+        asking_to_reach(daemon, caller, &space.id, selector, lookup).await
     }
 
-    /// The refusal of `selector`, which names no space `caller` reads: as
-    /// outside its scope where it names a space here or on another machine
-    /// that the caller's command may ask to reach, else as missing, which
-    /// tells nothing of the spaces outside its scope.
+    /// The refusal of `selector`, which names no space `caller` finds for
+    /// `lookup`: as outside its scope where it names a space here or on
+    /// another machine that the caller's command may ask to reach for it,
+    /// else as missing, which tells nothing of the spaces outside its scope.
     pub(crate) async fn unseen(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         selector: &SpaceSelector,
+        lookup: Lookup,
     ) -> Result<anyhow::Error> {
-        let asks = (daemon.coordination())
+        let stances = (daemon.coordination())
             .stances(daemon.coordination_daemon(), caller)
-            .await?
-            .ask_any();
+            .await?;
+        let asks = (lookup.questions().iter()).any(|question| stances.proposes(*question));
         let found = match asks {
             true => self.space_anywhere(daemon, selector).await.ok(),
             false => None,
         };
         let asking = match found {
-            Some(found) => asking_to_reach(daemon, caller, found.id(), selector).await?,
+            Some(found) => asking_to_reach(daemon, caller, found.id(), selector, lookup).await?,
             None => None,
         };
         match asking {
@@ -293,17 +302,39 @@ impl Spaces {
     }
 }
 
+/// What a lookup of a space finds it for, which decides what its refusal
+/// asks to reach the space for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lookup {
+    /// Any request, one that reads the space or one that controls it, so its
+    /// refusal asks to read, or else to control.
+    AnyRequest,
+    /// A request that controls the space.
+    Control,
+}
+
+impl Lookup {
+    /// The questions its refusal may ask under, in order.
+    pub(crate) fn questions(self) -> &'static [Question] {
+        match self {
+            Self::AnyRequest => &[Question::Read, Question::Control],
+            Self::Control => &[Question::Control],
+        }
+    }
+}
+
 /// The refusal of the space `id`, which `selector` names, as one `caller`'s
-/// command may ask to read, or else to control; none where it may ask
-/// neither.
+/// command may ask to reach for `lookup`; none where it may ask for none of
+/// its questions.
 async fn asking_to_reach(
     daemon: &dyn Daemon,
     caller: &Caller,
     id: &SpaceId,
     selector: &SpaceSelector,
+    lookup: Lookup,
 ) -> Result<Option<anyhow::Error>> {
     let (coordination, at) = (daemon.coordination(), daemon.coordination_daemon());
-    for question in Question::ALL {
+    for &question in lookup.questions() {
         if let Answer::Ask(_) = coordination.answer(at, caller, id, question).await? {
             let refused = coordination.outside_scope(at, caller, id, unreached(selector), question);
             return Ok(Some(refused.await?));

@@ -122,6 +122,34 @@ async fn copy_of_an_outside_workspace(
     assert_eq!(outside_spaces(copied.map(drop)), vec![outside[0].0.clone()]);
 }
 
+/// A copy needs to control its source, so a caller that may only ask to
+/// read a workspace outside its subtree is refused it as missing, not asked
+/// for a read that could not let the copy go ahead.
+#[tokio::test]
+async fn a_copy_asks_to_reach_its_source_only_for_control() {
+    let (manager, outside, _) = outside_of_proposing_chat(&["source"]).await;
+    let given = crate::config::permissions::PermissionsConfig {
+        read_any_space: Some(crate::config::permissions::Acting::Propose),
+        control_any_space: Some(crate::config::permissions::Acting::Deny),
+        ..Default::default()
+    };
+    let reader = manager.given_chat("reader", None, given).await;
+    let launch = Launch {
+        copy: Some(SpaceChoice::Space(SpaceSelector::Number(outside[0].1))),
+        ..Launch::default()
+    };
+    let copied = (manager.spaces)
+        .launch_copy(&*manager, &launch, &Caller::of_space(reader.id))
+        .await;
+    let refused = copied.map(drop).expect_err("expected a refusal");
+    assert!(
+        refused
+            .downcast_ref::<shoal_protocol::approvals::OutsideReach>()
+            .is_none(),
+        "{refused:#}"
+    );
+}
+
 /// A start that copies one workspace outside the caller's subtree and goes
 /// below another is refused naming both, so that its command asks to reach
 /// them together.
