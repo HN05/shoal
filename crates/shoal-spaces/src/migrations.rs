@@ -11,6 +11,7 @@ use crate::progress::blocker_sections::queue::QueuedKind;
 use crate::progress::dependencies::removals::RemovalKind;
 use crate::progress::dependencies::writes::AttemptKind;
 use crate::progress::rows::ProgressKind;
+use crate::reads::records::ReadKind;
 use crate::removed_operations::RemovedOperations;
 use crate::spaces::export::staying::moved::MovedKind;
 use crate::spaces::priority::PriorityKind;
@@ -28,7 +29,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 24,
+    version: 25,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -51,6 +52,7 @@ pub static SCHEMA: Schema = Schema {
         RemovedOperations::INFO,
         MergeKind::INFO,
         CheckpointKind::INFO,
+        ReadKind::INFO,
     ],
     table_references: &[],
 };
@@ -107,6 +109,11 @@ const MIGRATIONS: &[Migration] = &[
         24,
         include_str!("migrations/0024_checkpoint_records.sql"),
         Some(Step::Before(records::move_checkpoints)),
+    ),
+    (
+        25,
+        include_str!("migrations/0025_core_records.sql"),
+        Some(Step::Before(records::move_core_records)),
     ),
 ];
 

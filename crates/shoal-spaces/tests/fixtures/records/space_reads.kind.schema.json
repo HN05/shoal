@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "read_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "reader_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "reader_id",
+    "read_id"
+  ],
+  "title": "Reading",
+  "type": "object"
+}

@@ -266,8 +266,8 @@ query that needs workspaces joins on that table. A space without a worktree
 runs in its repository's checkout, or else in the `root_dir` its `spaces`
 row records, which a `CHECK` keeps from a space with a repository. The
 writer of `spaces` refuses a worktree for a space without a repository.
-`space_reads` records which spaces read which worktrees, as
-[Readers](spaces.md#readers) says.
+Records of the spaces' `space_reads` kind say which spaces read which
+worktrees, as [Readers](spaces.md#readers) says.
 
 A column that names a party, such as an alert's recipient, records the user
 as [space 0](spaces.md#space-0)'s ID, never as `NULL`, so a query compares it

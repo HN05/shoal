@@ -41,9 +41,9 @@ impl Spaces {
                 for id in &read {
                     // A removal or conversion may have reserved it since.
                     crate::store::require_ready(tx, id)?;
-                    records::record(tx, &reader, id)?;
+                    records::record(tx, &reader, id);
                 }
-                records::of(tx, &reader)
+                records::of(&tx.read(), &reader)
             })
             .await
     }
@@ -115,15 +115,15 @@ impl Spaces {
         let reader = reader.to_owned();
         self.store
             .write(move |tx| {
-                let read = records::read_ids(tx, &reader)?;
+                let read = records::read_ids(&tx.state(), &reader);
                 let unread = |id: &Option<SpaceId>| id.as_ref().is_none_or(|id| !read.contains(id));
                 if let Some((target, _)) = named.iter().find(|(_, id)| unread(id)) {
                     anyhow::bail!("this space does not read the worktree of space {target}");
                 }
                 for id in named.iter().filter_map(|(_, id)| id.as_ref()) {
-                    records::forget(tx, &reader, id)?;
+                    records::forget(tx, &reader, id);
                 }
-                records::of(tx, &reader)
+                records::of(&tx.read(), &reader)
             })
             .await
     }
@@ -142,10 +142,7 @@ impl Spaces {
 
     /// The spaces whose worktrees `reader` reads.
     pub async fn read_spaces(&self, reader: &SpaceId) -> Result<Vec<SpaceId>> {
-        let reader = reader.to_owned();
-        self.store
-            .read(move |db| records::read_ids(db, &reader))
-            .await
+        Ok(records::read_ids(&self.store.state(), reader))
     }
 
     /// The workspace `selector` names, once its worktree is ready, there and

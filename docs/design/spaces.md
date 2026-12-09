@@ -1178,8 +1178,8 @@ move bring none back.
 
 ### The record
 
-`space_reads` keeps a row for each reader and each workspace it reads, which
-goes with either space's record. A space's record lists the worktrees it
+A record of the `space_reads` kind keeps each reader and each workspace it
+reads, and goes with either space. A space's record lists the worktrees it
 reads, with their paths, which a launch gives the agent tool.
 
 ## The crate's boundary

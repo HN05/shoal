@@ -371,6 +371,34 @@ pub(super) fn move_checkpoints(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each row of the core tables that keep spaces'
+/// records. Core keeps the tables, unread, until the floor passes this
+/// migration.
+pub(super) fn move_core_records(db: &Connection) -> Result<()> {
+    move_space_reads(db)
+}
+
+/// Each space that reads a workspace's worktree.
+fn move_space_reads(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT reader_id,read_id FROM space_reads")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (reader, read): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut reading = Map::new();
+        reading.insert("reader_id".into(), Value::from(reader.as_str()));
+        reading.insert("read_id".into(), Value::from(read.as_str()));
+        let key = Key::of(&[&reader, &read]);
+        put_moved(
+            db,
+            "space_reads",
+            &key,
+            Some(&SpaceId::from(reader)),
+            &reading,
+        )?;
+    }
+    Ok(())
+}
+
 /// Append `record` as the record of `kind` that the space `space` keys.
 fn put_space(
     db: &Connection,

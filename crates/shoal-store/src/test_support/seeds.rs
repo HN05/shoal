@@ -3,7 +3,7 @@
 //! writes the columns of another subsystem's table itself.
 use std::path::Path;
 
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, params};
 use shoal_ids::{
     execution_ids::ExecutionId,
@@ -75,7 +75,7 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
             ],
         )?;
         let number = space(db, workspace, None)?;
-        reads(db, workspace)?;
+        reads(workspace)?;
         Ok(number)
     })
 }
@@ -103,7 +103,7 @@ pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
     in_savepoint(db, || {
         let root_dir = chat.workdir.root_dir().and_then(Path::to_str);
         let number = space(db, chat, root_dir)?;
-        reads(db, chat)?;
+        reads(chat)?;
         Ok(number)
     })
 }
@@ -154,17 +154,13 @@ fn in_savepoint<T>(db: &Connection, record: impl FnOnce() -> Result<T>) -> Resul
     recorded
 }
 
-/// The rows that say which worktrees `space` reads.
-fn reads<P: shoal_protocol::model::RepositoryPart>(
-    db: &Connection,
-    space: &Space<P>,
-) -> Result<()> {
-    for read in &space.reads {
-        db.execute(
-            "INSERT INTO space_reads(reader_id,read_id) VALUES (?1,?2)",
-            [&space.id, &read.id],
-        )?;
-    }
+/// Refuse a seeded space that reads worktrees, which shoal-spaces records
+/// as its own records: a test records them through it.
+fn reads<P: shoal_protocol::model::RepositoryPart>(space: &Space<P>) -> Result<()> {
+    ensure!(
+        space.reads.is_empty(),
+        "a seed records no reads; record them through shoal-spaces"
+    );
     Ok(())
 }
 
