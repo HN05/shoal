@@ -84,6 +84,8 @@ pub mod serving;
 pub mod session;
 mod sharing;
 #[cfg(test)]
+mod specs;
+#[cfg(test)]
 mod stand_in;
 pub mod streams;
 mod telling;
