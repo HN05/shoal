@@ -191,8 +191,8 @@ polled first would claim it. So a machine in a hub reports each poll to the
 hub instead, and the hub keeps one entry per forge job in its
 [pool](hub.md#the-pool), keyed by the repository's origin and the job's
 handle. A task sits in one queue at a time: the pool, or the queue of the one
-machine that claimed it. The hub needs no forge login of its own, and the pool
-keeps filling while any machine with the repository is up.
+machine that claimed it. The pool keeps filling while any machine with the
+repository is up.
 
 The hub records a job's space, numbered from its sequence, when a report first
 lists the job. It removes the job and its space once a report whose poll began
