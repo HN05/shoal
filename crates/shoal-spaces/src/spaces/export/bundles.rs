@@ -1,5 +1,3 @@
-//! The Git bundles of the workspace checkpoints a package carries, and the
-//! commit of the default branch each leaves out for the importer to fetch.
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 

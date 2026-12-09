@@ -1,7 +1,3 @@
-//! The registered repository a launch starts in, and the target whose
-//! settings decide its space, which reading checkouts' origins and branches
-//! through Git finds: the repository it names or links, else the one it
-//! inherits from its parent or the checkout it was started in.
 use anyhow::{Context as _, Result, ensure};
 use shoal_core::launches::{self, LaunchState, SpaceRepository, shape};
 use shoal_ids::repository_ids::RepositoryId;

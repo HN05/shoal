@@ -1,5 +1,3 @@
-//! Reading from Git what removing a workspace would discard, into the
-//! [`Inspection`] the removal decision reads.
 use anyhow::{Context, Result};
 use shoal_refs::{BranchName, CommitId};
 use std::path::Path;

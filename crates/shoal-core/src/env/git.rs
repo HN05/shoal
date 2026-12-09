@@ -1,8 +1,3 @@
-//! The Git variables of this process's environment: those that point Git
-//! at a repository, which no process Shoal starts inherits, what reads of a
-//! repository through gix depend on, and the system config file of the Git
-//! on `PATH`, which a process hands down so its children need not ask Git
-//! again. See `docs/design/git.md`.
 use std::{
     ffi::{OsStr, OsString},
     path::{Path, PathBuf},

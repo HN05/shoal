@@ -1,6 +1,3 @@
-//! The records in which the push gate keeps the variables that chose Git's
-//! system config file before it, and the changes that restore them for a
-//! Git that must reach the real remote. See `docs/design/permissions.md`.
 use std::ffi::{OsStr, OsString};
 
 use shoal_protocol::env::{UNGATED_GIT_CONFIG_NOSYSTEM, UNGATED_GIT_CONFIG_SYSTEM};

@@ -1,4 +1,3 @@
-//! The origins of local checkouts, which repository selection reads.
 use std::path::Path;
 
 use anyhow::Result;

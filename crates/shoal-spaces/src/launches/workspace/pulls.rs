@@ -1,6 +1,3 @@
-//! Opening a PR's head branch in a workspace: the workspace that owns it,
-//! else the pushed branch or a fork's head, with the branches it compares
-//! against fetched through Git.
 use anyhow::{Context as _, Result};
 use shoal_core::launches::workspace;
 use shoal_refs::BranchName;
