@@ -656,6 +656,8 @@ Every caller sees every entry. A scoped caller cancels the entries its scope
 reaches:
 
 - those of the spaces below its own,
+- the commands its own `shoal run` queued, but not its own agent's launches
+  and restores,
 - a CI job's, through the spaces its run is for,
 - a new space's launch, through the parent it goes below.
 

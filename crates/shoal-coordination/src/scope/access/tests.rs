@@ -1,5 +1,14 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_daemon_base::Absent;
+use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::hub::directory::{Directory, HubView, Listed};
 
+use crate::daemon::Queue;
+use crate::model::QueueEntry;
 use crate::scope::Caller;
 use crate::stand_in::{Fixture, hub::Viewing};
 use shoal_ids::space_ids::SpaceId;
@@ -59,4 +68,60 @@ async fn a_reader_s_listing_leaves_out_a_read_space_removed_meanwhile() {
         .unwrap();
     let seen: Vec<_> = seen.iter().map(|space| &space.id).collect();
     assert_eq!(seen, [&reader.id, &read.id]);
+}
+
+/// An agent queue that holds the entries a test puts in it.
+#[derive(Clone, Default)]
+struct Holding(Arc<Mutex<Vec<QueueEntry>>>);
+
+impl Queue for Holding {
+    fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
+        let entries = self.0.lock().unwrap().clone();
+        Box::pin(async move { Ok(entries) })
+    }
+
+    fn launch_parents(&self, _: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {
+        HashMap::new()
+    }
+
+    fn started_launch<'a>(
+        &'a self,
+        entry: &'a QueueEntryId,
+    ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
+        Absent.started_launch(entry)
+    }
+}
+
+/// The entry `id` of the `kind` that starts in `space`.
+fn entry_in(id: &str, kind: &str, space: &SpaceId) -> QueueEntry {
+    serde_json::from_value(serde_json::json!({
+        "id": id, "kind": kind, "repository_id": "repo", "name": id,
+        "agent": "claude", "issue_title": null, "state": "queued",
+        "position": 1, "created_at": 0, "space_id": space,
+    }))
+    .unwrap()
+}
+
+/// A space acts on the commands its own `shoal run` queued, never on its
+/// own agent's launch or restore, and on every entry of a space below.
+#[tokio::test]
+async fn a_space_reaches_its_own_commands_but_not_its_own_agent_s_starts() {
+    let queue = Holding::default();
+    let held = queue.clone();
+    let fixture = Fixture::in_no_hub(|daemon| daemon.queue = Box::new(held)).await;
+    let own = fixture.workspace("own", None).await;
+    let below = fixture.workspace("below", Some(&own.id)).await;
+    *queue.0.lock().unwrap() = vec![
+        entry_in("own-command", "command", &own.id),
+        entry_in("own-launch", "launch", &own.id),
+        entry_in("own-restore", "restore", &own.id),
+        entry_in("below-restore", "restore", &below.id),
+    ];
+    let caller = Caller::of_space(own.id.clone());
+    let reached = (fixture.coordination)
+        .reachable_queue(&*fixture.daemon, &caller)
+        .await
+        .unwrap();
+    let reached: Vec<&str> = reached.iter().map(|entry| entry.id.as_str()).collect();
+    assert_eq!(reached, ["own-command", "below-restore"]);
 }

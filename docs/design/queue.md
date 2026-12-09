@@ -695,6 +695,10 @@ order would fight the rank. Positions count waiting entries machine-wide, as
 admission does. For the same reason, every caller sees the whole queue, while
 acting on an entry keeps the scope rules.
 
+A space acts on the commands its own `shoal run` queued, as `shoal run --now`
+starts them. Its own agent's launches and restores are left to the spaces
+above it, since a stopped agent cannot restore itself.
+
 ### Every machine's queue
 
 Each machine admits its own entries, so each keeps its own queue and the

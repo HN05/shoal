@@ -16,6 +16,7 @@ use crate::{
     model::{QueueEntry, QueuedJob, Repository, RunningAgent, Space},
     protocol::operations::WorkspaceStart,
     repository::Selector,
+    state::QueueKind,
 };
 use shoal_protocol::{
     approvals::ApprovalRequest, hub::directory::HubView, space_names::SpaceSelector,
@@ -389,18 +390,18 @@ impl Coordination {
         daemon.queue().queue_entries().await
     }
 
-    /// The agent queue entries `caller` may act on: those its scope reaches
-    /// but its own space's, where it may queue agents. An entry without a
-    /// space of its own is reached through the spaces it is for: a CI job
-    /// through the spaces its run is for, a launch of a new space through
-    /// its parent.
+    /// The agent queue entries `caller` may act on: those its scope reaches,
+    /// as [`own_space_allows`] confines those of its own space. An entry
+    /// without a space of its own is reached through the spaces it is for:
+    /// a CI job through the spaces its run is for, a launch of a new space
+    /// through its parent.
     pub async fn reachable_queue(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
     ) -> Result<Vec<QueueEntry>> {
         let mut entries = daemon.queue().queue_entries().await?;
-        entries.retain(|entry| entry.space() != Some(&caller.space_id));
+        entries.retain(|entry| own_space_allows(entry, &caller.space_id));
         let Some(reached) = self.reached_spaces(daemon, caller).await? else {
             return Ok(entries);
         };
@@ -469,7 +470,7 @@ impl Coordination {
             .find(|entry| entry.id == *id)
             .with_context(|| format!("queue entry {id} is outside this space's scope"))?;
         let own = match start {
-            WorkspaceStart::Workspace(workspace) => {
+            WorkspaceStart::Workspace(workspace) if entry.kind == QueueKind::Launch => {
                 entry.space_id.as_ref() == Some(&daemon.spaces().space(workspace).await?.id)
             }
             _ => false,
@@ -607,6 +608,14 @@ async fn reached_job_spaces(daemon: &dyn Daemon, seen: &[Space]) -> Result<Vec<S
         })
         .filter_map(|entry| entry.space().cloned())
         .collect())
+}
+
+/// Whether a caller of the space `own` may act on `entry` as far as its own
+/// space goes: an entry of another space, or a command its own `shoal run`
+/// queued. Its own agent's launches and restores are for the spaces above
+/// it, as a stopped agent restores only from there.
+fn own_space_allows(entry: &QueueEntry, own: &SpaceId) -> bool {
+    entry.kind == QueueKind::Command || entry.space() != Some(own)
 }
 
 /// The spaces through which a scope reaches `entry`: its own, the spaces a

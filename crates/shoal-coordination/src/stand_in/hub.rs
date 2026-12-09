@@ -27,8 +27,8 @@ impl Hub for Alone {
         Box::pin(async { Vec::new() })
     }
 
-    fn reached_through_elsewhere<'a>(&'a self, root: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
-        Absent.reached_through_elsewhere(root)
+    fn reached_through_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Box::pin(async { Vec::new() })
     }
 
     fn reaches_elsewhere<'a>(
