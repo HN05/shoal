@@ -87,12 +87,17 @@ impl Hub {
     /// Hear back from the member `challenged` names, which proved its key in
     /// answer to the hub's refusal: as when its link opens, it is no longer
     /// dark nor away for a planned restart, and it runs the version it
-    /// claimed. A revocation since the refusal leaves its records.
+    /// claimed. A revocation since the refusal leaves its records, and so
+    /// does a daemon that is exiting, whose update never waits for a write
+    /// outside an operation.
     async fn hear_refused(&self, challenged: Challenged) {
         let Challenged {
             member, version, ..
         } = challenged;
         log!("hub: member {member}, refused for running Shoal {version}, proved its key");
+        let Some(_operation) = self.gates.operation_unless_exiting().await else {
+            return;
+        };
         let id = member.clone();
         let heard = (self.store).write(move |tx| {
             if !members::admitted(&tx.state(), &id) {
