@@ -1,6 +1,7 @@
-//! Stop work after sustained machine pressure, one entry of the stop order
+//! Stop work after sustained memory pressure, one entry of the stop order
 //! at a time, then let the machine recover before evaluating another. Work
-//! and leases stay owned.
+//! and leases stay owned. CPU readings only warn: `docs/design/protection.md`
+//! says which resources stop work.
 mod pressure_log;
 mod sampler;
 pub mod stops;
@@ -19,11 +20,11 @@ use crate::log;
 use crate::warnings::{self, Signal, Warning, Warnings};
 use shoal_protocol::agent_ends::{EndCause, Load};
 
-/// What a sample found the machine short of.
+/// What a sample found the machine short of. Only a hard resource, whose
+/// exhaustion fails work, is one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pressure {
     Memory,
-    Cpu,
 }
 
 impl Pressure {
@@ -31,7 +32,6 @@ impl Pressure {
     pub fn load(self) -> Load {
         match self {
             Self::Memory => Load::Memory,
-            Self::Cpu => Load::Cpu,
         }
     }
 
@@ -74,7 +74,6 @@ enum Recovery {
 #[derive(Default)]
 struct Monitor {
     memory_stall: Sustained,
-    cpu: Sustained,
     cpu_warning: Sustained,
     healthy: Sustained,
     /// Whether the last sample was safe for recovery, across window resets.
@@ -86,13 +85,14 @@ struct Monitor {
 }
 
 impl Monitor {
-    fn reason(
+    /// Take this sample's CPU reading, which [`Self::warnings`] reads, and
+    /// end the windows that a late sample breaks.
+    fn observe(
         &mut self,
         now: Instant,
         settings: &crate::config::overload::Overload,
-        memory: Option<MemoryPressure>,
         cpu: anyhow::Result<load::CpuTicks>,
-    ) -> Option<Pressure> {
+    ) {
         // A late sample means the daemon was starved, which ends the windows
         // of CPU tick deltas and of health. Stall's window survives it: the
         // kernel's ten-second average stays valid however late it is read,
@@ -102,7 +102,6 @@ impl Monitor {
             .replace(now)
             .is_some_and(|previous| now.duration_since(previous) > sample_gap(settings))
         {
-            self.cpu = Sustained::default();
             self.cpu_warning = Sustained::default();
             self.healthy = Sustained::default();
             self.previous_cpu = None;
@@ -119,31 +118,27 @@ impl Monitor {
             }
         };
         self.cpu_used = used;
-        // Memory in use stops at once; stall only once it has held.
+    }
+
+    /// The pressure to stop work for: memory in use stops at once, stall
+    /// only once it has held.
+    fn reason(
+        &mut self,
+        now: Instant,
+        settings: &crate::config::overload::Overload,
+        memory: Option<MemoryPressure>,
+    ) -> Option<Pressure> {
         let memory = memory.filter(|_| settings.memory.enabled);
         let stalled = self.memory_stall.observe(
             now,
             memory.is_some_and(|memory| memory.stalled),
             settings.memory.sustained_seconds,
         );
-        let memory = stalled || memory.is_some_and(|memory| memory.critical);
-        let cpu = self.cpu.observe(
-            now,
-            settings.cpu.enabled
-                && used.is_some_and(|used| used >= f64::from(settings.cpu.used_percent)),
-            settings.cpu.sustained_seconds,
-        );
-        if memory {
-            Some(Pressure::Memory)
-        } else if cpu {
-            Some(Pressure::Cpu)
-        } else {
-            None
-        }
+        (stalled || memory.is_some_and(|memory| memory.critical)).then_some(Pressure::Memory)
     }
 
-    /// Signals past their warning thresholds, after [`Self::reason`] has
-    /// taken this sample's CPU reading. Each warns only while its protection is
+    /// Signals past their warning thresholds, after [`Self::observe`] has
+    /// taken this sample's CPU reading. Each warns only while its signal is
     /// enabled; a failed reading warns about nothing. `limited` says that
     /// `memory` counts Shoal's work against its memory limit.
     fn warnings(
@@ -175,9 +170,9 @@ impl Monitor {
         signals
     }
 
-    /// Advance the healthy window in the current recovery `epoch`, after
-    /// [`Self::reason`] has taken this sample's CPU reading. A new epoch
-    /// restarts the window; a failed memory reading is unsafe.
+    /// Advance the healthy window in the current recovery `epoch`, on
+    /// memory and disk alone. A new epoch restarts the window; a failed
+    /// memory reading is unsafe.
     fn recovery(
         &mut self,
         now: Instant,
@@ -192,12 +187,8 @@ impl Monitor {
         }
         let recovery = &settings.recovery;
         let memory_safe = !settings.memory.enabled || memory.is_some_and(|memory| memory.safe);
-        let cpu_safe = !settings.cpu.enabled
-            || self
-                .cpu_used
-                .is_some_and(|used| used < f64::from(recovery.cpu_used_percent));
         let disk_safe = !settings.disk.enabled || disk_safe;
-        let safe = memory_safe && cpu_safe && disk_safe;
+        let safe = memory_safe && disk_safe;
         let was_safe = std::mem::replace(&mut self.safe, safe);
         let recovered = self.healthy.observe(now, safe, recovery.sustained_seconds);
         if was_safe && !safe {

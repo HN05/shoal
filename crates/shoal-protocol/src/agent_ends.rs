@@ -24,7 +24,7 @@ pub enum EndCause {
     RateLimited,
     /// Another API error ended its turn, which Shoal retries.
     TurnRetry,
-    /// Memory or CPU protection.
+    /// Load protection.
     Pressure {
         load: Load,
     },
@@ -113,9 +113,11 @@ pub enum EndCause {
 }
 
 states!(
-    /// What memory or CPU protection stopped an agent for.
+    /// What load protection stopped an agent for.
     Load {
         Memory => "memory",
+        /// Only an earlier release stops work for CPU; its stops stay
+        /// recorded until a migration rewrites them.
         Cpu => "cpu",
     }
 );

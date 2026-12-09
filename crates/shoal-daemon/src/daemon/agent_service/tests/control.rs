@@ -824,7 +824,7 @@ async fn a_turn_reported_after_protection_read_the_turns_counts_as_working() {
         .stop_agents_by_turn(
             &*manager,
             &Protection::load(crate::daemon::overload::Pressure::Memory),
-            Select::One(crate::daemon::overload::Pressure::Memory),
+            Select::One,
             turns,
         )
         .await;

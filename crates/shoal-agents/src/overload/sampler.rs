@@ -192,7 +192,8 @@ impl Sampler {
         let memory = readings.memory.map(|reading| reading.pressure);
         let admission = admission(&config);
         publish_busy_cpu(&self.agents, now, settings, admission, &readings.cpu);
-        let pressure = self.monitor.reason(now, settings, memory, readings.cpu);
+        self.monitor.observe(now, settings, readings.cpu);
+        let pressure = self.monitor.reason(now, settings, memory);
         self.publish_recovery(now, settings, memory, readings.disk_safe);
         let warnings = self
             .monitor
@@ -268,7 +269,7 @@ pub(super) struct Readings {
 }
 
 impl Readings {
-    /// Take one sample, reading CPU ticks for CPU protection or dynamic job
+    /// Take one sample, reading CPU ticks for CPU warnings or dynamic job
     /// admission.
     fn take(config: &Config, agents: &Agents, daemon: &dyn Daemon) -> Self {
         let settings = &config.machine.overload;

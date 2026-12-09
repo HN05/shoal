@@ -1,20 +1,41 @@
 # Overload protection
 
-This file covers how the daemon protects the machine's memory, CPU and disk:
-the signals it reads, the warnings it sends, the order it stops work in and the
-share each of its tiers gets.
+This file covers how the daemon protects the machine's memory and disk, and
+how it shares the CPU: which resources stop work, the signals it reads, the
+warnings it sends, the order it stops work in and the share each of its tiers
+gets.
 [Overload protection and stops](../reference/load.md) says what each threshold
 and stop does, and the
 [configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#overload)
 gives each option.
 
+## Hard and soft resources
+
+A hard resource fails work or freezes the machine when it runs out. Shoal
+admits work against it and takes it back from running work. A soft resource
+only slows work down when it is busy. Running work shares it by weight and
+priority, and Shoal never pauses or stops work for it. A busy soft resource may
+only hold back a start.
+
+| Resource | Kind | Before a start | Running work |
+|---|---|---|---|
+| Memory | hard | [Admission](queue.md#dynamic-admission) reserves it and waits for it | Paused or stopped |
+| Disk space | hard | Admission waits for it | Cleaned up after, or stopped |
+| GPU memory | hard | Shoal reads none | Shoal reads none |
+| CPU time | soft | A CI job beside running ones waits for a [busy CPU](queue.md#busy-cpu) | Shared by [weight and nice level](#tiers) |
+| Disk I/O | soft | Nothing waits | Shared by [weight and I/O priority](#tiers) |
+| GPU compute | soft | Nothing waits | Never paused or stopped |
+
+Stopping work for a soft resource loses the work for nothing the machine
+needs: the rest runs no faster than the stopped work would have let it.
+
 ## Signals
 
-Protection is configured for the whole machine. Memory protection is on by
-default. CPU protection is opt-in.
+Protection is configured for the whole machine. Memory and disk protection are
+on by default. CPU warnings are opt-in.
 
-One `load` setting sets the default CPU and memory thresholds. It says how
-responsive the machine stays to its user:
+One `load` setting sets the default memory thresholds and CPU warning level.
+It says how responsive the machine stays to its user:
 
 - `light` is for a work machine the user sits at, such as a work laptop.
 - `balanced` is for a machine shared with other work, such as a hosted
@@ -39,10 +60,10 @@ throughput starts to fall.
 
 ### CPU
 
-CPU protection acts only on busy time that lasts. More work on a busy CPU only
-runs slower, so a short peak is no reason to stop anything.
+CPU readings only warn agents, and stop nothing. A warning waits for busy time
+that lasts, since a short peak tells an agent nothing.
 
-CPU busy time leaves out niced time. Work at low priority, such as the agents'
+The warning's busy time leaves out niced time. Work at low priority, such as the agents'
 [work](#tiers) or the user's own niced work, takes only the cores nothing else
 wants.
 
@@ -280,8 +301,8 @@ which the command's children inherit:
 A command never starts below the nice value its wrapper already has.
 
 Agents keep nice 0, level with the daemon. The daemon cannot go below 0
-without privileges. [CPU](#cpu) protection leaves niced time out, so niced
-agents would drop out of the reading that stops them.
+without privileges. [CPU](#cpu) warnings leave niced time out, so niced
+agents would drop out of the reading that warns them.
 
 On Linux with scopes, the weights order all three tiers, and nice orders
 processes only inside one control group. On macOS, and on Linux where no scope
@@ -401,7 +422,8 @@ without a scope, counts no page cache, since cache belongs to no process.
 
 Warnings come before stops. Below each enabled protection's stop threshold,
 the daemon queues an alert for every space with a running agent. Agents thus
-know of the load before anything stops.
+know of the load before anything stops. A CPU warning comes before no stop,
+since nothing stops for CPU, and tells the agent why its work runs slower.
 
 A memory or CPU warning is a heads-up that asks for no action, so agents keep
 to their work. It never wakes an idle agent: it gives the agent nothing to do,
@@ -422,8 +444,8 @@ for its next turn.
 A warning repeats per signal and space only after an interval. Warnings never
 stop, clean up or notify.
 
-Shoal does not check the warning thresholds of memory in use, CPU and disk
-against stop thresholds. Lowering a stop threshold thus never invalidates
+Shoal does not check the warning thresholds of memory in use and disk against
+stop thresholds. Lowering a stop threshold thus never invalidates
 their configuration.
 
 ## Disk protection

@@ -146,11 +146,8 @@ pub fn memory(settings: &Overload, limited: bool) -> Warning {
 pub fn cpu(settings: &Overload) -> Warning {
     Warning {
         load: format!(
-            "CPU use has been above {}% for {} seconds; Shoal stops an agent after {} seconds above {}%.",
-            settings.warning.cpu_used_percent,
-            settings.warning.cpu_sustained_seconds,
-            settings.cpu.sustained_seconds,
-            settings.cpu.used_percent,
+            "CPU use has been above {}% for {} seconds, so work runs slower; Shoal stops no work for CPU use.",
+            settings.warning.cpu_used_percent, settings.warning.cpu_sustained_seconds,
         ),
         remedy: None,
     }

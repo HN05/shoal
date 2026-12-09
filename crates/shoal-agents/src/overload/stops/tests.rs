@@ -24,27 +24,22 @@ async fn a_restarted_demo_waits_for_recovery_before_load_picks_it_again() {
         work: Work::Demo(execution.clone()),
         band: None,
     };
-    assert!(fixture.agents.frees(&*fixture.daemon, &demo, Pressure::Cpu));
+    assert!(fixture.agents.frees(&*fixture.daemon, &demo));
     fixture
         .agents
         .overload_recovery()
         .demo_restarted(&execution);
-    assert!(!fixture.agents.frees(&*fixture.daemon, &demo, Pressure::Cpu));
-    assert!(
-        !fixture
-            .agents
-            .frees(&*fixture.daemon, &demo, Pressure::Memory)
-    );
+    assert!(!fixture.agents.frees(&*fixture.daemon, &demo));
     // Readings of an earlier epoch admit nothing.
     let recovery = &fixture.agents.overload_recovery();
     recovery.publish(Some(recovery.epoch() + 1));
-    assert!(!fixture.agents.frees(&*fixture.daemon, &demo, Pressure::Cpu));
+    assert!(!fixture.agents.frees(&*fixture.daemon, &demo));
     recovery.publish(Some(recovery.epoch()));
-    assert!(fixture.agents.frees(&*fixture.daemon, &demo, Pressure::Cpu));
+    assert!(fixture.agents.frees(&*fixture.daemon, &demo));
 }
 
 /// Memory pressure stops an asleep agent's running lease where no work is
-/// left to stop, one at a time; CPU load leaves them.
+/// left to stop, one at a time.
 #[tokio::test]
 async fn memory_pressure_stops_asleep_agents_running_leases_one_at_a_time() {
     use std::sync::atomic::Ordering;
@@ -53,7 +48,6 @@ async fn memory_pressure_stops_asleep_agents_running_leases_one_at_a_time() {
     fixture.recorded.asleep_leases.store(2, Ordering::SeqCst);
     let stop = |pressure| fixture.agents.stop_for_overload(daemon, pressure);
 
-    assert!(!stop(Pressure::Cpu).await);
     assert!(stop(Pressure::Memory).await);
     assert_eq!(fixture.recorded.asleep_leases.load(Ordering::SeqCst), 1);
     assert!(stop(Pressure::Memory).await);
@@ -208,7 +202,7 @@ async fn load_stops_a_light_agent_below_the_heavy_one_it_stops() {
     let stopped = (fixture.agents.stop_agents_by_turn(
         &*fixture.daemon,
         &Protection::load(Pressure::Memory),
-        Select::One(Pressure::Memory),
+        Select::One,
         fixture.agents.agent_turns().await.unwrap(),
     ))
     .await;

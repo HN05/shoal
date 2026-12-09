@@ -49,7 +49,7 @@ pub use stops::recorded as stop_recorded;
 
 /// Operations on the client type [`Protection`] that only the `shoal` command uses.
 pub trait ProtectionExt {
-    /// Memory or CPU pressure.
+    /// Memory pressure.
     fn load(pressure: Pressure) -> Self;
 
     /// `shoal restart`, whose wrapper restores the agent once its processes
@@ -1015,8 +1015,8 @@ impl Agents {
     ) -> (StopOrder, Vec<Stop>) {
         let order = self.stop_order(daemon, turns).await;
         let stops: Vec<Stop> = match select {
-            Select::One(pressure) => (order.stops().iter())
-                .find(|stop| stop.agent().is_some() && self.frees(daemon, stop, pressure))
+            Select::One => (order.stops().iter())
+                .find(|stop| stop.agent().is_some() && self.frees(daemon, stop))
                 .map(|stop| order.with_agents_below(stop))
                 .unwrap_or_default(),
             Select::All => order.stops().iter().collect(),
@@ -1186,9 +1186,9 @@ pub enum AgentStop {
 
 #[derive(Clone, Copy)]
 pub enum Select {
-    /// The first agent of the stop order whose stop frees what the
-    /// pressure presses, with the agents below it.
-    One(Pressure),
+    /// The first agent of the stop order whose stop frees memory, with the
+    /// agents below it.
+    One,
     All,
 }
 

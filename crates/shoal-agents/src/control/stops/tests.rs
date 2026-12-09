@@ -155,12 +155,7 @@ async fn a_stop_that_loses_leaves_the_winners_handoff() {
     );
     let lost = fixture
         .agents
-        .protect(
-            id,
-            &Protection::load(crate::overload::Pressure::Cpu),
-            None,
-            None,
-        )
+        .protect(id, &Protection::restart(), None, None)
         .await;
     assert!(lost.is_none());
     let record = fixture.agents.saved_record(id).await.unwrap();

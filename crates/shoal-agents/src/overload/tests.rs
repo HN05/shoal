@@ -27,6 +27,18 @@ const STALLED: MemoryPressure = MemoryPressure {
     ..WARNING
 };
 
+/// The monitor's reason for a stop, after it took `cpu`.
+fn reason(
+    monitor: &mut Monitor,
+    at: Instant,
+    settings: &crate::config::overload::Overload,
+    memory: Option<MemoryPressure>,
+    cpu: anyhow::Result<crate::process::load::CpuTicks>,
+) -> Option<Pressure> {
+    monitor.observe(at, settings, cpu);
+    monitor.reason(at, settings, memory)
+}
+
 #[test]
 fn memory_in_use_stops_at_once_and_stall_once_it_holds() {
     let start = Instant::now();
@@ -36,24 +48,36 @@ fn memory_in_use_stops_at_once_and_stall_once_it_holds() {
     let sustained = Duration::from_secs(settings.memory.sustained_seconds);
     let mut monitor = Monitor::default();
     assert_eq!(
-        monitor.reason(start, &settings, Some(CRITICAL), ticks()),
+        reason(&mut monitor, start, &settings, Some(CRITICAL), ticks()),
         Some(Pressure::Memory)
     );
     let mut monitor = Monitor::default();
     let mut at = start;
     while at < start + sustained {
-        assert_eq!(monitor.reason(at, &settings, Some(STALLED), ticks()), None);
+        assert_eq!(
+            reason(&mut monitor, at, &settings, Some(STALLED), ticks()),
+            None
+        );
         at += poll;
     }
     assert_eq!(
-        monitor.reason(at, &settings, Some(STALLED), ticks()),
+        reason(&mut monitor, at, &settings, Some(STALLED), ticks()),
         Some(Pressure::Memory)
     );
     // A failed reading restarts the stall's window.
-    assert_eq!(monitor.reason(at + poll, &settings, None, ticks()), None);
+    assert_eq!(
+        reason(&mut monitor, at + poll, &settings, None, ticks()),
+        None
+    );
     assert!(monitor.memory_stall.since.is_none());
     assert_eq!(
-        monitor.reason(at + poll * 2, &settings, Some(STALLED), ticks()),
+        reason(
+            &mut monitor,
+            at + poll * 2,
+            &settings,
+            Some(STALLED),
+            ticks()
+        ),
         None
     );
 }
@@ -68,94 +92,61 @@ fn stall_holds_across_late_samples() {
     let mut monitor = Monitor::default();
     let mut at = start;
     while at < start + sustained {
-        assert_eq!(monitor.reason(at, &settings, Some(STALLED), ticks()), None);
+        assert_eq!(
+            reason(&mut monitor, at, &settings, Some(STALLED), ticks()),
+            None
+        );
         at += late;
     }
     assert_eq!(
-        monitor.reason(at, &settings, Some(STALLED), ticks()),
+        reason(&mut monitor, at, &settings, Some(STALLED), ticks()),
         Some(Pressure::Memory)
     );
     // A reading below the stop level ends the window, however late.
     assert_eq!(
-        monitor.reason(at + late, &settings, Some(WARNING), ticks()),
+        reason(&mut monitor, at + late, &settings, Some(WARNING), ticks()),
         None
     );
     assert_eq!(
-        monitor.reason(at + late * 2, &settings, Some(STALLED), ticks()),
+        reason(
+            &mut monitor,
+            at + late * 2,
+            &settings,
+            Some(STALLED),
+            ticks()
+        ),
         None
     );
 }
 
 #[test]
-fn cpu_is_opt_in_and_requires_continuous_samples() {
+fn cpu_readings_alone_never_stop_work() {
     let start = Instant::now();
-    let mut settings = crate::config::overload::Overload {
-        poll_seconds: 100,
-        ..Default::default()
-    };
-    let mut monitor = Monitor::default();
-    let ticks = |n: u64| {
+    let mut settings = crate::config::overload::Overload::default();
+    settings.cpu.enabled = true;
+    let poll = Duration::from_secs(settings.poll_seconds);
+    let busy = |n: u32| {
         Ok(crate::process::load::CpuTicks {
-            used: 95 * n,
+            used: 100 * u64::from(n),
             niced: 0,
-            total: 100 * n,
+            total: 100 * u64::from(n),
         })
     };
-    assert_eq!(monitor.reason(start, &settings, Some(CALM), ticks(0)), None);
+    let mut monitor = Monitor::default();
+    // A full CPU for an hour stops nothing.
+    let hour = u32::try_from(3600 / settings.poll_seconds).unwrap();
+    for n in 0..=hour {
+        let at = start + poll * n;
+        assert_eq!(
+            reason(&mut monitor, at, &settings, Some(CALM), busy(n)),
+            None
+        );
+    }
+    assert_eq!(monitor.cpu_used, Some(100.0));
+    // Memory still stops work on a busy CPU.
+    let at = start + poll * (hour + 1);
     assert_eq!(
-        monitor.reason(
-            start + Duration::from_secs(600),
-            &settings,
-            Some(CALM),
-            ticks(1)
-        ),
-        None
-    );
-    settings.cpu.enabled = true;
-    assert_eq!(
-        monitor.reason(
-            start + Duration::from_secs(601),
-            &settings,
-            Some(CALM),
-            ticks(2)
-        ),
-        None
-    );
-    assert_eq!(
-        monitor.reason(
-            start + Duration::from_secs(900),
-            &settings,
-            Some(CALM),
-            ticks(3)
-        ),
-        None
-    );
-    assert_eq!(
-        monitor.reason(
-            start + Duration::from_secs(901),
-            &settings,
-            Some(CALM),
-            ticks(4)
-        ),
-        Some(Pressure::Cpu)
-    );
-    assert_eq!(
-        monitor.reason(
-            start + Duration::from_secs(902),
-            &settings,
-            Some(CALM),
-            Err(anyhow::anyhow!("unavailable"))
-        ),
-        None
-    );
-    assert!(monitor.cpu.since.is_none());
-    assert_eq!(
-        monitor.reason(
-            start + Duration::from_secs(903),
-            &settings,
-            Some(CRITICAL),
-            ticks(5)
-        ),
+        reason(&mut monitor, at, &settings, Some(CRITICAL), busy(hour + 1)),
         Some(Pressure::Memory)
     );
 }
@@ -194,7 +185,7 @@ fn warnings_follow_enabled_protections_and_sustained_cpu() {
     );
     settings.warning.enabled = true;
 
-    // CPU warns only while its protection is enabled, after the warning
+    // CPU warns only while its warnings are enabled, after the warning
     // threshold has held for its sustained time.
     settings.cpu.enabled = true;
     monitor.cpu_used = Some(85.0);

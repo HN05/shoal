@@ -15,8 +15,8 @@ pub(crate) fn weight(tier: Tier) -> u32 {
 
 /// The nice value a command of `tier` starts at at least. The daemon's is
 /// the default, since only a privileged process goes below it. An agent
-/// keeps it too: CPU overload protection leaves niced time out, so a
-/// niced agent's load would never stop agents.
+/// keeps it too: the CPU warning leaves niced time out, so a niced
+/// agent's load would never warn agents.
 fn nice(tier: Tier) -> i32 {
     match tier {
         Tier::Daemon | Tier::Agent => 0,

@@ -42,15 +42,14 @@ impl Agents {
         false
     }
 
-    /// Stop the first entry of the stop order that frees what `pressure`
-    /// presses.
+    /// Stop the first entry of the stop order whose stop frees memory.
     async fn stop_first_in_order(&self, daemon: &dyn Daemon, pressure: Pressure) -> Walked {
         let turns = self.protection_turns().await;
         let order = self.stop_order(daemon, &turns).await;
         // An asleep agent's running lease goes before any agent or CI job.
         let mut leases_tried = false;
         // An entry whose stop fails gives way to the next.
-        for stop in (order.stops().iter()).filter(|stop| self.frees(daemon, stop, pressure)) {
+        for stop in (order.stops().iter()).filter(|stop| self.frees(daemon, stop)) {
             let lease_first = matches!(stop.work, Work::Job | Work::Agent { .. })
                 && !std::mem::replace(&mut leases_tried, true);
             if lease_first && self.stop_asleep_lease_for(daemon, pressure).await {
@@ -88,31 +87,27 @@ impl Agents {
         Walked::Nothing
     }
 
-    /// Stop one running lease of an asleep agent for `pressure`, as only
-    /// memory pressure stops them, returning whether one stopped.
+    /// Stop one running lease of an asleep agent for `pressure`, returning
+    /// whether one stopped.
     async fn stop_asleep_lease_for(&self, daemon: &dyn Daemon, pressure: Pressure) -> bool {
-        let stopped =
-            pressure == Pressure::Memory && daemon.leases().stop_a_sleepers_running_lease().await;
+        let stopped = daemon.leases().stop_a_sleepers_running_lease().await;
         if stopped {
             log!("{}: stopped an asleep agent's lease", pressure.reason());
         }
         stopped
     }
 
-    /// Whether stopping `stop` for its own sake frees what `pressure`
-    /// presses.
-    pub fn frees(&self, daemon: &dyn Daemon, stop: &Stop, pressure: Pressure) -> bool {
+    /// Whether stopping `stop` for its own sake frees memory worth freeing.
+    pub fn frees(&self, daemon: &dyn Daemon, stop: &Stop) -> bool {
         let worth = || {
             let space = stop.space.as_ref();
-            pressure != Pressure::Memory
-                || space.is_none_or(|space| self.holds_memory(daemon, space))
+            space.is_none_or(|space| self.holds_memory(daemon, space))
         };
         match &stop.work {
             Work::Job => true,
             Work::Run(id) => {
                 let using = self.agent_queue.measured_using(id);
-                pressure != Pressure::Memory
-                    || using.is_some_and(|using| using >= NEGLIGIBLE_MEMORY)
+                using.is_some_and(|using| using >= NEGLIGIBLE_MEMORY)
             }
             Work::Demo(execution) => !self.overload_recovery.restarted_demo(execution) && worth(),
             Work::Agent { light, .. } => !light && worth(),

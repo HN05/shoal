@@ -190,7 +190,7 @@ A stop alerts when:
   whose agent runs or waits in the agent queue. A space below without an
   agent of its own passes the activity of what it watches up, which counts
   too. The alert says that nothing will restore the agent.
-- protection stopped the agent in a turn, for memory, CPU or disk space.
+- protection stopped the agent in a turn, for memory or disk space.
 - the agent has no automatic restore, such as when the store could not record
   its stop.
 

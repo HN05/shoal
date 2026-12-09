@@ -1,15 +1,14 @@
 # Overload protection and stops
 
-This file says how Shoal protects the machine's memory, CPU and disk, where the
-work it starts runs, and how agents stop, restart and resume.
+This file says how Shoal protects the machine's memory and disk, where the work
+it starts runs, and how agents stop, restart and resume.
 [Overload protection](../design/protection.md) and
 [agent stops and restores](../design/agent-lifecycle.md) give the reasons.
 
 ## Protection
 
-The daemon stops work when memory pressure turns critical, or when the CPU
-stays overloaded where CPU protection is on. It stops one entry of the
-[stop order](#stop-order) at a time. After each stop it waits for the cooldown,
+The daemon stops work when memory pressure turns critical. It stops one entry
+of the [stop order](#stop-order) at a time. After each stop it waits for the cooldown,
 samples again, and stops another entry while the pressure lasts.
 
 [`[machine.overload]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#overload)
@@ -18,8 +17,12 @@ sets the thresholds, from defaults that
 chooses. `shoal config reload` applies them. The configuration reference says
 what each reading measures.
 
-A failed reading resets its signal's timer and authorizes no stop. Memory
-protection does not depend on CPU readings.
+A failed reading resets its signal's timer and authorizes no stop.
+
+Shoal never pauses or stops work for CPU, disk I/O or GPU compute. A busy CPU
+slows work down, and only holds back a [CI job](ci.md#job-admission) beside
+running ones. [Hard and soft resources](../design/protection.md#hard-and-soft-resources)
+gives the reasons.
 
 Protection does not guarantee that the OS never reaches its OOM limit.
 
@@ -42,11 +45,6 @@ and of every task, and the work's memory against its
 and zram together, and the pages swapped in per second since the previous
 sample, on which no level acts. It logs a level again after 30 seconds, and a
 higher level at once.
-
-### CPU overload
-
-The CPU is overloaded once its use stays above `cpu.used_percent` for
-`cpu.sustained_seconds`.
 
 ### Stop order
 
@@ -87,11 +85,9 @@ Protection stops the first entry whose stop frees what the pressure presses:
 
 - A CI job's stop always does. Jobs come last, so protection stops one only
   once no other work holding memory is left.
-- A command's or seed build's stop does under CPU pressure. Under memory
-  pressure it does only where it holds at least 64 MiB.
-- A demo's or a heavy agent's stop does under CPU pressure. Under memory
-  pressure it does only where its space's processes used at least 64 MiB at
-  the latest usage sample, or have no sample.
+- A command's or seed build's stop does only where it holds at least 64 MiB.
+- A demo's or a heavy agent's stop does only where its space's processes used
+  at least 64 MiB at the latest usage sample, or have no sample.
 - A light agent never stops for its own sake.
 
 Stopping an agent first stops every running agent below it, light ones
@@ -102,8 +98,7 @@ the order, the newest first.
 
 ### Leases of asleep agents
 
-Under memory pressure, protection stops a simulator or containers that an
-asleep agent [keeps](resources.md#leases-while-asleep) before it stops an agent
+Protection stops a simulator or containers that an asleep agent [keeps](resources.md#leases-while-asleep) before it stops an agent
 or a CI job. It stops one lease at a time, that of the asleep agent ranking
 lowest in the agent queue first. It stops an agent or a CI job only once no
 asleep agent holds such a lease. It also stops one when nothing in the order is
@@ -176,20 +171,22 @@ kills one process of a CI job's scope, the whole job ends.
 
 ## Warnings
 
-Shoal warns agents before it stops anything. While memory, CPU or free disk
-space is past its `[machine.overload.warning]` threshold, and that protection
-is on, the daemon queues an [alert](alerts.md) for each space with a running
-agent. The alert names the threshold.
+Shoal warns agents before it stops anything, and of a busy CPU. While memory,
+CPU or free disk space is past its `[machine.overload.warning]` threshold, and
+its signal is on, the daemon queues an [alert](alerts.md) for each space with
+a running agent. The alert names the threshold.
 
 - On Linux, memory warns when RAM in use passes `memory_used_percent`, or
   when every task has stalled waiting for memory for `memory_stall_percent` of
   the last ten seconds.
-- CPU warns once it stays above its threshold for `cpu_sustained_seconds`.
+- CPU warns once it stays above its threshold for `cpu_sustained_seconds`,
+  where `[machine.overload.cpu] enabled` turns CPU warnings on.
 
 What a warning asks depends on its signal:
 
 - A memory or CPU warning tells the agent that load is high and that it needs
-  no action. A memory warning names its levels, and says that heavy work waits
+  no action. A CPU warning says that work runs slower and that nothing stops
+  for it. A memory warning names its levels, and says that heavy work waits
   to start until memory is healthy again, as
   [dynamic admission](queue.md#dynamic-admission) holds it.
 - A disk warning asks a workspace's agent to free space in its own worktree.
@@ -205,8 +202,8 @@ Each space hears about each signal at most once per `repeat_minutes`. Agents
 started later are warned at the next sample.
 
 Warnings stop and remove nothing, and a failed reading warns about nothing.
-Shoal does not check the warning thresholds of memory in use, CPU and disk
-against stop thresholds. A warning at or above a stop threshold arrives with
+Shoal does not check the warning thresholds of memory in use and disk against
+stop thresholds. A warning at or above a stop threshold arrives with
 the stop.
 
 ## Work slice
@@ -253,9 +250,8 @@ On every platform, a wrapper starts work at nice 10, which its children
 inherit, and at the disk's lowest priority: best-effort level 7 on Linux,
 `IOPOL_THROTTLE` on macOS. That work is every command but an agent and Shoal's
 merges and pushes, such as a CI job's runner or a `shoal run` command. The
-daemon, wrappers and agents run at nice 0, so
-[CPU overload](#cpu-overload), which leaves niced time out, still counts the
-agents. A command never starts below the nice value its wrapper already has.
+daemon, wrappers and agents run at nice 0, so the [CPU warning](#warnings),
+which leaves niced time out, still counts the agents. A command never starts below the nice value its wrapper already has.
 
 These limits apply:
 
