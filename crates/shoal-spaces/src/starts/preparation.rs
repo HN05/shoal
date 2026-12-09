@@ -33,7 +33,8 @@ impl Spaces {
             let waiting = admission.map_or(0, |admission| admission.waiting);
             return Ok((space, Started::Queued { waiting }));
         };
-        let may_wait = preparing.may_wait(&workspace);
+        let waits_for_base = self.pending_base_space(&workspace.id).await?.is_some();
+        let may_wait = preparing.may_wait(&workspace) || waits_for_base;
         let Preparing {
             pr, waiting, env, ..
         } = preparing;

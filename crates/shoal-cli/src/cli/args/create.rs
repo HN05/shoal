@@ -185,10 +185,10 @@ pub struct BranchArgs {
     /// Derive the branch name from a forge issue number or URL and link the issue.
     #[arg(short = 'i', long, value_parser = issue_input)]
     pub issue: Option<crate::forge::items::reference::ItemInput>,
-    /// Starting Git ref of a new branch (defaults to the repository's
-    /// default branch, refreshed from its upstream); a parent's branch
-    /// stacks the child on it.
-    #[arg(long, value_name = "REF")]
+    /// Starting Git ref of a new branch, or a space whose branch it starts
+    /// from (defaults to the repository's default branch, refreshed from its
+    /// upstream); the parent or its branch stacks the child on it.
+    #[arg(long, value_name = "REF|SPACE")]
     pub base: Option<String>,
     /// Skip setup.command, hooks.pre_setup, setup.copy_ignored, hooks.post_setup
     /// and the removal hooks; `shoal setup` runs the setup later.
@@ -225,10 +225,11 @@ pub struct CreateArgs {
     /// Create this worktree at an exact new directory instead of the repository default.
     #[arg(long)]
     pub path: Option<PathBuf>,
-    /// Starting Git ref of a new branch (defaults to the repository's default
-    /// branch, refreshed from its upstream); a parent's branch stacks the
-    /// workspace on it.
-    #[arg(long, value_name = "REF")]
+    /// Starting Git ref of a new branch, or a space whose branch it starts
+    /// from once the worktree is created (defaults to the repository's
+    /// default branch, refreshed from its upstream); a space or its branch
+    /// stacks the workspace on it.
+    #[arg(long, value_name = "REF|SPACE")]
     pub base: Option<String>,
     /// Apply a named Git profile to the new worktree, overriding repository defaults.
     #[arg(long)]
@@ -375,11 +376,12 @@ pub struct StartArgs {
     /// Create this worktree at an exact new directory instead of the repository default.
     #[arg(long)]
     pub path: Option<PathBuf>,
-    /// Starting Git ref of a new branch (defaults to the repository's default
-    /// branch, refreshed from its upstream; a remote branch such as
-    /// origin/feature is fetched first); for an existing branch, the ref its
-    /// changes are compared against.
-    #[arg(long, value_name = "REF")]
+    /// Starting Git ref of a new branch, or a space by number or ID whose
+    /// branch it starts from once the worktree is created (defaults to the
+    /// repository's default branch, refreshed from its upstream; a remote
+    /// branch such as origin/feature is fetched first); for an existing
+    /// branch, the ref its changes are compared against.
+    #[arg(long, value_name = "REF|SPACE")]
     pub base: Option<String>,
     /// Apply a named Git profile to the new worktree, overriding repository defaults.
     #[arg(long)]

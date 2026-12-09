@@ -108,7 +108,8 @@ impl Spaces {
         }
     }
 
-    /// Once the waiting launch's blockers are done and disk space allows.
+    /// Once the waiting launch's blockers are done, the base space it names
+    /// has a branch, and disk space allows.
     /// One whose launch was cancelled waits for an explicit preparation.
     async fn preparation_gate(
         &self,
@@ -123,6 +124,10 @@ impl Spaces {
             Some(Readiness::Ready) => {}
             None if for_agent => return Ok(Gate::Closed(PreparationWait::Stopped)),
             None => {}
+        }
+        if let Some(space) = self.unready_base_space(id).await? {
+            let space = space.to_string();
+            return Ok(Gate::Closed(PreparationWait::Base { space }));
         }
         match daemon.queue().disk_holds_back_starts().await? {
             true => Ok(Gate::Closed(PreparationWait::Disk)),

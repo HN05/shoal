@@ -151,6 +151,19 @@ it; creating it never fetches. `--base REF` starts it from any commit that
 resolves locally, first fetching a remote branch it names. Shoal records the
 resolved base for `shoal diff`.
 
+`--base` also takes a space of the repository, by its number or ID, and the
+new branch then starts from that space's branch and
+[stacks](#stacked-workspaces) on it. A number or an ID always names a space:
+write `refs/heads/1234` for a branch named `1234`.
+
+`--base` resolves when the worktree is created, which for a start the
+[queue](queue.md#preparations-that-wait) holds is once the start leaves it.
+A space's branch is read then, as it is at that moment. Until the space has a
+branch with a worktree, such as a chat that has yet to become a workspace or
+a workspace still preparing, the preparation waits. A space removed before
+then fails the creation, which the new workspace's coordinator hears of, as a
+base ref that is gone does.
+
 A workspace on an existing branch diffs against the local default branch, or
 against its opening commit when it is on that branch or it is unavailable.
 `--base` sets the ref `diff` and `{diff_base}` compare against instead, for a
@@ -747,8 +760,8 @@ the source branch is checked out.
 ## Stacked workspaces
 
 A stacked change is a chain of workspaces, each on a branch built on the one
-below. A `--base` that names another workspace's branch, locally or on a
-remote, records that workspace as the new workspace's base workspace.
+below. A `--base` that names another workspace, or its branch, locally or on
+a remote, records that workspace as the new workspace's base workspace.
 
 ```sh
 shoal branch base                        # Show the current workspace's base workspace

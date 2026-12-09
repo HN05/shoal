@@ -53,5 +53,11 @@
       "kind": "outside",
       "path": "/elsewhere/topic"
     }
+  },
+  {
+    "source": {
+      "kind": "new",
+      "workspace": "base-space"
+    }
   }
 ]

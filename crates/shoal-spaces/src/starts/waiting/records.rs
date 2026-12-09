@@ -34,6 +34,7 @@ shoal_store::stored_record! {
 #[serde(tag = "for", rename_all = "snake_case")]
 pub(crate) enum StoredWait {
     Blockers { blocked_by: Vec<String> },
+    Base { space: String },
     Disk,
     Stopped,
 }
@@ -42,6 +43,7 @@ impl From<PreparationWait> for StoredWait {
     fn from(waits: PreparationWait) -> Self {
         match waits {
             PreparationWait::Blockers { blocked_by } => Self::Blockers { blocked_by },
+            PreparationWait::Base { space } => Self::Base { space },
             PreparationWait::Disk => Self::Disk,
             PreparationWait::Stopped => Self::Stopped,
         }
@@ -52,6 +54,7 @@ impl From<StoredWait> for PreparationWait {
     fn from(waits: StoredWait) -> Self {
         match waits {
             StoredWait::Blockers { blocked_by } => Self::Blockers { blocked_by },
+            StoredWait::Base { space } => Self::Base { space },
             StoredWait::Disk => Self::Disk,
             StoredWait::Stopped => Self::Stopped,
         }

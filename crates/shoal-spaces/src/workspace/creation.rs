@@ -7,6 +7,7 @@ use super::super::{
         NewWorktreeOptions, availability, branches, checkpoints, ownership::claims_git_dir, stack,
     },
 };
+use super::base_space::NamedBase;
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::{
@@ -19,8 +20,8 @@ use crate::{
     {spaces, store},
 };
 use anyhow::{Context, Result, bail, ensure};
-pub(super) use pending::PendingWorktree;
 pub use pending::pending_revisions;
+pub(super) use pending::{PendingWorktree, start_on_space_branch};
 use rusqlite::params;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_daemon_base::gates;
@@ -171,13 +172,18 @@ impl Spaces {
                 .git_profiles
                 .profile(profile)?;
         }
-        if let Some(base) = options.base {
+        let named = match options.base {
+            Some(base) => Some(self.named_base(&repo.id, base).await?),
+            None => None,
+        };
+        // A base space's branch is read when the worktree is created.
+        if let Some(NamedBase::Ref(base)) = named {
             let source = match (&name, &opened) {
                 (_, Some(branch)) => BaseSource::Opened(branch),
                 (Some(_), None) => BaseSource::New,
                 (None, None) => BaseSource::Unsettled,
             };
-            check_base(&repo, base, source).await?;
+            check_base(&repo, &base, source).await?;
         }
         self.check_new_workspace_path(daemon, &repo, name.as_deref(), options.path)
             .await
@@ -218,6 +224,7 @@ impl Spaces {
         if let Some(name) = git_profile {
             self.config.current().machine.git_profiles.profile(name)?;
         }
+        let (source, base_space) = self.settle_base_space(&repo.id, source, pending).await?;
         let base_branch = match &source {
             WorkspaceSource::New { base, .. } | WorkspaceSource::Existing { base, .. } => {
                 match base {
@@ -260,7 +267,11 @@ impl Spaces {
         let record = Inserted {
             placement,
             chosen,
-            pending: Some(PendingWorktree::of((source, files), git_profile, mode)),
+            pending: Some(PendingWorktree::of(
+                (source, files, base_space),
+                git_profile,
+                mode,
+            )),
         };
         let workspace = self
             .insert_workspace_as(workspace, base_branch, record)

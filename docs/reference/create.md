@@ -33,8 +33,9 @@ options.
 A create that names nothing a branch comes from opens the source picker on a
 terminal. Without a terminal it is refused.
 
-`--base` works as for `shoal start`. Naming the parent's branch also
-[stacks](workspaces.md#stacked-workspaces) the child on it.
+`--base` works as for `shoal start`: it takes a Git ref or a space. Naming
+the parent, or its branch, also [stacks](workspaces.md#stacked-workspaces)
+the child on it.
 
 ## Where a child goes
 
@@ -332,8 +333,9 @@ instead, a live or a removed one's. `shoal restore <workspace> --checkpoint`
 lists a workspace's checkpoints, and `shoal restore` names each removed
 workspace's removal checkpoint.
 
-Neither combines with `--base`. `--base` names a Git ref, so it brings
-committed work only, even for a branch a workspace has checked out.
+Neither combines with `--base`. `--base` names a Git ref or a space's branch,
+so it brings committed work only, even for a branch a workspace has checked
+out.
 
 A copy is an ordinary, writable workspace with one editing agent of its own.
 Its parent follows the usual rules, not the source.

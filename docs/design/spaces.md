@@ -730,6 +730,14 @@ A preparation that creates a new worktree first waits for the blockers of the
 agent's launch, in a record beside the workspace. It then creates the worktree
 as any start does, since a blocker never chooses the base.
 
+A `--base` that names a space resolves when the worktree is created, not when
+the start runs. The pending worktree's plan keeps the space, and the creation
+reads its branch and stacks on it. A chain of blocked starts can then build on
+work that does not exist yet: in A, B, C, where C waits for B and builds on
+A, A is done before C's worktree exists. Until the space has a branch with a
+worktree, the preparation waits, as it waits for blockers. A space removed
+before then fails the creation, as a base ref that is gone does.
+
 A start that nothing follows also waits while disk protection holds back new
 starts.
 
@@ -957,8 +965,8 @@ it records it as lasting, since its package does not carry the flag.
 
 A workspace can start from a copy of another's current files, `--copy`, or
 from one of its checkpoints, `--checkpoint`. They are two flags because spaces
-are also named by number. Neither combines with `--base`, which keeps meaning a
-Git ref, and so committed work only.
+are also named by number. Neither combines with `--base`, which names a Git
+ref or a space's branch, and so committed work only.
 
 A copy is an ordinary workspace, on a new branch or at a commit. It has one
 editing agent of its own: a fresh one, or with `--fork` one forked from the

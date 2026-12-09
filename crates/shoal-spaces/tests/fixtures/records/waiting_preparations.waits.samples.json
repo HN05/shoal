@@ -11,5 +11,9 @@
   },
   {
     "for": "stopped"
+  },
+  {
+    "for": "base",
+    "space": "api"
   }
 ]

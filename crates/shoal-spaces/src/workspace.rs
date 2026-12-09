@@ -2,6 +2,7 @@
 use shoal_store::Read;
 mod adoption;
 mod availability;
+pub mod base_space;
 mod branch_change;
 pub mod branches;
 pub mod checkpoints;

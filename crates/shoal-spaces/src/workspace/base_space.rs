@@ -1,0 +1,181 @@
+use anyhow::{Result, bail};
+use rusqlite::Connection;
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_refs::BranchName;
+
+use super::creation::{WorkspaceSource, start_on_space_branch};
+use crate::Spaces;
+use crate::model::{Space, Workspace};
+use crate::refusal::{Reason, Refusal};
+
+/// What a `--base` names: a space, by its number or ID, or else a Git ref.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum NamedBase {
+    Ref(String),
+    Space(SpaceId),
+}
+
+/// Where the branch of a base space stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BaseBranch {
+    /// A workspace whose worktree holds this branch.
+    Ready(BranchName),
+    /// A chat, a workspace at a commit, or one whose worktree is still to
+    /// be created, any of which may get a branch later.
+    Waiting(SpaceName),
+    Gone,
+}
+
+/// `space` is none once the base space is removed.
+pub fn base_branch(space: Option<Space>) -> BaseBranch {
+    let Some(space) = space else {
+        return BaseBranch::Gone;
+    };
+    match space.into_workspace() {
+        Ok(workspace) if !workspace.checkout.is_pending() => match workspace.branch() {
+            Some(branch) => BaseBranch::Ready(branch.clone()),
+            None => BaseBranch::Waiting(workspace.name),
+        },
+        Ok(workspace) => BaseBranch::Waiting(workspace.name),
+        Err(chat) => BaseBranch::Waiting(chat.name),
+    }
+}
+
+/// Whether `base` names a space, by its number or ID, rather than a ref.
+pub fn names_space(base: &str) -> bool {
+    SpaceSelector::parse(base).is_ok()
+}
+
+impl Spaces {
+    /// A new branch's `--base` that names a space waits in a pending plan
+    /// for the space's branch. Any other base resolves now: a space's
+    /// branch must then exist already.
+    pub(super) async fn settle_base_space(
+        &self,
+        repository: &RepositoryId,
+        source: WorkspaceSource,
+        pending: bool,
+    ) -> Result<(WorkspaceSource, Option<SpaceId>)> {
+        let named = match &source {
+            WorkspaceSource::New {
+                base: Some(base), ..
+            }
+            | WorkspaceSource::Existing {
+                base: Some(base), ..
+            } => self.named_base(repository, base).await?,
+            _ => return Ok((source, None)),
+        };
+        let NamedBase::Space(space) = named else {
+            return Ok((source, None));
+        };
+        Ok(match source {
+            WorkspaceSource::New { parent, .. } if pending => {
+                (WorkspaceSource::New { base: None, parent }, Some(space))
+            }
+            WorkspaceSource::New { parent, .. } => {
+                let base = Some(self.branch_now(&space).await?.to_string());
+                (WorkspaceSource::New { base, parent }, None)
+            }
+            WorkspaceSource::Existing {
+                branch, restores, ..
+            } => {
+                let base = Some(self.branch_now(&space).await?.to_string());
+                let source = WorkspaceSource::Existing {
+                    branch,
+                    base,
+                    restores,
+                };
+                (source, None)
+            }
+        })
+    }
+
+    /// Refuses a space of another repository, and a number or ID that
+    /// selects no space.
+    pub(crate) async fn named_base(
+        &self,
+        repository: &RepositoryId,
+        base: &str,
+    ) -> Result<NamedBase> {
+        let Ok(selector) = SpaceSelector::parse(base) else {
+            return Ok(NamedBase::Ref(base.to_owned()));
+        };
+        let (repository, shown) = (repository.clone(), base.to_owned());
+        self.store
+            .read(move |db| base_space(db, &repository, &selector, &shown))
+            .await
+            .map(NamedBase::Space)
+    }
+
+    pub async fn base_branch_of(&self, space: &SpaceId) -> Result<BaseBranch> {
+        Ok(base_branch(self.find_space(space).await?))
+    }
+
+    /// The branch of `space`, which a creation that cannot wait needs now.
+    async fn branch_now(&self, space: &SpaceId) -> Result<BranchName> {
+        match self.base_branch_of(space).await? {
+            BaseBranch::Ready(branch) => Ok(branch),
+            BaseBranch::Waiting(name) => bail!(
+                "base space {name} has no branch yet; a start, whose worktree waits for it, takes it as --base"
+            ),
+            BaseBranch::Gone => bail!("base space {space} is gone"),
+        }
+    }
+
+    /// The base space of the pending workspace `id` whose branch it still
+    /// waits for, by name.
+    pub async fn unready_base_space(&self, id: &SpaceId) -> Result<Option<SpaceName>> {
+        let Some(space) = self.pending_base_space(id).await? else {
+            return Ok(None);
+        };
+        Ok(match self.base_branch_of(&space).await? {
+            BaseBranch::Waiting(name) => Some(name),
+            BaseBranch::Ready(_) | BaseBranch::Gone => None,
+        })
+    }
+
+    /// Starts the pending `workspace` from its base space's branch and
+    /// stacks it on that space, in one transaction once no base change
+    /// claims their items. Refuses a base space that is gone or has no
+    /// branch, which fails the creation.
+    pub(super) async fn start_on_base_space(&self, workspace: &Workspace) -> Result<()> {
+        let Some(space) = self.pending_base_space(&workspace.id).await? else {
+            return Ok(());
+        };
+        let branch = match self.base_branch_of(&space).await? {
+            BaseBranch::Ready(branch) => branch,
+            BaseBranch::Waiting(name) => bail!("its base space {name} has no branch yet"),
+            BaseBranch::Gone => {
+                bail!("its base space {space} was removed before its worktree was created")
+            }
+        };
+        let wanted = Wanted::exclusive(ClaimKind::SpaceItems, [&space, &workspace.id]);
+        let id = workspace.id.clone();
+        (self.claims)
+            .write_unclaimed(wanted, move |tx| {
+                start_on_space_branch(tx, &id, &space, &branch)
+            })
+            .await
+    }
+}
+
+/// The space `selector` selects in `repository`, which `shown` names.
+fn base_space(
+    db: &Connection,
+    repository: &RepositoryId,
+    selector: &SpaceSelector,
+    shown: &str,
+) -> Result<SpaceId> {
+    let unknown = || Refusal::new(Reason::NotFound, format!("no space {shown} to build on"));
+    let id = crate::spaces::selected(db, selector)?.ok_or_else(unknown)?;
+    let facts = shoal_store::spaces::facts(db, &id)?.ok_or_else(unknown)?;
+    if facts.repository.as_ref() != Some(repository) {
+        bail!("base space {shown} belongs to another repository");
+    }
+    Ok(id)
+}
+
+#[cfg(test)]
+mod tests;

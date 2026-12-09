@@ -42,9 +42,19 @@ async fn start(
     name: &str,
     blockers: Vec<Blocker>,
 ) -> StartedWorkspace {
+    start_on(manager, repository, (name, None), blockers).await
+}
+
+/// As [`start`] starts it, from `base` when given.
+async fn start_on(
+    manager: &Arc<Manager>,
+    repository: &Repository,
+    (name, base): (&str, Option<String>),
+    blockers: Vec<Blocker>,
+) -> StartedWorkspace {
     let opening = Opening {
         start: WorkspaceStart::Name(name.into()),
-        base: None,
+        base,
         new: Default::default(),
         parent: None,
     };
@@ -565,4 +575,93 @@ async fn a_start_waiting_for_no_such_space_records_nothing() {
             .unwrap()
             .is_empty()
     );
+}
+
+/// A workspace `api` whose worktree waits for the done of another, `gate`,
+/// and a start `ui` whose `--base` names `api`: the two, then `gate`.
+async fn waiting_on_a_pending_base(
+    manager: &Arc<Manager>,
+    repo: &Repository,
+) -> (Workspace, Workspace, Workspace) {
+    let gate = create(manager, repo, "gate").await;
+    let blocker = Blocker::Space(gate.id.to_string());
+    let api = *start(manager, repo, "api", vec![blocker]).await.workspace;
+    let base = Some(api.number.to_string());
+    let started = start_on(manager, repo, ("ui", base), Vec::new()).await;
+    assert!(started.operation.is_none(), "ui waits for api's branch");
+    let waits = Some(PreparationWait::Base {
+        space: api.name.to_string(),
+    });
+    assert_eq!(started.workspace.preparation_waits, waits);
+    (api, *started.workspace, gate)
+}
+
+#[tokio::test]
+async fn a_start_on_a_base_space_waits_for_its_branch_then_stacks_on_it() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    let (api, ui, gate) = waiting_on_a_pending_base(&manager, &repo).await;
+
+    done(&manager, &gate).await;
+    let daemon = manager.daemon();
+    manager
+        .spaces
+        .start_waiting_preparations(&daemon)
+        .await
+        .unwrap();
+    // api's preparation goes, while ui still waits for api's worktree.
+    assert!(manager.operations.runs_in(&api.id));
+    assert!(!manager.operations.runs_in(&ui.id));
+    let api = (manager.spaces)
+        .create_pending_worktree(&*manager, &SpaceSelector::id(&api.id))
+        .await
+        .unwrap();
+    std::fs::write(api.path.join("api"), "api\n").unwrap();
+    commit(&api.path, "api");
+
+    manager
+        .spaces
+        .start_waiting_preparations(&daemon)
+        .await
+        .unwrap();
+    assert!(manager.operations.runs_in(&ui.id));
+    let created = (manager.spaces)
+        .create_pending_worktree(&*manager, &SpaceSelector::id(&ui.id))
+        .await
+        .unwrap();
+    assert!(created.path.join("api").exists());
+    let base = created.base_workspace.as_ref().map(|base| &base.id);
+    assert_eq!(base, Some(&api.id));
+}
+
+#[tokio::test]
+async fn a_start_whose_base_space_is_removed_first_fails_its_creation() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    let (api, ui, _) = waiting_on_a_pending_base(&manager, &repo).await;
+    manager
+        .spaces
+        .remove_selected(
+            &*manager,
+            &SpaceSelector::id(&api.id),
+            UnsavedWork::All,
+            InspectionPolicy::GitOnly,
+        )
+        .await
+        .unwrap();
+
+    // Nothing is left to wait for, so the preparation goes and fails.
+    let daemon = manager.daemon();
+    manager
+        .spaces
+        .start_waiting_preparations(&daemon)
+        .await
+        .unwrap();
+    assert!(manager.operations.runs_in(&ui.id));
+    let failed = (manager.spaces)
+        .create_pending_worktree(&*manager, &SpaceSelector::id(&ui.id))
+        .await
+        .unwrap_err();
+    assert!(format!("{failed:#}").contains("was removed"), "{failed:#}");
+    assert_eq!(read(&manager, &ui).await.state, WorkspaceState::Failed);
 }

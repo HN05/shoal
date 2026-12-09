@@ -67,6 +67,7 @@ pub(super) fn waits() -> Vec<StoredWait> {
         {"for": "blockers", "blocked_by": ["api", "#12"]},
         {"for": "disk"},
         {"for": "stopped"},
+        {"for": "base", "space": "api"},
     ]);
     serde_json::from_value(samples).unwrap()
 }

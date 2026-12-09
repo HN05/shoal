@@ -235,8 +235,12 @@ A start whose agent waits for other work, as [Blockers](#blockers) says,
 leaves the workspace `preparing` without a worktree. `shoal list` and
 `shoal status` show what it waits for. Once that work is complete, the daemon
 creates the worktree as any start does, from the default branch or from
-`--base`. It then sets the workspace up, and the agent waits for that in
-turn.
+`--base`, which resolves only then. It then sets the workspace up, and the
+agent waits for that in turn.
+
+A start whose `--base` names a space that has no branch with a worktree yet
+waits the same way, blocked or not, until it has one, as
+[Base branch](workspaces.md#base-branch) says.
 
 With disk protection on, a preparation also waits before it creates the
 worktree while free disk is below `[machine.overload.warning] disk_free_gib`,
@@ -245,8 +249,8 @@ preparation that waits.
 
 `shoal stop` of a preparing workspace cancels its agent's entry and keeps the
 workspace. Its preparation then waits until `shoal setup` runs it. While the
-preparation waits for work or disk space, `shoal setup` refuses the workspace
-and `shoal rm` removes it.
+preparation waits for work, a base space's branch or disk space, `shoal setup`
+refuses the workspace and `shoal rm` removes it.
 
 ## Admission
 
@@ -508,7 +512,7 @@ blocks the launch again. Shoal reads issue state every 30 seconds.
 
 A blocker only holds the launch. A new branch starts from the default branch,
 or from [`--base`](workspaces.md#base-branch), as any start's does. To build
-on a blocker's work, name its branch with `--base` too. A blocked start's
+on a blocker's work, name its space with `--base` too. A blocked start's
 `--base` resolves only once its worktree is created, so a ref that does not
 exist yet is not refused at the start. `--now` and `--focus` cannot wait for
 blockers.

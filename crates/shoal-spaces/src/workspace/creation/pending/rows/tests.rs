@@ -13,6 +13,7 @@ pub(super) fn samples() -> Vec<StoredPendingPlan> {
             "git_profile": "work"},
         {"source": {"kind": "restore", "checkpoint": 2}, "mode": "chat"},
         {"source": {"kind": "outside", "path": "/elsewhere/topic"}},
+        {"source": {"kind": "new", "workspace": "base-space"}},
     ]);
     serde_json::from_value(samples).unwrap()
 }

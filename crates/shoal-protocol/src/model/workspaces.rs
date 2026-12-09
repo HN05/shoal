@@ -153,6 +153,8 @@ pub struct Base {
 pub enum PreparationWait {
     /// The work its agent waits for, by name or URL.
     Blockers { blocked_by: Vec<String> },
+    /// A branch of the space its `--base` names, by that space's name.
+    Base { space: String },
     /// Free disk space, which is below the warning threshold or unread.
     Disk,
     /// `shoal setup`, since a stop or the cancelled start of its agent
@@ -165,6 +167,7 @@ impl std::fmt::Display for PreparationWait {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Blockers { blocked_by } => f.write_str(&blocked_by.join(", ")),
+            Self::Base { space } => write!(f, "the branch of {space}"),
             Self::Disk => f.write_str("disk space"),
             Self::Stopped => f.write_str("`shoal setup`"),
         }

@@ -87,8 +87,11 @@ issue, PR or copy begins as a chat in its mode. `shoal convert workspace`
 makes it a workspace once the work is known.
 
 `--name` names the new space. Without it, the space takes the title of its
-issue or PR, else its branch. `--base` with another workspace's branch stacks
-the new workspace on that branch.
+issue or PR, else its branch. `--base` takes a Git ref or a space, by number
+or ID. A space, or another workspace's branch, stacks the new workspace on
+that branch. `--base` resolves when the worktree is created: a start the queue
+holds reads it once it leaves the queue, and waits while the space has no
+branch yet.
 
 `--in <workspace>` starts that workspace's own agent instead of a new space.
 Its task is the text after `--`, else its issue. A mode without a worktree,
@@ -158,7 +161,7 @@ the agent.
 ```sh
 shoal create --branch fix-typo           # New branch from the default branch
 shoal create --issue 42                  # Named after the issue, which it links
-shoal create --branch api-part --base <branch>  # Stacked on the given branch
+shoal create --branch api-part --base <space>  # Stacked on that space's branch
 shoal create --no-branch [--base <ref>]  # A workspace at a commit, no branch
 shoal create --copy                      # A copy of this workspace's files
 ```

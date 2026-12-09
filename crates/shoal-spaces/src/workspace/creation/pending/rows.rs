@@ -1,15 +1,16 @@
 //! The column of `workspaces` that keeps a pending worktree's plan as its
 //! record.
-use anyhow::{Context as _, Result};
-use rusqlite::{Connection, OptionalExtension, Row};
+use anyhow::{Context as _, Result, bail};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
 use shoal_refs::CommitId;
+use shoal_store::Write;
 use shoal_store::records::Json;
 use std::path::PathBuf;
 
-use super::{PendingSource, PendingWorktree};
+use super::{PendingBase, PendingSource, PendingWorktree};
 use crate::config::modes::ModeName;
 use crate::git::existing_branch::Branch;
 
@@ -93,6 +94,14 @@ pub(super) fn read_if_any(db: &Connection, id: &SpaceId) -> Result<Option<Pendin
         .flatten())
 }
 
+pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) -> Result<()> {
+    db.execute(
+        "UPDATE workspaces SET pending_plan=?2 WHERE id=?1",
+        params![id, plan_column(Some(plan))],
+    )?;
+    Ok(())
+}
+
 /// What a plan's record holds.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub(in crate::workspace) struct StoredPendingPlan {
@@ -117,6 +126,7 @@ struct StoredSource {
     branch: Option<Branch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     head: Option<CommitId>,
+    /// A copy's source, or the space whose branch a new branch starts from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     workspace: Option<SpaceId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,11 +147,19 @@ impl StoredSource {
             path: None,
         };
         match source.clone() {
-            PendingSource::New { base, files } => Self {
-                base,
-                files,
-                ..none(SourceKind::New)
-            },
+            PendingSource::New { base, files } => {
+                let (base, workspace) = match base {
+                    Some(PendingBase::Ref(base)) => (Some(base), None),
+                    Some(PendingBase::Space(space)) => (None, Some(space)),
+                    None => (None, None),
+                };
+                Self {
+                    base,
+                    files,
+                    workspace,
+                    ..none(SourceKind::New)
+                }
+            }
             PendingSource::Existing { branch, base } => Self {
                 branch: Some(branch),
                 base,
@@ -185,7 +203,17 @@ impl StoredSource {
         } = self;
         let missing = |field: &str| format!("a pending {kind} source names no {field}");
         Ok(match kind {
-            SourceKind::New => PendingSource::New { base, files },
+            SourceKind::New => PendingSource::New {
+                base: match (base, workspace) {
+                    (Some(_), Some(_)) => {
+                        bail!("a pending new branch names both a base and a base space")
+                    }
+                    (Some(base), None) => Some(PendingBase::Ref(base)),
+                    (None, Some(space)) => Some(PendingBase::Space(space)),
+                    (None, None) => None,
+                },
+                files,
+            },
             SourceKind::Existing => PendingSource::Existing {
                 branch: branch.with_context(|| missing("branch"))?,
                 base,
