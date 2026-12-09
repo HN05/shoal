@@ -324,6 +324,7 @@
             "model": "glm-5.3",
             "next_probe": 1795899520,
             "reason": "upstream_limit",
+            "reported_by": "fedora",
             "until": 1795900120,
             "upstream": "https://gateway.example"
           },

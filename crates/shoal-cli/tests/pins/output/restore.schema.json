@@ -1906,6 +1906,12 @@
               "const": "upstream_limit",
               "type": "string"
             },
+            "reported_by": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "until": {
               "$ref": "#/$defs/UnixTime"
             },
