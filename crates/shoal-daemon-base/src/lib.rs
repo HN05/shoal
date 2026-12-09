@@ -38,6 +38,7 @@ pub mod permitted_actions;
 pub mod retention;
 pub mod root_moves;
 pub mod run_usage;
+pub mod shared_limits;
 pub mod shared_polls;
 pub mod signals;
 pub mod slow_record;

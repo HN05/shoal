@@ -352,7 +352,9 @@ states!(
 
 /// An opaque fingerprint of the key a proxy sends its upstream, which tells
 /// accounts apart without naming the key.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(transparent)]
 pub struct AccountFingerprint(String);
 
@@ -365,7 +367,9 @@ impl AccountFingerprint {
 
 /// The upstream a proxy with its own `upstream` and `key` forwards to, and
 /// the account its key names there.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 pub struct UpstreamAccount {
     pub upstream: String,
     pub account: AccountFingerprint,

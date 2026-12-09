@@ -359,6 +359,18 @@ pub enum Call {
     /// each change and each read the member takes, until the link closes.
     /// Answered with [`Reply::Streaming`].
     FollowPolls,
+    /// What a machine reports of its upstream limits, which replaces what
+    /// it reported before. Answered with [`Reply::Delivered`].
+    ReportLimits {
+        report: super::upstream_limits::LimitsReport,
+    },
+    /// The other machines' upstream limits, which the hub writes on the
+    /// call's stream as
+    /// [`LimitNews`](super::upstream_limits::LimitNews) messages, framed as
+    /// [`Call::FollowAlerts`]'s are: every machine's report at once, then
+    /// each change, until the link closes. Answered with
+    /// [`Reply::Streaming`].
+    FollowLimits,
     /// What the caller did to the alerts to the user that the machine
     /// `machine` keeps, which the hub's copies take at once and the hub
     /// passes on to that machine, now or once its next report carries it.
@@ -720,6 +732,8 @@ impl Call {
             | Self::ReportPolls { .. }
             | Self::SharePoll { .. }
             | Self::FollowPolls
+            | Self::ReportLimits { .. }
+            | Self::FollowLimits
             | Self::MarkAlerts { .. }
             | Self::AlertsMarked { .. }
             | Self::Describe { .. }
