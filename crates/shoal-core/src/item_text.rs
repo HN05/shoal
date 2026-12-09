@@ -1,5 +1,6 @@
-//! The text of an issue or PR as the view read reports it, which `shoal
-//! view` prints and an agent's first message states.
+//! The text of an issue or PR as the view read reports it, with the logs of
+//! its failed checks, which `shoal view` prints and an agent's first message
+//! states.
 use std::fmt::Write as _;
 
 use shoal_forge::capability::CapabilityRequests;
@@ -10,7 +11,7 @@ use crate::forge::{
         view::{AutoMerge, DependentItem, Details, ItemView, PrDetails, Review},
     },
     capability::Capability,
-    ci::check_state::CheckState,
+    ci::{check_state::CheckState, checks::CheckLog},
     items::{reaction::Reaction, reference::ItemRef},
 };
 
@@ -54,7 +55,8 @@ pub struct Shown<'a> {
 }
 
 /// The text of `view`: its heading and URL, the `shown` notes, then what
-/// the forge reports of it and the lookups that failed.
+/// the forge reports of it, the lookups that failed and the logs of its
+/// failed checks.
 pub fn item(view: &ItemView, shown: &Shown<'_>, paint: &impl Paint) -> String {
     let mut text = Text {
         out: String::new(),
@@ -77,7 +79,31 @@ pub fn item(view: &ItemView, shown: &Shown<'_>, paint: &impl Paint) -> String {
     for error in &view.errors {
         text.line(&paint.paint(Mark::Warning, error));
     }
+    for log in &view.check_logs {
+        text.blank();
+        text.out.push_str(&check_log(log));
+    }
     text.out
+}
+
+/// The text of a failed check's log: where it ran, the step that failed
+/// and the part of the log the forge read.
+pub fn check_log(log: &CheckLog) -> String {
+    let mut text = format!("{}: {}\n", log.url, log.name);
+    if let Some(job) = &log.job_url {
+        let _ = writeln!(text, "Job: {job}");
+    }
+    if let Some(step) = &log.failed_step {
+        let _ = writeln!(text, "Failed step: {step}");
+    }
+    if log.truncated {
+        text.push_str("[showing the last 8 KiB]\n");
+    }
+    text.push_str(&log.text);
+    if !log.text.ends_with('\n') {
+        text.push('\n');
+    }
+    text
 }
 
 /// The line that says how many CI runs on `pull`'s head wait for approval,

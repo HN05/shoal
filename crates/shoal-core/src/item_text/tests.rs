@@ -4,6 +4,7 @@ use crate::forge::{
         status::CheckResult,
         view::{Comment, IssueDependencies, ReviewComment},
     },
+    ci::checks::CheckLog,
     items::{item::ItemState, link::ItemKind},
     numbers::CommentId,
 };
@@ -223,6 +224,25 @@ fn a_review_shows_its_inline_comments_at_file_and_line() {
         text.contains("    src/main.rs · grace · 2026-12-03T10:00:00Z · comment 8 in thread 7"),
         "{text}"
     );
+}
+
+#[test]
+fn a_pr_ends_with_the_logs_of_its_failed_checks() {
+    let mut pull = view(PR, ItemKind::Pr, pull());
+    pull.check_logs = vec![CheckLog {
+        url: PR.into(),
+        name: "test".into(),
+        job_url: Some("https://forge.example/team/app/actions/runs/9/jobs/1".into()),
+        text: "assertion failed".into(),
+        truncated: true,
+        failed_step: Some("cargo test".into()),
+    }];
+    let text = plain(&pull);
+    let log = format!(
+        "\n{PR}: test\nJob: https://forge.example/team/app/actions/runs/9/jobs/1\n\
+         Failed step: cargo test\n[showing the last 8 KiB]\nassertion failed\n"
+    );
+    assert!(text.ends_with(&log), "{text}");
 }
 
 #[test]

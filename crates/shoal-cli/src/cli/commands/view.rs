@@ -191,20 +191,7 @@ async fn show_log(
 }
 
 pub(super) fn render_log(log: &CheckLog) {
-    outln!("{}: {}", log.url, log.name);
-    if let Some(job) = &log.job_url {
-        outln!("Job: {job}");
-    }
-    if let Some(step) = &log.failed_step {
-        outln!("Failed step: {step}");
-    }
-    if log.truncated {
-        outln!("[showing the last 8 KiB]");
-    }
-    out!("{}", log.text);
-    if !log.text.ends_with('\n') {
-        outln!();
-    }
+    out!("{}", item_text::check_log(log));
 }
 
 fn render(item: &ShownItem, palette: Palette, emoji: bool) {
@@ -217,10 +204,6 @@ fn render(item: &ShownItem, palette: Palette, emoji: bool) {
         reactions: Reactions::Shown { emoji },
     };
     out!("{}", item_text::item(&item.view, &shown, &palette));
-    for log in &item.view.check_logs {
-        outln!();
-        render_log(log);
-    }
 }
 
 pub(super) fn render_relations(relations: &[Relation]) {
