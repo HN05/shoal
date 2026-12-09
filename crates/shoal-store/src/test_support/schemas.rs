@@ -8,7 +8,7 @@ use anyhow::{Context, Result, bail};
 use rusqlite::Connection;
 
 use crate::CORE;
-use crate::schema::{FLOOR_RELEASE, Schema, migrate::migrate, versions};
+use crate::schema::{ABSENT_AT_FLOOR, FLOOR_RELEASE, Schema, migrate::migrate, versions};
 
 pub mod generated;
 pub mod samples;
@@ -48,11 +48,13 @@ pub fn at_floor(schema: &'static Schema) -> Result<Connection> {
 
 /// A database of [`FLOOR_RELEASE`] with each of `schemas`, which start
 /// with core: the schema the release wrote of each, from the fixture of the
-/// package that declares it, at its floor's version.
+/// package that declares it, at its floor's version. It lacks a schema the
+/// release lacked.
 pub fn floor_of(schemas: &[&Schema]) -> Result<Connection> {
     let db = Connection::open_in_memory()?;
     db.pragma_update(None, "foreign_keys", true)?;
-    for schema in schemas {
+    let at_floor = (schemas.iter()).filter(|schema| schema.floor != ABSENT_AT_FLOOR);
+    for schema in at_floor {
         let path = package_dir(schema)?.join(format!("tests/fixtures/schema_{FLOOR_RELEASE}.sql"));
         let sql =
             std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;

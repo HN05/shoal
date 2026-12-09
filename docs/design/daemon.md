@@ -649,7 +649,8 @@ the tail of their list.
 
 One floor release records the version of each schema. The store refuses,
 unchanged, a database below a schema's floor, naming the release to start
-once first. It refuses a database a newer release wrote the same way, or one
+once first. A schema that release lacked has floor 0: a database without it
+holds nothing of it and takes all of its migrations. It refuses a database a newer release wrote the same way, or one
 that records a schema this release lacks. Raising the floor deletes each
 schema's migrations at or below its floor, replaces the fixture of each
 schema that the tests start from, and rewrites each migration sample in the

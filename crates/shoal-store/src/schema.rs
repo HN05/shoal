@@ -19,6 +19,10 @@ pub use records::RecordEdit;
 /// version it recorded of each is that schema's [`Schema::floor`].
 pub const FLOOR_RELEASE: &str = "v0.26.1";
 
+/// The floor of a schema that [`FLOOR_RELEASE`] lacked: a database without
+/// it holds version 0, nothing, and takes all of its migrations.
+pub const ABSENT_AT_FLOOR: i64 = 0;
+
 /// The schemas a store keeps beside [`CORE`](crate::CORE), in the order
 /// they migrate after it.
 pub type Schemas = &'static [&'static Schema];
@@ -77,7 +81,8 @@ pub struct Schema {
     /// The version this build writes: its last migration's, or its floor's
     /// when it has none.
     pub version: i64,
-    /// The version [`FLOOR_RELEASE`] recorded.
+    /// The version [`FLOOR_RELEASE`] recorded, or [`ABSENT_AT_FLOOR`] for a
+    /// schema that release lacked.
     pub floor: i64,
     /// Its migrations in version order, each after [`Self::floor`].
     pub migrations: &'static [Migration],

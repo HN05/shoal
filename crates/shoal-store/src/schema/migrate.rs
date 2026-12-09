@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use rusqlite::Connection;
 
 use super::versions::{self, Recorded};
-use super::{FLOOR_RELEASE, Migration, Schema};
+use super::{ABSENT_AT_FLOOR, FLOOR_RELEASE, Migration, Schema};
 
 /// Bring `db` to every schema of `schemas`, which start with core: a new
 /// database takes their generated schemas, and another their migrations.
@@ -92,7 +92,7 @@ fn create_current(db: &mut Connection, schemas: &[&Schema]) -> Result<()> {
 fn migratable(db: &Connection, schemas: &[&Schema]) -> Result<Recorded> {
     let recorded = versions::recorded(db)?;
     for schema in schemas {
-        let version = recorded.get(schema.name).copied();
+        let version = holds(schema, &recorded);
         ensure!(
             version.is_some_and(|version| version >= schema.floor),
             "the state database was written by a Shoal version older than {FLOOR_RELEASE}, \
@@ -113,8 +113,15 @@ fn migratable(db: &Connection, schemas: &[&Schema]) -> Result<Recorded> {
 /// The version of `schema` that its migrations start from, which
 /// `recorded` holds.
 fn start(schema: &Schema, recorded: &Recorded) -> Result<i64> {
-    (recorded.get(schema.name).copied())
+    (holds(schema, recorded))
         .with_context(|| format!("the state database records no {} schema", schema.name))
+}
+
+/// The version of `schema` a database that records `recorded` holds: none
+/// of a schema it lacks, unless the floor lacked it too.
+fn holds(schema: &Schema, recorded: &Recorded) -> Option<i64> {
+    (recorded.get(schema.name).copied())
+        .or((schema.floor == ABSENT_AT_FLOOR).then_some(ABSENT_AT_FLOOR))
 }
 
 /// Apply the migrations of `schema` after `version` up to `until`.

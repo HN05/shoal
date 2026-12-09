@@ -120,6 +120,53 @@ fn a_database_with_a_schema_this_version_lacks_is_refused_without_changes() -> R
     Ok(())
 }
 
+/// A schema that [`FLOOR_RELEASE`](crate::schema::FLOOR_RELEASE) lacked,
+/// whose one migration makes its table.
+static LATER: crate::Schema = crate::Schema {
+    name: "later",
+    package: "crates/shoal-store",
+    version: 1,
+    floor: crate::schema::ABSENT_AT_FLOOR,
+    migrations: &[(1, "CREATE TABLE later_notes(id INTEGER PRIMARY KEY);", None)],
+    rebuilds: &[],
+    generated: "CREATE TABLE later_notes(id INTEGER PRIMARY KEY);",
+    kinds: &[],
+    table_references: &[],
+};
+
+#[test]
+fn a_database_without_a_schema_the_floor_lacked_takes_its_migrations() -> Result<()> {
+    let mut db = migrated()?;
+    migrate::migrate(&mut db, &[&CORE, &LATER])?;
+    let version: i64 = db.query_row(
+        "SELECT version FROM schema_versions WHERE name='later'",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(version, 1);
+    assert!(crate::exists(
+        &db,
+        "SELECT 1 FROM sqlite_schema WHERE name='later_notes'",
+        []
+    )?);
+    Ok(())
+}
+
+#[test]
+fn a_database_without_a_schema_the_floor_had_is_refused() -> Result<()> {
+    let older = crate::Schema { floor: 1, ..LATER };
+    let older: &'static crate::Schema = Box::leak(Box::new(older));
+    let mut db = migrated()?;
+    let before = everything(&db)?;
+    let error = format!(
+        "{:#}",
+        migrate::migrate(&mut db, &[&CORE, older]).unwrap_err()
+    );
+    assert!(error.contains(crate::schema::FLOOR_RELEASE), "{error}");
+    assert!(everything(&db)? == before);
+    Ok(())
+}
+
 #[test]
 fn a_failed_migration_rolls_back_every_step_of_its_batch() -> Result<()> {
     let mut db = at_floor()?;
