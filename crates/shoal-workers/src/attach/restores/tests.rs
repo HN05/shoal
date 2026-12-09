@@ -35,17 +35,35 @@ fn an_entry_that_left_without_an_agent_is_refused_unless_its_session_runs() {
     assert_eq!(settles(Start::Left, found()), Ok(Some("work".into())));
 }
 
-#[test]
-fn a_restore_the_daemon_started_before_the_attach_asked_is_waited_for() {
-    // The conversion's restore started between the attach's read of the
-    // queue and its start request, which the daemon refused.
-    assert!(started_meanwhile(Some(QueueState::Starting)));
-    // Its agent took it before the attach read the queue again.
-    assert!(started_meanwhile(None));
+fn entry(state: QueueState) -> QueueEntry {
+    serde_json::from_value(serde_json::json!({
+        "id": "q1",
+        "kind": "restore",
+        "repository_id": "repo",
+        "name": "work",
+        "agent": "claude",
+        "issue_title": null,
+        "state": state,
+        "position": 1,
+        "created_at": 0,
+        "space_id": "space",
+    }))
+    .unwrap()
 }
 
 #[test]
-fn a_refused_start_of_an_entry_still_waiting_or_failed_stands() {
-    assert!(!started_meanwhile(Some(QueueState::Queued)));
-    assert!(!started_meanwhile(Some(QueueState::Failed)));
+fn a_restore_whose_agent_took_it_before_the_start_request_is_waited_for() {
+    // The daemon started the conversion's restore after the attach read
+    // it waiting, and its agent took it before the start request arrived.
+    let started = left_meanwhile(entry(QueueState::Queued), &[]).unwrap();
+    assert_eq!(started.state, QueueState::Starting);
+    assert_eq!(started.position, None);
+}
+
+#[test]
+fn a_refused_start_of_an_entry_still_in_the_queue_stands() {
+    for state in [QueueState::Queued, QueueState::Failed] {
+        let now = [entry(state)];
+        assert!(left_meanwhile(entry(QueueState::Queued), &now).is_none());
+    }
 }

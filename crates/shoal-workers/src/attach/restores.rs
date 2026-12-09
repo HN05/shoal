@@ -90,8 +90,9 @@ impl<A: Attaching> Steps<'_, A> {
 }
 
 /// Start `entry`, which a read of the queue showed waiting, and return the
-/// entry to wait for. The daemon may start it between that read and the
-/// request, which it then refuses; the entry is started all the same.
+/// entry as it starts. The daemon reports an entry that started meanwhile as
+/// it is, but one whose agent took it has left the queue, and the daemon
+/// refuses it as one it no longer holds.
 async fn start_waiting(paths: &CommandPaths, entry: QueueEntry) -> Result<QueueEntry> {
     let refused = match queue::start(paths, entry.id.to_string(), None).await {
         Ok(started) => return Ok(started),
@@ -100,25 +101,19 @@ async fn start_waiting(paths: &CommandPaths, entry: QueueEntry) -> Result<QueueE
     let Ok(entries) = queue::entries(paths).await else {
         return Err(refused);
     };
-    let now = (entries.iter())
-        .find(|queued| queued.id == entry.id)
-        .map(|queued| queued.state);
-    if started_meanwhile(now) {
-        Ok(entry)
-    } else {
-        Err(refused)
-    }
+    left_meanwhile(entry, &entries).ok_or(refused)
 }
 
-/// Whether an entry whose start the daemon refused started anyway, given
-/// its state in the queue read after the refusal: it is starting, or it
-/// left the queue, where [`entry_session`] learns whether its agent took
-/// it. One still waiting or failed keeps the refusal.
-fn started_meanwhile(now: Option<QueueState>) -> bool {
-    match now {
-        None | Some(QueueState::Starting) => true,
-        Some(QueueState::Queued | QueueState::Failed) => false,
+/// `entry` as it starts when it has left `entries`, the queue read after
+/// the daemon refused to start it. [`entry_session`] then learns whether
+/// its agent took it. An entry still in the queue keeps the refusal.
+fn left_meanwhile(mut entry: QueueEntry, entries: &[QueueEntry]) -> Option<QueueEntry> {
+    if entries.iter().any(|queued| queued.id == entry.id) {
+        return None;
     }
+    entry.state = QueueState::Starting;
+    entry.position = None;
+    Some(entry)
 }
 
 /// Where a queue entry's start stands, as one poll reads it.
