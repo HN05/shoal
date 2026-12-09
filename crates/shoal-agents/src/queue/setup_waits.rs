@@ -2,7 +2,7 @@
 use rusqlite::Connection;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_store::Write;
+use shoal_store::{State, Write};
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
@@ -13,7 +13,7 @@ use super::store::record::StoredQueued;
 use super::store::{ENTRY_COLUMNS, copy_launch_waiting, entry};
 use crate::Agents;
 use crate::config::permissions::PermissionsConfig;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Records};
 use crate::log;
 use crate::model::QueueEntry;
 use crate::state::QueueKind;
@@ -50,10 +50,12 @@ impl Agents {
                 .write(move |db| lapse_at_once(db, &workspace))
                 .await;
         }
-        // A won pooled start starts here: the pass makes its room first,
-        // whatever passes ran while it prepared.
-        if let Err(error) = self.admit_waiting(daemon, None).await {
-            log!("admission before the at-once starts in {workspace} failed: {error:#}");
+        // A won pooled start makes its room before it starts, whatever
+        // passes ran while it prepared.
+        if won_start(&self.store.state(), &*self.records, workspace)
+            && let Err(error) = self.admit_waiting(daemon, None).await
+        {
+            log!("admission before the won start in {workspace} failed: {error:#}");
         }
         let workspace = workspace.to_owned();
         let released = (self.store)
@@ -180,6 +182,11 @@ fn released_at_once(db: &rusqlite::Connection, workspace: &SpaceId) -> Result<Ve
         .filter(|(_, at_once)| *at_once)
         .map(|(id, _)| id)
         .collect())
+}
+
+/// Whether this machine won the pooled start of `workspace` from the hub.
+fn won_start(state: &State, records: &dyn Records, workspace: &SpaceId) -> bool {
+    (records.pool().pool_claims(state).iter()).any(|claim| claim.space == *workspace && claim.won())
 }
 
 /// Let the at-once admission of each launch waiting to open `workspace`
