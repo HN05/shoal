@@ -1244,3 +1244,21 @@ fn a_build_without_an_estimate_waits_for_one_the_same_pass_starts() {
         [("new".into(), HeldBy::Unestimated)]
     );
 }
+
+#[test]
+fn builds_ranked_below_one_without_an_estimate_wait_until_it_starts() {
+    let limits = Limits {
+        measured: free(30 * GIB),
+        builds: 1,
+        ..limits(None, &[])
+    };
+    let waiting = [unestimated("new"), command("small", GIB), job("ci", GIB)];
+    assert_eq!(
+        held(&[], &waiting, &limits),
+        [
+            ("ci".into(), HeldBy::BehindUnestimated),
+            ("new".into(), HeldBy::Unestimated),
+            ("small".into(), HeldBy::BehindUnestimated),
+        ]
+    );
+}

@@ -560,6 +560,8 @@ What holds an entry back is one of:
 - memory, with what the entry needs and what is left,
 - memory kept for a higher-ranked entry, which it names,
 - other builds, for a CI job, command or seed build without an estimate,
+- a build without an estimate ranked above it, for a CI job, command or seed
+  build,
 - low disk space,
 - `machine.max_heavy_agents`, `machine.max_jobs` or `agent.max_heavy_running`,
 - a full `runner.permit` pool,

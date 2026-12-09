@@ -275,7 +275,7 @@ pub fn admit(
     }
     let mut builds = Builds {
         running: limits.builds,
-        waiting: false,
+        ..Builds::default()
     };
     for entry in waiting {
         if let Work::Measured {
@@ -284,12 +284,12 @@ pub fn admit(
         } = entry.work
         {
             if after_stop && !recovered {
-                builds.waiting = true;
+                builds.held(expected);
                 continue;
             }
             if let Err(held) = measured_fit(&builds, &mut target, &rooms, entry, expected) {
                 admission.hold(entry, held);
-                builds.waiting = true;
+                builds.held(expected);
                 continue;
             }
             rooms.start(Some(expected.unwrap_or(0)), false);
@@ -309,7 +309,7 @@ pub fn admit(
             );
             if let Err(held) = held {
                 admission.hold(entry, held);
-                builds.waiting = true;
+                builds.held(cost.memory());
                 continue;
             }
             rooms.start(cost.memory(), true);
@@ -394,22 +394,36 @@ pub fn admit(
 }
 
 /// The jobs, commands and seed builds as one admission pass sees them.
+#[derive(Default)]
 struct Builds {
     /// How many start or run, those the pass admits included.
     running: u32,
     /// Whether one the pass weighed waits.
     waiting: bool,
+    /// Whether one the pass weighed waits without an estimate, for the
+    /// running ones to end.
+    unestimated_waits: bool,
 }
 
 impl Builds {
     /// What holds back a build expected to use `memory`: while its estimate
     /// is unknown, any build that runs, or that ranks ahead of it and
-    /// waits.
+    /// waits; and any build ranked below one that waits without an
+    /// estimate, so the running builds end and that one starts.
     fn fits(&self, memory: Option<u64>) -> Result<(), Unfit> {
-        match memory.is_none() && (self.running > 0 || self.waiting) {
-            true => Err(Some(HeldBy::Unestimated)),
+        if memory.is_none() && (self.running > 0 || self.waiting) {
+            return Err(Some(HeldBy::Unestimated));
+        }
+        match self.unestimated_waits {
+            true => Err(Some(HeldBy::BehindUnestimated)),
             false => Ok(()),
         }
+    }
+
+    /// A build expected to use `memory`, none while unknown, waits.
+    fn held(&mut self, memory: Option<u64>) {
+        self.waiting = true;
+        self.unestimated_waits |= memory.is_none();
     }
 }
 

@@ -91,6 +91,9 @@ pub enum HeldBy {
     /// The job, command or seed build has no estimate yet, so it starts
     /// only while no other one runs or waits ahead of it.
     Unestimated,
+    /// A job, command or seed build ranked above it waits without an
+    /// estimate for the running ones to end, which no build starts before.
+    BehindUnestimated,
     /// Free disk space is below the warning threshold.
     Disk,
     /// `machine.max_heavy_agents` is reached.

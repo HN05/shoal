@@ -399,7 +399,8 @@ workflow and job name:
   names no runner of this machine.
 - A job that has not run, or whose repository has no errors yet, has no
   estimate. It starts only while no other job, command or seed build runs, and
-  never ahead of one that waits ranked above it.
+  never ahead of one that waits ranked above it. The builds ranked below it
+  wait until it starts.
 
 `shoal queue` names a waiting job's estimate, its margin, and whose runs and
 errors set them. The [design](../design/queue.md#expected-memory) says why.

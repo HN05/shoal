@@ -411,7 +411,10 @@ key of the repository, each against its own earlier runs.
 A key without errors of its own or borrowed counts as unknown, as does one
 that has not run. It starts only while no job, command or seed build runs, and
 never ahead of one that waits ranked above it. Its run then measures it alone,
-where nothing it could not predict can pile onto others. `shoal queue` names
+where nothing it could not predict can pile onto others. While it waits, the
+builds ranked below it wait too, so the running ones end and it starts: a
+steady stream of builds with estimates would otherwise keep it waiting for
+good. `shoal queue` names
 each waiting build's estimate, its margin, and whose runs and errors set them,
 or says that it waits for other builds without one.
 
