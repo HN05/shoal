@@ -1,4 +1,3 @@
-//! Unit-test fixtures; keep their state and repositories under the returned root.
 use std::{
     ffi::{OsStr, OsString},
     fmt, fs,
@@ -21,9 +20,6 @@ pub mod subvolumes;
 #[cfg(test)]
 mod tests;
 
-/// The prefixes of the runner's variables that would point a test's command
-/// at the runner's Shoal, terminal and its hosts, agents, their provider or
-/// Git repository.
 const RUNNER_PREFIXES: [&str; 12] = [
     "SHOAL_",
     "XDG_",
@@ -39,9 +35,6 @@ const RUNNER_PREFIXES: [&str; 12] = [
     "ANTHROPIC_",
 ];
 
-/// The runner's variables beyond [`RUNNER_PREFIXES`] that would point a
-/// test's command at its agents' configuration or prompt cache, or a shell's
-/// startup files.
 const RUNNER_VARIABLES: [&str; 5] = [
     "CODEX_HOME",
     "ENABLE_PROMPT_CACHING_1H",
@@ -50,11 +43,8 @@ const RUNNER_VARIABLES: [&str; 5] = [
     "ENV",
 ];
 
-/// Run `command` from `root`, its home, without the runner's Shoal, terminal,
-/// agent or Git variables, Git configuration beyond the repository's, a
-/// repository above the [`git_ceilings`], or stdin: a command that read an open pipe or socket to its end would
-/// wait forever. The rest of the environment, such as `PATH` and `TMPDIR`,
-/// stays.
+/// Without stdin: a command that read an open pipe or socket to its end would
+/// wait forever.
 pub fn isolate<'a>(command: &'a mut Command, root: &Path) -> &'a mut Command {
     for (name, _) in std::env::vars_os() {
         if name.to_str().is_some_and(|name| {
@@ -76,14 +66,11 @@ pub fn isolate<'a>(command: &'a mut Command, root: &Path) -> &'a mut Command {
         .stdin(std::process::Stdio::null())
 }
 
-/// The variable naming the directories Git looks for a repository no
-/// further up than.
 const GIT_CEILING: &str = "GIT_CEILING_DIRECTORIES";
 
-/// This process's [`GIT_CEILING`] with the temporary directories tests make
-/// their repositories in, `TMPDIR` and `/tmp`, so that a repository a stray
-/// command made above them, such as in the repository directory that holds
-/// a Shoal runner's `TMPDIR`, never takes in a test's directory.
+/// A repository a stray command made above the temporary directories, such as
+/// in the repository directory that holds a Shoal runner's `TMPDIR`, must
+/// never take in a test's directory.
 fn git_ceilings() -> OsString {
     let inherited = std::env::var_os(GIT_CEILING).unwrap_or_default();
     // An empty entry would stop Git resolving the symlinks of those after it.
@@ -98,9 +85,6 @@ fn git_ceilings() -> OsString {
     std::env::join_paths(ceilings).unwrap()
 }
 
-/// Stop Git, run by this process or what it starts, and Shoal's reads from
-/// looking for a repository above the [`git_ceilings`].
-///
 /// # Safety
 /// Call before any other thread exists.
 pub unsafe fn stop_git_at_temporary_directories() {
@@ -108,10 +92,9 @@ pub unsafe fn stop_git_at_temporary_directories() {
     unsafe { std::env::set_var(GIT_CEILING, git_ceilings()) };
 }
 
-/// On macOS, the directory of the programs that `/usr/bin`'s developer
-/// tool shims, such as `git` and `python3`, run: a shim looks the developer
-/// directory up on every run, which nearly doubles what a Git command
-/// costs, and tests run Git many times each.
+/// A macOS developer tool shim looks the developer directory up on every run,
+/// which nearly doubles what a Git command costs, and tests run Git many times
+/// each.
 pub fn developer_tools() -> Option<&'static Path> {
     static TOOLS: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     let find = || {
@@ -124,8 +107,6 @@ pub fn developer_tools() -> Option<&'static Path> {
     tools.as_deref()
 }
 
-/// `path` with the [`developer_tools`] ahead of `/usr/bin`, so that what it
-/// finds there runs without its shim.
 pub fn with_developer_tools(path: &OsStr) -> OsString {
     let directories = std::env::split_paths(path).flat_map(|directory| {
         let tools = (directory == Path::new("/usr/bin")).then(developer_tools);
@@ -138,10 +119,6 @@ pub fn with_developer_tools(path: &OsStr) -> OsString {
     std::env::join_paths(directories).unwrap()
 }
 
-/// Put the [`developer_tools`] ahead of `/usr/bin` on this process's `PATH`,
-/// so that the code under test, and what it starts, runs Git without the
-/// shim.
-///
 /// # Safety
 /// Call before any other thread exists.
 pub unsafe fn run_developer_tools_directly() {
@@ -153,12 +130,10 @@ pub unsafe fn run_developer_tools_directly() {
     unsafe { std::env::set_var("PATH", path) };
 }
 
-/// The Git tests run: the [`developer_tools`]' own where there are any.
 fn git_program() -> PathBuf {
     developer_tools().map_or_else(|| "git".into(), |tools| tools.join("git"))
 }
 
-/// Run Git in `repo` in the environment [`isolate`] gives it.
 pub fn git(repo: &Path, args: &[&str]) -> String {
     let output = isolate(&mut Command::new(git_program()), repo)
         .args(args)
@@ -173,14 +148,11 @@ pub fn git(repo: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-/// `output` as a failing assertion shows it: its exit status, then what the
-/// command printed on stdout and stderr as text, where `Output`'s `Debug`
-/// lists their bytes.
+/// `Output`'s `Debug` lists bytes rather than text.
 pub fn printed(output: &Output) -> Printed<'_> {
     Printed(output)
 }
 
-/// A command's [`Output`] shown as text; see [`printed`].
 pub struct Printed<'a>(&'a Output);
 
 impl fmt::Display for Printed<'_> {
@@ -199,25 +171,18 @@ impl fmt::Display for Printed<'_> {
     }
 }
 
-/// Global config `text` as a published config, read like the one
-/// [`write_global_config`] writes.
 pub fn global_config(text: &str) -> crate::config::Config {
     crate::config::Config::from_toml(&format!("{BASE_CONFIG}{text}")).unwrap()
 }
 
-/// Global config always turns off `copy_ignored`: only the CLI runs the
-/// tracked setup it needs, so workspaces created here are ready at once. It
-/// delivers each agent message at once, so a test reads it without waiting
-/// for a run of them to settle.
+/// Only the CLI runs the tracked setup `copy_ignored` needs. Messages settle
+/// at once, so a test reads one without waiting for a run of them to settle.
 const BASE_CONFIG: &str = "setup.copy_ignored = false\nalerts.settle_seconds = 0\n";
 
-/// Write global config `text` after [`BASE_CONFIG`] for the state of `paths`.
 pub fn write_global_config(paths: &Paths, text: &str) {
     write_beside_global_config(paths, "config.toml", &format!("{BASE_CONFIG}{text}"));
 }
 
-/// Write `text` to `name` in the directory of the global config for `paths`,
-/// failing for the user's own config directory.
 pub fn write_beside_global_config(paths: &Paths, name: &str, text: &str) {
     let config = crate::config::Config::path(paths);
     let path = config.parent().unwrap().join(name);
@@ -226,7 +191,6 @@ pub fn write_beside_global_config(paths: &Paths, name: &str, text: &str) {
     fs::write(&path, text).unwrap();
 }
 
-/// Run a test helper as its own wrapper, without the runner's scope or terminal.
 pub fn isolated_test(root: &Path, name: &str) -> tokio::process::Command {
     let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
     isolate(command.as_std_mut(), root);
@@ -240,9 +204,6 @@ pub fn isolated_test(root: &Path, name: &str) -> tokio::process::Command {
     command
 }
 
-/// Run a test helper as [`isolated_test`] does, as the leader of a new
-/// session whose controlling terminal is a new one, so it starts as that
-/// terminal's foreground job.
 pub async fn in_new_terminal(root: &Path, name: &str) -> std::process::Output {
     let Pty { master, slave, .. } = Pty::open();
     let mut helper = isolated_test(root, name);
@@ -260,13 +221,9 @@ pub async fn in_new_terminal(root: &Path, name: &str) -> std::process::Output {
     output
 }
 
-/// A new terminal, which stays while either of its ends is open.
 pub struct Pty {
-    /// The end a terminal emulator reads and writes.
     pub master: fs::File,
-    /// The end the programs on the terminal read and write.
     pub slave: fs::File,
-    /// The slave's device.
     pub device: PathBuf,
 }
 
@@ -292,22 +249,18 @@ impl Pty {
     }
 }
 
-/// Make this process lead a new session whose controlling terminal is its
-/// standard input, as a terminal emulator starts its shell. A `pre_exec`
-/// hook may call it: it makes only direct system calls.
+/// A `pre_exec` hook may call it: it makes only direct system calls.
 pub fn control_terminal_on_stdin() -> std::io::Result<()> {
     rustix::process::setsid()?;
     rustix::process::ioctl_tiocsctty(rustix::stdio::stdin())?;
     Ok(())
 }
 
-/// Install an executable fixture, including any parent directories it needs.
 pub fn install_test_script(path: impl AsRef<Path>, script: impl AsRef<[u8]>) {
     install_test_script_with_mode(path, script, 0o755);
 }
 
-/// Install an executable fixture with an explicit Unix permission mode,
-/// renamed over any earlier one, which may still be running.
+/// Renamed over any earlier one, which may still be running.
 pub fn install_test_script_with_mode(path: impl AsRef<Path>, script: impl AsRef<[u8]>, mode: u32) {
     use std::{io::Write as _, os::unix::fs::PermissionsExt as _};
     let path = std::path::absolute(path).unwrap();
@@ -320,8 +273,7 @@ pub fn install_test_script_with_mode(path: impl AsRef<Path>, script: impl AsRef<
     copy_in_child(staged.path(), &path);
 }
 
-/// Copy `source` to a fresh file with its permissions, which a child process
-/// writes, and rename that over `destination`. A test that forks while this
+/// A child process writes the copy. A test that forks while this
 /// binary holds a file open for writing leaves the descriptor in its child
 /// until the child execs, and running the file meanwhile fails with "Text
 /// file busy".
@@ -345,8 +297,7 @@ pub fn copy_in_child(source: &Path, destination: &Path) {
     fs::rename(&fresh, destination).unwrap();
 }
 
-/// Make a FIFO at `path` with the `mkfifo` tool, since `rustix` makes none on
-/// Apple targets.
+/// Runs the `mkfifo` tool, since `rustix` makes no FIFO on Apple targets.
 pub fn make_fifo(path: &Path) {
     let output = Command::new("mkfifo")
         .args(["-m", "600"])
@@ -355,7 +306,6 @@ pub fn make_fifo(path: &Path) {
     shoal_subprocess::checked_output("mkfifo", output).unwrap();
 }
 
-/// Whether the filesystem holding `dir` clones files without copying them.
 /// The probe calls the system directly instead of Shoal's clone code, so a
 /// broken clone never passes for a filesystem without cloning, and any failure
 /// other than missing support fails the test.
@@ -413,8 +363,6 @@ fn cloning_unsupported(error: &std::io::Error) -> bool {
     })
 }
 
-/// The working directory of each of this user's processes other than this
-/// one, with symbolic links resolved.
 pub fn working_directories() -> anyhow::Result<Vec<(u32, PathBuf)>> {
     Ok(crate::process::directories::working_directories()?
         .into_iter()
@@ -422,9 +370,7 @@ pub fn working_directories() -> anyhow::Result<Vec<(u32, PathBuf)>> {
         .collect())
 }
 
-/// A shell command that runs until this test binary exits, for at most ten
-/// minutes, standing in for a long-running tool: a test killed before it
-/// stops the command leaves nothing running.
+/// A test killed before it stops the command leaves nothing running.
 pub fn until_tests_end() -> String {
     format!(
         "i=0; while [ $i -lt 600 ] && kill -0 {} 2>/dev/null; do sleep 1; i=$((i+1)); done",
@@ -432,7 +378,6 @@ pub fn until_tests_end() -> String {
     )
 }
 
-/// Poll through setup and verify that an explicit gate still holds the future.
 pub async fn assert_pending(future: impl std::future::Future) {
     tokio::pin!(future);
     std::future::poll_fn(|cx| {
@@ -445,15 +390,13 @@ pub async fn assert_pending(future: impl std::future::Future) {
     .await;
 }
 
-/// A shell left running from `dir` after its parent exited, as a recording's
-/// setup script is, with a `sleep` it started there. Dropping it kills both.
 pub struct Detached {
     pub shell: Identity,
     pub child: Identity,
 }
 
 impl Detached {
-    /// Start it, recording its PIDs in `pids`, which must lie outside `dir`.
+    /// `pids` must lie outside `dir`.
     pub async fn start(dir: &Path, pids: &Path) -> Self {
         let script = format!(
             "sh -c 'sleep 300 & echo $$ $! > {pids}.tmp; mv {pids}.tmp {pids}; wait' \
@@ -469,8 +412,6 @@ impl Detached {
         Self::recorded(pids).await
     }
 
-    /// The pair whose PIDs a shell started elsewhere records in `pids`,
-    /// once it has.
     pub async fn recorded(pids: &Path) -> Self {
         // A generous hang guard; the shell writes the file once both run.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
@@ -500,15 +441,12 @@ impl Drop for Detached {
     }
 }
 
-/// A process started from a shell that exits at once, so launchd or init
-/// adopts it. Dropping it kills it.
 pub struct Adopted {
     pub identity: Identity,
 }
 
 impl Adopted {
-    /// Run `command` in `dir` with `env`, recording its PID in `pid`, which
-    /// must lie outside the directories a test looks for processes in.
+    /// `pid` must lie outside the directories a test looks for processes in.
     pub async fn start(dir: &Path, command: &str, env: &[(&str, &str)], pid: &Path) -> Self {
         let script = format!(
             "{command} >/dev/null 2>&1 & echo $! > {pid}.tmp; mv {pid}.tmp {pid}",
@@ -529,8 +467,6 @@ impl Adopted {
         adopted
     }
 
-    /// Wait until the process runs its command rather than the shell that
-    /// forked it, whose command line is `script`.
     async fn await_exec(&self, script: &str) {
         // A generous hang guard; the fork execs the command at once.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
@@ -555,21 +491,18 @@ impl Drop for Adopted {
     }
 }
 
-/// Copy this test binary to `path`, as [`copy_in_child`] does.
 pub fn copy_test_binary(path: &Path) {
     copy_in_child(&std::env::current_exe().unwrap(), path);
 }
 
-/// A command running `program`, a copy of this test binary, until stopped.
-/// Its environment stays readable once launchd adopts it, which a platform
-/// binary such as `sleep` hides on macOS.
+/// A copy of this test binary, since its environment stays readable once
+/// launchd adopts it, which a platform binary such as `sleep` hides on macOS.
 pub fn runs_until_stopped(program: &Path) -> String {
     format!("'{}' {}", program.display(), RUN_UNTIL_STOPPED.join(" "))
 }
 
-/// This test binary running until stopped in `dir`, started without a shell,
-/// so a survey never finds the shell, whose environment macOS hides, in its
-/// place.
+/// Started without a shell, so a survey never finds the shell, whose
+/// environment macOS hides, in its place.
 #[cfg(test)]
 pub(crate) fn run_until_stopped_in(dir: &Path) -> tokio::process::Command {
     let program = std::env::current_exe().unwrap();
@@ -578,12 +511,10 @@ pub(crate) fn run_until_stopped_in(dir: &Path) -> tokio::process::Command {
     command
 }
 
-/// The arguments that make this test binary, or a copy, run until stopped.
 const RUN_UNTIL_STOPPED: [&str; 3] = ["--exact", "helper_tests::run_until_stopped", "--ignored"];
 
-/// The ignored tests that the helpers above and below start in this test
-/// binary. Each crate whose tests use those helpers defines them as the
-/// `helper_tests` module at its root.
+/// Each crate whose tests use the helpers above and below defines these as
+/// the `helper_tests` module at its root.
 #[macro_export]
 macro_rules! helper_tests {
     () => {
@@ -601,8 +532,6 @@ macro_rules! helper_tests {
     };
 }
 
-/// Set in a test helper's environment to make it hand its Git system
-/// config down to what it starts, as a daemon or a wrapper does.
 pub const HANDS_DOWN: &str = "SHOAL_TEST_HANDS_DOWN";
 
 /// Forget the [`crate::env::git::REPOSITORY_ENV`] this test process inherited.
@@ -640,9 +569,8 @@ pub unsafe fn forget_inherited_push_gate() {
 /// global config its test gave it.
 const GLOBAL_GIT_CONFIG_FORGOTTEN: &str = "SHOAL_TEST_GLOBAL_GIT_CONFIG_FORGOTTEN";
 
-/// Forget the global Git config of the user or runner that started this
-/// test process, which Git and reads through gix would otherwise add to the
-/// fixtures' own, such as its URL rewrites.
+/// Git and reads through gix would otherwise add the user's or runner's global
+/// config to the fixtures' own, such as its URL rewrites.
 ///
 /// # Safety
 /// Call before any other thread exists.
@@ -657,16 +585,9 @@ pub unsafe fn forget_global_git_config() {
     }
 }
 
-/// Prepare this test binary's environment before `main`: forget the
-/// repository variables a Git hook or `git rebase --exec` running it
-/// exports, since the code under test starts Git, and scripts that run Git,
-/// which would otherwise work in that repository instead of the fixtures';
-/// [`forget_inherited_push_gate`]; [`forget_global_git_config`];
-/// [`stop_git_at_temporary_directories`]; and
-/// [`run_developer_tools_directly`]; then keep what reads through gix
-/// depend on of the environment and what the build leaves to the installed
-/// Shoal, as a process's entry point does. Each crate whose tests start
-/// such processes expands it at its root.
+/// The repository variables a Git hook or `git rebase --exec` running the
+/// tests exports would make the Git the code under test starts work in that
+/// repository instead of the fixtures'.
 #[macro_export]
 macro_rules! prepare_test_process {
     () => {
@@ -696,8 +617,6 @@ macro_rules! prepare_test_process {
     };
 }
 
-/// This test binary's `marked_child` helper, which waits 30 seconds, for a
-/// test to give its environment before [`spawn_marked_child`] starts it.
 /// It carries no Shoal identity but the one the test gives it.
 pub fn marked_child() -> tokio::process::Command {
     let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
@@ -706,25 +625,21 @@ pub fn marked_child() -> tokio::process::Command {
     command
 }
 
-/// `program` without the identity of a workspace or chat the runner may run
-/// in, which would make what it starts theirs rather than the test's spaces'.
+/// The runner's identity would make what it starts the runner's space's rather
+/// than the test's.
 pub fn unmarked(program: &str) -> Command {
     let mut command = Command::new(program);
     without_runner_identity(&mut command);
     command
 }
 
-/// The variables that tell Shoal which space or execution a process
-/// belongs to, which a runner inside a workspace or chat carries.
 const IDENTITY: [&str; 3] = [
     crate::env::EXECUTION_ID,
     crate::env::SPACE,
     crate::env::ONESHOT_RUN,
 ];
 
-/// Remove from `command` the Shoal identity it would inherit from the
-/// runner, keeping what the test set itself, so tests behave the same inside
-/// and outside a workspace.
+/// So tests behave the same inside and outside a workspace.
 fn without_runner_identity(command: &mut Command) {
     let set: Vec<_> = command
         .get_envs()
@@ -737,8 +652,7 @@ fn without_runner_identity(command: &mut Command) {
     }
 }
 
-/// Start `command` from [`marked_child`] and return once the helper runs its
-/// own image. Linux resumes a `posix_spawn` caller before the child leaves
+/// Linux resumes a `posix_spawn` caller before the child leaves
 /// the caller's memory, so until then the child's environment reads as the
 /// caller's. The helper prints libtest's header only after that. The child
 /// keeps its output's read end, so the helper's later writes still succeed.
@@ -756,7 +670,6 @@ pub fn spawn_marked_child(command: &mut tokio::process::Command) -> tokio::proce
     child
 }
 
-/// A process a test started as the leader of its own process group.
 /// Dropping it kills the group, so neither the process nor what it started
 /// outlives a test that fails or times out.
 pub struct ProcessGroup {
@@ -766,8 +679,6 @@ pub struct ProcessGroup {
 }
 
 impl ProcessGroup {
-    /// Start `command` without the runner's Shoal identity, keeping the one
-    /// the test gave it.
     pub fn spawn(command: &mut Command) -> Self {
         use std::os::unix::process::CommandExt as _;
         without_runner_identity(command);
@@ -781,14 +692,12 @@ impl ProcessGroup {
         self.leader.id()
     }
 
-    /// Wait for the leader to exit on its own or by another's signal.
     pub fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
         let status = self.leader.wait()?;
         self.reaped = true;
         Ok(status)
     }
 
-    /// Kill the group and wait for its leader.
     pub fn kill(self) {
         drop(self);
     }
@@ -807,7 +716,6 @@ impl Drop for ProcessGroup {
     }
 }
 
-/// `program` run from `dir` in the environment [`isolate`] gives it.
 pub fn isolated_command(program: &str, dir: &Path) -> tokio::process::Command {
     let mut command = tokio::process::Command::new(program);
     isolate(command.as_std_mut(), dir);
@@ -815,15 +723,14 @@ pub fn isolated_command(program: &str, dir: &Path) -> tokio::process::Command {
     command
 }
 
-/// The Zellij sessions whose servers run in `socket_dir`, by the names
-/// they started with: Zellij 0.46 names its sockets by an ID.
+/// Zellij 0.46 names its sockets by an ID.
 pub fn zellij_sessions(socket_dir: &Path) -> std::io::Result<Vec<String>> {
     crate::sessions::zellij::served_in(socket_dir).map_err(std::io::Error::other)
 }
 
-/// Decline Zellij's setup in `home`: from 0.46 a new home opens a floating
-/// setup wizard where Zellij finds a desktop, which refuses splits while it
-/// shows and keeps a session whose panes have closed.
+/// From 0.46 a new home opens a floating setup wizard where Zellij finds a
+/// desktop, which refuses splits while it shows and keeps a session whose panes
+/// have closed.
 pub fn decline_zellij_setup(home: &Path) {
     for data in [
         ".local/share/zellij",
@@ -839,9 +746,6 @@ pub fn decline_zellij_setup(home: &Path) {
     }
 }
 
-/// The message Shoal posted to a Happy session, decrypted from its posted
-/// `content` with `key`, the account secret for the `legacy` encryption
-/// variant or the session's key for `dataKey`, as Happy spells them.
 pub fn happy_message(variant: &str, key: &[u8], content: &[u8]) -> serde_json::Value {
     let plaintext = match variant {
         "legacy" => {

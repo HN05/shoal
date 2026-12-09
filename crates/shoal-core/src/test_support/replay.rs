@@ -1,6 +1,3 @@
-//! Replays the traces of a Quint spec, which `quint run --mbt` writes,
-//! against the decisions its actions stand for, as
-//! `docs/design/states.md#replay` says.
 use std::{
     collections::BTreeMap,
     fmt, fs,
@@ -11,8 +8,6 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
-/// The variable that names a directory of fresh traces, which a spec's
-/// ignored fresh-trace test replays instead of its corpus.
 pub const REPLAY_TRACES: &str = "SHOAL_REPLAY_TRACES";
 
 /// What `--mbt` records in each state besides the spec's variables.
@@ -20,28 +15,22 @@ const ACTION_TAKEN: &str = "mbt::actionTaken";
 const PICKS: &str = "mbt::nondetPicks";
 const META: &str = "#meta";
 
-/// What a spec's action does to the code's state `C`: the decisions it
-/// stands for, applied with the values the step picked. An error, such as
-/// a decision that refuses the step, fails the replay.
 pub type Action<C> = fn(&mut C, &Picks) -> Result<()>;
 
-/// A spec's replay: the code's state before its first step, the spec's
-/// state `S` that the code's state stands for, and each action, by the
-/// name `--mbt` records. A step whose action has no entry fails the
-/// replay, so a new action needs its decisions.
+/// A step whose action has no entry fails the replay, so a new action needs
+/// its decisions.
 pub struct Replay<C, S> {
     start: fn() -> C,
     observe: fn(&C) -> S,
     actions: BTreeMap<&'static str, Action<C>>,
 }
 
-/// The values a step picked with `nondet`, by name.
 #[derive(Debug, Default)]
 pub struct Picks(Map<String, Value>);
 
 impl Picks {
-    /// The value the step picked for `name`, which `--mbt` records as an
-    /// option that is empty when the step took another branch.
+    /// `--mbt` records a pick as an option that is empty when the step took
+    /// another branch.
     pub fn get<T: DeserializeOwned>(&self, name: &str) -> Result<T> {
         let pick = self
             .0
@@ -54,20 +43,15 @@ impl Picks {
     }
 }
 
-/// How many steps of each action a replay took.
 #[derive(Debug, Default, PartialEq)]
 pub struct Replayed(pub BTreeMap<&'static str, usize>);
 
-/// The corpus of `spec` in the testing package: the traces
-/// `scripts/spec_traces.py` writes beside the spec.
 pub fn corpus(spec: &str) -> Result<PathBuf> {
     // Read at run time: CI runs test binaries built in another checkout.
     let package = std::env::var_os("CARGO_MANIFEST_DIR").context("no CARGO_MANIFEST_DIR")?;
     Ok(Path::new(&package).join("specs/traces").join(spec))
 }
 
-/// A step of a trace: the action it took, what it picked, and the spec's
-/// variables after it, as ITF.
 struct Step {
     action: String,
     picks: Picks,
@@ -90,8 +74,7 @@ where
         }
     }
 
-    /// Replays every `.itf.json` trace in `dir`, and fails unless they take
-    /// each action: a corpus that never takes one proves nothing of it.
+    /// A corpus that never takes an action proves nothing of it.
     pub fn corpus(&self, dir: &Path) -> Result<Replayed> {
         let replayed = self.dir(dir)?;
         let missing: Vec<_> = (self.actions.keys())
@@ -106,7 +89,6 @@ where
         Ok(replayed)
     }
 
-    /// Replays every `.itf.json` trace in `dir`, in the order of their names.
     pub fn dir(&self, dir: &Path) -> Result<Replayed> {
         let mut paths = Vec::new();
         for entry in fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))? {
@@ -126,9 +108,6 @@ where
         Ok(replayed)
     }
 
-    /// Replays the trace `text`, which `name` names in a failure: takes
-    /// each step's action on the code's state, then compares the spec's
-    /// state it stands for with the step's.
     pub fn trace(&self, name: &str, text: &str) -> Result<Replayed> {
         let steps = steps(text).with_context(|| format!("cannot read the trace {name}"))?;
         let mut code = (self.start)();
@@ -149,7 +128,6 @@ where
         Ok(replayed)
     }
 
-    /// Fails unless the spec's state that `code` stands for is `step`'s.
     fn compare(&self, at: &Position, code: &C, step: &Step) -> Result<()> {
         let spec: S = decode(&step.vars).with_context(|| format!("{at}: the spec's state"))?;
         let decided = (self.observe)(code);
@@ -177,7 +155,6 @@ impl Replayed {
     }
 }
 
-/// Where a step is, for its failure.
 struct Position<'a> {
     trace: &'a str,
     step: usize,
@@ -223,7 +200,6 @@ fn decode<T: DeserializeOwned>(value: &Value) -> Result<T> {
     itf::from_value(value.clone()).map_err(|error| anyhow!("{error}"))
 }
 
-/// The paths at which `spec` and `decided` differ.
 fn differ(spec: &Value, decided: &Value, path: String, differences: &mut Vec<String>) {
     match (spec, decided) {
         (Value::Object(spec), Value::Object(decided)) => {

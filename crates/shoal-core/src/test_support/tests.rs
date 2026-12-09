@@ -98,7 +98,6 @@ async fn a_repository_above_the_temporary_directory_holds_no_test_child() -> Res
     Ok(())
 }
 
-/// Every file below `dir` with its contents.
 fn snapshot(dir: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>> {
     let mut files = BTreeMap::new();
     let mut pending = vec![dir.to_path_buf()];
@@ -115,7 +114,6 @@ fn snapshot(dir: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>> {
     Ok(files)
 }
 
-/// The paths added, removed or changed between two [`snapshot`]s.
 fn changed_files<'a>(
     before: &'a BTreeMap<PathBuf, Vec<u8>>,
     after: &'a BTreeMap<PathBuf, Vec<u8>>,

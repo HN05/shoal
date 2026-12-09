@@ -3,8 +3,6 @@ use serde_json::json;
 
 use super::*;
 
-/// A counter spec's state: `n`, which `add` raises by its pick and `log`
-/// leaves alone.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct Counter {
     n: i64,
@@ -59,7 +57,6 @@ fn trace(states: Vec<Value>) -> String {
     json!({"#meta": {"format": "ITF"}, "vars": ["n"], "states": states}).to_string()
 }
 
-/// `init`, `add` by 2, `log`, `add` by 3.
 fn counted() -> String {
     trace(vec![
         state("init", None, 0),

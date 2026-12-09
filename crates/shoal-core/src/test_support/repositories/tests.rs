@@ -3,8 +3,6 @@ use std::{fs, os::unix::fs::PermissionsExt as _, path::Path};
 use super::{commit, repository, repository_with};
 use crate::test_support::git;
 
-/// Whether Git reads `repo`'s worktree as clean, both after refreshing the
-/// index and from the stat data the index holds.
 fn assert_clean(repo: &Path) {
     assert_eq!(git(repo, &["diff-index", "--name-status", "HEAD"]), "");
     assert_eq!(git(repo, &["status", "--porcelain"]), "");

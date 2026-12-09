@@ -1,5 +1,3 @@
-//! Subvolumes faked with plain directories, so tests check which operations
-//! callers choose on any filesystem.
 use std::{
     collections::HashSet,
     fs, io,
@@ -10,7 +8,6 @@ use std::{
 
 use crate::fsutil::subvolume::Subvolumes;
 
-/// One operation a caller asked of [`FakeSubvolumes`], successful or not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
     Create(PathBuf),
@@ -18,23 +15,16 @@ pub enum Call {
     Destroy(PathBuf),
 }
 
-/// Plain directories standing in for subvolumes: creating one makes a
-/// directory, a snapshot copies one, and destroying one deletes it where
-/// the fake allows.
 #[derive(Default)]
 pub struct FakeSubvolumes {
     roots: Mutex<HashSet<PathBuf>>,
     calls: Mutex<Vec<Call>>,
-    /// Whether destroying succeeds, as for root.
     destroys: bool,
-    /// Whether creating and snapshotting fail, as on another filesystem.
     unsupported: bool,
-    /// Whether snapshots fail where creating succeeds.
     failing_snapshots: bool,
 }
 
 impl FakeSubvolumes {
-    /// A fake whose subvolumes the caller may destroy.
     #[cfg(test)]
     pub(crate) fn destroying() -> Self {
         Self {
@@ -43,7 +33,6 @@ impl FakeSubvolumes {
         }
     }
 
-    /// A fake on a filesystem without subvolumes.
     pub fn unsupported() -> Self {
         Self {
             unsupported: true,
@@ -51,7 +40,6 @@ impl FakeSubvolumes {
         }
     }
 
-    /// A fake whose snapshots fail.
     pub fn failing_snapshots() -> Self {
         Self {
             failing_snapshots: true,
@@ -59,12 +47,10 @@ impl FakeSubvolumes {
         }
     }
 
-    /// Count the existing directory `path` as a subvolume.
     pub(crate) fn add_root(&self, path: &Path) {
         self.roots.lock().unwrap().insert(path.to_owned());
     }
 
-    /// The operations asked for, in order.
     pub fn calls(&self) -> Vec<Call> {
         self.calls.lock().unwrap().clone()
     }
