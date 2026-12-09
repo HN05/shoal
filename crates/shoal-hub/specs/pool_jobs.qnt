@@ -1,11 +1,13 @@
 // One forge CI job in the hub's pool, as docs/design/runner.md (The hub
 // pools the jobs) describes it: the forge's state of the job, the pool's
 // row with its space's number, and on each machine the job's entry and
-// space and the claim's step. Each action names the code it models: the
-// hub's merge and records in `crates/shoal-hub/src/pool/jobs.rs`, the
-// claimer's steps in `worker.rs`, deciding as `decide.rs` and
-// `jobs/decide.rs` do, and the runner's polls and claims in
-// `crates/shoal-runner/src/jobs`.
+// space, the claim's step and the job room its admission holds. Each action
+// names the code it models: the hub's merge and records in
+// `crates/shoal-hub/src/pool/jobs.rs`, its offers and bids in `offers.rs`
+// and `bids.rs`, the claimer's steps in `worker.rs`, deciding as
+// `decide.rs` and `jobs/decide.rs` do, admission in
+// `crates/shoal-agents/src/queue/limits.rs`, and the runner's polls and
+// claims in `crates/shoal-runner/src/jobs`.
 //
 // Every step that waits on another machine is an action of its own, so the
 // simulator tries the hub going away and coming back between them.
@@ -14,6 +16,9 @@ module pool_jobs {
   // No machine, and a runner that is none of Shoal's.
   pure val NONE = ""
   pure val OTHER = "other"
+  // The jobs each machine's admission starts at once, as
+  // `machine.max_jobs` or its memory allows.
+  pure val MAX_JOBS = 1
 
   // What the forge says of the job: it waits for a runner, a runner took
   // it, or its run was cancelled.
@@ -25,8 +30,10 @@ module pool_jobs {
   // the job.
   type Row = NoRow | Waiting | Granted(str) | Recorded(str)
 
-  // A machine's claim of the job (`claims::Step`), none without one.
-  type Step = NoClaim | Claimed | Queued
+  // A machine's claim of the job (`claims::Step`), none without one: its
+  // bid, its grant before it queued the job, the job it won and queued, or
+  // the job it queued itself without the hub.
+  type Step = NoClaim | Bidding | Claimed | Won | Queued
 
   // The job's entry on a machine: none, waiting in the queue, or admitted,
   // which starts the forge's runner.
@@ -45,7 +52,17 @@ module pool_jobs {
     // The number of each machine's space of the job, 0 without one.
     space: str -> int,
     step: str -> Step,
-    paused: str -> bool,
+    // Whether each machine goes dark: it pauses, goes away, or announced a
+    // sleep or a shutdown.
+    dark: str -> bool,
+    // Whether each machine's runner found the repository's permit pool
+    // full.
+    permitsFull: str -> bool,
+    // The other jobs each machine runs, which its admission started.
+    local: str -> int,
+    // Whether the hub holds each machine's runner labels for the job's
+    // repository, from its reports.
+    reported: str -> bool,
     // The runners that started the job.
     started: Set[str],
     // The pool's revisions, which order reads and grants.
@@ -70,7 +87,10 @@ module pool_jobs {
       entry: MACHINES.mapBy(m => NoEntry),
       space: MACHINES.mapBy(m => 0),
       step: MACHINES.mapBy(m => NoClaim),
-      paused: MACHINES.mapBy(m => false),
+      dark: MACHINES.mapBy(m => false),
+      permitsFull: MACHINES.mapBy(m => false),
+      local: MACHINES.mapBy(m => 0),
+      reported: MACHINES.mapBy(m => false),
       started: Set(),
       clock: 0,
       recordedAt: -1,
@@ -83,6 +103,20 @@ module pool_jobs {
   def ownJob(m: str): bool =
     st.entry.get(m) != NoEntry and st.step.get(m) == NoClaim
 
+  // Whether `m`'s claim holds job room for the job, apart from its entry:
+  // from its bid until admission starts the job (`held_jobs`).
+  def holdsRoom(s: State, m: str): bool =
+    Set(Bidding, Claimed, Won).contains(s.step.get(m)) and s.entry.get(m) != Admitted
+
+  // The jobs `m`'s admission counts: those it runs, the job if it started
+  // it here, and the claim's held room.
+  def jobsIn(s: State, m: str): int =
+    s.local.get(m)
+      + (if (s.entry.get(m) == Admitted) 1 else 0)
+      + (if (holdsRoom(s, m)) 1 else 0)
+
+  def hasRoom(m: str): bool = jobsIn(st, m) < MAX_JOBS
+
   def setEntry(s: State, m: str, entry: Entry, space: int): State = { ...s,
     entry: s.entry.set(m, entry),
     space: s.space.set(m, space),
@@ -90,15 +124,16 @@ module pool_jobs {
 
   // ---- The hub
 
-  // A report of `m`'s poll that lists the job (`merge_report`): the pool
-  // adds it, in the space `m` queued it in if it did. A copy `m` queued
-  // itself stays its claim, in its space, where the pool lacks the job or
-  // no machine claims it; `m` drops its copy of a job another machine
-  // claims. One `m` admitted stays its claim. A row `m` recorded before the
-  // report read its claims, which it then held neither as an entry nor as a
-  // claim, waits again, as when the reply that granted it never came. The
-  // code orders both by the pool's revisions, the read by the latest one
-  // its machine heard of before it polled.
+  // A report of `m`'s poll that lists the job (`merge_report`): the hub
+  // keeps the labels `m`'s runner polled for, and the pool adds the job, in
+  // the space `m` queued it in if it did. A copy `m` queued itself stays its
+  // claim, in its space, where the pool lacks the job or no machine claims
+  // it; `m` drops its copy of a job another machine claims. One `m` admitted
+  // stays its claim. A row `m` recorded before the report read its claims,
+  // which it then held neither as an entry nor as a claim, waits again, as
+  // when the reply that granted it never came. The code orders both by the
+  // pool's revisions, the read by the latest one its machine heard of before
+  // it polled.
   action reportListed(m: str): bool = all {
     st.hubUp,
     st.forge == Listed,
@@ -124,6 +159,7 @@ module pool_jobs {
       clock: st.clock + 1,
       recordedAt: if (keeps) st.clock else if (lost) -1 else st.recordedAt,
       readAt: st.readAt.set(m, -1),
+      reported: st.reported.set(m, true),
     },
   }
 
@@ -134,6 +170,15 @@ module pool_jobs {
     st.forge != Listed,
     st.row != NoRow,
     st' = { ...st, row: NoRow, number: 0 },
+  }
+
+  // The hub grants the job to one of its bidders (`arbitrate_job`), which
+  // records its space.
+  action grant(m: str): bool = all {
+    st.hubUp,
+    st.row == Waiting,
+    st.step.get(m) == Bidding,
+    st' = { ...st, row: Granted(m), step: st.step.set(m, Claimed) },
   }
 
   action hubGoes = all {
@@ -161,7 +206,7 @@ module pool_jobs {
   // ---- A machine
 
   // `m` reads its claims into its report (`report_jobs`), which may then
-  // stay in flight past a timeout while `m` claims and confirms.
+  // stay in flight past a timeout while `m` bids and confirms.
   action readReport(m: str): bool = all {
     st.readAt.get(m) < 0,
     st' = { ...st,
@@ -199,37 +244,55 @@ module pool_jobs {
     st' = { ...st, step: st.step.set(m, Queued) },
   }
 
-  // `m` claims the waiting job, which its runner takes (`claim_next`).
-  action claim(m: str): bool = all {
+  // `m`'s admission picks the job the hub offers it, which the hub offers
+  // only once it holds `m`'s labels, and holds the job's room while `m` bids
+  // for it (`hold_pooled`). A machine that goes dark or found its permits
+  // full bids for nothing.
+  action bid(m: str): bool = all {
     st.hubUp,
     st.row == Waiting,
-    not(st.paused.get(m)),
+    st.reported.get(m),
+    not(st.dark.get(m)),
+    not(st.permitsFull.get(m)),
+    st.step.get(m) == NoClaim,
     st.entry.get(m) == NoEntry,
-    st' = { ...st, row: Granted(m), step: st.step.set(m, Claimed) },
+    hasRoom(m),
+    st' = { ...st, step: st.step.set(m, Bidding) },
   }
 
-  // `m` queues the job it was granted in the pool's space under its
-  // number (`queue_claimed_job`).
-  action queueClaimed(m: str): bool = all {
+  // `m`'s bid loses, as the hub granted another machine or the job left the
+  // pool, or never reached the hub, which frees its room (`drop_bid`).
+  action loseBid(m: str): bool = all {
+    st.step.get(m) == Bidding,
+    or { not(st.hubUp), st.row != Waiting },
+    st' = { ...st, step: st.step.set(m, NoClaim) },
+  }
+
+  // `m` queues the job it won in the pool's space under its number, in the
+  // room its claim holds (`queue_claimed_job`).
+  action queueWon(m: str): bool = all {
     st.step.get(m) == Claimed,
     st.row == Granted(m),
-    st' = { ...setEntry(st, m, InQueue, st.number), step: st.step.set(m, Queued) },
+    st' = { ...setEntry(st, m, InQueue, st.number), step: st.step.set(m, Won) },
   }
 
   // `m` confirms it queued the job, which keeps the row as its claim.
   action confirm(m: str): bool = all {
     st.hubUp,
-    st.step.get(m) == Queued,
+    st.step.get(m) == Won,
     st.row == Granted(m),
     st' = { ...st, row: Recorded(m), clock: st.clock + 1, recordedAt: st.clock },
   }
 
   // Admission starts the job here, before the forge's runner takes it. A
+  // won job starts in the room its claim held; any other needs room. A
   // claim stays until the runner launches (`Runner::claimed_job`).
   action admit(m: str): bool = all {
     st.forge == Listed,
     st.entry.get(m) == InQueue,
-    not(st.paused.get(m)),
+    not(st.dark.get(m)),
+    not(st.permitsFull.get(m)),
+    or { st.step.get(m) == Won, hasRoom(m) },
     st' = setEntry(st, m, Admitted, st.space.get(m)),
   }
 
@@ -250,21 +313,27 @@ module pool_jobs {
     st' = { ...st, forge: Taken(m), started: st.started.union(Set(m)) },
   }
 
-  // `m` gives back a job it claimed that waits here, as it pauses or the
-  // job waited too long: it takes the entry out here first
+  // `m` gives back at once a job it claimed that waits here and cannot
+  // start: it goes dark, or its permit pool filled between the grant and
+  // the runner's claim. It takes the entry out here first
   // (`drop_claimed_job`).
   action dropClaimed(m: str): bool = all {
-    st.step.get(m) == Queued,
+    Set(Claimed, Won, Queued).contains(st.step.get(m)),
     st.entry.get(m) == InQueue,
+    or { st.dark.get(m), st.permitsFull.get(m) },
     st' = setEntry(st, m, NoEntry, 0),
   }
 
   // `m` gives the job back to the pool, which keeps its number, and
-  // forgets its claim (`release_job`).
+  // forgets its claim (`release_job`): one that left its queue, or a bid or
+  // a grant not queued yet as `m` goes dark.
   action release(m: str): bool = all {
     st.hubUp,
-    st.step.get(m) == Queued,
     st.entry.get(m) == NoEntry,
+    or {
+      Set(Won, Queued).contains(st.step.get(m)),
+      Set(Bidding, Claimed).contains(st.step.get(m)) and st.dark.get(m),
+    },
     st' = { ...st,
       row: if (st.row == Recorded(m) or st.row == Granted(m)) Waiting else st.row,
       recordedAt: if (st.row == Recorded(m)) -1 else st.recordedAt,
@@ -272,16 +341,40 @@ module pool_jobs {
     },
   }
 
-  action pause(m: str): bool = all {
-    not(st.paused.get(m)),
-    st' = { ...st, paused: st.paused.set(m, true) },
+  action goDark(m: str): bool = all {
+    not(st.dark.get(m)),
+    st' = { ...st, dark: st.dark.set(m, true) },
   }
 
-  // The job's start fails here before its runner launches, as its checkout
-  // does, which passes it over and takes its entry out
-  // (`pass_over_claimed`). A claimed job's claim stays, so the job goes back
-  // to the pool.
-  action startFails(m: str): bool = all {
+  // The runner finds the repository's permit pool full, as another job
+  // took its last permit, or a permit frees.
+  action permitsFill(m: str): bool = all {
+    not(st.permitsFull.get(m)),
+    st' = { ...st, permitsFull: st.permitsFull.set(m, true) },
+  }
+
+  action permitsFree(m: str): bool = all {
+    st.permitsFull.get(m),
+    st' = { ...st, permitsFull: st.permitsFull.set(m, false) },
+  }
+
+  // Admission starts another job of `m`'s own, in room no claim holds.
+  action localStarts(m: str): bool = all {
+    not(st.dark.get(m)),
+    hasRoom(m),
+    st' = { ...st, local: st.local.set(m, st.local.get(m) + 1) },
+  }
+
+  action localEnds(m: str): bool = all {
+    st.local.get(m) > 0,
+    st' = { ...st, local: st.local.set(m, st.local.get(m) - 1) },
+  }
+
+  // The job's start fails or is stopped here before its runner launches, as
+  // its checkout fails or `shoal stop` stops it, which passes it over and
+  // takes its entry out (`pass_over_claimed`). A claimed job's claim stays,
+  // so the job goes back to the pool.
+  action startEnds(m: str): bool = all {
     or {
       st.entry.get(m) == InQueue,
       st.entry.get(m) == Admitted and st.step.get(m) != NoClaim,
@@ -305,19 +398,25 @@ module pool_jobs {
       readReport(m),
       reportListed(m),
       reportUnlisted(m),
+      grant(m),
       queueHere(m),
       forgetUnlisted(m),
-      claim(m),
       keepClaim(m),
-      queueClaimed(m),
+      bid(m),
+      loseBid(m),
+      queueWon(m),
       confirm(m),
       admit(m),
       launch(m),
       runnerTakes(m),
       dropClaimed(m),
       release(m),
-      pause(m),
-      startFails(m),
+      goDark(m),
+      permitsFill(m),
+      permitsFree(m),
+      localStarts(m),
+      localEnds(m),
+      startEnds(m),
       jobEnds(m),
     },
   }
@@ -329,21 +428,31 @@ module pool_jobs {
 
   // While the hub answers, the job waits in one queue at a time: the
   // pool's, or the one machine's that claimed it.
-  val oneQueue = MACHINES.filter(m => st.step.get(m) == Queued and st.entry.get(m) == InQueue)
-    .size() <= 1
+  val oneQueue = MACHINES.filter(m =>
+    Set(Won, Queued).contains(st.step.get(m)) and st.entry.get(m) == InQueue
+  ).size() <= 1
 
-  // A job the pool lets any machine claim waits in no machine's queue as
+  // A job the pool lets any machine bid for waits in no machine's queue as
   // that machine's claim.
   val pooledWaitsNowhereElse = st.row == Waiting implies
-    MACHINES.forall(m => not(st.step.get(m) == Queued and st.entry.get(m) != NoEntry))
+    MACHINES.forall(m => not(Set(Won, Queued).contains(st.step.get(m)) and st.entry.get(m) != NoEntry))
 
   // A machine that queued a job it claimed keeps the pool's number for it.
   val claimKeepsTheNumber = MACHINES.forall(m =>
-    (st.step.get(m) == Queued and st.entry.get(m) == InQueue and st.row != NoRow)
+    (Set(Won, Queued).contains(st.step.get(m)) and st.entry.get(m) == InQueue and st.row != NoRow)
       implies st.space.get(m) == st.number)
 
   // The pool keeps a number for each row, and none without one.
   val rowHoldsANumber = (st.row == NoRow) iff (st.number == 0)
+
+  // A machine holds a claimed job only while its admission had room for
+  // it: the room its claim holds counts with its other jobs, within its
+  // limit.
+  val claimsHoldRoom = MACHINES.forall(m => jobsIn(st, m) <= MAX_JOBS)
+
+  // Only a machine the hub holds labels of bids for the job.
+  val bidsOnlyByReporters = MACHINES.forall(m =>
+    st.step.get(m) == Bidding implies st.reported.get(m))
 
   val invariants = and {
     startsOnce,
@@ -351,12 +460,15 @@ module pool_jobs {
     pooledWaitsNowhereElse,
     claimKeepsTheNumber,
     rowHoldsANumber,
+    claimsHoldRoom,
+    bidsOnlyByReporters,
   }
 
   // ---- Scenarios
 
   // Two machines report one job, which the pool keeps once with one
-  // number; one claims it and runs it under that number.
+  // number; both bid, and the one the hub grants runs it under that number
+  // in the room its bid held.
   run aJobPoolsOnceAndRunsUnderItsNumberTest =
     init
       .then(readReport("m1"))
@@ -364,8 +476,11 @@ module pool_jobs {
       .then(readReport("m2"))
       .then(reportListed("m2"))
       .expect(st.row == Waiting and st.number == 1)
-      .then(claim("m2"))
-      .then(queueClaimed("m2"))
+      .then(bid("m1"))
+      .then(bid("m2"))
+      .then(grant("m2"))
+      .then(loseBid("m1"))
+      .then(queueWon("m2"))
       .then(confirm("m2"))
       .expect(st.space.get("m2") == 1 and st.entry.get("m1") == NoEntry)
       .then(admit("m2"))
@@ -373,22 +488,94 @@ module pool_jobs {
       .then(runnerTakes("m2"))
       .expect(st.started == Set("m2") and invariants)
 
-  // A machine that pauses gives back the job it claimed, which waits in the
-  // pool with its number for the other machine.
-  run aPausedClaimerGivesTheJobBackTest =
+  // A machine whose runner never reported the job's repository gets no
+  // offer of it.
+  run aMachineThatNeverReportedBidsForNothingTest =
     init
       .then(readReport("m1"))
       .then(reportListed("m1"))
-      .then(claim("m1"))
-      .then(queueClaimed("m1"))
+      .then(bid("m2"))
+      .fail()
+
+  // A won job whose machine's admission then starts its own work keeps its
+  // room: the local work takes none of it, and the job waits there without
+  // going back.
+  run aWonJobKeepsItsRoomTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(queueWon("m1"))
+      .then(localStarts("m1"))
+      .fail()
+
+  // A machine that goes dark gives back the job it won, which waits in the
+  // pool with its number for the other machine.
+  run aDarkClaimerGivesTheJobBackTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(readReport("m2"))
+      .then(reportListed("m2"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(queueWon("m1"))
       .then(confirm("m1"))
-      .then(pause("m1"))
+      .then(goDark("m1"))
       .then(dropClaimed("m1"))
       .then(release("m1"))
       .expect(st.row == Waiting and st.number == 1)
-      .then(claim("m2"))
-      .then(queueClaimed("m2"))
+      .then(bid("m2"))
+      .then(grant("m2"))
+      .then(queueWon("m2"))
       .expect(st.space.get("m2") == 1 and invariants)
+
+  // A machine that goes dark while it bids gives the job back before it
+  // queues it.
+  run aDarkBidderGivesTheGrantBackTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(goDark("m1"))
+      .then(release("m1"))
+      .expect(st.row == Waiting and st.step.get("m1") == NoClaim and invariants)
+
+  // The permit pool fills between the grant and the runner's claim: the
+  // machine gives the job back at once and bids no more while its permits
+  // stay busy.
+  run aPermitRaceGivesTheJobBackTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(queueWon("m1"))
+      .then(permitsFill("m1"))
+      .then(dropClaimed("m1"))
+      .then(release("m1"))
+      .expect(st.row == Waiting and invariants)
+      .then(bid("m1"))
+      .fail()
+
+  // A won job stopped after admission, before its runner launches, keeps
+  // its claim until the machine gives it back, and then waits in the pool
+  // with its number.
+  run aStoppedStartGivesTheJobBackTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(queueWon("m1"))
+      .then(confirm("m1"))
+      .then(admit("m1"))
+      .then(startEnds("m1"))
+      .expect(st.step.get("m1") == Won and invariants)
+      .then(release("m1"))
+      .expect(st.row == Waiting and st.number == 1 and invariants)
 
   // A job another runner took leaves the pool with its number.
   run aJobAnotherRunnerTookLeavesThePoolTest =
@@ -411,6 +598,7 @@ module pool_jobs {
       .then(reportListed("m1"))
       .expect(st.row == Recorded("m1") and st.number == 1 and st.entry.get("m1") == InQueue)
       .then(keepClaim("m1"))
+      .then(goDark("m1"))
       .then(dropClaimed("m1"))
       .then(release("m1"))
       .expect(st.row == Waiting and st.number == 1 and invariants)
@@ -425,14 +613,14 @@ module pool_jobs {
       .then(hubComes)
       .then(readReport("m1"))
       .then(reportListed("m1"))
-      .then(startFails("m1"))
+      .then(startEnds("m1"))
       .then(readReport("m1"))
       .then(reportListed("m1"))
       .expect(st.row == Waiting and st.number == 1 and invariants)
 
   // A copy a machine queued while the hub was away and admitted, which the
   // forge still lists, takes over the row the pool holds for another
-  // machine to claim, so no other machine claims it meanwhile.
+  // machine to bid for, so no other machine wins it meanwhile.
   run anAdmittedCopyTakesOverAWaitingRowTest =
     init
       .then(hubGoes)
@@ -446,31 +634,18 @@ module pool_jobs {
       .expect(st.row == Recorded("m1") and st.number == st.space.get("m1") and invariants)
 
   // A report a timeout left in flight, which read the machine's claims
-  // before it claimed the job, leaves the grant the machine recorded since.
+  // before it won the job, leaves the grant the machine recorded since.
   run aReportReadBeforeAGrantLeavesItTest =
     init
       .then(readReport("m2"))
       .then(reportListed("m2"))
       .then(readReport("m1"))
-      .then(claim("m1"))
-      .then(queueClaimed("m1"))
+      .then(reportListed("m1"))
+      .then(readReport("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(queueWon("m1"))
       .then(confirm("m1"))
       .then(reportListed("m1"))
       .expect(st.row == Recorded("m1") and invariants)
-
-  // A claimed job whose start fails after admission, before its runner
-  // launches, keeps its claim until the machine gives it back, and then
-  // waits in the pool with its number.
-  run anAdmittedStartThatFailsGivesTheJobBackTest =
-    init
-      .then(readReport("m1"))
-      .then(reportListed("m1"))
-      .then(claim("m1"))
-      .then(queueClaimed("m1"))
-      .then(confirm("m1"))
-      .then(admit("m1"))
-      .then(startFails("m1"))
-      .expect(st.step.get("m1") == Queued and invariants)
-      .then(release("m1"))
-      .expect(st.row == Waiting and st.number == 1 and invariants)
 }

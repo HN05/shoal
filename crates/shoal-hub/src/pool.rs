@@ -3,7 +3,7 @@
 //! start's only record until its claimer records the space. Each machine
 //! calls these operations, which go through the hub; the hub's own machine
 //! answers them itself.
-use std::{collections::HashSet, time::Duration};
+use std::collections::HashSet;
 
 use anyhow::{Context as _, Result, anyhow, ensure};
 use shoal_ids::{
@@ -16,22 +16,16 @@ use shoal_protocol::{
         Member,
         directory::{Directory, Listed},
         link::{Call, Reply},
-        pool::{BidOutcome, Claimable, PoolEntry, PooledTask},
+        pool::{BidOutcome, PoolEntry, PooledTask},
         routing::{Told, Vouched},
     },
-    placement::{
-        Policy,
-        snapshot::{Capacity, Machine, Snapshot},
-    },
+    placement::snapshot::Capacity,
     protocol::{Body, Operation},
     space_names::SpaceSelector,
 };
-use shoal_schedule::placement::{
-    Balanced, Placer,
-    pool::{Bid, job_claim_delay},
-};
+use shoal_schedule::placement::pool::Bid;
 
-use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};
+use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
 mod assignees;
 pub(crate) mod bids;
@@ -56,8 +50,8 @@ pub fn claimed_space_unsettled(state: &shoal_store::State, space: &SpaceId) -> b
     claims::step_of(state, space) == Some(claims::Step::Claimed)
 }
 
-/// Every claim of a pooled start this machine holds, from its bid until
-/// the hub settles its grant.
+/// Every claim of a pooled start or CI job this machine holds, from its bid
+/// until the hub settles its grant.
 pub fn pool_claims(state: &shoal_store::State) -> Vec<claims::Claimed> {
     claims::all(state)
 }
@@ -135,36 +129,6 @@ impl Hub {
         }
     }
 
-    /// The pooled CI jobs this machine may claim, each with how long it
-    /// holds back its claim for the machines placement ranks ahead of it.
-    async fn claimable(&self, daemon: &dyn Daemon) -> Result<Vec<Claimable>> {
-        if self.is_hub(daemon) {
-            let own = self.own_member().await?;
-            return self.claimable_for(daemon, &own).await;
-        }
-        match self.through_hub(Call::Claimable).await? {
-            Reply::Claimable(claimable) => Ok(claimable),
-            reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
-        }
-    }
-
-    /// This machine's claim of the pooled CI job of `space`, which the hub
-    /// grants it until it confirms it queued the job: the task, none once
-    /// another machine claimed it or it left the pool.
-    async fn claim_task(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<Option<PooledTask>> {
-        if self.is_hub(daemon) {
-            let own = self.own_member().await?;
-            return self.record_task_claim(&own, space).await;
-        }
-        let call = Call::ClaimTask {
-            space: space.clone(),
-        };
-        match self.through_hub(call).await? {
-            Reply::TaskClaimed(task) => Ok(task.map(|task| *task)),
-            reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
-        }
-    }
-
     /// Hold room in this machine's queue for the pooled task of `space` in
     /// `repository`, of `work`, which its admission picked, and have the
     /// pool's worker bid for it, saying whether this machine starts it only
@@ -187,23 +151,24 @@ impl Hub {
         Ok(())
     }
 
-    /// This machine's bid, of `capacity`, for the pooled start of `space`,
+    /// This machine's bid, of `capacity`, for the pooled task of `space`,
     /// which it starts only by displacing running work where it
-    /// `displaces`: the start where the hub granted it to this machine, at
-    /// once or once the bids' window closed.
+    /// `displaces`, and asks for `now` as `shoal queue start` does: the task
+    /// where the hub granted it to this machine, at once or once the bids'
+    /// window closed.
     async fn bid(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
         capacity: Capacity,
-        displaces: bool,
+        (displaces, now): (bool, bool),
     ) -> Result<BidOutcome> {
         if self.is_hub(daemon) {
             let bid = Bid {
                 machine: self.own_member().await?,
                 capacity,
                 displaces,
-                now: false,
+                now,
             };
             return self.record_bid(daemon, space, bid).await;
         }
@@ -211,6 +176,7 @@ impl Hub {
             space: space.clone(),
             capacity,
             displaces,
+            now,
         };
         match self.through_hub(call).await? {
             Reply::Bid(outcome) => Ok(outcome),
@@ -299,33 +265,6 @@ impl Hub {
         self.pool_changed();
         self.settle_pooled(daemon, settled).await;
         Ok(number)
-    }
-
-    /// As the hub: the ungranted CI jobs `machine` may claim, which it can
-    /// run and placement ranks it for, each with its claim's delay.
-    pub(crate) async fn claimable_for(
-        &self,
-        daemon: &dyn Daemon,
-        machine: &MemberId,
-    ) -> Result<Vec<Claimable>> {
-        let entries = self.local_pool_entries().await?;
-        let members = self.local_hub_overview(daemon).await?.members;
-        let policy = self.config.current().machine.hub.placement;
-        Ok(claimable(entries, (&members, policy), machine))
-    }
-
-    /// As the hub: grant `machine` the CI job of `space`; none for a start,
-    /// which goes by bids.
-    pub(crate) async fn record_task_claim(
-        &self,
-        machine: &MemberId,
-        space: &SpaceId,
-    ) -> Result<Option<PooledTask>> {
-        let entry = self.pool_entry(space).await?;
-        if entry.is_none_or(|entry| entry.task.job().is_none()) {
-            return Ok(None);
-        }
-        self.grant_pooled(space, machine).await
     }
 
     /// As the hub: drop the task of `space` granted to `machine`, which
@@ -441,36 +380,6 @@ impl Hub {
         let entries = self.unrecorded_pool_entries().await?;
         Ok((entries.iter()).map(|entry| entry.listed(&own)).collect())
     }
-}
-
-/// The ungranted CI jobs of `entries` that `machine`, among `members`, may
-/// claim under the hub's placement `policy`, each with the delay of its
-/// claim. Under `local`, which keeps work where it is found, any machine
-/// that found a job claims it at once. A start goes by bids instead.
-fn claimable(
-    entries: Vec<PoolEntry>,
-    (members, policy): (&[Member], Policy),
-    machine: &MemberId,
-) -> Vec<Claimable> {
-    let claimable = |entry: &PoolEntry| entry.grant.is_none() && entry.task.job().is_some();
-    (entries.into_iter().filter(claimable))
-        .map(|entry| {
-            let origin = entry.task.request.origin.as_deref();
-            let machines: Vec<Machine> = placed_machines(members.iter(), origin);
-            let snapshot = Snapshot {
-                request: entry.task.request.clone(),
-                machines,
-            };
-            let delay = match policy {
-                Policy::Local => Duration::ZERO,
-                _ => job_claim_delay(&Balanced.place(&snapshot), machine),
-            };
-            Claimable {
-                task: entry.task,
-                delay_seconds: delay.as_secs(),
-            }
-        })
-        .collect()
 }
 
 fn delivered(reply: Reply) -> Result<()> {

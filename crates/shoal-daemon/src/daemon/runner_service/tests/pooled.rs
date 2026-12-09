@@ -146,38 +146,6 @@ async fn a_job_given_back_leaves_with_its_space() {
 }
 
 #[tokio::test]
-async fn the_runner_takes_only_a_job_whose_labels_it_has() {
-    let fixture = fixture(Vec::new(), "").await;
-    let manager = &fixture.manager;
-    let origin = origin(&fixture).await;
-    let runner = &manager.runner;
-    let takes = |job: QueuedJob, origin: String| async move {
-        runner
-            .takes_pooled_job(&**manager, &origin, &job)
-            .await
-            .unwrap()
-    };
-    assert!(takes(queued("h1", &["shoal"]), origin.clone()).await);
-    assert!(!takes(queued("h2", &["gpu"]), origin).await);
-    let elsewhere = takes(queued("h3", &["shoal"]), "elsewhere".into()).await;
-    assert!(!elsewhere, "a repository this machine lacks");
-}
-
-#[tokio::test]
-async fn the_runner_takes_no_job_of_a_repository_whose_permit_pool_it_found_full() {
-    let fixture = fixture(Vec::new(), "").await;
-    let manager = &fixture.manager;
-    let origin = origin(&fixture).await;
-    let job = queued("h1", &["shoal"]);
-    manager
-        .runner
-        .jobs()
-        .found_permits_busy(&fixture.repository);
-    let takes = manager.runner.takes_pooled_job(&**manager, &origin, &job);
-    assert!(!takes.await.unwrap(), "it would give the job back again");
-}
-
-#[tokio::test]
 async fn the_runner_runs_a_job_whose_labels_it_has_whatever_its_room() {
     let fixture = fixture(Vec::new(), "").await;
     let manager = &fixture.manager;
@@ -197,4 +165,7 @@ async fn the_runner_runs_a_job_whose_labels_it_has_whatever_its_room() {
     };
     assert!(runs(queued("h1", &["shoal"])).await, "a full permit pool");
     assert!(!runs(queued("h2", &["gpu"])).await, "a label it lacks");
+    let job = queued("h3", &["shoal"]);
+    let elsewhere = (manager.runner).runs_pooled_job(&**manager, "elsewhere", &job);
+    assert!(!elsewhere.await.unwrap(), "a repository this machine lacks");
 }

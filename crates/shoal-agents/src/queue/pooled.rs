@@ -60,7 +60,7 @@ impl PooledOffer {
     }
 }
 
-/// The ID the pooled start of `space` takes among the queue's entries, as
+/// The ID the pooled task of `space` takes among the queue's entries, as
 /// an offer and as a claim the hub granted.
 pub(super) fn entry_id(space: &SpaceId) -> QueueEntryId {
     QueueEntryId::from(format!("pooled-{space}"))

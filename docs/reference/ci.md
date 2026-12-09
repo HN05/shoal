@@ -379,26 +379,28 @@ it, and `shoal queue` lists it after the machines' queues. The hub removes a
 job once a report read after its last sighting no longer lists it, which frees
 its number.
 
-A machine claims a job from the pool once its [job admission](#job-admission)
-has room, which it counts apart from the heavy agents' room, its runner takes
-the job's repository and labels, and it has not passed the job over. It waits 15 seconds for each machine the hub's placement
-ranks ahead of it, which may claim the job first: an `intermittent` machine
-with room ranks before an `always_on` one. The claim queues the job on that
-machine under the same space and number, and no other machine lists it.
+The hub offers a job to each machine whose runner polls the job's
+repository for labels that cover the job's. A machine bids for a job its
+[job admission](#job-admission) has room for, and the hub grants it to one
+bidder: at once where one machine takes the job, else after a window of two
+seconds, an `intermittent` machine with free room before an `always_on`
+one. Under `placement = "local"`, the first bid wins. The winner queues the
+job under the same space and number, and starts it first in the room its bid
+held. No other machine lists it.
 
-Until the forge's runner takes it, a machine gives back a job it claimed and
-cannot start: when it pauses, goes away or announces a sleep or a shutdown,
-or when the job still waits there 15 seconds after the claim. The job returns
-to the pool with its space and number. `shoal queue start` on a job in the
-pool claims it for the calling machine and starts it there. `shoal queue
-cancel` takes it out of the pool, which then ignores reports of it for an
-hour.
+Until the forge's runner takes it, a machine gives back at once a job it won
+and cannot start: when it pauses, goes away or announces a sleep or a
+shutdown, or when its `runner.permit` pool filled meanwhile. The job
+returns to the pool with its space and number. `shoal queue start` on a job
+in the pool wins it for the calling machine at once and starts it there.
+`shoal queue cancel` takes it out of the pool, which then ignores reports of
+it for an hour.
 
 A machine in no network, or whose hub does not answer within 3 seconds, queues
 the jobs it reads itself, each in a space of its own. Once the hub answers,
 its next report gives the pool the jobs it queued, with their spaces and
-numbers, as this machine's claims, which it gives back if it cannot start
-them soon.
+numbers, as this machine's claims, which it gives back as it gives back a
+job it won.
 
 The queue also passes over a PR's job once the PR has a newer head: at the
 next read of the waiting jobs, whatever holds it back, or when the queue

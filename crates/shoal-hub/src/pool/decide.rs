@@ -1,7 +1,6 @@
-//! What a machine does about the pooled starts and CI jobs it claimed,
-//! which CI job it claims next, and which pooled tasks the hub offers a
-//! machine: decisions over what the hub lists and what the machine
-//! records, without I/O.
+//! What a machine does about the pooled starts and CI jobs it claimed, and
+//! which pooled tasks the hub offers a machine: decisions over what the hub
+//! lists and what the machine records, without I/O.
 use shoal_selectors::Selector;
 use std::{
     collections::{HashMap, HashSet},
@@ -13,14 +12,13 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::pool::CarriedLogin;
 use shoal_protocol::hub::{
     Member,
-    pool::{Claimable, Offer, PoolEntry, PooledTask},
+    pool::{Offer, PoolEntry, PooledTask},
     routing::Vouched,
 };
 use shoal_protocol::placement::snapshot::{Capacity, Machine, Request, Snapshot};
 use shoal_protocol::priority::Priority;
 use shoal_protocol::{model::QueuedJob, space_names::SpaceName};
 use shoal_schedule::placement::{Balanced, Placer, fitting::Fits};
-use tokio::time::Instant;
 
 use super::{claims::Step, jobs::labels::Labels};
 use crate::daemon::{ClaimedJob, PooledStart};
@@ -130,17 +128,6 @@ pub(super) fn record_job(job: ClaimedJob) -> RecordJob {
     }
 }
 
-/// How long a machine that gave a CI job back leaves it to the others before
-/// it claims it again: its own wait and the claim step of the machine
-/// ranked next, so that one has its turn.
-pub(super) const RECLAIM_AFTER: Duration = Duration::from_secs(30);
-
-/// Whether a machine that gave a CI job back at `given_back` may claim it
-/// again at `now`.
-pub(super) fn reclaims(given_back: Instant, now: Instant) -> bool {
-    now.duration_since(given_back) >= RECLAIM_AFTER
-}
-
 /// What the space above the pooled start of space `number` named `name`
 /// hears once a hold, a done mark or a space below kept its space, which a
 /// crash cut off before its launch was queued: nothing starts its agent but
@@ -217,32 +204,10 @@ pub(super) fn record(step: Step, start: Option<PooledStart>) -> Record {
     }
 }
 
-/// Whether a machine of `room` admits new work, and so claims CI jobs,
-/// which `machine.max_jobs` limits apart from agents: the runner says
-/// whether it has room for each.
+/// Whether a machine of `room` admits new work, rather than going dark as
+/// it pauses or goes away.
 pub(super) fn admits(room: &Capacity) -> bool {
     room.paused.is_none() && !room.away
-}
-
-/// The CI job among `claimable` to claim now: the highest priority, then
-/// the longest queued, of those whose delay has passed since `seen` first
-/// saw them.
-pub(super) fn next_claim<'a>(
-    claimable: &'a [Claimable],
-    seen: &HashMap<SpaceId, Instant>,
-    now: Instant,
-) -> Option<&'a Claimable> {
-    let due = |claimable: &&Claimable| {
-        let first = seen.get(&claimable.task.space).copied().unwrap_or(now);
-        now.saturating_duration_since(first) >= claimable.delay()
-    };
-    (claimable.iter().filter(due)).min_by(|a, b| {
-        let key = |claimable: &Claimable| {
-            let priority = claimable.task.priority.unwrap_or_default();
-            (std::cmp::Reverse(priority), claimable.task.queued_at)
-        };
-        key(a).cmp(&key(b))
-    })
 }
 
 /// The ungranted tasks of `entries` that no stop holds and `machine`, as

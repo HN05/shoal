@@ -458,8 +458,8 @@ also says how the machines take turns to probe a key.
 CI jobs go through the same admission and order as agents. A waiting job's
 entry names its [task space](spaces.md#task-spaces), whose priority it never
 takes. On a machine joined to a hub, a job waits in the hub's
-[pool](runner.md#the-hub-pools-the-jobs) until a machine claims it, which
-queues it there.
+[pool](runner.md#the-hub-pools-the-jobs) until a machine's admission wins
+it, as [Pooled starts](#pooled-starts) says, which queues it there.
 `machine.max_jobs` caps their count apart from agents'. No count caps jobs by
 default, since the memory reservation already admits a job only where its whole
 expected memory fits. A job takes the pass's one start, as an agent does, and
@@ -1098,15 +1098,15 @@ same copy with it and without it.
 
 ## Pooled starts
 
-Each machine sees one queue: its own entries, plus the starts in the hub's
-[pool](hub.md#the-pool) it fits. The two stay separate stores, but one
+Each machine sees one queue: its own entries, plus the starts and CI jobs in
+the hub's [pool](hub.md#the-pool) it takes. The two stay separate stores, but one
 `Scheduler` ranks them in one list, and one admission pass under the queue's
 gate admits from it. A claim made beside the queue, from a snapshot of its
 room, would disagree with what admission decides next: the start could wait
 past a critical reading in the claimer's queue, and local work admitted
 while it prepared could take the room it saw.
 
-The machine keeps the hub's offer of the pooled starts it fits in memory. It
+The machine keeps the hub's offer of the pooled tasks it takes in memory. It
 reads it again every few seconds, and at once when the hub says its pool
 changed, which wakes admission.
 
@@ -1144,9 +1144,15 @@ A pooled start passes the machine's waiting work only by its rank. A pooled
 start of a higher priority goes ahead of a pinned entry that waits, so the
 heavy work waiting there gates no bid.
 
-A pooled CI job is no offer: a machine claims it by its job admission's room,
-which `machine.max_jobs` keeps apart from the agents', as
-[The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says.
+Admission weighs a pooled CI job as a job, under `machine.max_jobs`, the CPU
+rule and the target set, which keep it apart from the agents' slots. Its
+claim holds a job's room: it counts as one job under `machine.max_jobs` and
+keeps the job's expected memory, from its bid until the job's entry leaves
+the queue here. It never holds a heavy agent's slot, and it displaces
+nothing until it wins. A won job waits among the entries in its room: the
+next pass takes it first, past the job limits its claim counted it under,
+and displaces the running work below its band to make room for it, so it
+does not wait its turn again.
 
 ## The spec
 

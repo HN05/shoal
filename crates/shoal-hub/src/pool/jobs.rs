@@ -5,7 +5,7 @@
 //! says.
 use std::collections::BTreeMap;
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Result, anyhow, bail};
 use shoal_ids::{
     member_ids::MemberId,
     queue_entry_ids::QueueEntryId,
@@ -16,8 +16,8 @@ use shoal_protocol::{
         link::{Call, Reply},
         numbering::Revision,
         pool::{
-            HeardRevision, JobKey, JobReport, MergedJobs, PoolEntry, PooledTask, PooledWork,
-            ReportedJob,
+            BidOutcome, HeardRevision, JobKey, JobReport, MergedJobs, PoolEntry, PooledTask,
+            PooledWork, ReportedJob,
         },
     },
     space_names::SpaceName,
@@ -149,10 +149,11 @@ impl Hub {
         Ok(entry.task)
     }
 
-    /// Claim the CI job of `space`, which waits in the hub's pool, for this
-    /// machine now, as `shoal queue start` asks, and queue it here,
-    /// returning its entry. The start overrides the limits but not what the
-    /// runner runs: a job this machine's runner does not run is refused.
+    /// Win the CI job of `space`, which waits in the hub's pool, for this
+    /// machine now, as `shoal queue start` asks, by a bid the hub grants at
+    /// once, and queue it here, returning its entry. The start overrides
+    /// the limits but not what the runner runs: a job this machine's runner
+    /// does not run is refused.
     pub async fn claim_pooled_job(
         &self,
         daemon: &dyn Daemon,
@@ -168,8 +169,11 @@ impl Hub {
             runs,
             "this machine's runner does not run the job of space {space}: it lacks the repository, its runner or the job's labels, or passed the job over"
         );
-        let task = (self.claim_task(daemon, space).await?)
-            .with_context(|| format!("another machine claimed space {space} meanwhile"))?;
+        let capacity = daemon.queue().queue_room().await?;
+        let task = match self.bid(daemon, space, capacity, (false, true)).await? {
+            BidOutcome::Won { task } => *task,
+            BidOutcome::Lost => bail!("another machine won space {space} meanwhile"),
+        };
         (self.record_granted_job(daemon, &task).await?)
             .with_context(|| format!("the job of space {space} stands here already"))
     }

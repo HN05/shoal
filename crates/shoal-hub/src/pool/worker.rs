@@ -1,23 +1,22 @@
 //! The loop every machine of a hub runs over the pool: it records the
 //! starts and CI jobs the hub granted it, settles the claims whose agents
 //! have yet to start, gives back the jobs it cannot start, bids for the
-//! starts its admission picked, reads the starts the hub offers its queue,
-//! and claims the next CI job it has room for.
+//! tasks its admission picked, and reads the tasks the hub offers its
+//! queue.
 use shoal_selectors::Selector;
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_ids::{delivery_ids::DeliveryId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
-        pool::{BidOutcome, CarriedLogin, Claimable, PooledTask, PooledWork},
+        pool::{BidOutcome, CarriedLogin, PooledTask, PooledWork},
         routing::{Forwarded, Told, ToldAbout, ToldRecord},
     },
     launches::PooledSpace,
     protocol::{LaunchMethod, Method, Operation},
 };
-use tokio::time::Instant;
 
 use super::{
     claims::{self, Claimed, Step, Work},
@@ -25,37 +24,14 @@ use super::{
 };
 use crate::{Hub, daemon::Daemon, log};
 
-/// When this machine first could claim each CI job, which its claim's delay
-/// counts from. It keeps the time while the task stays in the pool, so the
-/// wait goes on while another machine holds the task and may give it back.
-/// A restart forgets them, so it claims at once.
-type Seen = HashMap<SpaceId, Instant>;
-
-/// When this machine gave back each CI job it claimed, which it leaves to
-/// other machines a while. A restart forgets them.
-#[derive(Default)]
-struct JobTimes {
-    given_back: HashMap<SpaceId, Instant>,
-}
-
-impl JobTimes {
-    /// The jobs this machine gave back lately, which it leaves to the other
-    /// machines at `now`, forgetting those it may claim again.
-    fn held_back(&mut self, now: Instant) -> &HashMap<SpaceId, Instant> {
-        (self.given_back).retain(|_, given_back| !decide::reclaims(*given_back, now));
-        &self.given_back
-    }
-}
-
 impl Hub {
     /// Tend the pool until the daemon stops, while this machine is the hub
     /// or a member of one: every [`LOOK_EVERY`], and at once when the hub's
     /// pool changed or this machine's admission picked a pooled start.
     pub(crate) async fn keep_tending_pool(&self, daemon: &Arc<dyn Daemon>) {
-        let (mut seen, mut jobs) = (Seen::new(), JobTimes::default());
         let mut failing = None;
         loop {
-            match self.tend_pool(&**daemon, &mut seen, &mut jobs).await {
+            match self.tend_pool(&**daemon).await {
                 Ok(()) => failing = None,
                 Err(error) => {
                     // Admission bids for no offer it could not read again.
@@ -75,25 +51,18 @@ impl Hub {
         }
     }
 
-    /// Bid for the starts this machine's admission picked, settle its
-    /// claims, record the tasks the hub granted it, read its offers again,
-    /// then claim the next CI job it has room for.
-    async fn tend_pool(
-        &self,
-        daemon: &dyn Daemon,
-        seen: &mut Seen,
-        jobs: &mut JobTimes,
-    ) -> Result<()> {
+    /// Bid for the tasks this machine's admission picked, settle its
+    /// claims, record the tasks the hub granted it, then read its offers
+    /// again.
+    async fn tend_pool(&self, daemon: &dyn Daemon) -> Result<()> {
         let _turn = self.pool_turn.lock().await;
         // A machine that goes dark takes nothing new; its hand-over carries
         // the starts it claimed, and it gives back the jobs that wait here.
         if self.going_dark() {
-            seen.clear();
             self.keep_offers(daemon, Vec::new());
-            return self.settle_jobs(daemon, true, jobs).await;
+            return self.settle_jobs(daemon, true).await;
         }
         if self.this_machine(daemon).await?.is_none() {
-            seen.clear();
             self.keep_offers(daemon, Vec::new());
             return self.drop_bids(daemon).await;
         }
@@ -105,16 +74,10 @@ impl Hub {
             .map(|entry| (entry.task.space, entry.task.assignees))
             .collect();
         self.settle_claims(daemon, &Grants(held)).await?;
-        self.settle_jobs(daemon, !decide::admits(&room), jobs)
-            .await?;
+        self.settle_jobs(daemon, !decide::admits(&room)).await?;
         // Read again: settling confirmed some, which must not run again.
         self.record_granted_tasks(daemon).await?;
-        self.refresh_offers(daemon).await?;
-        if !decide::admits(&room) {
-            seen.clear();
-            return Ok(());
-        }
-        self.claim_next(daemon, jobs, seen).await
+        self.refresh_offers(daemon).await
     }
 
     /// Record the tasks the hub granted this machine now, as `shoal queue
@@ -145,8 +108,10 @@ impl Hub {
             return Ok(());
         }
         let capacity = daemon.queue().queue_room().await?;
-        let bids = (bidding.iter())
-            .map(|claimed| self.bid(daemon, &claimed.space, capacity.clone(), claimed.displaces));
+        let bids = (bidding.iter()).map(|claimed| {
+            let displaces = (claimed.displaces, false);
+            self.bid(daemon, &claimed.space, capacity.clone(), displaces)
+        });
         let outcomes = futures_util::future::join_all(bids).await;
         for (space, outcome) in (bidding.iter().map(|claimed| &claimed.space)).zip(outcomes) {
             let settled = self.settle_bid(daemon, space, outcome).await;
@@ -286,8 +251,7 @@ impl Hub {
     /// here, as it goes dark.
     pub(crate) async fn give_back_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         let _turn = self.pool_turn.lock().await;
-        self.settle_jobs(daemon, true, &mut JobTimes::default())
-            .await
+        self.settle_jobs(daemon, true).await
     }
 
     /// Give back to the pool the CI job of `space` this machine claimed,
@@ -303,12 +267,7 @@ impl Hub {
     /// decides while the machine goes `dark` or not: keep one that waits
     /// here, forget the claim of one admission started, and give back to
     /// the pool one that cannot start here or left the queue here.
-    async fn settle_jobs(
-        &self,
-        daemon: &dyn Daemon,
-        dark: bool,
-        jobs: &mut JobTimes,
-    ) -> Result<()> {
+    async fn settle_jobs(&self, daemon: &dyn Daemon, dark: bool) -> Result<()> {
         let claimed = (claims::all(&self.store.state()).into_iter())
             .filter(|claimed| claimed.work != Work::Start);
         for claimed in claimed {
@@ -318,30 +277,25 @@ impl Hub {
                 let settle = decide::settle_job(claimed.step, job, dark);
                 self.apply_settle_job(daemon, &space, settle).await
             };
-            match settled.await {
-                Ok(true) => _ = jobs.given_back.insert(space, Instant::now()),
-                Ok(false) => {}
-                Err(error) => {
-                    log!("hub: could not settle the claimed job of space {space}: {error:#}");
-                }
+            if let Err(error) = settled.await {
+                log!("hub: could not settle the claimed job of space {space}: {error:#}");
             }
         }
         Ok(())
     }
 
-    /// Do `settle` for the job of `space`, returning whether this machine
-    /// gave the job back as one it could not start.
+    /// Do `settle` for the job of `space`.
     async fn apply_settle_job(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
         settle: SettleJob,
-    ) -> Result<bool> {
+    ) -> Result<()> {
         match settle {
-            SettleJob::Keep => Ok(false),
-            SettleJob::Forget => self.forget_claim(space).await.map(|()| false),
-            SettleJob::GiveBack => self.give_back(daemon, space).await,
-            SettleJob::Release => self.release_job(daemon, space).await.map(|()| false),
+            SettleJob::Keep => Ok(()),
+            SettleJob::Forget => self.forget_claim(space).await,
+            SettleJob::GiveBack => self.give_back(daemon, space).await.map(drop),
+            SettleJob::Release => self.release_job(daemon, space).await,
         }
     }
 
@@ -531,81 +485,6 @@ impl Hub {
                 Ok(step)
             })
             .await
-    }
-
-    /// Claim the CI job this machine may claim now, if any, once its delay
-    /// counted from when `seen` first saw it passed, and record it.
-    async fn claim_next(
-        &self,
-        daemon: &dyn Daemon,
-        jobs: &mut JobTimes,
-        seen: &mut Seen,
-    ) -> Result<()> {
-        let now = Instant::now();
-        let claimable = (self.claimable_now(daemon, jobs, now)).await?;
-        self.note_sightings(daemon, &claimable, seen, now).await?;
-        let Some(next) = decide::next_claim(&claimable, seen, now) else {
-            return Ok(());
-        };
-        let space = next.task.space.clone();
-        seen.remove(&space);
-        let Some(task) = self.claim_task(daemon, &space).await? else {
-            return Ok(());
-        };
-        log!("hub: this machine claimed the pooled job of space {space}");
-        self.record_granted(daemon, &task).await
-    }
-
-    /// The pooled CI jobs this machine may claim at `now`: those its runner
-    /// takes, but for the jobs it gave back lately and those it claimed
-    /// already, which are recorded here.
-    async fn claimable_now(
-        &self,
-        daemon: &dyn Daemon,
-        jobs: &mut JobTimes,
-        now: Instant,
-    ) -> Result<Vec<Claimable>> {
-        let held_back = jobs.held_back(now);
-        let claimed = self.claimed_spaces().await?;
-        let mut fitting = Vec::new();
-        for task in self.claimable(daemon).await? {
-            let space = &task.task.space;
-            if held_back.contains_key(space) || claimed.contains(space) {
-                continue;
-            }
-            if self.takes_job(daemon, &task).await? {
-                fitting.push(task);
-            }
-        }
-        Ok(fitting)
-    }
-
-    /// Whether this machine's runner takes the CI job of `task`.
-    async fn takes_job(&self, daemon: &dyn Daemon, task: &Claimable) -> Result<bool> {
-        let origin = task.task.request.origin.as_deref();
-        match (task.task.job(), origin) {
-            (Some(job), Some(origin)) => daemon.pooled_jobs().takes_job(origin, job).await,
-            _ => Ok(false),
-        }
-    }
-
-    /// Keep in `seen` when this machine first saw each of `claimable`, at
-    /// `now` for a new one, forgetting the tasks that left the pool.
-    async fn note_sightings(
-        &self,
-        daemon: &dyn Daemon,
-        claimable: &[Claimable],
-        seen: &mut Seen,
-        now: Instant,
-    ) -> Result<()> {
-        let pooled: Vec<SpaceId> = (self.pool_entries(daemon).await?.into_iter())
-            .map(|entry| entry.task.space)
-            .collect();
-        seen.retain(|space, _| pooled.contains(space));
-        for claimable in claimable {
-            seen.entry(claimable.task.space.clone()).or_insert(now);
-        }
-        Ok(())
     }
 
     /// The pooled spaces this machine claims, which it records here.

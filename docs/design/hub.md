@@ -1617,28 +1617,29 @@ it to take them with it.
 
 #### Claims
 
-A machine claims a pooled start in its queue's admission, under the
-queue's gate, so a claim keeps every limit there, as
+A machine claims a pooled start or CI job in its queue's admission, under
+the queue's gate, so a claim keeps every limit there, as
 [Pooled starts](queue.md#pooled-starts) says. The hub offers each machine
 the ungranted starts it fits: those whose repository it registered, and
 whose mode and agent it can launch, by its latest report. A machine with
 `max_heavy_agents = 0` fits no heavy start, so it is offered none and counts
-toward no heavy start's scarcity. Each offer carries
-the start's scarcity, how many joined machines fit it, which ranks it in the
-machine's queue. The machine reads its offers every few seconds, and at once
-when the hub tells it over a stream of its own that the pool changed.
-
-The pool also holds CI jobs, which a machine claims by its runner's room, as
-[The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says.
+toward no heavy start's scarcity. It offers each machine the CI jobs its
+runner's labels cover, as
+[The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says. Each offer
+carries the task's scarcity, how many joined machines take it, which ranks
+it in the machine's queue. The machine reads its offers every few seconds,
+and at once when the hub tells it over a stream of its own that the pool
+changed.
 
 #### Bids
 
-When a machine's admission picks a pooled start, the machine records a claim
-that holds the start's slot, then bids for the start. The bid carries the
-machine's capacity as it bids, and whether the machine starts the work in
-free room or only by displacing running work. The hub collects the bids for
-a start over a window of two seconds and grants the start to the best
-bidder.
+When a machine's admission picks a pooled task, the machine records a claim
+that holds the task's room, then bids for the task. A start's claim holds
+an agent's slot, and a job's holds a job's room. The claim records which it
+holds. The bid carries the machine's capacity as it bids, and whether the
+machine starts the work in free room or only by displacing running work. The
+hub collects the bids for a task over a window of two seconds and grants the
+task to the best bidder.
 
 A bidder that starts the work in free room goes ahead of one that must
 displace. That comes before every other preference, the lifetime stage's
@@ -1656,17 +1657,23 @@ bid outranks, since no later bid could beat it. A bidder that must displace
 waits for the window to close while a machine that fits has yet to bid, since
 a later bid in free room beats it.
 
+A job's room is its runner's, which no capacity report carries, so the hub
+judges no machine that has yet to bid for a job. It grants a job at once only
+where one joined machine takes it, or once every machine that takes it has
+bid. Otherwise it grants the best bidder once the window closes. Under the
+`local` placement policy, the first bid for a job wins at once.
+
 A grant writes the record's grant as before, and every other bid of the window
-loses. A bid for a start the hub already granted the bidder wins again, so a
+loses. A bid for a task the hub already granted the bidder wins again, so a
 bidder that lost the answer, or restarted with its claim at the bid, asks
 again to learn how its bid stands. A losing bid drops its claim and frees the
-slot, and so does one that never reached the hub. Any other failed bid keeps
-its claim and asks again, since the hub may have granted it: a slot freed
-then could go to local work before the grant's start takes it.
+room, and so does one that never reached the hub. Any other failed bid keeps
+its claim and asks again, since the hub may have granted it: room freed
+then could go to local work before the grant's task takes it.
 
 A machine settles its bids first in each look at the pool, so a bid the hub
-cannot hear frees its slot while the hub stays out of reach. A look that
-fails drops the machine's offers, so admission bids for no start it could
+cannot hear frees its room while the hub stays out of reach. A look that
+fails drops the machine's offers, so admission bids for no task it could
 not read again, and local work goes on as with no hub. A machine in no network
 drops its bids, since no hub grants them.
 
@@ -1676,7 +1683,9 @@ caller's `skip_queue` permission. The hub then has that machine record its
 grants at once. Where that machine is offline, the hub grants nothing, so the
 command fails and the start stays in the pool. A grant the machine does not
 confirm stands, since the machine may have recorded it: the machine records
-it as it next reads its grants, and the command says so.
+it as it next reads its grants, and the command says so. On a pooled CI job,
+`shoal queue start` has the calling machine bid for the job now, which the
+hub grants at once while no other machine holds it.
 
 #### Recording a grant
 

@@ -241,36 +241,49 @@ whose poll asked for the job's labels could list it, so another removes
 nothing. The hub remembers a removed job for an hour, so
 a report polled before its removal does not add it back.
 
-Every few seconds, a machine asks the hub for the jobs it may claim. It
-follows `balanced`'s ranking: each job comes with a delay of 15 seconds for
-each machine ranked ahead of it, counted from when this machine first could
-claim the job. Of the jobs whose delay has passed, it claims the one of highest
-priority, then the one queued longest. It claims when its
-[job admission](queue.md#ci-jobs) has room, apart from the heavy agents' room,
-so jobs take no part in the [bids](hub.md#bids) for pooled starts.
-A job is disposable, heavy work of its repository that needs no agent tool, so
-it goes first to an `intermittent` machine with room, which leaves the
-`always_on` machines' room to lasting work. Under the `local` placement policy,
-which keeps work where it is found, every machine that found a job claims it at
-once, and the first claim wins. The machine claims only a job its
-runner takes: its repository's runner is on, the job's labels are among the
-runner's, compared as the forge compares them, and the machine has not passed
-the job over. Reports carry labels in the form the forge compares, as GitHub
-does whatever their case, so the hub compares them as the forge does. The claim queues the
-job on that machine in the same space under the same number. The hub keeps the
-job's row, granted to that machine, while the forge lists the job, so no report
-adds it back meanwhile.
+A machine claims a pooled job in its queue's admission, as it claims a
+pooled start: through the hub's offers, a bid and the hub's grant, as
+[Pooled starts](queue.md#pooled-starts) says. The hub keeps, for each machine
+and repository, the labels of that machine's latest report, and offers a job
+to each machine whose labels cover the job's, compared as the forge compares
+them. Reports carry labels in the form the forge compares, as GitHub does
+whatever their case, so the hub compares them as the forge does. A machine
+that never reported a repository gets no offers of its jobs. The offer's
+scarcity counts the joined machines whose labels cover the job. The machine
+drops the offers only it can judge: a job it passed over, and a job of a
+repository whose runner is off. Its room plays no part in the offer, since
+admission weighs it.
 
-Until the forge's runner takes the job, the machine gives back a job it cannot
-start: when it pauses, goes away or announces a sleep or a shutdown, or when
-its admission or `runner.permit` pool still holds the job once 15 seconds have
-passed. It takes the job out of its own queue first, so neither machine starts
-it while the pool hands it on. The job returns to the pool with its space and
-number. The machine claims it again only after 30 seconds, so the machine
-ranked next has its turn. Each machine's wait for a job goes on while another
-machine holds it, so a machine whose wait has passed claims a job given back at
-once. Once admission starts it, the job stays on that
-machine.
+Admission weighs an offered job as a job, under `machine.max_jobs`, the CPU
+rule and the [memory budget](queue.md#ci-jobs). Its claim holds a job's room:
+it counts as one job under `machine.max_jobs` and keeps the job's expected
+memory, and it displaces nothing until it wins. The hub grants a job as it
+grants a start, by the [bids](hub.md#bids) it collects over a short window.
+It grants at once only where one joined machine takes the job, or once every
+machine that takes it has bid. Otherwise it waits out the window, then
+grants a bidder in free room before one that must displace, then an
+`intermittent` machine before an `always_on` one, then as `balanced` ranks
+the rest. A job is disposable, heavy work that needs no agent tool, so it
+goes first to an `intermittent` machine, which leaves the `always_on`
+machines' room to lasting work. The hub judges no machine that has yet to
+bid, since only the machine's admission knows its job room. Under the
+`local` placement policy, which keeps work where it is found, the first bid
+wins at once.
+
+The winner queues the job in the same space under the same number, and its
+claim keeps the job's room. Admission starts the job first, making room for
+it as for its own work, so it does not wait its turn again. The hub keeps the
+job's row, granted to that machine, while the forge lists the job, so no
+report adds it back meanwhile.
+
+Until the forge's runner takes the job, the machine gives it back at once
+where it cannot start it: when it pauses, goes away or announces a sleep or a
+shutdown, or when its `runner.permit` pool filled between the grant and the
+runner's claim. Its next pass then finds the permits busy and bids no more.
+It takes the job out of its own queue first, so neither machine starts it
+while the pool hands it on. The job returns to the pool with its space and
+number. A job that waits for room stays, since admission held its room when
+it bid. Once admission starts it, the job stays on that machine.
 
 CI stays pull-based, so a slow or absent hub never holds a job up. A machine
 in no hub, or whose hub does not answer a report within a few seconds, queues
@@ -290,9 +303,9 @@ recorded the grant puts its job back. An older report, which a timeout may have 
 flight, read the machine's claims before the grant.
 
 `crates/shoal-hub/specs/pool_jobs.qnt` models one job's row in the pool and
-its entry and claim on two machines, through reports, claims, give-backs, the
-forge's runners and the hub going away, as [the spec](states.md#the-spec)
-describes for specs.
+its entry and claim on two machines, through reports, offers, bids, held
+room, grants, give-backs, the forge's runners and the hub going away, as
+[the spec](states.md#the-spec) describes for specs.
 
 ### A job keeps one space
 

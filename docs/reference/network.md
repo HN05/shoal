@@ -851,8 +851,9 @@ too, but the grant stands, and the machine starts the space as it next reads
 the hub's pool.
 
 The pool also keeps the CI jobs the machines report, each once with its own
-number, as [Jobs in a hub](ci.md#jobs-in-a-hub) says. Unlike a start, a job
-goes back to the pool when the machine that claimed it cannot start it.
+number, which machines bid for as for a start, as
+[Jobs in a hub](ci.md#jobs-in-a-hub) says. Unlike a start, a job goes back to
+the pool when the machine that won it cannot start it.
 
 ### External placement
 

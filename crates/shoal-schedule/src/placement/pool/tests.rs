@@ -1,11 +1,6 @@
-use std::time::Duration;
-
-use super::{
-    Arbitration, Bid, CLAIM_STEP, arbitrate, arbitrate_job, claim_delay, job_claim_delay, pools,
-    scarcity,
-};
+use super::{Arbitration, Bid, arbitrate, arbitrate_job, pools, scarcity};
 use shoal_protocol::placement::{
-    Placed, Placement, Policy, Reason,
+    Policy,
     snapshot::{
         AgentStart, Capacity, Launches, Lifetime, Machine, Mode, Registered, Request, Snapshot,
         Weight,
@@ -368,45 +363,5 @@ fn a_bid_queue_start_makes_is_granted_at_once() {
     assert_eq!(
         arbitrate_job(&snapshot, &bids, open, Policy::Balanced),
         granted("desk")
-    );
-}
-
-fn ranked(machines: &[&str]) -> Placement {
-    Placement {
-        ranked: (machines.iter())
-            .map(|machine| Placed {
-                machine: (*machine).into(),
-                reason: Reason::HeavySlot { memory_free: None },
-            })
-            .collect(),
-        skipped: Vec::new(),
-    }
-}
-
-#[test]
-fn a_claim_waits_a_step_for_each_machine_ranked_ahead() {
-    let placement = ranked(&["server", "desk", "laptop"]);
-    assert_eq!(
-        claim_delay(&placement, &"server".into()),
-        Some(Duration::ZERO)
-    );
-    assert_eq!(
-        claim_delay(&placement, &"laptop".into()),
-        Some(CLAIM_STEP * 2)
-    );
-}
-
-#[test]
-fn a_machine_placement_does_not_rank_may_not_claim() {
-    assert_eq!(claim_delay(&ranked(&["server"]), &"desk".into()), None);
-}
-
-#[test]
-fn a_machine_placement_does_not_rank_claims_a_job_after_every_ranked_one() {
-    let placement = ranked(&["server", "desk"]);
-    assert_eq!(job_claim_delay(&placement, &"desk".into()), CLAIM_STEP);
-    assert_eq!(
-        job_claim_delay(&placement, &"laptop".into()),
-        CLAIM_STEP * 2
     );
 }

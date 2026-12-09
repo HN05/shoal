@@ -1,6 +1,5 @@
 //! The pool's row is a task's only record until its claimer records it;
 //! `docs/design/hub.md#the-pool` says why.
-use std::time::Duration;
 
 use crate::{placement::snapshot::Request, priority::Priority};
 use schemars::JsonSchema;
@@ -280,24 +279,12 @@ impl TryFrom<crate::protocol::Body> for PoolAnswer {
     }
 }
 
-/// A CI job a machine may claim, with how long it holds back its claim for
-/// the machines placement ranks ahead of it.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct Claimable {
-    pub task: PooledTask,
-    pub delay_seconds: u64,
-}
-
-impl Claimable {
-    pub fn delay(&self) -> Duration {
-        Duration::from_secs(self.delay_seconds)
-    }
-}
-
+/// A pooled start or CI job a machine takes, as the hub offers it to that
+/// machine's queue.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Offer {
     pub task: PooledTask,
-    /// How many joined machines fit the task by what each last reported,
+    /// How many joined machines take the task by what each last reported,
     /// which ranks it in a machine's queue: the fewer, the sooner.
     pub scarcity: u32,
 }

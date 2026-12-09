@@ -206,22 +206,18 @@ impl Hub {
             Call::Pool { task } => {
                 Reply::Pooled(self.record_pooled(&**daemon, &member.id, *task).await?)
             }
-            Call::Claimable => Reply::Claimable(self.claimable_for(&**daemon, &member.id).await?),
-            Call::ClaimTask { space } => {
-                let claimed = self.record_task_claim(&member.id, &space).await?;
-                Reply::TaskClaimed(claimed.map(Box::new))
-            }
             Call::Offers => Reply::Offers(self.offers_for(&**daemon, &member.id).await?),
             Call::Bid {
                 space,
                 capacity,
                 displaces,
+                now,
             } => {
                 let bid = Bid {
                     machine: member.id.clone(),
                     capacity,
                     displaces,
-                    now: false,
+                    now,
                 };
                 let bid = self.record_bid(&**daemon, &space, bid);
                 Reply::Bid(bid.await?)

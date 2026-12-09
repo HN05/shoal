@@ -197,7 +197,7 @@ pub struct Hub {
     /// The pool's latest revision this machine heard in a reply to its job
     /// reports.
     pool_revision_heard: std::sync::Mutex<Option<shoal_protocol::hub::pool::HeardRevision>>,
-    /// As a member: the pooled starts the hub last offered this machine.
+    /// As a member: the pooled tasks the hub last offered this machine.
     offered: pool::offers::Offered,
     /// As the hub: the changes to its pool, which its machines follow.
     pool_changes: pool::offers::Changes,

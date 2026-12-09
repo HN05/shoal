@@ -1,16 +1,13 @@
-use std::{collections::HashMap, time::Duration};
-
 use shoal_protocol::{
-    hub::pool::{Claimable, Grant, PoolEntry, PooledWork},
+    hub::pool::{Grant, PoolEntry, PooledWork},
     placement::snapshot::{Capacity, Machine, Registered},
     priority::Priority,
     test_support::pooled_task,
 };
-use tokio::time::Instant;
 
 use super::{
-    RECLAIM_AFTER, RecordJob, Settle, SettleJob, admits, next_claim, offers, reclaims, record_job,
-    replayed_by, settle, settle_job, starting_machine,
+    RecordJob, Settle, SettleJob, admits, offers, record_job, replayed_by, settle, settle_job,
+    starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -203,44 +200,13 @@ fn room(heavy_free: u32, heavy_waiting: u32) -> Capacity {
 }
 
 #[test]
-fn a_machine_claims_jobs_while_it_admits_work_whatever_its_heavy_room() {
-    assert!(admits(&room(1, 1)), "a full machine still claims jobs");
+fn a_machine_goes_dark_as_it_pauses_whatever_its_heavy_room() {
+    assert!(admits(&room(1, 1)), "a full machine still admits work");
     let paused = Capacity {
         paused: Some(UnixTime::from_seconds(1)),
         ..room(2, 0)
     };
-    assert!(!admits(&paused), "a paused machine claims none");
-}
-
-fn claimable(space: &str, priority: Option<Priority>, queued_at: i64, delay: u64) -> Claimable {
-    Claimable {
-        task: pooled_task(space, 3, "laptop", (priority, queued_at)),
-        delay_seconds: delay,
-    }
-}
-
-#[test]
-fn the_next_claim_is_the_highest_priority_then_the_longest_queued() {
-    let now = Instant::now();
-    let tasks = [
-        claimable("newer", None, 20, 0),
-        claimable("older", None, 10, 0),
-        claimable("urgent", Some(Priority::URGENT), 30, 0),
-    ];
-    let next = next_claim(&tasks, &HashMap::new(), now).unwrap();
-    assert_eq!(next.task.space.as_str(), "urgent");
-    let next = next_claim(&tasks[..2], &HashMap::new(), now).unwrap();
-    assert_eq!(next.task.space.as_str(), "older");
-}
-
-#[test]
-fn a_claim_waits_out_its_delay_from_when_the_machine_first_saw_it() {
-    let now = Instant::now();
-    let tasks = [claimable("pooled", None, 10, 15)];
-    let seen = HashMap::from([(tasks[0].task.space.clone(), now)]);
-    assert!(next_claim(&tasks, &seen, now).is_none());
-    let later = now + Duration::from_secs(15);
-    assert!(next_claim(&tasks, &seen, later).is_some());
+    assert!(!admits(&paused), "a paused machine admits none");
 }
 
 #[test]
@@ -412,13 +378,6 @@ fn a_granted_job_is_queued_only_where_it_stands_nowhere_here() {
     assert_eq!(record_job(ClaimedJob::Waiting), RecordJob::Confirm);
     assert_eq!(record_job(ClaimedJob::Held), RecordJob::Confirm);
     assert_eq!(record_job(ClaimedJob::Started), RecordJob::Confirm);
-}
-
-#[test]
-fn a_machine_leaves_a_job_it_gave_back_to_the_next_ranked_machine_first() {
-    let given_back = Instant::now();
-    assert!(!reclaims(given_back, given_back + RECLAIM_AFTER / 2));
-    assert!(reclaims(given_back, given_back + RECLAIM_AFTER));
 }
 
 #[test]

@@ -563,28 +563,24 @@ pub enum Call {
     /// it. Answered with [`Reply::Pooled`] and the number the hub keeps for
     /// the space.
     Pool { task: Box<super::pool::PooledTask> },
-    /// The pooled CI jobs the calling machine may claim, each with how
-    /// long it holds back its claim. Answered with [`Reply::Claimable`].
-    Claimable,
-    /// The calling machine's claim of the pooled CI job of `space`, which
-    /// grants it the job until it confirms it queued the job. Answered
-    /// with [`Reply::TaskClaimed`] and the task, none once another machine
-    /// claimed it or it left the pool.
-    ClaimTask { space: SpaceId },
-    /// The ungranted pooled starts the calling machine fits, each with how
-    /// many joined machines fit it. Answered with [`Reply::Offers`].
+    /// The ungranted pooled starts and CI jobs the calling machine takes,
+    /// each with how many joined machines take it. Answered with
+    /// [`Reply::Offers`].
     Offers,
     /// The calling machine's bid for the pooled task of `space`, which its
     /// admission picked, with the capacity it measured as it bid and
     /// whether it starts the task only by displacing running work. The hub
     /// grants the task to one bidder by its placement policy, so the
-    /// answer may wait for the bids' window to close. A bid for a task the
-    /// hub already granted the caller wins again. Answered with
-    /// [`Reply::Bid`].
+    /// answer may wait for the bids' window to close. A bid `now`, as
+    /// `shoal queue start` makes for a CI job, wins at once while no other
+    /// machine holds the task. A bid for a task the hub already granted the
+    /// caller wins again. Answered with [`Reply::Bid`].
     Bid {
         space: SpaceId,
         capacity: crate::placement::snapshot::Capacity,
         displaces: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        now: bool,
     },
     /// The changes to the hub's pool, which the hub writes on the call's
     /// stream as [`PoolChanged`](super::pool::PoolChanged) messages,
@@ -763,7 +759,6 @@ impl Call {
             | Self::Owner { space }
             | Self::Claim { space, .. }
             | Self::ClaimRestored { space }
-            | Self::ClaimTask { space }
             | Self::Bid { space, .. }
             | Self::Confirm { space, .. }
             | Self::Sent { space }
@@ -815,7 +810,6 @@ impl Call {
             | Self::Repositories
             | Self::Place { .. }
             | Self::OpenModes { .. }
-            | Self::Claimable
             | Self::ReportJobs { .. }
             | Self::Offers
             | Self::FollowPool
@@ -869,8 +863,6 @@ pub enum Reply {
     Modes(Vec<crate::placement::snapshot::Mode>),
     Claimed(Option<SpaceNumber>),
     Pooled(SpaceNumber),
-    Claimable(Vec<super::pool::Claimable>),
-    TaskClaimed(Option<Box<super::pool::PooledTask>>),
     Offers(Vec<super::pool::Offer>),
     Bid(super::pool::BidOutcome),
     Pool(Vec<super::pool::PoolEntry>),
