@@ -22,9 +22,10 @@ use crate::time::UnixTime;
 mod calibration;
 mod commands;
 mod estimates;
+mod history;
 use calibration::{OBSERVED_RUNS, Observation};
-pub use commands::expected_command_memory;
-pub use estimates::expected_memory;
+pub use estimates::{expected_command_memory, expected_memory};
+pub use history::RunHistory;
 
 /// How far back the runs a key's median duration reads ended, which the
 /// hub compares machines' speeds by.
