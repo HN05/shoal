@@ -50,8 +50,8 @@ fn numbered(number: u64) -> Checkpoint {
 #[test]
 fn a_workspace_lists_its_checkpoints_by_number() -> anyhow::Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    seeds::repository(&db, &test_support::repository("repo", Path::new("/repo")))?;
     let tx = write_with(&mut db, crate::migrations::TESTED)?;
+    seeds::repository(&tx, &test_support::repository("repo", Path::new("/repo")))?;
     for number in [10, 2, 1] {
         put(&tx, &numbered(number));
     }

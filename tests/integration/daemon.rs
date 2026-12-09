@@ -365,11 +365,14 @@ fn failed_startup_recovery_never_serves() {
         // Bindings drop in reverse: the daemon, then its home.
         let Daemon { root, mut guard } = daemon;
         assert!(guard.child.wait().unwrap().success());
-        let db =
+        let mut db =
             shoal_store::test_support::open_database(root.path().join("state/state.db")).unwrap();
         let mut repository = shoal_protocol::test_support::repository("repo", Path::new("/repo"));
         repository.workspaces_dir = "/shoal/repo".into();
-        shoal_store::test_support::seeds::repository(&db, &repository).unwrap();
+        shoal_store::test_support::seeded(&mut db, |tx| {
+            shoal_store::test_support::seeds::repository(tx, &repository)
+        })
+        .unwrap();
         db.execute_batch(&format!(
             "INSERT INTO spaces(id,repository_id,record,number)
                     VALUES ('workspace','repo','{{\"name\":\"worker\",\"created_at\":0}}',1);

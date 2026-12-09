@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use rusqlite::Connection;
 use shoal_core::refusal::Reason;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
@@ -25,7 +24,7 @@ fn worker(db: &Write<'_>, id: &str) -> SpaceId {
 }
 
 /// A space `id` that assigns no issue.
-fn bystander(db: &Connection, id: &str) -> SpaceId {
+fn bystander(db: &shoal_store::Write<'_>, id: &str) -> SpaceId {
     seeds::ready_workspace(db, "repo", id, id).unwrap().id
 }
 

@@ -124,10 +124,10 @@ fn claimed(id: &str, started_at: i64) -> Claim {
 fn claims_go_in_the_order_they_were_claimed() -> anyhow::Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let ids = ["second", "late", "first"];
-    for id in ids {
-        shoal_store::test_support::seeds::ready_workspace(&db, "repo", id, id)?;
-    }
     let tx = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
+    for id in ids {
+        shoal_store::test_support::seeds::ready_workspace(tx, "repo", id, id)?;
+    }
     // Claimed within one second, so only the order they were claimed in
     // tells them apart.
     for id in ids {

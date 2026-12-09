@@ -21,9 +21,11 @@ mod accounting;
 
 /// A database of the leases' schemas whose workspaces `owners` are ready.
 fn database(owners: &[&str]) -> Result<Connection> {
-    let db = migrated_with(crate::migrations::TESTED)?;
+    let mut db = migrated_with(crate::migrations::TESTED)?;
     for owner in owners {
-        seeds::ready_workspace(&db, owner, owner, owner)?;
+        shoal_store::test_support::seeded(&mut db, |tx| {
+            seeds::ready_workspace(tx, owner, owner, owner)
+        })?;
     }
     Ok(db)
 }

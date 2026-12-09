@@ -822,10 +822,10 @@ async fn a_restore_that_leaves_the_queue_after_its_execution_drops_its_retry() {
 fn a_restore_that_leaves_the_queue_keeps_a_delivered_retry() {
     use shoal_store::test_support::{migrated_with, seeds, write};
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let id = seeds::ready_workspace(&db, "repo", "work", "fix")
+    let tx = write(&mut db).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
         .unwrap()
         .id;
-    let tx = write(&mut db).unwrap();
     let execution = ExecutionId::from("ended");
     let pending = StoredRetry {
         failure: TurnFailure::Overloaded,

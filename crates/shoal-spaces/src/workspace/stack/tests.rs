@@ -123,10 +123,10 @@ fn a_base_replaces_only_the_base_the_workspace_still_builds_on() {
     use shoal_ids::space_ids::SpaceId;
     use shoal_store::test_support::{migrated_with, seeds, write};
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    for id in ["stacked", "base", "next"] {
-        seeds::ready_workspace(&db, "repo", id, id).unwrap();
-    }
     let tx = write(&mut db).unwrap();
+    for id in ["stacked", "base", "next"] {
+        seeds::ready_workspace(&tx, "repo", id, id).unwrap();
+    }
     let [stacked, base, next] = ["stacked", "base", "next"].map(SpaceId::from);
     stack_on(&tx, &stacked, &base, EventCause::Manual).unwrap();
     let cause = EventCause::Merged;

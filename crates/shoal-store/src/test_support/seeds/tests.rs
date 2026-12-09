@@ -8,7 +8,8 @@ use crate::{spaces, test_support::migrated};
 
 #[test]
 fn seeded_spaces_read_back_as_their_records() -> Result<()> {
-    let db = migrated()?;
+    let mut db = migrated()?;
+    let db = crate::test_support::write(&mut db)?;
     repository(&db, &test_support::repository("repo", Path::new("/repo")))?;
     let mut seeded = test_support::workspace("work", "repo", "feature", Path::new("/work"));
     seeded.mode = Some("worker".parse()?);

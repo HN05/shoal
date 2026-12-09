@@ -8,8 +8,8 @@ use crate::state::WorkspaceState::{Failed, Preparing, Ready, Removing, Stopping}
 /// A database holding the workspace `work` in `state`.
 fn database(state: WorkspaceState) -> (Connection, SpaceId) {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let workspace = seeds::ready_workspace(&db, "repo", "work", "fix").unwrap();
     let tx = write(&mut db).unwrap();
+    let workspace = seeds::ready_workspace(&tx, "repo", "work", "fix").unwrap();
     put_workspace(&tx, &workspace.id, state).unwrap();
     tx.commit().unwrap();
     (db, workspace.id)

@@ -78,7 +78,9 @@ fn transitions_and_reopens_keep_ownership() -> Result<()> {
 #[test]
 fn a_lease_journals_its_start_and_its_end_however_the_device_goes() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let workspace = seeds::ready_workspace(&db, "repo", "work", "work")?;
+    let workspace = shoal_store::test_support::seeded(&mut db, |tx| {
+        seeds::ready_workspace(tx, "repo", "work", "work")
+    })?;
     let owner = workspace.id;
     let write = |db: &mut rusqlite::Connection, change: &dyn Fn(&Write<'_>)| -> Result<()> {
         let tx = write_with(db, crate::migrations::TESTED)?;

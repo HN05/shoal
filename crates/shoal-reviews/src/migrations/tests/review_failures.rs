@@ -2,7 +2,7 @@
 //! counts as one whose reviewer could not run.
 use anyhow::Result;
 use shoal_store::test_support::schemas::{migrate_to, samples::quiet_floor};
-use shoal_store::test_support::seeds;
+use shoal_store::test_support::{seeded, seeds};
 
 use crate::migrations::SCHEMA;
 
@@ -10,7 +10,9 @@ use crate::migrations::SCHEMA;
 fn a_false_positives_failure_becomes_an_execution_failure() -> Result<()> {
     let mut db = quiet_floor(&SCHEMA)?;
     migrate_to(&mut db, &SCHEMA, 4)?;
-    seeds::ready_workspace(&db, "repo", "work", "work")?;
+    seeded(&mut db, |tx| {
+        seeds::ready_workspace(tx, "repo", "work", "work")
+    })?;
     db.execute_batch(
         r#"INSERT INTO reviews(id,workspace_id,target,opener,agent,state,failure,record) VALUES
              (1,'work','{"kind":"workspace"}','shoal','claude','failed','invalid-false-positives','{}'),

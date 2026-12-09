@@ -6,10 +6,10 @@ use crate::state::WorkspaceState;
 
 /// The workspace `work`, which a removal took from `before`.
 fn removing(db: &mut Connection, before: WorkspaceState) -> SpaceId {
-    let id = seeds::ready_workspace(db, "repo", "work", "fix")
+    let tx = write(db).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
         .unwrap()
         .id;
-    let tx = write(db).unwrap();
     put_workspace(&tx, &id, before).unwrap();
     put_workspace(&tx, &id, WorkspaceState::Removing).unwrap();
     tx.commit().unwrap();
@@ -47,10 +47,10 @@ fn a_setup_that_ends_leaves_a_workspace_a_removal_took() {
 #[test]
 fn a_failed_setup_records_its_error_with_the_failure() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let id = seeds::ready_workspace(&db, "repo", "work", "fix")
+    let tx = write(&mut db).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
         .unwrap()
         .id;
-    let tx = write(&mut db).unwrap();
     assert!(reserve(&tx, &id).unwrap());
     end(&tx, &id, Some("exit 1")).unwrap();
     let failed = (WorkspaceState::Failed, Some("exit 1".into()), false);

@@ -7,10 +7,10 @@ use crate::stand_in::number_records::Unnumbered;
 #[test]
 fn a_recorded_mode_replaces_the_space_s_mode_and_narrowing() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let id = seeds::ready_workspace(&db, "repo", "work", "fix")
+    let tx = write(&mut db).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
         .unwrap()
         .id;
-    let tx = write(&mut db).unwrap();
     let narrowing = PermissionsConfig {
         admin: Some(Acting::Deny),
         ..Default::default()
@@ -35,10 +35,10 @@ fn a_recorded_mode_replaces_the_space_s_mode_and_narrowing() {
 #[test]
 fn a_renumbered_space_takes_its_new_number() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let id = seeds::ready_workspace(&db, "repo", "work", "fix")
+    let tx = write(&mut db).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
         .unwrap()
         .id;
-    let tx = write(&mut db).unwrap();
     renumber(&tx, &id, SpaceNumber::new(42)).unwrap();
     let number: SpaceNumber = tx
         .query_row("SELECT number FROM spaces WHERE id=?1", [&id], |row| {

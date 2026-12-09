@@ -36,7 +36,7 @@ fn resource(mode: LockMode) -> Specification {
     })
 }
 
-fn owners(db: &Connection) -> Result<()> {
+fn owners(db: &shoal_store::Write<'_>) -> Result<()> {
     seeds::ready_workspace(db, "repo", "owner", "worker")?;
     seeds::ready_workspace(db, "repo", "other", "other")?;
     Ok(())

@@ -67,7 +67,8 @@ fn execution_owner_reads_search_their_index() -> Result<()> {
 
 #[test]
 fn each_execution_is_read_with_its_space() -> Result<()> {
-    let db = migrated()?;
+    let mut db = migrated()?;
+    let db = crate::test_support::write(&mut db)?;
     let topic = seeds::ready_workspace(&db, "repo", "topic", "topic")?;
     let other = seeds::ready_workspace(&db, "repo", "other", "other")?;
     for (id, space) in [("first", &topic.id), ("second", &other.id)] {

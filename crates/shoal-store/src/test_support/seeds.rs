@@ -16,15 +16,16 @@ use shoal_protocol::{
     test_support,
 };
 
+use crate::Write;
 use crate::executions::{ExecutionRecord, StoredExecution};
 use crate::records::Json;
 use crate::{made_for_column, narrowing_column};
 
 /// Record `repository`, unless a repository of its ID is recorded, under
 /// the smallest number free in place of the record's.
-pub fn repository(db: &Connection, repository: &Repository) -> Result<()> {
-    let number = crate::free_repository_number(db)?;
-    db.execute(
+pub fn repository(tx: &Write<'_>, repository: &Repository) -> Result<()> {
+    let number = crate::free_repository_number(tx)?;
+    tx.execute(
         "INSERT INTO repositories(id,number,path,name,contribution,record)
             VALUES (?1,?6,?2,?3,?4,?5) ON CONFLICT(id) DO NOTHING",
         params![
@@ -84,16 +85,16 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
 /// the repository `repository` at `/<repository>`, which it records unless
 /// it is recorded.
 pub fn ready_workspace(
-    db: &Connection,
+    tx: &Write<'_>,
     repository: &str,
     id: &str,
     branch: &str,
 ) -> Result<Workspace> {
     let checkout = Path::new("/").join(repository);
-    self::repository(db, &test_support::repository(repository, &checkout))?;
+    self::repository(tx, &test_support::repository(repository, &checkout))?;
     let path = Path::new("/work").join(id);
     let mut recorded = test_support::workspace(id, repository, branch, &path);
-    recorded.number = workspace(db, &recorded)?;
+    recorded.number = workspace(tx, &recorded)?;
     Ok(recorded)
 }
 

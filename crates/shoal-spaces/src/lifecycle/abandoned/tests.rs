@@ -192,8 +192,8 @@ async fn assert_failed_once_released(manager: &crate::stand_in::Fixture, id: &Sp
 /// ended early leaves.
 fn stopping() -> (Connection, SpaceId, Reservation) {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    let workspace = seeds::ready_workspace(&db, "repo", "work", "fix").unwrap();
     let tx = write(&mut db).unwrap();
+    let workspace = seeds::ready_workspace(&tx, "repo", "work", "fix").unwrap();
     let held = hold(
         &tx,
         &workspace.id,

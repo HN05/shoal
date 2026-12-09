@@ -80,9 +80,11 @@ async fn status_reports_git_checks_that_stall_as_unavailable() {
 
 #[test]
 fn setup_finished_reads_the_workspace_s_record() -> Result<()> {
-    let db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     for id in ["finished", "pending"] {
-        seeds::ready_workspace(&db, "repo", id, id)?;
+        shoal_store::test_support::seeded(&mut db, |tx| {
+            seeds::ready_workspace(tx, "repo", id, id)
+        })?;
     }
     db.execute(
         "UPDATE workspaces SET setup_finished=1 WHERE id='finished'",

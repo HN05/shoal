@@ -6,10 +6,10 @@ use super::*;
 
 /// The workspace `work` of the repository `repo`, in `state` with `error`.
 fn workspace(db: &mut Connection, state: WorkspaceState, error: Option<&str>) -> SpaceId {
-    let id = seeds::ready_workspace(db, "repo", "work", "fix")
+    let tx = write(db).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
         .unwrap()
         .id;
-    let tx = write(db).unwrap();
     put_workspace_with(&tx, &id, state, error).unwrap();
     tx.commit().unwrap();
     id

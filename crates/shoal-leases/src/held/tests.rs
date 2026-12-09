@@ -46,10 +46,10 @@ fn each_space_is_kept_by_its_own_leases_and_containers_that_may_run() -> Result<
     let mut db = migrated_with(crate::migrations::TESTED)?;
     let [leasing, starting, stopping, released, other] =
         ["leasing", "starting", "stopping", "released", "other"].map(SpaceId::from);
-    for id in [&leasing, &starting, &stopping, &released, &other] {
-        seeds::ready_workspace(&db, "repo", id.as_str(), id.as_str())?;
-    }
     let db = &write_with(&mut db, crate::migrations::TESTED)?;
+    for id in [&leasing, &starting, &stopping, &released, &other] {
+        seeds::ready_workspace(db, "repo", id.as_str(), id.as_str())?;
+    }
     let definition = Definition {
         capacity: 2,
         reason: None,

@@ -2,7 +2,6 @@ use crate::daemon::resources::{Definition, LockMode, Scope};
 use crate::daemon::scope::Access;
 use crate::daemon::{item_numbers::ItemNumber, notifications::AlertKind, scope::Caller};
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_coordination::approvals::store::{by_key, list};
 use shoal_coordination::approvals::text::RequestText;
 use shoal_coordination::approvals::*;
@@ -47,7 +46,7 @@ fn resource(mode: LockMode) -> Specification {
     })
 }
 
-fn owners(db: &Connection) -> Result<()> {
+fn owners(db: &shoal_store::Write<'_>) -> Result<()> {
     seeds::ready_workspace(db, "repo", "owner", "worker")?;
     seeds::ready_workspace(db, "repo", "other", "other")?;
     Ok(())

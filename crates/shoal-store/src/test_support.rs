@@ -54,6 +54,15 @@ pub fn write(db: &mut Connection) -> Result<Write<'_>> {
     Write::begin(db)
 }
 
+/// Run `seed`, such as a seed of [`seeds`], in a [`write`] on a test's own
+/// connection and commit it, so that the test reads what it recorded.
+pub fn seeded<T>(db: &mut Connection, seed: impl FnOnce(&Write<'_>) -> Result<T>) -> Result<T> {
+    let tx = write(db)?;
+    let seeded = seed(&tx)?;
+    tx.commit()?;
+    Ok(seeded)
+}
+
 /// [`write`], over the records of the kinds of `schemas` as well as
 /// core's, which the database holds.
 pub fn write_with<'c>(db: &'c mut Connection, schemas: Schemas) -> Result<Write<'c>> {
