@@ -51,9 +51,9 @@ pub fn names_space(base: &str) -> bool {
 }
 
 impl Spaces {
-    /// A new branch's `--base` that names a space waits in a pending plan
-    /// for the space's branch. Any other base resolves now: a space's
-    /// branch must then exist already.
+    /// A `--base` that names a space waits in a pending plan for the
+    /// space's branch. Any other base resolves now: a space's branch must
+    /// then exist already.
     pub(super) async fn settle_base_space(
         &self,
         repository: &RepositoryId,
@@ -79,6 +79,18 @@ impl Spaces {
             WorkspaceSource::New { parent, .. } => {
                 let base = Some(self.branch_now(&space).await?.to_string());
                 (WorkspaceSource::New { base, parent }, None)
+            }
+            WorkspaceSource::Existing {
+                branch,
+                restores: None,
+                ..
+            } if pending => {
+                let source = WorkspaceSource::Existing {
+                    branch,
+                    base: None,
+                    restores: None,
+                };
+                (source, Some(space))
             }
             WorkspaceSource::Existing {
                 branch, restores, ..

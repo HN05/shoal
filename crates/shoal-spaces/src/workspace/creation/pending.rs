@@ -46,7 +46,7 @@ enum PendingSource {
     },
     Existing {
         branch: crate::git::existing_branch::Branch,
-        base: Option<String>,
+        base: Option<PendingBase>,
     },
     /// Detached at `head`, as a workspace at a commit is.
     Commit { head: CommitId },
@@ -102,19 +102,23 @@ impl PendingWorktree {
         git_profile: Option<&str>,
         mode: Option<ModeName>,
     ) -> Self {
+        let pending_base = |base: Option<String>| match base_space {
+            Some(space) => Some(PendingBase::Space(space)),
+            None => base.map(PendingBase::Ref),
+        };
         let source = match source {
-            WorkspaceSource::New { base, .. } => {
-                let base = match base_space {
-                    Some(space) => Some(PendingBase::Space(space)),
-                    None => base.map(PendingBase::Ref),
-                };
-                PendingSource::New { base, files }
-            }
+            WorkspaceSource::New { base, .. } => PendingSource::New {
+                base: pending_base(base),
+                files,
+            },
             WorkspaceSource::Existing {
                 branch,
                 base,
                 restores: None,
-            } => PendingSource::Existing { branch, base },
+            } => PendingSource::Existing {
+                branch,
+                base: pending_base(base),
+            },
             WorkspaceSource::Existing {
                 base,
                 restores: Some(checkpoint),
@@ -172,9 +176,12 @@ impl PendingWorktree {
                 let base = base.as_ref().and_then(PendingBase::revision);
                 base.into_iter().chain(files).collect()
             }
-            PendingSource::Existing { base, .. } | PendingSource::Restore { base, .. } => {
-                base.as_deref().into_iter().collect()
-            }
+            PendingSource::Existing { base, .. } => base
+                .as_ref()
+                .and_then(PendingBase::revision)
+                .into_iter()
+                .collect(),
+            PendingSource::Restore { base, .. } => base.as_deref().into_iter().collect(),
             PendingSource::Commit { head } => vec![head.as_str()],
             PendingSource::Copy { .. } | PendingSource::Outside { .. } => Vec::new(),
         }
@@ -325,20 +332,14 @@ impl Spaces {
     async fn creation(&self, workspace: &Workspace, source: PendingSource) -> Result<Creation> {
         Ok(match source {
             PendingSource::New { base, files } => {
-                let base = match base {
-                    Some(PendingBase::Space(space)) => {
-                        bail!("the branch of base space {space} was never read")
-                    }
-                    Some(PendingBase::Ref(base)) => Some(base),
-                    None => None,
-                };
+                let base = read_base(base)?;
                 let files = carried_files(base.as_deref(), files)?;
                 Creation::Branch(WorkspaceSource::New { base, parent: None }, files)
             }
             PendingSource::Existing { branch, base } => Creation::Branch(
                 WorkspaceSource::Existing {
                     branch,
-                    base,
+                    base: read_base(base)?,
                     restores: None,
                 },
                 None,
@@ -518,7 +519,7 @@ impl Spaces {
             .read(move |db| rows::read_if_any(db, &id))
             .await?;
         Ok(plan.and_then(|plan| match plan.source {
-            PendingSource::New { base, .. } => base,
+            PendingSource::New { base, .. } | PendingSource::Existing { base, .. } => base,
             _ => None,
         }))
     }
@@ -537,7 +538,9 @@ pub(in crate::workspace) fn start_on_space_branch(
     let Some(mut pending) = rows::read_if_any(tx, id)? else {
         return Ok(());
     };
-    let PendingSource::New { base, .. } = &mut pending.source else {
+    let (PendingSource::New { base, .. } | PendingSource::Existing { base, .. }) =
+        &mut pending.source
+    else {
         return Ok(());
     };
     if base.as_ref() != Some(&PendingBase::Space(space.clone())) {
@@ -546,6 +549,15 @@ pub(in crate::workspace) fn start_on_space_branch(
     *base = Some(PendingBase::Ref(branch.to_string()));
     rows::write(tx, id, &pending)?;
     stack::stack_unless_stacked(tx, id, space, EventCause::Manual)
+}
+
+/// The ref a base names, which a base space must name by now.
+fn read_base(base: Option<PendingBase>) -> Result<Option<String>> {
+    match base {
+        Some(PendingBase::Space(space)) => bail!("the branch of base space {space} was never read"),
+        Some(PendingBase::Ref(base)) => Ok(Some(base)),
+        None => Ok(None),
+    }
 }
 
 /// None where `files` is `base` itself. Refuses a commit without a base.

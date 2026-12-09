@@ -59,5 +59,15 @@
       "kind": "new",
       "workspace": "base-space"
     }
+  },
+  {
+    "source": {
+      "branch": {
+        "name": "topic",
+        "remote": null
+      },
+      "kind": "existing",
+      "workspace": "base-space"
+    }
   }
 ]

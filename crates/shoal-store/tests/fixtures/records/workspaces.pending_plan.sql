@@ -9,6 +9,7 @@ INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_f
 INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-5','/work/5','topic-5','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"mode":"chat","source":{"kind":"restore","checkpoint":2}}',NULL,'{}');
 INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-6','/work/6','topic-6','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"source":{"path":"/elsewhere/topic","kind":"outside"}}',NULL,'{}');
 INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-7','/work/7','topic-7','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"source":{"workspace":"base-space","kind":"new"}}',NULL,'{}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-8','/work/8','topic-8','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"source":{"branch":{"name":"topic","remote":null},"workspace":"base-space","kind":"existing"}}',NULL,'{}');
 INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-0','repo',1,NULL,NULL,NULL,0,'{"name":"work-0","created_at":0}',NULL);
 INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-1','repo',2,NULL,NULL,NULL,0,'{"name":"work-1","created_at":0}',NULL);
 INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-2','repo',3,NULL,NULL,NULL,0,'{"name":"work-2","created_at":0}',NULL);
@@ -17,6 +18,7 @@ INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposab
 INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-5','repo',6,NULL,NULL,NULL,0,'{"name":"work-5","created_at":0}',NULL);
 INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-6','repo',7,NULL,NULL,NULL,0,'{"name":"work-6","created_at":0}',NULL);
 INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-7','repo',8,NULL,NULL,NULL,0,'{"name":"work-7","created_at":0}',NULL);
+INSERT INTO spaces(id,repository_id,number,narrowing,within_id,root_dir,disposable,record,task) VALUES ('work-8','repo',9,NULL,NULL,NULL,0,'{"name":"work-8","created_at":0}',NULL);
 INSERT INTO space_parents(space_id,parent_id) VALUES ('work-0','00000000-0000-0000-0000-000000000000');
 INSERT INTO space_parents(space_id,parent_id) VALUES ('work-1','00000000-0000-0000-0000-000000000000');
 INSERT INTO space_parents(space_id,parent_id) VALUES ('work-2','00000000-0000-0000-0000-000000000000');
@@ -25,4 +27,5 @@ INSERT INTO space_parents(space_id,parent_id) VALUES ('work-4','00000000-0000-00
 INSERT INTO space_parents(space_id,parent_id) VALUES ('work-5','00000000-0000-0000-0000-000000000000');
 INSERT INTO space_parents(space_id,parent_id) VALUES ('work-6','00000000-0000-0000-0000-000000000000');
 INSERT INTO space_parents(space_id,parent_id) VALUES ('work-7','00000000-0000-0000-0000-000000000000');
+INSERT INTO space_parents(space_id,parent_id) VALUES ('work-8','00000000-0000-0000-0000-000000000000');
 COMMIT;

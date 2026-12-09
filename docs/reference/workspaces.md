@@ -168,7 +168,8 @@ the start then stays.
 A workspace on an existing branch diffs against the local default branch, or
 against its opening commit when it is on that branch or it is unavailable.
 `--base` sets the ref `diff` and `{diff_base}` compare against instead, for a
-new worktree only.
+new worktree only. A space it names gives its branch, read and stacked on as
+for a new branch.
 
 ### Suffixes
 

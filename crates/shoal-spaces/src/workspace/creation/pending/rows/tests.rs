@@ -14,6 +14,8 @@ pub(super) fn samples() -> Vec<StoredPendingPlan> {
         {"source": {"kind": "restore", "checkpoint": 2}, "mode": "chat"},
         {"source": {"kind": "outside", "path": "/elsewhere/topic"}},
         {"source": {"kind": "new", "workspace": "base-space"}},
+        {"source": {"kind": "existing", "branch": {"name": "topic", "remote": null},
+            "workspace": "base-space"}},
     ]);
     serde_json::from_value(samples).unwrap()
 }

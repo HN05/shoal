@@ -42,18 +42,19 @@ async fn start(
     name: &str,
     blockers: Vec<Blocker>,
 ) -> StartedWorkspace {
-    start_on(manager, repository, (name, None), blockers).await
+    let start = WorkspaceStart::Name(name.into());
+    start_on(manager, repository, (start, None), blockers).await
 }
 
 /// As [`start`] starts it, from `base` when given.
 async fn start_on(
     manager: &Arc<Manager>,
     repository: &Repository,
-    (name, base): (&str, Option<String>),
+    (start, base): (WorkspaceStart, Option<String>),
     blockers: Vec<Blocker>,
 ) -> StartedWorkspace {
     let opening = Opening {
-        start: WorkspaceStart::Name(name.into()),
+        start,
         base,
         new: Default::default(),
         parent: None,
@@ -587,7 +588,8 @@ async fn waiting_on_a_pending_base(
     let blocker = Blocker::Space(gate.id.to_string());
     let api = *start(manager, repo, "api", vec![blocker]).await.workspace;
     let base = Some(api.number.to_string());
-    let started = start_on(manager, repo, ("ui", base), Vec::new()).await;
+    let ui = WorkspaceStart::Name("ui".into());
+    let started = start_on(manager, repo, (ui, base), Vec::new()).await;
     assert!(started.operation.is_none(), "ui waits for api's branch");
     let waits = Some(PreparationWait::Base {
         space: api.name.to_string(),
@@ -690,4 +692,22 @@ async fn a_stopped_start_on_a_base_space_without_a_branch_keeps_waiting_through_
     let ui = read(&manager, &ui).await;
     assert_eq!(ui.preparation_waits, Some(PreparationWait::Stopped));
     assert_ne!(ui.state, WorkspaceState::Failed);
+}
+
+#[tokio::test]
+async fn a_start_on_an_existing_branch_waits_for_its_base_space_s_branch() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    git(&repo.path, &["branch", "topic"]);
+    let gate = create(&manager, &repo, "gate").await;
+    let blocker = Blocker::Space(gate.id.to_string());
+    let api = *start(&manager, &repo, "api", vec![blocker]).await.workspace;
+    let topic = WorkspaceStart::Branch("topic".into());
+    let base = Some(api.number.to_string());
+    let started = start_on(&manager, &repo, (topic, base), Vec::new()).await;
+    assert!(started.operation.is_none(), "topic waits for api's branch");
+    let waits = Some(PreparationWait::Base {
+        space: api.name.to_string(),
+    });
+    assert_eq!(started.workspace.preparation_waits, waits);
 }

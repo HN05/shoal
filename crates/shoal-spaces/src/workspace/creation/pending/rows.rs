@@ -126,7 +126,7 @@ struct StoredSource {
     branch: Option<Branch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     head: Option<CommitId>,
-    /// A copy's source, or the space whose branch a new branch starts from.
+    /// A copy's source, or the space whose branch is a branch's base.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     workspace: Option<SpaceId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -148,11 +148,7 @@ impl StoredSource {
         };
         match source.clone() {
             PendingSource::New { base, files } => {
-                let (base, workspace) = match base {
-                    Some(PendingBase::Ref(base)) => (Some(base), None),
-                    Some(PendingBase::Space(space)) => (None, Some(space)),
-                    None => (None, None),
-                };
+                let (base, workspace) = stored_base(base);
                 Self {
                     base,
                     files,
@@ -160,11 +156,15 @@ impl StoredSource {
                     ..none(SourceKind::New)
                 }
             }
-            PendingSource::Existing { branch, base } => Self {
-                branch: Some(branch),
-                base,
-                ..none(SourceKind::Existing)
-            },
+            PendingSource::Existing { branch, base } => {
+                let (base, workspace) = stored_base(base);
+                Self {
+                    branch: Some(branch),
+                    base,
+                    workspace,
+                    ..none(SourceKind::Existing)
+                }
+            }
             PendingSource::Commit { head } => Self {
                 head: Some(head),
                 ..none(SourceKind::Commit)
@@ -204,19 +204,12 @@ impl StoredSource {
         let missing = |field: &str| format!("a pending {kind} source names no {field}");
         Ok(match kind {
             SourceKind::New => PendingSource::New {
-                base: match (base, workspace) {
-                    (Some(_), Some(_)) => {
-                        bail!("a pending new branch names both a base and a base space")
-                    }
-                    (Some(base), None) => Some(PendingBase::Ref(base)),
-                    (None, Some(space)) => Some(PendingBase::Space(space)),
-                    (None, None) => None,
-                },
+                base: pending_base(kind, base, workspace)?,
                 files,
             },
             SourceKind::Existing => PendingSource::Existing {
                 branch: branch.with_context(|| missing("branch"))?,
-                base,
+                base: pending_base(kind, base, workspace)?,
             },
             SourceKind::Commit => PendingSource::Commit {
                 head: head.with_context(|| missing("head"))?,
@@ -234,6 +227,29 @@ impl StoredSource {
             },
         })
     }
+}
+
+/// A base's record: a ref in `base`, or a space in `workspace`.
+fn stored_base(base: Option<PendingBase>) -> (Option<String>, Option<SpaceId>) {
+    match base {
+        Some(PendingBase::Ref(base)) => (Some(base), None),
+        Some(PendingBase::Space(space)) => (None, Some(space)),
+        None => (None, None),
+    }
+}
+
+/// The base a `kind` source's record keeps, which names a ref or a space.
+fn pending_base(
+    kind: SourceKind,
+    base: Option<String>,
+    space: Option<SpaceId>,
+) -> Result<Option<PendingBase>> {
+    Ok(match (base, space) {
+        (Some(_), Some(_)) => bail!("a pending {kind} source names both a base and a base space"),
+        (Some(base), None) => Some(PendingBase::Ref(base)),
+        (None, Some(space)) => Some(PendingBase::Space(space)),
+        (None, None) => None,
+    })
 }
 
 #[cfg(test)]
