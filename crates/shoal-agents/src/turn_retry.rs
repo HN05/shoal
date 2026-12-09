@@ -8,7 +8,10 @@ use shoal_store::{
     Write,
     spaces::{self, Work},
 };
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use anyhow::Result;
 use shoal_daemon_base::signals::Wake;
@@ -28,6 +31,7 @@ use crate::{
     model::Space,
     state::{AgentState, TurnFailure},
     time::UnixTime,
+    upstream_limits::standing::Limits,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -107,46 +111,44 @@ fn spread() -> f64 {
 }
 
 /// Record the turn `failed` ended in `execution` as its space's retry, as
-/// [`next_retry`] decides from the space's previous attempt and the
-/// [`known_reset`], read in the same transaction as a report of the
-/// proxy's, so neither can slip between.
+/// [`next_retry`] decides from the space's previous attempt, the limit of
+/// `standing` it waits for and the [`known_reset`]. The transaction reads
+/// them all, so neither a report of the proxy's limit nor one of its reset
+/// can slip between.
 fn record_failure(
     tx: &Write<'_>,
+    standing: &Mutex<Limits>,
     space_id: &SpaceId,
     execution: &ExecutionId,
     failed: FailedTurn,
     attempt: Attempt,
 ) -> Result<FollowUps> {
+    let waited = limits::waited(
+        &standing.lock().unwrap(),
+        execution,
+        failed.failure,
+        attempt.now,
+    );
     let reset = known_reset(tx, execution, failed, attempt.now)?;
     let previous = previous_attempt(tx, space_id)?;
-    let retry = next_retry(previous, execution, failed.failure, attempt, reset);
+    let retry = next_retry(previous, execution, failed.failure, attempt, waited, reset);
     store::put(tx, space_id, execution, retry)?;
     Ok(FollowUps::wake(Wake::TurnRetry))
 }
 
-/// The retry of a turn of `execution` that ended on `failure`. It is the
-/// next attempt after a delivered one, the first for a new execution or a
-/// change between usage limits and transient failures, and the same one when
-/// the failure is reported again before it is due. A delivered retry lasts only
-/// until the turn it started ends, so a failure while it stands is that turn's,
-/// though a restore runs it in a new execution. An attempt waits for the
-/// limit it names to lift, else for its backoff, and past `reset`.
+/// The retry of a turn of `execution` that ended on `failure`: its
+/// [`next_attempt`], which waits for the `waited` limit to lift, else for
+/// its backoff, and past `reset`.
 fn next_retry(
     previous: Option<PreviousAttempt>,
     execution: &ExecutionId,
     failure: TurnFailure,
     attempt: Attempt,
+    waited: Option<limits::Waited>,
     reset: Option<UnixTime>,
 ) -> StoredRetry {
-    let (number, due_at) = next_attempt(previous, execution, failure, attempt.now, attempt.spread);
-    let retry = StoredRetry {
-        failure,
-        attempt: number,
-        due_at,
-        resets_at: None,
-        limit: None,
-    };
-    let retry = match attempt.waited {
+    let retry = next_attempt(previous, execution, failure, attempt);
+    let retry = match waited {
         Some(waited) => retry.waiting_for(waited),
         None => retry,
     };
@@ -156,12 +158,10 @@ fn next_retry(
     }
 }
 
-/// What a failed turn's retry is recorded with besides the failure: when,
-/// the spread of its backoff and the upstream limit it waits for.
+/// When a failed turn's retry is recorded, and the spread of its backoff.
 struct Attempt {
     now: UnixTime,
     spread: f64,
-    waited: Option<limits::Waited>,
 }
 
 /// When the upstream refuses requests of `execution` until, as far as
@@ -233,44 +233,52 @@ fn forget_upstream_reset(db: &Write<'_>, execution: &ExecutionId) -> Result<()> 
 /// The persisted attempt whose execution and policy determine its successor.
 struct PreviousAttempt {
     execution: ExecutionId,
-    failure: TurnFailure,
-    attempt: u32,
-    due_at: UnixTime,
     delivered: bool,
+    retry: StoredRetry,
 }
 
 /// Decode the space's most recent attempt, when one is recorded.
 fn previous_attempt(db: &Connection, space_id: &SpaceId) -> Result<Option<PreviousAttempt>> {
     Ok(store::get(db, space_id)?.map(|recorded| PreviousAttempt {
         execution: recorded.execution,
-        failure: recorded.retry.failure,
-        attempt: recorded.retry.attempt,
-        due_at: recorded.retry.due_at,
         delivered: recorded.delivered,
+        retry: recorded.retry,
     }))
 }
 
-/// Keep a pending attempt of `execution` or advance a delivered one under
-/// the same policy.
+/// The attempt of a turn of `execution` that ended on `failure`. It is the
+/// next attempt after a delivered one, the first for a new execution or a
+/// change between usage limits and transient failures, and the same one when
+/// the failure is reported again before it is due, still waiting for the
+/// limit it named. A delivered retry lasts only until the turn it started
+/// ends, so a failure while it stands is that turn's, though a restore runs
+/// it in a new execution.
 fn next_attempt(
     previous: Option<PreviousAttempt>,
     execution: &ExecutionId,
     failure: TurnFailure,
-    now: UnixTime,
-    spread: f64,
-) -> (u32, UnixTime) {
+    Attempt { now, spread }: Attempt,
+) -> StoredRetry {
     let limited = |failure| failure == TurnFailure::RateLimited;
     let previous = previous.filter(|previous| {
         (previous.delivered || previous.execution == *execution)
-            && limited(previous.failure) == limited(failure)
+            && limited(previous.retry.failure) == limited(failure)
     });
+    let backoff = |attempt| StoredRetry {
+        failure,
+        attempt,
+        due_at: now + delay(failure, attempt, spread),
+        resets_at: None,
+        limit: None,
+    };
     match previous {
-        Some(previous) if !previous.delivered => (previous.attempt, previous.due_at),
-        Some(previous) => {
-            let attempt = previous.attempt.saturating_add(1);
-            (attempt, now + delay(failure, attempt, spread))
-        }
-        _ => (1, now + delay(failure, 1, spread)),
+        Some(previous) if !previous.delivered => StoredRetry {
+            failure,
+            resets_at: None,
+            ..previous.retry
+        },
+        Some(previous) => backoff(previous.retry.attempt.saturating_add(1)),
+        None => backoff(1),
     }
 }
 
@@ -439,21 +447,10 @@ impl Agents {
         }
         let (id, execution) = (space.id.clone(), execution.to_owned());
         let (now, spread) = (UnixTime::now(), spread());
-        // Read the limit inside the write: a limit kept meanwhile then holds
-        // the retry this write records, or this write sees it.
-        let upstream_limits = self.upstream_limits.clone();
+        let standing = self.upstream_limits.clone();
+        let attempt = Attempt { now, spread };
         let follow_ups = (self.store)
-            .write(move |tx| {
-                let standing = upstream_limits.lock().unwrap();
-                let waited = limits::waited(&standing, &execution, failed.failure, now);
-                drop(standing);
-                let attempt = Attempt {
-                    now,
-                    spread,
-                    waited,
-                };
-                record_failure(tx, &id, &execution, failed, attempt)
-            })
+            .write(move |tx| record_failure(tx, &standing, &id, &execution, failed, attempt))
             .await?;
         self.follow_up(follow_ups);
         Ok(())

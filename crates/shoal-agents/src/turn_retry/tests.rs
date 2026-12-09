@@ -407,13 +407,9 @@ async fn an_outage_is_retried_until_it_ends_without_a_cap() {
     assert!(fixture.recorded.notified.lock().unwrap().is_empty());
 }
 
-/// An attempt at `now` that waits for no limit's key.
-fn unkeyed(now: UnixTime) -> Attempt {
-    Attempt {
-        now,
-        spread: 0.5,
-        waited: None,
-    }
+/// An attempt at `now`, spread to the middle of its backoff.
+fn at_middle(now: UnixTime) -> Attempt {
+    Attempt { now, spread: 0.5 }
 }
 
 #[tokio::test]
@@ -435,13 +431,27 @@ async fn a_reset_and_a_failure_hold_the_retry_in_either_order() -> Result<()> {
                 FollowUps::default()
             );
             let failed_at = UnixTime::from_seconds(1000);
-            let recorded = record_failure(tx, &id, &execution, failure.into(), unkeyed(failed_at))?;
+            let recorded = record_failure(
+                tx,
+                &Mutex::default(),
+                &id,
+                &execution,
+                failure.into(),
+                at_middle(failed_at),
+            )?;
             assert_eq!(recorded, retrying);
             let first = get(tx, &id)?.context("retry after the reset")?.due_at;
             cancel(tx, &id)?;
             assert_eq!(record_reset(tx, &execution, None)?, FollowUps::default());
             // ... or the failure is recorded first, and the reset holds it.
-            let recorded = record_failure(tx, &id, &execution, failure.into(), unkeyed(failed_at))?;
+            let recorded = record_failure(
+                tx,
+                &Mutex::default(),
+                &id,
+                &execution,
+                failure.into(),
+                at_middle(failed_at),
+            )?;
             assert_eq!(recorded, retrying);
             assert!(get(tx, &id)?.context("retry")?.due_at < reset);
             assert_eq!(record_reset(tx, &execution, Some(reset))?, retrying);
@@ -465,7 +475,14 @@ async fn a_postponed_delivery_keeps_a_reset_recorded_after_it_failed() -> Result
         .write(move |tx| {
             let failure = TurnFailure::RateLimited.into();
             let failed_at = UnixTime::from_seconds(1000);
-            let _retrying = record_failure(tx, &id, &execution, failure, unkeyed(failed_at))?;
+            let _retrying = record_failure(
+                tx,
+                &Mutex::default(),
+                &id,
+                &execution,
+                failure,
+                at_middle(failed_at),
+            )?;
             // The reset lands between the failed delivery and its postponement.
             let _held = record_reset(tx, &execution, Some(reset))?;
             postpone(tx, &id, failed_at + secs(FIRST_DELAY_SECS))?;
@@ -492,8 +509,14 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
             let mut now = start;
             // Drive the scheduling clock, without sleeping through usage limits.
             while now < start + secs(8 * 24 * 60 * 60) {
-                let _retrying =
-                    record_failure(tx, &id, &scheduling_execution, failure.into(), unkeyed(now))?;
+                let _retrying = record_failure(
+                    tx,
+                    &Mutex::default(),
+                    &id,
+                    &scheduling_execution,
+                    failure.into(),
+                    at_middle(now),
+                )?;
                 let pending = get(tx, &id)?.context("pending usage-limit retry")?;
                 assert!(pending.due_at > now);
                 let delivered = deliver(tx, &*records, &id, pending.due_at)?;
@@ -501,8 +524,14 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
                 tx.execute("DELETE FROM alerts WHERE recipient_id=?1", [&id])?;
                 now = pending.due_at;
             }
-            let _retrying =
-                record_failure(tx, &id, &scheduling_execution, failure.into(), unkeyed(now))?;
+            let _retrying = record_failure(
+                tx,
+                &Mutex::default(),
+                &id,
+                &scheduling_execution,
+                failure.into(),
+                at_middle(now),
+            )?;
             get(tx, &id)?.context("retry after eight days")
         })
         .await?;
@@ -946,12 +975,15 @@ fn a_retry_waits_for_its_limit_instead_of_its_backoff() {
         until: at(10_000),
     };
     let retry = |waited, reset| {
-        let attempt = Attempt {
-            now: at(0),
-            spread: 0.5,
+        let attempt = at_middle(at(0));
+        next_retry(
+            None,
+            &execution,
+            TurnFailure::RateLimited,
+            attempt,
             waited,
-        };
-        next_retry(None, &execution, TurnFailure::RateLimited, attempt, reset)
+            reset,
+        )
     };
     let keyed = retry(Some(waited.clone()), None);
     assert_eq!(
@@ -962,6 +994,37 @@ fn a_retry_waits_for_its_limit_instead_of_its_backoff() {
     assert_eq!(stated.due_at, at(20_000) + RESET_MARGIN);
     let backoff = retry(None, None);
     assert_eq!((backoff.due_at, backoff.limit), (at(30), None));
+}
+
+/// A failure reported again while its retry waits keeps that attempt and
+/// the key it waits for, even with no limit of the key known now, such as
+/// after a daemon restart.
+#[test]
+fn a_repeated_failure_keeps_the_key_its_pending_retry_waits_for() {
+    let at = UnixTime::from_seconds;
+    let execution = ExecutionId::from("agent");
+    let pending = StoredRetry {
+        failure: TurnFailure::RateLimited,
+        attempt: 1,
+        due_at: at(10_000),
+        resets_at: None,
+        limit: Some(gateway_opus()),
+    };
+    let previous = PreviousAttempt {
+        execution: execution.clone(),
+        delivered: false,
+        retry: pending.clone(),
+    };
+    let failure = TurnFailure::RateLimited;
+    let again = next_retry(
+        Some(previous),
+        &execution,
+        failure,
+        at_middle(at(500)),
+        None,
+        None,
+    );
+    assert_eq!(again, pending);
 }
 
 fn gateway_opus() -> store::WaitedKey {
