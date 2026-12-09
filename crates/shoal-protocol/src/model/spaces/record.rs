@@ -1,6 +1,6 @@
 use super::super::{
-    AgentStatus, Asleep, Completion, ReviewMark, SpaceHold, SpaceLinks, Workspace, WorkspaceRef,
-    Worktree,
+    AgentStatus, Asleep, Completion, ReviewMark, SpaceHold, SpaceLinks, Workspace, Worktree,
+    WorktreeRef,
 };
 use super::{ModeSpace, RefWorktree, SpaceMode, SpaceRef, SpaceTask};
 use crate::config::modes::ModeName;
@@ -108,28 +108,23 @@ pub struct Nothing {}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Workdir {
-    Worktree {
-        workspace: WorkspaceRef,
-        path: PathBuf,
-    },
-    Checkout {
-        path: PathBuf,
-    },
-    RootDir {
-        path: PathBuf,
-    },
+    Worktree(WorktreeRef),
+    Checkout { path: PathBuf },
+    RootDir { path: PathBuf },
 }
 
 impl Workdir {
     pub fn path(&self) -> &Path {
         match self {
-            Self::Worktree { path, .. } | Self::Checkout { path } | Self::RootDir { path } => path,
+            Self::Worktree(WorktreeRef { path, .. })
+            | Self::Checkout { path }
+            | Self::RootDir { path } => path,
         }
     }
 
-    pub fn workspace(&self) -> Option<&WorkspaceRef> {
+    pub fn worktree(&self) -> Option<&WorktreeRef> {
         match self {
-            Self::Worktree { workspace, .. } => Some(workspace),
+            Self::Worktree(worktree) => Some(worktree),
             Self::Checkout { .. } | Self::RootDir { .. } => None,
         }
     }
@@ -137,7 +132,7 @@ impl Workdir {
     pub fn root_dir(&self) -> Option<&Path> {
         match self {
             Self::RootDir { path } => Some(path),
-            Self::Worktree { .. } | Self::Checkout { .. } => None,
+            Self::Worktree(_) | Self::Checkout { .. } => None,
         }
     }
 }

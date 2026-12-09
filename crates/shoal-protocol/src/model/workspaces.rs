@@ -1,4 +1,4 @@
-use super::{QueuedJob, Space, SpaceLinks, SpaceRepository, Workdir};
+use super::{QueuedJob, Space, SpaceLinks, SpaceRepository, Workdir, WorktreeRef};
 use crate::space_names::SpaceName;
 use crate::space_state::{SpaceSnapshot, SpaceState};
 use crate::state::WorkspaceState;
@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::worktree_ids::{WorktreeId, WorktreeNumber};
 use shoal_refs::{BranchName, CommitId};
 use shoal_selectors::Selector;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,10 @@ pub type Workspace = Space<SpaceRepository<Worktree>>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Worktree {
+    #[serde(rename = "worktree_id")]
+    pub id: WorktreeId,
+    #[serde(rename = "worktree_number", default)]
+    pub number: WorktreeNumber,
     pub path: PathBuf,
     #[serde(flatten)]
     pub head: Head,
@@ -41,7 +46,24 @@ pub struct Worktree {
     pub job: Option<Box<QueuedJob>>,
 }
 
+/// The ID of the worktree a start gives the space `id`, which takes the
+/// space's ID while tables still key what lives in a worktree by its
+/// space.
+pub fn keyed_as(id: &SpaceId) -> WorktreeId {
+    WorktreeId::from(id.to_string())
+}
+
 impl Worktree {
+    /// The reference other records give to it.
+    pub fn reference(&self) -> WorktreeRef {
+        WorktreeRef {
+            id: self.id.clone(),
+            number: self.number,
+            path: self.path.clone(),
+            branch: self.branch().cloned(),
+        }
+    }
+
     /// Its worktree directory's name, the last part of its path, which
     /// `{workspace}` and its terminal session take since it never changes.
     pub fn directory_name(&self) -> &str {
@@ -334,13 +356,23 @@ impl Workspace {
         head: Head,
         state: WorkspaceState,
     ) -> Self {
-        let workdir = Workdir::Worktree {
-            workspace: WorkspaceRef {
-                id: id.clone(),
-                name: name.clone(),
-                branch: head.branch().cloned(),
-            },
-            path: path.clone(),
+        let worktree = Worktree {
+            id: keyed_as(&id),
+            number: WorktreeNumber::default(),
+            path,
+            head,
+            copied_from: None,
+            state,
+            error: None,
+            checkout: Checkout::UNRECORDED,
+            latest_review: None,
+            setup_skipped: false,
+            preparation_waits: None,
+            base_workspace: None,
+            builds_on: None,
+            stacked_workspaces: Vec::new(),
+            usage: None,
+            job: None,
         };
         Self {
             id,
@@ -368,28 +400,21 @@ impl Workspace {
             parent: None,
             children: Vec::new(),
             reads: Vec::new(),
-            workdir,
+            workdir: Workdir::Worktree(worktree.reference()),
             space_state: SpaceState::of(&SpaceSnapshot::workspace(state)),
             repository: SpaceRepository {
                 id: repository_id,
-                worktree: Worktree {
-                    path,
-                    head,
-                    copied_from: None,
-                    state,
-                    error: None,
-                    checkout: Checkout::UNRECORDED,
-                    latest_review: None,
-                    setup_skipped: false,
-                    preparation_waits: None,
-                    base_workspace: None,
-                    builds_on: None,
-                    stacked_workspaces: Vec::new(),
-                    usage: None,
-                    job: None,
-                },
+                worktree,
             },
         }
+    }
+
+    /// Give its worktree, where its agent works, the key its space's ID
+    /// gives it and `number`.
+    pub fn identify_worktree(&mut self, number: WorktreeNumber) {
+        self.repository.worktree.id = keyed_as(&self.id);
+        self.repository.worktree.number = number;
+        self.workdir = Workdir::Worktree(self.repository.worktree.reference());
     }
 
     pub fn reference(&self) -> WorkspaceRef {

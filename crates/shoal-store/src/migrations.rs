@@ -36,7 +36,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 461;
+pub const SCHEMA_VERSION: i64 = 462;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -146,6 +146,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         461,
         include_str!("migrations/0461_own_tables_in_records.sql"),
         Some(Step::Before(records::move_into_records)),
+    ),
+    (
+        462,
+        include_str!("migrations/0462_worktree_numbers.sql"),
+        None,
     ),
 ];
 

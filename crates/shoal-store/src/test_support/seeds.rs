@@ -8,6 +8,7 @@ use rusqlite::{Connection, params};
 use shoal_ids::{
     execution_ids::ExecutionId,
     space_ids::{SpaceId, SpaceNumber},
+    worktree_ids::WorktreeNumber,
 };
 use shoal_protocol::{
     events::EventDetails,
@@ -57,10 +58,10 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
     in_savepoint(db, || {
         db.execute(
             "INSERT INTO workspaces(id,path,branch,start_commit,made_for,state,
-            record,base_commit,base_ref,git_dir,setup_skipped)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+            record,base_commit,base_ref,git_dir,setup_skipped,worktree_number)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
             params![
-                workspace.id,
+                workspace.repository.worktree.id,
                 workspace.path.to_str(),
                 branch,
                 start_commit,
@@ -71,6 +72,7 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
                 base.reference,
                 git_dir.to_str(),
                 workspace.setup_skipped,
+                crate::spaces::free_worktree_number(db)?,
             ],
         )?;
         let number = space(db, workspace, None)?;
@@ -93,7 +95,18 @@ pub fn ready_workspace(
     let path = Path::new("/work").join(id);
     let mut recorded = test_support::workspace(id, repository, branch, &path);
     recorded.number = workspace(tx, &recorded)?;
+    recorded.identify_worktree(worktree_number(tx, &recorded)?);
     Ok(recorded)
+}
+
+/// The number the store gave the worktree of `workspace`, which a seed
+/// numbers as the smallest free.
+pub fn worktree_number(db: &Connection, workspace: &Workspace) -> Result<WorktreeNumber> {
+    Ok(db.query_row(
+        "SELECT worktree_number FROM workspaces WHERE id=?1",
+        [&workspace.repository.worktree.id],
+        |row| row.get(0),
+    )?)
 }
 
 /// Record `chat` and return the number the store gives it in place of the

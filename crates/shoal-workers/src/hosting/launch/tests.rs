@@ -20,7 +20,7 @@ fn a_workspace_agent_runs_in_its_worktree_in_a_session_named_after_it() {
     let workspace = space(serde_json::json!({
         "repository_id": "repo",
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "started_at": 0, "workdir": {"kind": "worktree", "path": "/work/fix-login", "workspace": {"id": "w1", "name": "worker", "branch": "fix-login"}},
+        "started_at": 0, "worktree_id": "w1", "workdir": {"kind": "worktree", "path": "/work/fix-login", "id": "w1", "branch": "fix-login"},
         "path": "/work/fix-login",
         "branch": "fix-login",
         "state": "ready",

@@ -21,6 +21,7 @@ mod resumes;
 mod spaces;
 mod sync;
 mod workspaces;
+mod worktrees;
 
 pub use actors::Actor;
 pub use agents::{
@@ -72,5 +73,6 @@ pub use sync::{CheckoutSync, SyncedRepository};
 pub use workspaces::{
     Base, Branch, Checkout, CopiedFrom, Head, MadeFor, OpenedWorkspace, PreparationHold,
     PreparationWait, Refreshed, StartingCommit, Workspace, WorkspaceRef, WorkspaceUsage, Worktree,
-    no_branch,
+    keyed_as, no_branch,
 };
+pub use worktrees::WorktreeRef;

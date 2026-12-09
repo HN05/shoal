@@ -159,7 +159,7 @@ fn marks_wait_in_the_inbox_only_while_their_agent_is_not_working() {
     let workspace = |id: &str, state: &str| -> crate::model::Workspace {
         let mut workspace: crate::model::Workspace = serde_json::from_value(serde_json::json!({
             "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running", "turn": state}, "work": {"blocked": false}, "retention": []},
-            "started_at": 0, "workdir": {"kind": "worktree", "path": "/w", "workspace": {"id": id, "name": id, "branch": id}},
+            "started_at": 0, "worktree_id": id, "workdir": {"kind": "worktree", "path": "/w", "id": id, "branch": id},
             "id": id, "repository_id": "r1", "name": id, "path": "/w", "branch": id,
             "state": "ready", "agent_state": agent(state),
             "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": "/admin"},

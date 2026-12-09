@@ -12,9 +12,9 @@ pub fn mapped_rows() -> Result<Connection> {
         r#"INSERT INTO spaces(id,repository_id,record,number)
                 VALUES ('workspace','repo','{"name":"worker","created_at":0}',1);
             INSERT INTO workspaces(id,path,branch,state,record,
-                base_commit,base_ref,git_dir,setup_finished)
+                base_commit,base_ref,git_dir,setup_finished,worktree_number)
                 VALUES ('workspace','/work','feature','failed','{"error":"setup error"}',
-                    'abc','refs/heads/main','/git/worktrees/worker',1);
+                    'abc','refs/heads/main','/git/worktrees/worker',1,1);
             INSERT INTO executions(id,space_id,state,record)
                 VALUES ('execution','workspace','unknown','{"wrapper":{"pid":123,"birth":"wrapper"},
                     "child":{"pid":456,"birth":"child"},"group_id":456,"agent":"claude"}');"#,

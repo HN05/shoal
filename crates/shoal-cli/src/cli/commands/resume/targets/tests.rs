@@ -8,7 +8,7 @@ use shoal_protocol::space_state::SpaceState;
 fn spaces() -> Spaces {
     let workspace: Workspace = serde_json::from_value(serde_json::json!({
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "started_at": 0, "workdir": {"kind": "worktree", "path": "/worker", "workspace": {"id": "w1", "name": "worker", "branch": "worker"}},
+        "started_at": 0, "worktree_id": "w1", "workdir": {"kind": "worktree", "path": "/worker", "id": "w1", "branch": "worker"},
         "id": "w1",
         "number": 3,
         "repository_id": "repo",

@@ -206,11 +206,7 @@ impl Fixture {
             "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
             "workdir": {
                 "kind": "worktree",
-                "workspace": {
-                    "id": workspace.id,
-                    "name": workspace.name,
-                    "branch": workspace.branch(),
-                },
+                "id": workspace.repository.worktree.id, "branch": workspace.branch(),
                 "path": workspace.path,
             },
             "number": 2,

@@ -585,14 +585,12 @@
       "state": "restoring",
       "tmp_dir": "/tmp/shoal-space",
       "workdir": {
+        "branch": "fix-login",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
         "kind": "worktree",
-        "path": "/home/user/src/repo-0/path",
-        "workspace": {
-          "branch": "fix-login",
-          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-          "name": "fix-login"
-        }
-      }
+        "path": "/home/user/src/repo-0/path"
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
     },
     "warnings": []
   },
@@ -1095,14 +1093,11 @@
       "started_at": 1795900060,
       "state": "restoring",
       "workdir": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
         "kind": "worktree",
-        "path": "/home/user/src/repo-0/path",
-        "workspace": {
-          "branch": null,
-          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-          "name": "fix-login"
-        }
-      }
+        "path": "/home/user/src/repo-0/path"
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
     },
     "warnings": []
   },
@@ -1307,7 +1302,7 @@
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
       },
       "base_workspace": {
-        "branch": null,
+        "branch": "fix-login",
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
         "name": "fix-login"
       },
@@ -1435,14 +1430,11 @@
       },
       "wake_at": 1795900180,
       "workdir": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
         "kind": "worktree",
-        "path": "/home/user/src/repo-3/path",
-        "workspace": {
-          "branch": null,
-          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-          "name": "fix-login"
-        }
-      }
+        "path": "/home/user/src/repo-3/path"
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
     }
   },
   {
@@ -1518,7 +1510,8 @@
           "workdir": {
             "kind": "checkout",
             "path": "/home/user/src/repo-4/path"
-          }
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
         }
       },
       {
@@ -1749,7 +1742,8 @@
       "workdir": {
         "kind": "root_dir",
         "path": "/home/user/src/repo-11/path"
-      }
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1"
     }
   },
   {
@@ -1825,14 +1819,11 @@
       "started_at": 1795900300,
       "state": "reconciling",
       "workdir": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
         "kind": "worktree",
-        "path": "/home/user/src/repo-12/path",
-        "workspace": {
-          "branch": null,
-          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
-          "name": "fix-login"
-        }
-      }
+        "path": "/home/user/src/repo-12/path"
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2"
     },
     "start": {
       "kind": "preparing",
@@ -1894,13 +1885,9 @@
     },
     "started_at": 1795900900,
     "workdir": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa5",
       "kind": "worktree",
-      "path": "/home/user/src/repo-15/path",
-      "workspace": {
-        "branch": null,
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa5",
-        "name": "fix-login"
-      }
+      "path": "/home/user/src/repo-15/path"
     }
   },
   {
@@ -1962,7 +1949,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-16/path"
-    }
+    },
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa6"
   },
   {
     "lifetime": "lasting",
@@ -2032,14 +2020,11 @@
       "started_at": 1795900420,
       "state": "stopping",
       "workdir": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa8",
         "kind": "worktree",
-        "path": "/home/user/src/repo-18/path",
-        "workspace": {
-          "branch": null,
-          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa8",
-          "name": "fix-login"
-        }
-      }
+        "path": "/home/user/src/repo-18/path"
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa8"
     },
     "start": {
       "execution_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa8",
@@ -2198,14 +2183,11 @@
       "started_at": 1795900480,
       "state": "preparing",
       "workdir": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fae",
         "kind": "worktree",
-        "path": "/home/user/src/repo-24/path",
-        "workspace": {
-          "branch": null,
-          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fae",
-          "name": "fix-login"
-        }
-      }
+        "path": "/home/user/src/repo-24/path"
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fae"
     },
     "start": {
       "kind": "worker"
@@ -2306,14 +2288,11 @@
       "state": "updating",
       "tmp_dir": "/tmp/shoal-space",
       "workdir": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb4",
         "kind": "worktree",
-        "path": "/home/user/src/repo-30/path",
-        "workspace": {
-          "branch": null,
-          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb4",
-          "name": "fix-login"
-        }
-      }
+        "path": "/home/user/src/repo-30/path"
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb4"
     },
     "start": {
       "kind": "queued",
@@ -2416,7 +2395,8 @@
       "workdir": {
         "kind": "root_dir",
         "path": "/home/user/src/repo-32/path"
-      }
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb6"
     },
     "start": {
       "kind": "preparing",
@@ -3568,14 +3548,11 @@
           },
           "wake_at": 1795900000,
           "workdir": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
             "kind": "worktree",
-            "path": "/home/user/src/repo-0/path",
-            "workspace": {
-              "branch": null,
-              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "name": "fix-login"
-            }
-          }
+            "path": "/home/user/src/repo-0/path"
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
         },
         "warnings": []
       },
@@ -3771,7 +3748,8 @@
           "workdir": {
             "kind": "root_dir",
             "path": "/home/user/src/repo-2/path"
-          }
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
         },
         "warnings": []
       },
@@ -3871,13 +3849,9 @@
           "started_at": 1795900180,
           "tmp_dir": "/home/user/src/repo-3/tmp_dir",
           "workdir": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
             "kind": "worktree",
-            "path": "/home/user/src/repo-3/path",
-            "workspace": {
-              "branch": null,
-              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-              "name": "fix-login"
-            }
+            "path": "/home/user/src/repo-3/path"
           }
         },
         "warnings": []
@@ -4011,7 +3985,8 @@
           "workdir": {
             "kind": "checkout",
             "path": "/home/user/src/repo-4/path"
-          }
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
         },
         "warnings": []
       },
@@ -4211,14 +4186,11 @@
           "state": "removing",
           "tmp_dir": "/tmp/shoal-space",
           "workdir": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
             "kind": "worktree",
-            "path": "/home/user/src/repo-6/path",
-            "workspace": {
-              "branch": null,
-              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-              "name": "fix-login"
-            }
-          }
+            "path": "/home/user/src/repo-6/path"
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
         },
         "warnings": []
       },
@@ -4328,7 +4300,8 @@
           "workdir": {
             "kind": "checkout",
             "path": "/home/user/src/repo-7/path"
-          }
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
         },
         "warnings": []
       },
@@ -4861,14 +4834,11 @@
           },
           "wake_at": 1795900000,
           "workdir": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
             "kind": "worktree",
-            "path": "/home/user/src/repo-0/path",
-            "workspace": {
-              "branch": null,
-              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-              "name": "fix-login"
-            }
-          }
+            "path": "/home/user/src/repo-0/path"
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
         },
         "warnings": []
       },
@@ -5067,7 +5037,8 @@
           "workdir": {
             "kind": "root_dir",
             "path": "/home/user/src/repo-2/path"
-          }
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
         },
         "warnings": []
       },
@@ -5156,13 +5127,9 @@
           "started_at": 1795900180,
           "tmp_dir": "/home/user/src/repo-3/tmp_dir",
           "workdir": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
             "kind": "worktree",
-            "path": "/home/user/src/repo-3/path",
-            "workspace": {
-              "branch": null,
-              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-              "name": "fix-login"
-            }
+            "path": "/home/user/src/repo-3/path"
           }
         },
         "warnings": []
@@ -5304,7 +5271,8 @@
           "workdir": {
             "kind": "checkout",
             "path": "/home/user/src/repo-4/path"
-          }
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
         },
         "warnings": []
       },
@@ -5494,14 +5462,11 @@
           "started_at": 1795901140,
           "state": "removing",
           "workdir": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
             "kind": "worktree",
-            "path": "/home/user/src/repo-6/path",
-            "workspace": {
-              "branch": null,
-              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-              "name": "fix-login"
-            }
-          }
+            "path": "/home/user/src/repo-6/path"
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
         },
         "warnings": []
       },
@@ -5611,7 +5576,8 @@
           "workdir": {
             "kind": "checkout",
             "path": "/home/user/src/repo-7/path"
-          }
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
         },
         "warnings": []
       },
@@ -5712,7 +5678,8 @@
           "workdir": {
             "kind": "checkout",
             "path": "/home/user/src/repo-1/path"
-          }
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
         },
         "warnings": []
       },
@@ -5779,7 +5746,8 @@
           "workdir": {
             "kind": "root_dir",
             "path": "/home/user/src/repo-2/path"
-          }
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
         },
         "warnings": []
       },
@@ -5876,13 +5844,9 @@
           "started_at": 1795900180,
           "tmp_dir": "/tmp/shoal-space",
           "workdir": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
             "kind": "worktree",
-            "path": "/home/user/src/repo-3/path",
-            "workspace": {
-              "branch": null,
-              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-              "name": "fix-login"
-            }
+            "path": "/home/user/src/repo-3/path"
           }
         },
         "warnings": []
@@ -5963,7 +5927,8 @@
           "workdir": {
             "kind": "checkout",
             "path": "/home/user/src/repo-4/path"
-          }
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
         },
         "warnings": []
       },
@@ -6181,14 +6146,11 @@
           "state": "updating",
           "tmp_dir": "/tmp/shoal-space",
           "workdir": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
             "kind": "worktree",
-            "path": "/home/user/src/repo-6/path",
-            "workspace": {
-              "branch": null,
-              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-              "name": "fix-login"
-            }
-          }
+            "path": "/home/user/src/repo-6/path"
+          },
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
         },
         "warnings": []
       }
@@ -6361,14 +6323,11 @@
       },
       "wake_at": 1795900180,
       "workdir": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
         "kind": "worktree",
-        "path": "/home/user/src/repo-3/path",
-        "workspace": {
-          "branch": null,
-          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-          "name": "fix-login"
-        }
-      }
+        "path": "/home/user/src/repo-3/path"
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
     }
   },
   {
@@ -6430,7 +6389,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-16/path"
-    }
+    },
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa6"
   },
   {
     "agent": "agent 1",
@@ -6491,7 +6451,8 @@
     "workdir": {
       "kind": "checkout",
       "path": "/home/user/src/repo-16/path"
-    }
+    },
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa6"
   },
   {
     "machine": "fix-login",
@@ -6553,14 +6514,11 @@
       "started_at": 1795900420,
       "state": "stopping",
       "workdir": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa8",
         "kind": "worktree",
-        "path": "/home/user/src/repo-18/path",
-        "workspace": {
-          "branch": null,
-          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa8",
-          "name": "fix-login"
-        }
-      }
+        "path": "/home/user/src/repo-18/path"
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa8"
     },
     "start": {
       "execution_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa8",
@@ -7246,14 +7204,12 @@
       "state": "restoring",
       "tmp_dir": "/tmp/shoal-space",
       "workdir": {
+        "branch": "fix-login",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
         "kind": "worktree",
-        "path": "/home/user/src/repo-0/path",
-        "workspace": {
-          "branch": "fix-login",
-          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-          "name": "fix-login"
-        }
-      }
+        "path": "/home/user/src/repo-0/path"
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
     },
     "warnings": []
   }

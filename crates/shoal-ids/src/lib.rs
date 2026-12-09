@@ -13,3 +13,4 @@ pub mod queue_entry_ids;
 pub mod report_ids;
 pub mod repository_ids;
 pub mod space_ids;
+pub mod worktree_ids;

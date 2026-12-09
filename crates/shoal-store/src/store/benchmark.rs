@@ -117,7 +117,7 @@ fn fixture(path: &std::path::Path, rows: usize) -> Result<()> {
     for row in 0..rows {
         let id = row.to_string();
         tx.execute(
-            "INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir) VALUES (?1,?1,?1,'ready','abc','/admin')",
+            "INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,worktree_number) VALUES (?1,?1,?1,'ready','abc','/admin',(SELECT COALESCE(MAX(worktree_number),0)+1 FROM workspaces))",
             [&id],
         )?;
         tx.execute(

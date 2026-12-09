@@ -467,6 +467,8 @@ impl Spaces {
                     );
                     tree::place_below(tx, Some(record.repository_id()), &record.id, parent)?;
                 }
+                let mut record = record;
+                record.identify_worktree(store::spaces::free_worktree_number(tx)?);
                 let (branch, start_commit, made_for) = columns::head_columns(&record.head);
                 let (base_commit, base_ref, git_dir) = columns::checkout_columns(&record.checkout);
                 // The worktree starts on its branch, which it has observed.
@@ -476,9 +478,9 @@ impl Spaces {
                 };
                 let observed = Json::<shoal_store::workspace_records::WorkspaceRecord>::new(observed);
                 tx.execute(
-                    "INSERT INTO workspaces (id,path,branch,state,git_dir,base_commit,base_ref,setup_finished,record,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+                    "INSERT INTO workspaces (id,path,branch,state,git_dir,base_commit,base_ref,setup_finished,record,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,worktree_number) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
                     params![
-                        record.id,
+                        record.repository.worktree.id,
                         record.path.to_str(),
                         branch,
                         record.state,
@@ -492,6 +494,7 @@ impl Spaces {
                         made_for,
                         record.setup_skipped,
                         pending,
+                        record.repository.worktree.number,
                     ],
                 )?;
                 let number = match &placement {

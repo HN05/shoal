@@ -52,7 +52,7 @@ pub fn made_for_column(made_for: Option<&MadeFor>) -> Option<Json<MadeForRecord>
 
 /// What a query of `spaces` joined with `workspaces` selects to read a
 /// workspace with [`workspace`].
-pub const WORKSPACE_COLUMNS: &str = "id,number,repository_id,spaces.record AS space_record,workspaces.record AS workspace_record,narrowing,path,branch,start_commit,made_for,state,base_commit,base_ref,git_dir,pending_plan,setup_skipped,disposable,builds_on";
+pub const WORKSPACE_COLUMNS: &str = "id,number,repository_id,spaces.record AS space_record,workspaces.record AS workspace_record,narrowing,path,branch,start_commit,made_for,state,base_commit,base_ref,git_dir,pending_plan,setup_skipped,disposable,builds_on,worktree_number";
 
 pub fn workspace(row: &Row<'_>) -> rusqlite::Result<Workspace> {
     let space = crate::space_records::stored(row, "space_record")?;
@@ -65,6 +65,7 @@ pub fn workspace(row: &Row<'_>) -> rusqlite::Result<Workspace> {
         row.get("state")?,
     );
     workspace.number = row.get("number")?;
+    workspace.identify_worktree(row.get("worktree_number")?);
     workspace.started_at = space.created_at;
     workspace.mode = space.mode;
     workspace.hidden = space.hidden;

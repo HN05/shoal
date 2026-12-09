@@ -5,6 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
+    worktree_ids::WorktreeNumber,
 };
 use shoal_protocol::{model::Workspace, space_names::SpaceSelector, state::WorkspaceState};
 
@@ -104,6 +105,15 @@ pub fn free_number(db: &Connection) -> Result<SpaceNumber> {
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(SpaceNumber::smallest_free(held))
+}
+
+/// The smallest number that no worktree here holds.
+pub fn free_worktree_number(db: &Connection) -> Result<WorktreeNumber> {
+    let held = db
+        .prepare("SELECT worktree_number FROM workspaces WHERE worktree_number IS NOT NULL")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(WorktreeNumber::smallest_free(held))
 }
 
 /// The workspace `id`, while it exists.

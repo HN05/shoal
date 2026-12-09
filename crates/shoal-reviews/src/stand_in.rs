@@ -119,9 +119,9 @@ fn workspace(path: PathBuf) -> Workspace {
         "name": "fix-login",
         "repository_id": "repo",
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "started_at": 0, "workdir": {
+        "started_at": 0, "worktree_id": "workspace", "workdir": {
             "kind": "worktree",
-            "workspace": {"id": "workspace", "name": "fix-login", "branch": "fix-login"},
+            "id": "workspace", "branch": "fix-login",
             "path": path,
         },
         "path": path,

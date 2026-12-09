@@ -51,7 +51,7 @@ CREATE TABLE "workspaces" (
         CHECK(pending_plan IS NOT NULL OR (base_commit IS NOT NULL AND git_dir IS NOT NULL))
         CHECK(base_ref IS NULL OR base_commit IS NOT NULL) CHECK (json_valid(pending_plan)), builds_on INTEGER
     CHECK(builds_on IS NULL OR branch IS NOT NULL), record TEXT NOT NULL DEFAULT '{}'
-    CHECK (json_valid(record)));
+    CHECK (json_valid(record)), worktree_number INTEGER);
 
 CREATE TABLE "space_parents" (
     space_id TEXT PRIMARY KEY,
@@ -421,6 +421,8 @@ CREATE INDEX agent_queue_space ON agent_queue(space_id);
 CREATE INDEX spaces_repository ON spaces(repository_id);
 
 CREATE INDEX space_number_holds_number ON space_number_holds(number);
+
+CREATE UNIQUE INDEX workspaces_worktree_number ON workspaces(worktree_number);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

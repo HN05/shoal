@@ -31,7 +31,7 @@ fn add_owners(db: &Connection, start: i64, end: i64) -> Result<()> {
             rusqlite::params![owner, super::seeds::space_record(&owner)],
         )?;
         db.execute(
-            "INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir) VALUES (?1,?1,'main','ready','abc','/admin')",
+            "INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,worktree_number) VALUES (?1,?1,'main','ready','abc','/admin',(SELECT COALESCE(MAX(worktree_number),0)+1 FROM workspaces))",
             [&owner],
         )?;
         // Insert in reverse name order to exercise the explicit list ordering.

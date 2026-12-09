@@ -34,7 +34,7 @@ fn a_space_has_work_while_its_agent_works_is_queued_or_worked_before_a_stop() {
             "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running", "turn": state}, "work": {"blocked": false}, "retention": []},
             "workdir": {
                 "kind": "worktree",
-                "workspace": {"id": "fix", "name": "fix", "branch": "fix"},
+                "id": "fix", "branch": "fix",
                 "path": "/work",
             },
             "started_at": 1, "agent_state": {"state": state, "since": 1},

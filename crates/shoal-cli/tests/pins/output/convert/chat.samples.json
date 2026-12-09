@@ -428,15 +428,12 @@
     },
     "wake_at": 1795900000,
     "workdir": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
       "kind": "worktree",
-      "path": "/home/user/src/repo-0/path",
-      "workspace": {
-        "branch": null,
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-        "name": "fix-login"
-      }
+      "path": "/home/user/src/repo-0/path"
     },
-    "worktree": true
+    "worktree": true,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
   },
   {
     "agent_state": {
@@ -751,15 +748,12 @@
     },
     "wake_at": 1795900000,
     "workdir": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
       "kind": "worktree",
-      "path": "/home/user/src/repo-0/path",
-      "workspace": {
-        "branch": null,
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-        "name": "fix-login"
-      }
+      "path": "/home/user/src/repo-0/path"
     },
-    "worktree": true
+    "worktree": true,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
   },
   {
     "base_workspace": null,
@@ -826,7 +820,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-1/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
   },
   {
     "agent": "claude",
@@ -969,7 +964,8 @@
       "kind": "root_dir",
       "path": "/home/user/src/repo-2/path"
     },
-    "worktree": true
+    "worktree": true,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
   },
   {
     "asleep": {
@@ -1091,15 +1087,12 @@
     "started_at": 1795900240,
     "state": "removing",
     "workdir": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
       "kind": "worktree",
-      "path": "/home/user/src/repo-3/path",
-      "workspace": {
-        "branch": null,
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
-        "name": "fix-login"
-      }
+      "path": "/home/user/src/repo-3/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
   },
   {
     "asleep": {
@@ -1166,7 +1159,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-4/path"
     },
-    "worktree": true
+    "worktree": true,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
   },
   {
     "agent": "claude",
@@ -1249,7 +1243,8 @@
       "kind": "root_dir",
       "path": "/home/user/src/repo-5/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
   },
   {
     "asleep": {
@@ -1318,15 +1313,12 @@
     "started_at": 1795900420,
     "state": "updating",
     "workdir": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "kind": "worktree",
-      "path": "/home/user/src/repo-6/path",
-      "workspace": {
-        "branch": null,
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
-        "name": "fix-login"
-      }
+      "path": "/home/user/src/repo-6/path"
     },
-    "worktree": true
+    "worktree": true,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
   },
   {
     "asleep": {
@@ -1393,7 +1385,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -1452,7 +1445,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -1521,7 +1515,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -1580,7 +1575,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -1643,7 +1639,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -1703,7 +1700,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -1767,7 +1765,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -1826,7 +1825,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -1890,7 +1890,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -1949,7 +1950,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2013,7 +2015,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2073,7 +2076,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2136,7 +2140,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2195,7 +2200,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2260,7 +2266,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2319,7 +2326,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2382,7 +2390,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2444,7 +2453,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2510,7 +2520,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2571,7 +2582,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2635,7 +2647,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2695,7 +2708,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2759,7 +2773,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2820,7 +2835,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -2883,7 +2899,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "agent": "claude",
@@ -2953,7 +2970,8 @@
       "kind": "root_dir",
       "path": "/home/user/src/repo-8/path"
     },
-    "worktree": true
+    "worktree": true,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e"
   },
   {
     "asleep": {
@@ -3028,15 +3046,12 @@
     "started_at": 1795900600,
     "state": "ready",
     "workdir": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
       "kind": "worktree",
-      "path": "/home/user/src/repo-9/path",
-      "workspace": {
-        "branch": null,
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
-        "name": "fix-login"
-      }
+      "path": "/home/user/src/repo-9/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f"
   },
   {
     "asleep": {
@@ -3153,7 +3168,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-10/path"
     },
-    "worktree": true
+    "worktree": true,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0"
   },
   {
     "asleep": {
@@ -3267,7 +3283,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-10/path"
     },
-    "worktree": true
+    "worktree": true,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0"
   },
   {
     "agent": "claude",
@@ -3344,7 +3361,8 @@
       "kind": "root_dir",
       "path": "/home/user/src/repo-11/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1"
   },
   {
     "asleep": {
@@ -3405,15 +3423,12 @@
     "started_at": 1795900780,
     "state": "reconciling",
     "workdir": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
       "kind": "worktree",
-      "path": "/home/user/src/repo-12/path",
-      "workspace": {
-        "branch": null,
-        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
-        "name": "fix-login"
-      }
+      "path": "/home/user/src/repo-12/path"
     },
-    "worktree": true
+    "worktree": true,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2"
   },
   {
     "asleep": {
@@ -3480,7 +3495,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-13/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3"
   },
   {
     "agent": "claude",
@@ -3550,7 +3566,8 @@
       "kind": "root_dir",
       "path": "/home/user/src/repo-8/path"
     },
-    "worktree": true
+    "worktree": true,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e"
   },
   {
     "agent": "claude",
@@ -3620,7 +3637,8 @@
       "kind": "root_dir",
       "path": "/home/user/src/repo-8/path"
     },
-    "worktree": true
+    "worktree": true,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e"
   },
   {
     "asleep": {
@@ -3679,7 +3697,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -3738,7 +3757,8 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   },
   {
     "asleep": {
@@ -3797,6 +3817,7 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-7/path"
     },
-    "worktree": false
+    "worktree": false,
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
   }
 ]

@@ -376,8 +376,8 @@ fn failed_startup_recovery_never_serves() {
         db.execute_batch(&format!(
             "INSERT INTO spaces(id,repository_id,record,number)
                     VALUES ('workspace','repo','{{\"name\":\"worker\",\"created_at\":0}}',1);
-                INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
-                    VALUES ('workspace','/missing/worker','worker','{state}','abc','/admin');
+                INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,worktree_number)
+                    VALUES ('workspace','/missing/worker','worker','{state}','abc','/admin',1);
                 CREATE TRIGGER block_recovery BEFORE UPDATE OF state ON workspaces
                     BEGIN SELECT RAISE(ABORT, 'recovery blocked'); END;"
         ))

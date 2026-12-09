@@ -19,9 +19,9 @@ pub fn workspace(id: &str, repository: &str, branch: &str, path: &Path) -> Works
         "name": branch,
         "repository_id": repository,
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "workdir": {
+        "worktree_id": id, "workdir": {
             "kind": "worktree",
-            "workspace": {"id": id, "name": branch, "branch": branch},
+            "id": id, "branch": branch,
             "path": path,
         },
         "started_at": 0,

@@ -14,8 +14,8 @@ fn workspace(id: &str) -> Workspace {
         "started_at": 1,
         "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": format!("/admin/{id}")},
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "workdir": {"kind": "worktree", "path": format!("/{id}"),
-                    "workspace": {"id": id, "name": id, "branch": id}},
+        "worktree_id": id, "workdir": {"kind": "worktree", "path": format!("/{id}"),
+                    "id": id, "branch": id},
     }))
     .unwrap()
 }
