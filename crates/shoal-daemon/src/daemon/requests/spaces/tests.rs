@@ -55,3 +55,33 @@ async fn a_first_follow_from_offsets_the_app_holds_engages_the_user() {
 async fn a_follow_that_follows_again_on_its_own_does_not_engage_the_user() {
     assert!(!follow_engages(true).await);
 }
+
+/// A caller reads the sessions of a workspace and a chat outside its subtree
+/// as its `read_any_space` permission allows, and attaches to none there.
+#[tokio::test]
+async fn a_caller_reads_the_sessions_of_every_space_it_reads_and_attaches_to_none() {
+    use crate::daemon::test_support::{
+        chat,
+        readers::{NARROW, READING, allowed, workspace_beside_readers},
+    };
+    use shoal_protocol::space_names::SpaceSelector;
+    let (temp, manager) = manager().await;
+    let top = workspace_beside_readers(&manager, temp.path()).await;
+    let aside = chat(&manager, "aside", "chat", None, None).await;
+    for space in [&top.id, &aside.id] {
+        let read = || SpaceMethod::ReadSessionFile {
+            space: SpaceSelector::id(space),
+            session: "session".into(),
+            file: "transcript.jsonl".into(),
+            offset: 0,
+            length: 1,
+        };
+        assert!(allowed(&manager, READING, read()).await);
+        assert!(!allowed(&manager, NARROW, read()).await);
+        let attach = SpaceMethod::AttachSession {
+            space: SpaceSelector::id(space),
+            viewer: Default::default(),
+        };
+        assert!(!allowed(&manager, READING, attach).await);
+    }
+}

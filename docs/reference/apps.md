@@ -119,8 +119,9 @@ many as fit in a frame.
 A daemon restart does not end a follow, nor does a restart of the space's
 machine or the hub, which the daemon reports as `machine_unreachable`. The
 follow then follows again from where it read each file to. A follow and a read
-under a scope token need a scope that reaches the space, and a follow ends once
-its token is revoked.
+under a scope token need a token whose space reads the space, as its
+[`read_any_space`](modes.md#permitted-actions) permission allows, and a follow
+ends once its token is revoked.
 
 Following an agent's session and messaging it count as your
 [interaction](sleep.md#interaction) with the agent. An agent you watch and talk to from an

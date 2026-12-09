@@ -358,7 +358,14 @@ impl Scoped for SpaceMethod {
 
     fn question(&self) -> Question {
         match self {
-            SpaceMethod::SpaceStatus { .. } | SpaceMethod::Resolve { .. } => Question::Read,
+            SpaceMethod::SpaceStatus { .. }
+            | SpaceMethod::Resolve { .. }
+            | SpaceMethod::SpaceSessions { .. }
+            | SpaceMethod::FollowSession { .. }
+            | SpaceMethod::FollowSessionEvents { .. }
+            | SpaceMethod::ReadSessionPage { .. }
+            | SpaceMethod::ReadSessionBody { .. }
+            | SpaceMethod::ReadSessionFile { .. } => Question::Read,
             SpaceMethod::ListSpaces
             | SpaceMethod::JudgeSpaces { .. }
             | SpaceMethod::ListSpacesEverywhere { .. }
@@ -374,12 +381,6 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::RevokeScope { .. }
             | SpaceMethod::SpaceEnvironment { .. }
             | SpaceMethod::EnterSpace { .. }
-            | SpaceMethod::SpaceSessions { .. }
-            | SpaceMethod::FollowSession { .. }
-            | SpaceMethod::FollowSessionEvents { .. }
-            | SpaceMethod::ReadSessionPage { .. }
-            | SpaceMethod::ReadSessionBody { .. }
-            | SpaceMethod::ReadSessionFile { .. }
             | SpaceMethod::WatchSpaceEvents { .. }
             | SpaceMethod::AttachSession { .. } => Question::Control,
         }
