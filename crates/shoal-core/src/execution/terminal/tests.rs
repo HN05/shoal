@@ -12,8 +12,6 @@ async fn a_command_takes_the_terminal_as_it_starts() {
     assert!(output.status.success(), "{}", printed(&output));
 }
 
-/// A terminal takes escape sequences only when its `TERM` names one that
-/// is not `dumb`.
 #[tokio::test]
 async fn only_a_terminal_term_names_takes_escape_sequences() {
     let root = tempfile::tempdir_in("/tmp").unwrap();

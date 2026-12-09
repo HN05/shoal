@@ -4,7 +4,6 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent_ends::{EndCause, Load};
 use shoal_protocol::executions::TrackedAgent;
 
-/// The cause memory pressure saves.
 fn memory() -> EndCause {
     EndCause::Pressure { load: Load::Memory }
 }
@@ -33,7 +32,6 @@ fn a_restored_session_learns_why_and_when_it_stopped_and_what_the_stop_ended() {
             at: Some(at),
         }
     );
-    // A stop whose turn is unknown came mid-turn.
     let stopped = Ending {
         stop: Some(&stop),
         turn: None,
@@ -42,7 +40,6 @@ fn a_restored_session_learns_why_and_when_it_stopped_and_what_the_stop_ended() {
     assert!(prompt.contains(&at.local_minutes()), "{prompt}");
     assert!(prompt.contains("critical memory pressure"), "{prompt}");
     assert!(prompt.ends_with("\n\nhandoff"), "{prompt}");
-    // Without a stop to describe, it is still told to continue.
     let unrecorded = resumed_prompt(Ending::default(), None).unwrap();
     assert!(unrecorded.starts_with("Continue"), "{unrecorded}");
 }
@@ -60,7 +57,6 @@ fn a_session_that_ended_between_turns_is_told_only_its_handoff() {
             resumed_prompt(between, Some("handoff")).as_deref(),
             Some("handoff")
         );
-        // An agent that exited or stopped mid-turn is told to continue.
         let working = Ending {
             stop,
             turn: Some(AgentState::Working),
@@ -98,8 +94,6 @@ fn copied_records_keep_their_mark_where_they_move() {
     assert_eq!(moved.copied, copied.copied);
 }
 
-/// An agent the OOM killer ended is told of it, between turns too, before
-/// its handoff.
 #[test]
 fn a_session_the_oom_killer_ended_is_told_of_it() {
     let stop = Stop {
@@ -119,9 +113,6 @@ fn a_session_the_oom_killer_ended_is_told_of_it() {
     }
 }
 
-/// A space's saved entries come to its stopped agents, its last sessions
-/// and its stopped commands, and only a stopped agent's record tells why it
-/// stopped.
 #[test]
 fn saved_entries_list_agents_sessions_and_commands_apart() {
     let at = UnixTime::from_seconds(1_800_000_000);

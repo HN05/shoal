@@ -1,14 +1,10 @@
-//! How a restored agent's session ended, and what its restore tells it.
 use super::{Record, Stop};
 use crate::state::AgentState;
 use shoal_protocol::agent_ends::EndCause;
 
-/// Operations on the client type [`Stop`] that only the `shoal` command uses.
 pub trait StopExt {
-    /// The stop of the agent `record`, saved `at`, keeps.
     fn of(record: &Record, at: Option<crate::time::UnixTime>) -> Self;
 
-    /// The sentence telling the restored agent about the stop.
     fn describe(&self) -> String;
 }
 
@@ -32,32 +28,20 @@ impl StopExt for Stop {
     }
 }
 
-/// How a restored agent's session ended, which decides whether it is told
-/// to continue.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Ending<'a> {
-    /// Why and when Shoal stopped it; none for one that exited on its own
-    /// or whose end nothing records.
     pub stop: Option<&'a Stop>,
-    /// What it was doing then, as its hooks last reported it.
     pub turn: Option<AgentState>,
 }
 
 impl Ending<'_> {
-    /// Whether it ended in the middle of a turn: one whose turn is unknown
-    /// counts as such.
     pub fn mid_turn(self) -> bool {
         !idle(self.turn)
     }
 }
 
-/// What an agent the OOM killer ended is told to do about it.
 const OOM_ADVICE: &str = "Use less memory, such as by running builds through `shoal run`.";
 
-/// What a restored session is told, if anything: when it ended mid-turn,
-/// why and when it stopped when known and to continue, then `handoff`;
-/// otherwise `handoff` alone, so that it waits for what comes next. One the
-/// OOM killer ended is told of it either way.
 pub fn resumed_prompt(ending: Ending<'_>, handoff: Option<&str>) -> Option<String> {
     let oom = (ending.stop).filter(|stop| stop.cause == Some(EndCause::OomKill));
     let told = match (ending.mid_turn(), ending.stop) {
@@ -79,8 +63,6 @@ pub fn resumed_prompt(ending: Ending<'_>, handoff: Option<&str>) -> Option<Strin
     }
 }
 
-/// Whether an agent that reported `turn` last was between turns, with no
-/// work in flight.
 pub(super) fn idle(turn: Option<AgentState>) -> bool {
     turn == Some(AgentState::Idle)
 }

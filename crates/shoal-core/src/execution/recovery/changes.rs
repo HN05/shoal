@@ -1,33 +1,18 @@
-//! What the agent of a space that changed since its session stopped is
-//! told, and whether it starts from a fork of that session, for a space of
-//! either kind: converted into the other kind, copied or restored while
-//! another space holds its session, moved where its session is not, or
-//! taken over by another agent tool.
 use shoal_refs::BranchName;
 
 use super::{Copied, HandoffBrief, LastSession};
 use crate::model::Space;
 use crate::subject::{IssueFields, Subject};
 
-/// How a space changed since its agent's session stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
-    /// Another agent tool took its work over, starting a new session told
-    /// what the [`HandoffBrief`] says.
     HandedOver(HandoffBrief),
-    /// It became a space of the other kind.
     Converted,
-    /// It is a copy of another space, or another space holds its session,
-    /// as the [`Copied`] says.
     Copied(Copied),
-    /// It moved where its session is not.
     Moved,
 }
 
 impl Change {
-    /// How the space of `last` changed, as that session records it; `None`
-    /// when it did not. A handoff's new tool is told of it, whatever else the
-    /// space is, and else a converted space is told so.
     pub fn of(last: &LastSession) -> Option<Self> {
         if let Some(brief) = &last.handoff {
             return Some(Self::HandedOver(brief.clone()));
@@ -41,17 +26,12 @@ impl Change {
         last.moved.then_some(Self::Moved)
     }
 
-    /// Whether its agent may start from a fork of its session, which a
-    /// moved space's is not here to give, and a handoff's new tool cannot
-    /// read.
+    /// A moved space's session is not here to fork, and a handoff's new tool
+    /// cannot read it.
     pub fn forks(&self) -> bool {
         !matches!(self, Self::Moved | Self::HandedOver(_))
     }
 
-    /// What the agent of `space` is told, carrying on from a fork of its
-    /// session when `forked`, to continue its assignment when its session
-    /// ended `mid_turn`, followed by `handoff`, before its mode's
-    /// instructions, which take the fields of the issue `space` links.
     pub fn told(
         &self,
         space: &Space,
@@ -76,8 +56,6 @@ impl Change {
     }
 }
 
-/// What the agent of `space`, which became a space of its kind, is told of
-/// its new place, carrying on from a fork of its session when `forked`.
 fn converted_prompt(space: &Space, forked: bool) -> String {
     let path = space.workdir.path().display();
     let (mut prompt, before) = match space.worktree() {
@@ -105,9 +83,6 @@ fn converted_prompt(space: &Space, forked: bool) -> String {
     prompt
 }
 
-/// What the agent of `space`, copied from another or restored while
-/// another space holds its session as `copied` says, is told, from a fork
-/// of its session there when `forked`, to continue when it was `mid_turn`.
 fn copied_prompt(space: &Space, copied: Copied, forked: bool, mid_turn: bool) -> String {
     let mut prompt = match (copied.held_elsewhere, space.worktree()) {
         (true, _) => {
@@ -135,8 +110,6 @@ fn copied_prompt(space: &Space, copied: Copied, forked: bool, mid_turn: bool) ->
     prompt
 }
 
-/// What the new agent of `space`, which moved where its earlier session is
-/// not available, is told, to continue when it was `mid_turn`.
 fn moved_prompt(space: &Space, mid_turn: bool) -> String {
     let read = match space.worktree() {
         Some(_) => "its linked issue and PRs, its commits and its uncommitted changes",
@@ -148,8 +121,6 @@ fn moved_prompt(space: &Space, mid_turn: bool) -> String {
     )
 }
 
-/// Where the agent reads where its work stands, `read`, told to continue
-/// the assignment only when its session ended `mid_turn`.
 fn where_it_stands(read: &str, mid_turn: bool) -> String {
     match mid_turn {
         true => format!(

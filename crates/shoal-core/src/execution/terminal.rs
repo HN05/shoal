@@ -1,5 +1,3 @@
-//! The terminal a tracked command or a demo's command runs in, handed to it as
-//! its foreground job and restored when it exits.
 use crate::env::Environment;
 use std::{
     io::{IsTerminal, Write},
@@ -16,7 +14,6 @@ use rustix::{
 };
 use tokio::process::Command;
 
-/// Restore foreground ownership, OS settings and shell input modes on exit.
 pub struct Terminal {
     previous_group: Pid,
     previous_settings: Termios,
@@ -25,9 +22,6 @@ pub struct Terminal {
 }
 
 impl Terminal {
-    /// Capture before launching a child. Background hooks skip the terminal;
-    /// tracked commands require foreground ownership when stdin is a terminal.
-    /// The terminal of this process, which inherited `env`.
     pub fn capture(require_foreground: bool, env: &Environment) -> Result<Option<Self>> {
         if !std::io::stdin().is_terminal() {
             return Ok(None);
@@ -48,9 +42,8 @@ impl Terminal {
         }))
     }
 
-    /// Have `command`, spawned in a process group of its own, take this
-    /// terminal for its group before it runs, as a shell's child does. A
-    /// command that reads or configures the terminal from the background
+    /// The command takes the terminal before it runs, as a shell's child
+    /// does. A command that reads or configures the terminal from the background
     /// stops on SIGTTIN or SIGTTOU, and that stop can follow the SIGCONT
     /// sent after [`Terminal::give_to`], leaving it stopped in the
     /// foreground. A child whose standard input is another file keeps
@@ -74,9 +67,8 @@ impl Terminal {
     }
 }
 
-/// Make this process's group the foreground of the terminal on its standard
-/// input, as a new child does before exec. With SIGTTOU blocked, a background
-/// group may do so without being stopped.
+/// With SIGTTOU blocked, a background group may take the foreground without
+/// being stopped.
 pub fn take_foreground() {
     let mut blocked = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
     let mut previous = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
@@ -119,14 +111,10 @@ impl Drop for Terminal {
 }
 
 impl Terminal {
-    /// Whether the terminal takes escape sequences: its `TERM` names a
-    /// terminal other than `dumb`, and its output opened.
     pub fn takes_escapes(&self) -> bool {
         self.output.is_some()
     }
 
-    /// Where to reset the input modes of the terminal `TERM` in `env`
-    /// names, unless it has none.
     fn input_mode_output(env: &Environment) -> Option<std::fs::File> {
         let term = env.var_os("TERM")?;
         if term.is_empty() || term == "dumb" {
@@ -149,8 +137,8 @@ impl Terminal {
     }
 }
 
-/// Clear the screen and scrollback of the terminal a demo starts in, which
-/// shows how its host started the wrapper, so the user sees only the demo.
+/// The terminal shows how its host started the wrapper, so the user sees only
+/// the demo once it is cleared.
 pub fn clear_terminal() {
     let mut stdout = std::io::stdout();
     if stdout.is_terminal() {
@@ -160,9 +148,6 @@ pub fn clear_terminal() {
     }
 }
 
-/// Run `command` in this process's terminal as its foreground job, then
-/// restore the terminal's foreground group, OS settings and emulator input
-/// modes, whatever the command left.
 pub async fn run_in_terminal(mut command: Command, env: &Environment) -> Result<ExitStatus> {
     let mut terminal = Terminal::capture(false, env)?;
     if let Some(terminal) = &terminal {
@@ -182,7 +167,6 @@ pub async fn run_in_terminal(mut command: Command, env: &Environment) -> Result<
     Ok(status)
 }
 
-/// Reset emulator input modes after a terminal owner returns control to the shell.
 pub(crate) fn reset_input_modes(env: &Environment) {
     let Some(term) = Terminal::input_mode_output(env) else {
         return;
@@ -191,23 +175,18 @@ pub(crate) fn reset_input_modes(env: &Environment) {
     reset_input_modes_on(&mut output);
 }
 
-/// The columns of the terminal `fd` writes to, or `None` when it is not one.
 pub fn terminal_width(fd: impl AsFd) -> Option<usize> {
     terminal_size(fd).map(|(_, columns)| usize::from(columns))
 }
 
-/// The rows and columns of the terminal `fd` writes to, or `None` when it
-/// is not one.
 pub fn terminal_size(fd: impl AsFd) -> Option<(u16, u16)> {
     let size = tcgetwinsize(fd).ok()?;
     (size.ws_col > 0).then_some((size.ws_row, size.ws_col))
 }
 
-/// What switches off the emulator input modes an interrupted TUI may leave,
-/// which termios cannot undo: mouse tracking and its encodings, focus and
-/// paste reports, application cursor keys and keypad, and keyboard
-/// protocols. It avoids a full terminal reset, which would clear the user's
-/// scrollback and other terminal settings.
+/// Termios cannot undo the emulator input modes an interrupted TUI may leave.
+/// A full terminal reset would clear the user's scrollback and other terminal
+/// settings.
 pub const INPUT_MODES_RESET: &str = concat!(
     "\x1b[?1000l\x1b[?1002l\x1b[?1003l",
     "\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l",

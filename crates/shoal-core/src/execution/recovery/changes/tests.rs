@@ -3,7 +3,6 @@ use crate::model::{LinkedItem, Workdir, Workspace};
 
 const ISSUE: &str = "https://forge.example/team/repo/issues/7";
 
-/// A workspace on branch `fix-login` that links issue 7.
 fn workspace() -> Space {
     let mut workspace = Workspace::new_record(
         "repo".into(),
@@ -19,7 +18,6 @@ fn workspace() -> Space {
     Space::from(workspace)
 }
 
-/// The space of [`workspace`] as a chat in the checkout at `/repos/repo`.
 fn chat() -> Space {
     Space {
         workdir: Workdir::Checkout {
@@ -38,7 +36,6 @@ fn chat() -> Space {
     }
 }
 
-/// The last session of an agent whose space changed as `last` says.
 fn last(change: impl FnOnce(&mut LastSession)) -> LastSession {
     let mut last: LastSession = serde_json::from_value(serde_json::json!({
         "execution": "e1",
@@ -62,7 +59,6 @@ fn a_session_names_how_its_space_changed() {
     assert_eq!(Change::of(&moved), Some(Change::Moved));
     let copied = last(|last| last.copied = Some(held));
     assert_eq!(Change::of(&copied), Some(Change::Copied(held)));
-    // A converted space is told so, whatever else it is.
     let converted = last(|last| {
         last.converted = true;
         last.copied = Some(held);
@@ -101,7 +97,6 @@ fn a_converted_space_is_told_its_new_place_with_its_issue() {
         "{text}"
     );
     assert!(text.ends_with("\n\nhandoff"), "{text}");
-    // Its mode's instructions name the issue it was linked to before.
     let issue = told.issue.expect("the linked issue's fields");
     assert_eq!(
         (issue.number, issue.title.as_str(), issue.url.as_str()),

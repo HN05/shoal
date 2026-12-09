@@ -1,6 +1,3 @@
-//! What lets Shoal restore a stopped agent: the record the daemon keeps of
-//! it, what its restore is told, and how its space changed since it ran. A
-//! restore command omits the original task and outlives the wrapper.
 pub mod carried;
 pub mod changes;
 mod ending;

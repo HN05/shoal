@@ -1,5 +1,3 @@
-//! Tracked executions: launching one detached, its recovery records, and the
-//! terminal it hands its command.
 mod detached;
 pub mod recovery;
 mod terminal;
@@ -13,7 +11,6 @@ pub use terminal::{
     terminal_width,
 };
 
-/// Exit status as a shell would report it: the code, or 128 + signal.
 pub fn exit_code(status: ExitStatus) -> i32 {
     status
         .code()

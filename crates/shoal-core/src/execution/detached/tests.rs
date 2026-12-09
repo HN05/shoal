@@ -4,7 +4,6 @@ use tokio::process::Command;
 
 use super::*;
 
-/// Whether a process with ID `pid` exists, a zombie included.
 fn exists(pid: rustix::process::Pid) -> bool {
     rustix::process::test_kill_process(pid).is_ok()
 }
@@ -35,8 +34,6 @@ async fn a_detached_execution_s_wrapper_is_reaped_once_it_exits() -> Result<()> 
     Ok(())
 }
 
-/// A daemon that keeps the wrapper waiting past any fixed limit keeps the
-/// launch waiting too: leaving would break the wrapper's report.
 #[tokio::test(start_paused = true)]
 async fn a_launch_waits_for_its_wrapper_s_report_however_long_it_takes() -> Result<()> {
     let log = tempfile::NamedTempFile::new()?;

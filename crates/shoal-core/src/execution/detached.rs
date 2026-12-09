@@ -1,5 +1,3 @@
-//! Tracked executions that outlive the process starting them, with their
-//! output in a log.
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_protocol::executions::TrackedAgent;
 use std::{
@@ -25,11 +23,6 @@ use crate::{
     workers::{Worker, detached_command, internal_command},
 };
 
-/// Start `command` in `space`, a workspace or a chat, as a tracked
-/// execution that outlives this process: a new session running this
-/// binary's detached wrapper as `wrapper` says, with the command's output in
-/// `log`, and `agent` naming the shortcut for the exit notification. Returns
-/// once the daemon has recorded the launch.
 pub async fn launch_detached(
     paths: &Paths,
     space: &ExecutionSpace,
@@ -42,31 +35,23 @@ pub async fn launch_detached(
     launch.start().await
 }
 
-/// How the wrapper of a detached execution starts.
 #[derive(Default)]
 pub struct Wrapper<'a> {
     pub clear: &'a [&'a str],
     pub env: &'a [(&'a str, String)],
-    /// The queue entry whose slot its agent takes.
     pub queue_entry: Option<&'a QueueEntryId>,
-    /// It runs a CI job the daemon's runner claimed, so it reports the
-    /// signals that stop the job.
     pub job: bool,
-    /// The executions whose saved agents and commands its agent takes once
-    /// it starts.
     pub restores: &'a [ExecutionId],
 }
 
-/// A detached execution this process launched, whose wrapper it can still
-/// stop.
 pub struct DetachedExecution {
     launch: DetachedLaunch,
     wrapper: Child,
 }
 
 impl DetachedExecution {
-    /// Leave the execution running and return its launch. The wrapper is
-    /// this process's child, so a task waits on it to reap it once it exits:
+    /// The wrapper is this process's child, so a task waits on it to reap it
+    /// once it exits:
     /// dropping it leaves that to Tokio's orphan queue, which may never reap
     /// it.
     pub fn detach(mut self) -> DetachedLaunch {
@@ -78,10 +63,8 @@ impl DetachedExecution {
         self.launch
     }
 
-    /// Interrupt the execution as Ctrl-C interrupts a command, which stops
-    /// it without saving it for `shoal resume`, and wait until its wrapper
-    /// reported the end and exited. The wrapper is this process's child, not
-    /// yet reaped, so its ID names no other process.
+    /// The wrapper is this process's child, not yet reaped, so its ID names no
+    /// other process.
     pub async fn interrupt(mut self) -> Result<()> {
         let pid = self
             .wrapper
@@ -98,8 +81,6 @@ impl DetachedExecution {
     }
 }
 
-/// What a detached wrapper reports on stdout once the daemon has recorded the
-/// command's process group; the CLI that spawned it returns after reading it.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct DetachedLaunch {
     pub execution_id: ExecutionId,
@@ -107,8 +88,8 @@ pub struct DetachedLaunch {
     pub log: PathBuf,
 }
 
-/// Tell the spawning CLI that the launch is recorded, then point stdout at the
-/// log (the wrapper's stderr) so nothing else ever writes to the closed pipe.
+/// Points stdout at the log afterwards, so nothing else ever writes to the
+/// closed pipe.
 pub fn report_launch(launch: &DetachedLaunch) -> Result<()> {
     let mut stdout = std::io::stdout().lock();
     serde_json::to_writer(&mut stdout, launch)?;
@@ -149,7 +130,6 @@ impl DetachedCommand {
         Ok(Self { log, child })
     }
 
-    /// Wait for the wrapper to report its launch, or to end without one.
     /// The wait has no limit of its own: the wrapper bounds each silence of
     /// the daemon, so it ends unless the daemon keeps it waiting, and
     /// leaving it then would break its report and stop its command.
@@ -231,7 +211,6 @@ async fn detached_launch_failure(log: &Path, child: &mut Child) -> anyhow::Error
     )
 }
 
-/// The last lines of a log, for an error message.
 fn log_tail(log: &Path) -> String {
     let text = std::fs::read_to_string(log).unwrap_or_default();
     let lines: Vec<_> = text.lines().rev().take(10).collect();

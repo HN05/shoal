@@ -1,13 +1,9 @@
-//! What a space saved for `shoal resume`, as listings and restores read it.
 use shoal_ids::execution_ids::ExecutionId;
 
 use super::{RecordExt as _, Restorer, Saved, SavedCommand, SavedEntry, SavedSession, SavedValue};
 use crate::process::identity;
 
-/// Reading what a space saved, which the daemon answers requests with.
 pub trait SavedExt: Sized {
-    /// What `entries`, the space's saved agents, last sessions and stopped
-    /// commands, come to.
     fn of_entries(entries: &[SavedEntry]) -> Self;
 }
 
@@ -47,13 +43,10 @@ impl SavedExt for Saved {
     }
 }
 
-/// Whether the live wrapper `waiting` names waits to restore its agent.
 fn waits(waiting: Option<&identity::Identity>) -> bool {
     waiting.is_some_and(|wrapper| identity::alive(wrapper).unwrap_or(false))
 }
 
-/// Whether `saved` keeps a stopped agent or command of an execution other
-/// than those `excepted` selects.
 pub fn pending_except(saved: &Saved, excepted: impl Fn(&ExecutionId) -> bool) -> bool {
     let agents = saved.agents.iter().map(|agent| &agent.id);
     let commands = saved.commands.iter().map(|command| &command.id);

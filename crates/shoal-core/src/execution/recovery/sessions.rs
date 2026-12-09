@@ -1,7 +1,4 @@
-//! The agent sessions a restore resumes by ID.
-
-/// Whether `session` can name an agent session on a restore command line:
-/// letters, digits, `-` and `_`, never read as an option.
+/// A session is never read as an option on a restore command line.
 pub fn valid_session(session: &str) -> bool {
     !session.is_empty()
         && session.len() <= 128
