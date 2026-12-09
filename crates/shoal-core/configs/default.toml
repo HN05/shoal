@@ -467,6 +467,9 @@
 # pr_review = "propose"
 # Pausing, resuming and running triggers: "deny", "propose" or "direct".
 # triggers = "propose"
+# Reading spaces outside the agent's own space and those below it, as those
+# below it: "deny", "propose" or "direct".
+# read_any_space = "direct"
 # Acting on spaces outside the agent's own space and those below it, as on
 # those below it: "deny", "propose" or "direct".
 # control_any_space = "deny"

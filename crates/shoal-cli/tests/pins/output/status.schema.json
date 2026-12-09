@@ -4908,6 +4908,7 @@
         "ci_approve",
         "pr_review",
         "triggers",
+        "read_any_space",
         "control_any_space"
       ],
       "type": "string"
@@ -4961,6 +4962,9 @@
         "push": {
           "$ref": "#/$defs/Permission3"
         },
+        "read_any_space": {
+          "$ref": "#/$defs/Permission4"
+        },
         "skip_queue": {
           "$ref": "#/$defs/Permission4"
         },
@@ -4987,6 +4991,7 @@
         "ci_approve",
         "pr_review",
         "triggers",
+        "read_any_space",
         "control_any_space"
       ],
       "type": "object"
@@ -5118,6 +5123,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Pushes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read_any_space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
             },
             {
               "type": "null"

@@ -15,7 +15,7 @@ fn steps() -> serde_json::Value {
                     "api_writes": "deny", "daemon": "propose", "admin": "direct",
                     "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
                     "decide": "direct", "ci_approve": "direct", "pr_review": "propose",
-                    "triggers": "deny", "control_any_space": "propose",
+                    "triggers": "deny", "read_any_space": "deny", "control_any_space": "propose",
                 },
                 "model": {"model": "opus", "effort": "high"}, "args": ["--verbose"],
                 "fork": "s1",

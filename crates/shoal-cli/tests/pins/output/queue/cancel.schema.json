@@ -460,6 +460,16 @@
             }
           ]
         },
+        "read_any_space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "skip_queue": {
           "anyOf": [
             {

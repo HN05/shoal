@@ -746,6 +746,7 @@ decide = "deny"                       # "deny" or "direct"
 ci_approve = "propose"                # "deny", "propose" or "direct"
 pr_review = "propose"                 # "deny", "propose" or "direct"
 triggers = "propose"                  # "deny", "propose" or "direct"
+read_any_space = "direct"             # "deny", "propose" or "direct"
 control_any_space = "deny"            # "deny", "propose" or "direct"
 ```
 
@@ -778,6 +779,9 @@ Each key governs these actions:
 - `pr_review`: approving and requesting changes on PRs, as the host's
   [`review_token`](#forges).
 - `triggers`: pausing, resuming and running [triggers](#triggers).
+- `read_any_space`: reading spaces outside the agent's own space and those
+  below it, as those below it. Under `"propose"`, a command that reads such a
+  space asks once to read it. An agent that controls a space reads it too.
 - `control_any_space`: acting on spaces outside the agent's own space and
   those below it, as on those below it. Under `"propose"`, a command that
   names such a space asks once to reach it, and lists show only the agent's

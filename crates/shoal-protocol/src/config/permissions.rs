@@ -219,6 +219,8 @@ permission_keys! {
     pr_review: PrReview => "pr_review", Acting;
     /// Pausing, resuming and running triggers.
     triggers: Triggers => "triggers", Acting;
+    /// Reading spaces outside the space's own subtree as those below it.
+    read_any_space: ReadAnySpace => "read_any_space", Acting;
     /// Acting on spaces outside the space's own subtree as on those below
     /// it.
     control_any_space: ControlAnySpace => "control_any_space", Acting;
@@ -257,6 +259,7 @@ impl PermissionsConfig {
         ci_approve: Some(Acting::Propose),
         pr_review: Some(Acting::Propose),
         triggers: Some(Acting::Propose),
+        read_any_space: Some(Acting::Direct),
         control_any_space: Some(Acting::Deny),
     };
 
@@ -313,6 +316,7 @@ impl PermissionsConfig {
         ci_approve: Some(Acting::Direct),
         pr_review: Some(Acting::Direct),
         triggers: Some(Acting::Direct),
+        read_any_space: Some(Acting::Direct),
         control_any_space: Some(Acting::Direct),
     };
 
@@ -335,6 +339,7 @@ impl PermissionsConfig {
         ci_approve: Some(Acting::Deny),
         pr_review: Some(Acting::Deny),
         triggers: Some(Acting::Deny),
+        read_any_space: Some(Acting::Deny),
         control_any_space: Some(Acting::Deny),
     };
 

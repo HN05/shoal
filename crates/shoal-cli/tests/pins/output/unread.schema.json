@@ -1696,6 +1696,7 @@
         "ci_approve",
         "pr_review",
         "triggers",
+        "read_any_space",
         "control_any_space"
       ],
       "type": "string"
@@ -1827,6 +1828,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Pushes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read_any_space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
             },
             {
               "type": "null"

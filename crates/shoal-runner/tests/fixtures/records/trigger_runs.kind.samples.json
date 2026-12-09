@@ -119,6 +119,7 @@
           "pr_open": "propose",
           "pr_review": "propose",
           "push": "deny",
+          "read_any_space": "deny",
           "skip_queue": "direct",
           "triggers": "deny",
           "user_holds": "propose"

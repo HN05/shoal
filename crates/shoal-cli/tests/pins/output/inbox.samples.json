@@ -496,6 +496,7 @@
           "pr_open": "direct",
           "pr_review": "direct",
           "push": "deny",
+          "read_any_space": "direct",
           "skip_queue": "direct",
           "triggers": "direct",
           "user_holds": "direct"
@@ -1082,6 +1083,7 @@
               "ci_approve",
               "pr_review",
               "triggers",
+              "read_any_space",
               "control_any_space"
             ]
           }
@@ -1679,6 +1681,7 @@
           "pr_open": "direct",
           "pr_review": "direct",
           "push": "deny",
+          "read_any_space": "direct",
           "skip_queue": "direct",
           "triggers": "direct",
           "user_holds": "direct"
@@ -2156,6 +2159,7 @@
               "ci_approve",
               "pr_review",
               "triggers",
+              "read_any_space",
               "control_any_space"
             ]
           }
@@ -3047,6 +3051,10 @@
           "push": {
             "from": "parent",
             "value": "deny"
+          },
+          "read_any_space": {
+            "from": "parent",
+            "value": "direct"
           },
           "skip_queue": {
             "from": "parent",
@@ -5387,6 +5395,7 @@
           "pr_open": "direct",
           "pr_review": "direct",
           "push": "deny",
+          "read_any_space": "direct",
           "skip_queue": "direct",
           "triggers": "direct",
           "user_holds": "direct"
@@ -6186,6 +6195,10 @@
           "push": {
             "from": "parent",
             "value": "deny"
+          },
+          "read_any_space": {
+            "from": "parent",
+            "value": "direct"
           },
           "skip_queue": {
             "from": "parent",

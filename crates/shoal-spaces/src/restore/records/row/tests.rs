@@ -20,7 +20,7 @@ fn every_permission() -> Value {
         "merge": "direct", "push": "deny", "api_writes": "deny", "daemon": "propose",
         "admin": "direct", "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
         "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny",
-        "control_any_space": "propose",
+        "read_any_space": "deny", "control_any_space": "propose",
     })
 }
 
