@@ -240,8 +240,9 @@ estimate.
 
 Protection's stop reaches the command through its admission. The wrapper stops
 the command, which counts as cut short, and reports its execution's end. It
-then asks for admission again and runs the command again in a new execution.
-After its third stop it exits non-zero, naming the stop.
+then asks for admission again and runs the command again in a new execution,
+after every stop. The stopped run raised its estimate, so its next admission
+waits for more memory rather than a count of stops ending it.
 
 The command runs again only once the daemon verified that no process of the
 stopped run survives. A second run beside a survivor could clash with it,

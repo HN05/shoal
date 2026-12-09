@@ -72,10 +72,10 @@ pub async fn run(
 
 /// A command the user chose, recorded when `shoal stop` interrupts it. A
 /// `shoal run` command, `run`, waits for the daemon to admit it by its
-/// memory, and runs again after protection stops it, up to
-/// [`admission::STOPS`] times, once the daemon verified that nothing of the
-/// stopped run survives; one inside an admitted command runs at once, since
-/// that command's admission counts it.
+/// memory, and runs again after each stop of protection's, once the daemon
+/// verified that nothing of the stopped run survives; one inside an
+/// admitted command runs at once, since that command's admission counts
+/// it.
 pub async fn run_command(
     caller: Caller<'_>,
     workspace: SpaceSelector,
@@ -89,7 +89,6 @@ pub async fn run_command(
         return run_tracked(caller, workspace, command, mode, None).await;
     };
     let mut admit_as = AdmitAs::New;
-    let mut stops = 0;
     loop {
         let admission = Admission::wait(caller.paths, &workspace, &run, admit_as.clone()).await?;
         let mode = Mode::Admitted {
@@ -105,8 +104,7 @@ pub async fn run_command(
         let Some(reason) = stop else {
             return Ok(code);
         };
-        stops += 1;
-        let next = AfterStop::after(stops, admission.left_nothing());
+        let next = AfterStop::after(admission.left_nothing());
         eprintln!("{}", admission::stopped_message(&run.key, &reason, next));
         if next != AfterStop::RunsAgain {
             return Ok(if code == 0 { 1 } else { code });

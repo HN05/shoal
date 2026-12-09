@@ -134,3 +134,9 @@ fn a_pause_a_reconnect_outdated_asks_for_nothing() {
     assert!(outdated(Some(&asked), 5));
     assert!(!outdated(None, 5), "a resume is never outdated");
 }
+
+#[test]
+fn a_stopped_command_runs_again_however_often_unless_it_left_processes() {
+    assert_eq!(AfterStop::after(true), AfterStop::RunsAgain);
+    assert_eq!(AfterStop::after(false), AfterStop::LeftProcesses);
+}

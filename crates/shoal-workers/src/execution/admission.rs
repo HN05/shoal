@@ -2,10 +2,10 @@
 //! admits it at the memory its earlier runs estimate, telling the user what
 //! it waits for, and holds its admission while it runs, reporting what it
 //! holds and, as it ends, what it used, until the daemon says it recorded
-//! that. Protection's stop ends the run, which runs again once it fits, up
-//! to [`STOPS`] times. Higher-ranked work may pause the run instead, which
-//! its scope's watch carries out, and a run that fails after a pause counts
-//! as stopped.
+//! that. Protection's stop ends the run, which runs again once it fits,
+//! however often it is stopped. Higher-ranked work may pause the run
+//! instead, which its scope's watch carries out, and a run that fails after
+//! a pause counts as stopped.
 use std::{
     sync::{
         Arc, Mutex,
@@ -30,9 +30,6 @@ use crate::client::{
     connection::CommandPaths, output::queue::command_held_label, queue::CommandAdmission,
 };
 use crate::protocol::timing;
-
-/// How many times protection may stop a command before it gives up.
-pub(super) const STOPS: u32 = 3;
 
 /// How often the wrapper tells the daemon what its command holds.
 const USING_INTERVAL: Duration = Duration::from_secs(5);
@@ -92,22 +89,17 @@ struct Shared {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum AfterStop {
     RunsAgain,
-    /// It was stopped [`STOPS`] times.
-    GivesUp,
     /// A process of its run may survive, which a run beside it could
     /// clash with, such as over a build's outputs.
     LeftProcesses,
 }
 
 impl AfterStop {
-    /// What follows the `stops`-th stop of a run that `left_nothing`.
-    pub(super) fn after(stops: u32, left_nothing: bool) -> Self {
-        if !left_nothing {
-            Self::LeftProcesses
-        } else if stops >= STOPS {
-            Self::GivesUp
-        } else {
-            Self::RunsAgain
+    /// What follows the stop of a run that `left_nothing`.
+    pub(super) fn after(left_nothing: bool) -> Self {
+        match left_nothing {
+            true => Self::RunsAgain,
+            false => Self::LeftProcesses,
         }
     }
 }
@@ -679,7 +671,6 @@ pub(super) fn stopped_message(key: &CommandKey, reason: &str, next: AfterStop) -
     let stopped = format!("shoal: {key} stopped for {reason} at {at}");
     match next {
         AfterStop::RunsAgain => format!("{stopped}; runs again once it fits"),
-        AfterStop::GivesUp => format!("{stopped}; giving up after {STOPS} stops"),
         AfterStop::LeftProcesses => {
             format!("{stopped}; not running again beside processes it may have left")
         }

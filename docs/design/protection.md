@@ -136,8 +136,8 @@ The order holds four kinds of work:
 
 - `shoal run` commands and seed builds. Each waits for admission again and
   runs again, so a stopped build redoes only what its build tool had not
-  finished, and its caller sees a slow command rather than a failure. A
-  command gives up after its third stop.
+  finished, and its caller sees a slow command rather than a failure. The
+  stop raises its estimate, so it runs again only where more memory fits.
 - Demos, which Shoal restarts.
 - Connected tracked agents. A stop goes through the agent's execution wrapper
   and keeps its work and leases.
