@@ -1071,8 +1071,15 @@ daemon stopped before it replaces its service.
 ## Updates
 
 A managed daemon records its stable executable path before its startup work.
-It restarts after a replacement of that executable, even one during startup,
-once no daemon operation, setup or merge runs. Commands reattach.
+Once that executable is replaced, even during startup, the daemon holds back
+new work as an [exit that waits](#work-the-daemon-runs-itself) does. It
+restarts once the daemon operations, setups and merges already running end, so
+a machine that keeps starting operations still restarts. The held-back
+requests run on the next daemon. Commands reattach.
+
+When requests and background passes alone have run for five minutes, they may
+have hung. The hold then lapses, and new work starts again until the restart,
+so one hung request never blocks every new operation.
 
 Until it restarts, a worker the daemon starts from its own file fails, since
 that file is gone, and the error names the update as the cause. Work that holds

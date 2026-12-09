@@ -69,15 +69,9 @@ commands failing until someone restarts it. A daemon that waits to restart
 on a replaced binary looks no further, since it still reports the release it
 runs.
 
-Once an update replaces the binary, the daemon holds back new operations, as
-[any restart](daemon.md#work-the-daemon-runs-itself) does, and restarts once
-the operations already running end. A machine that keeps starting operations
-thus still restarts, which a hub's rollout needs, since its machines switch
-releases together. Held-back requests run on the updated daemon. When only
-requests and background passes have run for five minutes, they may have hung,
-so new work starts again, as an exit that waits stops waiting for them. The
-restart cuts nothing off: when work keeps it waiting ten minutes, an alert
-names that work and `shoal daemon restart --force`.
+The daemon holds back new work while it waits to restart on the replaced
+binary, as [Updates](daemon.md#updates) describes, so a busy machine still
+switches releases when the rest of its hub does.
 
 Homebrew installations update through Homebrew, since one package manager owns
 each installation. Development builds never update themselves.
