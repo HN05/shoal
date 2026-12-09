@@ -11,7 +11,7 @@ use shoal_protocol::{
     hub::numbering::{Numbering, Renumbering, ReservedRenumbering},
     space_names::SpaceName,
 };
-use shoal_store::{Key, State, Write};
+use shoal_store::{Key, Read, State, Write};
 
 use crate::{Hub, daemon::Daemon, daemon::Records, log};
 
@@ -205,13 +205,13 @@ pub fn next(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     if let Some(kept) = take_kept(tx, id)? {
         return Ok(Some(kept));
     }
-    let state = tx.state();
-    if !numbered_by_hub(&state) {
+    let read = tx.read();
+    if !numbered_by_hub(read.state()) {
         return Ok(None);
     }
-    match free_spare(tx, &state)? {
+    match free_spare(&read)? {
         Some(spare) => Ok(Some(spare)),
-        None => above_highest(tx, &state).map(Some),
+        None => above_highest(&read).map(Some),
     }
 }
 
@@ -222,12 +222,13 @@ fn numbered_by_hub(state: &State) -> bool {
 }
 
 /// The smallest spare the hub keeps for this machine that no space here
-/// holds, by the spaces `db` holds and the spares `state` holds.
-fn free_spare(db: &Connection, state: &State) -> Result<Option<SpaceNumber>> {
-    let mut spares: Vec<SpaceNumber> = state.all::<SpareKind>().map(|spare| spare.number).collect();
+/// holds.
+fn free_spare(read: &Read<'_>) -> Result<Option<SpaceNumber>> {
+    let spares = read.state().all::<SpareKind>().map(|spare| spare.number);
+    let mut spares: Vec<SpaceNumber> = spares.collect();
     spares.sort_unstable();
     for spare in spares {
-        if !held(db, spare)? {
+        if !held(read, spare)? {
             return Ok(Some(spare));
         }
     }
@@ -235,14 +236,14 @@ fn free_spare(db: &Connection, state: &State) -> Result<Option<SpaceNumber>> {
 }
 
 /// The number above the highest any space here holds.
-fn above_highest(db: &Connection, state: &State) -> Result<SpaceNumber> {
+fn above_highest(read: &Read<'_>) -> Result<SpaceNumber> {
     let highest: Option<SpaceNumber> =
-        db.query_row("SELECT MAX(number) FROM space_numbers", [], |row| {
+        read.query_row("SELECT MAX(number) FROM space_numbers", [], |row| {
             row.get(0)
         })?;
     // A number spent on a pooled start counts as held here, since the
     // answer that tells this machine the hub took it may not have come.
-    let spent = state.all::<SpentKind>().map(|spent| spent.number);
+    let spent = read.state().all::<SpentKind>().map(|spent| spent.number);
     let highest = highest.into_iter().chain(spent).max();
     Ok(SpaceNumber::new(highest.map_or(0, SpaceNumber::get) + 1))
 }
