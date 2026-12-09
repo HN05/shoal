@@ -1,10 +1,7 @@
 //! The logs of a PR's failed checks.
 use anyhow::{Context as _, Result, bail};
 use shoal_daemon_base::callers::Caller;
-use shoal_forge::{
-    capability::CapabilityRequests,
-    ci::checks::{CheckRequests, failed_log_summary, validate_check_name},
-};
+use shoal_forge::ci::checks::{CheckRequests, failed_log_summary, validate_check_name};
 use shoal_forge_types::{
     ForgeRepo,
     capability::Capability,

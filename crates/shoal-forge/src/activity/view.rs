@@ -3,7 +3,6 @@ use anyhow::Result;
 
 use crate::{
     activity::status::StatusRequests,
-    capability::CapabilityRequests,
     items::{
         dependency::DependencyRequests, discussion::Views, merging::Merging,
         reaction::ReactionRequests,

@@ -199,9 +199,11 @@ then never changes the other.
 
 ### Capabilities
 
-Each backend declares the capabilities it has. Shoal refuses a request that
-needs one the forge lacks before it sends anything, with one typed error that
-names the forge and the capability. A backend thus gains a capability without
+Each backend declares the capabilities it has in `shoal-forge-types`, since
+reading them takes no request: the text of a PR names how to approve its
+waiting runs where the forge can. Shoal refuses a request that needs one the
+forge lacks before it sends anything, with one typed error that names the
+forge and the capability. A backend thus gains a capability without
 changes elsewhere. `shoal forge capabilities` reports them, so agents can check
 first.
 

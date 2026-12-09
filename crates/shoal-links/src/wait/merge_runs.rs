@@ -11,7 +11,6 @@ use std::{
 use anyhow::{Context, Result};
 use shoal_daemon_base::log;
 use shoal_forge::{
-    capability::CapabilityRequests,
     ci::run_view::{MAX_RUNS, RunViewRequests},
     updates::Snapshot,
 };

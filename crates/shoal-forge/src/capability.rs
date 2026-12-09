@@ -6,32 +6,13 @@ use crate::transport::account::Account;
 use shoal_forge_types::{
     ForgeRepo,
     backends::{ForgeKind, Routes},
-    capability::{Capabilities, Capability, Entry, Unsupported},
+    capability::{Capabilities, Capability, Support, Supports, Unsupported},
 };
 
-/// What `shoal pr revert` does on a forge that cannot revert PRs itself.
-pub(crate) const GIT_REVERT: &str =
-    "shoal pr revert opens the revert from a new workspace with git revert";
-
-/// What to search with on a forge that cannot search by meaning.
-pub(crate) const KEYWORD_SEARCH: &str = "search by keyword with --match keyword, or with --match both, which matches by keyword alone there";
-
-/// Whether a forge has a capability.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Support {
-    Supported,
-    /// With what to do instead, or why, when the forge's way differs.
-    Unsupported(Option<&'static str>),
-}
-
-/// What a forge supports, which each forge declares.
+/// What a forge's server supports, where the forge's versions differ.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
-pub(crate) trait Supports: Routes {
-    /// Whether the forge has `capability`.
-    fn support(&self, capability: Capability) -> Support;
-
-    /// Whether the server `repo` is on has `capability`, where the forge's
-    /// versions differ in it.
+pub(crate) trait ServerSupport: Supports {
+    /// Whether the server `repo` is on has `capability`.
     async fn server_support(
         &self,
         _repo: &ForgeRepo,
@@ -69,7 +50,7 @@ pub(crate) fn unsupported(
 }
 
 /// What the repository's forge supports.
-#[shoal_forge_derive::extension(pub CapabilityRequests, pub(crate) CapabilitySteps)]
+#[shoal_forge_derive::extension(pub CapabilityRequests)]
 impl ForgeRepo {
     /// Refuse a request that needs `capability` when the forge lacks it.
     pub fn require(&self, capability: Capability) -> Result<()> {
@@ -101,18 +82,6 @@ impl ForgeRepo {
         }
     }
 
-    pub fn supports(&self, capability: Capability) -> bool {
-        self.kind().support(capability) == Support::Supported
-    }
-
-    pub fn capabilities(&self) -> Capabilities {
-        self.listed(
-            Capability::ALL
-                .iter()
-                .map(|&capability| (capability, self.kind().support(capability))),
-        )
-    }
-
     /// The capabilities of the repository's server, asking it where the
     /// forge's versions differ.
     pub async fn server_capabilities(&self, account: &Account) -> Result<Capabilities> {
@@ -124,27 +93,7 @@ impl ForgeRepo {
                 .await?;
             supports.push((capability, support));
         }
-        Ok(self.listed(supports))
-    }
-
-    fn listed(&self, supports: impl IntoIterator<Item = (Capability, Support)>) -> Capabilities {
-        Capabilities {
-            forge: self.kind().name().to_owned(),
-            capabilities: supports
-                .into_iter()
-                .map(|(capability, support)| {
-                    let (supported, hint) = match support {
-                        Support::Supported => (true, None),
-                        Support::Unsupported(hint) => (false, hint),
-                    };
-                    Entry {
-                        capability,
-                        supported,
-                        hint: hint.map(str::to_owned),
-                    }
-                })
-                .collect(),
-        }
+        Ok(Capabilities::listed(&self.kind(), supports))
     }
 }
 

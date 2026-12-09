@@ -1,5 +1,5 @@
-use crate::capability::{self, Support, Supports};
-use shoal_forge_types::{backends::bitbucket::Bitbucket, capability::Capability};
+use super::Bitbucket;
+use crate::capability::{self, Capability, Support, Supports};
 
 impl Supports for Bitbucket {
     /// Shoal starts Pipelines but reads none of their jobs.

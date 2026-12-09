@@ -29,7 +29,6 @@ mod reactions;
 mod repository;
 mod reviews;
 mod runs;
-mod support;
 
 /// Bitbucket Cloud's API, which is not served from its web host.
 const API: &str = "https://api.bitbucket.org/2.0";
@@ -112,6 +111,9 @@ fn roots(comments: &[&Value]) -> impl Fn(u64) -> u64 {
 fn literal(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
+
+/// Bitbucket answers every capability alike on every server.
+impl crate::capability::ServerSupport for Bitbucket {}
 
 #[cfg(test)]
 mod tests;

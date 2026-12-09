@@ -19,7 +19,6 @@ mod reviews;
 mod rulesets;
 mod runners;
 mod runs;
-mod support;
 pub(crate) mod threads;
 
 use super::github_rest;
@@ -113,6 +112,9 @@ fn graphql_errors(body: &Value) -> Option<String> {
             .join("; "),
     )
 }
+
+/// GitHub answers every capability alike on every server.
+impl crate::capability::ServerSupport for GitHub {}
 
 #[cfg(test)]
 mod tests;

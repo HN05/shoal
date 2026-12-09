@@ -1,5 +1,5 @@
-use crate::capability::{Support, Supports};
-use shoal_forge_types::{backends::github::GitHub, capability::Capability};
+use super::GitHub;
+use crate::capability::{Capability, Support, Supports};
 
 impl Supports for GitHub {
     fn support(&self, capability: Capability) -> Support {

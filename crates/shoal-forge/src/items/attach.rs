@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
 use crate::{
-    capability::{CapabilityRequests, Supports},
+    capability::CapabilityRequests,
     transport::{
         account::Account,
         api::{Request, TransportRequests},
@@ -17,7 +17,7 @@ use crate::{
 use shoal_forge_types::{
     ForgeRepo,
     backends::ForgeKind,
-    capability::Capability,
+    capability::{Capability, Supports},
     items::attach::{Attachment, Media},
     numbers::CommentId,
 };

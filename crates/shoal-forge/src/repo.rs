@@ -5,11 +5,12 @@ pub mod fork;
 use anyhow::Result;
 use serde_json::Value;
 
-use crate::{
-    capability::{self, Supports},
-    transport::account::Account,
+use crate::{capability, transport::account::Account};
+use shoal_forge_types::{
+    ForgeRepo,
+    backends::ForgeKind,
+    capability::{Capability, Supports},
 };
-use shoal_forge_types::{ForgeRepo, backends::ForgeKind, capability::Capability};
 
 /// How the forge tells who may push to a repository.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]

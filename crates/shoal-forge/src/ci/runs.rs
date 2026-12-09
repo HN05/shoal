@@ -3,14 +3,14 @@ use anyhow::Result;
 use serde_json::Value;
 
 use crate::{
-    capability::{self, Supports},
+    capability,
     ci::{run::NewRun, run_action::RunOperation},
     transport::{account::Account, api::Request},
 };
 use shoal_forge_types::{
     ForgeRepo,
     backends::ForgeKind,
-    capability::Capability,
+    capability::{Capability, Supports},
     ci::{
         CiAction,
         run_action::Run,

@@ -5,6 +5,8 @@ use crate::{
     transport::backend::SignIn,
 };
 
+mod support;
+
 #[derive(Clone, Copy)]
 pub struct Bitbucket;
 

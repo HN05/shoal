@@ -3,8 +3,6 @@
 //! states.
 use std::fmt::Write as _;
 
-use shoal_forge::capability::CapabilityRequests;
-
 use crate::forge::{
     activity::{
         status::ReviewState,

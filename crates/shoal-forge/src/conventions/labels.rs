@@ -3,7 +3,6 @@ use anyhow::Result;
 use serde_json::Value;
 
 use crate::{
-    capability::CapabilityRequests,
     conventions::{Conventions, Label},
     transport::account::Account,
 };

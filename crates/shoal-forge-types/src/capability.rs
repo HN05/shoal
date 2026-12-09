@@ -4,6 +4,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
+use crate::{
+    ForgeRepo,
+    backends::{ForgeKind, Routes, dispatch},
+};
+
 states!(Capability: Variants {
     ResolveThreads => "resolve_threads",
     RerunJobs => "rerun_jobs",
@@ -116,6 +121,30 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
+    /// What `forge` supports, from whether it has each capability.
+    pub fn listed(
+        forge: &impl Routes,
+        supports: impl IntoIterator<Item = (Capability, Support)>,
+    ) -> Self {
+        Self {
+            forge: forge.name().to_owned(),
+            capabilities: supports
+                .into_iter()
+                .map(|(capability, support)| {
+                    let (supported, hint) = match support {
+                        Support::Supported => (true, None),
+                        Support::Unsupported(hint) => (false, hint),
+                    };
+                    Entry {
+                        capability,
+                        supported,
+                        hint: hint.map(str::to_owned),
+                    }
+                })
+                .collect(),
+        }
+    }
+
     pub fn supports(&self, capability: Capability) -> bool {
         self.capabilities
             .iter()
@@ -129,4 +158,43 @@ pub struct Entry {
     pub supported: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
+}
+
+/// What `shoal pr revert` does on a forge that cannot revert PRs itself.
+pub(crate) const GIT_REVERT: &str =
+    "shoal pr revert opens the revert from a new workspace with git revert";
+
+/// What to search with on a forge that cannot search by meaning.
+pub(crate) const KEYWORD_SEARCH: &str = "search by keyword with --match keyword, or with --match both, which matches by keyword alone there";
+
+/// Whether a forge has a capability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Support {
+    Supported,
+    /// With what to do instead, or why, when the forge's way differs.
+    Unsupported(Option<&'static str>),
+}
+
+/// What a forge supports, which each forge declares. Where its servers'
+/// versions differ, `shoal-forge` asks the server.
+#[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
+pub trait Supports: Routes {
+    fn support(&self, capability: Capability) -> Support;
+}
+
+/// What the repository's forge supports.
+impl ForgeRepo {
+    pub fn supports(&self, capability: Capability) -> bool {
+        self.kind().support(capability) == Support::Supported
+    }
+
+    pub fn capabilities(&self) -> Capabilities {
+        let kind = self.kind();
+        Capabilities::listed(
+            &kind,
+            Capability::ALL
+                .iter()
+                .map(|&capability| (capability, kind.support(capability))),
+        )
+    }
 }

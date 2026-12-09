@@ -1,5 +1,5 @@
-use crate::capability::{self, Support, Supports};
-use shoal_forge_types::{backends::gitlab::GitLab, capability::Capability};
+use super::GitLab;
+use crate::capability::{self, Capability, Support, Supports};
 
 impl Supports for GitLab {
     fn support(&self, capability: Capability) -> Support {

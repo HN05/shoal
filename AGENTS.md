@@ -265,11 +265,11 @@ names its responsibility.
 - `shoal-forge` takes the account to act as. Scope, approvals, identity choice
   and workspace records stay in the daemon.
 - What one forge does its own way belongs in its implementation of a trait,
-  never in a match on the forge kind: `Routes` or `SignIn` in
-  `shoal-forge-types` where reading a URL or signing in needs it, or else the
-  trait of the `shoal-forge` module that covers it, such as `transport`'s
-  `Backend`. Each forge implements those in its module under `backends`, which
-  no other module names. What a family of forges does alike belongs in blanket
+  never in a match on the forge kind: `Routes`, `SignIn` or `Supports` in
+  `shoal-forge-types` where reading a URL, signing in or a capability needs
+  it, or else the trait of the `shoal-forge` module that covers it, such as
+  `transport`'s `Backend`. Each forge implements those in its module under
+  `backends`, which no other module names. What a family of forges does alike belongs in blanket
   impls over the family's trait, never in each member's impl. Reading an
   issue, PR or run by its kind goes through `ForgeRepo`'s one operation for
   it.

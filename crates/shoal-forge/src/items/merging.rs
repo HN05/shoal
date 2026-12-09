@@ -4,8 +4,7 @@ use serde_json::Value;
 use shoal_refs::{BranchName, CommitId};
 
 use crate::{
-    MERGED_HINT,
-    capability::{self, Supports},
+    MERGED_HINT, capability,
     items::{
         ItemShapes,
         item::{ItemRequests, ItemSteps},
@@ -20,7 +19,7 @@ use crate::{
 use shoal_forge_types::{
     ForgeRepo,
     backends::ForgeKind,
-    capability::Capability,
+    capability::{Capability, Supports},
     items::{
         action::{MergeMethod, UpdateMethod},
         item::{Current, ItemState},

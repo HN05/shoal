@@ -5,7 +5,6 @@ pub mod view;
 use anyhow::Result;
 
 use crate::{
-    capability::CapabilityRequests,
     ci::{
         checks::Checks,
         run_view::{RunViewRequests, RunViewSteps},

@@ -27,7 +27,6 @@ mod reactions;
 mod repository;
 mod reviews;
 mod runs;
-mod support;
 
 use super::rest;
 
@@ -123,3 +122,6 @@ fn latest_statuses(statuses: &[Value]) -> Result<Vec<(&str, &Value)>> {
         .collect::<Result<Vec<_>>>()?;
     Ok(rest::latest_by_key(keyed))
 }
+
+/// GitLab answers every capability alike on every server.
+impl crate::capability::ServerSupport for GitLab {}

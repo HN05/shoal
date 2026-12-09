@@ -6,7 +6,7 @@ use shoal_forge_types::{
     ForgeRepo,
     activity::view::ItemView,
     backends::ForgeKind,
-    capability::Capability,
+    capability::{Capability, Supports},
     ci::{CiAction, JobState, checks::CheckLog},
     items::{
         link::{ItemKind, LinkKind},
@@ -17,7 +17,7 @@ use shoal_forge_types::{
 use shoal_refs::CommitId;
 
 use crate::{
-    capability::{self, CapabilityRequests, Supports},
+    capability::{self, CapabilityRequests},
     ci::{CiCheck, CiSteps, Endpoint, Job, Location, Operation, check_names::select_check},
     items::item::ItemRequests,
     transport::{

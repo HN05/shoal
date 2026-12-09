@@ -7,7 +7,6 @@ use shoal_refs::BranchName;
 
 use crate::{
     branches::OpenPulls,
-    capability::Supports,
     ci::{CiCheck, check, runs::JobShapes},
     conventions::{Lookup, Templates, draft::DraftMarker},
     items::{
@@ -29,6 +28,7 @@ use shoal_forge_types::activity::view::{Comment, Details, PrDetails};
 use shoal_forge_types::{
     ForgeRepo,
     branches::OpenPull,
+    capability::Supports,
     ci::JobState,
     items::{
         action::{Edit, MilestoneChange},
