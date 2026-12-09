@@ -340,18 +340,29 @@ current.
 
 ### Comments
 
-- A comment explains a detail of the code beside it that the code cannot show:
-  why it takes a non-obvious approach, an invariant, a contract a caller must
-  keep, or a workaround and its cause. When there is no such detail, write no
-  comment.
-- Architecture, how modules relate and product behavior belong in
-  `docs/design/`. A comment links to the design file instead of describing
-  them.
-- A comment adds what the code and its signature do not say. For example,
-  write `// Record the claim before simctl runs: a crash must leave the device
-  owned.` rather than `// Record the claim.`
-- A module's `//!` names its responsibility in one or two sentences. It adds a
-  contract only when that contract applies to the whole module.
+A comment is the last resort: nothing enforces it, and it drifts from the
+code. Before you write or keep one, take these steps in order.
+
+1. Delete a comment that restates the item's name, its signature or what the
+   code plainly does.
+2. When a comment explains code that is hard to follow, change the code so it
+   says the same thing, then delete the comment. Use a type instead of a bare
+   integer, such as a `Duration` or a newtype for a time. Give a value or a
+   function a name that says it, and extract a step into a named function.
+   Enforce an invariant with a type, a checked constructor, a `debug_assert!`
+   or a test.
+3. Keep a comment only when the code cannot express what it says, such as why
+   an order of steps matters across a crash, a workaround and its external
+   cause, or a contract with something outside Rust. For example, write
+   `// Record the claim before simctl runs: a crash must leave the device
+   owned.`
+
+Architecture, how modules relate and product behavior belong in
+`docs/design/`. A comment links to the design file instead of describing them.
+
+A crate's `//!`, in its root `lib.rs` or `main.rs`, names its responsibility
+in one or two sentences. A module has no `//!` unless it states a contract
+that covers the whole module.
 
 ### Writing
 

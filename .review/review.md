@@ -80,7 +80,6 @@ callbacks for what they do differently.
 - A style preference that no rule in `AGENTS.md` backs.
 - The commit history: how the PR splits into commits, their sizes and their
   messages.
-- A comment on clear code, a rewording of a correct comment, or a longer
-  document.
+- A rewording of a correct comment, or a longer document.
 - An old representation a change drops: Shoal promises earlier versions no
   compatibility, as `AGENTS.md` states.
