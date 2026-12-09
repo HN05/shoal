@@ -470,20 +470,7 @@ impl Hub {
     async fn claim_step(&self, task: &PooledTask) -> Result<Step> {
         let granted = task.clone();
         (self.store)
-            .write(move |tx| {
-                let step = match claims::step_of(&tx.state(), &granted.space) {
-                    Some(Step::Bidding) => {
-                        claims::set(tx, &granted.space, Step::Claimed);
-                        Step::Claimed
-                    }
-                    Some(step) => step,
-                    None => {
-                        claims::claim(tx, &granted.space, claims::Work::of(&granted));
-                        Step::Claimed
-                    }
-                };
-                Ok(step)
-            })
+            .write(move |tx| Ok(claims::grant(tx, &granted)))
             .await
     }
 

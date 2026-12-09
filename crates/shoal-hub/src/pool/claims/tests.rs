@@ -3,7 +3,8 @@ use shoal_protocol::test_support::pooled_task;
 use shoal_ids::space_ids::SpaceId;
 
 use super::{
-    Claimed, Step, Work, all, bid, bidding, claim, forget, forget_bidding, recording, set, step_of,
+    Claimed, Step, Work, all, bid, bidding, claim, forget, forget_bidding, grant, recording, set,
+    step_of,
 };
 
 pub(super) fn claims() -> Vec<Claimed> {
@@ -113,5 +114,50 @@ fn a_job_claim_keeps_what_it_holds_room_for_through_its_steps() {
             .map(|claimed| claimed.work)
             .collect::<Vec<_>>(),
         [work]
+    );
+}
+
+#[test]
+fn a_grant_moves_a_bid_on_and_holds_room_for_the_granted_work() {
+    let mut db = crate::test_support::with_machines(&["laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let start = pooled_task("start", 7, "laptop", (None, 10));
+    assert_eq!(grant(&tx, &start), Step::Claimed, "a claim it lacked");
+    let mut job = pooled_task("job", 8, "laptop", (None, 10));
+    job.work = shoal_protocol::hub::pool::PooledWork::CiJob {
+        job: Box::new(
+            serde_json::from_value(serde_json::json!({
+                "job": {"handle": "h1", "id": 1, "run": 1, "name": "rust", "labels": ["shoal"]},
+                "run": {"url": "https://forge.example/team/repo/actions/runs/1", "commit": "abc", "trigger": "other"},
+            }))
+            .unwrap(),
+        ),
+    };
+    let bid_for = Work::Job {
+        memory: Some(1 << 30),
+    };
+    bid(&tx, (&job.space, None), bid_for, false);
+    assert_eq!(grant(&tx, &job), Step::Claimed, "the bid it won");
+    // A job's claim that says it holds a start's room, as one a crash cut
+    // off before claims said what they hold does, holds a job's once its
+    // grant is recorded.
+    let cut_off = pooled_task("cut-off", 9, "laptop", (None, 10)).space;
+    claim(&tx, &cut_off, Work::Start);
+    let cut_off_job = shoal_protocol::hub::pool::PooledTask {
+        space: cut_off.clone(),
+        ..job.clone()
+    };
+    assert_eq!(grant(&tx, &cut_off_job), Step::Claimed);
+    let mut works: Vec<_> = (all(&tx.state()).into_iter())
+        .map(|claimed| (claimed.space.to_string(), claimed.work))
+        .collect();
+    works.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        works,
+        [
+            ("cut-off".to_owned(), Work::Job { memory: None }),
+            ("job".to_owned(), bid_for),
+            ("start".to_owned(), Work::Start),
+        ]
     );
 }

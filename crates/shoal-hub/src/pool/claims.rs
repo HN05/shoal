@@ -78,6 +78,15 @@ impl Work {
             None => Self::Start,
         }
     }
+
+    /// The work a claim that held room for `self` holds once the hub grants
+    /// it `task`: the task's, a job's keeping the memory its bid expected.
+    fn granted(self, task: &PooledTask) -> Self {
+        match (self, Self::of(task)) {
+            (job @ Self::Job { .. }, Self::Job { .. }) => job,
+            (_, work) => work,
+        }
+    }
 }
 
 /// A pooled start or CI job this machine claimed.
@@ -132,6 +141,25 @@ pub(super) fn claim(tx: &Write<'_>, space: &SpaceId, work: Work) {
         displaces: false,
     };
     tx.put(&PoolClaimWriter::new(), claimed);
+}
+
+/// Record this machine's claim of `task`, which the hub granted it, and
+/// return its step: a claim it lacked starts at `Claimed`, and a bid the
+/// grant won moves on to it. The claim holds room for the task's work.
+pub(super) fn grant(tx: &Write<'_>, task: &PooledTask) -> Step {
+    let Some(kept) = claimed(&tx.state(), &task.space) else {
+        claim(tx, &task.space, Work::of(task));
+        return Step::Claimed;
+    };
+    let step = match kept.step {
+        Step::Bidding => Step::Claimed,
+        step => step,
+    };
+    let work = kept.work.granted(task);
+    if (step, work) != (kept.step, kept.work) {
+        tx.put(&PoolClaimWriter::new(), Claimed { step, work, ..kept });
+    }
+    step
 }
 
 /// Record that this machine claims the CI job it queued itself in `space`,

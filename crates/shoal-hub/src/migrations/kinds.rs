@@ -34,7 +34,8 @@ pub(super) fn revoke_device(record: &mut Value) -> Result<()> {
 
 /// Have the pool claim `record` say what it holds room for: before claims
 /// said so, only a CI job's claim was queued, and it held no room of its
-/// own.
+/// own. A job's claim a crash cut off at `claimed` reads as a start's until
+/// its grant is recorded, which gives it the job's work.
 pub(super) fn claim_work(record: &mut Value) -> Result<()> {
     let fields = claim_fields(record)?;
     if has_field(fields, "work") {
