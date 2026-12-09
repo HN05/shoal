@@ -12,7 +12,6 @@ pub mod marked_dirs;
 pub mod off_runtime;
 pub mod subvolume;
 
-/// Read UTF-8 text; only a missing file is treated as absent.
 pub fn read_optional(path: &Path) -> io::Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
@@ -21,7 +20,6 @@ pub fn read_optional(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
-/// Whether `a` and `b` name one directory, through symlinks when both exist.
 pub fn same_directory(a: &Path, b: &Path) -> bool {
     a == b
         || matches!(

@@ -3,7 +3,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Expand a leading `~` path component, without resolving users or symlinks.
 pub fn expand_home(path: &Path, home: &Path) -> PathBuf {
     match path.strip_prefix("~") {
         Ok(relative) => home.join(relative),
@@ -11,8 +10,6 @@ pub fn expand_home(path: &Path, home: &Path) -> PathBuf {
     }
 }
 
-/// The home directory of the user this process runs as, from the password
-/// database rather than `HOME`.
 pub(crate) fn account_home() -> Option<PathBuf> {
     use std::os::unix::ffi::OsStrExt as _;
     let mut record: libc::passwd = unsafe { std::mem::zeroed() };

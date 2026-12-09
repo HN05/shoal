@@ -51,7 +51,6 @@ async fn moving_a_directory_keeps_its_contents_and_links() -> anyhow::Result<()>
     fs::create_dir(&copied)?;
     let before = fs::metadata(&copied)?;
     copy_directory(&source, &copied).await?;
-    // The destination itself keeps its identity.
     let after = fs::metadata(&copied)?;
     assert_eq!(after.ino(), before.ino());
     assert_eq!(after.created().ok(), before.created().ok());
@@ -85,7 +84,6 @@ fn copying_a_worktree_removes_entries_deleted_at_any_depth() -> io::Result<()> {
     fs::write(source.join(".git"), "gitdir: source")?;
     fs::write(source.join("nested/kept"), "changed")?;
 
-    // The clean checkout still has what the source deleted.
     let destination = temp.path().join("destination");
     fs::create_dir_all(destination.join("nested/gone/deeper"))?;
     fs::write(destination.join(".git"), "gitdir: destination")?;
@@ -122,7 +120,6 @@ fn only_subvolume_roots_are_snapshotted_and_a_failed_snapshot_is_left_to_reflink
     assert!(snapshot_root(&volumes, &volume, &temp.path().join("copy")));
     assert!(!snapshot_root(&volumes, &plain, &temp.path().join("other")));
     assert_eq!(volumes.calls().len(), 1);
-    // The destination now exists, so a second snapshot fails.
     assert!(!snapshot_root(&volumes, &volume, &temp.path().join("copy")));
     Ok(())
 }

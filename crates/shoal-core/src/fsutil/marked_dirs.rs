@@ -1,14 +1,10 @@
-//! Directories Shoal creates beside workspaces, marked with their owner.
 use std::{fs, io, path::Path};
 
 use super::read_optional;
 
-/// The file naming the owner of a directory Shoal created beside workspaces.
 pub const OWNER_MARKER: &str = "owner";
 
-/// Create `root` marked as `owner`'s when it is missing; an existing one,
-/// even one appearing meanwhile, is never claimed and is left for
-/// [`is_marked_dir`] to judge.
+/// An existing directory, even one appearing meanwhile, is never claimed.
 pub fn create_marked_dir(root: &Path, owner: &str) -> io::Result<()> {
     let parent = root.parent().unwrap_or(Path::new("/"));
     fs::create_dir_all(parent)?;
@@ -23,8 +19,6 @@ pub fn create_marked_dir(root: &Path, owner: &str) -> io::Result<()> {
     }
 }
 
-/// The owner the real directory `root` is marked as; none for a directory
-/// without a readable mark, or anything else.
 pub(crate) fn marked_owner(root: &Path) -> Option<String> {
     fs::symlink_metadata(root)
         .ok()
@@ -33,15 +27,12 @@ pub(crate) fn marked_owner(root: &Path) -> Option<String> {
     Some(marked.trim_end().to_owned())
 }
 
-/// Whether `root` is a real directory marked as `owner`'s, so nothing Shoal
-/// creates or deletes there is reached through a symlink or belongs to anyone
-/// else.
+/// A real directory, so nothing Shoal creates or deletes there is reached
+/// through a symlink or belongs to anyone else.
 pub(crate) fn is_marked_dir(root: &Path, owner: &str) -> bool {
     check_marked_dir(root, owner).unwrap_or(false)
 }
 
-/// [`is_marked_dir`], failing when `root` or its marker exists but cannot be
-/// read, rather than taking that for a directory Shoal did not create.
 pub fn check_marked_dir(root: &Path, owner: &str) -> io::Result<bool> {
     match fs::symlink_metadata(root) {
         Ok(metadata) if metadata.is_dir() => {}

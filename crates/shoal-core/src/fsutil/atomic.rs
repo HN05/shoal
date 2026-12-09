@@ -8,7 +8,6 @@ use std::{
 pub enum Permissions {
     /// Keep the private permissions chosen by NamedTempFile.
     Temporary,
-    /// Copy the destination's permissions if its metadata can be read.
     Preserve,
     Mode(u32),
 }
@@ -19,8 +18,7 @@ pub struct ReplaceOptions {
     pub sync: bool,
 }
 
-/// Prepare beside the destination so a later persist stays on the same filesystem.
-/// The caller creates parent directories and may move a backup before publishing.
+/// Beside the destination, so a later persist stays on the same filesystem.
 pub(crate) fn prepare_atomic_write(
     path: &Path,
     contents: &[u8],
@@ -47,7 +45,6 @@ pub(crate) fn prepare_atomic_write(
     Ok(temporary)
 }
 
-/// Replace the directory entry, including an existing symlink, with a complete file.
 pub fn replace_atomically(path: &Path, contents: &[u8], options: ReplaceOptions) -> io::Result<()> {
     prepare_atomic_write(path, contents, options)?
         .persist(path)

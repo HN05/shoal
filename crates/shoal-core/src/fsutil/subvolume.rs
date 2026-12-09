@@ -1,36 +1,22 @@
-//! Btrfs subvolumes: directory trees whose writable snapshot copies only
-//! their root, so it takes the same time for any number of files. Shoal
-//! reaches them through the kernel's ioctls; on other filesystems and
-//! systems no directory is a subvolume and making one fails.
 use std::{
     fs, io,
     path::{Component, Path},
 };
 
-/// What Shoal does with subvolumes, so callers' choices between them and
-/// plain copies can be tested with fakes.
 pub trait Subvolumes {
-    /// Whether `path` is a directory that is the root of a subvolume.
     fn is_root(&self, path: &Path) -> bool;
-    /// Whether the subvolume `path` may hold others, whose files its
-    /// snapshot would leave out; true when that cannot be read.
+    /// True when that cannot be read.
     fn holds_subvolumes(&self, path: &Path) -> bool;
-    /// Make the missing `path` an empty subvolume.
     fn create(&self, path: &Path) -> io::Result<()>;
-    /// Make the missing `destination` a writable snapshot of the subvolume
-    /// `source`.
     fn snapshot(&self, source: &Path, destination: &Path) -> io::Result<()>;
-    /// Delete the subvolume `path` with everything in it, which needs root
-    /// or a mount with `user_subvol_rm_allowed`.
+    /// Needs root or a mount with `user_subvol_rm_allowed`.
     fn destroy(&self, path: &Path) -> io::Result<()>;
 }
 
 pub struct Btrfs;
 
-/// Delete the tree at `path`, if there is one. The subvolumes at `outputs`
-/// below it, deepest first, and `path` itself go first, by destroying them
-/// where the caller may; the recursive delete of what is left removes empty
-/// subvolumes as directories, which needs Linux 4.18 or later.
+/// The recursive delete removes empty subvolumes as directories, which needs
+/// Linux 4.18 or later.
 pub fn remove_tree(volumes: &impl Subvolumes, path: &Path, outputs: &[String]) -> io::Result<()> {
     destroy_outputs(volumes, path, outputs);
     if volumes.is_root(path) {
@@ -44,9 +30,6 @@ pub fn remove_tree(volumes: &impl Subvolumes, path: &Path, outputs: &[String]) -
     }
 }
 
-/// Destroy the subvolumes at `outputs` of `root`, deepest first, so one
-/// inside another goes before it. One that cannot be destroyed is left for
-/// a recursive delete.
 pub fn destroy_outputs(volumes: &impl Subvolumes, root: &Path, outputs: &[String]) {
     // A symbolic link could lead outside the tree.
     if !fs::symlink_metadata(root).is_ok_and(|metadata| metadata.is_dir()) {
@@ -65,10 +48,8 @@ pub fn destroy_outputs(volumes: &impl Subvolumes, root: &Path, outputs: &[String
     }
 }
 
-/// Whether Shoal may make subvolumes at `path`: it creates one there and
-/// removes it again as [`remove_tree`] does, so it never keeps a subvolume
-/// it cannot remove. A kernel without `rmdir` for subvolumes, or a mount
-/// that refuses them, fails.
+/// Probes by creating and removing one, so Shoal never keeps a subvolume it
+/// cannot remove.
 pub fn removable_at(volumes: &impl Subvolumes, path: &Path) -> bool {
     // A probe an earlier one left behind.
     if remove_tree(volumes, path, &[]).is_err() || volumes.create(path).is_err() {
@@ -77,8 +58,6 @@ pub fn removable_at(volumes: &impl Subvolumes, path: &Path) -> bool {
     remove_tree(volumes, path, &[]).is_ok() && fs::symlink_metadata(path).is_err()
 }
 
-/// Whether `output` names an existing path inside `root`, reached through
-/// no symbolic link, which could lead outside it.
 fn lies_inside(root: &Path, output: &str) -> bool {
     let mut current = root.to_path_buf();
     for component in Path::new(output).components() {
@@ -220,14 +199,11 @@ mod ioctl {
         pub(crate) align: [u8; 7],
     }
 
-    /// Whether `path` lies on a btrfs filesystem.
     pub(super) fn on_btrfs(path: &Path) -> bool {
         // The field's type differs between targets; the magic fits 32 bits.
         rustix::fs::statfs(path).is_ok_and(|stat| stat.f_type as u32 == SUPER_MAGIC)
     }
 
-    /// The opened parent directory of `path`, on btrfs, and its last
-    /// component.
     pub(super) fn parent_and_name(path: &Path) -> io::Result<(fs::File, &OsStr)> {
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
             return Err(io::ErrorKind::InvalidInput.into());
@@ -243,7 +219,6 @@ mod ioctl {
         Ok((fs::File::open(parent)?, name))
     }
 
-    /// Copy `name` into the NUL-terminated `field`.
     pub(super) fn set_name(field: &mut [u8], name: &OsStr) -> io::Result<()> {
         let bytes = name.as_bytes();
         if bytes.len() >= field.len() {
@@ -253,7 +228,6 @@ mod ioctl {
         Ok(())
     }
 
-    /// Run the ioctl `OPCODE` with `args` on the directory `directory`.
     pub(super) fn call<const OPCODE: Opcode, T>(
         directory: &fs::File,
         args: &mut T,

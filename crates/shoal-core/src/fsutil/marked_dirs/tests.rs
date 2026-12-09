@@ -16,7 +16,6 @@ fn marked_directories_are_never_found_unmarked_or_claimed() {
             }
         });
     }
-    // A directory someone else created is never claimed.
     let theirs = temp.path().join("theirs");
     fs::create_dir(&theirs).unwrap();
     create_marked_dir(&theirs, "repo").unwrap();
