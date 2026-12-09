@@ -44,7 +44,7 @@ pub struct Arrival {
     pub kind: WaitKind,
     pub space: Option<SpaceId>,
     pub priority: Priority,
-    /// The tier it had before it waited.
+    /// The tier it had before it took rank from other work.
     pub tier: Tier,
     pub at: UnixTime,
     pub light: bool,

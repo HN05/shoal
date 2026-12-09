@@ -19,7 +19,6 @@ pub struct Snapshot {
     /// The spaces of the entries and of the work waiting on them.
     pub spaces: HashMap<SpaceId, Space>,
     pub edges: Vec<Edge>,
-    pub now: UnixTime,
     pub occupied: HashMap<RepositoryId, Occupied>,
     pub running: Running,
 }

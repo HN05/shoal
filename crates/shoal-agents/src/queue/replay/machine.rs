@@ -300,7 +300,7 @@ impl Machine {
     fn snapshot(&self) -> Snapshot {
         let entries = (self.work.iter().enumerate())
             .filter_map(|(arrival, work)| {
-                let State::Waiting { since, left } = work.state else {
+                let State::Waiting { since, .. } = work.state else {
                     return None;
                 };
                 Some(snapshot::Entry {
@@ -308,8 +308,7 @@ impl Machine {
                     name: work.arrival.id.to_string(),
                     priority: Some(work.arrival.priority),
                     work: work.ranked_work(),
-                    // A paused command does not rise with waiting.
-                    queued_at: if left.is_some() { self.now } else { since },
+                    queued_at: since,
                     arrival,
                     repository: None,
                     areas: Vec::new(),
@@ -334,7 +333,6 @@ impl Machine {
         Snapshot {
             entries,
             spaces: self.spaces.clone(),
-            now: self.now,
             running: Running {
                 runs,
                 ..Running::default()

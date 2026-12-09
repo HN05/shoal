@@ -44,8 +44,8 @@ pub struct SharedArea {
 /// How close an entry's work is to finished. `docs/reference/queue.md` defines
 /// each tier. The variants keep their order: a later tier starts first.
 /// `Conflicting` holds a CI job whose result goes unused until its PR is
-/// rebased, which neither waiting nor the work it serves raises. Only a CI
-/// job's own tier is `Checking`, which waiting raises no other work to.
+/// rebased, which the work it serves does not raise. Only a CI job's own
+/// tier is `Checking`, which no other work takes from what waits on it.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]

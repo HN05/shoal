@@ -721,9 +721,9 @@ Tiers start highest first:
 5. `conflicting`: CI jobs on a PR head whose merge conflict with its base
    Shoal reported, since the PR must be rebased before it merges.
 
-An entry rises one tier for each full hour it waits, up to `finishing`, but
-never to a higher priority. A `conflicting` job never rises, and the spaces it
-serves give it only their priority. Shoal ranks only the jobs its own
+An entry keeps its tier however long it waits. Only the work that waits on it
+raises it, as [below](#rank-taken-from-other-work). The spaces a `conflicting`
+job serves give it only their priority. Shoal ranks only the jobs its own
 [runner](ci.md#runner) takes.
 
 ### Within a tier

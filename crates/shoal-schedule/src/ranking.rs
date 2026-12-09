@@ -3,7 +3,6 @@
 use std::{
     cmp::Ordering,
     collections::{HashMap, hash_map},
-    time::Duration,
 };
 
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
@@ -18,9 +17,6 @@ use super::{
     snapshot::{Carries, Edge, Entry, Node, Snapshot, Space, Steps, Work},
     stopping::{RankedSpace, StopOrder},
 };
-
-/// How long an entry waits to rise one tier.
-const RISE_AFTER: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Ranking;
@@ -107,8 +103,8 @@ fn own(priority: Priority, tier: Tier) -> QueueRank {
     }
 }
 
-/// Each node's rank before it inherits. A space takes the aged tier of its
-/// queued agents when that is higher.
+/// Each node's rank before it inherits. A space takes the tier of its
+/// queued agents' work when that is higher.
 fn own_standing(snapshot: &Snapshot) -> Standing {
     let mut standing: Standing = (snapshot.spaces.iter())
         .map(|(id, space)| {
@@ -120,7 +116,7 @@ fn own_standing(snapshot: &Snapshot) -> Standing {
         let Some(node) = entry.agent_node() else {
             continue;
         };
-        let tier = aged(base_tier(entry, snapshot), entry, snapshot.now);
+        let tier = base_tier(entry, snapshot);
         let unprioritized = !has_priority(&node, snapshot);
         let held =
             (standing.entry(node)).or_insert_with(|| own(entry.priority.unwrap_or_default(), tier));
@@ -234,7 +230,7 @@ fn label(node: &Node, snapshot: &Snapshot) -> String {
     }
 }
 
-/// The tier of `work` on its own, before it waits or inherits.
+/// The tier of `work` on its own, before it inherits.
 fn own_tier(work: &Work) -> Tier {
     match work {
         Work::Launch { .. } | Work::OneShot { .. } | Work::SeedBuild => Tier::New,
@@ -243,8 +239,8 @@ fn own_tier(work: &Work) -> Tier {
     }
 }
 
-/// The tier `entry` ages from: its own, or its spaces' own tier when that
-/// is higher. A tier inherited from waiting work never ages again.
+/// The tier of `entry` before it takes rank from waiting work: its own, or
+/// its spaces' own tier when that is higher.
 fn base_tier(entry: &Entry, snapshot: &Snapshot) -> Tier {
     let spaces: &[SpaceId] = match &entry.work {
         Work::Launch { space } | Work::OneShot { space } => space.as_slice(),
@@ -256,17 +252,6 @@ fn base_tier(entry: &Entry, snapshot: &Snapshot) -> Tier {
         .filter_map(|id| snapshot.spaces.get(id))
         .map(|space| space.tier)
         .fold(own_tier(&entry.work), Tier::max)
-}
-
-/// `tier` risen one level for each full hour `entry` has waited by `now`.
-fn aged(tier: Tier, entry: &Entry, now: UnixTime) -> Tier {
-    let hours = now.duration_since(entry.queued_at).as_secs() / RISE_AFTER.as_secs();
-    (0..hours).fold(tier, |tier, _| match tier {
-        Tier::Conflicting => Tier::Conflicting,
-        Tier::New => Tier::Started,
-        Tier::Started | Tier::Finishing => Tier::Finishing,
-        Tier::Checking => Tier::Checking,
-    })
 }
 
 struct Placed {
@@ -311,7 +296,7 @@ impl Placed {
 }
 
 fn place(entry: &Entry, standing: &Standing, snapshot: &Snapshot) -> Placed {
-    let tier = aged(own_tier(&entry.work), entry, snapshot.now);
+    let tier = own_tier(&entry.work);
     let (mut rank, space) = match &entry.work {
         Work::Job { spaces, .. } => served(tier, spaces, standing, snapshot),
         Work::OneShot { space: Some(space) } => {
@@ -332,10 +317,10 @@ fn place(entry: &Entry, standing: &Standing, snapshot: &Snapshot) -> Placed {
         }
         Work::Launch { .. } | Work::Restore { .. } => agent_rank(entry, tier, standing, snapshot),
     };
-    // Waiting raises it from the tier of its space as well as its own.
+    // It ranks at least with the own tier of each space it serves, not only
+    // with the one that orders first.
     let base = base_tier(entry, snapshot);
-    let waited = aged(base, entry, snapshot.now);
-    rank.tier = rank.tier.max(waited);
+    rank.tier = rank.tier.max(base);
     // Work may wait on the entry itself, such as on a CI run's job.
     if let Some(held) = standing.get(&Node::Entry(entry.id.clone())) {
         raise(&mut rank, held.clone());

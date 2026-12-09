@@ -33,7 +33,6 @@ impl Ranking for Recorded {
             let entries = entries.into_iter().chain(pooled).collect();
             Ok(Snapshot {
                 entries,
-                now: shoal_protocol::time::UnixTime::now(),
                 ..Snapshot::default()
             })
         })

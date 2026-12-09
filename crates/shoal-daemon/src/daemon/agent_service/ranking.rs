@@ -10,7 +10,6 @@ use shoal_agents::daemon::Ranking;
 use shoal_agents::queue::state::WaitingOneShot;
 use shoal_forge_types::ci::runner::JobRun;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::time::UnixTime;
 use shoal_schedule::snapshot::Snapshot;
 use shoal_store::{Read, State};
 use std::collections::{HashMap, hash_map};
@@ -88,7 +87,6 @@ fn snapshot(
         entries: shoal_agents::queue::ranking::entries::waiting(tx, jobs, &conflicting, oneshots)?,
         spaces: spaces::ranked(tx)?,
         edges: edges::waits(tx, leases)?,
-        now: UnixTime::now(),
         occupied: HashMap::new(),
         running: Default::default(),
     })

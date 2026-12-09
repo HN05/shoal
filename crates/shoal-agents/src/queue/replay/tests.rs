@@ -9,10 +9,10 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(START + seconds)
 }
 
-/// A horizon past every limit that time moves in the queue: ranks rise
-/// twice, pauses end and agents warm up. A replay of work that cannot all
-/// fit runs that long, so one of the full [`HORIZON`] makes a property slow.
-const AGED: Duration = Duration::from_secs(3 * 60 * 60);
+/// A horizon past every limit that time moves in the queue: pauses end and
+/// agents warm up. A replay of work that cannot all fit runs that long, so
+/// one of the full [`HORIZON`] makes a property slow.
+const PAST_LIMITS: Duration = Duration::from_secs(3 * 60 * 60);
 
 fn minutes(minutes: u64) -> Duration {
     Duration::from_secs(minutes * 60)
@@ -76,6 +76,33 @@ fn a_build_that_does_not_fit_waits_while_new_agents_start_behind_it() {
     );
     assert!(report.waits.held[&WaitReason::Memory] >= minutes(200).as_secs());
     assert!(report.idle_memory > 0, "{}", report.render());
+}
+
+/// Launches keep their tier however long they wait, so a finishing build
+/// that arrives later takes the memory first.
+#[test]
+fn launches_that_waited_for_hours_start_after_a_later_finishing_build() {
+    let running = Arrival {
+        tier: Tier::New,
+        ..build("running", 0, 20, minutes(120))
+    };
+    let mut arrivals = vec![running];
+    arrivals.extend((0..4).map(|n| launch(&format!("launch {n}"), 0)));
+    arrivals.push(build("finishing", 90 * 60, 18, minutes(10)));
+    let recording = Recording {
+        memory: 20 * GIB,
+        arrivals,
+    };
+
+    let report = replay(&recording, HORIZON);
+
+    let finishing = report.waits.by_tier[&Tier::Finishing];
+    let launches = report.waits.by_kind[&WaitKind::Launch];
+    assert!(
+        finishing.max <= minutes(31).as_secs() && launches.median >= minutes(120).as_secs(),
+        "{}",
+        report.render()
+    );
 }
 
 #[test]
@@ -217,8 +244,8 @@ proptest! {
         let recording = Recording { memory: gib * GIB, arrivals };
 
         prop_assert_eq!(
-            replay(&recording, AGED),
-            replay(&recording, AGED)
+            replay(&recording, PAST_LIMITS),
+            replay(&recording, PAST_LIMITS)
         );
     }
 }

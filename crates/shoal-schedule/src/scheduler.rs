@@ -27,7 +27,6 @@ pub struct Ranked {
     /// The entry's name in `shoal queue`.
     pub name: String,
     pub rank: QueueRank,
-    /// The tier its work has before it waits or takes rank from other
-    /// work, which waiting raises it from.
+    /// The tier its work has before it takes rank from other work.
     pub base: Tier,
 }

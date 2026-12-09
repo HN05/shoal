@@ -61,8 +61,8 @@ impl WaitStats {
 }
 
 impl Waits {
-    /// The waits of the entries `started` records, each by the tier its
-    /// rank rose from, or `new` without a rank.
+    /// The waits of the entries `started` records, each by the tier it had
+    /// before it took rank from other work, or `new` without a rank.
     pub fn recorded(started: &[Started]) -> Self {
         let waits = started.iter().map(|started| {
             let wait = &started.wait;

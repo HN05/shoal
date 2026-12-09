@@ -255,9 +255,8 @@ Under a fixed agent limit commands start without measuring memory, so a
 command that gave its memory back would take it again at once. There commands
 give none back, and idle agents alone make room.
 
-A paused command does not rise with waiting. Its resume then ranks with what
-it still holds in RAM, so it never displaces that, nor the running command it
-gave way to.
+A paused command's resume ranks with what it still holds in RAM, so it never
+displaces that, nor the running command it gave way to.
 
 A daemon restart forgets which commands it paused. Each wrapper that
 reconnects thaws its command, which admission pauses again should
@@ -756,22 +755,24 @@ its own to keep from starving that work.
 ### Tiers
 
 Within a priority, [tiers](../reference/queue.md#tiers) rank work by how close
-it is to finished. An hour's wait raises an entry one tier, so nothing starves
-within its priority. It never raises a priority.
+it is to finished. A tier comes from what the work is, or from the work that
+waits on it. Waiting raises no tier: a launch that has waited for hours still
+goes after the build of a space whose PR is ready to merge. Priority alone
+overrides the tier.
 
 CI jobs on PR heads and on the default branch rank in a tier of their own,
 `checking`, above `finishing`. Every agent with an open PR waits on its CI to
 go on, so such a job goes ahead of every space's agent and the commands it
-starts, not only ahead of its own space's. Waiting raises no other work into
-`checking`: it would let an agent that waited an hour hold back the jobs that
+starts, not only ahead of its own space's. No other work takes `checking`
+from what waits on it, since that would let an agent hold back the jobs that
 other agents wait on.
 
 A CI job on a PR head that conflicts with its base goes to the lowest tier,
 `conflicting`, and stays there. Its result goes unused, since the PR must be
 rebased before it merges, so it runs only on capacity no other work of its
-priority wants. Neither waiting nor the spaces it serves raise it. The conflict is the one Shoal reports as a
-`merge_conflict` update, so a forge's guess about a head it has not finished
-checking moves no job.
+priority wants. The spaces it serves do not raise it. The conflict is the one
+Shoal reports as a `merge_conflict` update, so a forge's guess about a head it
+has not finished checking moves no job.
 
 ### Rank taken from other work
 
@@ -794,8 +795,9 @@ the existing workspaces of its repository goes first. Queued issues thus run
 beside unrelated work rather than conflicting with it.
 
 An area only orders. It never holds a launch while a slot is free, and every
-area counts the same. The hourly rise keeps a launch that shares areas from
-starving. Only new workspaces move, since other work's branch already exists.
+area counts the same. A launch that shares areas waits while launches that
+share fewer keep coming, as lower-priority work waits for higher. Only new
+workspaces move, since other work's branch already exists.
 
 ### Why an entry waits
 
@@ -812,12 +814,13 @@ estimate held.
 ### Waits
 
 When admission starts an entry, the queue records its wait: the kind of work,
-its space and run, its rank at that pass with the tier it rose from, the
-memory admission counted it at, when it arrived and when it started. It also
-records how long each reason held it back. A reason is what the passes named,
-its blockers, the update or healthy readings a stopped run waits for, or
-`other` where a pass named nothing, such as the stagger. A reason holds from
-the pass that first sees it until the pass that sees another.
+its space and run, its rank at that pass with the tier it had before it took
+rank from other work, the memory admission counted it at, when it arrived and
+when it started. It also records how long each reason held it back. A reason
+is what the passes named, its blockers, the update or healthy readings a
+stopped run waits for, or `other` where a pass named nothing, such as the
+stagger. A reason holds from the pass that first sees it until the pass that
+sees another.
 
 The daemon keeps the reasons of waiting entries in memory, as it keeps what
 held each back at the last pass. A daemon restart forgets them, so the
@@ -849,11 +852,12 @@ would drift from the one the daemon runs.
 
 The replay reads a copy of a machine's store. Each recorded wait becomes an
 arrival at the time its entry joined the queue, with its kind, its priority
-and the tier it rose from. A CI job, command or seed build runs as the run of
-its key that started nearest its start, at that run's peak and for its
-duration; one whose run the table no longer keeps is left out. An agent holds
-the memory admission counted it at until its space's next agent stop or
-exit, as the journal records them, or else until the replay ends.
+and the tier it had before it took rank from other work. A CI job, command or
+seed build runs as the run of its key that started nearest its start, at that
+run's peak and for its duration; one whose run the table no longer keeps is
+left out. An agent holds the memory admission counted it at until its space's
+next agent stop or exit, as the journal records them, or else until the replay
+ends.
 
 The simulated machine has the memory below the warning threshold that the
 replay is given, since the store records none, and reads its memory as the

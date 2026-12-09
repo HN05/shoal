@@ -184,7 +184,7 @@ pub struct Waiter {
 pub struct WaitRank {
     pub priority: Priority,
     pub tier: Tier,
-    /// The tier it had before it waited or took rank from other work.
+    /// The tier it had before it took rank from other work.
     pub base: Tier,
     /// The kind of work that put it ahead of every priority.
     pub first: Option<First>,

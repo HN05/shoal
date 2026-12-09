@@ -57,10 +57,7 @@ fn launch(space: Option<&str>) -> Work {
 }
 
 fn snapshot() -> Snapshot {
-    Snapshot {
-        now: at(NOW),
-        ..Snapshot::default()
-    }
+    Snapshot::default()
 }
 
 fn order(snapshot: &Snapshot) -> Vec<String> {
@@ -149,16 +146,18 @@ fn a_larger_share_of_steps_done_goes_first_whatever_the_counts() {
 }
 
 #[test]
-fn an_entry_rises_a_tier_for_each_full_hour_it_waits_up_to_finishing() {
+fn an_entry_keeps_its_tier_however_long_it_waits() {
     let mut snapshot = snapshot();
-    for (id, waited) in [("hour", 3600), ("almost", 3599), ("day", 86_400)] {
+    for (id, waited) in [("hours", 3 * 3600), ("day", 86_400)] {
         entry(&mut snapshot, id, launch(None));
         snapshot.entries.last_mut().unwrap().queued_at = at(NOW - waited);
     }
-    assert_eq!(rank_of(&snapshot, "hour").tier, Tier::Started);
-    assert_eq!(rank_of(&snapshot, "almost").tier, Tier::New);
-    assert_eq!(rank_of(&snapshot, "day").tier, Tier::Finishing);
-    assert_eq!(order(&snapshot), ["day", "hour", "almost"]);
+    space(&mut snapshot, "finishing", Tier::Finishing, 1);
+    entry(&mut snapshot, "finishing", restore("finishing"));
+    snapshot.entries.last_mut().unwrap().queued_at = at(NOW - 86_400);
+    assert_eq!(rank_of(&snapshot, "day").tier, Tier::New);
+    assert_eq!(rank_of(&snapshot, "finishing").tier, Tier::Finishing);
+    assert_eq!(order(&snapshot), ["finishing", "day", "hours"]);
 }
 
 #[test]
@@ -184,7 +183,7 @@ fn a_launch_without_a_space_passes_its_rank_to_what_blocks_it() {
     let mut snapshot = snapshot();
     space(&mut snapshot, "blocker", Tier::New, 1);
     entry(&mut snapshot, "blocked", launch(None));
-    snapshot.entries[0].queued_at = at(NOW - 2 * 3600);
+    snapshot.entries[0].priority = Some(Priority::URGENT);
     entry(&mut snapshot, "blocker", launch(Some("blocker")));
     snapshot.edges.push(Edge {
         waiting: Node::Entry("blocked".into()),
@@ -194,7 +193,11 @@ fn a_launch_without_a_space_passes_its_rank_to_what_blocks_it() {
     });
     assert_eq!(
         rank_of(&snapshot, "blocker"),
-        tiered(Tier::Finishing, inherited("blocked", Dependency::Blocked))
+        QueueRank {
+            priority: Priority::URGENT,
+            priority_from: inherited("blocked", Dependency::Blocked),
+            ..tiered(Tier::New, None)
+        }
     );
 }
 
@@ -280,15 +283,6 @@ fn a_checking_job_goes_ahead_of_other_spaces_agents_with_open_prs() {
         },
     );
     assert_eq!(order(&snapshot), ["job", "restore"]);
-}
-
-#[test]
-fn waiting_raises_no_agent_into_checking() {
-    let mut snapshot = snapshot();
-    space(&mut snapshot, "finishing", Tier::Finishing, 1);
-    entry(&mut snapshot, "restore", restore("finishing"));
-    snapshot.entries[0].queued_at = at(NOW - 86_400);
-    assert_eq!(rank_of(&snapshot, "restore").tier, Tier::Finishing);
 }
 
 #[test]
@@ -390,7 +384,7 @@ fn a_job_ranks_with_the_space_that_orders_first_among_equal_tiers() {
 }
 
 #[test]
-fn an_hour_raises_work_from_the_tier_of_its_space() {
+fn work_ranks_with_the_tier_of_its_space_however_long_it_waits() {
     let mut snapshot = snapshot();
     space(&mut snapshot, "worked", Tier::Started, 1);
     entry(
@@ -402,13 +396,13 @@ fn an_hour_raises_work_from_the_tier_of_its_space() {
     );
     entry(&mut snapshot, "launch", launch(Some("worked")));
     for entry in &mut snapshot.entries {
-        entry.queued_at = at(NOW - 3600);
+        entry.queued_at = at(NOW - 3 * 3600);
     }
     assert_eq!(
         rank_of(&snapshot, "review"),
-        tiered(Tier::Finishing, inherited("#worked", Dependency::Serves))
+        tiered(Tier::Started, inherited("#worked", Dependency::Serves))
     );
-    assert_eq!(rank_of(&snapshot, "launch"), tiered(Tier::Finishing, None));
+    assert_eq!(rank_of(&snapshot, "launch"), tiered(Tier::Started, None));
 }
 
 #[test]
@@ -648,9 +642,11 @@ fn priority_and_tier_go_before_shared_areas() {
     launch_in_areas(&mut snapshot, "free", "repo", &["area/cli"]);
     launch_in_areas(&mut snapshot, "urgent", "repo", &["area/daemon"]);
     snapshot.entries[1].priority = Some(Priority::URGENT);
-    launch_in_areas(&mut snapshot, "waited", "repo", &["area/daemon"]);
-    snapshot.entries[2].queued_at = at(NOW - RISE_AFTER.as_secs() as i64);
-    assert_eq!(order(&snapshot), ["urgent", "waited", "free"]);
+    launch_in_areas(&mut snapshot, "awaited", "repo", &["area/daemon"]);
+    // Finishing work waits on it, which raises its tier.
+    space(&mut snapshot, "waiting", Tier::Finishing, 9);
+    edge(&mut snapshot, "waiting", "awaited", Dependency::Blocked);
+    assert_eq!(order(&snapshot), ["urgent", "awaited", "free"]);
 }
 
 #[test]
@@ -707,18 +703,18 @@ fn seed_builds_go_in_the_order_they_arrived() {
     let mut snapshot = snapshot();
     entry(&mut snapshot, "earlier", Work::SeedBuild);
     entry(&mut snapshot, "later", Work::SeedBuild);
-    // Waiting longer raises the later one's tier, which orders no seed build.
+    // An earlier queued time orders no seed build.
     snapshot.entries[1].queued_at = at(NOW - 3 * 3600);
     assert_eq!(order(&snapshot), ["earlier", "later"]);
 }
 
 #[test]
-fn an_entry_keeps_the_tier_it_waits_from_beside_its_rank() {
+fn an_entry_keeps_its_tier_before_it_took_rank_from_other_work_beside_its_rank() {
     let mut snapshot = snapshot();
     space(&mut snapshot, "fresh", Tier::New, 1);
     space(&mut snapshot, "reviewed", Tier::Finishing, 2);
-    entry(&mut snapshot, "waited", launch(Some("fresh")));
-    snapshot.entries[0].queued_at = at(NOW - 2 * 3600);
+    entry(&mut snapshot, "awaited", launch(Some("fresh")));
+    edge(&mut snapshot, "reviewed", "fresh", Dependency::Blocked);
     let job = Work::Job {
         tier: Tier::Conflicting,
         spaces: vec!["reviewed".into()],
@@ -731,7 +727,7 @@ fn an_entry_keeps_the_tier_it_waits_from_beside_its_rank() {
     assert_eq!(
         bases,
         [
-            ("waited".into(), Tier::Finishing, Tier::New),
+            ("awaited".into(), Tier::Finishing, Tier::New),
             ("conflicting".into(), Tier::Conflicting, Tier::Conflicting),
         ]
     );

@@ -684,12 +684,7 @@ impl AgentQueue {
                 repository: run.repository.clone(),
                 serving: run.serving.clone(),
                 work: run.weighed_work(),
-                // A paused command does not rise with waiting, so its resume
-                // ranks with what it still holds and never displaces that.
-                requested_at: match run.pause_state.paused() {
-                    true => UnixTime::now(),
-                    false => run.requested_at,
-                },
+                requested_at: run.requested_at,
                 after_stop: run.after_stop && !run.pause_state.paused(),
                 resume: run.pause_state.paused(),
             })
