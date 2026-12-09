@@ -280,9 +280,12 @@ pub enum Call {
     },
     /// Revoke the caller's own credential. Answered with [`Reply::Left`].
     Leave,
-    /// Install the latest release on the hub. Answered with
-    /// [`Reply::Updated`].
-    Update,
+    /// Install the latest release on the hub, or exactly `version`.
+    /// Answered with [`Reply::Updated`].
+    Update {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
+    },
     /// A machine's report of its spaces, repositories, held numbers,
     /// removed spaces it keeps, capacity and power. Answered with
     /// [`Reply::Reported`] and the numbers the hub keeps for the machine.
@@ -708,7 +711,7 @@ impl Call {
             | Self::Rename { .. }
             | Self::Named { .. }
             | Self::Leave
-            | Self::Update
+            | Self::Update { .. }
             | Self::Report { .. }
             | Self::Unreported { .. }
             | Self::ReportAlerts { .. }

@@ -22,18 +22,21 @@ impl Hub {
     /// this machine's link.
     pub async fn update_hub(&self, daemon: &dyn Daemon) -> Result<HubUpdate> {
         if self.is_hub(daemon) {
-            return self.update_own_installation().await;
+            return self.update_own_installation(Target::Latest).await;
         }
         let calls = self.hub_calls().await?;
-        match calls.call_within(Call::Update, UPDATE_TIMEOUT).await? {
+        match calls
+            .call_within(Call::Update { version: None }, UPDATE_TIMEOUT)
+            .await?
+        {
             Reply::Updated(updated) => Ok(updated),
             reply => Err(unexpected(reply)),
         }
     }
 
-    /// Install the latest release over the hub's own installation, refusing
-    /// one that Homebrew installed or a development build.
-    pub(super) async fn update_own_installation(&self) -> Result<HubUpdate> {
+    /// Install the `target` release over the hub's own installation,
+    /// refusing one that Homebrew installed or a development build.
+    pub(super) async fn update_own_installation(&self, target: Target) -> Result<HubUpdate> {
         let installation = match Installed::current()? {
             Installed::Homebrew => {
                 return Err(Refusal::new(
@@ -51,8 +54,7 @@ impl Hub {
             }
             Installed::Downloaded(installation) => installation,
         };
-        let installed =
-            update::update(&self.http, RELEASES, &installation, &Target::Latest).await?;
+        let installed = update::update(&self.http, RELEASES, &installation, &target).await?;
         if let Some(version) = &installed {
             log!("hub: installed Shoal {version}");
         }

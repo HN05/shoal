@@ -10,6 +10,7 @@ use shoal_protocol::hub::{
 
 use std::sync::Arc;
 
+use shoal_core::update::Target;
 use shoal_ids::member_ids::MemberId;
 use shoal_schedule::placement::pool::Bid;
 use tokio::sync::OwnedRwLockReadGuard;
@@ -104,7 +105,9 @@ impl Hub {
                 self.release_member(&member.id).await?;
                 Reply::Left
             }
-            Call::Update => Reply::Updated(self.update_own_installation().await?),
+            Call::Update { version } => {
+                Reply::Updated(self.update_own_installation(Target::of(version)).await?)
+            }
             Call::Report {
                 report,
                 reserved,

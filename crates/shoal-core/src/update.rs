@@ -155,6 +155,10 @@ pub enum Target {
 }
 
 impl Target {
+    pub fn of(version: Option<String>) -> Self {
+        version.map_or(Self::Latest, Self::Exact)
+    }
+
     pub fn replaces(&self, release: &str, current: &str) -> Result<bool> {
         match self {
             Self::Latest => is_newer(release, current),
