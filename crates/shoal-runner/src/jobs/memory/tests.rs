@@ -42,7 +42,7 @@ async fn peak(fixture: &Fixture, id: &QueueEntryId) -> i64 {
     let id = id.clone();
     (fixture.runner.store)
         .read(move |db| {
-            let claim = records::get(db, &id)?.unwrap();
+            let claim = records::get(db.state(), &id).unwrap();
             Ok(i64::try_from(claim.peak_memory.unwrap())?)
         })
         .await

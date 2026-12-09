@@ -1383,7 +1383,7 @@ async fn connect_runner(
     manager
         .store
         .write(move |tx| {
-            let claims = shoal_runner::test_support::claims(tx)?;
+            let claims = shoal_runner::test_support::claims(&tx.state());
             for claim in claims
                 .iter()
                 .filter(|claim| claim.job.workspace_id == claimed)
@@ -2216,7 +2216,7 @@ pub(super) async fn sample_peaks(manager: &Manager) {
     manager
         .store
         .write(|tx| {
-            for claim in shoal_runner::test_support::claims(tx)? {
+            for claim in shoal_runner::test_support::claims(&tx.state()) {
                 shoal_runner::test_support::amend_claim(tx, &claim.job.id, |claim| {
                     claim.peak_memory = Some(6_000_000);
                 })?;
@@ -2231,7 +2231,7 @@ pub(super) async fn sample_peaks(manager: &Manager) {
 pub(super) async fn cut_short(manager: &Manager) -> Vec<bool> {
     (manager.store)
         .read(|db| {
-            let claims = shoal_runner::test_support::claims(db)?;
+            let claims = shoal_runner::test_support::claims(db.state());
             Ok(claims.iter().map(|claim| claim.stop.is_some()).collect())
         })
         .await

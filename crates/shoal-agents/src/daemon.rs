@@ -985,7 +985,7 @@ pub trait LeaseRecords: Send + Sync {
 /// The CI runner's records.
 #[interface]
 pub trait JobRecords: Send + Sync {
-    fn recorded_job_workspaces(&self, db: &Connection) -> Result<HashSet<SpaceId>>;
+    fn recorded_job_workspaces(&self, state: &shoal_store::State) -> HashSet<SpaceId>;
 
     fn runners_registered(&self, state: &shoal_store::State) -> bool;
 }

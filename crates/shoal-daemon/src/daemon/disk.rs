@@ -534,13 +534,15 @@ async fn workspaces_with_unprotected_executions(manager: &Manager) -> Result<Vec
     let executions: Vec<(ExecutionId, SpaceId)> = manager
         .store
         .read(|db| {
-            Ok(db
-                .prepare(
-                    "SELECT id, space_id FROM executions
-                     WHERE space_id NOT IN (SELECT workspace_id FROM ci_jobs)",
-                )?
+            let jobs: std::collections::HashSet<&SpaceId> =
+                shoal_runner::jobs::claimed_workspaces(db.state()).collect();
+            let executions = db
+                .prepare("SELECT id, space_id FROM executions")?
                 .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?)
+                .collect::<rusqlite::Result<Vec<(ExecutionId, SpaceId)>>>()?;
+            Ok((executions.into_iter())
+                .filter(|(_, space)| !jobs.contains(space))
+                .collect())
         })
         .await?;
     let mut workspaces = Vec::new();

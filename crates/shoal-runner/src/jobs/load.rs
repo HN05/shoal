@@ -59,7 +59,7 @@ impl Runner {
                 let admitted = records.queue().admitted_jobs(tx)?;
                 let executions = records.executions().recorded_executions(tx)?;
                 let mut claimed = Vec::new();
-                for job in super::claimed::claims(tx)? {
+                for job in super::claimed::claims(tx.state()) {
                     let claiming = super::claiming(tx, &job.id)?;
                     claimed.push((job, claiming));
                 }

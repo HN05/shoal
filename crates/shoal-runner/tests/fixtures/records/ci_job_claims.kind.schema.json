@@ -50,6 +50,12 @@
       "minimum": 0,
       "type": "integer"
     },
+    "QueueEntryId": {
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
     "RunId": {
       "format": "uint64",
       "minimum": 0,
@@ -179,6 +185,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
   "properties": {
     "execution_id": {
       "anyOf": [
@@ -193,6 +200,9 @@
     "handle": {
       "type": "string"
     },
+    "id": {
+      "$ref": "#/$defs/QueueEntryId"
+    },
     "job": {
       "$ref": "#/$defs/StoredJob"
     },
@@ -206,6 +216,10 @@
         }
       ]
     },
+    "number": {
+      "format": "int64",
+      "type": "integer"
+    },
     "oom_killed": {
       "type": "boolean"
     },
@@ -216,6 +230,9 @@
         "integer",
         "null"
       ]
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
     },
     "runner_id": {
       "anyOf": [
@@ -245,9 +262,16 @@
     },
     "usage_recorded": {
       "type": "boolean"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
   "required": [
+    "id",
+    "number",
+    "repository_id",
+    "workspace_id",
     "job",
     "handle",
     "started_at",

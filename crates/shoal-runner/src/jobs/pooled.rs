@@ -150,7 +150,7 @@ impl Runner {
                 if records.queue().job_entry_of_space(db, &space)?.is_some() {
                     return Ok(ClaimedHere::Waiting);
                 }
-                let claims = super::claimed::claims(db)?;
+                let claims = super::claimed::claims(db.state());
                 let claim = claims.iter().find(|claim| claim.workspace_id == space);
                 Ok(match claim {
                     Some(claim) if claim.launched_at.is_some() => ClaimedHere::Started,

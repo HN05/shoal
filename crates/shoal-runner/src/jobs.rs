@@ -40,6 +40,7 @@ mod untaken;
 mod waiting;
 
 pub use claimed::ClaimedJob;
+pub use claimed::records::workspaces as claimed_workspaces;
 pub use load::JobLoad;
 pub use overrun::GRACE;
 pub use passes::run;

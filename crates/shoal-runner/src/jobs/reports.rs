@@ -208,7 +208,7 @@ impl Runner {
                         .transpose()?;
                     local.insert(entry.job.job.handle.clone(), (entry.job, here.flatten()));
                 }
-                for claim in super::claimed::claims(db)? {
+                for claim in super::claimed::claims(db.state()) {
                     if claim.repository_id != id {
                         continue;
                     }

@@ -2,17 +2,14 @@
 use shoal_agents::daemon::JobRecords;
 
 use super::AgentRecords;
-use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use std::collections::HashSet;
 
 impl JobRecords for AgentRecords {
-    fn recorded_job_workspaces(&self, db: &Connection) -> Result<HashSet<SpaceId>> {
-        Ok(db
-            .prepare("SELECT workspace_id FROM ci_jobs")?
-            .query_map([], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?)
+    fn recorded_job_workspaces(&self, state: &shoal_store::State) -> HashSet<SpaceId> {
+        shoal_runner::jobs::claimed_workspaces(state)
+            .cloned()
+            .collect()
     }
 
     fn runners_registered(&self, state: &shoal_store::State) -> bool {

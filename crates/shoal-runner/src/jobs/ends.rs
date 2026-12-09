@@ -44,7 +44,7 @@ impl Runner {
         let ran_job = self
             .store
             .read(move |db| {
-                let claims = super::claimed::claims(db)?;
+                let claims = super::claimed::claims(db.state());
                 Ok(super::claimed::runs_in(&claims, &id))
             })
             .await;
@@ -153,7 +153,7 @@ impl Runner {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                let recorded = super::claimed::records::get(db, &id)?.is_some();
+                let recorded = super::claimed::records::get(db.state(), &id).is_some();
                 Ok(recorded || super::claiming(db, &id)?)
             })
             .await

@@ -205,7 +205,7 @@ fn forget_unlisted_jobs(
     super::queue::remove_job_spaces(records, tx, &unlisted.forgotten)?;
     let mut known = unlisted.kept;
     // The forge lists a claimed job until its runner takes it.
-    let claims = super::claimed::claims(tx)?;
+    let claims = super::claimed::claims(&tx.state());
     known.extend(super::claimed::handles_of(&claims, repository_id).cloned());
     for handle in passed_over::handles(&tx.state(), repository_id) {
         if listed.contains(&handle) {

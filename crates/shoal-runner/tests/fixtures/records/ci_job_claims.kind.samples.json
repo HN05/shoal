@@ -2,6 +2,7 @@
   {
     "execution_id": "execution-1",
     "handle": "attempt-0",
+    "id": "job-0",
     "job": {
       "default_branch": true,
       "job": {
@@ -28,17 +29,21 @@
       ]
     },
     "launched_at": 1700000010,
+    "number": 1,
     "oom_killed": true,
     "peak_memory": 6000000,
+    "repository_id": "repo",
     "runner_id": 77,
     "started_at": 1700000000,
     "stop": "other",
     "taken": true,
-    "usage_recorded": true
+    "usage_recorded": true,
+    "workspace_id": "ci-0"
   },
   {
     "execution_id": null,
     "handle": "attempt-1",
+    "id": "job-1",
     "job": {
       "job": {
         "id": 8,
@@ -55,17 +60,21 @@
       }
     },
     "launched_at": null,
+    "number": 2,
     "oom_killed": false,
     "peak_memory": null,
+    "repository_id": "repo",
     "runner_id": null,
     "started_at": 1700000100,
     "stop": null,
     "taken": false,
-    "usage_recorded": false
+    "usage_recorded": false,
+    "workspace_id": "ci-1"
   },
   {
     "execution_id": null,
     "handle": "attempt-2",
+    "id": "job-2",
     "job": {
       "job": {
         "id": 9,
@@ -83,17 +92,21 @@
       }
     },
     "launched_at": null,
+    "number": 3,
     "oom_killed": false,
     "peak_memory": null,
+    "repository_id": "repo",
     "runner_id": null,
     "started_at": 1700000200,
     "stop": null,
     "taken": false,
-    "usage_recorded": false
+    "usage_recorded": false,
+    "workspace_id": "ci-2"
   },
   {
     "execution_id": null,
     "handle": "attempt-3",
+    "id": "job-3",
     "job": {
       "default_branch": true,
       "job": {
@@ -120,17 +133,21 @@
       ]
     },
     "launched_at": null,
+    "number": 4,
     "oom_killed": false,
     "peak_memory": 1000000,
+    "repository_id": "repo",
     "runner_id": null,
     "started_at": 1700000300,
     "stop": "protection",
     "taken": true,
-    "usage_recorded": false
+    "usage_recorded": false,
+    "workspace_id": "ci-3"
   },
   {
     "execution_id": null,
     "handle": "attempt-4",
+    "id": "job-4",
     "job": {
       "default_branch": true,
       "job": {
@@ -157,17 +174,21 @@
       ]
     },
     "launched_at": null,
+    "number": 5,
     "oom_killed": false,
     "peak_memory": 1000000,
+    "repository_id": "repo",
     "runner_id": null,
     "started_at": 1700000300,
     "stop": "displaced",
     "taken": true,
-    "usage_recorded": false
+    "usage_recorded": false,
+    "workspace_id": "ci-4"
   },
   {
     "execution_id": null,
     "handle": "attempt-5",
+    "id": "job-5",
     "job": {
       "default_branch": true,
       "job": {
@@ -194,12 +215,15 @@
       ]
     },
     "launched_at": null,
+    "number": 6,
     "oom_killed": false,
     "peak_memory": 1000000,
+    "repository_id": "repo",
     "runner_id": null,
     "started_at": 1700000300,
     "stop": "long_pause",
     "taken": true,
-    "usage_recorded": false
+    "usage_recorded": false,
+    "workspace_id": "ci-5"
   }
 ]

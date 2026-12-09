@@ -50,7 +50,7 @@ pub fn job(row: &Row<'_>) -> rusqlite::Result<QueuedJob> {
 }
 
 /// What a row keeps as JSON of a [`QueuedJob`].
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StoredJob {
     job: StoredWaitingJob,
     run: JobRun,
@@ -119,7 +119,7 @@ impl StoredJob {
 }
 
 /// What a row keeps as JSON of a [`WaitingJob`].
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredWaitingJob {
     id: JobId,
     run: RunId,

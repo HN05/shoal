@@ -150,6 +150,36 @@ pub(super) fn move_passed_jobs(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each job the runner claimed, with the repository and
+/// workspace core's `ci_jobs` keeps of it, before the runner's table goes.
+/// Core keeps its table, unread, until the floor passes this migration.
+pub(super) fn move_claims(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare(
+        "SELECT c.id,c.repository_id,c.workspace_id,d.record,c.rowid
+         FROM ci_jobs c JOIN ci_job_claims d USING(id)",
+    )?;
+    let mut rows = statement.query([])?;
+    let mut last = None;
+    while let Some(row) = rows.next()? {
+        // The rows' order was the order the runner claimed them in.
+        let number: i64 = row.get(4)?;
+        last = last.max(Some(number));
+        let (id, repository, workspace): (String, String, String) =
+            (row.get(0)?, row.get(1)?, row.get(2)?);
+        let mut claim = object(row, 3)?;
+        claim.insert("id".into(), Value::from(id.as_str()));
+        claim.insert("number".into(), Value::from(number));
+        claim.insert("repository_id".into(), Value::from(repository));
+        claim.insert("workspace_id".into(), Value::from(workspace.as_str()));
+        let space = SpaceId::from(workspace);
+        put_moved(db, "ci_job_claims", &Key::new(id), Some(&space), &claim)?;
+    }
+    match last {
+        Some(last) => shoal_store::kind_ids::moved(db, "ci_job_claims", last),
+        None => Ok(()),
+    }
+}
+
 /// The JSON object column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let value: Value = serde_json::from_str(&row.get::<_, String>(at)?)?;

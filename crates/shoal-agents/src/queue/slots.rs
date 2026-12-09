@@ -77,7 +77,7 @@ fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<
         .filter(|space| !space.done)
         .map(|space| (space.id, space.repository))
         .collect();
-    let jobs = records.jobs().recorded_job_workspaces(db)?;
+    let jobs = records.jobs().recorded_job_workspaces(db.state());
     let mut unknown: Vec<UnknownExecution> = db
         .prepare("SELECT id,space_id FROM executions WHERE state=?1")?
         .query_map([ExecutionState::Unknown], |row| {

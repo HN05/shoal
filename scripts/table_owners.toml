@@ -84,7 +84,6 @@ shoal-reviews = [
     "reviews",
 ]
 shoal-runner = [
-    "ci_job_claims",
     "ci_jobs",
 ]
 shoal-spaces = [

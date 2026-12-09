@@ -28,7 +28,7 @@ pub struct ClaimedJob {
 
 impl Runner {
     pub async fn claimed_jobs(&self) -> Result<Vec<ClaimedJob>> {
-        self.store.read(|db| claims(db)).await
+        Ok(claims(&self.store.state()))
     }
 
     /// Record `execution` as the one running the claimed job `id`'s
@@ -77,9 +77,9 @@ pub(super) fn handles_of<'a>(
         .map(|claim| &claim.job.job.handle)
 }
 
-pub(super) fn claims(db: &rusqlite::Connection) -> Result<Vec<ClaimedJob>> {
-    let claims = records::claims(db)?.into_iter();
-    Ok(claims.map(|claim| claim.job).collect())
+pub(super) fn claims(state: &shoal_store::State) -> Vec<ClaimedJob> {
+    let claims = records::claims(state).into_iter();
+    claims.map(|claim| claim.job).collect()
 }
 
 pub(crate) mod records;

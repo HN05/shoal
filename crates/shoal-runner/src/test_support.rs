@@ -1,7 +1,6 @@
 //! The runner's records that the daemon's tests record or read without the
 //! runner.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 use shoal_store::Write;
 
@@ -36,8 +35,8 @@ pub fn passed_jobs(state: &shoal_store::State) -> usize {
 }
 
 /// The jobs the runner claimed, in the order it claimed them.
-pub fn claims(db: &Connection) -> Result<Vec<Claim>> {
-    claimed::records::claims(db)
+pub fn claims(state: &shoal_store::State) -> Vec<Claim> {
+    claimed::records::claims(state)
 }
 
 /// Change the claimed job `id` with `change`, as the runner would.

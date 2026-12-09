@@ -32,6 +32,10 @@ pub(super) fn claims() -> Vec<StoredClaim> {
     let mut next = || queued.next().unwrap();
     let mut claims = vec![
         StoredClaim {
+            id: "job-0".into(),
+            number: 1,
+            repository_id: "repo".into(),
+            workspace_id: "ci-0".into(),
             job: next(),
             handle: "attempt-0".to_owned(),
             started_at: UnixTime::from_seconds(1_700_000_000),
@@ -45,6 +49,10 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             taken: true,
         },
         StoredClaim {
+            id: "job-1".into(),
+            number: 2,
+            repository_id: "repo".into(),
+            workspace_id: "ci-1".into(),
             job: next(),
             handle: "attempt-1".to_owned(),
             started_at: UnixTime::from_seconds(1_700_000_100),
@@ -58,6 +66,10 @@ pub(super) fn claims() -> Vec<StoredClaim> {
             taken: false,
         },
         StoredClaim {
+            id: "job-2".into(),
+            number: 3,
+            repository_id: "repo".into(),
+            workspace_id: "ci-2".into(),
             job: next(),
             handle: "attempt-2".to_owned(),
             started_at: UnixTime::from_seconds(1_700_000_200),
@@ -74,6 +86,10 @@ pub(super) fn claims() -> Vec<StoredClaim> {
     // A run of each other cause Shoal stops one for, of the first job.
     let stops = [RunStop::Protection, RunStop::Displaced, RunStop::LongPause];
     let stopped = stops.into_iter().enumerate().map(|(n, stop)| StoredClaim {
+        id: format!("job-{}", n + 3).into(),
+        number: n as i64 + 4,
+        repository_id: "repo".into(),
+        workspace_id: format!("ci-{}", n + 3).into(),
         job: jobs().remove(0),
         handle: format!("attempt-{}", n + 3),
         started_at: UnixTime::from_seconds(1_700_000_300),
@@ -105,13 +121,20 @@ fn claimed(id: &str, started_at: i64) -> Claim {
 }
 
 #[test]
-fn claims_go_in_the_order_they_were_claimed_and_ties_keep_their_rows_order() {
-    let mut claims = vec![
-        claimed("late", 2),
-        claimed("first", 1),
-        claimed("second", 1),
-    ];
-    in_claim_order(&mut claims);
-    let ids: Vec<_> = claims.iter().map(|claim| claim.job.id.as_str()).collect();
-    assert_eq!(ids, ["first", "second", "late"]);
+fn claims_go_in_the_order_they_were_claimed() -> anyhow::Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let ids = ["second", "late", "first"];
+    for id in ids {
+        shoal_store::test_support::seeds::ready_workspace(&db, "repo", id, id)?;
+    }
+    let tx = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
+    // Claimed within one second, so only the order they were claimed in
+    // tells them apart.
+    for id in ids {
+        add(tx, &claimed(id, 1))?;
+    }
+    let recorded = super::claims(&tx.state());
+    let claimed: Vec<_> = recorded.iter().map(|claim| claim.job.id.as_str()).collect();
+    assert_eq!(claimed, ids);
+    Ok(())
 }

@@ -71,7 +71,7 @@ impl Runner {
                 // unless another run of it ended since.
                 let estimate = expected_memory(tx, &repository, &key)?;
                 let ended = |claim| ended_run(&claim, now, estimate);
-                let Some(run) = records::get(tx, &id)?.and_then(ended) else {
+                let Some(run) = records::get(&tx.state(), &id).and_then(ended) else {
                     return Ok(());
                 };
                 records::amend(tx, &id, |claim| claim.usage_recorded = true)?;
@@ -83,10 +83,8 @@ impl Runner {
     /// Whether a sample saw the claimed job `id` run and no run of it is
     /// kept or discarded yet.
     pub(super) async fn job_usage_unkept(&self, id: &QueueEntryId) -> Result<bool> {
-        let id = id.clone();
-        self.store
-            .read(move |db| Ok(records::get(db, &id)?.is_some_and(|claim| usage_unkept(&claim))))
-            .await
+        let claim = records::get(&self.store.state(), id);
+        Ok(claim.is_some_and(|claim| usage_unkept(&claim)))
     }
 
     /// Keep no run of the claimed job `id` for its job's cost, as for one

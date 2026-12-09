@@ -4,6 +4,7 @@
 //! two changes that each add a migration conflict here.
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
+use crate::jobs::claimed::records::ClaimKind;
 use crate::jobs::passed_over::PassedJobKind;
 use crate::jobs::registration::records::RegistrationKind;
 use crate::jobs::reruns::records::StoppedJobKind;
@@ -16,7 +17,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 15,
+    version: 16,
     floor: 5,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -31,6 +32,7 @@ pub static SCHEMA: Schema = Schema {
         RegistrationKind::INFO,
         StoppedJobKind::INFO,
         PassedJobKind::INFO,
+        ClaimKind::INFO,
     ],
     table_references: &[],
 };
@@ -110,6 +112,11 @@ const MIGRATIONS: &[Migration] = &[
         15,
         include_str!("migrations/0015_passed_jobs_in_records.sql"),
         Some(Step::Before(records::move_passed_jobs)),
+    ),
+    (
+        16,
+        include_str!("migrations/0016_claims_in_records.sql"),
+        Some(Step::Before(records::move_claims)),
     ),
 ];
 
