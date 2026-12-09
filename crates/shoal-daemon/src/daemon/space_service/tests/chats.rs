@@ -830,12 +830,11 @@ async fn a_reader_reads_the_space_it_reads_but_does_not_change_it() {
     });
     let refused = authorize(&manager, Some(&"chat".into()), &mut change).await;
     assert!(refused.is_err());
-    let refused = authorize(
-        &manager,
-        Some(&"chat".into()),
-        &mut status(other.id.as_str()),
-    )
-    .await;
+    let mut rename = Operation::from(SpaceMethod::RenameSpace {
+        space: SpaceSelector::id(&other.id),
+        name: "renamed".parse().unwrap(),
+    });
+    let refused = authorize(&manager, Some(&"chat".into()), &mut rename).await;
     assert!(refused.is_err());
 }
 
