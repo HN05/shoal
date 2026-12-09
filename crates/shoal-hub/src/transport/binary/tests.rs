@@ -11,6 +11,7 @@ fn large() -> Frame {
         reason: RefusalReason::Version,
         message: "the hub runs another version. ".repeat(20),
         version: None,
+        challenge: None,
     })
 }
 

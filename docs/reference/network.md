@@ -166,7 +166,11 @@ The hub refuses a link that presents:
 - another Shoal version. The hub records an alert that names the machine, its
   version and the update to run.
 
-A refused machine keeps working on its own.
+A refused machine keeps working on its own. One refused for its version also
+proves its key to the hub, which then counts it as back: it is no longer
+[dark](#takeover-after-going-dark), so the hub takes none of its spaces over,
+and `hub ls` shows the version it runs. It still counts as offline for alerts
+and escalations.
 
 ## Update the hub
 
@@ -965,8 +969,9 @@ tells the other side of its links: a machine tells the hub, and the hub tells
 every machine. The hub's own restart counts no machine as gone dark either way.
 
 The hub waits 10 minutes from the drop of a machine's link for it to come
-back, which its link opening does. Until then, the machine counts as connected
-for [`escalate_after_minutes`](#spaces-of-other-machines), the
+back, which its link opening does, or its proof of its key to a
+[refusal](#refused-links) of its version. Until then, the machine counts as
+connected for [`escalate_after_minutes`](#spaces-of-other-machines), the
 [`machine_unreachable` alert](#unreachable-machines) and the alert about a
 [refused machine](#follow-the-hubs-version). One that has not come back
 by then, and whose last report said it was [at risk](#at-risk),

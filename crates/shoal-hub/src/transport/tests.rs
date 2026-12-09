@@ -11,6 +11,16 @@ fn raw() -> (Channel, tokio::io::DuplexStream) {
     (Channel::stream(BufReader::new(read), write), theirs)
 }
 
+/// Two channels, each the other's side of a byte stream.
+pub(crate) fn pair() -> (Channel, Channel) {
+    let (ours, theirs) = tokio::io::duplex(1 << 16);
+    let channel = |end| {
+        let (read, write) = tokio::io::split(end);
+        Channel::stream(BufReader::new(read), write)
+    };
+    (channel(ours), channel(theirs))
+}
+
 /// A frame the handshake sends.
 fn welcome() -> Frame {
     Frame::Welcome {
@@ -26,6 +36,7 @@ fn refused() -> Frame {
         reason: RefusalReason::Version,
         message: "update".into(),
         version: None,
+        challenge: None,
     })
 }
 

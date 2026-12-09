@@ -197,6 +197,39 @@ pub struct Refusal {
     /// The hub's own version, with a refusal of another one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<HubVersion>,
+    /// What a member refused for its version signs in its
+    /// [`RefusalProof`], with a refusal of a member the hub recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub challenge: Option<Nonce>,
+}
+
+/// A member's answer to the hub's refusal of its version: its signature,
+/// with the key it paired with, over the refusal's challenge. It proves to
+/// the hub that the member is there, though the hub takes no link of
+/// another release. It goes as JSON text, which a hub of any release reads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RefusalProof {
+    pub signature: Signature,
+}
+
+impl RefusalProof {
+    /// What the member signs: its role, then the `member` it connects as,
+    /// the `version` and `nonce` of its hello, and the hub's `challenge`,
+    /// so the signature serves that refusal alone.
+    pub fn signed(member: &MemberId, version: &str, nonce: &Nonce, challenge: &Nonce) -> Vec<u8> {
+        let mut bytes = b"shoal hub link: refused member\n".to_vec();
+        let fields = [
+            member.as_str().as_bytes(),
+            version.as_bytes(),
+            nonce.as_bytes(),
+            challenge.as_bytes(),
+        ];
+        for field in fields {
+            bytes.extend_from_slice(&(field.len() as u32).to_be_bytes());
+            bytes.extend_from_slice(field);
+        }
+        bytes
+    }
 }
 
 /// The hub's Shoal version, signed with its key over the member's nonce, so

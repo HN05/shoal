@@ -1,19 +1,24 @@
 use crate::{
+    identity::{Identity, KeyPair},
     members,
     stand_in::{self, StandIn},
 };
 use shoal_core::config::Config;
 use shoal_protocol::hub::link::RefusalReason;
 
-/// The hub, with the machine `laptop` joined.
-async fn hub_with_laptop(
+/// The hub, with the machine `laptop` joined, and the laptop's key.
+pub(super) async fn hub_with_laptop(
     root: &tempfile::TempDir,
-) -> (std::sync::Arc<crate::Hub>, shoal_protocol::hub::Member) {
-    use crate::identity::{Identity, KeyPair};
+) -> (
+    std::sync::Arc<crate::Hub>,
+    shoal_protocol::hub::Member,
+    Identity,
+) {
     let config = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";
     let hub = stand_in::hub(root, Config::from_toml(config).unwrap()).await;
     let own = hub.hub_identity().await.unwrap().public.clone();
-    let key = Identity::new(&KeyPair::generate().unwrap()).unwrap().public;
+    let identity = Identity::new(&KeyPair::generate().unwrap()).unwrap();
+    let key = identity.public.clone();
     let kind = shoal_protocol::hub::MemberKind::Machine;
     let laptop = (hub.store)
         .write(move |tx| {
@@ -22,13 +27,13 @@ async fn hub_with_laptop(
         })
         .await
         .unwrap();
-    (hub, laptop)
+    (hub, laptop, identity)
 }
 
 #[tokio::test]
 async fn a_revocation_after_an_admission_read_the_member_refuses_its_link() {
     let root = tempfile::tempdir().unwrap();
-    let (hub, laptop) = hub_with_laptop(&root).await;
+    let (hub, laptop, _) = hub_with_laptop(&root).await;
     let id = laptop.id.clone();
     (hub.store)
         .write(move |tx| members::revoke(tx, &id))
@@ -48,7 +53,7 @@ async fn a_revocation_after_an_admission_read_the_member_refuses_its_link() {
 #[tokio::test]
 async fn a_revocation_once_an_admission_registered_the_link_ends_it() {
     let root = tempfile::tempdir().unwrap();
-    let (hub, laptop) = hub_with_laptop(&root).await;
+    let (hub, laptop, _) = hub_with_laptop(&root).await;
     let daemon = StandIn::default();
     let registered = hub.register_link(&daemon, &laptop, "laptop");
     let registration = registered.await.unwrap().unwrap();
@@ -63,7 +68,7 @@ async fn a_revocation_once_an_admission_registered_the_link_ends_it() {
 #[tokio::test]
 async fn the_end_of_the_hub_role_before_a_link_registered_refuses_it() {
     let root = tempfile::tempdir().unwrap();
-    let (hub, laptop) = hub_with_laptop(&root).await;
+    let (hub, laptop, _) = hub_with_laptop(&root).await;
     hub.config.publish(Config::default());
 
     let daemon = StandIn::default();

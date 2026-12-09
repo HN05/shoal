@@ -5,10 +5,11 @@
 //!
 //! A frame is MessagePack, compressed as [`binary`] says, sealed once the
 //! channel is, and goes as binary. The frames a side of another release
-//! must read, the opening and a refusal before the link is sealed, go as
-//! JSON text instead. On a byte stream, a binary frame is its length in 4
-//! bytes, big-endian, then its bytes, and a text frame is a line. Once the
-//! handshake is done, the channel carries [`Records`].
+//! must read, the opening, a refusal before the link is sealed and a
+//! member's proof in answer to it, go as JSON text instead. On a byte
+//! stream, a binary frame is its length in 4 bytes, big-endian, then its
+//! bytes, and a text frame is a line. Once the handshake is done, the
+//! channel carries [`Records`].
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use serde::{Serialize, de::DeserializeOwned};
 use shoal_protocol::hub::link::{Frame, SILENCE};

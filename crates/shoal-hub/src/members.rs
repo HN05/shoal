@@ -279,6 +279,15 @@ pub fn seen(tx: &Write<'_>, id: &MemberId, version: &str) -> Result<()> {
     Ok(())
 }
 
+/// Record that `id` runs `version`, as a refusal of its link whose
+/// challenge it signed says. The hub saw no link of it, so when it last
+/// did stays.
+pub fn runs(tx: &Write<'_>, id: &MemberId, version: &str) -> Result<()> {
+    let version = version.to_owned();
+    record::update(tx, id, |stored| stored.version = Some(version))?;
+    Ok(())
+}
+
 /// Whether `id` names a member the hub has not revoked.
 pub fn admitted(state: &State, id: &MemberId) -> bool {
     let stored = record::stored(state, id);

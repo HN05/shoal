@@ -52,11 +52,12 @@ unauthenticated, so a member never takes it as final. A revocation counts only
 when it arrives sealed. A revocation never races an admission, as
 [Claims](#claims) says.
 
-The link's opening, and a refusal the hub sends before it seals its side,
-stay JSON, as a text message or a line. They are the only messages two
-releases must both read, and a refusal's version drives a member's update. A
-refusal sent once the hub sealed its side goes sealed, as the rest of the
-handshake does.
+The link's opening, a refusal the hub sends before it seals its side, and a
+member's proof of its key in answer to a refusal of its version, stay JSON, as
+a text message or a line. They are the only messages two releases must both
+read: a refusal's version drives a member's update, and the proof tells the
+hub the member is back. A refusal sent once the hub sealed its side goes
+sealed, as the rest of the handshake does.
 
 ### Layers
 
@@ -237,6 +238,25 @@ member of another release. It reads only the protocol and version of the member'
 request. Its refusal carries its own version, signed over the member's nonce.
 The hub records an alert naming the update, and the refused member keeps
 working on its own.
+
+The refused member's opening is unsigned, so it proves nothing of which
+machine sent it. The refusal of a member the hub recorded, and has not
+revoked, therefore also carries a challenge: a nonce of the hub's. A member
+whose check of the hub's version passes answers with its signature, with the
+key it paired with, over the challenge, its own nonce and the member and
+version its hello claims. The hub waits for that answer, at most 30 seconds,
+before it closes the link. A proof that checks counts as hearing back from
+the member, as a link that opens does: the hub forgets that it went dark and
+ends its planned restart's window. It records the version the member runs,
+which `shoal hub ls` shows. A refusal without a proof that checks changes nothing,
+so nobody who reaches the listener holds off a takeover by claiming to be a
+machine.
+
+The challenge rides on the refusal instead of a round trip before the version
+check, so a link of the hub's own release costs no extra step, and a member of
+an earlier release reads the refusal as before and never answers. The refused
+member still counts as offline for alerts and escalations, since it can take
+nothing they deliver: the time the hub last saw its link stays.
 
 A member follows the hub's version once that signature checks with the key it
 paired with. So nothing between them chooses the member's release. A
@@ -1203,9 +1223,9 @@ The hub records a machine's notice in the machine's record, with its time, so
 a restart of the hub keeps it. The link's end after the notice is silence, and
 starts the restart's window. The window lasts a fixed 10 minutes from the
 drop, not a setting, since a restart takes seconds and an update's download
-happens before it. The machine comes back once its link opens, which forgets
-the restart. A refused link is no return, since the hub cannot tell that the
-machine that sent it proved its key.
+happens before it. The machine's return, as
+[Takeover after going dark](#takeover-after-going-dark) defines it, forgets
+the restart.
 
 A machine that has not come back when the window ends, and whose last report
 before the drop said it was at risk, counts as gone dark from the drop. So a
@@ -1270,6 +1290,11 @@ A space no machine can take waits on the dark machine, and the hub tries
 again as each machine reports its capacity. A space that lags more stays, for
 the alert and a manual restore. The machine retires the copies taken over
 once its link opens. One that comes back within its wait keeps everything.
+
+A machine comes back once its link opens, or once it proves its key in
+answer to a refusal of its version, as [Versions](#versions) says. A refused
+machine that came back and then goes away goes dark only once a link of it
+opens and drops again, since the hub hears no end of a link it refused.
 
 Each machine sets its own wait, since only its user knows how long its
 absences last. It tells the hub the value with its availability, and the hub

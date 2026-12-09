@@ -43,6 +43,11 @@ module membershipSteps {
   // `Hub::follow_hub`: a machine whose state is at version `own` installs
   // the hub's `release` only where that release reads its state.
   pure def follows(release: int, own: int): bool = readsState(schema(release), own)
+
+  // `Challenged::proves` and `hear_refused`: the hub hears back from a
+  // member refused for its version once its proof of its key checks,
+  // unless the hub revoked it since its refusal.
+  pure def hearsBack(proves: bool, revoked: bool): bool = proves and not(revoked)
 }
 
 module membership {
@@ -64,8 +69,9 @@ module membership {
   // its claim, and once it called the hub, the revocation it reports.
   type Leave = LeaveIdle | LeaveWaits | Calling(Member) | Called(Member)
 
-  // The machine's link to the hub: down, opening as a member, or open.
-  type Link = Down | Opening(int) | Served(int)
+  // The machine's link to the hub: down, opening as a member, answering
+  // the challenge of the hub's refusal of its version, or open.
+  type Link = Down | Opening(int) | Answering(int) | Served(int)
 
   // The hub's release a follow downloads, for the member the hub refused.
   type Followed = { release: int, member: int }
@@ -106,10 +112,15 @@ module membership {
     // The members whose link it serves.
     served: Set[int],
     admission: Admission,
+    // The release it records each member runs, from a refusal of its
+    // version it proved its key in answer to.
+    heard: int -> int,
     // ---- What the invariants read
     // The newest release the hub ran since it welcomed the machine's
     // membership.
     peak: int,
+    // Each member and release the machine opened a link as.
+    ranAs: Set[(int, int)],
   }
 
   var st: State
@@ -132,7 +143,9 @@ module membership {
       released: Set(),
       served: Set(),
       admission: NoAdmission,
+      heard: Map(),
       peak: 0,
+      ranAs: Set(),
     },
   }
 
@@ -163,6 +176,7 @@ module membership {
   // The member a link opens as, is open as, or an admission took or
   // registered; none in any other state.
   pure def opening(l: Link): int = match l { | Opening(m) => m | _ => NO_MEMBER }
+  pure def answering(l: Link): int = match l { | Answering(m) => m | _ => NO_MEMBER }
   pure def served(l: Link): int = match l { | Served(m) => m | _ => NO_MEMBER }
   pure def taken(a: Admission): int = match a { | Taken(m) => m | _ => NO_MEMBER }
   pure def registered(a: Admission): int = match a { | Registered(m) => m | _ => NO_MEMBER }
@@ -289,21 +303,47 @@ module membership {
     st.follow == NoFollow,
     st.admission == NoAdmission,
     joined(st),
-    st' = { ...st, link: Opening(memberOf(st.membership)) },
+    st' = { ...st,
+      link: Opening(memberOf(st.membership)),
+      ranAs: st.ranAs.union(Set((memberOf(st.membership), st.running))),
+    },
   }
 
   // The hub refuses a link of another release with its own, signed
-  // (`refuse_version`). The machine follows it (`Hub::refused`,
-  // `follow_hub`): it downloads the hub's release where that reads its
-  // state.
+  // (`refuse_version`), and challenges a member it has not revoked to prove
+  // its key, which the machine answers (`refusal_proof`). The machine
+  // follows the hub (`Hub::refused`, `follow_hub`): it downloads the hub's
+  // release where that reads its state.
   action refuseVersion = all {
     opening(st.link) != NO_MEMBER,
     not(takes(st.running, st.hub)),
+    val m = opening(st.link)
     st' = { ...st,
-      link: Down,
+      link: if (st.revoked.contains(m)) Down else Answering(m),
       follow:
         if (follows(st.hub, st.written)) Downloading({ release: st.hub, member: opening(st.link) })
         else NoFollow,
+    },
+  }
+
+  // The machine's proof of its key reaches the hub (`refuse_release`),
+  // which closes the link.
+  action proveRefused = all {
+    answering(st.link) != NO_MEMBER,
+    val m = answering(st.link)
+    st' = { ...st,
+      link: Down,
+      heard: if (hearsBack(true, st.revoked.contains(m))) st.heard.put(m, st.running) else st.heard,
+    },
+  }
+
+  // Anyone who reaches the listener claims to be member `m` of another
+  // release, and answers the hub's challenge with no proof that checks.
+  action forgeRefusal(m: int): bool = all {
+    m >= 1,
+    m <= st.recorded,
+    st' = { ...st,
+      heard: if (hearsBack(false, st.revoked.contains(m))) st.heard.put(m, 0) else st.heard,
     },
   }
 
@@ -473,6 +513,8 @@ module membership {
       forgetLeave,
       attempt,
       refuseVersion,
+      proveRefused,
+      forgeRefusal(m),
       take,
       register,
       recheck,
@@ -534,7 +576,13 @@ module membership {
   val joinedNeverPastItsHub =
     joined(st) implies (st.installed <= st.peak and st.running <= st.peak)
 
+  // The hub records a member's release only as the machine that holds its
+  // key ran it: a refusal counts only with a proof that checks.
+  val heardOnlyTheMachine =
+    st.heard.keys().forall(m => st.ranAs.contains((m, st.heard.get(m))))
+
   val invariants = and {
+    heardOnlyTheMachine,
     joinedNeverPastItsHub,
     oneHolder,
     revokedByTheHub,
@@ -647,4 +695,36 @@ module membership {
       .then(attempt)
       .then(refuseVersion)
       .expect(st.follow == NoFollow and invariants)
+
+  // A machine of another release that proves its key in answer to the
+  // hub's refusal is heard back from, with the release it runs.
+  run aRefusedMachineThatProvesItsKeyIsHeardTest =
+    init
+      .then(joins)
+      .then(restartHub(2))
+      .then(attempt)
+      .then(refuseVersion)
+      .then(proveRefused)
+      .expect(st.heard == Map(1 -> 1) and st.link == Down and invariants)
+
+  // A refusal of someone claiming to be a member, without its proof,
+  // changes no record.
+  run aForgedRefusalChangesNothingTest =
+    init
+      .then(joins)
+      .then(restartHub(2))
+      .then(forgeRefusal(1))
+      .expect(st.heard == Map() and invariants)
+
+  // A revocation between the hub's refusal and the machine's proof leaves
+  // the member unheard.
+  run aRevocationBeforeTheProofLeavesTheMemberUnheardTest =
+    init
+      .then(joins)
+      .then(restartHub(2))
+      .then(attempt)
+      .then(refuseVersion)
+      .then(revoke(1))
+      .then(proveRefused)
+      .expect(st.heard == Map() and invariants)
 }

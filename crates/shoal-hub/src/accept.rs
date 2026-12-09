@@ -23,7 +23,7 @@ use super::{
 };
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 pub(crate) use versions::RefusalAlerts;
-use versions::same_release;
+use versions::{ReleaseRefused, same_release};
 
 /// How long a member has to send its proof.
 const PROOF_TIMEOUT: Duration = Duration::from_secs(30);
@@ -65,9 +65,12 @@ impl Hub {
             .await
         {
             Ok(Ok(proven)) => proven,
-            Ok(Err(refusal)) => {
+            Ok(Err(Unproven::Refused(refusal))) => {
                 let operation = self.gates.operation_unless_exiting().await;
                 return self.refuse(channel, refusal, operation).await;
+            }
+            Ok(Err(Unproven::OtherRelease(refused))) => {
+                return self.refuse_release(channel, refused).await;
             }
             Err(error) => return log_failed(&error),
         };
@@ -109,21 +112,22 @@ impl Hub {
         channel: &mut Channel,
         protocol: u32,
         opening: Value,
-    ) -> Result<Result<Proven, Refusal>> {
+    ) -> Result<Result<Proven, Unproven>> {
         if !self.is_hub(daemon) {
-            return Ok(Err(not_hub()));
+            return Ok(Err(Unproven::Refused(not_hub())));
         }
         if !same_release(protocol, &opening) {
-            return Ok(Err(self.refuse_version(daemon, &opening, protocol).await));
+            let refused = self.refuse_version(daemon, &opening, protocol).await;
+            return Ok(Err(Unproven::OtherRelease(refused)));
         }
         let hello: Hello = serde_json::from_value(opening).context("unreadable hub link hello")?;
         let exchange = Exchange::new()?;
         let Some((proof, transcript)) = self.challenge(channel, &hello, &exchange.public).await?
         else {
-            return Ok(Err(refusal(
+            return Ok(Err(Unproven::Refused(refusal(
                 RefusalReason::Proof,
                 "no proof of the member's key",
-            )));
+            ))));
         };
         Ok(Ok(Proven {
             hello,
@@ -452,6 +456,15 @@ impl Claimant<'_> {
     }
 }
 
+/// Why a handshake ended without the member's proof of its key.
+enum Unproven {
+    /// The hub refuses the link.
+    Refused(Refusal),
+    /// The member runs another release, which the hub refuses, and may
+    /// prove its key in answer.
+    OtherRelease(ReleaseRefused),
+}
+
 /// A hello whose member proved its key, with what sealing the link takes.
 struct Proven {
     hello: Hello,
@@ -511,6 +524,7 @@ fn refusal(reason: RefusalReason, message: impl Into<String>) -> Refusal {
         reason,
         message: message.into(),
         version: None,
+        challenge: None,
     }
 }
 

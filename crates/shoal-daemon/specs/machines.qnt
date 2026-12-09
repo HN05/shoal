@@ -9,6 +9,7 @@ module machines {
   import moveSteps.* from "../../shoal-spaces/specs/moves"
   import packageSteps as P from "../../shoal-hub/specs/packages"
   import handoverSteps as H from "../../shoal-hub/specs/handovers"
+  import membershipSteps as M from "../../shoal-hub/specs/membership"
 
   pure val MACHINES = Set("laptop", "desk")
   // No machine: the directory lists the space under none, or the hub keeps
@@ -873,6 +874,19 @@ module machines {
         dark: hub.dark.exclude(Set(m)), restart: hub.restart.set(m, NoRestart) }),
   }
 
+  // The hub refuses the link of a machine of another release, which
+  // answers the hub's challenge (`refuse_release`). A proof of its key that
+  // checks counts as hearing back from it (`hear_refused`): as `linkOpens`
+  // does, the hub forgets that it went dark or restarts. A proof that does
+  // not check, as from anyone claiming to be the machine, changes nothing.
+  // The link stays down either way.
+  action refused(m: str, proves: bool): bool = all {
+    not(at(m).link),
+    becomes(mc, if (M::hearsBack(proves, false))
+        { ...hub, dark: hub.dark.exclude(Set(m)), restart: hub.restart.set(m, NoRestart) }
+      else hub),
+  }
+
   // The machine's daemon restarts: startup releases the claims of its
   // earlier run, and its link ends with it. Agents keep running.
   action restarts(m: str): bool = all {
@@ -963,11 +977,12 @@ module machines {
     retires(m),
   }
 
-  action failing(m: str): bool = any {
+  action failing(m: str, flag: bool): bool = any {
     announcesRestart(m),
     restartWindowEnds(m),
     linkDrops(m),
     linkOpens(m),
+    refused(m, flag),
     restarts(m),
     hubStopsLinks,
     hubRestarts,
@@ -986,7 +1001,7 @@ module machines {
       handingOver(m, dest, flag),
       continuing(m, flag),
       takingOver(m),
-      failing(m),
+      failing(m, flag),
     }
   }
 
@@ -1665,4 +1680,44 @@ module machines {
       .then(restores("desk"))
       .then(sourceEnds("laptop"))
       .expect(hub.listed == "desk" and at("desk").here == Live and invariants)
+
+  // #5029: a laptop that went dark, refused for its version, proves its key
+  // in answer, which the hub counts as hearing back from it, so the hub
+  // takes none of its spaces over.
+  run aDarkMachineThatProvesItsKeyToARefusalIsNotTakenOverTest =
+    init
+      .then(reportsRisk("laptop", true))
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .then(refused("laptop", true))
+      .expect(hub.dark == Set() and invariants)
+      .then(hubTakesOver("desk"))
+      .fail()
+
+  // #5029: a refusal without a proof that checks leaves the laptop dark,
+  // so the hub takes its space over.
+  run aRefusalWithoutAProofLeavesTheMachineDarkTest =
+    init
+      .then(reportsRisk("laptop", true))
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .then(refused("laptop", false))
+      .expect(hub.dark == Set("laptop") and invariants)
+      .then(hubTakesOver("desk"))
+      .expect(hub.listed == "desk" and invariants)
+
+  // #5029: a laptop refused for its version within its planned restart's
+  // window proves its key, which ends the window, so its end darkens
+  // nothing.
+  run aProvenRefusalEndsTheRestartWindowTest =
+    init
+      .then(reportsRisk("laptop", true))
+      .then(announcesRestart("laptop"))
+      .then(restarts("laptop"))
+      .then(refused("laptop", true))
+      .expect(hub.restart.get("laptop") == NoRestart and invariants)
+      .then(restartWindowEnds("laptop"))
+      .fail()
 }

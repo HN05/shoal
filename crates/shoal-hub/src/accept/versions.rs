@@ -1,5 +1,6 @@
-//! The hub's refusal of a member that runs another release, and its alert
-//! to the user about it.
+//! The hub's refusal of a member that runs another release: its alert to
+//! the user, and the member's proof of its key in answer, which tells the
+//! hub that the member is back.
 use std::{collections::HashMap, time::Duration};
 
 use serde_json::Value;
@@ -8,42 +9,126 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
-        Nonce,
-        link::{HubVersion, Refusal, RefusalReason, Updates},
+        Member, Nonce, PublicKey,
+        link::{Frame, HubVersion, Refusal, RefusalProof, RefusalReason, Updates},
     },
     protocol,
 };
 use tokio::time::Instant;
 
-use super::refusal;
+use super::{PROOF_TIMEOUT, refusal};
 use crate::{
-    Hub, daemon::Daemon, members, packages::dark::restarts::window_ends as restart_window_ends,
+    Hub,
+    daemon::Daemon,
+    identity, log, members,
+    packages::dark::{self, restarts::window_ends as restart_window_ends},
     time::UnixTime,
+    transport::Channel,
 };
 
 /// The only Shoal version the hub takes.
 const OWN_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 impl Hub {
-    /// The refusal of a member that runs another version or speaks `protocol`,
-    /// with the hub's version signed over its nonce. First it records an alert
-    /// that names the member, its version and the update it needs. For a member
-    /// that follows the hub, the alert waits until it has not followed for
-    /// [`FOLLOW_GRACE`]. A member within the window of a planned restart counts
-    /// as connected, so its refusal counts from the window's end.
-    ///
-    /// What a peer sends here is not yet authenticated. So the alert names only
-    /// a member the hub recorded, keeps the claimed version short and
-    /// printable, and comes at most once an hour for each member, or for all
-    /// joiners together.
+    /// The refusal of a member that runs another version or speaks
+    /// `protocol`, with the hub's version signed over its nonce, once the hub
+    /// alerted the user to it. A member the hub recorded and has not revoked
+    /// is challenged to prove its key in answer.
     pub(super) async fn refuse_version(
         &self,
         daemon: &dyn Daemon,
         opening: &Value,
         protocol: u32,
-    ) -> Refusal {
+    ) -> ReleaseRefused {
+        let recorded = self.refused_member(opening).await;
+        let member = recorded.as_ref().map(|recorded| &recorded.member);
+        let message = self.alert_refused(daemon, opening, protocol, member).await;
+        let nonce: Option<Nonce> = serde_json::from_value(opening["nonce"].clone()).ok();
+        let challenged = (nonce.as_ref().zip(recorded)).and_then(|(nonce, recorded)| {
+            Challenged::of(recorded, opening, nonce, identity::nonce())
+        });
+        let version = match &nonce {
+            Some(nonce) => self.signed_version(nonce).await,
+            None => None,
+        };
+        let refusal = Refusal {
+            version,
+            challenge: (challenged.as_ref()).map(|challenged| challenged.challenge.clone()),
+            ..refusal(RefusalReason::Version, message)
+        };
+        ReleaseRefused {
+            refusal,
+            challenged,
+        }
+    }
+
+    /// Send `refused` on `channel`, then hear the proof of the member's key
+    /// it answers with, when the hub challenged it, until it closes or
+    /// [`PROOF_TIMEOUT`] passes. The refusal goes under a daemon operation,
+    /// if the daemon is not exiting; the wait for the member holds none.
+    pub(super) async fn refuse_release(&self, mut channel: Channel, refused: ReleaseRefused) {
+        let ReleaseRefused {
+            refusal,
+            challenged,
+        } = refused;
+        log!("hub: refused a link: {}", refusal.message);
+        let operation = self.gates.operation_unless_exiting().await;
+        let sent = channel.send_json_written(&Frame::Refused(refusal)).await;
+        drop(operation);
+        if let (Ok(()), Some(challenged)) = (sent, challenged)
+            && let Some(proof) = answer(&mut channel).await
+            && challenged.proves(&proof)
+        {
+            self.hear_refused(challenged).await;
+        }
+        channel.close().await;
+    }
+
+    /// Hear back from the member `challenged` names, which proved its key in
+    /// answer to the hub's refusal: as when its link opens, it is no longer
+    /// dark nor away for a planned restart, and it runs the version it
+    /// claimed. A revocation since the refusal leaves its records.
+    async fn hear_refused(&self, challenged: Challenged) {
+        let Challenged {
+            member, version, ..
+        } = challenged;
+        log!("hub: member {member}, refused for running Shoal {version}, proved its key");
+        let id = member.clone();
+        let heard = (self.store).write(move |tx| {
+            if !members::admitted(&tx.state(), &id) {
+                return Ok(());
+            }
+            dark::forget(tx, &id)?;
+            members::runs(tx, &id, &version)
+        });
+        if let Err(error) = heard.await {
+            log!("hub: could not record that member {member} is back: {error:#}");
+        }
+    }
+
+    /// Alert the user to the refusal of `member`, none for a joiner, which
+    /// runs another version or speaks `protocol`, naming the update it needs,
+    /// and return what the alert says. For a member that follows the hub,
+    /// the alert waits until it has not followed for [`FOLLOW_GRACE`]. A
+    /// member within the window of a planned restart counts as connected, so
+    /// its refusal counts from the window's end.
+    ///
+    /// What a peer sends here is not yet authenticated. So the alert names
+    /// only a member the hub recorded, keeps the claimed version short and
+    /// printable, and comes at most once an hour for each member, or for all
+    /// joiners together.
+    async fn alert_refused(
+        &self,
+        daemon: &dyn Daemon,
+        opening: &Value,
+        protocol: u32,
+        member: Option<&Member>,
+    ) -> String {
         let theirs = claimed_version(opening);
-        let (alerted, name) = self.refused_member(opening).await;
+        let name = match member {
+            Some(member) => format!("{} {}", member.kind, member.name),
+            None => "a machine or device joining".to_owned(),
+        };
         let newer = shoal_core::update::is_newer(&theirs, OWN_VERSION)
             .unwrap_or(protocol > protocol::VERSION);
         let updates = serde_json::from_value(opening["updates"].clone()).unwrap_or(Updates::Manual);
@@ -52,6 +137,7 @@ impl Hub {
             "The hub refused {name}, which runs Shoal {theirs} (protocol {protocol}); this hub runs Shoal {OWN_VERSION} (protocol {}) and takes only that one: {update}",
             protocol::VERSION
         );
+        let alerted = member.map(|member| member.id.clone());
         let connected_until = (alerted.as_ref())
             .and_then(|member| restart_window_ends(&self.store.state(), member))
             .map(instant_at);
@@ -64,44 +150,86 @@ impl Hub {
             )
             .await;
         }
-        Refusal {
-            version: self.signed_version(opening).await,
-            ..refusal(RefusalReason::Version, message)
-        }
+        message
     }
 
-    /// The hub's version signed over the nonce of the hello `opening`, none
-    /// when it carries none the hub reads.
-    async fn signed_version(&self, opening: &Value) -> Option<HubVersion> {
-        let nonce: Nonce = serde_json::from_value(opening["nonce"].clone()).ok()?;
+    /// The hub's version signed over `nonce`, that of the refused member's
+    /// hello.
+    async fn signed_version(&self, nonce: &Nonce) -> Option<HubVersion> {
         let identity = self.hub_identity().await.ok()?;
         let schema = self.store.state_version();
         Some(HubVersion {
             version: OWN_VERSION.to_owned(),
             schema,
             key: identity.public.clone(),
-            signature: identity.sign(&HubVersion::signed(OWN_VERSION, schema, &nonce)),
+            signature: identity.sign(&HubVersion::signed(OWN_VERSION, schema, nonce)),
         })
     }
 
-    /// Who an alert about the refused `opening` is for, and how it names
-    /// them: a member the hub recorded, or any machine or device joining.
-    async fn refused_member(&self, opening: &Value) -> (Option<MemberId>, String) {
-        let joining = (None, "a machine or device joining".to_owned());
-        let Some(id) = opening["intent"]["connect"]["member"].as_str() else {
-            return joining;
-        };
+    /// The member the hub recorded that the refused `opening` connects as,
+    /// revoked or not; none for a joiner.
+    async fn refused_member(&self, opening: &Value) -> Option<members::Recorded> {
+        let id = opening["intent"]["connect"]["member"].as_str()?;
         let id = MemberId::from(id.to_owned());
-        let Ok(own) = (self.hub_identity().await).map(|identity| identity.public.clone()) else {
-            return joining;
-        };
-        match members::find(&self.store.state(), &id, &own) {
-            Some(recorded) => {
-                let name = format!("{} {}", recorded.member.kind, recorded.member.name);
-                (Some(id), name)
-            }
-            _ => joining,
+        let own = self.hub_identity().await.ok()?.public.clone();
+        members::find(&self.store.state(), &id, &own)
+    }
+}
+
+/// The hub's refusal of a member of another release, and the challenge it
+/// sets the member, if any.
+pub(super) struct ReleaseRefused {
+    refusal: Refusal,
+    challenged: Option<Challenged>,
+}
+
+/// A refused member the hub recorded, which it challenged to prove its key.
+struct Challenged {
+    member: MemberId,
+    key: PublicKey,
+    challenge: Nonce,
+    /// What the member's proof signs.
+    signed: Vec<u8>,
+    /// The version it claims, held short and printable.
+    version: String,
+}
+
+impl Challenged {
+    /// The challenge of `recorded`, which sent `opening` with its `nonce`,
+    /// to sign `challenge`; none for a member the hub revoked.
+    fn of(
+        recorded: members::Recorded,
+        opening: &Value,
+        nonce: &Nonce,
+        challenge: Nonce,
+    ) -> Option<Self> {
+        if recorded.revoked_at.is_some() {
+            return None;
         }
+        let claimed = opening["version"].as_str().unwrap_or_default();
+        let member = recorded.member.id;
+        let signed = RefusalProof::signed(&member, claimed, nonce, &challenge);
+        Some(Self {
+            member,
+            key: recorded.key,
+            challenge,
+            signed,
+            version: claimed_version(opening),
+        })
+    }
+
+    /// Whether `proof` proves the member's key.
+    fn proves(&self, proof: &RefusalProof) -> bool {
+        identity::verify(&self.key, &self.signed, &proof.signature)
+    }
+}
+
+/// The refused member's proof of its key on `channel`; none once it closes,
+/// sends anything else, or sends nothing within [`PROOF_TIMEOUT`].
+async fn answer(channel: &mut Channel) -> Option<RefusalProof> {
+    match tokio::time::timeout(PROOF_TIMEOUT, channel.receive::<RefusalProof>()).await {
+        Ok(Ok(proof)) => proof,
+        Ok(Err(_)) | Err(_) => None,
     }
 }
 

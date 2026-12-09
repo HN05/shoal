@@ -7,7 +7,10 @@ use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::{
     hub::{
         Fingerprint, Nonce, PublicKey, Route, Signature,
-        link::{Frame, Hello, HubVersion, Intent, Opening, Refusal, Signer, Transcript, Updates},
+        link::{
+            Frame, Hello, HubVersion, Intent, Opening, Refusal, RefusalProof, Signer, Transcript,
+            Updates,
+        },
     },
     protocol::{Method, Request, VERSION},
 };
@@ -16,6 +19,7 @@ use super::connect::Transport;
 use crate::{
     Hub,
     identity::{Identity, nonce, verify},
+    log,
     pairing::code_proof,
     sealing::Exchange,
     shown,
@@ -133,6 +137,11 @@ impl Hub {
         let (key, transcript) = match channel.expect::<Frame>().await? {
             Frame::Refused(refusal) => {
                 let hub_version = hub_version(&refusal, &hello.nonce, &expected);
+                if hub_version.is_some()
+                    && let Some(proof) = refusal_proof(&refusal, &hello, identity)
+                {
+                    prove_refused(channel, &proof).await;
+                }
                 return Ok(Opened::Refused(Box::new(LinkRefused {
                     refusal,
                     sealed: false,
@@ -232,6 +241,28 @@ fn hub_version(refusal: &Refusal, nonce: &Nonce, expected: &Expected) -> Option<
     checks.then(|| signed.clone())
 }
 
+/// The proof of this machine's key, `identity`, in answer to the hub's
+/// `refusal` of the link `hello` opened as a member, when the refusal
+/// challenges it to prove it.
+fn refusal_proof(refusal: &Refusal, hello: &Hello, identity: &Identity) -> Option<RefusalProof> {
+    let challenge = refusal.challenge.as_ref()?;
+    let Intent::Connect { member } = &hello.intent else {
+        return None;
+    };
+    let signed = RefusalProof::signed(member, &hello.version, &hello.nonce, challenge);
+    Some(RefusalProof {
+        signature: identity.sign(&signed),
+    })
+}
+
+/// Send `proof` on `channel`, the hub's link that refused this machine,
+/// and return once it went. The refusal stands either way.
+async fn prove_refused(channel: &Channel, proof: &RefusalProof) {
+    if let Err(error) = channel.send_json_written(proof).await {
+        log!("hub: could not prove this machine's key to the hub that refused it: {error:#}");
+    }
+}
+
 /// The request that opens a link with `hello`.
 fn opening(hello: &Hello) -> Result<Request> {
     let hello = serde_json::to_value(hello).context("write the hub link hello")?;
@@ -242,3 +273,6 @@ fn opening(hello: &Hello) -> Result<Request> {
         scope: None,
     })
 }
+
+#[cfg(test)]
+mod tests;
