@@ -40,7 +40,7 @@ crate::stored_record! {
 /// The repository each number selects.
 const BY_NUMBER: Index<StoredRepository> = Index {
     name: "by_number",
-    key: |repository| Some(Key::new(repository.number.to_string())),
+    key: |repository| Some(Key::new(repository.number.get().to_string())),
 };
 
 /// The repository of each checkout.
