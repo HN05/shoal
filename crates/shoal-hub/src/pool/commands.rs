@@ -31,7 +31,7 @@ use crate::{
 pub(super) enum Command {
     Status,
     Rename(shoal_protocol::space_names::SpaceName),
-    Prioritize(shoal_schedule::priority::Priority),
+    Prioritize(shoal_protocol::priority::Priority),
     /// Check what a removal would take: nothing but the pooled start.
     CheckRemoval,
     /// Take the start out of the pool, answering as `answer` says; `alone`
@@ -136,7 +136,7 @@ fn ensure_ahead_of_queue(caller: &Vouched) -> Result<()> {
 /// Refuse a `priority` above the caller's own space's, which its machine
 /// vouches for, as a space's own machine refuses it. A scope that reaches
 /// every space gives any.
-fn ensure_gives(caller: &Vouched, priority: shoal_schedule::priority::Priority) -> Result<()> {
+fn ensure_gives(caller: &Vouched, priority: shoal_protocol::priority::Priority) -> Result<()> {
     let Vouched::Space(vouched) = caller else {
         return Ok(());
     };

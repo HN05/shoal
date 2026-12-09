@@ -1,7 +1,11 @@
-use super::{Local, Placer, Reason, SkippedBy};
-use crate::placement::snapshot::{
-    AgentStart, Capacity, Launches, Lifetime, Machine, Mode, Request, Snapshot, Weight,
+use shoal_protocol::placement::{
+    Reason, SkippedBy,
+    snapshot::{
+        AgentStart, Capacity, Launches, Lifetime, Machine, Mode, Request, Snapshot, Weight,
+    },
 };
+
+use super::{Local, Placer};
 
 /// A chat start on the hub that launches `agents`.
 fn snapshot(agents: &[&str]) -> Snapshot {

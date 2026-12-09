@@ -41,7 +41,7 @@ pub struct VouchedSpace {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read_only: bool,
     /// Its space's priority, the most it gives the spaces below it.
-    pub priority: shoal_schedule::priority::Priority,
+    pub priority: crate::priority::Priority,
     /// The agent whose process tree it is, as the files it attaches name
     /// who attached them; none for a process of no agent's.
     #[serde(default, skip_serializing_if = "Option::is_none")]

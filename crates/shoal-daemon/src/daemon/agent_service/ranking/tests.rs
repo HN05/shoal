@@ -21,12 +21,12 @@ use crate::{
     model::QueueRequest,
     state::QueueState,
 };
-use shoal_protocol::{resources::Scope, space_names::SpaceSelector};
-use shoal_schedule::{
+use shoal_protocol::{
     priority::Priority,
     rank::{Dependency, InheritedRank, QueueRank, SharedArea, Tier},
-    snapshot::{Carries, Edge, Node},
 };
+use shoal_protocol::{resources::Scope, space_names::SpaceSelector};
+use shoal_schedule::snapshot::{Carries, Edge, Node};
 
 #[tokio::test]
 async fn a_launch_in_a_child_ranks_with_its_ready_parent_ahead_of_earlier_launches() {

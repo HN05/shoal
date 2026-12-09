@@ -15,11 +15,8 @@ use crate::{
     state::{BlockerKind, QueueState},
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::sim::SimulatorState;
-use shoal_schedule::{
-    rank::Dependency,
-    snapshot::{Carries, Edge, Node},
-};
+use shoal_protocol::{rank::Dependency, sim::SimulatorState};
+use shoal_schedule::snapshot::{Carries, Edge, Node};
 
 /// Every edge, with the spaces queued for `leases`.
 pub(super) fn waits(db: &Read, leases: &[(Target, SpaceId)]) -> Result<Vec<Edge>> {

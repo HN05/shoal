@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use crate::state::QueueKind;
 use anyhow::Result;
 use shoal_ids::queue_entry_ids::QueueEntryId;
-use shoal_schedule::placement::snapshot::Capacity;
+use shoal_protocol::placement::snapshot::Capacity;
 
 use super::{
     limits::{self, Limits, Waiting, Wake, Work},
@@ -162,7 +162,7 @@ fn probe(index: u32, light: bool) -> Waiting {
         repository: None,
         work: Work::Launch { at_once: false },
         light,
-        band: shoal_schedule::rank::Band::Unranked,
+        band: shoal_protocol::rank::Band::Unranked,
     }
 }
 

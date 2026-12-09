@@ -37,8 +37,8 @@ use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::run_usage::RunStop;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::rank::Band;
 use shoal_protocol::time::UnixTime;
-use shoal_schedule::rank::Band;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 

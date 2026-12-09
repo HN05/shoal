@@ -10,19 +10,10 @@ license.workspace = true
 [lints]
 workspace = true
 
-[features]
-# Store priorities in SQLite columns.
-rusqlite = ["dep:rusqlite"]
-
 [dependencies]
-anyhow.workspace = true
-rusqlite = { workspace = true, optional = true }
-schemars.workspace = true
-serde.workspace = true
 shoal-ids.workspace = true
-shoal-states.workspace = true
+shoal-protocol.workspace = true
 shoal-time.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 shoal-ids = { workspace = true, features = ["test-support"] }

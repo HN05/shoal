@@ -16,7 +16,7 @@ pub type ModeShapes = BTreeMap<String, ModeShape>;
 pub struct ModeShape {
     pub worktree: bool,
     pub repository: bool,
-    pub weight: shoal_schedule::placement::snapshot::Weight,
+    pub weight: crate::placement::snapshot::Weight,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }

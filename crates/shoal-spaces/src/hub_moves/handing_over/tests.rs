@@ -1,4 +1,4 @@
-use shoal_schedule::placement::snapshot::{Fit, Lifetime, Request};
+use shoal_protocol::placement::snapshot::{Fit, Lifetime, Request};
 
 use crate::model::{EventCause, Space};
 use crate::stand_in::Fixture;

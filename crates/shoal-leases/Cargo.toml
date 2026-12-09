@@ -34,7 +34,6 @@ shoal-git.workspace = true
 shoal-ids = { workspace = true, features = ["rusqlite"] }
 shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
-shoal-schedule.workspace = true
 shoal-store.workspace = true
 shoal-subprocess.workspace = true
 socket2 = "0.6"

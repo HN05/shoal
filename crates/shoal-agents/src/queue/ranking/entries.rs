@@ -15,12 +15,8 @@ use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
     space_ids::SpaceId,
 };
-use shoal_protocol::time::UnixTime;
-use shoal_schedule::{
-    priority::Priority,
-    rank::Tier,
-    snapshot::{Entry, PINNED, Work},
-};
+use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
+use shoal_schedule::snapshot::{Entry, PINNED, Work};
 
 /// Whether a waiting job's run is on a PR head that Shoal recorded
 /// conflicting with its base.

@@ -156,7 +156,7 @@ pub struct Hub {
     pub escalate_after_minutes: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_machine: Option<String>,
-    pub placement: shoal_schedule::placement::Policy,
+    pub placement: shoal_protocol::placement::Policy,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub(crate) forward: std::collections::BTreeMap<
         shoal_protocol::hub::app_servers::PathPrefix,

@@ -8,7 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
-use shoal_schedule::placement::snapshot as placement;
+use shoal_protocol::placement::snapshot as placement;
 
 use crate::{
     config::{options::Options, permissions::PermissionsConfig, repo::RepoConfig},
@@ -16,7 +16,7 @@ use crate::{
 };
 
 pub use shoal_protocol::config::modes::{ModeName, ModeShape, ModeShapes};
-pub use shoal_schedule::placement::snapshot::Weight;
+pub use shoal_protocol::placement::snapshot::Weight;
 
 /// The rule the reviewer's mode lists, which gives a review's style.
 pub const REVIEW_RULE: &str = "review";

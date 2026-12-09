@@ -11,10 +11,10 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::agent::Agent;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::config::modes::ModeName;
+use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::state::QueueKind;
 use shoal_protocol::time::UnixTime;
-use shoal_schedule::priority::Priority;
 use shoal_store::Write;
 use shoal_store::records::Json;
 

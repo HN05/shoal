@@ -1,15 +1,17 @@
 use std::time::Duration;
 
-use shoal_schedule::placement::{
-    Placed, Placement, Reason,
-    snapshot::{AgentStart, Lifetime},
+use shoal_protocol::{
+    alerts::AlertKind,
+    hub::packages::Destination,
+    placement::{
+        Placed, Placement, Reason,
+        snapshot::{AgentStart, Lifetime, Request},
+    },
 };
 
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_protocol::{alerts::AlertKind, hub::packages::Destination};
-use shoal_schedule::placement::snapshot::Request;
 
 use super::records::{self, HandoverState};
 use super::*;
@@ -238,7 +240,7 @@ async fn the_hub_keeps_a_space_no_machine_can_take_until_one_connects() {
         takeover_after_minutes: Default::default(),
     };
     hub.describe_member(&desk, description).await.unwrap();
-    let room = shoal_schedule::placement::snapshot::Capacity {
+    let room = shoal_protocol::placement::snapshot::Capacity {
         launches: crate::stand_in::launching(&["claude"]),
         heavy_free: 1,
         light_free: true,

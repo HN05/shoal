@@ -3,10 +3,14 @@
 //! `docs/design/hub.md#policies` says why they come in this order.
 use std::cmp::Reverse;
 
-use super::{
-    Placed, Placement, Placer, Reason, Skipped,
-    fitting::Fitting,
+use shoal_protocol::placement::{
+    Placed, Placement, Reason, Skipped,
     snapshot::{Capacity, DEMAND_WINDOW, Lifetime, Machine, Request, Snapshot, Weight},
+};
+
+use super::{
+    Placer,
+    fitting::{Fits, Fitting},
 };
 
 /// The share of the [`DEMAND_WINDOW`], in percent, of each step by which a

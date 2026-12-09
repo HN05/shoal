@@ -143,7 +143,7 @@ fn a_space_its_claimer_reported_is_the_claimer_s_before_it_confirms() {
 /// the repository of `task()`.
 fn serving(id: &str) -> shoal_protocol::hub::Member {
     use shoal_protocol::hub::availability::{Availability, AvailabilityReason, Classified};
-    use shoal_schedule::placement::snapshot::{Capacity, Registered};
+    use shoal_protocol::placement::snapshot::{Capacity, Registered};
     shoal_protocol::hub::Member {
         connected: true,
         availability: Some(Classified {
@@ -182,7 +182,7 @@ fn pooled_job() -> shoal_protocol::hub::pool::PoolEntry {
 
 #[test]
 fn under_local_placement_every_machine_claims_a_job_at_once() {
-    use shoal_schedule::placement::Policy;
+    use shoal_protocol::placement::Policy;
     let members = [serving("desk"), serving("laptop")];
     let delays = |policy| {
         ["desk", "laptop"].map(|machine| {

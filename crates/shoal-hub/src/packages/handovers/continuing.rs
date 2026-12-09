@@ -15,8 +15,8 @@ use shoal_protocol::{
         link::{Call, Reply},
         packages::Departure,
     },
+    placement::snapshot::Request,
 };
-use shoal_schedule::placement::snapshot::Request;
 
 use super::{
     decide::{self, Event, Standing, Step},

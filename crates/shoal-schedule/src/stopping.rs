@@ -8,7 +8,7 @@ use std::{
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_time::UnixTime;
 
-use crate::{
+use shoal_protocol::{
     priority::Priority,
     rank::{Band, Tier},
 };

@@ -10,8 +10,7 @@ use crate::{
     config::permissions::{PermissionChange, PermissionKey},
     forge::items::reaction::allowed::AllowedReactions,
 };
-use shoal_protocol::surfaces::Surface;
-use shoal_schedule::priority::Priority;
+use shoal_protocol::{priority::Priority, surfaces::Surface};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Fixed {

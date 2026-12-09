@@ -10,8 +10,7 @@ use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Spaces;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
-use shoal_schedule::priority::Priority;
+use shoal_protocol::{priority::Priority, space_names::SpaceSelector};
 use std::path::PathBuf;
 
 impl Spaces for Manager {

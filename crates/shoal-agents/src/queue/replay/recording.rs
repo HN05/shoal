@@ -7,8 +7,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::run_usage::{RecordedRun, runs_since};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::time::UnixTime;
-use shoal_schedule::{priority::Priority, rank::Tier};
+use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 
 use super::{Arrival, Recording};
 use crate::queue::waits::{Started, WaitKind, store::waits_since};

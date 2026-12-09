@@ -17,8 +17,13 @@ use shoal_daemon_base::{
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{files::SentFile, hub::reruns::CutOffRerun, model::Repository, paths::Paths};
-use shoal_schedule::placement::snapshot::{Capacity, Launches, Mode, Weight};
+use shoal_protocol::{
+    files::SentFile,
+    hub::reruns::CutOffRerun,
+    model::Repository,
+    paths::Paths,
+    placement::snapshot::{Capacity, Launches, Mode, Weight},
+};
 
 use crate::{
     Hub,

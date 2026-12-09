@@ -3,7 +3,7 @@
 //! start, and running work that does not gives its memory back.
 //! `docs/design/queue.md` gives the rules and why.
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
-use shoal_schedule::rank::Band;
+use shoal_protocol::rank::Band;
 use std::collections::HashMap;
 
 /// Running work that gives its memory back when it falls out of the target

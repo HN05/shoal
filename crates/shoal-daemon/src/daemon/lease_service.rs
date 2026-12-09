@@ -18,9 +18,9 @@ use shoal_leases::daemon::{
     Repositories, RepositoryRecords, Settings, SpaceRecords, Spaces, Unborrowable,
 };
 use shoal_protocol::alerts::AlertKind;
+use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::time::UnixTime;
-use shoal_schedule::priority::Priority;
 
 use super::{
     Manager,

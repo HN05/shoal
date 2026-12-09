@@ -5,11 +5,8 @@
 use std::collections::HashSet;
 
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::time::UnixTime;
-use shoal_schedule::{
-    priority::Priority,
-    snapshot::{Entry, Work},
-};
+use shoal_protocol::{priority::Priority, time::UnixTime};
+use shoal_schedule::snapshot::{Entry, Work};
 
 /// A pooled start the hub offers this machine, as its queue weighs it.
 #[derive(Debug, Clone, PartialEq, Eq)]

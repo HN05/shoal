@@ -1,16 +1,21 @@
 use std::collections::BTreeMap;
 
-use shoal_protocol::hub::{
-    Member,
-    availability::{Availability, AvailabilityReason, Classified},
-    directory::Report,
-    placement::Unanswered,
+use shoal_protocol::{
+    hub::{
+        Member,
+        availability::{Availability, AvailabilityReason, Classified},
+        directory::Report,
+        placement::Unanswered,
+    },
+    placement::{
+        Placed, Placement, Reason,
+        snapshot::{
+            AgentStart, Capacity, Demand, Lifetime, Machine, Registered, Request, Snapshot,
+        },
+        speeds::Medians,
+    },
 };
-use shoal_schedule::placement::{
-    Balanced, Placed, Placement, Placer, Reason,
-    snapshot::{AgentStart, Capacity, Demand, Lifetime, Machine, Registered, Request, Snapshot},
-    speeds::Medians,
-};
+use shoal_schedule::placement::{Balanced, Placer};
 
 use super::{among, logged, placed_machines, with_exclusive};
 
@@ -75,7 +80,7 @@ fn a_placer_chooses_only_a_connected_machine_the_start_can_go_to() {
 #[tokio::test(start_paused = true)]
 async fn the_registered_placer_decides_under_the_external_policy() {
     use shoal_core::config::Config;
-    use shoal_schedule::placement::Policy;
+    use shoal_protocol::placement::Policy;
 
     use crate::stand_in::{self, StandIn};
 
@@ -138,7 +143,7 @@ async fn a_placement_skips_a_machine_that_does_not_describe_itself_in_time() {
 
 #[test]
 fn the_log_names_where_a_start_goes_and_each_machine_it_skips() {
-    use shoal_schedule::placement::{Policy, Skipped, SkippedBy};
+    use shoal_protocol::placement::{Policy, Skipped, SkippedBy};
 
     let snapshot = snapshot();
     let placement = Placement {
@@ -322,7 +327,7 @@ fn only_other_always_on_machines_share_a_machine_s_repositories() {
 
 #[tokio::test(start_paused = true)]
 async fn a_start_goes_to_the_one_machine_where_its_label_selects_a_mode() {
-    use shoal_schedule::placement::snapshot::{Mode, Weight};
+    use shoal_protocol::placement::snapshot::{Mode, Weight};
 
     use crate::stand_in::{self, StandIn};
 

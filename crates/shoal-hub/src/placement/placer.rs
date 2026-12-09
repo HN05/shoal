@@ -6,8 +6,10 @@ use std::{
     time::Duration,
 };
 
-use shoal_protocol::hub::placement::{Asked, Unanswered};
-use shoal_schedule::placement::{Placement, snapshot::Snapshot};
+use shoal_protocol::{
+    hub::placement::{Asked, Unanswered},
+    placement::{Placement, snapshot::Snapshot},
+};
 use tokio::sync::{mpsc, oneshot};
 
 /// How long the hub waits for the placer's answer.

@@ -221,9 +221,9 @@ pub fn pooled_task(
     space: &str,
     number: u32,
     caller: &str,
-    (priority, queued_at): (Option<shoal_schedule::priority::Priority>, i64),
+    (priority, queued_at): (Option<crate::priority::Priority>, i64),
 ) -> crate::hub::pool::PooledTask {
-    use shoal_schedule::placement::snapshot::{Lifetime, Request};
+    use crate::placement::snapshot::{Lifetime, Request};
     crate::hub::pool::PooledTask {
         space: space.to_owned().into(),
         number: number.into(),

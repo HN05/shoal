@@ -30,11 +30,12 @@ use shoal_daemon_base::alerts::AlertKind;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::launches::LaunchSource;
+use shoal_protocol::rank::QueueRank;
 use shoal_protocol::{
     space_names::{SpaceName, SpaceSelector},
     time::UnixTime,
 };
-use shoal_schedule::{rank::QueueRank, scheduler::Ranked};
+use shoal_schedule::scheduler::Ranked;
 
 impl Agents {
     /// Admit `request` to a free slot or queue it, while its space has no

@@ -4,8 +4,7 @@
 use std::{collections::BTreeMap, fmt::Write as _, time::Duration};
 
 use serde::Serialize;
-use shoal_protocol::time::UnixTime;
-use shoal_schedule::rank::Tier;
+use shoal_protocol::{rank::Tier, time::UnixTime};
 
 use crate::queue::waits::{Started, WaitKind, WaitReason};
 

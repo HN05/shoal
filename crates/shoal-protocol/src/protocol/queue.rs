@@ -106,7 +106,7 @@ pub enum QueueMethod {
     /// caller gives at most its own space's.
     SetPriority {
         space: SpaceSelector,
-        priority: shoal_schedule::priority::Priority,
+        priority: crate::priority::Priority,
     },
     /// Take the start of `space` out of the hub's pool while it still
     /// waits there; refused once a machine claimed it.

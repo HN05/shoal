@@ -7,18 +7,21 @@ use std::{
 
 use anyhow::{Result, anyhow};
 use shoal_ids::member_ids::MemberId;
-use shoal_protocol::hub::{
-    Member, MemberKind,
-    availability::Availability,
-    directory::Report,
-    link::{Call, Reply},
-    placement::{Decision, Skipped, Unanswered, Unreported, missing_agent},
+use shoal_protocol::{
+    hub::{
+        Member, MemberKind,
+        availability::Availability,
+        directory::Report,
+        link::{Call, Reply},
+        placement::{Decision, Skipped, Unanswered, Unreported, missing_agent},
+    },
+    placement::{
+        Placement, Policy, SkippedBy,
+        snapshot::{Capacity, Exclusive, Machine, Request, Snapshot},
+        speeds::{Medians, Speed},
+    },
 };
-use shoal_schedule::placement::{
-    Balanced, Local, Placement, Placer, Policy, SkippedBy, pool,
-    snapshot::{Capacity, Exclusive, Machine, Request, Snapshot},
-    speeds::{self, Medians, Speed},
-};
+use shoal_schedule::placement::{Balanced, Local, Placer, fitting::Fits, pool, speeds};
 use tokio::{sync::watch, time::Instant};
 
 use crate::{
@@ -441,7 +444,7 @@ fn logged(request: &Request, placement: &Placement, policy: Policy, members: &[M
 /// Why the log says a start of `request` skipped a machine: what `skipped`
 /// records, and for `no_agent` the agent tool the start names, which that
 /// machine lacks.
-fn why(skipped: &shoal_schedule::placement::Skipped, request: &Request) -> String {
+fn why(skipped: &shoal_protocol::placement::Skipped, request: &Request) -> String {
     let named = (request.agent.as_ref()).and_then(|start| start.agent.as_deref());
     match (skipped.why, named) {
         (SkippedBy::NoAgent, Some(agent)) => format!("{}: {}", skipped.why, missing_agent(agent)),

@@ -19,13 +19,16 @@ use shoal_protocol::{
         pool::{BidOutcome, Claimable, PoolEntry, PooledTask},
         routing::{Told, Vouched},
     },
+    placement::{
+        Policy,
+        snapshot::{Capacity, Machine, Snapshot},
+    },
     protocol::{Body, Operation},
     space_names::SpaceSelector,
 };
 use shoal_schedule::placement::{
-    Balanced, Placer, Policy,
+    Balanced, Placer,
     pool::{Bid, job_claim_delay},
-    snapshot::{Capacity, Machine, Snapshot},
 };
 
 use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};

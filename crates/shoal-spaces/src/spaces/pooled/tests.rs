@@ -1,5 +1,7 @@
-use shoal_protocol::space_names::{SpaceName, SpaceSelector};
-use shoal_schedule::priority::Priority;
+use shoal_protocol::{
+    priority::Priority,
+    space_names::{SpaceName, SpaceSelector},
+};
 
 use crate::stand_in::Fixture;
 

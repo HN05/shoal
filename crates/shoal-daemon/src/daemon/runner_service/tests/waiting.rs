@@ -5,7 +5,7 @@ use crate::forge::{
     numbers::PullNumber,
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_schedule::rank::Tier;
+use shoal_protocol::rank::Tier;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};

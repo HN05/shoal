@@ -1,6 +1,6 @@
 //! Admission of the pooled starts the hub offers this machine, which a
 //! claim then holds a slot for while the machine bids and prepares them.
-use shoal_schedule::priority::Priority;
+use shoal_protocol::priority::Priority;
 
 use super::*;
 use crate::queue::pooled::{ClaimStep, PoolClaim, PooledOffer};

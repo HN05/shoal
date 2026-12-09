@@ -20,7 +20,6 @@ serde_json.workspace = true
 shoal-forge-types.workspace = true
 shoal-ids.workspace = true
 shoal-protocol.workspace = true
-shoal-schedule.workspace = true
 shoal-states.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-util = { workspace = true, features = ["codec"] }

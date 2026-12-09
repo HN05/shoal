@@ -69,7 +69,7 @@ fn vouched(space: &str) -> Vouched {
         ),
         granted: None,
         read_only: false,
-        priority: shoal_schedule::priority::Priority::NORMAL,
+        priority: shoal_protocol::priority::Priority::NORMAL,
         agent: None,
         chat_modes: Vec::new(),
     })
@@ -139,7 +139,7 @@ fn a_pooled_ci_job_takes_its_status_and_removal_but_no_rename() {
         &tx,
         &hub(),
         space,
-        Command::Prioritize(shoal_schedule::priority::Priority::URGENT),
+        Command::Prioritize(shoal_protocol::priority::Priority::URGENT),
     );
     assert!(prioritized.is_err(), "a CI job takes no priority");
     assert!(matches!(
@@ -205,7 +205,7 @@ fn a_command_a_pooled_space_cannot_take_is_refused_until_a_machine_records_it() 
 
 #[test]
 fn a_scoped_caller_gives_a_pooled_space_at_most_its_own_priority() {
-    use shoal_schedule::priority::Priority;
+    use shoal_protocol::priority::Priority;
     let space = SpaceSelector::Number(7.into());
     let set = |priority| {
         Operation::Queue(QueueMethod::SetPriority {
@@ -225,7 +225,7 @@ fn a_scoped_caller_gives_a_pooled_space_at_most_its_own_priority() {
     assert!(matches!(
         user,
         Ok(Command::Prioritize(
-            shoal_schedule::priority::Priority::URGENT
+            shoal_protocol::priority::Priority::URGENT
         ))
     ));
 }
@@ -234,7 +234,7 @@ fn a_scoped_caller_gives_a_pooled_space_at_most_its_own_priority() {
 /// as it does to a recorded space.
 #[test]
 fn a_scope_that_reaches_every_space_gives_a_pooled_space_any_priority() {
-    use shoal_schedule::priority::Priority;
+    use shoal_protocol::priority::Priority;
     let space = SpaceSelector::Number(7.into());
     let set = Operation::Queue(QueueMethod::SetPriority {
         space: space.clone(),
@@ -248,7 +248,7 @@ fn a_scope_that_reaches_every_space_gives_a_pooled_space_any_priority() {
     assert!(matches!(
         given,
         Ok(Command::Prioritize(
-            shoal_schedule::priority::Priority::URGENT
+            shoal_protocol::priority::Priority::URGENT
         ))
     ));
 }

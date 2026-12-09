@@ -1,7 +1,9 @@
-use shoal_protocol::hub::placement::Unanswered;
-use shoal_schedule::placement::{
-    Placed, Placement, Reason,
-    snapshot::{AgentStart, Lifetime, Request, Snapshot},
+use shoal_protocol::{
+    hub::placement::Unanswered,
+    placement::{
+        Placed, Placement, Reason,
+        snapshot::{AgentStart, Lifetime, Request, Snapshot},
+    },
 };
 
 use super::{Placers, WAIT};

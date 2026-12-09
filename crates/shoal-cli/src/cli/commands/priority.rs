@@ -11,8 +11,11 @@ use crate::{
         priority,
     },
 };
-use shoal_protocol::{model::Located, priority::Prioritized, space_names::SpaceSelector};
-use shoal_schedule::priority::Priority;
+use shoal_protocol::{
+    model::Located,
+    priority::{Prioritized, Priority},
+    space_names::SpaceSelector,
+};
 
 impl LeafCommand for PriorityArgs {
     const PATH: &'static [&'static str] = &["priority"];

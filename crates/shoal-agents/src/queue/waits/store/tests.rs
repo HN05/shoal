@@ -1,10 +1,10 @@
 use super::*;
 use crate::queue::waits::{Hold, WaitKind, WaitRank, WaitReason};
 use shoal_daemon_base::run_usage::RunKey;
-use shoal_protocol::runs::CommandKey;
-use shoal_schedule::{
+use shoal_protocol::{
     priority::Priority,
     rank::{First, Tier},
+    runs::CommandKey,
 };
 
 const REASONS: [WaitReason; 15] = [

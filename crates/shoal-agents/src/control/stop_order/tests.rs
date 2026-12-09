@@ -8,13 +8,9 @@ use std::{
 use crate::time::UnixTime;
 use proptest::{prelude::*, sample::select};
 use shoal_ids::space_ids::SpaceId;
-use shoal_schedule::{
-    priority::Priority,
-    rank::Tier,
-    stopping::{
-        RankedSpace, Running, RunningAgent, RunningDemo, RunningJob, RunningRun, Stop, StopOrder,
-        Work,
-    },
+use shoal_protocol::{priority::Priority, rank::Tier};
+use shoal_schedule::stopping::{
+    RankedSpace, Running, RunningAgent, RunningDemo, RunningJob, RunningRun, Stop, StopOrder, Work,
 };
 
 const SPACES: usize = 4;

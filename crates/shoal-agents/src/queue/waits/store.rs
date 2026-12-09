@@ -2,8 +2,7 @@
 //! the runs table keeps every run.
 use anyhow::Result;
 use rusqlite::{Connection, params};
-use shoal_protocol::time::UnixTime;
-use shoal_schedule::placement::snapshot::DEMAND_WINDOW;
+use shoal_protocol::{placement::snapshot::DEMAND_WINDOW, time::UnixTime};
 use shoal_store::Write;
 use shoal_store::records::Json;
 

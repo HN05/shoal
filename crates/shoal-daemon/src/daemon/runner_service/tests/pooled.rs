@@ -3,10 +3,10 @@
 use shoal_protocol::{
     hub::pool::{PooledTask, PooledWork},
     model::QueuedJob,
+    placement::snapshot::{Lifetime, Request},
     time::UnixTime,
 };
 use shoal_runner::jobs::ClaimedHere;
-use shoal_schedule::placement::snapshot::{Lifetime, Request};
 
 use super::*;
 

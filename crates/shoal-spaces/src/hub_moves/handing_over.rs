@@ -4,7 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_ids::member_ids::MemberId;
-use shoal_schedule::placement::snapshot::{AgentStart, Fit, Request};
+use shoal_protocol::placement::snapshot::{AgentStart, Fit, Request};
 
 use crate::{
     config::modes::{self, ModeName},

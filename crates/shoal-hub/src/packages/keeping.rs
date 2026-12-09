@@ -12,12 +12,13 @@ use std::{
 
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_schedule::placement::snapshot::Request;
+use shoal_protocol::{
+    alerts::AlertKind, hub::availability::Availability, placement::snapshot::Request,
+};
 use tokio::sync::OwnedRwLockReadGuard;
 
 use shoal_core::fsutil::off_runtime;
 use shoal_daemon_base::notifications::About;
-use shoal_protocol::{alerts::AlertKind, hub::availability::Availability};
 
 use super::kept::{self, Change, KeptPackage, KeptState};
 use crate::{

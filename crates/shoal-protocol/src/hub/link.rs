@@ -300,11 +300,11 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         present: Vec<SpaceId>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        capacity: Option<shoal_schedule::placement::snapshot::Capacity>,
+        capacity: Option<crate::placement::snapshot::Capacity>,
         /// The medians of its runs, which replace what the hub had for it;
         /// none when they are as it last reported them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        medians: Option<shoal_schedule::placement::speeds::Medians>,
+        medians: Option<crate::placement::speeds::Medians>,
         /// Every repository it registers, which replaces what the hub had
         /// for it; none when they are as it last reported them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -384,7 +384,7 @@ pub enum Call {
         space: SpaceId,
         built_at: UnixTime,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        start: Option<shoal_schedule::placement::snapshot::Request>,
+        start: Option<crate::placement::snapshot::Request>,
     },
     /// A machine's notice that it goes dark now, as it sleeps or shuts
     /// down, sent before any package it sends for that, with the spaces
@@ -439,7 +439,7 @@ pub enum Call {
     HandOver {
         space: SpaceId,
         built_at: UnixTime,
-        start: shoal_schedule::placement::snapshot::Request,
+        start: crate::placement::snapshot::Request,
     },
     /// A shutting-down machine's word that it read where the hub sends the
     /// space `space` it handed over, and leaves it: only now does the hub
@@ -483,7 +483,7 @@ pub enum Call {
     /// the hub's machines; the hub takes the caller's machine as its own.
     /// Answered with [`Reply::Placed`], none where no machine can take it.
     Place {
-        request: shoal_schedule::placement::snapshot::Request,
+        request: crate::placement::snapshot::Request,
     },
     /// Keep `task` in the hub's pool, as the only record of its space,
     /// until a machine claims it: a new start, or one its claimer returns,
@@ -511,7 +511,7 @@ pub enum Call {
     /// [`Reply::Bid`].
     Bid {
         space: SpaceId,
-        capacity: shoal_schedule::placement::snapshot::Capacity,
+        capacity: crate::placement::snapshot::Capacity,
         displaces: bool,
     },
     /// The changes to the hub's pool, which the hub writes on the call's

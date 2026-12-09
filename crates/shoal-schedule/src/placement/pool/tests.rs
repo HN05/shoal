@@ -3,7 +3,7 @@ use std::time::Duration;
 use super::{
     Arbitration, Bid, CLAIM_STEP, arbitrate, claim_delay, job_claim_delay, scarcity, waits_unplaced,
 };
-use crate::placement::{
+use shoal_protocol::placement::{
     Placed, Placement, Reason,
     snapshot::{
         AgentStart, Capacity, Launches, Lifetime, Machine, Mode, Registered, Request, Snapshot,

@@ -91,7 +91,7 @@ impl Spaces {
         space: Space,
         workplace: Workplace,
         parent: Option<SpaceId>,
-        priority: Option<shoal_schedule::priority::Priority>,
+        priority: Option<shoal_protocol::priority::Priority>,
         place: Option<crate::sessions::Origin>,
     ) -> Result<Space> {
         ensure!(
@@ -267,7 +267,7 @@ pub struct NewSpaceRecord {
     pub narrowing: crate::config::permissions::PermissionsConfig,
     pub origin: Option<crate::sessions::Origin>,
     pub parent: Option<SpaceId>,
-    pub priority: Option<shoal_schedule::priority::Priority>,
+    pub priority: Option<shoal_protocol::priority::Priority>,
     /// Whether its removal keeps nothing for `shoal restore`.
     pub disposable: bool,
     /// The space of a pooled start, whose ID and number it takes.

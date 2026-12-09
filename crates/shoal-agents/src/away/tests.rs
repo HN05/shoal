@@ -8,9 +8,9 @@ use shoal_protocol::{
         placement::Decision,
     },
     model::{Space, Workspace},
+    placement::{Policy, Reason, snapshot::Lifetime},
     space_names::SpaceSelector,
 };
-use shoal_schedule::placement::{Policy, Reason, snapshot::Lifetime};
 
 use crate::queue::store::seeds;
 use crate::state::{QueueKind, QueueState};

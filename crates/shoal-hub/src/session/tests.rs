@@ -2,7 +2,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::permissions::{Permissions, PermissionsConfig};
 use shoal_protocol::hub::link::{Call, Reply};
 use shoal_protocol::hub::routing::{Forwarded, Vouched, VouchedSpace};
-use shoal_schedule::priority::Priority;
+use shoal_protocol::priority::Priority;
 use std::sync::Arc;
 
 use super::{Answering, Calls, End, Side, open, serve, unreachable_if_cut};

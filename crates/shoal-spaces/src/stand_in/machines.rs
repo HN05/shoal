@@ -6,7 +6,7 @@ use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::{Machine, Member};
-use shoal_schedule::placement::snapshot::Request;
+use shoal_protocol::placement::snapshot::Request;
 
 use crate::daemon::Machines;
 

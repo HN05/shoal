@@ -4,13 +4,13 @@
 //! `docs/design/hub.md#the-pool` says why.
 use std::time::Duration;
 
+use crate::{placement::snapshot::Request, priority::Priority};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
 };
-use shoal_schedule::{placement::snapshot::Request, priority::Priority};
 
 use super::{
     directory::{Listed, RepositoryOrigin, SpaceSummary},

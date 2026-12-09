@@ -7,13 +7,15 @@ use std::{
 
 use anyhow::{Result, anyhow};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::{
-    directory::{RegisteredRepository, Report, SpaceSummary},
-    link::{Call, Reply},
-    numbering::Revision,
-    placement::{Unreportable, Unreported},
+use shoal_protocol::{
+    hub::{
+        directory::{RegisteredRepository, Report, SpaceSummary},
+        link::{Call, Reply},
+        numbering::Revision,
+        placement::{Unreportable, Unreported},
+    },
+    placement::speeds::Medians,
 };
-use shoal_schedule::placement::speeds::Medians;
 use tokio::{
     sync::{Notify, watch},
     time::Instant,

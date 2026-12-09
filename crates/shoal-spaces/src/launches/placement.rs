@@ -11,8 +11,8 @@ use shoal_core::launches;
 use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId};
 use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::launches::{Launch, LaunchSource};
+use shoal_protocol::placement::snapshot::{AgentStart, Lifetime, Request};
 use shoal_protocol::protocol::{Launched, PooledLaunch};
-use shoal_schedule::placement::snapshot::{AgentStart, Lifetime, Request};
 
 use super::destination::{Destination, Machine};
 use super::pooling::{PoolPlan, Pooling};

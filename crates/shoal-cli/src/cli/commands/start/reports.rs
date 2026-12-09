@@ -10,8 +10,8 @@ use crate::{
 use std::borrow::Cow;
 
 use shoal_protocol::hub::placement::{Decision, Unanswered, missing_agent};
+use shoal_protocol::placement::{Reason, SkippedBy, snapshot::Lifetime};
 use shoal_protocol::protocol::{self as launches, Launched, PooledLaunch};
-use shoal_schedule::placement::{Reason, SkippedBy, snapshot::Lifetime};
 
 pub(in crate::cli::commands) fn report_started<C: Prints<Started>>(
     ctx: &CommandContext<C>,

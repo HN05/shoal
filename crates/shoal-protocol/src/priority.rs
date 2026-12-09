@@ -1,9 +1,104 @@
 //! A space's priority, which ranks its queued work.
+use std::{fmt, str::FromStr};
+
+use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_schedule::priority::Priority;
 
 use crate::space_names::SpaceName;
+
+/// A priority in the agent queue, higher first.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(try_from = "u8", into = "u8")]
+pub struct Priority(u8);
+
+impl Priority {
+    pub const LOW: Self = Self(25);
+    pub const NORMAL: Self = Self(50);
+    pub const URGENT: Self = Self(75);
+    const HIGHEST: u8 = 100;
+    const NAMES: [(&'static str, Self); 3] = [
+        ("low", Self::LOW),
+        ("normal", Self::NORMAL),
+        ("urgent", Self::URGENT),
+    ];
+
+    pub fn value(self) -> u8 {
+        self.0
+    }
+
+    /// The names a priority goes by, besides its number.
+    pub fn names() -> impl Iterator<Item = &'static str> {
+        Self::NAMES.iter().map(|(name, _)| *name)
+    }
+}
+
+impl Default for Priority {
+    fn default() -> Self {
+        Self::NORMAL
+    }
+}
+
+impl TryFrom<u8> for Priority {
+    type Error = anyhow::Error;
+
+    fn try_from(value: u8) -> Result<Self> {
+        ensure!(
+            value <= Self::HIGHEST,
+            "a priority is at most {}, not {value}",
+            Self::HIGHEST
+        );
+        Ok(Self(value))
+    }
+}
+
+impl From<Priority> for u8 {
+    fn from(priority: Priority) -> Self {
+        priority.0
+    }
+}
+
+impl FromStr for Priority {
+    type Err = anyhow::Error;
+
+    fn from_str(text: &str) -> Result<Self> {
+        if let Some((_, priority)) = Self::NAMES.iter().find(|(name, _)| *name == text) {
+            return Ok(*priority);
+        }
+        let value: u8 = text.parse().with_context(|| {
+            format!(
+                "{text:?} is not a priority: give low, normal, urgent or a number from 0 to 100"
+            )
+        })?;
+        value.try_into()
+    }
+}
+
+impl fmt::Display for Priority {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match Self::NAMES.iter().find(|(_, priority)| priority == self) {
+            Some((name, _)) => f.write_str(name),
+            None => write!(f, "{}", self.0),
+        }
+    }
+}
+
+#[cfg(feature = "rusqlite")]
+impl rusqlite::types::ToSql for Priority {
+    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+        Ok(rusqlite::types::ToSqlOutput::from(self.0))
+    }
+}
+
+#[cfg(feature = "rusqlite")]
+impl rusqlite::types::FromSql for Priority {
+    fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
+        let value = u8::column_result(value)?;
+        Self::try_from(value).map_err(|error| rusqlite::types::FromSqlError::Other(error.into()))
+    }
+}
 
 /// A space's priority after `shoal priority`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -11,3 +106,6 @@ pub struct Prioritized {
     pub space: SpaceName,
     pub priority: Priority,
 }
+
+#[cfg(test)]
+mod tests;

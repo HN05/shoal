@@ -7,8 +7,7 @@ use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
     space_ids::SpaceId,
 };
-use shoal_protocol::agent_ends::EndCause;
-use shoal_schedule::priority::Priority;
+use shoal_protocol::{agent_ends::EndCause, priority::Priority};
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;

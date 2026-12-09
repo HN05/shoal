@@ -1,6 +1,6 @@
 use super::*;
 use shoal_ids::queue_entry_ids::QueueEntryId;
-use shoal_schedule::{priority::Priority, rank::Tier};
+use shoal_protocol::{priority::Priority, rank::Tier};
 
 const GIB: u64 = 1 << 30;
 

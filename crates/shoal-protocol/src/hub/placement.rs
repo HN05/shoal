@@ -1,9 +1,9 @@
 //! Where the hub placed a start that named no machine, which the start's
 //! answer carries so its caller can say where the space went and why.
+use crate::placement::{Policy, Reason, SkippedBy};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
-use shoal_schedule::placement::{Policy, Reason, SkippedBy};
 
 /// The machine the hub chose for a start, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -78,7 +78,7 @@ shoal_states::states! {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Asked {
     pub number: u64,
-    pub snapshot: shoal_schedule::placement::snapshot::Snapshot,
+    pub snapshot: crate::placement::snapshot::Snapshot,
 }
 
 /// Why a machine could not give the hub its capacity, so that the hub

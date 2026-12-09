@@ -11,9 +11,9 @@ use shoal_protocol::launches::{
     Carried, CarriedCopy, Launch,
     settling::{Dialogue, SettledMachine, Settling},
 };
+use shoal_protocol::placement::snapshot::Request;
 use shoal_protocol::protocol::{LaunchMethod, Operation};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_schedule::placement::snapshot::Request;
 
 use super::repository::Chosen;
 use crate::launches::destination::{Destination, Machine};

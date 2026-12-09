@@ -8,8 +8,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::packages::Departure,
     model::{RemovedSpace, Space},
+    placement::snapshot::Request,
 };
-use shoal_schedule::placement::snapshot::Request;
 
 use crate::daemon::Packages;
 

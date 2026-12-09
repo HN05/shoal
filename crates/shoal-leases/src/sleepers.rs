@@ -5,8 +5,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
-use shoal_schedule::priority::Priority;
+use shoal_protocol::{priority::Priority, space_names::SpaceSelector};
 
 use crate::{Leases, daemon::Daemon, time::UnixTime};
 

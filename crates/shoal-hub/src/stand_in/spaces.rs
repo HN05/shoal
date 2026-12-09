@@ -5,8 +5,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{Absent, callers::Caller};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{hub::directory::UnfinishedBranch, model::Space};
-use shoal_schedule::priority::Priority;
+use shoal_protocol::{hub::directory::UnfinishedBranch, model::Space, priority::Priority};
 
 use crate::daemon::{Receiver, Spaces};
 

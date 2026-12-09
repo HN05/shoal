@@ -26,7 +26,7 @@ impl ModeFit {
     }
 }
 
-impl From<ModeFit> for shoal_schedule::placement::snapshot::Fit {
+impl From<ModeFit> for shoal_protocol::placement::snapshot::Fit {
     fn from(fit: ModeFit) -> Self {
         Self {
             worktree: fit.worktree,

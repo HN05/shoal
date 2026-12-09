@@ -2,8 +2,7 @@ use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
 use crate::daemon::spaces::priority::*;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
-use shoal_schedule::priority::Priority;
+use shoal_protocol::{priority::Priority, space_names::SpaceSelector};
 
 use crate::daemon::test_support::{chat, manager, repository, workspace_below};
 

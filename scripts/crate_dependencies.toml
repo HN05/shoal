@@ -63,13 +63,12 @@ dependencies = [
     "shoal-ids",
     "shoal-protocol",
     "shoal-refs",
-    "shoal-schedule",
     "shoal-text",
     "shoal-workers",
 ]
 
 [shoal-client]
-dependencies = ["agent-sessions", "shoal-forge-types", "shoal-ids", "shoal-protocol", "shoal-schedule", "shoal-states"]
+dependencies = ["agent-sessions", "shoal-forge-types", "shoal-ids", "shoal-protocol", "shoal-states"]
 dev-dependencies = ["shoal-core", "shoal-daemon", "shoal-refs"]
 
 [shoal-config-derive]
@@ -98,7 +97,6 @@ dependencies = [
     "shoal-protocol",
     "shoal-proxy",
     "shoal-refs",
-    "shoal-schedule",
     "shoal-states",
     "shoal-subprocess",
 ]
@@ -143,7 +141,6 @@ dependencies = [
     "shoal-interface-derive",
     "shoal-protocol",
     "shoal-refs",
-    "shoal-schedule",
     "shoal-states",
     "shoal-store",
 ]
@@ -218,7 +215,6 @@ dependencies = [
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
-    "shoal-schedule",
     "shoal-store",
     "shoal-subprocess",
 ]
@@ -248,7 +244,6 @@ dependencies = [
     "shoal-forge-types",
     "shoal-ids",
     "shoal-refs",
-    "shoal-schedule",
     "shoal-states",
     "shoal-text",
     "shoal-time",
@@ -305,7 +300,7 @@ dependencies = [
 ]
 
 [shoal-schedule]
-dependencies = ["shoal-ids", "shoal-states", "shoal-time"]
+dependencies = ["shoal-ids", "shoal-protocol", "shoal-time"]
 
 [shoal-skills]
 dependencies = [
@@ -330,7 +325,6 @@ dependencies = [
     "shoal-interface-derive",
     "shoal-protocol",
     "shoal-refs",
-    "shoal-schedule",
     "shoal-states",
     "shoal-store",
     "shoal-subprocess",

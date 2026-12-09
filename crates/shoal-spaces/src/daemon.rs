@@ -54,6 +54,7 @@ use shoal_protocol::model::{
     QueueEntry, QueuedJob, Relation, Repository, ReviewMark, RunningAgent, Selected, Space,
     SpaceLinks, SpaceRef, StoppedSpace, SyncedRepository, Workspace, WorkspaceRef,
 };
+use shoal_protocol::placement::snapshot::Request;
 use shoal_protocol::processes::Identity;
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::operations::{LaunchRequest, QueuedLaunch};
@@ -73,7 +74,6 @@ use shoal_protocol::state::Sleep;
 use shoal_protocol::status::IssueStatus;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
-use shoal_schedule::placement::snapshot::Request;
 use shoal_store::tree::OwnAgents;
 
 use crate::Spaces;

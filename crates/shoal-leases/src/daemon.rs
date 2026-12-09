@@ -12,8 +12,8 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_interface_derive::interface;
 use shoal_protocol::approvals::{ApprovalRequest, Target};
+use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
-use shoal_schedule::priority::Priority;
 
 use crate::{
     callers::Caller,

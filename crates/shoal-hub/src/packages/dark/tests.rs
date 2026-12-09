@@ -1,12 +1,14 @@
 use std::time::Duration;
 
 use serde_json::json;
-use shoal_protocol::hub::{
-    Member, MemberKind,
-    availability::{AvailabilityReason, Classified},
-    directory::{Listed, Report},
+use shoal_protocol::{
+    hub::{
+        Member, MemberKind,
+        availability::{AvailabilityReason, Classified},
+        directory::{Listed, Report},
+    },
+    placement::snapshot::Capacity,
 };
-use shoal_schedule::placement::snapshot::Capacity;
 
 use super::*;
 use crate::packages::tests::{hub, report, send_built};

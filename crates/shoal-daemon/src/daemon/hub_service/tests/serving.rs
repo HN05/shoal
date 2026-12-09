@@ -3,8 +3,10 @@ use std::time::Duration;
 
 use shoal_agents::queue::store::seeds;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::routing::{Forwarded, Vouched, VouchedSpace};
-use shoal_schedule::priority::Priority;
+use shoal_protocol::{
+    hub::routing::{Forwarded, Vouched, VouchedSpace},
+    priority::Priority,
+};
 
 use crate::protocol::{Body, Response};
 use crate::state::{QueueKind, QueueState};

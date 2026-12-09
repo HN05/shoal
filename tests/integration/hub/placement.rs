@@ -16,9 +16,10 @@ use shoal_protocol::{
         settling::{Answers, Dialogue, Settled, Settling},
     },
     paths::Paths,
+    placement::{Placement, snapshot::Weight},
     protocol::Launched,
 };
-use shoal_schedule::placement::{Placement, snapshot::Weight};
+use shoal_schedule::placement::fitting::Fits;
 
 use super::{
     directory::{give_origin, hub_machine, join, registered_with_origin, workspace},

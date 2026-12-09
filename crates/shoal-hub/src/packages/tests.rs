@@ -116,8 +116,8 @@ pub(crate) fn decision(machine: &str) -> shoal_protocol::hub::placement::Decisio
     shoal_protocol::hub::placement::Decision {
         machine: machine.into(),
         name: machine.into(),
-        reason: shoal_schedule::placement::Reason::Local,
-        policy: shoal_schedule::placement::Policy::Balanced,
+        reason: shoal_protocol::placement::Reason::Local,
+        policy: shoal_protocol::placement::Policy::Balanced,
         unanswered: None,
         skipped: Vec::new(),
         agent: None,

@@ -661,7 +661,7 @@ async fn overload_stops_the_lowest_rank_first_and_idle_agents_first_within_it() 
             &*manager,
             Caller::root(),
             &SpaceSelector::id(&agents[1].0.id),
-            shoal_schedule::priority::Priority::URGENT,
+            shoal_protocol::priority::Priority::URGENT,
         )
         .await
         .unwrap();

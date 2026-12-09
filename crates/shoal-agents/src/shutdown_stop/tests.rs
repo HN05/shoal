@@ -71,7 +71,7 @@ fn the_notification_names_where_each_space_went_and_continues_only_those_left() 
         packages::{Destination, Handed},
         placement::Decision,
     };
-    use shoal_schedule::placement::{Policy, Reason};
+    use shoal_protocol::placement::{Policy, Reason};
 
     let root = tempfile::tempdir_in("/tmp").unwrap();
     let (gone, left) = (

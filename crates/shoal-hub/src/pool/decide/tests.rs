@@ -2,11 +2,9 @@ use std::{collections::HashMap, time::Duration};
 
 use shoal_protocol::{
     hub::pool::{Claimable, Grant, PoolEntry, PooledWork},
-    test_support::pooled_task,
-};
-use shoal_schedule::{
     placement::snapshot::{Capacity, Machine, Registered},
     priority::Priority,
+    test_support::pooled_task,
 };
 use tokio::time::Instant;
 

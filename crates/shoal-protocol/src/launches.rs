@@ -5,13 +5,13 @@ use std::{collections::BTreeMap, path::PathBuf};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::priority::Priority;
 use shoal_ids::{
     agent_session_ids::AgentSessionId,
     checkpoint_numbers::CheckpointNumber,
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_refs::CommitId;
-use shoal_schedule::priority::Priority;
 
 use crate::{
     agent::{Agent, ModelChoice},

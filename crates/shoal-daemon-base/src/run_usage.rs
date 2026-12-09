@@ -11,8 +11,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::QueuedJob;
+use shoal_protocol::placement::snapshot::DEMAND_WINDOW;
 use shoal_protocol::runs::CommandKey;
-use shoal_schedule::placement::snapshot::DEMAND_WINDOW;
 use shoal_store::records::Json;
 
 use crate::time::UnixTime;

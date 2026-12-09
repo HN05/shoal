@@ -2,9 +2,9 @@ use super::*;
 use crate::model::HeldBy;
 use crate::time::UnixTime;
 use crate::{forge::items::link::ItemKind, state::WorkspaceState};
+use shoal_protocol::priority::Priority;
 use shoal_protocol::space_state::SpaceState;
 use shoal_protocol::test_support::states;
-use shoal_schedule::priority::Priority;
 
 /// The tree rows of this machine's `workspaces` and `chats` alone.
 pub(super) fn workspace_tree_rows(

@@ -2,7 +2,7 @@
 //! machines that may claim it, as
 //! `docs/design/runner.md#the-hub-pools-the-jobs` says.
 use shoal_ids::member_ids::MemberId;
-use shoal_schedule::placement::snapshot::{Lifetime, Request};
+use shoal_protocol::placement::snapshot::{Lifetime, Request};
 
 /// A CI job of the repository of `origin`, which the machine `caller`
 /// reported first: disposable, since nothing keeps it once it ends, and

@@ -6,11 +6,11 @@ use std::{collections::HashMap, time::Duration};
 
 use anyhow::{Result, anyhow};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::pool::{BidOutcome, PoolEntry};
-use shoal_schedule::placement::{
-    pool::{Arbitration, Bid, arbitrate, scarcity},
-    snapshot::Snapshot,
+use shoal_protocol::{
+    hub::pool::{BidOutcome, PoolEntry},
+    placement::snapshot::Snapshot,
 };
+use shoal_schedule::placement::pool::{Arbitration, Bid, arbitrate, scarcity};
 use tokio::{
     sync::{Mutex, oneshot},
     time::Instant,

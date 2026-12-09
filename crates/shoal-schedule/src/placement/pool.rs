@@ -4,10 +4,12 @@
 //! says why.
 use std::time::Duration;
 
-use super::{
-    Balanced, Placement, Placer, balanced,
+use shoal_protocol::placement::{
+    Placement,
     snapshot::{Capacity, Lifetime, Machine, Request, Snapshot, Weight},
 };
+
+use super::{Balanced, Placer, balanced, fitting::Fits};
 use shoal_ids::member_ids::MemberId;
 
 /// How long a job's claim waits for each machine ranked ahead of the

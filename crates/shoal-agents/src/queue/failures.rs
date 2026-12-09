@@ -219,7 +219,7 @@ struct Failure<'a> {
     name: SpaceName,
     created_at: UnixTime,
     env: std::collections::BTreeMap<String, String>,
-    priority: Option<shoal_schedule::priority::Priority>,
+    priority: Option<shoal_protocol::priority::Priority>,
     ended: Ended<'a>,
 }
 

@@ -1,6 +1,6 @@
 use super::*;
-use crate::rank::Dependency;
 use crate::snapshot::Carries;
+use shoal_protocol::rank::Dependency;
 
 fn edges(waits: &[(&str, &str)]) -> Vec<Edge> {
     (waits.iter())

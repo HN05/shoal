@@ -263,8 +263,8 @@ fn claim_slot(granted: Option<&str>) -> Slot {
 #[test]
 fn a_won_start_ranks_with_its_spaces_launch_once_recorded() {
     let urgent = Band::Ranked {
-        priority: shoal_schedule::priority::Priority::URGENT,
-        tier: shoal_schedule::rank::Tier::New,
+        priority: shoal_protocol::priority::Priority::URGENT,
+        tier: shoal_protocol::rank::Tier::New,
     };
     let launch = ("launch".into(), urgent);
     let work = WaitingWork {
@@ -288,8 +288,8 @@ fn a_won_start_ranks_with_its_spaces_launch_once_recorded() {
 #[test]
 fn a_won_start_whose_launch_admission_may_start_goes_by_that_launch() {
     let urgent = Band::Ranked {
-        priority: shoal_schedule::priority::Priority::URGENT,
-        tier: shoal_schedule::rank::Tier::New,
+        priority: shoal_protocol::priority::Priority::URGENT,
+        tier: shoal_protocol::rank::Tier::New,
     };
     let launch = waiting("launch", Work::Launch { at_once: true });
     let work = WaitingWork {

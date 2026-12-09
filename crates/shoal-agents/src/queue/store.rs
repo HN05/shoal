@@ -295,7 +295,7 @@ pub struct LaunchRequest {
     pub start: QueuedStart,
     pub env: std::collections::BTreeMap<String, String>,
     pub blockers: Vec<shoal_protocol::progress::Blocker>,
-    pub priority: Option<shoal_schedule::priority::Priority>,
+    pub priority: Option<shoal_protocol::priority::Priority>,
 }
 
 impl From<QueueRequest> for LaunchRequest {

@@ -244,7 +244,7 @@ pub struct CreateArgs {
     /// Its priority: low, normal (the default), urgent, or a number from 0
     /// to 100. A space's agent gives at most its own space's.
     #[arg(long)]
-    pub priority: Option<shoal_schedule::priority::Priority>,
+    pub priority: Option<shoal_protocol::priority::Priority>,
     #[command(flatten)]
     pub copy: CopyArgs,
     #[command(flatten)]
@@ -295,7 +295,7 @@ pub struct StartArgs {
     /// number from 0 to 100; its queued work starts before lower ones'. A
     /// space's agent gives at most its own space's.
     #[arg(long)]
-    pub priority: Option<shoal_schedule::priority::Priority>,
+    pub priority: Option<shoal_protocol::priority::Priority>,
     /// Start the own agent of this ready workspace instead of a new space,
     /// in a mode that opens a worktree; without a value, the current
     /// workspace, else a picker.

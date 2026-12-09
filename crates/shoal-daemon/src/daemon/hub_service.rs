@@ -18,6 +18,7 @@ use shoal_hub::daemon::{
 
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::priority::Priority;
 use shoal_protocol::{
     approvals::ApprovalRequest,
     config::permissions::Permissions,
@@ -33,7 +34,6 @@ use shoal_protocol::{
     saved::SavedSummary,
     space_names::{SpaceName, SpaceSelector},
 };
-use shoal_schedule::priority::Priority;
 
 use super::{Manager, approvals, messages, scope::Caller, spaces, tree, workspace_files};
 use shoal_protocol::files::Attacher;
@@ -458,7 +458,7 @@ impl Packages for Manager {
         &'a self,
         space: &'a Space,
         packaged: &'a crate::model::RemovedSpace,
-    ) -> BoxFuture<'a, Result<shoal_schedule::placement::snapshot::Request>> {
+    ) -> BoxFuture<'a, Result<shoal_protocol::placement::snapshot::Request>> {
         Box::pin(self.spaces.package_start(self, space, packaged))
     }
 
@@ -526,13 +526,13 @@ impl shoal_hub::daemon::PooledJobs for Manager {
 }
 
 impl shoal_hub::daemon::Queue for Manager {
-    fn queue_room(&self) -> BoxFuture<'_, Result<shoal_schedule::placement::snapshot::Capacity>> {
+    fn queue_room(&self) -> BoxFuture<'_, Result<shoal_protocol::placement::snapshot::Capacity>> {
         Box::pin(self.agents.queue_room(self))
     }
 
     fn repository_demand(
         &self,
-    ) -> BoxFuture<'_, Result<HashMap<RepositoryId, shoal_schedule::placement::snapshot::Demand>>>
+    ) -> BoxFuture<'_, Result<HashMap<RepositoryId, shoal_protocol::placement::snapshot::Demand>>>
     {
         Box::pin(self.agents.repository_demand(self))
     }

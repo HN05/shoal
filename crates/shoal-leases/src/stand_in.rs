@@ -13,8 +13,8 @@ use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::approvals::ApprovalRequest;
+use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_schedule::priority::Priority;
 use shoal_store::test_support::seeds;
 
 use crate::{

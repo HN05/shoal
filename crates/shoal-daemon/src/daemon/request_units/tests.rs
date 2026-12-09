@@ -4,9 +4,9 @@ use shoal_daemon_base::slow_record::Counted;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::permissions::{Permissions, PermissionsConfig};
 use shoal_protocol::hub::routing::{Vouched, VouchedSpace};
+use shoal_protocol::priority::Priority;
 use shoal_protocol::profile::{self, Kind, Source};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_schedule::priority::Priority;
 
 use super::*;
 use crate::daemon::test_daemon::TestDaemon;

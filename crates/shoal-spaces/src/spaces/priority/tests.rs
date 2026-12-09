@@ -1,7 +1,7 @@
 use crate::spaces::priority::*;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
-use shoal_schedule::priority::Priority;
+use shoal_protocol::priority::Priority;
 
 /// A workspace at a commit records the priority its creation asks for.
 #[tokio::test]

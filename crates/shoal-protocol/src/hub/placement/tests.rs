@@ -1,4 +1,4 @@
-use shoal_schedule::placement::snapshot::Lifetime;
+use crate::placement::snapshot::Lifetime;
 
 use super::*;
 

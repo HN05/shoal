@@ -161,7 +161,7 @@ async fn another_machine_s_caller_reads_a_launch_s_items_through_the_checkout() 
         permissions: permissions.await.unwrap(),
         granted: None,
         read_only: false,
-        priority: shoal_schedule::priority::Priority::NORMAL,
+        priority: shoal_protocol::priority::Priority::NORMAL,
         agent: None,
         chat_modes: Vec::new(),
     };

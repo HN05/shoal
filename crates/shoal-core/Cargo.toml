@@ -45,7 +45,6 @@ shoal-protocol.workspace = true
 shoal-proxy.workspace = true
 shoal-ids.workspace = true
 shoal-refs.workspace = true
-shoal-schedule.workspace = true
 shoal-states.workspace = true
 shoal-subprocess.workspace = true
 tempfile.workspace = true

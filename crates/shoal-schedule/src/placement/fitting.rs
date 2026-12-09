@@ -1,12 +1,12 @@
 //! Whether a start can go to a machine, and the weight it takes there, by
 //! the mode and agent that machine's report resolves for it.
-use super::{
-    SkippedBy,
-    snapshot::{AgentStart, Capacity, Fit, Launches, Machine, Mode, Request, Weight},
+use shoal_protocol::{
+    config::modes::ModeName,
+    placement::{
+        SkippedBy,
+        snapshot::{AgentStart, Capacity, Fit, Launches, Machine, Mode, Request, Weight},
+    },
 };
-
-/// The mode a start takes where it names none and no label selects one.
-pub const DEFAULT_MODE: &str = "worker";
 
 /// How a start runs on a machine that fits it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,19 +54,34 @@ impl Chosen<'_> {
     }
 }
 
-impl Request {
+/// Whether a start's request fits a machine, by the mode and agent that
+/// machine's report resolves for it.
+pub trait Fits {
     /// Why the start cannot go to `machine`, none when it can.
-    pub fn unfit(&self, machine: &Machine) -> Option<SkippedBy> {
+    fn unfit(&self, machine: &Machine) -> Option<SkippedBy>;
+
+    /// The weight the start takes on `machine`, or why it cannot go there.
+    fn weight_on(&self, machine: &Machine) -> Result<Weight, SkippedBy>;
+
+    /// How the start runs on `machine`, or why it cannot go there.
+    fn fitting_on(&self, machine: &Machine) -> Result<Fitting<'_>, SkippedBy>;
+
+    /// Whether `machine` fits the start by what it registered, its
+    /// repositories, modes and agents, whether or not it admits new work
+    /// now.
+    fn fits_registered(&self, machine: &Machine) -> bool;
+}
+
+impl Fits for Request {
+    fn unfit(&self, machine: &Machine) -> Option<SkippedBy> {
         self.fitting_on(machine).err()
     }
 
-    /// The weight the start takes on `machine`, or why it cannot go there.
-    pub fn weight_on(&self, machine: &Machine) -> Result<Weight, SkippedBy> {
+    fn weight_on(&self, machine: &Machine) -> Result<Weight, SkippedBy> {
         self.fitting_on(machine).map(|fitting| fitting.weight)
     }
 
-    /// How the start runs on `machine`, or why it cannot go there.
-    pub fn fitting_on(&self, machine: &Machine) -> Result<Fitting<'_>, SkippedBy> {
+    fn fitting_on(&self, machine: &Machine) -> Result<Fitting<'_>, SkippedBy> {
         let capacity = (machine.capacity.as_ref()).ok_or(SkippedBy::Undescribed)?;
         if capacity.paused.is_some() {
             return Err(SkippedBy::Paused);
@@ -74,78 +89,76 @@ impl Request {
         if capacity.away {
             return Err(SkippedBy::Away);
         }
-        self.registered_fitting(machine, capacity)
+        registered_fitting(self, machine, capacity)
     }
 
-    /// Whether `machine` fits the start by what it registered, its
-    /// repositories, modes and agents, whether or not it admits new work
-    /// now.
-    pub fn fits_registered(&self, machine: &Machine) -> bool {
+    fn fits_registered(&self, machine: &Machine) -> bool {
         (machine.capacity.as_ref())
-            .is_some_and(|capacity| self.registered_fitting(machine, capacity).is_ok())
+            .is_some_and(|capacity| registered_fitting(self, machine, capacity).is_ok())
     }
+}
 
-    /// How the start runs on `machine` of `capacity` by what it
-    /// registered, or why it cannot go there.
-    fn registered_fitting(
-        &self,
-        machine: &Machine,
-        capacity: &Capacity,
-    ) -> Result<Fitting<'_>, SkippedBy> {
-        match &self.agent {
-            Some(start) => self.agent_fitting(start, machine, capacity),
-            None => {
-                self.repository_on(machine)?;
-                Ok(Fitting {
-                    weight: Weight::Heavy,
-                    origin: self.origin.as_deref(),
-                })
-            }
+/// How `request` runs on `machine` of `capacity` by what it registered, or
+/// why it cannot go there.
+fn registered_fitting<'a>(
+    request: &'a Request,
+    machine: &Machine,
+    capacity: &Capacity,
+) -> Result<Fitting<'a>, SkippedBy> {
+    match &request.agent {
+        Some(start) => agent_fitting(request, start, machine, capacity),
+        None => {
+            repository_on(request, machine)?;
+            Ok(Fitting {
+                weight: Weight::Heavy,
+                origin: request.origin.as_deref(),
+            })
         }
     }
+}
 
-    /// How `start` runs on `machine` of `capacity`, in a mode that must
-    /// start the space the start calls for. The mode as the start's settings
-    /// there define it decides that space, before a mode without a
-    /// repository goes by the global config. A start in a repository goes
-    /// only where that repository is, whatever its mode: a launch sent to a
-    /// machine without it carries the repository's tracked config, which may
-    /// define the mode otherwise, and placement never clones.
-    fn agent_fitting(
-        &self,
-        start: &AgentStart,
-        machine: &Machine,
-        capacity: &Capacity,
-    ) -> Result<Fitting<'_>, SkippedBy> {
-        let launches = capacity.launches_in(self.origin.as_deref());
-        let chosen = (start.mode_in(launches)).filter(|chosen| chosen.fits(start.fit));
-        let in_repository = (chosen.as_ref()).map_or(self.origin.is_some(), Chosen::in_repository);
-        if in_repository || self.origin.is_some() {
-            self.repository_on(machine)?;
-        }
-        let (chosen, launches) = launched_under(chosen, launches, capacity);
-        let chosen = chosen.ok_or(SkippedBy::NoMode)?;
-        let agent = start.agent_in(launches).ok_or(SkippedBy::NoAgent)?;
-        if !launches.agents.iter().any(|launched| launched == agent) {
-            return Err(SkippedBy::NoAgent);
-        }
-        Ok(Fitting {
-            weight: chosen.weight(),
-            origin: self.origin.as_deref().filter(|_| in_repository),
-        })
+/// How `start` of `request` runs on `machine` of `capacity`, in a mode that
+/// must start the space the start calls for. The mode as the start's
+/// settings there define it decides that space, before a mode without a
+/// repository goes by the global config. A start in a repository goes only
+/// where that repository is, whatever its mode: a launch sent to a machine
+/// without it carries the repository's tracked config, which may define the
+/// mode otherwise, and placement never clones.
+fn agent_fitting<'a>(
+    request: &'a Request,
+    start: &AgentStart,
+    machine: &Machine,
+    capacity: &Capacity,
+) -> Result<Fitting<'a>, SkippedBy> {
+    let origin = request.origin.as_deref();
+    let launches = capacity.launches_in(origin);
+    let chosen = mode_in(start, launches).filter(|chosen| chosen.fits(start.fit));
+    let in_repository = (chosen.as_ref()).map_or(origin.is_some(), Chosen::in_repository);
+    if in_repository || origin.is_some() {
+        repository_on(request, machine)?;
     }
+    let (chosen, launches) = launched_under(chosen, launches, capacity);
+    let chosen = chosen.ok_or(SkippedBy::NoMode)?;
+    let agent = start.agent_in(launches).ok_or(SkippedBy::NoAgent)?;
+    if !launches.agents.iter().any(|launched| launched == agent) {
+        return Err(SkippedBy::NoAgent);
+    }
+    Ok(Fitting {
+        weight: chosen.weight(),
+        origin: origin.filter(|_| in_repository),
+    })
+}
 
-    /// Refused where `machine` lacks the start's repository. The caller's
-    /// machine has it, since the start found it there, unless only other
-    /// machines register it; a start without one has it nowhere.
-    fn repository_on(&self, machine: &Machine) -> Result<(), SkippedBy> {
-        let found_here = machine.id == self.caller && !self.origin_elsewhere;
-        let has = match self.origin.as_deref() {
-            Some(origin) => found_here || machine.has_repository(origin),
-            None => false,
-        };
-        has.then_some(()).ok_or(SkippedBy::NoRepository)
-    }
+/// Refused where `machine` lacks the repository of `request`. The caller's
+/// machine has it, since the start found it there, unless only other
+/// machines register it; a start without one has it nowhere.
+fn repository_on(request: &Request, machine: &Machine) -> Result<(), SkippedBy> {
+    let found_here = machine.id == request.caller && !request.origin_elsewhere;
+    let has = match request.origin.as_deref() {
+        Some(origin) => found_here || machine.has_repository(origin),
+        None => false,
+    };
+    has.then_some(()).ok_or(SkippedBy::NoRepository)
 }
 
 /// The mode `chosen` among `launches` and what its start launches under: a
@@ -166,59 +179,21 @@ fn launched_under<'a>(
     }
 }
 
-impl AgentStart {
-    /// The mode it starts in under `launches`: the one it names, else the
-    /// one its labels select among those it fits, else [`DEFAULT_MODE`].
-    /// None where `launches` lacks that mode.
-    pub fn mode_in<'a>(&self, launches: &'a Launches) -> Option<Chosen<'a>> {
-        if let Some(named) = &self.mode {
-            return launches.mode(named).map(Chosen::Mode);
-        }
-        let mut selected: Vec<&Mode> = (launches.modes.iter())
-            .filter(|mode| self.fit.admits(mode))
-            .filter(|mode| (mode.label.as_ref()).is_some_and(|label| self.labels.contains(label)))
-            .collect();
-        match selected.len() {
-            0 => launches.mode(DEFAULT_MODE).map(Chosen::Mode),
-            1 => Some(Chosen::Mode(selected.remove(0))),
-            _ => Some(Chosen::Several(selected)),
-        }
+/// The mode `start` starts in under `launches`: the one it names, else the
+/// one its labels select among those it fits, else [`ModeName::DEFAULT`].
+/// None where `launches` lacks that mode.
+fn mode_in<'a>(start: &AgentStart, launches: &'a Launches) -> Option<Chosen<'a>> {
+    if let Some(named) = &start.mode {
+        return launches.mode(named).map(Chosen::Mode);
     }
-
-    /// The tool it names, else the default `launches` names.
-    pub fn agent_in<'a>(&'a self, launches: &'a Launches) -> Option<&'a str> {
-        (self.agent.as_deref()).or(launches.default_agent.as_deref())
-    }
-}
-
-impl Launches {
-    fn mode(&self, name: &str) -> Option<&Mode> {
-        self.modes.iter().find(|mode| mode.name == name)
-    }
-}
-
-impl Machine {
-    pub fn has_repository(&self, origin: &str) -> bool {
-        (self.capacity.iter()).any(|capacity| capacity.registered(origin).is_some())
-    }
-}
-
-impl Capacity {
-    /// What a launch in the repository of `origin` starts, or outside a
-    /// repository without one. A repository it has not reported, as the
-    /// caller's may be, goes by what a launch outside one starts.
-    pub fn launches_in(&self, origin: Option<&str>) -> &Launches {
-        let registered = origin.and_then(|origin| self.registered(origin));
-        registered.map_or(&self.launches, |registered| &registered.launches)
-    }
-
-    /// The agents it launches in the repository of `origin`, or outside a
-    /// repository without one; none for a repository it has not reported.
-    pub fn agents_in(&self, origin: Option<&str>) -> Option<&[String]> {
-        match origin {
-            Some(origin) => (self.registered(origin)).map(|r| &r.launches.agents[..]),
-            None => Some(&self.launches.agents),
-        }
+    let mut selected: Vec<&Mode> = (launches.modes.iter())
+        .filter(|mode| start.fit.admits(mode))
+        .filter(|mode| (mode.label.as_ref()).is_some_and(|label| start.labels.contains(label)))
+        .collect();
+    match selected.len() {
+        0 => launches.mode(ModeName::DEFAULT.as_str()).map(Chosen::Mode),
+        1 => Some(Chosen::Mode(selected.remove(0))),
+        _ => Some(Chosen::Several(selected)),
     }
 }
 

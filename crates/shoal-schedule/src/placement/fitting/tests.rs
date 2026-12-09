@@ -1,10 +1,15 @@
-use super::DEFAULT_MODE;
-use crate::placement::{
-    SkippedBy,
-    snapshot::{
-        AgentStart, Capacity, Fit, Launches, Lifetime, Machine, Mode, Registered, Request, Weight,
+use shoal_protocol::{
+    config::modes::ModeName,
+    placement::{
+        SkippedBy,
+        snapshot::{
+            AgentStart, Capacity, Fit, Launches, Lifetime, Machine, Mode, Registered, Request,
+            Weight,
+        },
     },
 };
+
+use super::Fits;
 
 const ORIGIN: &str = "example.com/owner/repo";
 
@@ -20,7 +25,7 @@ fn mode(name: &str, worktree: bool, weight: Weight, label: Option<&str>) -> Mode
 }
 
 fn worker() -> Mode {
-    mode(DEFAULT_MODE, true, Weight::Heavy, None)
+    mode(ModeName::DEFAULT.as_str(), true, Weight::Heavy, None)
 }
 
 /// A machine that has the repository, whose settings there launch claude
@@ -95,7 +100,7 @@ fn labels_select_the_mode_each_machine_labels() {
     assert_eq!(start.weight_on(&plain), Ok(Weight::Heavy));
     // A named mode goes before what the labels select.
     let named = request(AgentStart {
-        mode: Some(DEFAULT_MODE.into()),
+        mode: Some(ModeName::DEFAULT.as_str().into()),
         ..labelled(&["needs-plan"])
     });
     assert_eq!(named.weight_on(&planning), Ok(Weight::Heavy));
@@ -173,7 +178,7 @@ fn a_start_in_a_repository_goes_only_where_the_repository_is() {
     // mode otherwise there.
     let notes = named("notes", Some(ORIGIN));
     assert_eq!(notes.weight_on(&server), Err(SkippedBy::NoRepository));
-    let worker = named(DEFAULT_MODE, Some(ORIGIN));
+    let worker = named(ModeName::DEFAULT.as_str(), Some(ORIGIN));
     assert_eq!(worker.weight_on(&server), Err(SkippedBy::NoRepository));
     // A start without one goes there in a mode without one.
     assert_eq!(named("notes", None).weight_on(&server), Ok(Weight::Light));

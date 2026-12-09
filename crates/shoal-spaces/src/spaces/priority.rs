@@ -11,8 +11,10 @@ use shoal_store::{Key, State, Write};
 use super::super::scope::Caller;
 use crate::model::QueueRequest;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{priority::Prioritized, space_names::SpaceSelector};
-use shoal_schedule::priority::Priority;
+use shoal_protocol::{
+    priority::{Prioritized, Priority},
+    space_names::SpaceSelector,
+};
 
 shoal_store::stored_record! {
     /// The priority set on a space, which goes with it.

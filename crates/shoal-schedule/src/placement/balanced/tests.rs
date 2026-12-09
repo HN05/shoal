@@ -1,6 +1,7 @@
 use super::Balanced;
-use crate::placement::{
-    Placer, Reason, Skipped, SkippedBy,
+use crate::placement::Placer;
+use shoal_protocol::placement::{
+    Reason, Skipped, SkippedBy,
     snapshot::{
         AgentStart, Capacity, DEMAND_WINDOW, Demand, Exclusive, Launches, Lifetime, Machine, Mode,
         Registered, Request, Snapshot, Weight,

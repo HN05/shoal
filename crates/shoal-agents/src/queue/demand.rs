@@ -8,8 +8,10 @@ use std::{
 use anyhow::Result;
 use shoal_daemon_base::{events::agent_time, run_usage};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::time::UnixTime;
-use shoal_schedule::placement::snapshot::{DEMAND_WINDOW, Demand};
+use shoal_protocol::{
+    placement::snapshot::{DEMAND_WINDOW, Demand},
+    time::UnixTime,
+};
 
 use super::store::queued_rows;
 use crate::Agents;

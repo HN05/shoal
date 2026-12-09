@@ -15,8 +15,8 @@ use shoal_protocol::{
         directory::{Directory, Listed},
         packages::Departure,
     },
+    placement::snapshot::Request,
 };
-use shoal_schedule::placement::snapshot::Request;
 
 use super::super::{Continuation, drops};
 use crate::{Hub, daemon::Daemon, kept_messages, log, members, queue, time::UnixTime};

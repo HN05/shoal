@@ -1,10 +1,11 @@
 //! The interface of a policy that orders the agent queue. A policy owns the
 //! whole order, down to the last tie-break.
-use crate::{
+use shoal_protocol::{
     priority::Priority,
     rank::{QueueRank, Tier},
-    stopping::StopOrder,
 };
+
+use crate::stopping::StopOrder;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 
 use super::snapshot::Snapshot;

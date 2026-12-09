@@ -1,4 +1,5 @@
 //! The agent launch queue.
+use crate::rank::QueueRank;
 use crate::space_names::{SpaceName, SpaceSelector};
 use crate::state::{QueueKind, QueueState};
 use schemars::JsonSchema;
@@ -6,7 +7,6 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_schedule::rank::QueueRank;
 
 use crate::progress::Blocker;
 

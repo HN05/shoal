@@ -16,9 +16,9 @@ use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::hub::{Machine, Member};
 use shoal_protocol::model::SpaceRef;
+use shoal_protocol::placement::snapshot::Request;
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
-use shoal_schedule::placement::snapshot::Request;
 use shoal_spaces::daemon::{BelowElsewhere, ClaimFailure};
 
 use crate::daemon::{Manager, scope::Caller};

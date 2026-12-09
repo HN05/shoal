@@ -25,7 +25,7 @@ use crate::config::overload::Overload;
 use crate::daemon::Daemon;
 use crate::model::HeldBy;
 use shoal_ids::queue_entry_ids::QueueEntryId;
-use shoal_schedule::rank::Band;
+use shoal_protocol::rank::Band;
 
 /// The machine's agent limits and each repository's.
 #[derive(Debug, Default)]

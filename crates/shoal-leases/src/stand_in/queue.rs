@@ -3,7 +3,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
-use shoal_schedule::priority::Priority;
+use shoal_protocol::priority::Priority;
 
 use super::Recorded;
 use crate::daemon::Queue;

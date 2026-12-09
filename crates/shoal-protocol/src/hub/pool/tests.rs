@@ -1,4 +1,4 @@
-use shoal_schedule::priority::Priority;
+use crate::priority::Priority;
 
 use crate::{list_status::ListStatus, test_support::pooled_task, time::UnixTime};
 

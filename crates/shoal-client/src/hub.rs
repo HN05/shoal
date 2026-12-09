@@ -6,9 +6,9 @@ use shoal_protocol::{
         HubUpdate, Left, Membership, Overview, Renamed, Revoked, pairing::Pairing, placement::Asked,
     },
     paths::Paths,
+    placement::Placement,
     protocol::{self, HubMethod, JoinVia, Response},
 };
-use shoal_schedule::placement::Placement;
 use tokio::{
     io::{AsyncRead, AsyncWrite, AsyncWriteExt as _, BufReader},
     net::UnixStream,

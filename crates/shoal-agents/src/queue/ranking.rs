@@ -7,9 +7,9 @@ use crate::Agents;
 use crate::config::machine::Schedule;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::priority::Priority;
 use shoal_schedule::{
     leads::{LongestChain, Nothing, WarmCache},
-    priority::Priority,
     ranking::Ranking,
     scheduler::{Ranked, Scheduler},
     snapshot::Snapshot,

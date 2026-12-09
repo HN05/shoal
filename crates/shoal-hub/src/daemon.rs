@@ -31,14 +31,12 @@ use shoal_protocol::{
         routing::ChainedMode,
     },
     model::{QueueEntry, QueuedJob, RemovedSpace, Repository, RunningAgent, Space},
+    placement::snapshot::{Capacity, Demand},
+    priority::Priority,
     protocol::{AppMethod, Request},
     saved::SavedSummary,
     space_names::{SpaceName, SpaceSelector},
     threads::Thread,
-};
-use shoal_schedule::{
-    placement::snapshot::{Capacity, Demand},
-    priority::Priority,
 };
 
 use crate::streams::{Incoming, Outgoing};
@@ -473,7 +471,7 @@ pub trait Packages: Send + Sync {
         &'a self,
         space: &'a Space,
         packaged: &'a RemovedSpace,
-    ) -> BoxFuture<'a, Result<shoal_schedule::placement::snapshot::Request>>;
+    ) -> BoxFuture<'a, Result<shoal_protocol::placement::snapshot::Request>>;
 
     /// Continue here the space `id`, which left the machine named `from`
     /// for `departure`, from the package the hub keeps of it: import it

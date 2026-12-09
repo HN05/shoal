@@ -15,12 +15,8 @@ use crate::{
     forge::{items::link::LinkKind, updates::SnapshotState},
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::time::UnixTime;
-use shoal_schedule::{
-    priority::Priority,
-    rank::Tier,
-    snapshot::{Space, Steps},
-};
+use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
+use shoal_schedule::snapshot::{Space, Steps};
 
 /// A space as the store records it.
 struct Row {

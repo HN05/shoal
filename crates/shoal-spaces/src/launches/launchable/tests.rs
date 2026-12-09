@@ -1,5 +1,7 @@
-use shoal_protocol::hub::Member;
-use shoal_schedule::placement::snapshot::{Capacity, Launches, Registered};
+use shoal_protocol::{
+    hub::Member,
+    placement::snapshot::{Capacity, Launches, Registered},
+};
 
 use super::{listed, refusal};
 

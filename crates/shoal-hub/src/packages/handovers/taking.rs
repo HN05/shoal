@@ -5,8 +5,10 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::{packages::Destination, placement::Decision};
-use shoal_schedule::placement::snapshot::Request;
+use shoal_protocol::{
+    hub::{packages::Destination, placement::Decision},
+    placement::snapshot::Request,
+};
 
 use super::decide::Event;
 use super::records::{self, Handover};

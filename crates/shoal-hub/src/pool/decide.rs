@@ -15,13 +15,10 @@ use shoal_protocol::hub::{
     pool::{Claimable, Offer, PoolEntry},
     routing::Vouched,
 };
+use shoal_protocol::placement::snapshot::{Capacity, Machine, Request, Snapshot};
+use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::SpaceName;
-use shoal_schedule::placement::{
-    Balanced, Placer,
-    pool::scarcity,
-    snapshot::{Capacity, Machine, Request, Snapshot},
-};
-use shoal_schedule::priority::Priority;
+use shoal_schedule::placement::{Balanced, Placer, fitting::Fits, pool::scarcity};
 use tokio::time::Instant;
 
 use super::claims::Step;

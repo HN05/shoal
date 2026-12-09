@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_schedule::placement::snapshot::{Capacity, Demand};
+use shoal_protocol::placement::snapshot::{Capacity, Demand};
 
 use crate::daemon::{PooledStart, Queue};
 

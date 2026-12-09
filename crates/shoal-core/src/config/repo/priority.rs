@@ -1,6 +1,6 @@
 //! The `[priority]` section: priorities that labels give.
 use crate::config::options::Options;
-use shoal_schedule::priority::Priority;
+use shoal_protocol::priority::Priority;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

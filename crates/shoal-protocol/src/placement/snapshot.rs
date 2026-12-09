@@ -292,8 +292,44 @@ impl Exclusive {
 }
 
 impl Capacity {
-    pub(super) fn registered(&self, origin: &str) -> Option<&Registered> {
+    pub fn registered(&self, origin: &str) -> Option<&Registered> {
         (self.repositories.iter()).find(|registered| registered.origin == origin)
+    }
+
+    /// What a launch in the repository of `origin` starts, or outside a
+    /// repository without one. A repository it has not reported, as the
+    /// caller's may be, goes by what a launch outside one starts.
+    pub fn launches_in(&self, origin: Option<&str>) -> &Launches {
+        let registered = origin.and_then(|origin| self.registered(origin));
+        registered.map_or(&self.launches, |registered| &registered.launches)
+    }
+
+    /// The agents it launches in the repository of `origin`, or outside a
+    /// repository without one; none for a repository it has not reported.
+    pub fn agents_in(&self, origin: Option<&str>) -> Option<&[String]> {
+        match origin {
+            Some(origin) => (self.registered(origin)).map(|r| &r.launches.agents[..]),
+            None => Some(&self.launches.agents),
+        }
+    }
+}
+
+impl Machine {
+    pub fn has_repository(&self, origin: &str) -> bool {
+        (self.capacity.iter()).any(|capacity| capacity.registered(origin).is_some())
+    }
+}
+
+impl Launches {
+    pub fn mode(&self, name: &str) -> Option<&Mode> {
+        self.modes.iter().find(|mode| mode.name == name)
+    }
+}
+
+impl AgentStart {
+    /// The tool it names, else the default `launches` names.
+    pub fn agent_in<'a>(&'a self, launches: &'a Launches) -> Option<&'a str> {
+        (self.agent.as_deref()).or(launches.default_agent.as_deref())
     }
 }
 

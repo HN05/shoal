@@ -300,16 +300,16 @@ pub struct Member {
     /// agents it can launch and its queue's room, which the hub places new
     /// spaces by; none before it reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub capacity: Option<shoal_schedule::placement::snapshot::Capacity>,
+    pub capacity: Option<crate::placement::snapshot::Capacity>,
     /// A connected machine's speed at each repository's work, by origin,
     /// against the other connected machines that ran it.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub speeds: std::collections::BTreeMap<String, shoal_schedule::placement::speeds::Speed>,
+    pub speeds: std::collections::BTreeMap<String, crate::placement::speeds::Speed>,
     /// The repositories a connected machine alone serves among the
     /// connected `always_on` machines, by what each last reported, which
     /// placement spares it for; none before it reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub exclusive: Option<shoal_schedule::placement::snapshot::Exclusive>,
+    pub exclusive: Option<crate::placement::snapshot::Exclusive>,
     /// Why a connected machine last said it could not give the hub its
     /// capacity; none once a report with it got through.
     #[serde(default, skip_serializing_if = "Option::is_none")]

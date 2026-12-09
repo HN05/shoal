@@ -1,6 +1,8 @@
 use shoal_core::config::Config;
-use shoal_protocol::model::Repository;
-use shoal_schedule::placement::snapshot::{Launches, Weight};
+use shoal_protocol::{
+    model::Repository,
+    placement::snapshot::{Launches, Weight},
+};
 
 use super::super::summaries::Origins;
 use crate::stand_in::{self, Registered, StandIn};

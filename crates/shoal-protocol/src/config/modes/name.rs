@@ -21,7 +21,7 @@ pub struct ModeName(Cow<'static, str>);
 
 impl ModeName {
     /// The mode `shoal start` uses without `--mode`.
-    pub const DEFAULT: Self = Self::built_in(shoal_schedule::placement::fitting::DEFAULT_MODE);
+    pub const DEFAULT: Self = Self::built_in("worker");
     /// The mode a chat starts in without `--mode`.
     pub const CHAT: Self = Self::built_in("chat");
     /// The mode whose `--issue` without a value offers the issues that need

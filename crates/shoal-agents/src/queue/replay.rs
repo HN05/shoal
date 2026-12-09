@@ -5,12 +5,12 @@
 use std::{collections::HashMap, time::Duration};
 
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::time::UnixTime;
-use shoal_schedule::{
+use shoal_protocol::{
     priority::Priority,
     rank::{Band, Tier},
-    scheduler::Scheduler,
+    time::UnixTime,
 };
+use shoal_schedule::scheduler::Scheduler;
 
 use super::waits::{WaitKind, WaitReason};
 use crate::config::machine::Schedule;
@@ -76,7 +76,7 @@ pub fn replay(recording: &Recording, schedule: Schedule, horizon: Duration) -> R
 }
 
 /// The band `arrival`'s rank puts it in, as the queue's rank does.
-fn band(rank: Option<&shoal_schedule::rank::QueueRank>) -> Band {
+fn band(rank: Option<&shoal_protocol::rank::QueueRank>) -> Band {
     rank.map_or(Band::Unranked, |rank| rank.band())
 }
 
@@ -86,7 +86,7 @@ fn reason(held: Option<&crate::model::HeldBy>) -> WaitReason {
 }
 
 /// The ranking of the waiting work, by entry.
-type Ranks = HashMap<QueueEntryId, shoal_schedule::rank::QueueRank>;
+type Ranks = HashMap<QueueEntryId, shoal_protocol::rank::QueueRank>;
 
 /// Rank `snapshot` with `scheduler`, returning the entries first to start
 /// first with each one's rank.

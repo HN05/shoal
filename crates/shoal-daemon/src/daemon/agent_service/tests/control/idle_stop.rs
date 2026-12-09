@@ -16,8 +16,8 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::alerts::MarkedAlert;
+use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_schedule::priority::Priority;
 use std::collections::HashMap;
 use std::time::Duration;
 

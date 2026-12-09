@@ -6,11 +6,11 @@ use std::{
     time::Duration,
 };
 
-use crate::{
+use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::{
     priority::Priority,
     rank::{Dependency, First, InheritedRank, QueueRank, SharedArea, Tier},
 };
-use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_time::UnixTime;
 
 use super::{

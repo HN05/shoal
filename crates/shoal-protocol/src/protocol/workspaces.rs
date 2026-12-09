@@ -173,7 +173,7 @@ pub struct CreationOptions {
     #[serde(default)]
     pub disposable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub priority: Option<shoal_schedule::priority::Priority>,
+    pub priority: Option<crate::priority::Priority>,
 }
 
 impl CreationOptions {

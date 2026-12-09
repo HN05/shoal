@@ -39,8 +39,11 @@ use crate::{
     },
     state::{AgentState, QueueKind, QueueState},
 };
-use shoal_protocol::{model::PooledEntry, progress::Progress};
-use shoal_schedule::rank::{Dependency, First, InheritedRank, QueueRank, SharedArea, Tier};
+use shoal_protocol::{
+    model::PooledEntry,
+    progress::Progress,
+    rank::{Dependency, First, InheritedRank, QueueRank, SharedArea, Tier},
+};
 
 /// `items` joined by `separator` into lines no wider than `width`, where
 /// one item fits; no limit keeps one line.

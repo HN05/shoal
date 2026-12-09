@@ -4,11 +4,12 @@ use std::{
     collections::{BTreeMap, HashMap},
 };
 
-use crate::{
+use shoal_protocol::{
     priority::Priority,
     rank::{Dependency, Tier},
-    stopping::Running,
 };
+
+use crate::stopping::Running;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_time::UnixTime;
 

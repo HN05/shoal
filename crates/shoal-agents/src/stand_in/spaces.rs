@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::agent::Agent;
 use shoal_protocol::model::{QueueRequest, Space, Workspace, WorkspaceUsage};
+use shoal_protocol::priority::Priority;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_schedule::priority::Priority;
 
 use super::{NOT_HERE, Recorded};
 use crate::daemon::Spaces;

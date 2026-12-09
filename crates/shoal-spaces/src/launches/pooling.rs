@@ -12,9 +12,9 @@ use shoal_protocol::hub::{
     pool::{PooledTask, PooledWork},
 };
 use shoal_protocol::launches::{Carried, Launch, LaunchSource};
+use shoal_protocol::placement::snapshot::Request;
 use shoal_protocol::protocol::PooledLaunch;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
-use shoal_schedule::placement::snapshot::Request;
 
 use crate::{
     git::clone_base,

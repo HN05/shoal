@@ -43,7 +43,7 @@ pub enum HubMethod {
     /// waits for briefly. Answers with [`super::Body::Ok`].
     AnswerPlacement {
         number: u64,
-        placement: shoal_schedule::placement::Placement,
+        placement: crate::placement::Placement,
     },
 }
 

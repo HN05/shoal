@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, ffi::OsString};
 
 use anyhow::Result;
 use shoal_core::config::modes;
-use shoal_schedule::placement::snapshot::{Launches, Registered};
+use shoal_protocol::placement::snapshot::{Launches, Registered};
 
 use super::summaries::Origins;
 use crate::{Hub, config::Effective, daemon::Daemon};

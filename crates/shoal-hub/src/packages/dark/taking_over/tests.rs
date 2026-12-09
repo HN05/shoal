@@ -1,10 +1,12 @@
 use serde_json::json;
-use shoal_protocol::hub::{
-    availability::{AvailabilitySetting, Description},
-    link::Call,
-    routing::HeldOutcome,
+use shoal_protocol::{
+    hub::{
+        availability::{AvailabilitySetting, Description},
+        link::Call,
+        routing::HeldOutcome,
+    },
+    placement::snapshot::{AgentStart, Lifetime},
 };
-use shoal_schedule::placement::snapshot::{AgentStart, Lifetime};
 
 use super::*;
 

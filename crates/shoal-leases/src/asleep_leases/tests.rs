@@ -17,7 +17,7 @@ fn sleep_lowest_first(fixture: &Fixture, spaces: &[&SpaceId]) {
     for space in spaces {
         fixture.sleep(space, UnixTime::now());
     }
-    let normal = shoal_schedule::priority::Priority::NORMAL;
+    let normal = shoal_protocol::priority::Priority::NORMAL;
     let ranking: Vec<_> = spaces.iter().rev().map(|space| (*space, normal)).collect();
     fixture.rank(&ranking);
 }

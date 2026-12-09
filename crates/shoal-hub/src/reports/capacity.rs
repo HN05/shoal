@@ -10,10 +10,10 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     hub::placement::{Unreportable, Unreported},
     model::Repository,
-};
-use shoal_schedule::placement::{
-    snapshot::{Capacity, Demand},
-    speeds::Medians,
+    placement::{
+        snapshot::{Capacity, Demand},
+        speeds::Medians,
+    },
 };
 use tokio::sync::watch;
 

@@ -1,4 +1,4 @@
-use shoal_schedule::placement::snapshot::{Demand, Registered};
+use shoal_protocol::placement::snapshot::{Demand, Registered};
 
 use super::*;
 

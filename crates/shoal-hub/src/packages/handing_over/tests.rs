@@ -1,6 +1,8 @@
 use anyhow::anyhow;
-use shoal_protocol::hub::placement::Decision;
-use shoal_schedule::placement::{Policy, Reason};
+use shoal_protocol::{
+    hub::placement::Decision,
+    placement::{Policy, Reason},
+};
 
 use super::*;
 

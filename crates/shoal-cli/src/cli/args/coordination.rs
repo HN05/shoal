@@ -207,7 +207,7 @@ pub struct SleepArgs {
 pub struct PriorityArgs {
     /// low (25), normal (50, the default), urgent (75), or a number
     /// from 0 to 100; higher goes first.
-    pub priority: shoal_schedule::priority::Priority,
+    pub priority: shoal_protocol::priority::Priority,
     /// Space, a workspace or chat; defaults to the current workspace or
     /// chat, or a picker.
     pub space: Option<SpaceArg>,

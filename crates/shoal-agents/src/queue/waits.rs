@@ -10,10 +10,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::run_usage::RunKey;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::time::UnixTime;
-use shoal_schedule::{
+use shoal_protocol::{
     priority::Priority,
     rank::{First, Tier},
+    time::UnixTime,
 };
 
 use crate::model::HeldBy;

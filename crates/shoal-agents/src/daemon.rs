@@ -42,6 +42,7 @@ use shoal_protocol::{
         QueueEntry, QueueRequest, Relation, Repository, Space, UnmergePlan, Workspace,
         WorkspaceUsage,
     },
+    priority::Priority,
     progress::Progress,
     protocol::ScopeMemory,
     space_names::{SpaceName, SpaceSelector},
@@ -49,7 +50,6 @@ use shoal_protocol::{
 };
 use shoal_refs::CommitId;
 use shoal_schedule::{
-    priority::Priority,
     snapshot::Snapshot,
     stopping::{RunningDemo, RunningJob},
 };
