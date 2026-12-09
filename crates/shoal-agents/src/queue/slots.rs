@@ -251,3 +251,6 @@ fn claimed_slots(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;
