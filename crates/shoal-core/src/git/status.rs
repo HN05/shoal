@@ -128,10 +128,7 @@ pub async fn operation_in_progress(repo: &Path) -> Result<bool> {
 /// [`operation_in_progress`], where `unmerged` says whether the index has
 /// conflicts, as a status the caller read listed them, or `None` to read
 /// them.
-pub async fn operation_in_progress_with(
-    repo: &Path,
-    unmerged: Option<bool>,
-) -> Result<bool> {
+pub async fn operation_in_progress_with(repo: &Path, unmerged: Option<bool>) -> Result<bool> {
     let git_dir = super::git_dir(repo).await?;
     Ok(operation_marked(&git_dir).await?
         || match unmerged {
@@ -224,12 +221,7 @@ async fn existing_refs(repo: &Path, references: &[String]) -> Result<Vec<String>
 
 /// Whether any of `references` retains `rev`, whose tree is `tree`, by
 /// recording that tree or already having its changes.
-pub async fn retains(
-    repo: &Path,
-    references: &[String],
-    rev: &str,
-    tree: &str,
-) -> Result<bool> {
+pub async fn retains(repo: &Path, references: &[String], rev: &str, tree: &str) -> Result<bool> {
     for reference in references {
         if records_tree(repo, reference, tree).await || merged_into(repo, rev, reference).await? {
             return Ok(true);

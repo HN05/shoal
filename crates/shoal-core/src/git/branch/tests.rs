@@ -1,6 +1,6 @@
 use super::switch_selectors;
-use shoal_refs::check_branch_name;
 use crate::{git::PROGRAM, test_support::isolate};
+use shoal_refs::check_branch_name;
 
 #[test]
 fn a_bare_name_completes_only_where_one_remote_alone_has_it() {

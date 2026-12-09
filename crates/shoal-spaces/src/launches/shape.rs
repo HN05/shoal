@@ -171,7 +171,7 @@ impl Spaces {
     }
 
     /// From the settings of the target
-    /// [`launches::shape::settings_target`] finds.
+    /// [`crate::launches::repository::settings_target`] finds.
     pub(super) async fn local_launch_modes(
         &self,
         daemon: &dyn Daemon,
@@ -179,7 +179,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<ModeShapes> {
         let state = self.launch_state(daemon, launch, caller).await?;
-        let target = launches::shape::settings_target(&state, launch).await?;
+        let target = crate::launches::repository::settings_target(&state, launch).await?;
         self.target_modes(daemon, target).await
     }
 

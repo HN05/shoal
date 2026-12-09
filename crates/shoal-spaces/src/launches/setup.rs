@@ -7,7 +7,6 @@ use shoal_daemon_base::permitted_actions::Action;
 use shoal_protocol::launches::{Launch, Setup};
 
 use crate::{config::permissions::PermissionKey, scope::Caller};
-use shoal_core::launches;
 
 impl Spaces {
     /// `caller` starts a setup as its `admin` permission allows, in the
@@ -51,7 +50,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Action> {
         let state = self.launch_state(daemon, launch, caller).await?;
-        let repo = (launches::shape::launch_repository(&state, launch).await?)
+        let repo = (crate::launches::repository::launch_repository(&state, launch).await?)
             .context("a repository's setup names its repository")?;
         let action = Action::new(
             PermissionKey::Admin,

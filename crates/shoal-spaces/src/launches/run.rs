@@ -45,7 +45,7 @@ impl Spaces {
         let context = self.run_context(&repo, caller).await?;
         let run = daemon.items().launch_run(&context, &input, caller).await?;
         let url = ItemRef::parse_kind(LinkKind::Ci, &run.url)?;
-        launches::workspace::ensure_link_in(&repo, Some(url.repository())).await?;
+        crate::launches::repository::ensure_link_in(&repo, Some(url.repository())).await?;
         let start = match self.mode_opens_worktree(daemon, launch, caller).await? {
             false => RunStart::Unbranched,
             true => {
@@ -79,7 +79,8 @@ impl Spaces {
             }
             ItemInput::Number(number) => {
                 let state = self.launch_state(daemon, launch, caller).await?;
-                let inherited = launches::shape::inherited_repository(&state, launch).await?;
+                let inherited =
+                    crate::launches::repository::inherited_repository(&state, launch).await?;
                 inherited.with_context(|| {
                     format!("no current registered repository has CI run {number}; pass --repo or the run's URL")
                 })

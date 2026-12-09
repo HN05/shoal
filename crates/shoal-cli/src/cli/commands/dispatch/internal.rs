@@ -103,7 +103,12 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             crate::operations::unmerge_worker(ctx.caller(), plan, result).await
         }
         InternalCommand::CopyIgnored(CopyIgnoredArgs { exclude, setup_cmd }) => {
-            shoal_workers::copy_ignored::copy_ignored_worker(&exclude, setup_cmd, ctx.paths.is_scoped()).await
+            shoal_workers::copy_ignored::copy_ignored_worker(
+                &exclude,
+                setup_cmd,
+                ctx.paths.is_scoped(),
+            )
+            .await
         }
         InternalCommand::Detached(DetachedArgs {
             workspace,

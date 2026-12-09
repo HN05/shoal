@@ -25,6 +25,7 @@ mod origins;
 pub mod placement;
 pub use placement::lifetime;
 mod pooling;
+pub mod repository;
 mod review;
 mod run;
 mod settle;

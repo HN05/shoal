@@ -37,7 +37,9 @@ impl Spaces {
         if !self.disowned(workspace, &repo.path).await? {
             return Ok(None);
         }
-        crate::inspection::read_left(workspace, &repo.path).await.map(Some)
+        crate::inspection::read_left(workspace, &repo.path)
+            .await
+            .map(Some)
     }
 
     /// Recorded before Git begins deleting the directory, so a later removal

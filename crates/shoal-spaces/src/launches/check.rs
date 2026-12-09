@@ -172,7 +172,7 @@ impl Spaces {
     /// As far as the launch names or implies one without a picker: the
     /// repository of the workspace `--in` names, the one it names, refused
     /// when none is registered, else as
-    /// [`launches::shape::launch_repository`] finds it.
+    /// [`crate::launches::repository::launch_repository`] finds it.
     pub(super) async fn checked_repository(
         &self,
         daemon: &dyn Daemon,
@@ -199,7 +199,7 @@ impl Spaces {
             ));
         }
         let state = self.launch_state(daemon, launch, caller).await?;
-        let found = launches::shape::launch_repository(&state, launch).await?;
+        let found = crate::launches::repository::launch_repository(&state, launch).await?;
         Ok(found.map(|repository| repository.id))
     }
 }

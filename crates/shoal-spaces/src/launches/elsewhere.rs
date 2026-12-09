@@ -521,7 +521,7 @@ impl Spaces {
         if state.parent == launches::SpaceRepository::Unregistered {
             return Ok(None);
         }
-        launches::shape::launch_repository(&state, launch).await
+        crate::launches::repository::launch_repository(&state, launch).await
     }
 
     async fn parent_unregistered(&self, daemon: &dyn Daemon, launch: &Launch) -> Result<bool> {

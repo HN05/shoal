@@ -1,8 +1,8 @@
 //! Shoal's production Git access: the Git commands it runs and the reads it
 //! makes in process with `gix`. See `docs/design/git.md`.
 pub mod branch;
-pub mod changes;
 pub mod bundle;
+pub mod changes;
 pub mod clone_base;
 pub mod code_versions;
 pub(crate) mod config;
@@ -30,11 +30,11 @@ pub(crate) use push_target::add_push_refspecs;
 pub use push_target::{PushTarget, push_remote, push_target, settle_push_refspecs};
 pub(crate) mod queries;
 pub use queries::{HeadState, head_state};
-pub(crate) use queries::{config_value, git_path, is_bare_with_work_tree};
 pub use queries::{
     checked_out_branch, checkout_dirs, common_dir, git_dir, head_and_branch, latest_subject,
     log_stat, revision, symbolic_revision, verify_revision, worktree_root,
 };
+pub(crate) use queries::{config_value, git_path, is_bare_with_work_tree};
 pub mod checkpoint;
 mod reader;
 pub(crate) mod refs;

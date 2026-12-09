@@ -13,9 +13,7 @@ use crate::{
     },
     model::{Head, Workspace},
     process,
-    removal::{
-        IdleRestore, Inspection, InspectionPolicy, RemovalCheck, changed_files_preview,
-    },
+    removal::{IdleRestore, Inspection, InspectionPolicy, RemovalCheck, changed_files_preview},
 };
 
 /// Fill in the changed files `check` lists; `repo` is the checkout of the

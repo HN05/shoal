@@ -100,7 +100,6 @@ fn permissions() -> gix::open::Permissions {
     permissions
 }
 
-
 fn readable(repo: &gix::Repository) -> bool {
     let config = repo.config_snapshot();
     format_readable(&config)

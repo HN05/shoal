@@ -35,7 +35,6 @@ pub const REPOSITORY_ENV: [&str; 12] = [
     "GIT_PREFIX",
 ];
 
-
 /// Where `search_path` finds Git, for the checks that it is installed.
 pub fn find(search_path: &OsStr) -> Option<PathBuf> {
     crate::fsutil::executables::find_executable(OsStr::new(PROGRAM), search_path)

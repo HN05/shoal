@@ -19,6 +19,7 @@ use crate::{
 pub mod branch;
 pub mod check;
 mod copy;
+pub mod pulls;
 pub(super) mod target;
 
 impl Spaces {

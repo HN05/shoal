@@ -74,7 +74,7 @@ impl Spaces {
         let repo = self
             .linked_repository(daemon, launch, &positional, state)
             .await?;
-        workspace::ensure_link_in(&repo, positional.linked_repository()).await?;
+        crate::launches::repository::ensure_link_in(&repo, positional.linked_repository()).await?;
         match positional {
             StartTarget::Pull(pull) => {
                 let reading = (state.workspaces.as_slice(), fetches, caller);
@@ -146,7 +146,7 @@ impl Spaces {
         };
         if let ItemInput::Url(link) = pull {
             link.of_kind(crate::forge::items::link::ItemKind::Pr.into())?;
-            workspace::ensure_link_in(&repo, Some(link.repository())).await?;
+            crate::launches::repository::ensure_link_in(&repo, Some(link.repository())).await?;
         }
         Ok(repo)
     }
@@ -226,7 +226,7 @@ impl Spaces {
         hint: &str,
     ) -> Result<Repository> {
         let (repos, workspaces) = (&state.repositories, &state.workspaces);
-        let id = (shoal_core::launches::shape::directory_repository(launch, repos, workspaces)
+        let id = (crate::launches::repository::directory_repository(launch, repos, workspaces)
             .await?)
             .with_context(|| format!("no current registered repository; {hint}"))?;
         daemon
@@ -248,13 +248,16 @@ impl Spaces {
         let context = self.launch_read_context(&repo.id, caller).await?;
         let pull = daemon.items().pull_request(&context, &pull, caller).await?;
         match fetches {
-            true => workspace::pull_creation(workspaces, repo, pull, creation).await,
+            true => {
+                crate::launches::workspace::pulls::pull_creation(workspaces, repo, pull, creation)
+                    .await
+            }
             false => pull_settled(workspaces, repo, &pull, creation),
         }
     }
 }
 
-/// As [`workspace::pull_creation`] does, short of fetching its branches: a
+/// As [`crate::launches::workspace::pulls::pull_creation`] does, short of fetching its branches: a
 /// fork's head refuses what only a branch takes, and another PR opens its
 /// head branch, in the workspace that owns it if any.
 fn pull_settled(
@@ -266,7 +269,7 @@ fn pull_settled(
     if pull.fork {
         return workspace::ensure_fork_opens(pull, creation);
     }
-    workspace::pull_head_settled(workspaces, repo, pull, creation);
+    crate::launches::workspace::pulls::pull_head_settled(workspaces, repo, pull, creation);
     Ok(())
 }
 

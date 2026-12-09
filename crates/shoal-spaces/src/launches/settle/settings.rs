@@ -82,7 +82,7 @@ impl Spaces {
             Some(_) => self.launch_workspaces(daemon, round.caller).await?,
             None => Vec::new(),
         };
-        launches::shape::repository_target(launch, repository, &workspaces).await
+        crate::launches::repository::repository_target(launch, repository, &workspaces).await
     }
 }
 

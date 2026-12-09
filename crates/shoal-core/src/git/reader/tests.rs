@@ -292,7 +292,10 @@ async fn a_system_config_helper() {
     assert_eq!(value, Some(expected.clone()));
     let (_, handed) = crate::env::git::handed_down_value().unwrap();
     let (git, file) = handed.to_str().unwrap().split_once('\n').unwrap();
-    assert_eq!(git, crate::env::git::git_on_path().unwrap().to_str().unwrap());
+    assert_eq!(
+        git,
+        crate::env::git::git_on_path().unwrap().to_str().unwrap()
+    );
     assert!(file.ends_with(&format!("{expected}.gitconfig")), "{file}");
 }
 

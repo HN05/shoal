@@ -22,7 +22,6 @@ use crate::{
     repository::{NotRegistered, Selector, UnregisteredRemote},
     scope::Caller,
 };
-use shoal_core::launches;
 
 impl Spaces {
     /// The repository the arguments name, if they name one, whatever
@@ -67,7 +66,7 @@ impl Spaces {
             return remote_repository(&repos, linked, retry).await;
         }
         let state = self.launch_state(daemon, launch, caller).await?;
-        let inherited = launches::shape::inherited_repository(&state, launch).await?;
+        let inherited = crate::launches::repository::inherited_repository(&state, launch).await?;
         Ok(Found::Repository(inherited.map(|repository| repository.id)))
     }
 

@@ -270,7 +270,7 @@ pub fn named_issue(launch: &Launch) -> Result<Option<ItemInput>> {
 /// The repository the positional argument may name: a repository's, or a
 /// number, which names a repository of that name until the start decides it
 /// names an issue.
-pub(crate) fn positional_repository(launch: &Launch) -> Option<&str> {
+pub fn positional_repository(launch: &Launch) -> Option<&str> {
     match &launch.target {
         Some(StartTarget::Repository(named) | StartTarget::Number(named)) => Some(named),
         _ => None,
@@ -287,7 +287,7 @@ pub fn named_pull(launch: &Launch) -> Option<ItemInput> {
 }
 
 /// The issue, PR and CI run the arguments name by URL.
-pub(crate) fn linked_items(launch: &Launch) -> impl Iterator<Item = &ItemRef> {
+pub fn linked_items(launch: &Launch) -> impl Iterator<Item = &ItemRef> {
     let flagged = [&launch.issue, &launch.pr, &launch.ci]
         .into_iter()
         .filter_map(|item| match item {

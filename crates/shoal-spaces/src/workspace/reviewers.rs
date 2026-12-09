@@ -9,6 +9,7 @@ use shoal_refs::CommitId;
 
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::launches::workspace::pulls::fetch_pull_branch;
 use crate::{
     forge::PullRequest,
     git,
@@ -16,7 +17,6 @@ use crate::{
     protocol::{CommitStart, CreationOptions},
     scope::Caller,
 };
-use shoal_core::launches::workspace::fetch_pull_branch;
 
 impl Spaces {
     /// Create a reviewer's workspace named `name` at `commit` of
