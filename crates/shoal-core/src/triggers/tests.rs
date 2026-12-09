@@ -74,7 +74,6 @@ fn a_firing_fails_on_a_missing_lookup_or_a_value_its_flag_refuses() {
 #[test]
 fn reading_refuses_what_no_firing_could_launch() {
     for text in [
-        // A key no source or launch has.
         "[triggers.a]\non = 'timer'\nevery = '1h'\ncron = '* * * * *'",
         "[triggers.a]\non = 'cron'",
         "[triggers.a]\non = 'timer'\nevery = '1h'\nagent = 'Not An Agent'",
@@ -83,9 +82,7 @@ fn reading_refuses_what_no_firing_could_launch() {
         "[triggers.a]\non = 'timer'\nevery = '1h'\ntask = '{{ unclosed'",
         "[triggers.a]\non = 'timer'\nevery = '1h'\nfilter = [{ path = 'a' }]",
         "[triggers.Bad]\non = 'timer'\nevery = '1h'",
-        // A repository's trigger starts in that repository.
         "[triggers.a]\non = 'timer'\nevery = '1h'\nrepository = 'other'",
-        // A continuing launch needs a subject, and a space it starts.
         "[triggers.a]\non = 'timer'\nevery = '1h'\ncontinue = true\ntask = 'Look'",
         "[triggers.a]\non = 'timer'\nevery = '1h'\ncontinue = true\nin = '{{ space }}'",
     ] {

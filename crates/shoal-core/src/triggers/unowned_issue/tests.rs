@@ -74,7 +74,6 @@ fn set_keys_replace_the_defaults() {
         .unwrap();
     assert_eq!(launch.task, ["Look at main fails"]);
 
-    // A PR of its own takes the place of the matched issue.
     let own_pr = self::trigger(
         "[triggers.pr]\non = 'unowned_issue'\nlabel = 'x'\npr = 'https://github.com/o/r/pull/1'",
     );

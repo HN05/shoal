@@ -1,5 +1,3 @@
-//! A webhook request's signature: the HMAC-SHA256 of its body under the
-//! trigger's secret, in hex, in the header its scheme names.
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use shoal_protocol::triggers::WebhookRequest;
@@ -7,7 +5,6 @@ use shoal_protocol::triggers::WebhookRequest;
 use super::Signature;
 
 impl Signature {
-    /// The header, lowercased, that carries it.
     pub(crate) fn header(&self) -> &str {
         match self {
             Self::Forgejo => "x-forgejo-signature",
@@ -16,8 +13,6 @@ impl Signature {
         }
     }
 
-    /// Whether `request`, whose body was `body` as sent, carries the
-    /// signature of `body` under `secret`.
     pub fn verifies(&self, secret: &[u8], request: &WebhookRequest, body: &[u8]) -> bool {
         let Some(value) = request.header(self.header()) else {
             return false;

@@ -1,7 +1,3 @@
-//! Triggers: a `[triggers.NAME]` table pairs a source of events with a
-//! launch. A source produces firings, each with a JSON input document; the
-//! filter, the templates, the key and the launch read only that document,
-//! whatever its source.
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
@@ -30,28 +26,20 @@ use timer::{ClockTime, Day, Timer};
 use unowned_issue::UnownedIssue;
 use webhook::Webhook;
 
-/// How long a key keeps a repeat from running when the trigger sets none.
 pub(crate) const KEY_WINDOW: Span = Span::from_secs(10 * 60);
 
-/// One `[triggers.NAME]` table, whose keys config writes flat: the
-/// source's beside the launch's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Written", into = "Written")]
 pub struct Trigger {
     pub source: Source,
     pub launch: LaunchKeys,
-    /// Whether a firing sends its task to the agent of the live space the
-    /// trigger started for the same subject, the PR or issue its launch
-    /// starts on, instead of starting another.
     pub continues: bool,
     pub overlap: Overlap,
     pub filter: Vec<Condition>,
-    /// What a firing is about, whose repeat within `key_window` is dropped.
     pub key: Option<Template>,
     pub key_window: Span,
 }
 
-/// Where a trigger's firings come from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     Timer(Timer),
@@ -70,9 +58,6 @@ impl Source {
         }
     }
 
-    /// What its firings overlap as when the trigger sets no `overlap`:
-    /// each issue's or PR's run is its own, so a polling source runs them
-    /// in parallel, as a trigger that `continues` runs each subject's.
     fn overlap(&self, continues: bool) -> Overlap {
         match self {
             Self::UnownedIssue(_) | Self::PullRequest(_) => Overlap::Parallel,
@@ -81,8 +66,6 @@ impl Source {
         }
     }
 
-    /// How long a key keeps a repeat from running when the trigger sets no
-    /// `key_window`.
     fn key_window(&self) -> Span {
         match self {
             Self::UnownedIssue(_) => unowned_issue::KEY_WINDOW,
@@ -91,9 +74,6 @@ impl Source {
         }
     }
 
-    /// When it fires next, counting from `counted_from`, for a trigger that
-    /// last fired at `last_fired`; none for a source that fires when an
-    /// event arrives.
     pub fn next(&self, counted_from: UnixTime, last_fired: Option<UnixTime>) -> Option<UnixTime> {
         match self {
             Self::Timer(timer) => Some(timer.next(counted_from, last_fired)),
@@ -101,11 +81,6 @@ impl Source {
         }
     }
 
-    /// The input of the firing of the trigger `name` that `shoal trigger
-    /// run` makes at `now`, after the firing at `previous`: a webhook's
-    /// that of the sample `request`, else of an empty one, whose signature
-    /// it never checks. A polling source fires once for each issue or PR
-    /// it matches instead, with that item's input.
     pub fn manual_input(
         &self,
         name: &str,
@@ -135,7 +110,6 @@ impl Source {
 }
 
 impl Trigger {
-    /// The `[secrets]` entry its requests sign with, if any.
     pub fn signing_secret(&self) -> Option<&str> {
         match &self.source {
             Source::Webhook(webhook) => {
@@ -148,22 +122,16 @@ impl Trigger {
 
 states!(
     #[derive(Default)]
-    /// What a firing that would start a new space does while the space of
-    /// the trigger's last run still has its agent running or queued.
     Overlap {
-        /// It is dropped, and recorded as skipped.
         #[default]
         Skip => "skip",
-        /// It launches once that agent stops.
         Queue => "queue",
-        /// It launches at once.
         Parallel => "parallel",
     }
 );
 
 pub type Triggers = BTreeMap<String, Trigger>;
 
-/// Refuse a trigger name `shoal trigger` could not take.
 pub(crate) fn validate(triggers: &Triggers) -> Result<()> {
     for name in triggers.keys() {
         crate::validate::lowercase_name("trigger", name)
@@ -172,8 +140,6 @@ pub(crate) fn validate(triggers: &Triggers) -> Result<()> {
     Ok(())
 }
 
-/// Refuse a global polling trigger that names no repository whose issues
-/// or PRs it matches, before any firing could.
 pub(crate) fn validate_global(triggers: &Triggers) -> Result<()> {
     for (name, trigger) in triggers {
         let polls = matches!(
@@ -189,7 +155,6 @@ pub(crate) fn validate_global(triggers: &Triggers) -> Result<()> {
     Ok(())
 }
 
-/// A `[triggers.NAME]` table as config writes it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Written {
@@ -266,7 +231,6 @@ struct Written {
     key_window: Option<Span>,
 }
 
-/// `at`: one time of day or a list of them.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 enum ClockTimes {
@@ -347,7 +311,6 @@ impl TryFrom<Written> for Trigger {
     }
 }
 
-/// Refuse each of `keys` that is set and that `source` does not take.
 fn refuse_keys(source: SourceKind, keys: &[(&str, bool)]) -> Result<()> {
     let taken = takes_keys(source);
     match (keys.iter()).find(|(key, set)| *set && !taken.contains(key)) {
@@ -356,7 +319,6 @@ fn refuse_keys(source: SourceKind, keys: &[(&str, bool)]) -> Result<()> {
     }
 }
 
-/// The keys of its own that a `source` trigger takes.
 fn takes_keys(source: SourceKind) -> &'static [&'static str] {
     match source {
         SourceKind::Timer => &["every", "at", "days", "timezone", "catch_up"],
@@ -367,7 +329,6 @@ fn takes_keys(source: SourceKind) -> &'static [&'static str] {
 }
 
 impl Written {
-    /// Each key some source takes, with whether the table sets it.
     fn source_keys(&self) -> [(&'static str, bool); 14] {
         [
             ("every", self.every.is_some()),
@@ -431,7 +392,6 @@ impl From<Trigger> for Written {
     }
 }
 
-/// The keys a source writes in its trigger's table.
 struct SourceKeys {
     on: SourceKind,
     every: Option<Span>,

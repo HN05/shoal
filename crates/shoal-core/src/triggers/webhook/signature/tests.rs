@@ -44,13 +44,11 @@ fn each_scheme_reads_the_hmac_of_the_body_from_its_header() {
 #[test]
 fn a_missing_or_malformed_signature_fails() {
     let github = Signature::Github;
-    // GitHub's header names its algorithm.
     assert!(!github.verifies(SECRET, &signed("X-Hub-Signature-256", HEX), BODY));
     assert!(!github.verifies(SECRET, &WebhookRequest::default(), BODY));
     let forgejo = Signature::Forgejo;
     assert!(!forgejo.verifies(SECRET, &signed("X-Forgejo-Signature", &HEX[1..]), BODY));
     let plus = format!("+{}", &HEX[2..]);
     assert!(!forgejo.verifies(SECRET, &signed("X-Forgejo-Signature", &plus), BODY));
-    // Another scheme's header is not this one's.
     assert!(!forgejo.verifies(SECRET, &signed("X-Gitea-Signature", HEX), BODY));
 }

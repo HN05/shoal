@@ -1,32 +1,21 @@
-//! The `pull_request` source: open PRs of a repository that carry a label,
-//! request a reviewer or are ready for review. Its input document names the
-//! PR. A trigger that sets no key keys a firing by the PR's URL and head
-//! commit, so each head starts one run. One that consumes its label has no
-//! default key, since each addition of the label is one request.
+//! A trigger that consumes its label has no default key, since each addition
+//! of the label is one request.
 use anyhow::{Result, ensure};
 use serde_json::json;
 
 use super::{input::Input, launch::LaunchKeys, template::Template};
 use crate::span::Span;
 
-/// How long a run for a PR's head keeps another from starting for it, when
-/// the trigger sets no `key_window`: as long as a PR commonly stays open.
+/// As long as a PR commonly stays open.
 pub(crate) const KEY_WINDOW: Span = Span::from_secs(30 * 24 * 3600);
 
-/// The launch's `pr` when the trigger names no issue, PR or workspace.
 const MATCHED_PR: &str = "{{ pull_request.url }}";
 
-/// Which open PRs a `pull_request` trigger matches. A PR meets every
-/// condition the trigger sets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PullRequest {
-    /// A label the PR carries.
     pub label: Option<String>,
-    /// A login the PR requests a review from.
     pub requested_reviewer: Option<String>,
-    /// Whether the PR is a draft.
     pub draft: Option<bool>,
-    /// Whether a firing removes `label` from the PR once it ran.
     pub consume: bool,
 }
 
@@ -56,8 +45,6 @@ impl PullRequest {
         })
     }
 
-    /// Its `label`, `requested_reviewer`, `draft` and `consume` as config
-    /// writes them.
     pub(crate) fn written(&self) -> (Option<String>, Option<String>, Option<bool>, Option<bool>) {
         (
             self.label.clone(),
@@ -67,21 +54,15 @@ impl PullRequest {
         )
     }
 
-    /// Whether a PR with `labels` carries the trigger's label, whatever its
-    /// case; any PR does when the trigger sets none.
     pub fn carries_label(&self, labels: &[String]) -> bool {
         (self.label.as_deref())
             .is_none_or(|label| labels.iter().any(|l| l.eq_ignore_ascii_case(label)))
     }
 
-    /// Whether a PR with `labels`, a draft or not, meets the conditions a
-    /// listing of open PRs shows.
     pub fn matches_listed(&self, labels: &[String], draft: bool) -> bool {
         self.carries_label(labels) && self.draft.is_none_or(|wanted| wanted == draft)
     }
 
-    /// The label of `pull` a firing removes: the trigger's, as the PR
-    /// spells it, when the trigger consumes it.
     pub fn consumed_label<'a>(&self, pull: &'a Pull) -> Option<&'a str> {
         let label = self.label.as_deref().filter(|_| self.consume)?;
         (pull.labels.iter())
@@ -89,7 +70,6 @@ impl PullRequest {
             .map(String::as_str)
     }
 
-    /// Whether `pull` meets every condition.
     pub fn matches(&self, pull: &Pull) -> bool {
         let requested = (self.requested_reviewer.as_deref()).is_none_or(|reviewer| {
             (pull.requested_reviewers.iter()).any(|login| login.eq_ignore_ascii_case(reviewer))
@@ -98,8 +78,6 @@ impl PullRequest {
     }
 }
 
-/// Start on the matched PR when `launch` names no issue, PR or workspace of
-/// its own.
 pub(crate) fn default_launch(launch: &mut LaunchKeys) -> Result<()> {
     if launch.issue.is_none() && launch.pr.is_none() && launch.in_space.is_none() {
         launch.pr = Some(MATCHED_PR.parse::<Template>()?);
@@ -107,7 +85,6 @@ pub(crate) fn default_launch(launch: &mut LaunchKeys) -> Result<()> {
     Ok(())
 }
 
-/// An open PR as the source reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pull {
     pub number: u64,
@@ -115,22 +92,13 @@ pub struct Pull {
     pub title: String,
     pub labels: Vec<String>,
     pub draft: bool,
-    /// Its head branch.
     pub head: String,
-    /// The commit its head branch points to.
     pub head_sha: String,
-    /// Its base branch.
     pub base: String,
-    /// Who opened it.
     pub author: Option<String>,
-    /// The logins and teams it requests a review from.
     pub requested_reviewers: Vec<String>,
 }
 
-/// The input of the firing of the trigger `name`, whose source is
-/// `source`, for `pull`: `pull_request` with its `number`, `url`, `title`,
-/// `labels`, `draft`, `head`, `head_sha`, `base`, `author` and
-/// `requested_reviewers`, and `trigger`.
 pub fn input(name: &str, source: &PullRequest, pull: &Pull) -> Input {
     let document = json!({
         "trigger": name,

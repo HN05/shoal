@@ -1,5 +1,3 @@
-//! A trigger's templates: text with `{{ path }}` lookups into a firing's
-//! input document and nothing else, no conditionals, loops or functions.
 use std::{fmt, str::FromStr};
 
 use anyhow::{Result, bail, ensure};
@@ -11,7 +9,6 @@ use super::{
     path::Path,
 };
 
-/// A template as config writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Template {
     text: String,
@@ -24,7 +21,6 @@ enum Part {
     Lookup(Path),
 }
 
-/// Why a template could not render: the path that reached no value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Missing(pub(crate) Path);
 
@@ -42,24 +38,18 @@ impl Template {
         &self.text
     }
 
-    /// Whether it looks anything up, so only a firing knows its value.
     pub(crate) fn is_static(&self) -> bool {
         !(self.parts.iter()).any(|part| matches!(part, Part::Lookup(_)))
     }
 
-    /// The text with each lookup replaced by the value its path reaches in
-    /// `input`: a string or number as text, an object or array as JSON.
     pub fn render(&self, input: &Input) -> Result<String, Missing> {
         self.render_with(input, false)
     }
 
-    /// [`Self::render`] with each value an outside request sent between
-    /// the delimiters of its request, so that text reads as data.
     pub(crate) fn render_marked(&self, input: &Input) -> Result<String, Missing> {
         self.render_with(input, true)
     }
 
-    /// The request whose data a lookup of it reads in `input`, if any.
     pub(crate) fn request_read<'a>(&self, input: &'a Input) -> Option<&'a Request> {
         (self.parts.iter()).find_map(|part| match part {
             Part::Lookup(path) => input.request_read_by(path),
@@ -120,8 +110,6 @@ impl FromStr for Template {
     }
 }
 
-/// The text `between` lookups of `template`, none when empty, refusing a
-/// `}}` that closes no `{{`.
 fn text_part(between: &str, template: &str) -> Result<Option<Part>> {
     ensure!(
         !between.contains("}}"),

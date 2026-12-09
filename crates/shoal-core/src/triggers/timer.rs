@@ -1,7 +1,5 @@
-//! The `timer` source: firings at clock times on chosen days, or at an
-//! interval from the last firing, in the local time zone or the one the
-//! trigger names. Its schedule is a pure function of the times the daemon
-//! records, so a restart neither resets nor repeats it.
+//! The schedule is a pure function of the times the daemon records, so a
+//! restart neither resets nor repeats it.
 use std::{fmt, str::FromStr};
 
 use anyhow::{Context, Result, ensure};
@@ -15,39 +13,31 @@ use serde_json::{Value, json};
 
 use crate::{span::Span, time::UnixTime};
 
-/// The longest a schedule of clock times can go without one: a week, with
-/// a day to spare for a time a daylight-saving change moves.
+/// A week, with a day to spare for a time a daylight-saving change moves.
 const SEARCH_DAYS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Timer {
     pub(crate) schedule: Schedule,
-    /// The IANA name of its time zone; the local one when none.
     pub(crate) timezone: Option<String>,
-    /// How old a missed firing may be and still run once the daemon is
-    /// back: one interval for `every`, 24 hours for `at`, unless set.
     pub(crate) catch_up: Span,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Schedule {
-    /// The interval from the last firing.
     Every(Span),
-    /// The clock times, earliest first, on the days it fires.
     At {
         times: Vec<ClockTime>,
         days: Vec<Day>,
     },
 }
 
-/// A time of day as config writes it, `HH:MM`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ClockTime {
     hour: i8,
     minute: i8,
 }
 
-/// A day of the week as config writes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Day {
@@ -60,22 +50,14 @@ pub(crate) enum Day {
     Sun,
 }
 
-/// What the scheduled times since a timer last counted ask for at a moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Due {
-    /// The scheduled time to fire for now, the newest missed one within
-    /// `catch_up`.
     pub fire: Option<UnixTime>,
-    /// The first and last of the scheduled times it skips, too old to
-    /// catch up.
     pub skipped: Option<(UnixTime, UnixTime)>,
-    /// The newest scheduled time it handled, from which it counts next.
     pub counted_to: UnixTime,
 }
 
 impl Timer {
-    /// A timer firing every `every` or at the clock times `at` on `days`,
-    /// every day without them, in `timezone`, catching up within `catch_up`.
     pub(crate) fn new(
         every: Option<Span>,
         at: Option<Vec<ClockTime>>,
@@ -124,8 +106,6 @@ impl Timer {
             .unwrap_or_else(TimeZone::system)
     }
 
-    /// The first scheduled time after `counted_from`, for a timer that
-    /// last fired at `last_fired`.
     pub fn next(&self, counted_from: UnixTime, last_fired: Option<UnixTime>) -> UnixTime {
         match &self.schedule {
             Schedule::Every(every) => {
@@ -138,8 +118,6 @@ impl Timer {
         }
     }
 
-    /// The newest scheduled time at or before `now`, for a timer that last
-    /// fired at `last_fired` and counts from `counted_from`.
     fn latest(
         &self,
         counted_from: UnixTime,
@@ -157,9 +135,6 @@ impl Timer {
         }
     }
 
-    /// What the scheduled times after `counted_from` and up to `now` ask
-    /// for: the newest fires when it is at most `catch_up` old, and every
-    /// other one is skipped.
     pub fn due(
         &self,
         counted_from: UnixTime,
@@ -188,8 +163,6 @@ impl Timer {
         })
     }
 
-    /// The first of `times` on `days` after `from`, or the last at or
-    /// before it when not `after`.
     fn clock_times(
         &self,
         times: &[ClockTime],
@@ -220,9 +193,6 @@ impl Timer {
         from
     }
 
-    /// A firing's input document: the time it was scheduled for, the time
-    /// it fired, the last firing before it and the trigger's name, as
-    /// RFC 3339 times in the timer's zone.
     pub fn input(
         &self,
         trigger: &str,
@@ -249,7 +219,6 @@ impl Timer {
     }
 }
 
-/// The day after `date`, or before it when `back`.
 fn step(date: Date, back: bool) -> Date {
     let stepped = if back {
         date.yesterday()
@@ -259,9 +228,8 @@ fn step(date: Date, back: bool) -> Date {
     stepped.unwrap_or(date)
 }
 
-/// When `time` on `date` happens in `zone`: the earlier of a time that
-/// occurs twice, and the next valid minute for one a daylight-saving change
-/// skips.
+/// The earlier of a time that occurs twice, and the next valid minute for one
+/// a daylight-saving change skips.
 fn instant(zone: &TimeZone, date: Date, time: ClockTime) -> UnixTime {
     let mut datetime: DateTime = date.at(time.hour, time.minute, 0, 0);
     // A gap lasts at most a day, in minutes.
@@ -297,8 +265,6 @@ impl Day {
 }
 
 impl ClockTime {
-    /// The first time after `from` that the local clock shows this time,
-    /// as a daily timer fires at it.
     pub fn next_local(self, from: UnixTime) -> UnixTime {
         let daily = Timer {
             schedule: Schedule::At {

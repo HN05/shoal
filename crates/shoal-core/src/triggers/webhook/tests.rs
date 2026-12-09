@@ -42,7 +42,6 @@ fn a_json_request_is_its_payload_beside_its_text_headers_and_query() {
     assert_eq!(document["trigger"], "triage");
     assert!(document["received_at"].is_string());
     assert!(input.default_key.is_none());
-    // A task marks what the request sent, never the trigger's own name.
     let path = |text: &str| text.parse().unwrap();
     assert!(input.request_read_by(&path("payload.issue")).is_some());
     assert!(input.request_read_by(&path("headers")).is_some());
@@ -110,13 +109,11 @@ fn a_webhook_reads_its_signature_and_writes_what_it_reads() {
 #[test]
 fn reading_refuses_a_signature_no_request_could_carry() {
     for text in [
-        // A secret's signature says where requests carry it.
         "[triggers.a]\non = 'webhook'\nsecret = 'HOOK'",
         "[triggers.a]\non = 'webhook'\nsignature = 'github'",
         "[triggers.a]\non = 'webhook'\nsecret = 'HOOK'\nsignature = 'hmac-sha256'",
         "[triggers.a]\non = 'webhook'\nsecret = 'HOOK'\nsignature = 'github'\nsignature_header = 'X-S'",
         "[triggers.a]\non = 'webhook'\nsecret = 'HOOK'\nsignature = 'hmac-sha256'\nsignature_header = 'X S'",
-        // Each source takes only its own keys.
         "[triggers.a]\non = 'webhook'\nevery = '1h'",
         "[triggers.a]\non = 'timer'\nevery = '1h'\nsecret = 'HOOK'\nsignature = 'github'",
     ] {

@@ -88,13 +88,11 @@ fn a_pr_meets_every_condition_the_trigger_sets() {
     };
     let pull = pull();
     assert!(source(None, None, None).matches(&pull));
-    // Labels and logins match whatever their case.
     assert!(source(Some("review"), Some("claude-dev"), Some(false)).matches(&pull));
     assert!(!source(Some("other"), None, None).matches(&pull));
     assert!(!source(None, Some("bob"), None).matches(&pull));
     assert!(!source(None, None, Some(true)).matches(&pull));
 
-    // A listing shows labels and drafts, not reviewers.
     let reviewer = source(Some("review"), Some("bob"), None);
     assert!(reviewer.matches_listed(&pull.labels, pull.draft));
     assert!(!reviewer.matches(&pull));

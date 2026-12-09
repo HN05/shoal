@@ -5,8 +5,6 @@ use crate::{span::Span, time::UnixTime};
 
 const OSLO: &str = "Europe/Oslo";
 
-/// The instant of `hour:minute` on the given day in Oslo, the earlier of
-/// two.
 fn oslo(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> UnixTime {
     let zone = TimeZone::get(OSLO).unwrap();
     let timestamp = (zone.to_ambiguous_timestamp(date(year, month, day).at(hour, minute, 0, 0)))
@@ -41,10 +39,8 @@ fn weekdays() -> Option<Vec<Day>> {
 #[test]
 fn clock_times_fire_on_their_days() {
     let timer = at(&["09:00", "14:00"], weekdays(), None);
-    // Monday 2026-11-16, 10:00.
     let monday = oslo(2026, 11, 16, 10, 0);
     assert_eq!(timer.next(monday, None), oslo(2026, 11, 16, 14, 0));
-    // Friday afternoon waits for Monday morning.
     let friday = oslo(2026, 11, 20, 15, 0);
     assert_eq!(timer.next(friday, None), oslo(2026, 11, 23, 9, 0));
     let daily = at(&["09:00"], None, None);
@@ -56,10 +52,8 @@ fn every_counts_from_the_last_firing() {
     let timer = every("1h");
     let fired = oslo(2026, 11, 16, 10, 7);
     assert_eq!(timer.next(fired, Some(fired)), oslo(2026, 11, 16, 11, 7));
-    // Counting from later, such as a resume, leaves out the times before it.
     let resumed = oslo(2026, 11, 16, 13, 30);
     assert_eq!(timer.next(resumed, Some(fired)), oslo(2026, 11, 16, 14, 7));
-    // Never fired: one interval after it began counting.
     assert_eq!(timer.next(fired, None), oslo(2026, 11, 16, 11, 7));
 }
 
@@ -71,7 +65,6 @@ fn a_due_time_fires_once_and_older_missed_ones_are_skipped() {
         timer.due(counted, Some(counted), oslo(2026, 11, 13, 20, 0)),
         None
     );
-    // On time.
     let now = oslo(2026, 11, 14, 9, 0);
     assert_eq!(
         timer.due(counted, Some(counted), now),
@@ -81,7 +74,6 @@ fn a_due_time_fires_once_and_older_missed_ones_are_skipped() {
             counted_to: now,
         })
     );
-    // Down for three days: the newest runs within a day, the others skip.
     let now = oslo(2026, 11, 16, 12, 0);
     assert_eq!(
         timer.due(counted, Some(counted), now),
@@ -91,7 +83,6 @@ fn a_due_time_fires_once_and_older_missed_ones_are_skipped() {
             counted_to: oslo(2026, 11, 16, 9, 0),
         })
     );
-    // Back after the newest is older than catch_up: all skip.
     let short = at(&["09:00"], None, Some("1h".parse().unwrap()));
     assert_eq!(
         short.due(counted, Some(counted), now),
@@ -107,7 +98,6 @@ fn a_due_time_fires_once_and_older_missed_ones_are_skipped() {
 fn every_catches_up_within_one_interval() {
     let timer = every("1h");
     let fired = oslo(2026, 11, 16, 10, 0);
-    // 11:00 and 12:00 were missed; 12:00 is within an hour of 12:30.
     let due = timer
         .due(fired, Some(fired), oslo(2026, 11, 16, 12, 30))
         .unwrap();
@@ -169,6 +159,5 @@ fn a_clock_time_comes_next_within_a_day_on_the_local_clock() {
     let next = time.next_local(from);
     assert!(next > from && next.duration_since(from).as_secs() <= 25 * 3600);
     assert!(next.local_minutes().ends_with(" 14:30"), "{next}");
-    // At that time, the next is the following day's.
     assert!(time.next_local(next) > next + std::time::Duration::from_secs(22 * 3600));
 }

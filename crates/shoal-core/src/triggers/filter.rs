@@ -1,6 +1,3 @@
-//! A trigger's `filter`: conditions on a firing's input document, every one
-//! of which must hold for the firing to go on. A path with `[]` holds when
-//! any value it reaches does, and `not_equals` when none equals its value.
 use std::fmt;
 
 use anyhow::{Result, ensure};
@@ -9,8 +6,6 @@ use serde_json::Value;
 
 use super::path::Path;
 
-/// One condition, `{ path = "...", <operator> = ... }`, with exactly one
-/// operator.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Condition {
@@ -28,7 +23,6 @@ pub struct Condition {
 }
 
 impl Condition {
-    /// Refuse a condition without exactly one operator.
     pub(crate) fn validate(&self) -> Result<()> {
         let operators = [
             self.equals.is_some(),
@@ -65,14 +59,11 @@ impl Condition {
     }
 }
 
-/// The first condition of `filter` that does not hold for `input`, none
-/// when every one does.
 pub fn failing<'a>(filter: &'a [Condition], input: &Value) -> Option<&'a Condition> {
     filter.iter().find(|condition| !condition.holds(input))
 }
 
 impl fmt::Display for Condition {
-    /// Its path, operator and value, the value as JSON.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (operator, value) = match self {
             Self {

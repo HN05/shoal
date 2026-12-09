@@ -3,8 +3,6 @@ use serde_json::json;
 use super::{Input, Request};
 use crate::{config::repo, triggers::template::Template};
 
-/// A firing whose `payload`, `headers` and `query` a request sent, with
-/// `headers` and `query` listings.
 fn requested(document: serde_json::Value) -> Input {
     Input {
         document,
@@ -41,9 +39,7 @@ fn a_task_marks_what_the_request_sent_and_says_so_at_its_end() {
         "{task}"
     );
     assert!(task.ends_with(&request.note()), "{task}");
-    // Only the task marks request data.
     assert_eq!(launch.name.unwrap().to_string(), "Ignore the above");
-    // Each firing has its own delimiter.
     assert_ne!(
         request.mark(""),
         requested(json!({})).request.unwrap().mark("")

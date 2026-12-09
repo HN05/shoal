@@ -1,14 +1,9 @@
-//! A path into a firing's input document, such as `payload.issue.number`,
-//! `payload.labels.0.name` or `payload.labels[].name`: keys of objects and
-//! indexes of arrays, separated by dots, where `[]` after a key reaches
-//! every element of the array there.
 use std::{fmt, str::FromStr};
 
 use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// A path as config writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Path {
     text: String,
@@ -17,20 +12,15 @@ pub(crate) struct Path {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Step {
-    /// An object's key, or an array's index when it is a number.
     Key(String),
-    /// Every element of an array.
     Each,
 }
 
 impl Path {
-    /// Whether it reaches every element of an array, so it may name several
-    /// values.
     pub(crate) fn fans_out(&self) -> bool {
         self.steps.contains(&Step::Each)
     }
 
-    /// Its first key, a top-level key of the document.
     pub(crate) fn top(&self) -> &str {
         match self.steps.first() {
             Some(Step::Key(key)) => key,
@@ -39,13 +29,10 @@ impl Path {
         }
     }
 
-    /// Whether it names only a top-level key.
     pub(crate) fn is_top(&self) -> bool {
         self.steps.len() == 1
     }
 
-    /// Every value it reaches in `document`; none where a step finds
-    /// nothing, and `null` counts as nothing.
     pub(crate) fn values<'a>(&self, document: &'a Value) -> Vec<&'a Value> {
         let mut reached = vec![document];
         for step in &self.steps {
@@ -58,7 +45,6 @@ impl Path {
         reached
     }
 
-    /// The one value a path without `[]` reaches in `document`.
     pub(crate) fn value<'a>(&self, document: &'a Value) -> Option<&'a Value> {
         self.values(document).into_iter().next()
     }
