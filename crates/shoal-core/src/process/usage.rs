@@ -5,6 +5,7 @@ use anyhow::{Context, Result, ensure};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reading {
     pub parent: u32,
+    /// CPU time it used itself, in nanoseconds.
     pub cpu: u64,
     /// CPU time of the children it has waited for and theirs, in
     /// nanoseconds, so short-lived children count once they are reaped.
@@ -33,12 +34,14 @@ pub fn tree_memory(root: u32) -> Result<u64> {
     Ok(memory)
 }
 
+/// The bytes `pid` swapped out, zero where that cannot be read.
 #[cfg(target_os = "linux")]
 fn swapped(pid: u32) -> u64 {
     let status = std::fs::read_to_string(format!("/proc/{pid}/status"));
     status.ok().and_then(|status| vm_swap(&status)).unwrap_or(0)
 }
 
+/// The `VmSwap` line of a process's status, in bytes.
 #[cfg(target_os = "linux")]
 fn vm_swap(status: &str) -> Option<u64> {
     let line = status

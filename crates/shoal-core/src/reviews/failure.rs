@@ -296,6 +296,7 @@ pub(super) fn truthy(value: &Value) -> bool {
     }
 }
 
+/// The first `limit` bytes of `text`, cut at a character boundary.
 pub(super) fn head(text: &str, limit: usize) -> &str {
     let mut end = text.len().min(limit);
     while !text.is_char_boundary(end) {
@@ -304,6 +305,7 @@ pub(super) fn head(text: &str, limit: usize) -> &str {
     &text[..end]
 }
 
+/// The last `limit` bytes of `bytes`, as text.
 pub(super) fn tail(bytes: &[u8], limit: usize) -> String {
     String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(limit)..]).into_owned()
 }

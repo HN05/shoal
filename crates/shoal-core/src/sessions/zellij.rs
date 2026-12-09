@@ -1090,8 +1090,8 @@ fn parse_sessions(listed: &str) -> Vec<String> {
         .collect()
 }
 
-/// Zellij keeps no `/` in a name, and the name leaves room in the socket path
-/// for the `-2`, `-3` it takes while taken.
+/// Zellij keeps no `/` in a name, and the name leaves `room` bytes in the
+/// socket path for the `-2`, `-3` it takes while taken.
 fn free_session_name(label: &str, room: usize, taken: &[String]) -> String {
     let label = label.replace('/', "_");
     let named = |n: u32| {

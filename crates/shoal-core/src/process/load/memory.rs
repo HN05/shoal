@@ -73,6 +73,8 @@ pub struct MemoryReading {
     /// free of it; none without swap, or off Linux. No level reads it.
     pub swap: Option<Memory>,
     pub stall: Option<Stall>,
+    /// The pages swapped in since boot; none off Linux, or where the kernel
+    /// does not count them.
     pub swap_ins: Option<u64>,
     pub work: Option<WorkMemory>,
     pub pressure: MemoryPressure,
@@ -139,6 +141,7 @@ fn machine(levels: &MemoryLevels) -> Result<MemoryReading> {
     })
 }
 
+/// The machine's RAM in bytes, without swap.
 #[cfg(target_os = "linux")]
 pub fn ram() -> Result<u64> {
     let text = std::fs::read_to_string("/proc/meminfo").context("read memory availability")?;
@@ -256,6 +259,8 @@ fn vmstat_swap_ins(text: &str) -> Option<u64> {
         .ok()
 }
 
+/// The pages swapped in per second between two counts, `previous` and
+/// `current`, taken `elapsed` apart.
 pub fn swap_in_rate(previous: u64, current: u64, elapsed: std::time::Duration) -> Option<f64> {
     let pages = current.checked_sub(previous)?;
     let seconds = elapsed.as_secs_f64();
@@ -370,6 +375,7 @@ fn machine(_levels: &MemoryLevels) -> Result<MemoryReading> {
     })
 }
 
+/// The machine's RAM in bytes, without swap.
 #[cfg(target_os = "macos")]
 pub fn ram() -> Result<u64> {
     sysctl::read(c"hw.memsize")
