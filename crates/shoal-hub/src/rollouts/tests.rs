@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::rollouts::Stage;
 
-use super::{view, why_cancelled};
+use shoal_core::update::Target;
+
+use super::{asked, view, why_cancelled};
 use crate::{rollouts::record::HubRollout, time::UnixTime};
 
 #[test]
@@ -35,4 +37,15 @@ fn a_cancelled_rollout_names_the_state_too_new_for_its_release() {
     let why = why_cancelled("laptop", "1.1.0", &Stage::CantRead { state: 11 });
 
     assert!(why.contains("laptop keeps state at version 11"), "{why}");
+}
+
+#[test]
+fn the_latest_release_asks_for_a_rollout_only_once_it_is_newer() {
+    assert_eq!(
+        asked(&Target::Latest, "1.1.0", "1.0.0").unwrap(),
+        Some("1.1.0")
+    );
+    assert_eq!(asked(&Target::Latest, "1.0.0", "1.0.0").unwrap(), None);
+    let running = Target::Exact("1.0.0".into());
+    assert_eq!(asked(&running, "1.0.0", "1.0.0").unwrap(), Some("1.0.0"));
 }

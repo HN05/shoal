@@ -101,6 +101,49 @@ pub(crate) fn request(current: Option<&HubRollout>, request: Request<'_>) -> Dec
     }
 }
 
+/// Decide the rollout once the hub's daemon started on `running`: forget
+/// one whose release it runs, stage again one whose stage ran, and switch
+/// again to one whose switch the restart cut off.
+pub(crate) fn resumed(current: Option<&HubRollout>, running: &str) -> Decision {
+    match current {
+        Some(rollout) if rollout.target == running => Decision {
+            record: Change::Delete,
+            steps: Vec::new(),
+        },
+        Some(rollout) if rollout.end.is_none() => Decision {
+            record: Change::Keep,
+            steps: vec![Step::StageOwn {
+                version: rollout.target.clone(),
+            }],
+        },
+        Some(rollout) if rollout.end == Some(End::Switch) => Decision {
+            record: Change::Keep,
+            steps: vec![Step::Switch],
+        },
+        _ => Decision::keep(),
+    }
+}
+
+/// Decide that the hub's switch to `version` failed with `error`: the
+/// rollout ends without it, so a later request stages the release again.
+pub(crate) fn switch_failed(
+    current: Option<&HubRollout>,
+    version: &str,
+    error: String,
+) -> Decision {
+    let Some(rollout) =
+        current.filter(|rollout| rollout.target == version && rollout.end == Some(End::Switch))
+    else {
+        return Decision::keep();
+    };
+    let mut rollout = rollout.clone();
+    let stage = Stage::Failed { error };
+    let hub = rollout.hub.clone();
+    rollout.machines.insert(hub.clone(), stage.clone());
+    rollout.end = None;
+    cancel(rollout, &hub, stage)
+}
+
 /// What a machine's stage of a release found: the version of the state the
 /// release writes, or the stage that keeps the machine from it.
 #[derive(Debug, Clone, PartialEq, Eq)]

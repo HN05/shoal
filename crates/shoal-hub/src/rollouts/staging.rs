@@ -65,41 +65,6 @@ impl Hub {
         Ok(Staging::Staged { schema })
     }
 
-    /// Wait until Homebrew installed `version` here, while `still` holds,
-    /// and say what that staged; none once `still` no longer holds.
-    pub(crate) async fn upgraded(
-        &self,
-        version: &str,
-        still: impl Fn() -> bool,
-    ) -> Option<Staging> {
-        let _ = self;
-        loop {
-            tokio::time::sleep(UPGRADE_POLL).await;
-            if !still() {
-                return None;
-            }
-            let installed = match installed_version().await {
-                Ok(installed) => installed,
-                Err(error) => {
-                    log!("hub: the release Homebrew installed was not read: {error:#}");
-                    continue;
-                }
-            };
-            if installed == version {
-                return Some(homebrew_staged(version).await.unwrap_or_else(|error| {
-                    Staging::Not(Stage::Failed {
-                        error: crate::shown(&format!("{error:#}")),
-                    })
-                }));
-            }
-            if update::is_newer(&installed, version).unwrap_or(false) {
-                return Some(Staging::Not(Stage::Failed {
-                    error: format!("Homebrew installed Shoal {installed} instead of {version}"),
-                }));
-            }
-        }
-    }
-
     /// Install the release the state directory keeps of `version` over
     /// this machine's downloaded installation, from which it then goes. One
     /// that Homebrew installed has it in place already.
@@ -128,6 +93,36 @@ impl Hub {
 
 /// The version of the Shoal this daemon runs.
 const OWN_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Wait until Homebrew installed `version` here, while `still` holds,
+/// and say what that staged; none once `still` no longer holds.
+pub(crate) async fn upgraded(version: &str, still: impl Fn() -> bool) -> Option<Staging> {
+    loop {
+        tokio::time::sleep(UPGRADE_POLL).await;
+        if !still() {
+            return None;
+        }
+        let installed = match installed_version().await {
+            Ok(installed) => installed,
+            Err(error) => {
+                log!("hub: the release Homebrew installed was not read: {error:#}");
+                continue;
+            }
+        };
+        if installed == version {
+            return Some(homebrew_staged(version).await.unwrap_or_else(|error| {
+                Staging::Not(Stage::Failed {
+                    error: crate::shown(&format!("{error:#}")),
+                })
+            }));
+        }
+        if update::is_newer(&installed, version).unwrap_or(false) {
+            return Some(Staging::Not(Stage::Failed {
+                error: format!("Homebrew installed Shoal {installed} instead of {version}"),
+            }));
+        }
+    }
+}
 
 /// Whether Homebrew can bring this machine to `version`: it only ever
 /// upgrades, so never to a release older than the one running here.

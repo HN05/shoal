@@ -92,7 +92,7 @@ impl Hub {
             );
             self.notify(daemon, About::named(None), AlertKind::Rollout, message)
                 .await;
-            match self.upgraded(&notice.version, still).await {
+            match crate::rollouts::upgraded(&notice.version, still).await {
                 Some(staging) => stage = reported(staging, state),
                 None => return,
             }

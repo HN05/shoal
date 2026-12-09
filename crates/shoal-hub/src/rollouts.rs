@@ -5,7 +5,7 @@ use std::{collections::VecDeque, sync::Arc, time::Duration};
 
 use anyhow::Result;
 use shoal_core::update::{
-    HOMEBREW_UPGRADE, Installed, RELEASES, Release, Target, platform, way::way,
+    self as update, HOMEBREW_UPGRADE, Installed, RELEASES, Release, Target, platform, way::way,
 };
 use shoal_daemon_base::notifications::About;
 use shoal_ids::member_ids::MemberId;
@@ -27,14 +27,14 @@ use crate::{
     refusal::{Reason, Refusal},
     time::UnixTime,
 };
-use decide::{Change, Decision, Moment, Request, Staging, Step};
+use decide::{Decision, Moment, Request, Staging, Step};
 use record::{End, HubRollout};
 
 pub(crate) mod decide;
 pub(crate) mod record;
 mod staging;
 
-pub(crate) use staging::{homebrew_reaches, installed_version};
+pub(crate) use staging::{homebrew_reaches, installed_version, upgraded};
 
 /// How often the hub looks whether its rollout's stage ran out of time.
 const TICK: Duration = Duration::from_secs(60);
@@ -44,6 +44,9 @@ const TICK: Duration = Duration::from_secs(60);
 pub(crate) struct Rollouts {
     steps: std::sync::Mutex<VecDeque<Step>>,
     wake: tokio::sync::Notify,
+    /// Held by the hub's own stage, so one stage at a time keeps its
+    /// release in the state directory.
+    own_stage: tokio::sync::Mutex<()>,
 }
 
 impl Rollouts {
@@ -73,7 +76,13 @@ impl Hub {
         }
         let suffix = format!("-{}", platform()?);
         let release = Release::find(&self.http, RELEASES, &target, &suffix).await?;
-        self.roll_out_version(release.version()).await
+        match asked(&target, release.version(), OWN_VERSION)? {
+            Some(version) => self.roll_out_version(version).await,
+            None => {
+                let rollout = record::get(&self.store.state()).cloned();
+                Ok(self.update_view(rollout))
+            }
+        }
     }
 
     /// Roll the release `version` out, as [`Hub::roll_out`] does.
@@ -97,13 +106,18 @@ impl Hub {
         {
             log!("hub: rolling Shoal {version} out to the network");
         }
+        Ok(self.update_view(rollout))
+    }
+
+    /// What `shoal update` reports of `rollout`.
+    fn update_view(&self, rollout: Option<HubRollout>) -> HubUpdate {
         let state = self.store.state();
         let name = |member: &MemberId| machine_name(&state, member);
-        Ok(HubUpdate {
+        HubUpdate {
             running: OWN_VERSION.to_owned(),
             rollout: rollout.map(|rollout| view(&rollout, name)),
             restarts: self.member.restarts(),
-        })
+        }
     }
 
     /// Apply `decide` to the rollout recorded, queue its steps and wake
@@ -241,31 +255,10 @@ impl Hub {
         }
     }
 
-    /// Take the rollout up again after the hub's daemon started: forget
-    /// one whose release the hub runs, stage again one whose stage ran,
-    /// and switch again to one whose switch the restart cut off.
+    /// Take the rollout up again after the hub's daemon started.
     async fn resume_rollout(&self) {
-        let resume = |current: Option<&HubRollout>| match current {
-            Some(rollout) if rollout.target == OWN_VERSION => Decision {
-                record: Change::Delete,
-                steps: Vec::new(),
-            },
-            Some(rollout) if rollout.end.is_none() => Decision {
-                record: Change::Keep,
-                steps: vec![Step::StageOwn {
-                    version: rollout.target.clone(),
-                }],
-            },
-            Some(rollout) if rollout.end == Some(End::Switch) => Decision {
-                record: Change::Keep,
-                steps: vec![Step::Switch],
-            },
-            _ => Decision {
-                record: Change::Keep,
-                steps: Vec::new(),
-            },
-        };
-        if let Err(error) = self.decide_rollout(resume).await {
+        let resumed = |current: Option<&HubRollout>| decide::resumed(current, OWN_VERSION);
+        if let Err(error) = self.decide_rollout(resumed).await {
             log!("hub: could not take its rollout up again: {error:#}");
         }
     }
@@ -302,6 +295,10 @@ impl Hub {
             record::get(&state)
                 .is_some_and(|rollout| rollout.target == version && rollout.end.is_none())
         };
+        let _turn = self.rollouts.own_stage.lock().await;
+        if !still() {
+            return;
+        }
         let way =
             Installed::current().map(|installed| way(true, cfg!(debug_assertions), installed));
         let mut staging = self.stage_here(&version, way).await;
@@ -312,7 +309,7 @@ impl Hub {
             );
             self.notify(daemon, About::named(None), AlertKind::Rollout, message)
                 .await;
-            match self.upgraded(&version, still).await {
+            match staging::upgraded(&version, still).await {
                 Some(upgraded) => staging = upgraded,
                 None => return,
             }
@@ -406,23 +403,44 @@ impl Hub {
             return;
         };
         log!("hub: the stage of Shoal {version} ended; switching to it");
-        let failure = match self.install_kept(&version).await {
-            Ok(()) if self.member.restarts() => return,
-            Ok(()) => format!(
-                "The hub switches to Shoal {version}, but its daemon runs in the foreground: restart it"
-            ),
-            Err(error) => {
-                format!("The hub could not switch to Shoal {version}, which it staged: {error:#}")
+        match self.install_kept(&version).await {
+            Ok(()) if self.member.restarts() => {}
+            Ok(()) => {
+                let message = format!(
+                    "The hub switches to Shoal {version}, but its daemon runs in the foreground: restart it"
+                );
+                log!("hub: {message}");
+                self.notify(daemon, About::named(None), AlertKind::Rollout, message)
+                    .await;
             }
-        };
-        log!("hub: {failure}");
-        self.notify(daemon, About::named(None), AlertKind::Rollout, failure)
-            .await;
+            Err(error) => self.switch_failed(version, &error).await,
+        }
+    }
+
+    /// Record that the switch to `version` failed with `error`, which ends
+    /// the rollout and tells the user.
+    async fn switch_failed(&self, version: String, error: &anyhow::Error) {
+        let error = crate::shown(&format!("could not install it: {error:#}"));
+        let failed =
+            move |current: Option<&HubRollout>| decide::switch_failed(current, &version, error);
+        if let Err(error) = self.decide_rollout(failed).await {
+            log!("hub: could not record its failed switch: {error:#}");
+        }
     }
 }
 
 /// The version of the Shoal this daemon runs.
 const OWN_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The release to roll out for `target`, whose lookup `found`, on a hub
+/// that runs `running`. The latest release asks for nothing unless it is
+/// newer, so the hourly check never ends a stage of an older one.
+fn asked<'a>(target: &Target, found: &'a str, running: &str) -> Result<Option<&'a str>> {
+    match target {
+        Target::Latest if !update::is_newer(found, running)? => Ok(None),
+        Target::Latest | Target::Exact(_) => Ok(Some(found)),
+    }
+}
 
 /// What the user reads of `name`'s `stage`, which stopped the rollout to
 /// `version`.

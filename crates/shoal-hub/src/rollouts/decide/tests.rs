@@ -267,3 +267,60 @@ fn a_machine_that_connects_before_the_hub_staged_waits_for_the_notice() {
 
     assert_eq!(connected(Some(&rollout), &id("desk")), Decision::keep());
 }
+
+#[test]
+fn a_restarted_hub_forgets_the_rollout_of_the_release_it_runs() {
+    let rollout = recorded(request(None, ask("1.1.0")));
+
+    assert_eq!(resumed(Some(&rollout), "1.1.0").record, Change::Delete);
+}
+
+#[test]
+fn a_restarted_hub_stages_again_or_switches_again() {
+    let staging = recorded(request(None, ask("1.1.0")));
+    let switching = staged(&[]);
+
+    assert_eq!(
+        resumed(Some(&staging), "1.0.0").steps,
+        vec![Step::StageOwn {
+            version: "1.1.0".into()
+        }]
+    );
+    assert_eq!(resumed(Some(&switching), "1.0.0").steps, vec![Step::Switch]);
+    assert_eq!(resumed(None, "1.0.0"), Decision::keep());
+}
+
+#[test]
+fn a_failed_switch_ends_the_rollout_so_a_request_stages_again() {
+    let switching = staged(&[]);
+
+    let decision = switch_failed(Some(&switching), "1.1.0", "no staged copy".into());
+
+    let stage = Stage::Failed {
+        error: "no staged copy".into(),
+    };
+    assert!(
+        decision.steps.contains(&Step::TellCancelled {
+            version: "1.1.0".into(),
+            member: id("hub"),
+            stage: stage.clone(),
+        }),
+        "{:?}",
+        decision.steps
+    );
+    let failed = recorded(decision);
+    assert_eq!(
+        failed.end,
+        Some(End::Cancelled {
+            member: id("hub"),
+            stage
+        })
+    );
+    let again = request(Some(&failed), ask("1.1.0"));
+    assert_eq!(
+        again.steps,
+        vec![Step::StageOwn {
+            version: "1.1.0".into()
+        }]
+    );
+}
