@@ -46,8 +46,8 @@ pub async fn configure_disk_fixture(manager: &Manager, text: &str) {
     configure_limits(manager, text, "enabled = true\n").await;
 }
 
-/// Replace the fixture's global config with `text`, a fixed agent limit
-/// and `disk`, the body of `[machine.overload.disk]`.
+/// Replace the fixture's global config with `text`, a count of agents too
+/// high to hold one back, and `disk`, the body of `[machine.overload.disk]`.
 async fn configure_limits(manager: &Manager, text: &str, disk: &str) {
     super::configure(
         manager,

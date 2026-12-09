@@ -48,7 +48,10 @@ async fn admission_bids_for_a_pooled_start_only_with_room_for_it() {
     dispatch(&fixture).await;
     assert_eq!(bids(&fixture), ["pooled"]);
     let displaces = fixture.recorded.pool_bids.lock().unwrap()["pooled"];
-    assert!(!displaces, "a fixed limit measures no memory to displace");
+    assert!(
+        !displaces,
+        "without memory readings, memory leaves room for every start"
+    );
 }
 
 #[tokio::test]
