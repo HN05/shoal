@@ -9,13 +9,10 @@ fn rev(repo: &Path, revision: &str) -> CommitId {
     git(repo, &["rev-parse", revision]).trim().into()
 }
 
-/// What `git show` prints of `commit` with `format`.
 fn show(repo: &Path, format: &str, commit: &str) -> String {
     git(repo, &["show", "-s", &format!("--format={format}"), commit])
 }
 
-/// `main` with a commit of its own after `side` forked from it, whose two
-/// commits, to `feature` and `notes`, someone else made.
 fn diverged(root: &Path) -> std::path::PathBuf {
     let repo = repository(root, "repo");
     git(&repo, &["switch", "-q", "-c", "side"]);
@@ -43,7 +40,6 @@ fn diverged(root: &Path) -> std::path::PathBuf {
     repo
 }
 
-/// The commit `applied` made, failing otherwise.
 fn made(applied: Applied) -> CommitId {
     match applied {
         Applied::Commit(commit) => commit,
@@ -73,8 +69,6 @@ async fn a_squash_makes_one_commit_as_git_does_by_whoever_merges() {
         show(&repo, "%an", previous.as_str())
     );
 
-    // A branch of one commit keeps its message, and a message given is
-    // cleaned as git commit cleans it.
     let one = rev(&repo, "side~1");
     let kept = made(squash(&repo, &previous, &one, None).await.unwrap());
     assert_eq!(
@@ -87,7 +81,6 @@ async fn a_squash_makes_one_commit_as_git_does_by_whoever_merges() {
         show(&repo, "%B", given.as_str()).trim_end(),
         "Fix login\n\nThe session expired early."
     );
-    // A default branch that has the branch's changes takes nothing more.
     assert_eq!(
         squash(&repo, &plain, &source, None).await.unwrap(),
         Applied::Unchanged
@@ -110,8 +103,6 @@ async fn a_rebase_copies_the_branch_s_commits_keeping_their_authors() {
             show(&repo, "%an%n%ad%n%B", original)
         );
     }
-    // The branch and the default branch stay where they were, and the
-    // rebase's worktree goes.
     assert_eq!((rev(&repo, "side"), rev(&repo, "main")), (source, previous));
     let worktrees = git(&repo, &["worktree", "list", "--porcelain"]);
     assert_eq!(worktrees.matches("worktree ").count(), 1);

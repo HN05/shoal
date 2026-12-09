@@ -9,17 +9,13 @@ use shoal_refs::CommitId;
 
 use super::{FETCH_SAFE_ARGS, resolve_commit, resolve_named_commit, run_isolated};
 
-/// The remote another clone fetches from, as a URL clone names it.
 const ORIGIN: &str = "origin";
 
-/// A base as another clone of the origin starts from it once it fetched
-/// the origin's branch that holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloneBase {
     /// How that clone names the base: `origin/<branch>`, or a commit's
     /// full ID.
     pub base: String,
-    /// The origin's branch that holds it.
     pub branch: String,
 }
 
@@ -60,8 +56,6 @@ pub async fn fetch_branch(repo: &Path, branch: &str) -> Result<()> {
     run_isolated(repo, &fetch).await.map(drop)
 }
 
-/// The commit `rev` names in `repo`, which a clone of the origin that lacks
-/// it starts from once [`bundle_carried`] carried it there.
 pub async fn carried_commit(repo: &Path, rev: &str) -> Result<CommitId> {
     resolve_commit(repo, rev, run_isolated).await
 }
@@ -72,8 +66,6 @@ fn carried_reference(commit: &CommitId) -> String {
     format!("{CARRIED}{commit}")
 }
 
-/// The commits [`fetch_carried`] took into `repo` that their carried refs
-/// still keep.
 pub async fn carried(repo: &Path) -> Result<Vec<CommitId>> {
     let refs = super::refs::list(repo, &[CARRIED]).await?;
     Ok((refs.into_iter())
@@ -96,8 +88,6 @@ pub async fn held_by_branch(repo: &Path, commit: &CommitId) -> Result<bool> {
     Ok(!run_isolated(repo, &holding).await?.trim().is_empty())
 }
 
-/// Delete the carried ref of `commit` in `repo`, leaving the commit to
-/// Git's collection unless another ref holds it.
 pub async fn drop_carried(repo: &Path, commit: &CommitId) -> Result<()> {
     let reference = carried_reference(commit);
     run_isolated(repo, &["update-ref", "-d", &reference, commit.as_str()])

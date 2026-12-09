@@ -14,17 +14,13 @@ use crate::{
     merge_methods::{self, Applied},
 };
 
-/// The branch that merges, at its commit, by its method and message.
 pub struct Source<'a> {
     pub branch: &'a BranchName,
     pub commit: &'a CommitId,
     pub method: MergeMethod,
-    /// A merge commit's or squash's message; Git's own by default.
     pub message: Option<&'a str>,
 }
 
-/// The branch a merge goes into, at the commit it goes onto, and the
-/// worktree that has it checked out, if one does.
 pub struct Target<'a> {
     pub branch: &'a BranchName,
     pub commit: &'a CommitId,
@@ -34,10 +30,7 @@ pub struct Target<'a> {
 #[derive(Debug)]
 pub struct Merged {
     pub commit: CommitId,
-    /// False when the target branch already had the source's commits.
     pub updated: bool,
-    /// True when a merge fast-forwarded the target branch instead of
-    /// making a merge commit.
     pub(crate) fast_forward: bool,
 }
 
@@ -67,8 +60,6 @@ pub(crate) async fn merge(repo: &Path, source: &Source<'_>, target: &Target<'_>)
     })
 }
 
-/// The commit merging `source` into `target` makes, without changing a
-/// branch or a checkout.
 pub(crate) async fn merged_commit(
     repo: &Path,
     source: &Source<'_>,
@@ -110,8 +101,6 @@ pub(crate) async fn advance(
     Ok(true)
 }
 
-/// Why merging `source` into `into` changed nothing, and what makes it
-/// apply.
 fn unclean(source: &Source<'_>, into: &BranchName) -> String {
     let branch = source.branch;
     let (merging, update) = match source.method {

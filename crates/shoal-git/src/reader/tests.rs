@@ -3,7 +3,6 @@ use std::path::Path;
 use super::read;
 use crate::test_support::{git, reftable_repository, repository};
 
-/// Which way [`read`] read the repository at `path`.
 async fn reader(path: &Path) -> &'static str {
     read(path, |_| Ok("gix"), async |_| Ok("git"))
         .await
@@ -91,11 +90,8 @@ async fn a_ceiling_helper() {
     assert_eq!(reader(&repo).await, "gix");
 }
 
-/// The variable that names the repository a helper reads.
 const HELPER_REPOSITORY: &str = "SHOAL_TEST_HELPER_REPOSITORY";
 
-/// The variables that name the installation and system config files
-/// [`a_config_files_helper`] reads.
 const HELPER_INSTALLATION: &str = "SHOAL_TEST_INSTALLATION_CONFIG";
 const HELPER_SYSTEM: &str = "SHOAL_TEST_SYSTEM_CONFIG";
 
@@ -117,7 +113,6 @@ fn run_helper(
     assert!(output.status.success(), "{printed}");
 }
 
-/// The repository a helper reads.
 fn helper_repository() -> std::path::PathBuf {
     std::env::var_os(HELPER_REPOSITORY).unwrap().into()
 }
@@ -185,7 +180,6 @@ fn config_reporting_git(root: &Path, path: &std::ffi::OsStr) -> std::path::PathB
     bin
 }
 
-/// Read values that only the installation and system config files set.
 #[tokio::test]
 #[ignore = "run by the_config_files_of_the_git_shoal_runs_are_read"]
 async fn a_config_files_helper() {
@@ -196,7 +190,6 @@ async fn a_config_files_helper() {
     }
 }
 
-/// The variable that names the value [`a_system_config_helper`] reads.
 const HELPER_EXPECTED: &str = "SHOAL_TEST_EXPECTED_VALUE";
 
 /// Run [`a_system_config_helper`] with the Git [`config_reporting_git`]
@@ -258,7 +251,6 @@ fn a_system_config_handed_down_through_a_relative_path_is_asked_again() {
             .into_iter()
             .chain(std::env::split_paths(&path)),
     );
-    // Handed down by a process whose `bin` was another directory's.
     run_helper("a_system_config_helper", &repo, |command| {
         command
             .current_dir(root.path())
@@ -275,8 +267,6 @@ fn a_system_config_handed_down_through_a_relative_path_is_asked_again() {
     });
 }
 
-/// Read `shoal.system`, which must be [`HELPER_EXPECTED`], then read the
-/// value that hands the system config down.
 #[tokio::test]
 #[ignore = "run by the tests of read_system_config_handed_down"]
 async fn a_system_config_helper() {
@@ -341,7 +331,6 @@ fn no_system_config_is_asked_for_where_git_reads_none() {
     assert!(!asked.exists());
 }
 
-/// Read a value the repository's own config sets.
 #[tokio::test]
 #[ignore = "run by no_system_config_is_asked_for_where_git_reads_none"]
 async fn a_plain_read_helper() {
@@ -361,7 +350,6 @@ fn a_config_file_named_by_git_config_is_read_as_git_reads_it() {
     });
 }
 
-/// Read the push remote the file `GIT_CONFIG` names sets.
 #[tokio::test]
 #[ignore = "run by a_config_file_named_by_git_config_is_read_as_git_reads_it"]
 async fn a_chosen_config_helper() {
@@ -487,7 +475,6 @@ fn a_condition_on_a_remote_url_the_environment_sets_includes_as_git_includes() {
     });
 }
 
-/// Read the push remote `fork`, which only an included file sets.
 #[tokio::test]
 #[ignore = "run by a_condition_on_a_remote_url_the_environment_sets_includes_as_git_includes"]
 async fn a_push_remote_fork_helper() {

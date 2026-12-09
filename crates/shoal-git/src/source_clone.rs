@@ -14,7 +14,6 @@ use super::{PROGRAM, config_value, resolve_commit, run_isolated};
 const URL_KEY: &str = "shoal.sourceUrl";
 const BRANCH_KEY: &str = "shoal.sourceBranch";
 
-/// The upstream of the clone's one branch.
 const UPSTREAM: &str = "@{upstream}";
 
 /// Clone `branch` of `url`, or its default branch, into `destination`, with
@@ -40,7 +39,6 @@ pub async fn clone(url: &str, branch: Option<&BranchName>, destination: &Path) -
     Ok(())
 }
 
-/// Whether the clone at `repo` was made for `branch` of `url`.
 pub async fn is_clone_of(repo: &Path, url: &str, branch: Option<&BranchName>) -> Result<bool> {
     let cloned_url = config_value(repo, URL_KEY).await?;
     let cloned_branch = config_value(repo, BRANCH_KEY).await?;
@@ -48,8 +46,6 @@ pub async fn is_clone_of(repo: &Path, url: &str, branch: Option<&BranchName>) ->
         && cloned_branch.as_deref() == branch.map(BranchName::as_str))
 }
 
-/// Fetch the clone's branch; the commit the remote has there now, when it
-/// differs from the one checked out.
 pub async fn fetch(repo: &Path) -> Result<Option<CommitId>> {
     run_isolated(repo, &[super::FETCH_SAFE_ARGS, &["--prune"]].concat()).await?;
     let head = resolve_commit(repo, "HEAD", run_isolated).await?;
@@ -57,8 +53,6 @@ pub async fn fetch(repo: &Path) -> Result<Option<CommitId>> {
     Ok((fetched != head).then_some(fetched))
 }
 
-/// Check out `commit`, which [`fetch`] returned, discarding anything else in
-/// the clone's files.
 pub async fn check_out(repo: &Path, commit: &CommitId) -> Result<()> {
     run_isolated(repo, &["reset", "--quiet", "--hard", commit.as_str()]).await?;
     run_isolated(repo, &["clean", "--quiet", "-ffdx"]).await?;

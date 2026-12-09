@@ -22,21 +22,16 @@ pub struct LeftFiles {
     index: PathBuf,
 }
 
-/// How Git reads submodules here: as changed when they have a new commit,
-/// tracked changes or untracked files.
 const SUBMODULES: &str = "--ignore-submodules=none";
 
 const GITLINK: &str = "160000";
 
 struct Changed {
     path: String,
-    /// The commit records a submodule there.
     submodule: bool,
 }
 
 impl LeftFiles {
-    /// Read the files left in `dir`, a worktree of `repo` that Git disowned,
-    /// against `head`.
     pub async fn read(repo: &Path, dir: &Path, head: &CommitId) -> Result<Self> {
         let index_dir = tempfile::tempdir().context("create a temporary index directory")?;
         let left = Self {
@@ -150,7 +145,6 @@ impl LeftFiles {
         Ok(changed)
     }
 
-    /// The files the commit lacks, ignored ones excepted.
     async fn untracked(&self) -> Result<Vec<String>> {
         let listed = (self.run(&["ls-files", "-z", "--others", "--exclude-standard"])).await?;
         Ok(listed.split_terminator('\0').map(str::to_owned).collect())
@@ -160,8 +154,6 @@ impl LeftFiles {
         super::super::output(self.command(args)).await
     }
 
-    /// Git working on the directory with the repository's objects and the
-    /// temporary index.
     fn command(&self, args: &[&str]) -> Command {
         let mut command = super::super::isolated_command_without_submodules(&self.dir);
         command

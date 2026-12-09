@@ -1,5 +1,3 @@
-//! How this machine's Git shows output another machine's Git wrote, such
-//! as a diff: whether it colours it and the pager it pipes it into.
 use std::path::Path;
 
 use anyhow::Result;
@@ -28,9 +26,7 @@ pub async fn diff_pager(dir: &Path, env: &crate::env::Environment) -> Result<Opt
     Ok((!pager.is_empty() && pager != "cat").then_some(pager))
 }
 
-/// What `pager.diff` says.
 enum Paging {
-    /// Page as `GIT_PAGER` and `core.pager` say, as without the setting.
     Default,
     Off,
     Command(String),

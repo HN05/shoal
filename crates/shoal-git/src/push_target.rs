@@ -1,5 +1,3 @@
-//! Where a branch pushes, as plain `git push` sends it, and the push
-//! refspecs in config that decide it, which a branch rename moves.
 use std::path::Path;
 
 use anyhow::Result;
@@ -21,10 +19,8 @@ pub async fn push_remote(repo: &Path, branch: &BranchName) -> Result<String> {
     Ok("origin".into())
 }
 
-/// Where plain `git push` sends a local branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushTarget {
-    /// The remote [`push_remote`] names.
     pub remote: String,
     /// The branch there: the one the remote's push refspecs map the local
     /// branch to, else one of the same name.
@@ -125,7 +121,6 @@ pub async fn settle_push_refspecs(
     Ok(())
 }
 
-/// Map `to` wherever a push refspec maps `from` and none maps `to` yet.
 pub(crate) async fn add_push_refspecs(
     repo: &Path,
     from: &BranchName,

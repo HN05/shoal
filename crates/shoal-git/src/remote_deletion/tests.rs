@@ -1,9 +1,6 @@
 use super::*;
 use crate::test_support::{git, git_with_identity};
 
-/// Push `topic` to a remote in the object format `format`, move it there
-/// after its check, and delete it at the checked commit, which keeps it,
-/// then at the one it moved to, which deletes it.
 async fn moved_after_its_check(format: &str) {
     let root = tempfile::tempdir().unwrap();
     let (work, remote) = (root.path().join("work"), root.path().join("remote.git"));
@@ -23,7 +20,6 @@ async fn moved_after_its_check(format: &str) {
         CommitId::from(git(&work, &["rev-parse", "HEAD"]).trim())
     };
     let checked = push("first");
-    // A push lands after the check.
     let pushed = push("later");
     let login = GitLogin {
         username: "token",

@@ -56,7 +56,6 @@ async fn a_lost_version_is_left_out_and_the_rest_kept() {
 
     assert!(keep(&repo, &reference, &blobs).await.unwrap());
     assert_eq!(kept(&repo, &reference).await.unwrap(), [written]);
-    // The ref already keeps every version left, so it stays as it is.
     assert!(!keep(&repo, &reference, &blobs).await.unwrap());
 }
 
@@ -65,7 +64,6 @@ async fn a_file_renamed_whole_is_found_where_it_went_unsaved() {
     let root = tempfile::tempdir().unwrap();
     let repo = repository_with(root.path(), "repo", &[("parse.rs", PARSER)]);
     let head: CommitId = git(&repo, &["rev-parse", "HEAD"]).trim().into();
-    // The version a reference keeps differs from the commit's.
     let edited = format!("{PARSER}\nfn more() {{}}\n");
     let blob = write(&repo, edited.as_str()).await.unwrap();
     fs::remove_file(repo.join("parse.rs")).unwrap();
@@ -74,7 +72,6 @@ async fn a_file_renamed_whole_is_found_where_it_went_unsaved() {
 
     let found = renamed(&repo, &head, "parse.rs", &blob).await.unwrap();
     assert_eq!(found.as_deref(), Some("syntax/parser.rs"));
-    // A deleted file whose code went nowhere whole was renamed to nothing.
     let lexer = write(&repo, "fn lex() {}\n").await.unwrap();
     let gone = renamed(&repo, &head, "lexer.rs", &lexer).await.unwrap();
     assert_eq!(gone, None);

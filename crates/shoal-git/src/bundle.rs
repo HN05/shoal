@@ -1,12 +1,9 @@
-//! Git bundles that carry a workspace's checkpoint to another repository.
 use std::path::Path;
 
 use anyhow::{Context, Result};
 
 use super::FETCH_SAFE_ARGS;
 
-/// Write the objects `reference` reaches and `exclude` does not to `file`,
-/// under the same ref.
 pub async fn create(
     repo: &Path,
     file: &Path,

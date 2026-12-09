@@ -12,8 +12,6 @@ fn rev(repo: &Path, revision: &str) -> CommitId {
     git(repo, &["rev-parse", revision]).trim().into()
 }
 
-/// `main`, checked out in `repo`, with a commit to `main` after `side`
-/// forked from it with a commit to `feature`.
 fn diverged(root: &Path) -> std::path::PathBuf {
     let repo = repository(root, "repo");
     fs::write(repo.join("shared"), "shared\n").unwrap();
@@ -27,7 +25,6 @@ fn diverged(root: &Path) -> std::path::PathBuf {
     repo
 }
 
-/// Merge `side` into `main`, checked out in `repo`, by `method`.
 async fn merge_side(repo: &Path, method: MergeMethod) -> anyhow::Result<super::Merged> {
     let (side, main) = (BranchName::from("side"), BranchName::from("main"));
     let (source, previous) = (rev(repo, "side"), rev(repo, "main"));

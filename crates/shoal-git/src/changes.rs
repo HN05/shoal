@@ -13,17 +13,14 @@ use shoal_protocol::{
 
 use super::{run_isolated, temporary_index::TemporaryIndex};
 
-/// A file that changed between two snapshots.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Changed {
     /// Its path, relative to the worktree's root.
     pub path: String,
-    /// Its version after, none once deleted.
     pub blob: Option<String>,
     pub kind: EditKind,
     /// Its size after, or before once deleted, in bytes.
     pub size: u64,
-    /// Its hunks, for a text file.
     pub hunks: Vec<Hunk>,
 }
 
@@ -41,8 +38,6 @@ pub async fn blob_in(worktree: &Path, tree: &str, path: &str) -> Result<Option<S
     Ok((!blob.is_empty()).then(|| blob.to_owned()))
 }
 
-/// Whether Git ignores the file `path` of the worktree, which a snapshot
-/// leaves out.
 pub async fn ignored(worktree: &Path, path: &str) -> Result<bool> {
     let mut command = super::isolated_command(worktree);
     command.args(["check-ignore", "-q", "--", path]);
@@ -57,7 +52,6 @@ pub async fn exists(worktree: &Path, tree: &str) -> Result<bool> {
     Ok(super::output_unless(command, 1).await?.is_some())
 }
 
-/// The tree `tree` with the file `path` at version `blob`, or without it.
 pub async fn with_version(
     worktree: &Path,
     tree: &str,
@@ -76,8 +70,6 @@ pub async fn with_version(
     Ok(index.run(&["write-tree"]).await?.trim().to_owned())
 }
 
-/// The paths among `paths` that the worktree's attributes mark
-/// `linguist-generated`.
 pub async fn generated(worktree: &Path, paths: &[&str]) -> Result<BTreeSet<String>> {
     if paths.is_empty() {
         return Ok(BTreeSet::new());
@@ -97,8 +89,6 @@ pub async fn generated(worktree: &Path, paths: &[&str]) -> Result<BTreeSet<Strin
         .collect())
 }
 
-/// What changed in the worktree from the snapshot `from` to `to`: each
-/// file added, changed or deleted, with its hunks while it is text.
 pub async fn changed(worktree: &Path, from: &str, to: &str) -> Result<Vec<Changed>> {
     let entries = entries(worktree, from, to).await?;
     let paths: Vec<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
@@ -189,16 +179,13 @@ async fn entries(worktree: &Path, from: &str, to: &str) -> Result<Vec<Entry>> {
     Ok(entries)
 }
 
-/// A version's contents as an edit reads them.
 enum Text {
-    /// None: the file did not exist.
     Absent,
     Of(String),
     Binary,
     Large,
 }
 
-/// The sizes of blobs, and the contents of those small enough to diff.
 struct Contents {
     sizes: HashMap<String, u64>,
     small: HashMap<String, Vec<u8>>,

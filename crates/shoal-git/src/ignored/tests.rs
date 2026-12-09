@@ -2,8 +2,6 @@ use std::fs;
 
 use super::*;
 
-/// A main checkout with `ignored` in its `.gitignore` and a linked worktree
-/// on `topic`, which nothing has been copied into yet.
 struct Fixture {
     _root: tempfile::TempDir,
     checkout: PathBuf,
@@ -27,7 +25,6 @@ impl Fixture {
         }
     }
 
-    /// Write `contents` to `path` in the checkout, creating its directory.
     fn write(&self, path: &str, contents: &str) {
         let path = self.checkout.join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();

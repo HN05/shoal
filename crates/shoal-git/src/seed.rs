@@ -53,7 +53,6 @@ pub async fn head(worktree: &Path) -> Result<CommitId> {
     super::queries::head(worktree).await?.commit()
 }
 
-/// Tracked files whose content differs between two commits.
 pub async fn changed_between(repo: &Path, from: &str, to: &str) -> Result<HashSet<String>> {
     let listing = run(
         repo,
@@ -63,7 +62,6 @@ pub async fn changed_between(repo: &Path, from: &str, to: &str) -> Result<HashSe
     Ok(names(&listing).collect())
 }
 
-/// Tracked files whose content matches HEAD.
 pub async fn unmodified_files(worktree: &Path) -> Result<Vec<String>> {
     let tracked = run(worktree, &["ls-files", "-z"]).await?;
     let modified = run(

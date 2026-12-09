@@ -1,8 +1,6 @@
 use super::*;
 use crate::test_support::{commit, git, repository};
 
-/// A repository with a fork of it, bare, whose `main` the repository's
-/// HEAD is at, as a fork PR's workspace starts.
 fn with_fork(root: &Path) -> (std::path::PathBuf, ForkHead) {
     let repo = repository(root, "repo");
     let fork = root.join("fork.git");
@@ -25,7 +23,6 @@ async fn a_branch_that_tracks_a_fork_head_pushes_there_with_plain_git_push() -> 
     let branch = "pr-7".into();
     track_fork_head(&repo, &branch, &head).await?;
     crate::branch::create_at_head(&repo, &branch).await?;
-    // A retry writes the same configuration again.
     track_fork_head(&repo, &branch, &head).await?;
     std::fs::write(repo.join("change"), "change\n")?;
     commit(&repo, "change");
@@ -93,7 +90,6 @@ async fn a_head_is_recorded_only_in_the_fork_remotes_own_refs() -> Result<()> {
     let branch = "pr-7".into();
     track_fork_head(&repo, &branch, &head).await?;
     crate::branch::create_at_head(&repo, &branch).await?;
-    // A fetch refspec that stores the fork's head in a local branch.
     git(
         &repo,
         &[
@@ -115,8 +111,6 @@ async fn a_head_is_recorded_only_in_the_fork_remotes_own_refs() -> Result<()> {
     Ok(())
 }
 
-/// The push refspecs of a fork head's branch `pr-7` once a rename to
-/// `fix-7` stopped after adding the new mapping, whichever way it ends.
 async fn settled_after_a_stopped_rename(renamed: bool) -> Result<String> {
     let root = tempfile::tempdir()?;
     let (repo, head) = with_fork(root.path());
@@ -133,7 +127,6 @@ async fn settled_after_a_stopped_rename(renamed: bool) -> Result<String> {
         false => (&from, &to),
     };
     crate::settle_push_refspecs(&repo, kept, dropped).await?;
-    // Settling again changes nothing.
     crate::settle_push_refspecs(&repo, kept, dropped).await?;
     Ok(git(&repo, &["config", "--get-all", "remote.pr-7.push"]))
 }
@@ -194,7 +187,6 @@ async fn a_head_is_recorded_only_for_a_branch_that_pushes_to_that_prs_fork() -> 
             "+refs/heads/*:refs/remotes/origin/*",
         ],
     );
-    // Another PR's fork is refused.
     let other = record_head(&repo, &branch, PullNumber::new(8), &head.commit).await;
     assert!(other.is_err(), "recorded for another PR");
     // An old name, once renamed, pushes to origin and records nothing.
@@ -238,7 +230,6 @@ async fn a_cancelled_creation_leaves_the_name_free_of_the_forks_settings() -> Re
         (target.remote.as_str(), target.branch.as_str()),
         ("origin", "pr-7")
     );
-    // A created branch keeps its settings.
     assert!(forget_uncreated(&repo, &branch).await.is_err());
     Ok(())
 }

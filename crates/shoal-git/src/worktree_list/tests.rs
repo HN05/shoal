@@ -5,8 +5,6 @@ use anyhow::bail;
 use super::*;
 use crate::test_support::{git, repository};
 
-/// The worktrees of `repo` as gix reads them; `None` where it leaves the
-/// listing to Git.
 async fn read_in_process(repo: &Path) -> Option<Vec<Worktree>> {
     reader::read(
         repo,
@@ -17,13 +15,10 @@ async fn read_in_process(repo: &Path) -> Option<Vec<Worktree>> {
     .unwrap()
 }
 
-/// The worktrees of `repo` as Git lists them.
 fn listed_by_git(repo: &Path) -> Vec<Worktree> {
     parse_worktrees(&git(repo, &["worktree", "list", "--porcelain", "-z"]))
 }
 
-/// Assert that gix reads the worktrees of the repository at each of
-/// `paths` as Git lists them.
 async fn assert_read_as_git_lists(paths: &[PathBuf]) {
     for path in paths {
         let read = read_in_process(path).await;

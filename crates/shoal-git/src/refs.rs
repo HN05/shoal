@@ -1,5 +1,3 @@
-//! Ref lookups and listings, read in this process where the
-//! [`reader`](super::reader) reads the repository, else by Git.
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -7,14 +5,11 @@ use shoal_refs::CommitId;
 
 use super::reader;
 
-/// A ref a listing names, as `git for-each-ref` shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Listed {
-    /// Its full name, such as `refs/heads/main`.
     pub(crate) name: String,
     /// The object it names, through a symbolic ref's target.
     pub(crate) object: String,
-    /// The full name of the ref a symbolic ref points to.
     pub(crate) symref: Option<String>,
 }
 
@@ -57,8 +52,6 @@ fn list_in_process(repo: &gix::Repository, patterns: &[String]) -> Result<Vec<Li
     Ok(listed)
 }
 
-/// `reference`, named `name`, as a listing shows it; `None` when it names
-/// no object.
 fn listed_in_process(mut reference: gix::Reference<'_>, name: String) -> Option<Listed> {
     let symref = match reference.target() {
         gix::refs::TargetRef::Symbolic(target) => Some(target.as_bstr().to_string()),
@@ -72,8 +65,6 @@ fn listed_in_process(mut reference: gix::Reference<'_>, name: String) -> Option<
     })
 }
 
-/// Whether the for-each-ref `pattern` matches the ref `name`: the name
-/// itself, or one below it.
 fn matches(pattern: &str, name: &str) -> bool {
     name.strip_prefix(pattern)
         .is_some_and(|rest| rest.is_empty() || pattern.ends_with('/') || rest.starts_with('/'))
@@ -134,7 +125,6 @@ pub(crate) async fn symbolic_target(repo: &Path, reference: &str) -> Result<Opti
     reader::read(repo, in_process, git).await
 }
 
-/// The peels gix applies as Git does, with the kind each peels to.
 const PEELS: [(&str, gix::object::Kind); 2] = [
     ("^{commit}", gix::object::Kind::Commit),
     ("^{tree}", gix::object::Kind::Tree),
@@ -157,16 +147,11 @@ fn simple(rev: &str) -> Option<(&str, Option<gix::object::Kind>)> {
 /// The most symbolic refs Git follows from one ref.
 const MAX_SYMBOLIC_DEPTH: usize = 5;
 
-/// Where following symbolic refs from a ref ends, as Git follows them.
 pub(crate) struct Followed {
-    /// The full name of the last ref the chain reaches; `None` when the ref
-    /// it starts from is missing or names an object itself.
     pub(crate) target: Option<String>,
-    /// The object that ref names; `None` when it is missing.
     pub(crate) object: Option<gix::ObjectId>,
 }
 
-/// [`Followed`] from the ref `name`, which may be `HEAD`.
 pub(crate) fn followed(repo: &gix::Repository, name: &str) -> Result<Followed> {
     let mut current = name.to_owned();
     for _ in 0..=MAX_SYMBOLIC_DEPTH {
@@ -259,8 +244,6 @@ fn unpeeled(repo: &gix::Repository, name: &str) -> Result<Option<gix::ObjectId>>
     }
 }
 
-/// The commit `rev`, which [`read_revision`] reads in process, peels to in `repo`;
-/// `None` when it names nothing or no commit.
 pub(crate) fn peeled_commit(repo: &gix::Repository, rev: &str) -> Result<Option<CommitId>> {
     let object = named_object(repo, rev)?.map(|id| repo.try_find_object(id));
     let Some(object) = object.transpose()?.flatten() else {

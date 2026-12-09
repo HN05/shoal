@@ -1,12 +1,9 @@
-//! Merge conflict detection without touching the worktree.
 use std::path::Path;
 
 use anyhow::{Context, Result};
 
 use crate::merge_tree::Merge;
 
-/// The paths a merge of `head` and `target` leaves conflicted; empty when it
-/// is clean.
 pub async fn merge_conflicts(repo: &Path, head: &str, target: &str) -> Result<Vec<String>> {
     let args = ["--name-only", "--no-messages", "-z", head, target];
     let stdout = match crate::merge_tree::write_tree(repo, &args)
@@ -49,7 +46,6 @@ pub struct ChangedPaths {
     pub deleted: Vec<String>,
 }
 
-/// The paths that differ between the commits `from` and `to`.
 pub async fn changed_between(repo: &Path, from: &str, to: &str) -> Result<ChangedPaths> {
     // Whatever the repository's config hides, a submodule's update can conflict.
     let args = [
@@ -66,7 +62,6 @@ pub async fn changed_between(repo: &Path, from: &str, to: &str) -> Result<Change
     Ok(changed_paths_of(&output))
 }
 
-/// The paths of `--name-status -z` output, each after its status.
 fn changed_paths_of(output: &str) -> ChangedPaths {
     let mut changed = ChangedPaths::default();
     let mut fields = output.split('\0').filter(|field| !field.is_empty());
@@ -79,7 +74,6 @@ fn changed_paths_of(output: &str) -> ChangedPaths {
     changed
 }
 
-/// Every path when `patterns` is empty.
 async fn changed_paths(
     repo: &Path,
     from: &str,
@@ -97,7 +91,6 @@ async fn changed_paths(
         .collect())
 }
 
-/// The paths after the tree ID in `-z` output.
 fn conflicted_paths(stdout: &str) -> Vec<String> {
     stdout
         .split('\0')

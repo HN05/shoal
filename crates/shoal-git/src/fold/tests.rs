@@ -16,8 +16,6 @@ fn rev(repo: &Path, revision: &str) -> CommitId {
     git(repo, &["rev-parse", revision]).trim().into()
 }
 
-/// `main` checked out in the returned repository, with `kept` and `edited`,
-/// and a worktree of `side` beside it with a commit adding `feature`.
 fn repo_and_side(root: &Path) -> (PathBuf, PathBuf) {
     let repo = repository(root, "repo");
     for file in ["kept", "edited", "deleted"] {
@@ -41,7 +39,6 @@ fn repo_and_side(root: &Path) -> (PathBuf, PathBuf) {
     (repo, side)
 }
 
-/// Fold `side`'s branch, by a merge, and its unsaved files into `main`.
 async fn fold_side(repo: &Path, side: &Path) -> anyhow::Result<super::Folded> {
     let (side_branch, main) = (BranchName::from("side"), BranchName::from("main"));
     let (source, head) = (rev(side, "HEAD"), rev(repo, "HEAD"));

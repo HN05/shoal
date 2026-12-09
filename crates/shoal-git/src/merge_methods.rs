@@ -12,14 +12,11 @@ use crate::{
     run_isolated as git_run, scratch,
 };
 
-/// What merging a branch into the target branch made.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Applied {
-    /// The commit the target branch moves to.
     Commit(CommitId),
     /// The target branch already has every change of the branch.
     Unchanged,
-    /// The branch does not apply cleanly; what Git reported.
     Conflicts(String),
 }
 
@@ -83,7 +80,6 @@ pub(crate) async fn squash(
     ))
 }
 
-/// A commit of `tree` on `parents` with `message`, by whoever merges.
 async fn commit_tree(
     repo: &Path,
     tree: &str,

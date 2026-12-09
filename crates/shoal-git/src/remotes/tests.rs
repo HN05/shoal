@@ -7,7 +7,6 @@ use crate::test_support::{git, reftable_repository, repository};
 /// and in a reftable, which Git reads for it.
 type Create = fn(&Path, &str) -> PathBuf;
 
-/// Remote and URL reads in a repository `create` makes.
 async fn remote_reads(create: Create) {
     let root = tempfile::tempdir().unwrap();
     let repo = create(root.path(), "repo");
@@ -27,7 +26,6 @@ async fn remote_reads(create: Create) {
     let names = remote_names(&repo).await.unwrap();
     assert_eq!(names, ["bare", "origin", "zeta"]);
 
-    // The longest insteadOf prefix wins; a remote without a URL is its name.
     git(
         &repo,
         &[
@@ -67,7 +65,6 @@ async fn remote_reads(create: Create) {
     let rewrite = ("git@Host.test:".to_owned(), "https://host.test/".to_owned());
     assert_eq!(urls.push_rewrites, [rewrite]);
 
-    // Any other failure stays an error.
     let missing = root.path().join("missing");
     configured_remote_url(&missing, "origin").await.unwrap_err();
 }
@@ -82,7 +79,6 @@ async fn remotes_read_in_a_reftable_repository() {
     remote_reads(reftable_repository).await;
 }
 
-/// Upstream reads of branches in a repository `create` makes.
 async fn upstream_reads(create: Create) {
     let root = tempfile::tempdir().unwrap();
     let repo = create(root.path(), "repo");
@@ -113,7 +109,6 @@ async fn upstream_reads(create: Create) {
     assert_eq!(upstream("local").await, Some(local));
     assert_eq!(upstream("plain").await, Some(Upstream::default()));
     assert_eq!(upstream("missing").await, None);
-    // A branch no fetch refspec stores has no tracking ref.
     git(
         &repo,
         &[
@@ -151,9 +146,6 @@ async fn a_remote_named_in_a_remotes_file_is_read_as_git_reads_it() {
     assert_eq!(remote_names(&repo).await.unwrap(), listed);
 }
 
-/// The URL `origin`, configured as `bar:repo`, has under the rewrite
-/// sections `sections`, each a base and its key and prefix, compared with
-/// the URL Git gives it.
 async fn rewritten_as_git_rewrites(sections: &[(&str, &str, &str)]) {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");

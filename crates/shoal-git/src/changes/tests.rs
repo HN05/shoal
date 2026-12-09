@@ -20,7 +20,6 @@ async fn the_change_between_snapshots_is_each_file_s_hunks_or_its_kind() {
     fs::write(repo.join("new.rs"), "fn new() {}\n").unwrap();
     fs::write(repo.join("Cargo.lock"), "version = 4\n").unwrap();
     fs::write(repo.join("image.png"), b"\x89PNG\0\0").unwrap();
-    // Unsaved files Git ignores stay out of a snapshot.
     fs::write(repo.join(".git/info/exclude"), "target/\n").unwrap();
     fs::create_dir(repo.join("target")).unwrap();
     fs::write(repo.join("target/out"), "built\n").unwrap();
@@ -60,7 +59,6 @@ async fn the_change_between_snapshots_is_each_file_s_hunks_or_its_kind() {
     assert_eq!(new.blob.as_deref(), Some(hashed.trim()));
     let gone = changed.iter().find(|file| file.path == "gone.rs").unwrap();
     assert_eq!(gone.blob, None);
-    // A snapshot leaves the worktree's own index as it was.
     assert_eq!(
         git(&repo, &["status", "--porcelain", "--", "new.rs"]),
         "?? new.rs\n"

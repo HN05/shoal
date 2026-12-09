@@ -1,13 +1,9 @@
-//! A repository's remotes, their URLs and the upstreams of its branches,
-//! read from its configuration in this process where the
-//! [`reader`](super::reader) reads the repository, else by Git.
 use std::path::Path;
 
 use anyhow::{Context, Result};
 
 use super::{reader, run};
 
-/// The names of the repository's remotes, sorted as `git remote` lists them.
 pub async fn remote_names(repo: &Path) -> Result<Vec<String>> {
     let in_process = |repo: &gix::Repository| {
         let config = repo.config_snapshot();
@@ -42,14 +38,11 @@ pub async fn remote_names(repo: &Path) -> Result<Vec<String>> {
 pub(crate) struct RemoteUrls {
     /// Each `remote.<name>.url`, which pushes use unless a push URL is set.
     pub(crate) fetch: Vec<String>,
-    /// Each `remote.<name>.pushurl`.
     pub(crate) push: Vec<String>,
-    /// Each `url.<base>.pushInsteadOf` as `(base, prefix)`.
     pub(crate) push_rewrites: Vec<(String, String)>,
 }
 
 impl RemoteUrls {
-    /// Add the value of `remote.<name>.<variable>` once, unless empty.
     fn add(&mut self, variable: &str, value: &str) {
         let list = match variable.to_ascii_lowercase().as_str() {
             "url" => &mut self.fetch,
@@ -61,7 +54,6 @@ impl RemoteUrls {
         }
     }
 
-    /// Add the value of `url.<base>.<variable>` when it is a push rewrite.
     fn add_rewrite(&mut self, base: &str, variable: &str, prefix: &str) {
         if variable.eq_ignore_ascii_case("pushInsteadOf") && !prefix.is_empty() {
             (self.push_rewrites).push((base.to_owned(), prefix.to_owned()));
@@ -105,7 +97,6 @@ async fn remote_urls_from_git(repo: &Path) -> Result<RemoteUrls> {
 }
 
 impl RemoteUrls {
-    /// Those `git config --null --list` printed as `listed`.
     pub(crate) fn listed(listed: &str) -> Self {
         let mut urls = Self::default();
         for entry in listed.split('\0') {
@@ -135,7 +126,6 @@ pub async fn remote_url(repo: &Path, remote: &str) -> Result<String> {
         .with_context(|| format!("No such remote '{remote}'"))
 }
 
-/// Git's exit status for a remote the repository does not configure.
 const NO_SUCH_REMOTE: i32 = 2;
 
 /// The URL `git remote get-url` gives for the remote `remote`, with
@@ -253,11 +243,8 @@ pub(crate) async fn fetched_into(
     Ok((refspecs.iter()).find_map(|refspec| mapped(refspec, reference)))
 }
 
-/// Git's exit status for a key `git config --get-all` finds unset.
 pub(super) const UNSET: i32 = 1;
 
-/// Every value of `key` in the repository's configuration, in the order
-/// Git reads them.
 pub(crate) async fn config_values(repo: &Path, key: &str) -> Result<Vec<String>> {
     let owned = key.to_owned();
     let in_process = move |repo: &gix::Repository| {
@@ -279,12 +266,9 @@ pub(crate) async fn config_values(repo: &Path, key: &str) -> Result<Vec<String>>
     reader::read(repo, in_process, git).await
 }
 
-/// What a local branch's configuration says it tracks.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Upstream {
-    /// `branch.<name>.remote`: a remote's name, or `.` for a local branch.
     pub(crate) remote: String,
-    /// `branch.<name>.merge`: the full name of the branch on that remote.
     pub(crate) merge: String,
     /// The ref that tracks it here, as the remote's fetch refspecs map it,
     /// or the local branch itself; empty when none does.

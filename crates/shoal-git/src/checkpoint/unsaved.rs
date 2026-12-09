@@ -24,11 +24,8 @@ pub async fn unsaved_bytes(worktree: &Path) -> Result<Option<u64>> {
     Ok(Some(total_size(worktree, files).await?))
 }
 
-/// The unsaved files one status read lists, each counted as the files
-/// `git diff HEAD` and `git ls-files --others` list them.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Unsaved {
-    /// Changed paths `git diff HEAD` lists.
     changed: Vec<String>,
     /// Changed paths the status cannot tell whether `git diff HEAD` lists,
     /// which matters only where their file exists, since a missing file
@@ -37,8 +34,6 @@ struct Unsaved {
     untracked: Vec<String>,
 }
 
-/// The unsaved files of `worktree`; `None` when it holds an untracked
-/// nested repository or a changed submodule.
 async fn read_status(worktree: &Path) -> Result<Option<Unsaved>> {
     let status = run_isolated(
         worktree,
@@ -94,18 +89,13 @@ impl Unsaved {
     }
 }
 
-/// A changed or renamed entry of a porcelain v2 status.
 struct Changed<'a> {
-    /// The index's change from HEAD, then the worktree's from the index.
     code: &'a str,
-    /// `N...` for a file, `S` and flags for a submodule.
     submodule: &'a str,
     path: &'a str,
 }
 
 impl<'a> Changed<'a> {
-    /// The entry whose text after its kind is `rest`, of `fields` fields,
-    /// the path last.
     fn parse(rest: &'a str, fields: usize) -> Option<Self> {
         let mut fields = rest.splitn(fields, ' ');
         Some(Self {
@@ -158,8 +148,6 @@ async fn changed_by_diff(worktree: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
-/// The total size of the `files` in `worktree`, once for each time they are
-/// listed.
 async fn total_size(worktree: &Path, files: Vec<String>) -> Result<u64> {
     let worktree = worktree.to_owned();
     off_runtime::run(move || {

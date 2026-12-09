@@ -1,4 +1,3 @@
-//! Worktree Git configuration, independent of named profile selection.
 use std::path::Path;
 
 use anyhow::{Result, ensure};

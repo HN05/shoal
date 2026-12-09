@@ -11,12 +11,10 @@ use super::{run_isolated, temporary_index::TemporaryIndex};
 
 const REFS: &str = "refs/shoal/threads/";
 
-/// The ref that keeps the versions the records of the space `space` keep.
 pub fn reference(space: &str) -> String {
     format!("{REFS}{space}")
 }
 
-/// The spaces whose refs keep versions in the repository.
 pub async fn spaces(repo: &Path) -> Result<Vec<String>> {
     let refs = super::refs::list(repo, &[REFS]).await?;
     Ok((refs.into_iter())
@@ -24,7 +22,6 @@ pub async fn spaces(repo: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
-/// The blobs `reference` keeps, sorted; none without the ref.
 pub async fn kept(repo: &Path, reference: &str) -> Result<Vec<String>> {
     if !super::ref_exists(repo, reference).await? {
         return Ok(Vec::new());
@@ -48,8 +45,6 @@ pub async fn read(repo: &Path, blob: &str) -> Result<String> {
     run_isolated(repo, &["cat-file", "blob", blob]).await
 }
 
-/// The blob each of the files `paths` of the worktree would be, in order,
-/// as [`write`] writes them.
 pub async fn hash(worktree: &Path, paths: &[&str]) -> Result<Vec<String>> {
     if paths.is_empty() {
         return Ok(Vec::new());
@@ -80,7 +75,6 @@ pub async fn keep(repo: &Path, reference: &str, blobs: &[String]) -> Result<bool
     Ok(true)
 }
 
-/// Those of `blobs` the repository has, in order.
 async fn present(repo: &Path, blobs: &[String]) -> Result<Vec<String>> {
     if blobs.is_empty() {
         return Ok(Vec::new());
@@ -98,8 +92,6 @@ async fn present(repo: &Path, blobs: &[String]) -> Result<Vec<String>> {
         .collect())
 }
 
-/// Point `reference` at a commit whose tree holds each of `blobs`, which
-/// the repository has; without any, delete the ref.
 async fn point(repo: &Path, reference: &str, blobs: &[String]) -> Result<()> {
     if blobs.is_empty() {
         run_isolated(repo, &["update-ref", "-d", reference]).await?;

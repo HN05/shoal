@@ -94,7 +94,6 @@ fn strip_restores_the_system_config_the_gate_recorded() {
     assert_eq!(get(UNGATED_GIT_CONFIG_SYSTEM), None);
 }
 
-/// Variables as lists of `(name, value)` give them.
 fn lookup<'a>(variables: &'a [(&str, &str)]) -> impl Fn(&str) -> Option<OsString> + 'a {
     |name| {
         (variables.iter())
@@ -103,8 +102,6 @@ fn lookup<'a>(variables: &'a [(&str, &str)]) -> impl Fn(&str) -> Option<OsString
     }
 }
 
-/// What a command does with variables, as a list of `(name, value)`
-/// gives it, `None` for a removal.
 fn sets<'a>(
     variables: &'a [(&str, Option<&str>)],
 ) -> impl Fn(&str) -> Option<Option<OsString>> + 'a {
@@ -115,7 +112,6 @@ fn sets<'a>(
     }
 }
 
-/// The variables of a gate that recorded `system` and `no_system`.
 fn gate(system: &'static str, no_system: &'static str) -> [(&'static str, &'static str); 3] {
     [
         ("GIT_CONFIG_SYSTEM", "/gate/gitconfig"),
@@ -124,9 +120,6 @@ fn gate(system: &'static str, no_system: &'static str) -> [(&'static str, &'stat
     ]
 }
 
-/// The system config file [`Selectors`] pick in `/work` for a command that
-/// sets `set` over the `inherited` variables, where Git's own is
-/// `/etc/gitconfig`.
 fn ungated(set: &[(&str, Option<&str>)], inherited: &[(&str, &str)]) -> Option<PathBuf> {
     let own = || Some(PathBuf::from("/etc/gitconfig"));
     let selectors = Selectors::of(sets(set), lookup(inherited));
@@ -148,7 +141,6 @@ fn the_gate_includes_the_system_config_git_reads_without_it() {
         Some(PathBuf::from("/work/conf/gitconfig"))
     );
     assert_eq!(ungated(&[("GIT_CONFIG_SYSTEM", Some(""))], &[]), None);
-    // What the command sets wins over what it inherits.
     let inherited = [("GIT_CONFIG_SYSTEM", "/opt/gitconfig")];
     assert_eq!(ungated(&[("GIT_CONFIG_SYSTEM", None)], &inherited), etc);
     assert_eq!(
@@ -163,7 +155,6 @@ fn an_inherited_gate_gives_way_to_what_it_recorded() {
     assert_eq!(ungated(&[], &gate("=/opt/gitconfig", "-")), opt);
     assert_eq!(ungated(&[], &gate("-", "=1")), None);
     assert_eq!(ungated(&[], &gate("=", "-")), None);
-    // A nested launch's own variables replace what the gate recorded.
     let space = Some(PathBuf::from("/space/gitconfig"));
     let named = [("GIT_CONFIG_SYSTEM", Some("/space/gitconfig"))];
     assert_eq!(ungated(&named, &gate("=/opt/gitconfig", "-")), space);
@@ -260,8 +251,6 @@ fn the_rendered_file_reads_back_as_the_rewrites_and_includes_the_ungated_file() 
     );
 }
 
-/// Where a push to `remote` of `repo` goes: with the gate `config` as the
-/// agent pushes, or without, as the helper pushes.
 async fn push_urls(repo: &Path, config: Option<&SystemConfig>, remote: &str) -> Vec<String> {
     let mut command = Command::new(crate::PROGRAM);
     command
@@ -284,8 +273,6 @@ async fn push_urls(repo: &Path, config: Option<&SystemConfig>, remote: &str) -> 
         .collect()
 }
 
-/// A repository with `origin` at `https://forge.test/team/app.git` and the
-/// push rewrites `user` configures, and the agent's gate for it.
 async fn gated(root: &Path, user: &[(&str, &str)]) -> (PathBuf, SystemConfig) {
     let repo = crate::test_support::repository(root, "repo");
     let git = |args: &[&str]| crate::test_support::git(&repo, args);

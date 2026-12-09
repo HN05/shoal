@@ -1,4 +1,3 @@
-//! Worktree state and refs a removal inspection compares to decide what to retain.
 use std::{
     collections::HashMap,
     path::Path,
@@ -17,8 +16,6 @@ pub async fn porcelain(repo: &Path) -> Result<String> {
 
 const UNMERGED: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];
 
-/// Whether the [`porcelain`] status `status` lists an unmerged path: the
-/// index has conflicts.
 pub fn lists_unmerged(status: &str) -> bool {
     (status.lines()).any(|line| line.get(..2).is_some_and(|code| UNMERGED.contains(&code)))
 }
@@ -48,7 +45,6 @@ pub async fn unretained_work(repo: &Path, kept: &[super::RemoteHead]) -> Result<
     Ok(commits.trim() != "0")
 }
 
-/// Quote paths and list every untracked file for a user-facing preview.
 pub async fn changed_files(repo: &Path) -> Result<String> {
     run(
         repo,
@@ -67,8 +63,6 @@ pub async fn commits_since(repo: &Path, base: &str) -> Result<u64> {
     commits_between(repo, base, "HEAD").await
 }
 
-/// The subjects of the newest `limit` commits on HEAD that `base` does not
-/// contain, newest first.
 pub async fn subjects_since(repo: &Path, base: &str, limit: usize) -> Result<Vec<String>> {
     let (range, limit) = (format!("{base}..HEAD"), format!("--max-count={limit}"));
     let subjects = run(repo, &["log", "--format=%s", &limit, &range, "--"]).await?;
@@ -125,9 +119,6 @@ pub async fn operation_in_progress(repo: &Path) -> Result<bool> {
     operation_in_progress_with(repo, None).await
 }
 
-/// [`operation_in_progress`], where `unmerged` says whether the index has
-/// conflicts, as a status the caller read listed them, or `None` to read
-/// them.
 pub async fn operation_in_progress_with(repo: &Path, unmerged: Option<bool>) -> Result<bool> {
     let git_dir = super::git_dir(repo).await?;
     Ok(operation_marked(&git_dir).await?
@@ -137,8 +128,6 @@ pub async fn operation_in_progress_with(repo: &Path, unmerged: Option<bool>) -> 
         })
 }
 
-/// [`operation_in_progress`] in the checkout at `repo`, whose own Git
-/// directory the caller read as `git_dir`.
 pub async fn operation_in_progress_at(repo: &Path, git_dir: &Path) -> Result<bool> {
     Ok(operation_marked(git_dir).await? || has_unmerged(repo).await?)
 }
@@ -189,8 +178,6 @@ pub async fn default_refs(repo: &Path, default: &DefaultBranch) -> Result<Vec<St
     Ok(refs)
 }
 
-/// The upstream the existing local branch `reference` tracks, empty when it
-/// tracks none, or `None` when the branch does not exist.
 async fn upstream_of(repo: &Path, reference: &str) -> Result<Option<String>> {
     let upstream = super::upstream(repo, reference).await?;
     let upstream = upstream.map(|upstream| upstream.tracking);
@@ -202,7 +189,6 @@ async fn upstream_of(repo: &Path, reference: &str) -> Result<Option<String>> {
     Ok(upstream)
 }
 
-/// Which of the full ref names in `references` exist, from one listing.
 async fn existing_refs(repo: &Path, references: &[String]) -> Result<Vec<String>> {
     let patterns: Vec<&str> = references.iter().map(String::as_str).collect();
     let listed = super::refs::list(repo, &patterns).await?;
@@ -235,8 +221,6 @@ pub async fn default_branch_retains_head(repo: &Path, default: &DefaultBranch) -
     retains(repo, &references, "HEAD", &head_tree(repo).await?).await
 }
 
-/// Commits of `commit` that neither a remote nor the default branch `default`
-/// keeps; none once the default branch has its changes.
 pub async fn unkept_commits(repo: &Path, commit: &str, default: &DefaultBranch) -> Result<u64> {
     let references = default_refs(repo, default).await?;
     let tree = super::revision(repo, &format!("{commit}^{{tree}}"), run).await?;
@@ -277,9 +261,9 @@ pub async fn unkept_commits_by(
 
 /// Whether `target` already has `rev`'s changes: it is an ancestor, or
 /// shares history with the target and a trial merge of it leaves the
-/// target's tree unchanged (squash merges), or every
-/// commit since the fork point, none of them a merge, has an equivalent patch
-/// on it (rebase merges).
+/// target's tree unchanged (squash merges), or every commit since the fork
+/// point, none of them a merge, has an equivalent patch on it (rebase
+/// merges).
 ///
 /// The answer depends only on the two commits, so it is remembered by their
 /// IDs: cleanup asks again on every pass, and `git cherry` reads every commit
@@ -331,7 +315,6 @@ async fn target_has_changes(repo: &Path, head: &str, target: &str) -> Result<boo
     Ok(cherry.lines().all(|line| line.starts_with('-')))
 }
 
-/// Whether `rev` records `tree`, given with or without Git's newline.
 async fn records_tree(repo: &Path, rev: &str, tree: &str) -> bool {
     super::verify_revision(repo, &format!("{rev}^{{tree}}"), run)
         .await

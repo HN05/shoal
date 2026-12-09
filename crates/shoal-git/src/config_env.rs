@@ -37,9 +37,6 @@ pub fn append(
     command.env("GIT_CONFIG_COUNT", (inherited + settings.len()).to_string());
 }
 
-/// Keep only the Git settings `command` passes on, from those it sets and
-/// `env`, that `keep` accepts, as `(key, value)`; the others keep their
-/// order.
 pub fn retain(
     command: &mut tokio::process::Command,
     keep: impl Fn(&(OsString, OsString)) -> bool,
@@ -95,8 +92,6 @@ pub fn passed_on(
         .collect()
 }
 
-/// The value `command` passes on for the variable `name`: the one it sets,
-/// none where it removes it, else the one this process inherited in `env`.
 pub fn variable(
     command: &tokio::process::Command,
     name: &str,

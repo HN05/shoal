@@ -5,7 +5,6 @@ async fn git(repo: &Path, args: &[&str]) -> String {
     crate::run(repo, args).await.unwrap()
 }
 
-/// A repository of `format` with one commit on `main`.
 fn repository(root: &Path, format: &str) -> std::path::PathBuf {
     let repo = root.join("repo");
     std::fs::create_dir(&repo).unwrap();
@@ -35,9 +34,6 @@ fn repository(root: &Path, format: &str) -> std::path::PathBuf {
     repo
 }
 
-/// Open `name`, a new branch or an existing one, in a new repository of
-/// `format`, and check that the worktree is on the branch of that literal
-/// name.
 async fn check_literal_branch(format: &str, name: &str, existing: bool) {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), format);
@@ -100,8 +96,6 @@ literal_branch_tests! {
     object_id_as_parent: format!("{}/topic", "b".repeat(40));
 }
 
-/// Template syntax in the workspace path stays literal, and the default
-/// branch opens there while the main checkout is on another branch.
 #[tokio::test]
 async fn the_default_branch_opens_at_a_literal_path() {
     let root = tempfile::tempdir().unwrap();
@@ -140,7 +134,6 @@ async fn a_failed_add_on_a_new_branch_keeps_the_branch() {
     assert!(has_branch(&repo, "topic").await);
 }
 
-/// A repository with a worktree on `topic` at `<root>/topic`.
 async fn with_topic(root: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
     let repo = repository(root, "sha1");
     let workspace = root.join("topic");
@@ -156,12 +149,9 @@ async fn has_branch(repo: &Path, name: &str) -> bool {
         .unwrap()
 }
 
-/// Remove a worktree that was switched from `topic` to `moved` with
-/// `branch`, and check the outcome and which branches remain.
 async fn check_branch_removal(branch: BranchRemoval, outcome: BranchOutcome, kept: bool) {
     let root = tempfile::tempdir().unwrap();
     let (repo, workspace) = with_topic(root.path()).await;
-    // The worktree's own branch goes, whichever it was created on.
     git(&workspace, &["switch", "-c", "moved"]).await;
     let removed = remove(&repo, &workspace, FileRemoval::CleanOnly, branch)
         .await
@@ -256,7 +246,6 @@ async fn only_forced_removal_deletes_changed_files() {
     assert_eq!(removed.branch_outcome, BranchOutcome::Deleted);
 }
 
-/// A worktree whose directory is gone is forgotten, its branch reported.
 #[tokio::test]
 async fn a_deleted_worktree_is_unregistered() {
     let root = tempfile::tempdir().unwrap();
@@ -361,7 +350,6 @@ fn read_only_directory(workspace: &Path) {
     std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o555)).unwrap();
 }
 
-/// The admin directory of the worktree at `workspace`.
 async fn admin_dir(workspace: &Path) -> std::path::PathBuf {
     std::path::PathBuf::from(
         git(workspace, &["rev-parse", "--absolute-git-dir"])
@@ -387,9 +375,6 @@ async fn files_git_leaves_behind_go_with_the_worktree() {
     );
 }
 
-/// What a `worktree remove` that failed partway leaves: the directory,
-/// with its `.git` link or, once a removal stopped after deleting it,
-/// without, and no admin directory.
 #[tokio::test]
 async fn a_worktree_whose_admin_directory_is_gone_is_disowned() {
     let root = tempfile::tempdir().unwrap();
@@ -408,8 +393,6 @@ async fn a_worktree_whose_admin_directory_is_gone_is_disowned() {
     assert_eq!(disowned(&workspace, &admin).await.unwrap(), None);
 }
 
-/// A directory whose `.git` names another admin directory, or is a
-/// repository of its own, is not the worktree that was disowned.
 #[tokio::test]
 async fn another_checkout_at_the_path_is_not_disowned() {
     let root = tempfile::tempdir().unwrap();
@@ -427,8 +410,6 @@ async fn another_checkout_at_the_path_is_not_disowned() {
     assert_eq!(disowned(&workspace, &admin).await.unwrap(), None);
 }
 
-/// A checkout whose admin directory a failed `worktree remove` deleted
-/// leaves the worktree that took its name since registered.
 #[tokio::test]
 async fn deleting_a_checkout_keeps_the_admin_directory_another_took_since() {
     let root = tempfile::tempdir().unwrap();

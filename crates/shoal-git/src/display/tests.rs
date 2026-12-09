@@ -5,7 +5,6 @@ async fn a_repository_that_turns_off_the_diff_s_pager_pages_nothing() {
     use crate::test_support::{git, repository};
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");
-    // Git reads an empty value as false.
     for off in ["false", "", "0"] {
         git(&repo, &["config", "pager.diff", off]);
         assert_eq!(

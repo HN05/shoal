@@ -9,9 +9,7 @@ use super::version::{self, Release};
 /// The first Git whose `merge-tree` takes `--write-tree`.
 const WRITE_TREE: Release = (2, 38);
 
-/// What `git merge-tree --write-tree` reported.
 pub(crate) enum Merge {
-    /// The merge is clean; Git printed this.
     Clean(String),
     /// The merge conflicts; Git printed this, starting with the tree ID.
     Conflicted(Vec<u8>),
@@ -34,7 +32,6 @@ pub(crate) async fn write_tree(repo: &Path, args: &[&str]) -> Result<Merge> {
     }
 }
 
-/// The tree of merging `theirs` into `ours`, or `None` when it conflicts.
 pub(crate) async fn merged_tree(repo: &Path, ours: &str, theirs: &str) -> Result<Option<String>> {
     Ok(
         match write_tree(repo, &["--no-messages", ours, theirs]).await? {
@@ -44,14 +41,11 @@ pub(crate) async fn merged_tree(repo: &Path, ours: &str, theirs: &str) -> Result
     )
 }
 
-/// A trial merge's outcome: the tree it makes, or the paths and messages of
-/// its conflicts.
 pub(crate) enum Merged {
     Tree(String),
     Conflicts(String),
 }
 
-/// Merge `theirs` into `ours`, as [`Merged`] tells it.
 pub(crate) async fn merge(repo: &Path, ours: &str, theirs: &str) -> Result<Merged> {
     Ok(
         match write_tree(repo, &["--name-only", ours, theirs]).await? {
@@ -61,8 +55,6 @@ pub(crate) async fn merge(repo: &Path, ours: &str, theirs: &str) -> Result<Merge
     )
 }
 
-/// The paths and messages of a conflicted `git merge-tree --name-only`,
-/// without the tree ID it starts with.
 fn conflict_report(stdout: &[u8]) -> String {
     let report = String::from_utf8_lossy(stdout);
     let report = report.split_once('\n').map_or("", |(_, rest)| rest);
@@ -74,7 +66,6 @@ pub(crate) async fn tree_of(repo: &Path, commit: &str) -> Result<String> {
     Ok(tree.trim().to_owned())
 }
 
-/// Whether `stdout`'s first line or `-z` field is an object ID.
 fn starts_with_tree_id(stdout: &[u8]) -> bool {
     let first = stdout.split(|&byte| matches!(byte, b'\n' | b'\0')).next();
     first.is_some_and(|id| matches!(id.len(), 40 | 64) && id.iter().all(u8::is_ascii_hexdigit))

@@ -2,9 +2,6 @@ use super::*;
 use crate::test_support::{commit, git, repository};
 use crate::worktree::{BranchRemoval, FileRemoval};
 
-/// A repository with a tracked file at its root, one in a directory and an
-/// ignored `target/`, and a worktree of it on `topic` at `<root>/topic`
-/// with built output there, with the worktree's admin directory.
 async fn worktree(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
     let repo = repository(root, "repo");
     std::fs::create_dir(repo.join("src")).unwrap();
@@ -22,8 +19,6 @@ async fn worktree(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
     (repo, workspace, admin)
 }
 
-/// Delete what a `worktree remove` stopped partway may have: tracked
-/// files, a whole directory of them, ignored output and the `.git` link.
 fn delete_partway(workspace: &Path) {
     std::fs::remove_file(workspace.join("tracked")).unwrap();
     std::fs::remove_dir_all(workspace.join("src")).unwrap();
@@ -42,7 +37,6 @@ async fn a_stopped_removal_gets_its_link_and_tracked_files_back() {
     assert_eq!(git(&workspace, &["status", "--porcelain"]), "");
     assert!(workspace.join("src/lib.rs").exists());
     assert!(!workspace.join("target").exists());
-    // The removal is forgotten once its files are back.
     assert!(!restore(&workspace, &admin).await.unwrap());
 }
 
@@ -63,7 +57,6 @@ async fn deletions_from_before_the_removal_stay() {
     );
 }
 
-/// Files deleted while no removal ran are someone's change, which stays.
 #[tokio::test]
 async fn deletions_without_a_removal_stay() {
     let root = tempfile::tempdir().unwrap();
@@ -92,8 +85,6 @@ async fn a_refused_removal_is_forgotten() {
     assert!(!workspace.join("tracked").exists());
 }
 
-/// Another checkout at the path is not the worktree whose removal stopped,
-/// and its files stay as they are.
 #[tokio::test]
 async fn another_checkout_at_the_path_is_refused() {
     let root = tempfile::tempdir().unwrap();
@@ -110,8 +101,6 @@ async fn another_checkout_at_the_path_is_refused() {
     assert!(!workspace.join("tracked").exists());
 }
 
-/// A `worktree remove` stopped partway leaves the worktree with its tracked
-/// files, its error saying that removing it again continues.
 #[tokio::test]
 async fn a_stopped_removal_fails_with_the_worktree_whole() {
     let root = tempfile::tempdir().unwrap();
@@ -132,8 +121,6 @@ async fn a_stopped_removal_fails_with_the_worktree_whole() {
     assert!(!restore(&workspace, &admin).await.unwrap());
 }
 
-/// A directory at the path of a worktree Git moved away is not the one
-/// whose removal stopped, so it gets no `.git` link.
 #[tokio::test]
 async fn a_directory_left_where_the_worktree_moved_from_is_refused() {
     let root = tempfile::tempdir().unwrap();
@@ -155,8 +142,6 @@ async fn a_directory_left_where_the_worktree_moved_from_is_refused() {
     assert!(!workspace.join(".git").exists());
 }
 
-/// A stopped removal that cannot put back what it deleted fails with an
-/// error the caller tells apart, leaving its marker for the next removal.
 #[tokio::test]
 async fn a_stopped_removal_that_cannot_restore_says_so() {
     let root = tempfile::tempdir().unwrap();

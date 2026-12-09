@@ -18,7 +18,6 @@ pub async fn merge_base(repo: &Path, rev: &str) -> Result<CommitId> {
     merge_base_of(repo, "HEAD", rev).await
 }
 
-/// The merge base of two commits, as a PR's diff starts from.
 pub async fn merge_base_of(repo: &Path, head: &str, base: &str) -> Result<CommitId> {
     Ok(run(repo, &["merge-base", base, head]).await?.trim().into())
 }

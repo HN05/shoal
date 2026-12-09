@@ -128,7 +128,6 @@ async fn rewind_keeps_files_ignored_only_after_the_checkpoint() {
     fs::write(repo.join("generated"), "regenerated\n").unwrap();
     assert_eq!(collisions().await, ["generated"]);
     fs::remove_file(repo.join("generated")).unwrap();
-    // An ignored directory where the checkpoint has a file collides too.
     fs::create_dir(repo.join("generated")).unwrap();
     fs::write(repo.join("generated/cache"), "cache\n").unwrap();
     assert_eq!(collisions().await, ["generated"]);

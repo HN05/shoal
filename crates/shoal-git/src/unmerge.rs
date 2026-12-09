@@ -1,4 +1,3 @@
-//! Undoing a local merge into the default branch.
 use std::{collections::HashMap, path::Path};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -13,9 +12,6 @@ use crate::{
     run_isolated as git_run, scratch,
 };
 
-/// The commits of `tip`'s first-parent history down to `base`, newest
-/// first and without `base`; `None` when that history does not pass
-/// through `base`.
 pub async fn first_parent_chain(
     repo: &Path,
     tip: &str,
@@ -41,8 +37,6 @@ pub async fn first_parent_chain(
     Ok((tip_commit(repo, base).await? == parent.trim()).then_some(chain))
 }
 
-/// The parents of `rev`'s commit other than its first, which a merge
-/// commit brought in.
 pub async fn merged_parents(repo: &Path, rev: &str) -> Result<Vec<CommitId>> {
     let listed = git_run(repo, &["rev-list", "--parents", "--max-count=1", rev, "--"]).await?;
     Ok(listed
@@ -432,8 +426,6 @@ async fn replay(plan: &UnmergePlan) -> Result<u64> {
     Ok(replayed)
 }
 
-/// Replay the history after the merge in `worktree`, detached at the tip:
-/// the commit it makes and how many first-parent commits it replayed.
 async fn replay_in(plan: &UnmergePlan, worktree: &Path) -> Result<(CommitId, u64)> {
     let default = &plan.default_branch;
     let output = crate::bounded(rebase_command(

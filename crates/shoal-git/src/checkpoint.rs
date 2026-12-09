@@ -34,10 +34,8 @@ async fn refs(repo: &Path, prefix: &str) -> Result<Vec<(String, CommitId)>> {
 }
 
 pub struct Snapshot {
-    /// `None` for a detached HEAD.
     pub branch: Option<BranchName>,
     pub head: CommitId,
-    /// HEAD, or a commit on top of it with the unsaved files.
     pub commit: CommitId,
 }
 
@@ -101,8 +99,6 @@ async fn snapshot_commit(
     Ok(commit.trim().into())
 }
 
-/// Whether the worktree's files are those `snapshot` keeps, as a snapshot
-/// taken now would keep them.
 pub async fn matches(worktree: &Path, snapshot: &str) -> Result<bool> {
     let tree = TemporaryIndex::copy_of(worktree).await?.tree().await?;
     let kept = super::revision(worktree, &format!("{snapshot}^{{tree}}"), run_isolated).await?;
@@ -119,7 +115,6 @@ pub async fn index_tree(worktree: &Path) -> Result<String> {
     Ok(tree.trim().to_owned())
 }
 
-/// Whether two snapshots keep the same files.
 pub async fn same_files(repo: &Path, first: &str, second: &str) -> Result<bool> {
     let trees = run_isolated(
         repo,
@@ -189,8 +184,6 @@ pub async fn ignored_collisions(
     ignored_among(worktree, paths).await
 }
 
-/// The `paths` that collide with an ignored file or directory in the
-/// worktree: the same path, or one inside the other.
 pub(crate) async fn ignored_among(
     worktree: &Path,
     paths: impl IntoIterator<Item = String>,
@@ -255,7 +248,6 @@ pub async fn delete_at(repo: &Path, reference: &str, commit: &CommitId) -> Resul
     deleted.map(|_| true)
 }
 
-/// Git's own `gc.pruneExpire` when the repository sets none.
 const DEFAULT_PRUNE_EXPIRE: &str = "2.weeks.ago";
 
 /// Delete the unreachable loose objects older than the repository's

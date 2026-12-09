@@ -55,7 +55,6 @@ async fn the_files_left_differ_from_the_commit_by_what_changed_or_is_new() {
     assert_eq!(left.unsaved_bytes().await.unwrap(), Some(bytes as u64));
 }
 
-/// The snapshot keeps the commit's files, with those left laid over them.
 #[tokio::test]
 async fn a_snapshot_lays_the_files_left_over_the_commit() {
     let root = tempfile::tempdir().unwrap();

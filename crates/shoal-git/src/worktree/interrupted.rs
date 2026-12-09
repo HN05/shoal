@@ -32,16 +32,12 @@ const MARKER: &str = "shoal-removal";
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Marker {
-    /// The text of the worktree's `.git` link.
     link: String,
     /// The tracked files already missing from the worktree, which are not
     /// the removal's doing.
     deleted_before: BTreeSet<String>,
 }
 
-/// Record in `admin_dir` that a removal of the worktree at `path`, whose
-/// `.git` link reads `link`, begins deleting it, with the tracked files
-/// already missing there.
 pub(super) async fn mark(admin_dir: &Path, path: &Path, link: String) -> Result<()> {
     let deleted_before = deleted_files(path).await?;
     let text = serde_json::to_string(&Marker {
@@ -92,13 +88,10 @@ pub async fn restore(path: &Path, admin_dir: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// Whether the marker in `admin_dir` says a removal of its worktree began
-/// and has not been forgotten.
 pub async fn began(admin_dir: &Path) -> Result<bool> {
     Ok(read_marker(admin_dir).await?.is_some())
 }
 
-/// The marker in `admin_dir`; `None` when no removal began.
 async fn read_marker(admin_dir: &Path) -> Result<Option<Marker>> {
     let marker = admin_dir.join(MARKER);
     let text = {
@@ -123,8 +116,6 @@ async fn ensure_registered_at(admin_dir: &Path, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Refuse a worktree at `path` whose `.git` link names another admin
-/// directory than `admin_dir`, as when another checkout took the path.
 async fn ensure_linked_to(path: &Path, admin_dir: &Path) -> Result<()> {
     let named = {
         let path = path.to_owned();
@@ -142,8 +133,6 @@ async fn ensure_linked_to(path: &Path, admin_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Check the tracked files missing from the worktree at `path` out of its
-/// index again, except those `deleted_before`.
 async fn restore_tracked_files(path: &Path, deleted_before: &BTreeSet<String>) -> Result<()> {
     let deleted = deleted_files(path).await?;
     let restored: Vec<&str> = (deleted.difference(deleted_before))
@@ -167,8 +156,6 @@ async fn deleted_files(path: &Path) -> Result<BTreeSet<String>> {
     Ok((listed.split_terminator('\0')).map(str::to_owned).collect())
 }
 
-/// The admin directory a worktree's `.git` link reading `text` names, for
-/// the worktree at `path`.
 pub(super) fn admin_dir(path: &Path, text: &str) -> Option<PathBuf> {
     let named = text.strip_prefix("gitdir: ")?;
     Some(path.join(named.trim_end_matches('\n')))

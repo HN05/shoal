@@ -1,5 +1,3 @@
-//! A temporary index, so Shoal writes trees of a worktree's files, or of a
-//! commit it changes, without touching the worktree's own index or files.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -39,7 +37,6 @@ impl<'a> TemporaryIndex<'a> {
         Ok(self.run(&["write-tree"]).await?.trim().to_owned())
     }
 
-    /// Git in the worktree over this index, committing as Shoal.
     pub(super) async fn run(&self, args: &[&str]) -> Result<String> {
         let mut command = isolated_command_without_submodules(self.worktree);
         command

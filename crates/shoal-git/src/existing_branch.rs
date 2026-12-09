@@ -1,11 +1,9 @@
-//! Existing branches a workspace can open, and the checkout rule for them.
 use anyhow::{Context, Result};
 use shoal_refs::BranchName;
 
 pub use crate::model::Branch;
 use std::path::Path;
 
-/// Operations on the client type [`Branch`] that only the `shoal` command uses.
 pub trait BranchExt {
     fn selector(&self) -> String;
 }
@@ -19,7 +17,6 @@ impl BranchExt for Branch {
     }
 }
 
-/// A worktree for `name` can be created only where no checkout already has it.
 pub async fn ensure_not_checked_out(repo: &std::path::Path, name: &BranchName) -> Result<()> {
     if let Some(tree) = crate::checkout_of(repo, name, crate::run).await? {
         anyhow::bail!(
@@ -54,8 +51,6 @@ pub async fn list(repo: &Path) -> Result<Vec<Branch>> {
     Ok(branches)
 }
 
-/// The ref that tracks the local branch `name`'s upstream here; empty when
-/// it has none or the branch does not exist.
 pub async fn upstream_ref(repo: &Path, name: &BranchName) -> Result<String> {
     let upstream = crate::upstream(repo, &crate::local_ref(name)).await?;
     Ok(upstream

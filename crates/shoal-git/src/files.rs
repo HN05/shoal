@@ -1,4 +1,3 @@
-//! Files of one name anywhere in a worktree or a revision.
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -32,7 +31,6 @@ pub async fn in_worktree(worktree: &Path, name: &str) -> Result<Vec<PathBuf>> {
         .collect())
 }
 
-/// The content of every file named `name` at `rev`.
 pub async fn at_revision(repo: &Path, rev: &str, name: &str) -> Result<Vec<String>> {
     // `ls-tree` takes no glob pathspecs.
     let listing = run(repo, &["ls-tree", "-r", "-z", "--name-only", rev]).await?;

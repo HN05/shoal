@@ -19,11 +19,8 @@ use super::{
 
 pub struct Fold<'a> {
     pub repo: &'a Path,
-    /// The branch that merges; none when no code merges.
     pub source: Option<Source<'a>>,
-    /// The worktree whose unsaved files carry over; none to leave them.
     pub carry_from: Option<&'a Path>,
-    /// The branch and worktree that take the work, at its HEAD.
     pub into: Target<'a>,
 }
 
@@ -32,23 +29,16 @@ pub struct Folded {
     pub merged: Option<merge_into::Merged>,
     /// The merged commits, each as `<short hash> <subject>`, oldest first.
     pub commits: Vec<String>,
-    /// The files carried over as unsaved changes.
     pub carried: Vec<String>,
 }
 
-/// A worktree's unsaved files: its HEAD, a snapshot commit on top of it
-/// with its files, and the paths they change.
 struct Unsaved {
     head: CommitId,
     snapshot: CommitId,
     paths: Vec<String>,
-    /// Its worktree takes paths to be the same whatever their case.
     ignores_case: bool,
 }
 
-/// What a fold changes, worked out before anything changes: the merge
-/// commit and the commit `into` moves to, and the tree and paths of the
-/// carried files.
 struct Planned {
     merge: Option<(Applied, CommitId)>,
     carried: Option<(String, Vec<String>)>,
@@ -68,7 +58,6 @@ pub async fn fold(fold: Fold<'_>) -> Result<Folded> {
     Ok(folded)
 }
 
-/// Refuse now what folding as `fold` says would refuse, changing nothing.
 pub async fn check(fold: Fold<'_>) -> Result<()> {
     plan(&fold).await.map(drop)
 }
@@ -91,8 +80,6 @@ async fn plan(fold: &Fold<'_>) -> Result<Planned> {
     Ok(Planned { merge, carried })
 }
 
-/// Move `into`'s branch to `onto`, the commit merging `source` as `applied`
-/// made.
 async fn apply(
     repo: &Path,
     source: &Source<'_>,
@@ -154,9 +141,9 @@ async fn merge_onto(
 /// The tree with the unsaved files of the worktree `from` applied to
 /// `onto`, and the paths where it differs from both `onto` and the
 /// receiver's `own` files, which a rename in `onto` may have moved; none
-/// when there are none. Refused when they change
-/// a file the receiving worktree has `own` unsaved changes to or ignores,
-/// or do not apply to `onto`.
+/// when there are none. Refused when they change a file the receiving
+/// worktree has `own` unsaved changes to or ignores, or do not apply to
+/// `onto`.
 async fn carried_tree(
     repo: &Path,
     from: &Path,
@@ -210,7 +197,6 @@ async fn ensure_carriable(paths: &[String], receiver: &Path, own: &Unsaved) -> R
     Ok(())
 }
 
-/// The unsaved files of `worktree`, which stay as they are.
 async fn unsaved(worktree: &Path) -> Result<Unsaved> {
     let snapshot = checkpoint::snapshot(worktree, "Unsaved files", true).await?;
     let paths = changed_paths(worktree, snapshot.head.as_str(), snapshot.commit.as_str()).await?;
@@ -265,8 +251,6 @@ async fn commits(repo: &Path, previous: &CommitId, source: &CommitId) -> Result<
     Ok(log.lines().map(str::to_owned).collect())
 }
 
-/// Write the files `paths` of `tree` into `worktree`, leaving its index
-/// alone, and deleting those the tree lacks.
 async fn write_files(worktree: &Path, tree: &str, paths: &[String]) -> Result<()> {
     let mut command = super::isolated_command_without_submodules(worktree);
     command

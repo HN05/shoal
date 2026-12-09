@@ -8,11 +8,9 @@ use shoal_refs::BranchName;
 
 use super::{local_ref, reader, refs};
 
-/// One entry of `git worktree list --porcelain`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
     pub path: PathBuf,
-    /// Full ref name such as `refs/heads/main`; `None` when HEAD is detached.
     pub branch: Option<String>,
     /// Git considers the registration removable because its directory is gone.
     pub prunable: bool,
@@ -25,9 +23,6 @@ impl Worktree {
     }
 }
 
-/// The worktrees of the repository Git finds from `repo`, the main checkout
-/// first, as `git worktree list` gives them; `run` lists them where gix
-/// would not read the repository as Git does.
 pub async fn worktrees(
     repo: &Path,
     run: impl AsyncFn(&Path, &[&str]) -> Result<String>,
@@ -57,8 +52,6 @@ pub async fn checkout_of(
     Ok(on_branch(worktrees(repo, run).await?, branch))
 }
 
-/// [`checkout_of`] as [`listed_worktrees`] lists them, for a removal or
-/// cleanup decision.
 pub async fn listed_checkout_of(
     repo: &Path,
     branch: &BranchName,
@@ -88,8 +81,6 @@ fn in_process(repo: &gix::Repository) -> Option<Vec<Worktree>> {
     Some(std::iter::once(main).chain(linked).collect())
 }
 
-/// The linked worktrees the admin directories under `common` record, each
-/// with the path it sorts by, in no order.
 fn linked_worktrees(repo: &gix::Repository, common: &Path) -> Option<Vec<(String, Worktree)>> {
     // Git lists none where it cannot read the directory.
     let admin_dirs = std::fs::read_dir(common.join("worktrees"))

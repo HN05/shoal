@@ -23,8 +23,6 @@ pub async fn add_worktree(
     (add_unchecked_out(repo, path, branch, rev).await).with_context(context)
 }
 
-/// Create a linked worktree of `repo` at `path` with nothing checked out,
-/// on the existing `branch` or else detached at `rev`.
 async fn add_unchecked_out(
     repo: &Path,
     path: &Path,
@@ -52,8 +50,6 @@ pub async fn fill(source: &Path, copy: &Path, head: &CommitId) -> Result<()> {
     fill_index_and_files(source, copy, head).await
 }
 
-/// Give the worktree at `copy` the index and files of the worktree at
-/// `source`, which must still be at `head` once its index is read.
 async fn fill_index_and_files(source: &Path, copy: &Path, head: &CommitId) -> Result<()> {
     copy_admin_file(source, copy, "index").await?;
     let current = super::resolve_commit(source, "HEAD", super::run_isolated).await?;
@@ -140,7 +136,6 @@ pub(super) async fn initialized_submodules(worktree: &Path) -> Result<Vec<String
     .await
 }
 
-/// Copy `file` of `source`'s own Git directory into `copy`'s, when it has one.
 async fn copy_admin_file(source: &Path, copy: &Path, file: &str) -> Result<()> {
     let from = super::git_path(source, file).await?;
     let to = super::git_path(copy, file).await?;

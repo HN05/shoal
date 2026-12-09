@@ -38,11 +38,8 @@ pub async fn delete_at(
 /// requires of its socket's.
 struct Scratch {
     directory: tempfile::TempDir,
-    /// The environment of this process, whose Git variables the push
-    /// leaves out.
     inherited: crate::env::Environment,
     url: String,
-    /// The scheme and host of `url`, which the login is for.
     scheme: String,
     host: String,
 }
@@ -114,8 +111,6 @@ impl Scratch {
         crate::bounded(push).capture().await
     }
 
-    /// Stop the credential cache, forgetting the login, and remove the
-    /// repository.
     async fn close(self) -> Result<()> {
         let socket = self.socket();
         let mut exit = self.unconfigured(&self.repository());
@@ -149,10 +144,9 @@ impl Scratch {
     /// Git in `directory` without configuration beyond the repository's:
     /// none from the system, the user's files or the `GIT_` variables this
     /// process inherited, as `inherited` holds them, which could send it
-    /// elsewhere, sign it in as
-    /// someone else or log what it sends, and with the scratch directory as
-    /// its home, which keeps out the user's `.netrc`, whose login libcurl
-    /// would send first.
+    /// elsewhere, sign it in as someone else or log what it sends, and with
+    /// the scratch directory as its home, which keeps out the user's
+    /// `.netrc`, whose login libcurl would send first.
     fn unconfigured(&self, directory: &Path) -> Command {
         let mut command = crate::isolated_command(directory);
         for name in self.inherited.names() {
@@ -185,7 +179,6 @@ fn scheme_and_host(url: &str) -> Result<(&str, &str)> {
     Ok((scheme, rest.split('/').next().unwrap_or_default()))
 }
 
-/// A new temporary directory only this user reads.
 async fn private_directory() -> Result<tempfile::TempDir> {
     off_runtime::run(|| {
         let private = std::fs::Permissions::from_mode(0o700);
@@ -221,14 +214,10 @@ fn concluded(pushed: io::Result<Output>, branch: &BranchName, head: &CommitId) -
 #[derive(Debug, PartialEq)]
 enum Report {
     Deleted,
-    /// The branch no longer pointed to the commit the deletion expected.
     Moved,
-    /// The remote refused it, for the reason Git gives.
     Refused(String),
 }
 
-/// What `git push --porcelain` printed in `porcelain` of the deletion of
-/// `destination`, if anything.
 fn reported(porcelain: &str, destination: &str) -> Option<Report> {
     porcelain.lines().find_map(|line| {
         let mut fields = line.split('\t');

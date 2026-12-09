@@ -50,7 +50,6 @@ async fn removing_a_scratch_worktree_keeps_another_worktree_s_admin_directory() 
         .await
         .unwrap()
         .unwrap();
-    // A workspace removal stopped after Git deleted the `.git` link.
     fs::remove_file(workspace.join(".git")).unwrap();
     let worktree = UNMERGE
         .add(&repo, &rev(&repo, "main").as_str().into())

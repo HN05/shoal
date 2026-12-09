@@ -43,8 +43,6 @@ async fn installed() -> Option<Release> {
     parse(&super::output(command).await.ok()?)
 }
 
-/// The release `git --version` printed, such as `git version 2.39.5 (Apple
-/// Git-154)`.
 fn parse(version: &str) -> Option<Release> {
     let mut parts = version.trim().strip_prefix("git version ")?.split('.');
     let major = parts.next()?.parse().ok()?;

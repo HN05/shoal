@@ -1,4 +1,3 @@
-//! Value queries with caller-selected Git invocation policy.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -7,7 +6,6 @@ use shoal_refs::{BranchName, CommitId};
 use super::{reader, refs, run};
 use crate::fsutil::off_runtime;
 
-/// Read an object or revision without peeling it to a commit.
 pub async fn revision(
     repo: &Path,
     rev: &str,
@@ -16,7 +14,6 @@ pub async fn revision(
     named_object(repo, rev, async |repo| run(repo, &["rev-parse", rev]).await).await
 }
 
-/// Require one revision, without changing its object type.
 pub async fn verify_revision(
     repo: &Path,
     rev: &str,
@@ -49,10 +46,8 @@ pub async fn symbolic_revision(
     run(repo, &["rev-parse", "--symbolic-full-name", rev]).await
 }
 
-/// What HEAD names in a worktree.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Head {
-    /// The full name of the ref HEAD points to; `None` when detached.
     pub(crate) reference: Option<String>,
     /// HEAD's commit; `None` while its branch has none yet.
     pub(crate) commit: Option<CommitId>,
@@ -71,8 +66,6 @@ impl Head {
     }
 }
 
-/// HEAD of the worktree Git finds from `repo`, its ref and commit read
-/// together.
 pub(crate) async fn head(repo: &Path) -> Result<Head> {
     reader::read(repo, head_in_process, head_from_git).await
 }
@@ -102,19 +95,16 @@ async fn head_from_git(repo: &Path) -> Result<Head> {
     })
 }
 
-/// HEAD's commit and the branch it is on, `None` when detached.
 pub async fn head_and_branch(repo: &Path) -> Result<(CommitId, Option<BranchName>)> {
     let head = head(repo).await?;
     let branch = head.branch();
     Ok((head.commit()?, branch))
 }
 
-/// The commit HEAD names, its tree, and the branch it is on.
 #[derive(Debug, PartialEq, Eq)]
 pub struct HeadState {
     pub commit: CommitId,
     pub tree: String,
-    /// `None` when HEAD is detached.
     pub branch: Option<BranchName>,
 }
 
@@ -149,7 +139,6 @@ pub async fn checked_out_branch(repo: &Path) -> Result<Option<BranchName>> {
     Ok(head(repo).await?.branch())
 }
 
-/// The canonical root of the working tree Git finds from `repo`.
 pub async fn worktree_root(repo: &Path) -> Result<PathBuf> {
     let in_process = |repo: &gix::Repository| canonical(workdir(repo)?);
     let git = async |repo: &Path| {
@@ -209,8 +198,6 @@ pub async fn git_dir(repo: &Path) -> Result<PathBuf> {
     reader::read(repo, in_process, git).await
 }
 
-/// The canonical Git directory every worktree of the repository Git finds
-/// from `repo` shares.
 pub async fn common_dir(repo: &Path) -> Result<PathBuf> {
     let in_process = |repo: &gix::Repository| canonical(repo.common_dir());
     let git = async |repo: &Path| {
@@ -221,12 +208,9 @@ pub async fn common_dir(repo: &Path) -> Result<PathBuf> {
     reader::read(repo, in_process, git).await
 }
 
-/// Where Git finds the checkout at a path, canonical, from one Git run.
 #[derive(Debug, PartialEq, Eq)]
 pub struct CheckoutDirs {
-    /// The root of its working tree.
     pub root: PathBuf,
-    /// The Git directory every worktree of the repository shares.
     pub common_dir: PathBuf,
     /// The checkout's own Git directory: the common one for a main
     /// checkout, its admin directory for a linked worktree.
@@ -291,8 +275,6 @@ fn parse_checkout_dirs(output: &str) -> Result<[PathBuf; 3]> {
     ])
 }
 
-/// The names Git keeps in the common directory, which every worktree
-/// shares, rather than in each worktree's own Git directory.
 const SHARED_GIT_PATHS: &[&str] = &[
     "branches",
     "common",

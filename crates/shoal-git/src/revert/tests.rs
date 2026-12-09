@@ -39,8 +39,6 @@ async fn revert_cases() {
     a_failed_commit_says_what_git_printed().await;
 }
 
-/// A repository whose `topic` branch adds `a` and then `b` to `main`, which
-/// has since gained `base`.
 fn with_topic() -> (tempfile::TempDir, std::path::PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");
@@ -59,7 +57,6 @@ fn add(repo: &Path, file: &str, message: &str) {
     git(repo, &["commit", "-m", message]);
 }
 
-/// The topic's commits, oldest first, as the forge lists them.
 fn topic_commits(repo: &Path) -> Vec<CommitId> {
     git(repo, &["rev-list", "--reverse", "main..topic"])
         .lines()
@@ -104,7 +101,6 @@ async fn merge_commits_revert_against_their_first_parent() {
         git(&repo, &["log", "-1", "--format=%s"]),
         "Revert \"Topic\"\n"
     );
-    // Nothing is left to revert once it is undone.
     assert!(reverted(&repo, &merge, "Again").await.is_err());
 }
 
@@ -123,7 +119,6 @@ async fn rebased_commits_revert_together_and_a_squash_alone() {
     );
     assert!(!repo.join("a").exists() && !repo.join("b").exists());
 
-    // The same PR squashed onto the base instead.
     git(&repo, &["reset", "--hard", before.as_str()]);
     git(&repo, &["merge", "--squash", "topic"]);
     git(&repo, &["commit", "-m", "Topic (#7)"]);
@@ -137,8 +132,6 @@ async fn rebased_commits_revert_together_and_a_squash_alone() {
 async fn a_matching_message_does_not_make_a_base_commit_part_of_the_pr() {
     let (_root, repo) = with_topic();
     let commits = topic_commits(&repo);
-    // An unrelated base commit carries the first PR commit's message, and
-    // the squash the second's.
     add(&repo, "unrelated", "Add a");
     git(&repo, &["merge", "--squash", "topic"]);
     git(&repo, &["commit", "-m", "Add b"]);
@@ -184,7 +177,6 @@ async fn merges_of_a_squashed_head_revert_and_imported_merges_refuse() {
 async fn a_partial_copy_of_the_pr_is_refused() {
     let (_root, repo) = with_topic();
     let commits = topic_commits(&repo);
-    // Only the PR's last commit reached the base.
     git(&repo, &["cherry-pick", "topic"]);
     assert!(
         Merge::of(&repo, &merged(&head(&repo), &commits))
@@ -234,7 +226,6 @@ async fn missing_pr_commits_are_fetched_from_the_head_ref() {
     let merge = Merge::of(&local, &facts).await.unwrap();
     let first = rev(&local, "HEAD~1");
     assert_eq!(merge, Merge::Commits(vec![rebased, first]));
-    // The temporary ref it fetched into is gone.
     assert_eq!(git(&local, &["for-each-ref", "refs/shoal"]), "");
 }
 
@@ -261,7 +252,6 @@ async fn changes_to_tracked_files_refuse_the_revert() {
     let merge = Merge::of(&repo, &merged(&head(&repo), &commits))
         .await
         .unwrap();
-    // As a setup that formats or regenerates a tracked file might leave it.
     fs::write(repo.join("tracked"), "set up\n").unwrap();
     git(&repo, &["add", "tracked"]);
     assert!(reverted(&repo, &merge, "Revert").await.is_err());
@@ -332,7 +322,6 @@ async fn a_failed_commit_says_what_git_printed() {
     let merge = Merge::of(&repo, &merged(&head(&repo), &commits))
         .await
         .unwrap();
-    // A profile that signs with a program that does not exist.
     let publishing = Publishing {
         profile: vec![
             ("commit.gpgSign".to_owned(), "true".to_owned()),

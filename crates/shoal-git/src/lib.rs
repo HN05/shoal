@@ -116,7 +116,6 @@ pub(crate) const FETCH_SAFE_ARGS: &[&str] = &[
     "--no-write-fetch-head",
 ];
 
-/// Spell a literal local branch as a full ref, without validating its name.
 pub fn local_ref(name: &BranchName) -> String {
     format!("{LOCAL_REFS}{name}")
 }
@@ -147,8 +146,6 @@ pub async fn remote_branch(repo: &Path, base: &str) -> Result<Option<(String, Br
     Ok(split_remote_branch(qualified, &remotes))
 }
 
-/// The remote branch `base` names, as [`remote_branch`] finds it, among
-/// the `remotes` of the repository at `repo` the caller listed.
 pub async fn remote_branch_among(
     repo: &Path,
     base: &str,
@@ -188,10 +185,8 @@ fn split_remote_branch(qualified: &str, remotes: &[String]) -> Option<(String, B
     })
 }
 
-/// A branch a remote advertises, with its commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteHead {
-    /// The full ref on the remote, such as `refs/heads/main`.
     pub(crate) name: String,
     pub(crate) commit: CommitId,
 }
@@ -237,7 +232,6 @@ pub async fn remote_tags(repo: &Path, remote: &str) -> Result<Vec<RemoteHead>> {
     Ok(tags)
 }
 
-/// The heads whose commits this repository has, in one Git process.
 pub async fn present_heads(repo: &Path, heads: &[RemoteHead]) -> Result<Vec<RemoteHead>> {
     if heads.is_empty() {
         return Ok(Vec::new());
@@ -253,7 +247,6 @@ pub async fn present_heads(repo: &Path, heads: &[RemoteHead]) -> Result<Vec<Remo
         .collect())
 }
 
-/// Whether `remote` itself advertises `branch`, which need not be fetched yet.
 pub async fn remote_has_branch(repo: &Path, remote: &str, branch: &BranchName) -> Result<bool> {
     let heads = run_isolated(
         repo,
@@ -346,7 +339,6 @@ pub fn diff_command(rev: &str) -> Vec<OsString> {
         .collect()
 }
 
-/// Push the local `branch` to `target`, where plain `git push` sends it.
 pub fn push_command(target: &PushTarget, branch: &BranchName) -> Vec<OsString> {
     let (source, destination) = (local_ref(branch), local_ref(&target.branch));
     [
@@ -362,8 +354,6 @@ pub fn push_command(target: &PushTarget, branch: &BranchName) -> Vec<OsString> {
     .collect()
 }
 
-/// Shell text of the command that unsets `core.bare` in the checkout at
-/// `path`, for a hint the user runs.
 pub(crate) fn clear_bare_flag_command(path: &Path) -> String {
     crate::shell::quote(&[
         PROGRAM,
@@ -439,7 +429,6 @@ pub async fn track_pushed_branch(
     Ok(())
 }
 
-/// The remote a contribution clone pushes its branches to.
 pub const FORK_REMOTE: &str = "fork";
 
 /// Clone with the caller's normal Git configuration and hooks. With `fork`,
@@ -545,8 +534,6 @@ async fn resolve_named_commit_by_git(
     Ok((commit.into(), name.to_owned()))
 }
 
-/// Reconnect the checkout and its linked worktrees after either moved; `moved`
-/// names the new location of each worktree that moved.
 pub async fn repair_worktrees(checkout: &Path, moved: &[PathBuf]) -> Result<()> {
     let mut command = isolated_command(checkout);
     command.args(["worktree", "repair", "--"]).args(moved);

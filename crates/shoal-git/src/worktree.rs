@@ -1,5 +1,3 @@
-//! Creating and removing workspaces' linked worktrees, and deleting what is
-//! left of one Git disowned. No hooks run.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
@@ -52,20 +50,16 @@ fn add_on_branch(repo: &Path, path: &Path, branch: &BranchName) -> Command {
     command
 }
 
-/// Whether removal may delete files Git would keep the worktree for.
 #[derive(Debug, Clone, Copy)]
 pub enum FileRemoval {
-    /// Refuse a worktree with changed or untracked files.
     CleanOnly,
     Force,
-    /// As `Force`, and remove a locked worktree too.
     ForceLocked,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub enum BranchRemoval {
     Keep,
-    /// Delete the branch the worktree is on, merged or not.
     Delete,
 }
 
@@ -94,7 +88,6 @@ pub async fn remove(
     })
 }
 
-/// The branch Git lists the worktree at `path` on; `None` when detached.
 async fn registered_branch(repo: &Path, path: &Path) -> Result<Option<BranchName>> {
     let Some(worktree) = listed(repo, path).await? else {
         anyhow::bail!("Git lists no worktree at {}", path.display())
@@ -116,7 +109,6 @@ async fn listed(repo: &Path, path: &Path) -> Result<Option<super::Worktree>> {
     Ok(None)
 }
 
-/// `path` with symbolic links resolved as far as it exists.
 async fn resolved(path: &Path) -> PathBuf {
     if let Ok(path) = off_runtime::canonicalize(path).await {
         return path;
@@ -184,7 +176,6 @@ async fn mark_removal(path: &Path, link: Option<&str>) -> Result<Option<PathBuf>
 
 struct Unfinished {
     error: anyhow::Error,
-    /// It was stopped, by its timeout or a signal, rather than exiting.
     stopped: bool,
 }
 
@@ -244,8 +235,6 @@ async fn finish_deletion(path: &Path, link: Option<String>) -> Result<()> {
     delete_disowned(path).await
 }
 
-/// Write the `.git` link of the worktree at `path` back with `text`
-/// unless it is there, or the directory is gone.
 async fn restore_link(path: &Path, text: String) -> Result<()> {
     let link = path.join(".git");
     off_runtime::run(move || {
@@ -257,8 +246,6 @@ async fn restore_link(path: &Path, text: String) -> Result<()> {
     .await
 }
 
-/// What a directory at a worktree's path holds once Git disowned the
-/// worktree, deleting its admin directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Leftover {
     /// A `.git` link still naming that admin directory, which proves the
@@ -309,8 +296,6 @@ pub async fn left_by_failed_add(path: &Path, repo: &Path) -> Result<bool> {
     })
 }
 
-/// The admin directory the `.git` link of the directory at `path` names,
-/// when the directory stays while that admin directory is gone.
 async fn vanished_admin_dir(path: &Path) -> Result<Option<PathBuf>> {
     if !off_runtime::is_dir(path).await? {
         return Ok(None);
@@ -350,7 +335,6 @@ pub(crate) async fn own_admin_dir(path: &Path) -> Result<Option<PathBuf>> {
         let path = path.to_owned();
         off_runtime::run(move || linked_admin_dir(&path)).await
     };
-    // No link, or one that cannot be read, names no admin directory.
     let Ok(Some(admin_dir)) = linked else {
         return Ok(None);
     };
@@ -392,8 +376,6 @@ pub async fn discard_unfinished_add(common_dir: &Path, path: &Path) -> Result<bo
     Ok(true)
 }
 
-/// Whether the directory at `path` is missing or holds nothing but a
-/// worktree's `.git` link.
 async fn holds_only_link(path: &Path) -> Result<bool> {
     let path = path.to_owned();
     off_runtime::run(move || match std::fs::read_dir(&path) {
@@ -411,8 +393,6 @@ async fn holds_only_link(path: &Path) -> Result<bool> {
     .await
 }
 
-/// The branch the worktree whose admin directory is `admin_dir` has
-/// checked out, as its `HEAD` names it; `None` at a detached HEAD.
 pub async fn admin_dir_branch(admin_dir: &Path) -> Result<Option<BranchName>> {
     let head = admin_dir.join("HEAD");
     let text = off_runtime::run(move || {
@@ -424,9 +404,6 @@ pub async fn admin_dir_branch(admin_dir: &Path) -> Result<Option<BranchName>> {
         .map(BranchName::from))
 }
 
-/// The admin directory among those of the repository whose shared Git
-/// directory is `common_dir` that records the directory at `path`, whether
-/// its add finished or not.
 async fn registered_admin_dir(common_dir: &Path, path: &Path) -> Result<Option<PathBuf>> {
     let worktrees = common_dir.join("worktrees");
     let entries = off_runtime::run(move || match std::fs::read_dir(&worktrees) {
@@ -573,7 +550,6 @@ async fn has_submodules(path: &Path) -> Result<bool> {
         || !super::copy::initialized_submodules(path).await?.is_empty())
 }
 
-/// Delete `branch`, saying why it stayed when Git refused.
 async fn delete_branch(repo: &Path, branch: &BranchName) -> Result<BranchOutcome> {
     if super::run_isolated(repo, &["branch", "-D", "--", branch.as_str()])
         .await

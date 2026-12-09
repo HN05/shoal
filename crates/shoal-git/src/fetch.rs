@@ -1,4 +1,3 @@
-//! Private fetch refs for branch refreshes.
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -53,7 +52,6 @@ pub async fn remote(repo: &Path, remote: &str) -> Result<String> {
     .await
 }
 
-/// Refresh a branch using the remote's configured tracking-ref mapping.
 pub async fn configured_branch(repo: &Path, remote: &str, branch: &BranchName) -> Result<String> {
     let tracking = super::remote_ref(remote, branch.as_str());
     let refspec = format!("+{}:{tracking}", super::local_ref(branch));
@@ -61,7 +59,6 @@ pub async fn configured_branch(repo: &Path, remote: &str, branch: &BranchName) -
     Ok(tracking)
 }
 
-/// Fetch a branch for a new worktree, preserving unrelated tracking refs.
 pub async fn materialize_branch(repo: &Path, remote: &str, branch: &BranchName) -> Result<String> {
     let tracking = super::remote_ref(remote, branch.as_str());
     super::run_isolated(
@@ -91,8 +88,6 @@ pub async fn with_tags(repo: &Path, remote: &str) -> Result<()> {
     super::run_isolated(repo, &args).await.map(drop)
 }
 
-/// Fetch `reference` from `remote`, such as the ref a forge serves a PR's
-/// head under, and return the commit it names, without keeping a ref.
 pub async fn reference(repo: &Path, remote: &str, reference: &str) -> Result<CommitId> {
     with_temporary_ref(repo, "pull", super::run_isolated, async |fetched| {
         fetch_commit(repo, remote, reference, fetched, super::run_isolated).await
@@ -101,7 +96,6 @@ pub async fn reference(repo: &Path, remote: &str, reference: &str) -> Result<Com
     .with_context(|| format!("could not fetch {reference} from {remote}"))
 }
 
-/// Fetch only a review's branch, retaining the caller's normal Git policy.
 pub async fn review_branch(repo: &Path, branch: &BranchName) -> Result<String> {
     let tracking = super::remote_ref("origin", branch.as_str());
     super::run(

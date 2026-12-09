@@ -8,7 +8,6 @@ use crate::test_support::{git, reftable_repository, repository};
 /// and in a reftable, which Git reads for it.
 type Create = fn(&Path, &str) -> PathBuf;
 
-/// Push-remote reads in a repository `create` makes.
 async fn push_remote_reads(create: Create) {
     let root = tempfile::tempdir().unwrap();
     let repo = create(root.path(), "repo");
@@ -33,7 +32,6 @@ async fn push_remotes_read_in_a_reftable_repository() {
     push_remote_reads(reftable_repository).await;
 }
 
-/// Push targets of branches in a repository `create` makes.
 async fn push_target_reads(create: Create) {
     let root = tempfile::tempdir().unwrap();
     let repo = create(root.path(), "repo");
@@ -56,7 +54,6 @@ async fn push_target_reads(create: Create) {
         &["config", "--add", push, "refs/heads/pr-7:refs/heads/main"],
     );
     assert_eq!(read("pr-7").await, target("pr-7", "main"));
-    // HEAD stands for the branch checked out where the push runs.
     git(&repo, &["switch", "-q", "-c", "topic"]);
     git(
         &repo,
@@ -68,14 +65,11 @@ async fn push_target_reads(create: Create) {
     );
     assert_eq!(read("topic").await, target("origin", "review-head"));
     assert_eq!(read("other").await, target("origin", "other"));
-    // A short name stands for a branch, as Git reads it.
     git(
         &repo,
         &["config", "remote.origin.push", "topic:review-topic"],
     );
     assert_eq!(read("topic").await, target("origin", "review-topic"));
-    // A glob maps what its `*` matched; a ref outside `refs/heads/` keeps
-    // the branch's own name.
     git(
         &repo,
         &[

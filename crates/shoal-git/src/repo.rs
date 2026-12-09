@@ -1,4 +1,3 @@
-//! Branch naming, upstream lookup and merges into the default branch for a registered repository.
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
@@ -11,7 +10,6 @@ use crate::{
     run_isolated as git_run,
 };
 
-/// The `(remote, refs/heads/...)` upstream of a local branch, if configured.
 pub async fn upstream(repo: &Repository, local_ref: &str) -> Result<Option<(String, String)>> {
     let upstream = crate::upstream(&repo.path, local_ref)
         .await?
@@ -50,8 +48,6 @@ pub fn allocate_branch(name: &str, taken: &[BranchName]) -> BranchName {
     prefix.into()
 }
 
-/// A branch's checkout must be exactly on that branch and clean before Shoal
-/// moves it.
 pub async fn clean_branch(path: &Path, branch: &BranchName) -> Result<()> {
     // A detached HEAD has no symbolic ref; that is the same refusal.
     let head = crate::head_branch(path).await.unwrap_or_default();
@@ -144,8 +140,6 @@ async fn merge_branch(plan: MergePlan) -> Result<MergedBranch> {
     Ok(merged_branch(plan, merged))
 }
 
-/// Refuse a merge whose workspace branch or default branch moved since
-/// `plan` was made, or whose default branch's checkout is not clean.
 async fn ensure_unmoved(plan: &MergePlan) -> Result<()> {
     let default = &plan.default_refresh.branch;
     clean_branch(&plan.workspace.path, &plan.branch).await?;

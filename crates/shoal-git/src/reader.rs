@@ -22,7 +22,6 @@ const READABLE_EXTENSIONS: &[&str] = &[
 
 const READABLE_REF_STORAGE: &str = "files";
 
-/// The newest repository format gix reads.
 const READABLE_FORMAT: i64 = 1;
 
 /// `in_process`'s answer for the repository Git finds from `path`, as `git
@@ -135,8 +134,6 @@ fn extension_readable(section: &gix::config::file::SectionRef<'_>, name: &str) -
             }))
 }
 
-/// Whether gix includes for `repo` the files `config` includes, in the
-/// order Git's includes give them precedence.
 fn includes_alike(repo: &gix::Repository, config: &gix::config::Snapshot<'_>) -> bool {
     one_file_per_include(config) && conditions_alike(repo, config)
 }

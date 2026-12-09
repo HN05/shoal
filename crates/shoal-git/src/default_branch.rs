@@ -44,8 +44,6 @@ pub async fn locate(repo: &Path, lookup: DefaultBranchLookup) -> Result<DefaultB
     locate_among(repo, &crate::remote_names(repo).await?, lookup).await
 }
 
-/// The default branch as [`locate`] finds it, in the repository at `repo`
-/// whose remotes the caller listed as `remotes`.
 pub async fn locate_among(
     repo: &Path,
     remotes: &[String],
@@ -65,8 +63,6 @@ pub async fn locate_among(
     })
 }
 
-/// The branch `remote`'s cached HEAD names, discovered and cached when
-/// `lookup` allows.
 async fn remote_head(repo: &Path, remote: &str, lookup: DefaultBranchLookup) -> Result<BranchName> {
     let head = crate::remote_ref(remote, "HEAD");
     let prefix = crate::remote_ref(remote, "");

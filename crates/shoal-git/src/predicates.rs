@@ -70,7 +70,6 @@ pub async fn ref_exists(repo: &Path, reference: &str) -> Result<bool> {
         .context("check reference existence")
 }
 
-/// Whether the repository has the commit `rev` names.
 pub async fn has_commit(repo: &Path, rev: &str) -> Result<bool> {
     let in_process =
         |repo: &gix::Repository, rev: &str| Ok(refs::peeled_commit(repo, rev)?.is_some());
@@ -89,8 +88,6 @@ async fn has_commit_by_git(repo: &Path, rev: &str) -> Result<bool> {
     predicate(command, 1, None).await
 }
 
-/// The answer of `command`, which exits 0 for yes and `negative` for no and
-/// needs Git `needed`, when given.
 async fn predicate(command: Command, negative: i32, needed: Option<Release>) -> Result<bool> {
     let description = format!(
         "{} {:?}",

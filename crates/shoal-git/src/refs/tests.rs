@@ -10,7 +10,6 @@ use crate::{
 /// and in a reftable, which Git reads for it.
 type Create = fn(&Path, &str) -> PathBuf;
 
-/// Lookups and listings of refs in a repository `create` makes.
 async fn ref_reads(create: Create) {
     let root = tempfile::tempdir().unwrap();
     let repo = create(root.path(), "repo");
@@ -38,12 +37,10 @@ async fn ref_reads(create: Create) {
     );
 
     assert!(ref_exists(&repo, "refs/heads/topical").await.unwrap());
-    // Neither a ref's parent component nor a short name is a ref.
     assert!(!ref_exists(&repo, "refs/heads/topic").await.unwrap());
     assert!(!ref_exists(&repo, "topical").await.unwrap());
     assert!(!ref_exists(&repo, "refs/heads/topical~1").await.unwrap());
 
-    // A symbolic ref leads through every symbolic ref after it.
     let symbolic = |name: &str, target: &str| {
         let (name, target) = (
             format!("refs/remotes/origin/{name}"),
@@ -97,7 +94,6 @@ async fn ref_reads(create: Create) {
             .is_err()
     );
 
-    // One peel reads in process as Git reads it.
     let peeled_tree = verify_revision(&repo, "refs/tags/v1^{tree}", run)
         .await
         .unwrap();

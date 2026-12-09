@@ -9,8 +9,6 @@ fn rev(repo: &Path, revision: &str) -> String {
     git(repo, &["rev-parse", revision]).trim().to_owned()
 }
 
-/// A repository whose `origin` has `pushed`, with `unpushed` a commit
-/// past it that only the repository has.
 fn pushed_and_not(root: &Path) -> std::path::PathBuf {
     let repo = repository(root, "repo");
     let origin = root.join("origin.git");
@@ -38,8 +36,6 @@ async fn a_pushed_branch_goes_by_its_origin_branch_and_an_unpushed_one_by_none()
         ("origin/pushed", "pushed")
     );
     assert_eq!(for_clone(&repo, "unpushed").await.unwrap(), None);
-    // The pushed commit, named as a commit, goes by its ID, which the
-    // origin's branch holds.
     let commit = for_clone(&repo, "unpushed~1").await.unwrap().unwrap();
     assert_eq!(commit.base, rev(&repo, "unpushed~1"));
     assert_eq!(commit.branch, "pushed");
@@ -72,7 +68,6 @@ async fn a_clone_of_the_origin_fetches_an_unpushed_commit_from_its_bundle() {
         carried(&clone).await.unwrap(),
         std::slice::from_ref(&commit)
     );
-    // The repository that bundled it keeps no ref of it.
     let refs = git(&repo, &["for-each-ref", "refs/shoal"]);
     assert!(refs.trim().is_empty(), "{refs}");
 }

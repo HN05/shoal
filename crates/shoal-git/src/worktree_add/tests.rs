@@ -2,7 +2,6 @@ use std::path::Path;
 
 use super::*;
 
-/// What Git prints when a prune deleted the admin directory it had made.
 const PRUNED: &str = "Preparing worktree (checking out 'first-2')\n\
      fatal: could not open '.git/worktrees/first-2/locked' for writing: No such file or directory";
 

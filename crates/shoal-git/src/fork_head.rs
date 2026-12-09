@@ -1,5 +1,3 @@
-//! A local branch that pushes to a fork PR's head branch, through a remote
-//! of its own for the fork.
 use std::path::Path;
 
 use anyhow::{Result, bail, ensure};
@@ -7,14 +5,11 @@ use shoal_refs::{BranchName, CommitId};
 
 use crate::{forge::numbers::PullNumber, model::Workspace};
 
-/// Where a fork PR's head is, and the commit the fork had there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForkHead {
     /// The remote that stands for the fork, which fetches only its head.
     pub remote: String,
-    /// The fork's URL.
     pub url: String,
-    /// The PR's head branch in the fork.
     pub branch: BranchName,
     /// A commit the fork's head branch had, which its tracking ref takes,
     /// so nothing is fetched.
@@ -88,7 +83,6 @@ async fn ensure_remote_is_the_fork(repo: &Path, remote: &str, url: &str) -> Resu
     Ok(())
 }
 
-/// The remote that stands for PR `pull`'s fork.
 pub fn remote_name(pull: PullNumber) -> String {
     format!("pr-{pull}")
 }
@@ -146,8 +140,6 @@ pub async fn record_head(
     Ok(())
 }
 
-/// What a failed push of a branch that pushes to PR `pull`'s head in a fork
-/// adds to Git's own reason, which the forge's refusal gives.
 pub fn refused_push_hint(pull: PullNumber) -> String {
     format!(
         "if the fork no longer lets maintainers push to PR #{pull}'s head, shoal branch create <name> gives the workspace a branch of its own, for a new PR"

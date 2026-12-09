@@ -8,8 +8,6 @@ fn rev(repo: &std::path::Path, revision: &str) -> String {
     git(repo, &["rev-parse", revision]).trim().to_owned()
 }
 
-/// `main` with `first` merged as a merge commit and `stacked`, which forked
-/// from `first`, merged after it.
 fn stacked_history(root: &std::path::Path) -> std::path::PathBuf {
     let repo = repository(root, "repo");
     git(&repo, &["switch", "-q", "-c", "first"]);
@@ -44,7 +42,6 @@ async fn the_first_parent_chain_stops_at_its_base_or_misses_it() {
         .await
         .unwrap();
     assert_eq!(empty, Some(Vec::new()));
-    // A commit of a merged branch is not on the first-parent history.
     let missed = super::first_parent_chain(&repo, "main", "stacked")
         .await
         .unwrap();
@@ -139,9 +136,6 @@ async fn a_checkout_moved_by_a_commit_or_a_switch_is_not_at_its_planned_tip() {
     assert!(!super::checkout_at(&repo, &main, &tip).await.unwrap());
 }
 
-/// `main` and `side`, which forked from it with commits to `feature` and
-/// `notes`, after a commit of `main`'s own; their commits and the commit
-/// `main` was at.
 fn diverged(root: &std::path::Path) -> (std::path::PathBuf, CommitId) {
     let repo = repository(root, "repo");
     git(&repo, &["switch", "-q", "-c", "side"]);
@@ -156,8 +150,6 @@ fn diverged(root: &std::path::Path) -> (std::path::PathBuf, CommitId) {
     (repo, previous)
 }
 
-/// The commit `merge_result` finds for `side` merged by `method` onto
-/// `previous`, in `main`'s history.
 async fn result(
     repo: &std::path::Path,
     previous: &CommitId,
@@ -184,11 +176,9 @@ async fn a_squash_merge_is_the_one_commit_with_the_merged_tree() {
         result(&repo, &previous, MergeMethod::Squash).await,
         Some(squashed)
     );
-    // Neither a merge commit nor a rebase of the branch is there.
     assert_eq!(result(&repo, &previous, MergeMethod::Merge).await, None);
     assert_eq!(result(&repo, &previous, MergeMethod::Rebase).await, None);
 
-    // A commit with another tree is no squash of the branch.
     git(&repo, &["reset", "-q", "--hard", previous.as_str()]);
     fs::write(repo.join("feature"), "feature\n").unwrap();
     commit(&repo, "feature");
@@ -200,7 +190,6 @@ async fn a_rebase_merge_is_the_chain_that_replays_the_branch_s_commits() {
     use crate::forge::items::action::MergeMethod;
     let root = tempfile::tempdir().unwrap();
     let (repo, previous) = diverged(root.path());
-    // A change main already has is one the rebase leaves out.
     git(&repo, &["switch", "-q", "side"]);
     fs::write(repo.join("main"), "main\n").unwrap();
     commit(&repo, "main");
@@ -222,7 +211,6 @@ async fn a_rebase_merge_is_the_chain_that_replays_the_branch_s_commits() {
     );
     assert_eq!(result(&repo, &previous, MergeMethod::Squash).await, None);
 
-    // Commits of the same changes by another author are no rebase of them.
     git(&repo, &["reset", "-q", "--hard", previous.as_str()]);
     for file in ["feature", "notes"] {
         fs::write(repo.join(file), format!("{file}\n")).unwrap();
@@ -240,7 +228,6 @@ async fn a_rebase_merge_is_found_past_the_commits_it_dropped_as_empty() {
     use crate::forge::items::action::MergeMethod;
     let root = tempfile::tempdir().unwrap();
     let (repo, _) = diverged(root.path());
-    // main squashes both of side's commits, and side goes on with a third.
     git(&repo, &["merge", "-q", "--squash", "side"]);
     git(&repo, &["commit", "-q", "--no-edit"]);
     let previous: CommitId = rev(&repo, "main").as_str().into();
@@ -257,7 +244,6 @@ async fn a_rebase_merge_is_found_past_the_commits_it_dropped_as_empty() {
         result(&repo, &previous, MergeMethod::Rebase).await,
         Some(rebased.clone())
     );
-    // A later commit that reuses a dropped commit's authorship is no copy.
     fs::write(repo.join("unrelated"), "unrelated\n").unwrap();
     git(&repo, &["add", "unrelated"]);
     git(&repo, &["commit", "-q", "-C", "side~2"]);
@@ -267,7 +253,6 @@ async fn a_rebase_merge_is_found_past_the_commits_it_dropped_as_empty() {
     );
 }
 
-/// Commit `file` in `repo` with author and committer dates at `seconds`.
 fn commit_at(repo: &std::path::Path, file: &str, seconds: u64) {
     fs::write(repo.join(file), format!("{file}\n")).unwrap();
     git(repo, &["add", file]);

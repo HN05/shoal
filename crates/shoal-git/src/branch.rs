@@ -1,4 +1,3 @@
-//! Branch names, creation, renaming and checkout fast-forwards.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -6,7 +5,6 @@ use shoal_refs::{BranchName, CommitId};
 
 use crate::{fsutil::off_runtime, time::UnixTime};
 
-/// Local and remote branch names that can conflict with a new local branch.
 pub async fn names_in_use(repo: &Path) -> Result<Vec<BranchName>> {
     let refs = branch_refs(repo).await?;
     Ok(refs
@@ -66,7 +64,6 @@ pub fn is_reserved_name(name: &str) -> bool {
         || (matches!(name.len(), 40 | 64) && name.bytes().all(|c| c.is_ascii_hexdigit()))
 }
 
-/// Create a local branch at `rev`; an existing branch is an error.
 pub async fn create(repo: &Path, name: &BranchName, rev: &str) -> Result<String> {
     let args = ["branch", "--no-track", "--", name.as_str(), rev];
     crate::run_isolated(repo, &args).await
@@ -92,7 +89,6 @@ pub async fn delete_at(repo: &Path, name: &BranchName, commit: &CommitId) -> Res
     remove_config(repo, name).await
 }
 
-/// Remove the local branch `name`'s own config section, if it has one.
 pub(crate) async fn remove_config(repo: &Path, name: &BranchName) -> Result<()> {
     let prefix = format!("branch.{name}.");
     let keys = crate::run_isolated(repo, &["config", "--local", "--list", "--name-only"]).await?;
@@ -108,7 +104,6 @@ pub(crate) async fn remove_config(repo: &Path, name: &BranchName) -> Result<()> 
     Ok(())
 }
 
-/// Whether the local branch is a symbolic ref to another one.
 pub async fn is_symbolic(repo: &Path, name: &BranchName) -> Result<bool> {
     let reference = crate::local_ref(name);
     let listing = crate::refs::list(repo, &[&reference]).await?;

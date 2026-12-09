@@ -1,6 +1,3 @@
-//! Detached checkouts of one commit: the worktrees of workspaces at a
-//! commit, and read-only checkouts beside a workspace, such as a review's,
-//! that no workspace owns.
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -15,8 +12,6 @@ pub async fn add(repo: &Path, path: &Path, rev: &str) -> Result<()> {
     set_writable(path, false).with_context(|| format!("make {} read-only", path.display()))
 }
 
-/// Check out `rev` at `path`, a new linked worktree of `repo` on no
-/// branch, for a workspace at a commit. No hooks run.
 pub async fn add_workspace(repo: &Path, path: &Path, rev: &str) -> Result<()> {
     worktree_add(repo, path, rev, &[]).await
 }

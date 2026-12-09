@@ -103,14 +103,11 @@ async fn merged_into_sees_merges_squashes_and_rebases() {
     let merged = async |target: &str| super::merged_into(&repo, "HEAD", target).await.unwrap();
     assert!(!merged("main").await);
 
-    // Squash: one commit on main with the topic's combined changes,
-    // followed by unrelated work.
     git(&repo, &["checkout", "-q", "-b", "squashed", "main"]);
     git(&repo, &["merge", "-q", "--squash", "topic"]);
     git(&repo, &["commit", "-q", "-m", "squash"]);
     fs::write(repo.join("later"), "later\n").unwrap();
     commit(&repo, "later");
-    // Rebase: equivalent patches on top of other work.
     git(&repo, &["checkout", "-q", "-b", "rebased", "main"]);
     fs::write(repo.join("other"), "other\n").unwrap();
     commit(&repo, "other");
@@ -136,7 +133,6 @@ async fn merged_into_sees_merges_squashes_and_rebases() {
     assert!(!merged("picked").await);
     git(&repo, &["checkout", "-q", "topic"]);
 
-    // A later commit is not on any of them.
     fs::write(repo.join("three"), "three\n").unwrap();
     commit(&repo, "three");
     for target in ["squashed", "rebased", "main"] {
@@ -150,7 +146,6 @@ async fn a_ref_records_the_tree_head_state_reads() {
     let repo = repository(root.path(), "repo");
     fs::write(repo.join("one"), "one\n").unwrap();
     commit(&repo, "one");
-    // Another commit with HEAD's tree, which HEAD's history does not reach.
     let copy = git(&repo, &["commit-tree", "HEAD^{tree}", "-m", "copy"]);
     git(&repo, &["update-ref", "refs/heads/copy", copy.trim()]);
     let tree = crate::head_state(&repo).await.unwrap().tree;
@@ -174,7 +169,6 @@ async fn default_refs_list_the_existing_local_upstream_and_remote_branch() {
         refs("main").await,
         ["refs/heads/main", "refs/remotes/origin/main"]
     );
-    // A local branch tracking another remote's branch adds that upstream.
     git(&clone, &["remote", "add", "fork", upstream_path]);
     git(&clone, &["fetch", "-q", "fork"]);
     git(
@@ -189,7 +183,6 @@ async fn default_refs_list_the_existing_local_upstream_and_remote_branch() {
             "refs/remotes/origin/main"
         ]
     );
-    // Only the refs that exist count, not those below the name.
     git(&clone, &["branch", "-q", "--unset-upstream", "main"]);
     git(
         &clone,
@@ -198,7 +191,6 @@ async fn default_refs_list_the_existing_local_upstream_and_remote_branch() {
     assert_eq!(refs("trunk").await, Vec::<String>::new());
     git(&clone, &["branch", "-q", "trunk"]);
     assert_eq!(refs("trunk").await, ["refs/heads/trunk"]);
-    // A broken ref fails rather than counting as missing.
     let refs_dir = clone.join(".git/refs");
     fs::write(refs_dir.join("remotes/origin/main"), "broken\n").unwrap();
     super::default_refs(&clone, &origin("main"))

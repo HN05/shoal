@@ -4,8 +4,6 @@ async fn git(repo: &Path, args: &[&str]) -> String {
     crate::run(repo, args).await.unwrap()
 }
 
-/// A worktree with a staged, an unstaged, an untracked, a deleted and an
-/// ignored file, and HEAD's commit.
 async fn changed_worktree(repo: &Path) -> String {
     std::fs::write(repo.join(".gitignore"), "build/\n").unwrap();
     std::fs::write(repo.join("deleted"), "deleted\n").unwrap();
@@ -50,7 +48,6 @@ async fn a_copy_has_the_source_index_and_files_on_a_new_branch() {
         "ignored\n"
     );
     assert!(!copy.join("deleted").exists());
-    // The source keeps its own worktree.
     assert_eq!(
         git(&repo, &["branch", "--show-current"]).await.trim(),
         "main"

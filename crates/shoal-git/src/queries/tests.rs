@@ -5,8 +5,6 @@ use crate::test_support::{git, reftable_repository, repository};
 /// and in a reftable, which Git reads for it.
 type Create = fn(&Path, &str) -> PathBuf;
 
-/// HEAD reads on a branch, detached and on a branch without commits, in a
-/// repository `create` makes.
 async fn head_reads(create: Create) {
     let root = tempfile::tempdir().unwrap();
     let repo = create(root.path(), "repo");
@@ -28,8 +26,6 @@ async fn head_reads(create: Create) {
     assert!(head.commit().is_err());
 }
 
-/// HEAD reads through a chain of symbolic refs, which Git follows to the
-/// ref that names a commit, in a repository `create` makes.
 async fn head_reads_through_symbolic_refs(create: Create) {
     let root = tempfile::tempdir().unwrap();
     let repo = create(root.path(), "repo");
@@ -77,8 +73,6 @@ async fn head_reads_in_a_reftable_repository() {
     head_reads(reftable_repository).await;
 }
 
-/// [`checkout_dirs`] of a main checkout and a linked worktree in a
-/// repository `create` makes.
 async fn checkout_dirs_of_each_worktree(create: Create) {
     let root = tempfile::tempdir().unwrap();
     let repo = create(root.path(), "repo");

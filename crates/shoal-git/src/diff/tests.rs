@@ -3,7 +3,6 @@ use shoal_protocol::diffs::DiffDisplay;
 use super::shown_elsewhere;
 use crate::test_support::{git, repository};
 
-/// What `shown_elsewhere` writes of the uncommitted change in `repo`.
 async fn shown(repo: &std::path::Path, patch: bool) -> String {
     let display = DiffDisplay {
         patch,

@@ -59,7 +59,6 @@ async fn a_checkout_killed_while_it_was_created_is_replaced() {
     remove(&checkout).await.unwrap();
 }
 
-/// Delete the read-only checkout's directory, leaving its registration.
 fn remove_writable(checkout: &Path) {
     set_writable(checkout, true).unwrap();
     std::fs::remove_dir_all(checkout).unwrap();

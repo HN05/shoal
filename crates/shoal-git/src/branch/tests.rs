@@ -129,7 +129,6 @@ async fn a_rename_leaves_an_included_push_refspec_alone() -> anyhow::Result<()> 
         &["config", "include.path", &included.to_string_lossy()],
     );
     super::rename(&repo, &"topic".into(), &"fix".into()).await?;
-    // A retry settles the same way.
     crate::settle_push_refspecs(&repo, &"fix".into(), &"topic".into()).await?;
     let text = std::fs::read_to_string(&included)?;
     assert!(text.contains("push = topic:review-topic"), "{text}");

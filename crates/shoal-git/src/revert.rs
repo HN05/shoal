@@ -1,25 +1,17 @@
-//! Undo a merged PR's merge on a worktree's branch with `git revert`.
 use std::{collections::BTreeMap, ffi::OsString, path::Path};
 
 use anyhow::{Context, Result, ensure};
 use shoal_refs::CommitId;
 
-/// The merged PR's facts that tell what its merge left on the base branch.
 pub struct Merged<'a> {
-    /// The commit the merge left at the tip of the base branch.
     pub merge_commit: &'a CommitId,
-    /// The commit the PR's head branch pointed to when it merged.
     pub head: &'a CommitId,
-    /// The PR's own commits.
     pub commits: &'a [CommitId],
-    /// Where `origin` keeps the PR's head, when the forge keeps it.
     pub head_ref: Option<&'a str>,
 }
 
-/// What a PR's merge left on its base branch, and so what undoes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Merge {
-    /// A merge commit, reverted against its first parent.
     Commit(CommitId),
     /// The commits the merge added, newest first: a squashed commit, or the
     /// PR's commits rebased or fast-forwarded onto the base.
@@ -73,11 +65,9 @@ impl Merge {
     }
 }
 
-/// What reverting a merge left in the worktree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reverted {
     Committed,
-    /// Stopped with these paths in conflict, the revert abandoned.
     Conflicts(Vec<String>),
 }
 
@@ -85,9 +75,7 @@ pub enum Reverted {
 /// commands do, such as the identity the commit records.
 #[derive(Debug, Default)]
 pub struct Publishing {
-    /// The workspace's configured `[env]`.
     pub environment: BTreeMap<String, OsString>,
-    /// The settings of its `agent.git_profile`.
     pub profile: Vec<(String, String)>,
 }
 
@@ -129,7 +117,6 @@ pub async fn revert(
     Ok(Reverted::Committed)
 }
 
-/// How a Git command that changes the worktree ended.
 struct Ran {
     succeeded: bool,
     stderr: Vec<u8>,
@@ -199,7 +186,6 @@ async fn has_staged_changes(repo: &Path) -> Result<bool> {
     Ok(!staged.trim().is_empty())
 }
 
-/// The paths the worktree's index has in conflict.
 async fn conflicted_paths(repo: &Path) -> Result<Vec<String>> {
     let paths = crate::run(repo, &["diff", "--name-only", "--diff-filter=U", "-z"]).await?;
     Ok(paths
@@ -209,7 +195,6 @@ async fn conflicted_paths(repo: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
-/// The parents of `commit`, first parent first.
 async fn parents(repo: &Path, commit: &CommitId) -> Result<Vec<CommitId>> {
     let line = crate::run(repo, &["rev-list", "--parents", "-n", "1", commit.as_str()])
         .await
@@ -311,7 +296,6 @@ async fn has_all(repo: &Path, commits: &[CommitId]) -> Result<bool> {
     Ok(true)
 }
 
-/// The latest `count` first-parent commits up to `commit`, newest first.
 async fn first_parent_commits(
     repo: &Path,
     commit: &CommitId,
@@ -345,7 +329,6 @@ async fn patch_ids(repo: &Path, commits: &[CommitId]) -> Result<Vec<String>> {
     Ok(sorted_patch_ids(&ids))
 }
 
-/// The patch IDs of `git patch-id` output, sorted.
 fn sorted_patch_ids(output: &str) -> Vec<String> {
     let mut ids: Vec<String> = output
         .lines()

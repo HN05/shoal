@@ -7,7 +7,6 @@
 use anyhow::Result;
 use tokio::process::Command;
 
-/// How many times an add runs before a prune's failure stands.
 const ATTEMPTS: usize = 3;
 
 /// Run the `git worktree add` that `command` builds, again while a prune
@@ -18,9 +17,6 @@ pub(crate) async fn run(command: impl Fn() -> Command) -> Result<String> {
     run_then(command(), command).await
 }
 
-/// [`run`] whose first run is the add `first` and each later one the add
-/// `retry` builds, as when the first creates the branch the later ones
-/// check out.
 pub(crate) async fn run_then(first: Command, retry: impl Fn() -> Command) -> Result<String> {
     let mut attempt = 1;
     let mut result = super::output(first).await;

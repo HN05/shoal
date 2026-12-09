@@ -55,7 +55,6 @@ const ALWAYS_EXCLUDED: &[&str] = &[
 /// lists it: a whole directory when nothing in it is tracked.
 #[derive(Debug)]
 struct Entry {
-    /// The path relative to the checkout.
     path: PathBuf,
     is_dir: bool,
 }
@@ -90,8 +89,6 @@ pub async fn copy(workspace: &Path, exclude: &[String]) -> Result<u64> {
     Ok(copied)
 }
 
-/// The canonical paths of the repository's worktrees, the main checkout
-/// first, as far as they still exist.
 async fn registered_worktrees(workspace: &Path) -> Result<Vec<PathBuf>> {
     let worktrees = super::worktrees(workspace, run).await?;
     let mut paths = Vec::with_capacity(worktrees.len());
@@ -143,8 +140,6 @@ async fn run(dir: &Path, args: &[&str]) -> Result<String> {
     super::output(command).await
 }
 
-/// Which entries the checkout's `.worktreeinclude` and the configured
-/// excludes select.
 struct Matchers {
     include: Option<Gitignore>,
     exclude: Gitignore,
@@ -225,7 +220,6 @@ impl Matchers {
     }
 }
 
-/// Whether `matcher` matches the entry or a directory it is in.
 fn matches(matcher: &Gitignore, entry: &Entry) -> bool {
     matcher
         .matched_path_or_any_parents(&entry.path, entry.is_dir)
@@ -248,7 +242,6 @@ fn include_matcher(checkout: &Path) -> Result<Option<Gitignore>> {
     ))
 }
 
-/// The configured `setup.copy_ignored_exclude` patterns.
 fn exclude_matcher(checkout: &Path, patterns: &[String]) -> Result<Gitignore> {
     let mut builder = GitignoreBuilder::new(checkout);
     for pattern in patterns {
@@ -286,7 +279,6 @@ async fn copy_entry(checkout: &Path, workspace: &Path, relative: &Path) -> Resul
         .with_context(|| format!("copy {}", relative.display()))
 }
 
-/// Create the directory `dir`, which must resolve inside `root`.
 fn create_inside(root: &Path, dir: &Path) -> Result<()> {
     let mut existing = dir;
     while !existing.try_exists()? {

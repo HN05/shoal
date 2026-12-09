@@ -33,8 +33,6 @@ pub struct SystemConfig {
 }
 
 impl SystemConfig {
-    /// The file for the remotes of the repository at `worktree`; none
-    /// where it has no remotes.
     pub async fn of(worktree: &Path) -> Result<Option<Self>> {
         let rewrites = rewrites_of(&super::remote_urls(worktree).await?)?;
         Ok((!rewrites.is_empty()).then_some(Self { rewrites }))
@@ -52,7 +50,6 @@ impl SystemConfig {
         Ok(())
     }
 
-    /// Write the file to `path`, including `ungated`.
     fn write(&self, path: &Path, ungated: Option<&Path>) -> Result<()> {
         let contents = render(&self.rewrites, ungated)?;
         std::fs::write(path, contents)
@@ -60,8 +57,6 @@ impl SystemConfig {
     }
 }
 
-/// The variables that choose Git's system config file, as a command's Git
-/// has them.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Selectors {
     system: Option<OsString>,
@@ -89,7 +84,6 @@ impl Selectors {
         }
     }
 
-    /// Those `command` passes its Git over `env`, by [`Self::of`].
     fn of_command(command: &Command, env: &Environment) -> Self {
         Self::of(
             |name| super::config_env::set(command, name),
@@ -157,15 +151,12 @@ fn search_path_in(directory: &Path, search_path: &OsStr) -> OsString {
     std::env::join_paths(entries).unwrap_or_else(|_| search_path.to_owned())
 }
 
-/// A rewrite of the URLs that start with `url` to the same URLs through
-/// [`TRANSPORT`].
 #[derive(Debug, PartialEq, Eq)]
 struct Rewrite {
     url: String,
     uses: Uses,
 }
 
-/// The uses of a URL a [`Rewrite`] applies to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Uses {
     Pushes,
@@ -241,8 +232,6 @@ fn competing_prefixes<'a>(
         .map(|(_, prefix)| prefix)
 }
 
-/// The text of a Git config file that sets `rewrites`, then includes
-/// `ungated`.
 fn render(rewrites: &[Rewrite], ungated: Option<&Path>) -> Result<String> {
     let mut text = String::new();
     for rewrite in rewrites {
@@ -269,7 +258,6 @@ fn subsection(name: &str) -> Result<String> {
     Ok(name.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// `value` as a quoted Git config value.
 fn quoted(value: &str) -> String {
     let escaped = (value.replace('\\', "\\\\").replace('"', "\\\"")).replace('\n', "\\n");
     format!("\"{escaped}\"")
@@ -372,7 +360,6 @@ fn push_destination(rewrites: &[(String, String)], url: &str) -> Option<String> 
     best.map(|(base, prefix)| format!("{base}{}", &url[prefix.len()..]))
 }
 
-/// The object `rev` names.
 pub async fn resolve(rev: &str, env: &Environment) -> Result<CommitId> {
     let object = output(&["rev-parse", "--verify", "--end-of-options", rev], env)
         .await
@@ -392,7 +379,6 @@ pub async fn source_branch(source: &str, env: &Environment) -> Option<shoal_refs
     super::strip_local(reference.trim()).map(Into::into)
 }
 
-/// Every push URL of `remote`.
 pub async fn push_urls(remote: &str, env: &Environment) -> Result<Vec<String>> {
     let urls = output(&["remote", "get-url", "--push", "--all", remote], env).await?;
     Ok(urls.lines().map(str::to_owned).collect())

@@ -14,18 +14,15 @@ use crate::fsutil::{self, off_runtime};
 pub(crate) struct Scratch {
     directory: &'static str,
     owner: &'static str,
-    /// The command that uses it, as a refusal names it.
     command: &'static str,
 }
 
-/// Where `shoal merge` rebases a branch onto the default branch.
 pub(crate) const MERGE: Scratch = Scratch {
     directory: "shoal-merge",
     owner: "shoal merge",
     command: "merge",
 };
 
-/// Where `shoal unmerge` replays the history after a merge.
 pub(crate) const UNMERGE: Scratch = Scratch {
     directory: "shoal-unmerge",
     owner: "shoal unmerge",
@@ -43,8 +40,6 @@ impl Scratch {
         Ok(worktree)
     }
 
-    /// Create the directory in `repo`'s Git directory that holds the
-    /// worktree, marked as Shoal's; its path.
     async fn create_directory(self, repo: &Path) -> Result<PathBuf> {
         let directory = self.directory(repo).await?;
         let (marked, owner) = (directory.clone(), self.owner);
