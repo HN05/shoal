@@ -100,7 +100,8 @@ impl Agents {
         if space.worktree().is_none() {
             return Ok(());
         }
-        let executions = self.space_executions(&space.id).await?;
+        let mut executions = self.space_executions(&space.id).await?;
+        self.annotate_stops(&mut executions).await;
         for session in saved.agents.iter().chain(&saved.sessions) {
             let Some(execution) = executions.iter().find(|e| e.id == session.id) else {
                 continue;

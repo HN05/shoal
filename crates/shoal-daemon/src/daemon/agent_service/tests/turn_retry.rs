@@ -357,6 +357,49 @@ async fn an_agent_asleep_while_its_usage_limit_stands_is_restored_once_it_resets
     assert_eq!((again.attempt, again.delivered), (2, false));
 }
 
+/// `shoal resume` queues the restore of an agent asleep while its usage
+/// limit stands, whose wrapper waits to restore it, for a slot rather than
+/// an update, instead of refusing it as active, as in #5121.
+#[tokio::test]
+async fn resume_restores_an_agent_asleep_for_its_usage_limit() {
+    let (_temp, manager, workspace, execution, connection) = agent(DISK_OFF).await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let reset = now() + secs(5 * 60 * 60);
+    (manager.agents)
+        .report_upstream_reset(&*manager, &selector, execution.clone(), Some(reset))
+        .await
+        .unwrap();
+    fail(
+        &manager,
+        &workspace,
+        execution.as_str(),
+        TurnFailure::RateLimited,
+    )
+    .await;
+    (manager.agents)
+        .stop_idle_agents(&*manager, now() + secs(60))
+        .await
+        .unwrap();
+    assert!(*connection.borrow(), "the idle agent sleeps");
+    (manager.agents)
+        .queue_agent_restore(&*manager, &execution)
+        .await
+        .unwrap();
+
+    let resume = crate::model::AgentResume::default();
+    let outcome = (manager.agents)
+        .resume_space(&*manager, Caller::root(), &selector, resume)
+        .await
+        .unwrap();
+    let crate::model::ResumeOutcome::Queued { entries, .. } = outcome else {
+        panic!("not queued: {outcome:?}");
+    };
+    let restored: Vec<_> = (entries.iter())
+        .map(|entry| (entry.execution.clone(), entry.waits_for_update))
+        .collect();
+    assert_eq!(restored, [(Some(execution), false)]);
+}
+
 /// The key a proxy with its own upstream and key reports for opus.
 fn gateway_opus() -> shoal_protocol::executions::LimitKey {
     shoal_protocol::executions::LimitKey {
