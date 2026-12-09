@@ -436,23 +436,6 @@
       ],
       "type": "object"
     },
-    "Estimate": {
-      "properties": {
-        "memory": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "source": {
-          "$ref": "#/$defs/EstimateSource"
-        }
-      },
-      "required": [
-        "memory",
-        "source"
-      ],
-      "type": "object"
-    },
     "CommandKey": {
       "oneOf": [
         {
@@ -1076,6 +1059,33 @@
         "SIGKILL"
       ],
       "type": "string"
+    },
+    "Estimate": {
+      "properties": {
+        "margin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Margin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memory": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "$ref": "#/$defs/EstimateSource"
+        }
+      },
+      "required": [
+        "memory",
+        "source"
+      ],
+      "type": "object"
     },
     "EstimateSource": {
       "oneOf": [
@@ -2356,6 +2366,23 @@
         "cpu"
       ],
       "type": "string"
+    },
+    "Margin": {
+      "properties": {
+        "errors": {
+          "$ref": "#/$defs/EstimateSource"
+        },
+        "memory": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "memory",
+        "errors"
+      ],
+      "type": "object"
     },
     "MergeEvent": {
       "properties": {

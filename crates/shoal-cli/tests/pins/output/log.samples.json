@@ -3399,9 +3399,40 @@
   },
   {
     "cause": null,
+    "command": {
+      "command": {
+        "named": "build"
+      },
+      "duration_ms": 30000,
+      "estimate": {
+        "margin": {
+          "errors": "family",
+          "memory": 268435456
+        },
+        "memory": 1342177280,
+        "source": "own"
+      },
+      "peak": 1610612736,
+      "whole": true
+    },
     "created_at": 1795900248,
     "error": null,
     "id": 248,
+    "kind": "command_ran",
+    "name": "Fix login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "event",
+    "worktree": {
+      "branch": "fix-login",
+      "path": "/src/shoal/fix-login"
+    }
+  },
+  {
+    "cause": null,
+    "created_at": 1795900249,
+    "error": null,
+    "id": 249,
     "kind": "no_merge_runs",
     "merge": {
       "commit": "4083579493ce993013b9bfcee66789b25d020efb",
@@ -3418,9 +3449,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900249,
+    "created_at": 1795900250,
     "error": null,
-    "id": 249,
+    "id": 250,
     "kind": "no_merge_runs",
     "merge": {
       "commit": "4083579493ce993013b9bfcee66789b25d020efb"
@@ -3443,9 +3474,9 @@
       ]
     },
     "cause": null,
-    "created_at": 1795900250,
+    "created_at": 1795900251,
     "error": null,
-    "id": 250,
+    "id": 251,
     "kind": "ci_cancelled",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3457,7 +3488,7 @@
     }
   },
   {
-    "created_at": 1795900251,
+    "created_at": 1795900252,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -3482,14 +3513,14 @@
       },
       "title": "Report"
     },
-    "id": 251,
+    "id": 252,
     "kind": "file_added",
     "repository_id": null,
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900252,
+    "created_at": 1795900253,
     "file": {
       "attached_by": {
         "agent": "claude",
@@ -3514,14 +3545,14 @@
         "name": "Fix login"
       }
     },
-    "id": 252,
+    "id": 253,
     "kind": "file_removed",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900253,
+    "created_at": 1795900254,
     "file": {
       "attached_by": {
         "agent": "codex",
@@ -3539,14 +3570,14 @@
         "name": "Plan"
       }
     },
-    "id": 253,
+    "id": 254,
     "kind": "file_added",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900254,
+    "created_at": 1795900255,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -3568,14 +3599,14 @@
         "name": "Fix login"
       }
     },
-    "id": 254,
+    "id": 255,
     "kind": "file_removed",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900255,
+    "created_at": 1795900256,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -3591,14 +3622,14 @@
         "name": "Fix login"
       }
     },
-    "id": 255,
+    "id": 256,
     "kind": "file_added",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900256,
+    "created_at": 1795900257,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -3614,41 +3645,41 @@
         "name": "Fix login"
       }
     },
-    "id": 256,
+    "id": 257,
     "kind": "file_removed",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900257,
-    "id": 257,
+    "created_at": 1795900258,
+    "id": 258,
     "kind": "daemon_started",
     "type": "shoal",
     "version": "0.42.0"
   },
   {
-    "created_at": 1795900258,
-    "id": 258,
+    "created_at": 1795900259,
+    "id": 259,
     "kind": "daemon_stopped",
     "type": "shoal"
   },
   {
-    "created_at": 1795900259,
-    "id": 259,
+    "created_at": 1795900260,
+    "id": 260,
     "kind": "daemon_restarted",
     "type": "shoal"
   },
   {
-    "created_at": 1795900260,
+    "created_at": 1795900261,
     "error": "invalid TOML",
-    "id": 260,
+    "id": 261,
     "kind": "config_reloaded",
     "type": "shoal"
   },
   {
-    "created_at": 1795900261,
-    "id": 261,
+    "created_at": 1795900262,
+    "id": 262,
     "kind": "cleanup_ran",
     "removed": [
       "Fix login"

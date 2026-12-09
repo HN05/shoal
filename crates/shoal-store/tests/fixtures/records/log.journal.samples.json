@@ -320,6 +320,10 @@
       },
       "duration_ms": 1200,
       "estimate": {
+        "margin": {
+          "errors": "family",
+          "memory": 500
+        },
         "memory": 4000,
         "source": "own"
       },

@@ -638,5 +638,64 @@
     "name": "Fix login retries",
     "number": 7,
     "space": "5f0c3c1e-8b8a-4c2b-9a51-3a1c0d6f2e7a"
+  },
+  {
+    "agent": "agent 1",
+    "created_at": 1795900060,
+    "held_by": {
+      "reason": "unestimated"
+    },
+    "id": "00000000-0000-0000-0000-000050130001",
+    "issue_title": "issue_title 1",
+    "kind": "restore",
+    "name": "laptop",
+    "position": 4,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
+  },
+  {
+    "agent": "agent 1",
+    "created_at": 1795900060,
+    "estimate": {
+      "margin": {
+        "errors": "family",
+        "memory": 1073741824
+      },
+      "memory": 5368709120,
+      "source": "own"
+    },
+    "held_by": {
+      "reason": "behind_unestimated"
+    },
+    "id": "00000000-0000-0000-0000-000050130002",
+    "issue_title": "issue_title 1",
+    "kind": "restore",
+    "name": "laptop",
+    "position": 4,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
+  },
+  {
+    "agent": "agent 1",
+    "created_at": 1795900060,
+    "estimate": {
+      "memory": 3221225472,
+      "source": "repository"
+    },
+    "held_by": {
+      "left": 1,
+      "needed": 2,
+      "reason": "memory"
+    },
+    "id": "00000000-0000-0000-0000-000050130003",
+    "issue_title": "issue_title 1",
+    "kind": "restore",
+    "name": "laptop",
+    "position": 4,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
   }
 ]

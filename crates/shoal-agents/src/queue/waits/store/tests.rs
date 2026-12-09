@@ -7,7 +7,7 @@ use shoal_protocol::{
     runs::CommandKey,
 };
 
-const REASONS: [WaitReason; 15] = [
+const REASONS: [WaitReason; 16] = [
     WaitReason::Memory,
     WaitReason::Disk,
     WaitReason::MaxHeavyAgents,
@@ -23,6 +23,7 @@ const REASONS: [WaitReason; 15] = [
     WaitReason::Update,
     WaitReason::Recovery,
     WaitReason::Other,
+    WaitReason::Unestimated,
 ];
 
 fn at(seconds: i64) -> UnixTime {

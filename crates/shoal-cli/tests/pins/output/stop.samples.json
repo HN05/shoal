@@ -674,5 +674,59 @@
     ],
     "failed": [],
     "stopped": []
+  },
+  {
+    "agent": "agent 3",
+    "created_at": 1795900180,
+    "held_by": {
+      "reason": "unestimated"
+    },
+    "id": "00000000-0000-0000-0000-000050130001",
+    "issue_title": "issue_title 3",
+    "kind": "command",
+    "name": "fix-login",
+    "position": 6,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
+  },
+  {
+    "agent": "agent 3",
+    "created_at": 1795900180,
+    "estimate": {
+      "margin": {
+        "errors": "family",
+        "memory": 1073741824
+      },
+      "memory": 5368709120,
+      "source": "own"
+    },
+    "held_by": {
+      "reason": "behind_unestimated"
+    },
+    "id": "00000000-0000-0000-0000-000050130002",
+    "issue_title": "issue_title 3",
+    "kind": "command",
+    "name": "fix-login",
+    "position": 6,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
+  },
+  {
+    "agent": "agent 3",
+    "created_at": 1795900180,
+    "estimate": {
+      "memory": 3221225472,
+      "source": "repository"
+    },
+    "id": "00000000-0000-0000-0000-000050130003",
+    "issue_title": "issue_title 3",
+    "kind": "command",
+    "name": "fix-login",
+    "position": 6,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
   }
 ]

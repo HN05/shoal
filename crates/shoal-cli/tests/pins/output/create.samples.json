@@ -4832,5 +4832,89 @@
     "warnings": [
       "the hub skipped a machine"
     ]
+  },
+  {
+    "agent": "agent 19",
+    "created_at": 1795901140,
+    "held_by": {
+      "reason": "unestimated"
+    },
+    "id": "00000000-0000-0000-0000-000050130001",
+    "issue_title": "issue_title 19",
+    "kind": "job",
+    "name": "laptop",
+    "position": 22,
+    "rank": {
+      "priority": 22,
+      "shared_areas": [
+        {
+          "area": "area 19",
+          "spaces": []
+        }
+      ],
+      "tier": "started"
+    },
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
+  },
+  {
+    "agent": "agent 19",
+    "created_at": 1795901140,
+    "estimate": {
+      "margin": {
+        "errors": "family",
+        "memory": 1073741824
+      },
+      "memory": 5368709120,
+      "source": "own"
+    },
+    "held_by": {
+      "reason": "behind_unestimated"
+    },
+    "id": "00000000-0000-0000-0000-000050130002",
+    "issue_title": "issue_title 19",
+    "kind": "job",
+    "name": "laptop",
+    "position": 22,
+    "rank": {
+      "priority": 22,
+      "shared_areas": [
+        {
+          "area": "area 19",
+          "spaces": []
+        }
+      ],
+      "tier": "started"
+    },
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
+  },
+  {
+    "agent": "agent 19",
+    "created_at": 1795901140,
+    "estimate": {
+      "memory": 3221225472,
+      "source": "repository"
+    },
+    "id": "00000000-0000-0000-0000-000050130003",
+    "issue_title": "issue_title 19",
+    "kind": "job",
+    "name": "laptop",
+    "position": 22,
+    "rank": {
+      "priority": 22,
+      "shared_areas": [
+        {
+          "area": "area 19",
+          "spaces": []
+        }
+      ],
+      "tier": "started"
+    },
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
   }
 ]

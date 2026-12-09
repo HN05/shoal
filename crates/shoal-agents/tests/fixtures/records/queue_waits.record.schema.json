@@ -191,6 +191,10 @@
           "type": "string"
         },
         {
+          "const": "unestimated",
+          "type": "string"
+        },
+        {
           "const": "reading",
           "type": "string"
         },

@@ -6706,5 +6706,59 @@
         "warnings": []
       }
     ]
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "held_by": {
+      "reason": "unestimated"
+    },
+    "id": "00000000-0000-0000-0000-000050130001",
+    "issue_title": "issue_title 7",
+    "kind": "job",
+    "name": "laptop",
+    "position": 10,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "estimate": {
+      "margin": {
+        "errors": "family",
+        "memory": 1073741824
+      },
+      "memory": 5368709120,
+      "source": "own"
+    },
+    "held_by": {
+      "reason": "behind_unestimated"
+    },
+    "id": "00000000-0000-0000-0000-000050130002",
+    "issue_title": "issue_title 7",
+    "kind": "job",
+    "name": "laptop",
+    "position": 10,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
+  },
+  {
+    "agent": "agent 7",
+    "created_at": 1795900420,
+    "estimate": {
+      "memory": 3221225472,
+      "source": "repository"
+    },
+    "id": "00000000-0000-0000-0000-000050130003",
+    "issue_title": "issue_title 7",
+    "kind": "job",
+    "name": "laptop",
+    "position": 10,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
   }
 ]

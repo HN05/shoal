@@ -1654,6 +1654,49 @@
       ],
       "type": "string"
     },
+    "Estimate": {
+      "properties": {
+        "margin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Margin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memory": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "$ref": "#/$defs/EstimateSource"
+        }
+      },
+      "required": [
+        "memory",
+        "source"
+      ],
+      "type": "object"
+    },
+    "EstimateSource": {
+      "oneOf": [
+        {
+          "const": "own",
+          "type": "string"
+        },
+        {
+          "const": "family",
+          "type": "string"
+        },
+        {
+          "const": "repository",
+          "type": "string"
+        }
+      ]
+    },
     "EventCause": {
       "enum": [
         "manual",
@@ -1756,6 +1799,30 @@
             "reason",
             "needed",
             "left"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "unestimated",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "behind_unestimated",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
           ],
           "type": "object"
         },
@@ -2486,6 +2553,23 @@
         }
       ]
     },
+    "Margin": {
+      "properties": {
+        "errors": {
+          "$ref": "#/$defs/EstimateSource"
+        },
+        "memory": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "memory",
+        "errors"
+      ],
+      "type": "object"
+    },
     "MemberId": {
       "type": "string"
     },
@@ -3159,6 +3243,16 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Estimate"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "execution": {

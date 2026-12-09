@@ -107,7 +107,8 @@ fn space_events() -> Vec<Value> {
         workspace(
             json!({"kind": "command_ran", "command": {"command": {"named": "test"},
             "duration_ms": 1200, "peak": 4096, "whole": true, "oom_killed": true,
-            "estimate": {"memory": 4000, "source": "own"}}}),
+            "estimate": {"memory": 4000, "source": "own",
+            "margin": {"memory": 500, "errors": "family"}}}}),
         ),
         workspace(json!({"kind": "command_ran", "command": {
             "command": {"argv": ["cargo", "build"]}, "duration_ms": 900, "peak": 2048,

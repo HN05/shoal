@@ -460,6 +460,14 @@ fn work(log: &mut Log) {
             "estimate": {"memory": 1073741824, "source": source},
         }}));
     }
+    log.event(json!({"kind": "command_ran", "command": {
+        "command": {"named": "build"},
+        "duration_ms": 30000,
+        "peak": 1610612736,
+        "whole": true,
+        "estimate": {"memory": 1342177280, "source": "own",
+            "margin": {"memory": 268435456, "errors": "family"}},
+    }}));
     log.event(json!({"kind": "no_merge_runs", "merge": {"commit": COMMIT, "pr": PR}}));
     log.event(json!({"kind": "no_merge_runs", "merge": {"commit": COMMIT}}));
     log.event(

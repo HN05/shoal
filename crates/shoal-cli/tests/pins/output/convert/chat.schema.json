@@ -1259,6 +1259,30 @@
         {
           "properties": {
             "reason": {
+              "const": "unestimated",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "behind_unestimated",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
               "const": "disk",
               "type": "string"
             }
