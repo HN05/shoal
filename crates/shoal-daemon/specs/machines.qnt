@@ -842,9 +842,17 @@ module machines {
     })), droppedBy(m)),
   }
 
-  // The hub restarts: every link ends with its run, which counts no machine
-  // as gone dark, and the reports it kept in memory go. What its store
-  // recorded stays.
+  // The hub's daemon stops taking the hub role and ends every link itself
+  // (`stop_all`), which counts no machine as gone dark (`goes_dark`).
+  action hubStopsLinks: bool = all {
+    becomes(MACHINES.mapBy(m => { ...at(m),
+      link: false, sending: false, word: false, streaming: false,
+    }), { ...hub, uploads: Set() }),
+  }
+
+  // The hub restarts: every link ends with its run before the hub hears of
+  // it, and the reports it kept in memory go. What its store recorded
+  // stays.
   action hubRestarts: bool = all {
     becomes(MACHINES.mapBy(m => { ...at(m),
       link: false, atRisk: false, sending: false, word: false, streaming: false,
@@ -920,6 +928,7 @@ module machines {
     linkDrops(m),
     linkOpens(m),
     restarts(m),
+    hubStopsLinks,
     hubRestarts,
   }
 
@@ -1175,14 +1184,14 @@ module machines {
       .then(reports("desk"))
       .expect(hub.listed == "desk" and hub.keptBy == NONE and invariants)
 
-  // #5027: the hub's restart ends the link of a laptop at risk without
+  // #5027: the hub ends the link of a laptop at risk itself without
   // counting it as gone dark, so the hub takes none of its spaces over.
-  run aHubRestartDarkensNoMachineTest =
+  run aLinkTheHubStopsDarkensNoMachineTest =
     init
       .then(reportsRisk("laptop", true))
       .then(uploadBegins("laptop"))
       .then(uploadArrives(LAPTOPS_PACKAGE))
-      .then(hubRestarts)
+      .then(hubStopsLinks)
       .then(linkOpens("desk"))
       .then(retires("desk"))
       .expect(hub.dark == Set() and invariants)
