@@ -14,7 +14,7 @@ use crate::{
     config::{Config, modes::ModeName},
     fsutil::off_runtime,
     git::{self, default_branch::DefaultBranchLookup},
-    model::{Access, Head, Repository, Workspace},
+    model::{Head, Repository, Workspace},
     protocol::CreationOptions,
     state::WorkspaceState,
     {spaces, store},
@@ -32,7 +32,6 @@ use shoal_ids::{
 use shoal_protocol::space_names::SpaceName;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::Write;
-use shoal_store::records::Json;
 use shoal_store::transitions::Transition;
 
 #[derive(Debug, Default)]
@@ -445,15 +444,22 @@ impl Spaces {
                 }
                 let destinations = records.repositories().move_destinations(&tx.state())?;
                 availability::ensure_path_outside_moves(&destinations, &record.path)?;
-                let workspaces = tx.prepare(&format!("SELECT {} FROM spaces JOIN workspaces USING(id)", store::WORKSPACE_COLUMNS))?
+                let workspaces = tx
+                    .prepare(&format!(
+                        "SELECT {} FROM spaces JOIN workspaces USING(id)",
+                        store::WORKSPACE_COLUMNS
+                    ))?
                     .query_map([], store::workspace)?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 for workspace in workspaces {
                     let claimed = record.checkout.git_dir().is_some_and(|git_dir| {
                         claims_git_dir(&workspace, git_dir, marker.as_deref())
                     });
-                    ensure!(!claimed,
-                        "Git worktree is already owned by {}; restore its recorded path", workspace.name);
+                    ensure!(
+                        !claimed,
+                        "Git worktree is already owned by {}; restore its recorded path",
+                        workspace.name
+                    );
                 }
                 let base_workspace = match &base_branch {
                     Some(branch) => stack::owner(&tx.read(), record.repository_id(), branch)?,
@@ -468,56 +474,30 @@ impl Spaces {
                     tree::place_below(tx, Some(record.repository_id()), &record.id, parent)?;
                 }
                 let mut record = record;
-                record.identify_worktree(store::spaces::free_worktree_number(tx)?);
-                let (branch, start_commit, made_for) = columns::head_columns(&record.head);
-                let (base_commit, base_ref, git_dir) = columns::checkout_columns(&record.checkout);
-                // The worktree starts on its branch, which it has observed.
-                let observed = shoal_store::workspace_records::StoredWorkspace {
-                    observed_branch: branch.cloned(),
-                    ..Default::default()
-                };
-                let observed = Json::<shoal_store::workspace_records::WorkspaceRecord>::new(observed);
-                tx.execute(
-                    "INSERT INTO workspaces (id,path,branch,state,git_dir,base_commit,base_ref,setup_finished,record,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,worktree_number) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
-                    params![
-                        record.repository.worktree.id,
-                        record.path.to_str(),
-                        branch,
-                        record.state,
-                        git_dir,
-                        base_commit,
-                        base_ref,
-                        record.state == WorkspaceState::Ready,
-                        observed,
-                        base_workspace,
-                        start_commit,
-                        made_for,
-                        record.setup_skipped,
-                        pending,
-                        record.repository.worktree.number,
-                    ],
-                )?;
+                worktree_row::record_worktree(tx, &mut record, base_workspace.as_ref(), pending)?;
                 let number = match &placement {
                     Placement::Replacing(converting) => {
                         converting.replace_chat(tx)?;
                         record.number
                     }
                     Placement::TakingTask => crate::tasks::take_for_workspace(tx, &record.id)?,
-                    Placement::Below(_) => spaces::records::record(tx, &*records, &spaces::records::NewSpace {
-                        id: &record.id,
-                        repository_id: Some(record.repository_id()),
-                        name: &record.name,
-                        number: record.number,
-                        mode: record.mode.as_ref(),
-                        narrowing: &record.narrowing,
-                        created_at: crate::time::UnixTime::now(),
-                        root_dir: None,
-                        disposable: record.disposable,
-                        hidden: false,
-                    })?,
+                    Placement::Below(_) => spaces::records::record(
+                        tx,
+                        &*records,
+                        &spaces::records::NewSpace {
+                            id: &record.id,
+                            repository_id: Some(record.repository_id()),
+                            name: &record.name,
+                            number: record.number,
+                            mode: record.mode.as_ref(),
+                            narrowing: &record.narrowing,
+                            created_at: crate::time::UnixTime::now(),
+                            root_dir: None,
+                            disposable: record.disposable,
+                            hidden: false,
+                        },
+                    )?,
                 };
-                let worktree = &record.repository.worktree.id;
-                crate::accesses::records::grant(tx, &record.id, worktree, Access::Write, true);
                 records
                     .repositories()
                     .touch_repository(tx, record.repository_id())?;
@@ -880,6 +860,7 @@ pub async fn existing_base(repo: &crate::model::Repository, branch: &BranchName)
 
 mod columns;
 mod pending;
+mod worktree_row;
 
 pub(super) use pending::restored_checkpoint;
 
