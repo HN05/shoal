@@ -45,6 +45,21 @@ pub(crate) trait Dependencies {
         Ok(Vec::new())
     }
 
+    /// The items the forge records as blocking issue `number`, then those
+    /// it blocks.
+    async fn list_dependents(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: IssueNumber,
+    ) -> Result<(Vec<Listed>, Vec<Listed>)> {
+        let (blocked_by, blocks) = tokio::join!(
+            self.list_dependencies(repo, account, number),
+            self.list_blocked(repo, account, number)
+        );
+        Ok((blocked_by?, blocks?))
+    }
+
     /// Record that `blocker`, of a kind among the blocking kinds and on the
     /// forge's host, blocks issue `number`, or say why the forge refuses.
     async fn add_dependency(
@@ -129,18 +144,15 @@ impl ForgeRepo {
             return Ok(None);
         }
         let forge = self.kind();
-        let (blocked_by, blocks) = tokio::join!(
-            forge.list_dependencies(self, account, number),
-            forge.list_blocked(self, account, number)
-        );
+        let (blocked_by, blocks) = forge.list_dependents(self, account, number).await?;
         let items = |listed: Vec<Listed>| -> Result<Vec<DependentItem>> {
             (listed.into_iter())
                 .map(|listed| listed.item(self))
                 .collect()
         };
         Ok(Some(IssueDependencies {
-            blocked_by: items(blocked_by?)?,
-            blocks: items(blocks?)?,
+            blocked_by: items(blocked_by)?,
+            blocks: items(blocks)?,
         }))
     }
 

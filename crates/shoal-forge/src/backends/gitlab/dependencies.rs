@@ -40,16 +40,19 @@ impl Dependencies for GitLab {
         account: &Account,
         number: IssueNumber,
     ) -> Result<Vec<Listed>> {
-        linked(self, repo, account, number, BLOCKED_BY).await
+        let links = links(self, repo, account, number).await?;
+        of_type(&links, BLOCKED_BY)
     }
 
-    async fn list_blocked(
+    /// Both directions come from one read of the issue's links.
+    async fn list_dependents(
         &self,
         repo: &ForgeRepo,
         account: &Account,
         number: IssueNumber,
-    ) -> Result<Vec<Listed>> {
-        linked(self, repo, account, number, BLOCKS).await
+    ) -> Result<(Vec<Listed>, Vec<Listed>)> {
+        let links = links(self, repo, account, number).await?;
+        Ok((of_type(&links, BLOCKED_BY)?, of_type(&links, BLOCKS)?))
     }
 
     async fn add_dependency(
@@ -84,16 +87,19 @@ impl Dependencies for GitLab {
     }
 }
 
-/// The issues linked to issue `number` by links of `link_type`.
-async fn linked(
+/// The links of issue `number`, of every type.
+async fn links(
     forge: &GitLab,
     repo: &ForgeRepo,
     account: &Account,
     number: IssueNumber,
-    link_type: &str,
-) -> Result<Vec<Listed>> {
+) -> Result<Vec<Value>> {
     let endpoint = repo.repo_endpoint(&format!("issues/{number}/links"));
-    let links = repo.pages(account, &endpoint).await.hint_login(forge)?;
+    repo.pages(account, &endpoint).await.hint_login(forge)
+}
+
+/// The issues `links` link by links of `link_type`.
+fn of_type(links: &[Value], link_type: &str) -> Result<Vec<Listed>> {
     (links.iter())
         .filter(|link| link["link_type"] == link_type)
         .map(listed)

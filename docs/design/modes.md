@@ -146,6 +146,10 @@ Shoal gives an agent each piece of information when it needs it:
 The subject leaves out reactions and the other spaces that work the item: the
 first leads to no work, and the second changes while the agent works.
 
+A launch whose issue or PR the forge cannot read fails, since its agent would
+otherwise start without its subject. `shoal resume` starts it again once the
+forge answers.
+
 ### Configured text
 
 Modes and rules are named sections whose options layer one by one, as every
