@@ -4,6 +4,7 @@
 use crate::daemon::scope::Caller;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_links::daemon::{Hub, Relay};
 use shoal_protocol::{hub::directory::Directory, model::SpaceRef};
@@ -21,7 +22,10 @@ impl Hub for Manager {
 
     fn other_machines(&self) -> BoxFuture<'_, Result<Option<Directory>>> {
         Box::pin(async move {
-            let view = self.hub.hub_view(self, Caller::root()).await?;
+            let view = self
+                .hub
+                .hub_view(self, Caller::root(), Question::Control)
+                .await?;
             Ok(view.map(|view| view.directory))
         })
     }

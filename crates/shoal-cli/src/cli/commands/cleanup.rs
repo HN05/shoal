@@ -1,5 +1,6 @@
 //! `shoal cleanup`.
 use anyhow::{Context as _, Result, ensure};
+use shoal_protocol::reach::Question;
 
 use crate::{
     cli::{
@@ -91,7 +92,7 @@ fn selection(args: &CleanupArgs, spaces: Pick, caches: Pick) -> Selection {
 
 /// Cleanup requests select spaces by ID, since names repeat.
 async fn space_ids(ctx: &Context, selectors: &[SpaceSelector]) -> Result<Vec<String>> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     (selectors.iter())
         .map(|selector| {
             let space = spaces

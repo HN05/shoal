@@ -3,6 +3,7 @@
 mod consent;
 mod delivery;
 
+use shoal_protocol::reach::Question;
 use std::collections::BTreeMap;
 
 use anyhow::{Result, anyhow, bail};
@@ -56,7 +57,7 @@ impl Relays {
         else {
             return Ok(Self::default());
         };
-        let present = crate::client::spaces::list(paths).await?;
+        let present = crate::client::spaces::list(paths, Question::Control).await?;
         let mut relays = Self::default();
         for id in &order.spaces {
             if present.iter().any(|space| space.id == *id) {

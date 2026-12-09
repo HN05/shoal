@@ -2,6 +2,7 @@
 use crate::cli::ui::Acting;
 use crate::transfer::{MoveDestination, MoveOrder};
 use anyhow::{Context as _, Result, ensure};
+use shoal_protocol::reach::Question;
 
 use crate::cli::{args::transfer::MoveArgs, context::Context, ui};
 use crate::model::Space;
@@ -71,7 +72,7 @@ async fn repository_spaces(ctx: &Context, repository: String) -> Result<Vec<Spac
         &crate::cli::checkouts::origins(),
     )
     .await?;
-    let listed = crate::client::spaces::list(&ctx.paths).await?;
+    let listed = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     let mut spaces: Vec<Space> = (listed.0.into_iter())
         .filter(|space| space.repository_id() == Some(&repo.id))
         .filter(|space| space.worktree().is_some() || space.space_state.live())

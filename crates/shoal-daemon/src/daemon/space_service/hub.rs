@@ -66,8 +66,21 @@ impl shoal_spaces::daemon::Hub for Manager {
         )
     }
 
-    fn hub_view<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<HubView>>> {
-        Box::pin(self.hub.hub_view(self, caller))
+    fn hub_view<'a>(
+        &'a self,
+        caller: &'a Caller,
+        question: Question,
+    ) -> BoxFuture<'a, Result<Option<HubView>>> {
+        Box::pin(self.hub.hub_view(self, caller, question))
+    }
+
+    fn answered_in<'a>(
+        &'a self,
+        caller: &'a Caller,
+        view: &'a HubView,
+        question: Question,
+    ) -> BoxFuture<'a, Result<std::collections::HashSet<SpaceId>>> {
+        Box::pin(self.hub.answered_in(self, caller, view, question))
     }
 
     fn kept_package<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<KeptPackage>>> {

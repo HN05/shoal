@@ -3,6 +3,7 @@
 use crate::cli::{args::space::InboxArgs, context::CommandContext, leaf::LeafCommand};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 use shoal_selectors::Selector;
 use std::collections::HashSet;
 
@@ -74,7 +75,8 @@ impl Inbox {
             ctx.paths.is_scoped() || !ctx.inherits_scope(),
             "a workspace process that cleared its scope token cannot list the inbox"
         );
-        let everywhere = crate::cli::everywhere::spaces(ctx, HiddenSpaces::Left).await?;
+        let everywhere =
+            crate::cli::everywhere::spaces(ctx, HiddenSpaces::Left, Question::Control).await?;
         let spaces = everywhere.here.shown(HiddenSpaces::Left);
         let view = everywhere.elsewhere;
         let mut workspaces = spaces.workspaces();

@@ -1,6 +1,7 @@
 //! What `shoal resume` and `restore --discard-agent` act on.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::Result;
+use shoal_protocol::reach::Question;
 use shoal_selectors::Selector;
 use std::collections::HashSet;
 
@@ -73,7 +74,7 @@ impl Selected {
         if !targets.machines.is_empty() {
             return on_machines(ctx, targets.machines, taking).await.map(Some);
         }
-        let spaces = crate::client::spaces::list(&ctx.paths).await?;
+        let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
         let selectors = match targets.space.is_empty() {
             false => ui::named_spaces(ctx, targets.space).await?,
             true => match picked(ctx, &spaces).await? {
@@ -265,7 +266,7 @@ pub(in crate::cli::commands) async fn discardable_in_reach(ctx: &Context) -> Res
 /// The spaces resume's picker offers, by ID: this machine's resumable ones
 /// and the other machines' with something to resume.
 pub(in crate::cli::commands) async fn resumable_ids(ctx: &Context) -> Result<Vec<SpaceId>> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     let mut ids: Vec<SpaceId> = (resumable(ctx, &spaces).await?.into_iter())
         .map(|resumable| resumable.space.id)
         .collect();

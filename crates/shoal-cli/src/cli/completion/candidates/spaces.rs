@@ -1,5 +1,6 @@
 //! Spaces as completion offers them: live ones judged by the typed
 //! command's request, resumable ones and removed ones.
+use shoal_protocol::reach::Question;
 use shoal_selectors::Selector;
 use std::collections::HashMap;
 
@@ -68,7 +69,9 @@ pub(super) async fn resumable(
         })
         .collect();
     candidates.extend(stopped_chat_candidates(
-        crate::client::spaces::list(paths).await?.into_chats(),
+        crate::client::spaces::list(paths, Question::Control)
+            .await?
+            .into_chats(),
     ));
     Ok(candidates)
 }
@@ -115,7 +118,9 @@ async fn chat_candidates(
     paths: &CommandPaths,
     offers: &HashMap<SpaceId, Offer>,
 ) -> Result<Vec<CompletionCandidate>> {
-    let chats = crate::client::spaces::list(paths).await?.into_chats();
+    let chats = crate::client::spaces::list(paths, Question::Control)
+        .await?
+        .into_chats();
     Ok((chats.iter())
         .filter_map(|chat| {
             let kind = match chat.space_state.live() {

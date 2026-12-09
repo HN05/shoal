@@ -1,4 +1,5 @@
 //! What an agent's command takes from its space as the daemon records it.
+use shoal_protocol::reach::Question;
 use std::{
     ffi::{OsStr, OsString},
     path::PathBuf,
@@ -18,7 +19,7 @@ use shoal_core::named_commands::{Commands, uses_diff_base};
 use shoal_protocol::space_names::SpaceSelector;
 
 pub async fn records(paths: &CommandPaths, selector: &SpaceSelector) -> Result<HomeRecords> {
-    let spaces = crate::client::spaces::list(paths).await?;
+    let spaces = crate::client::spaces::list(paths, Question::Control).await?;
     match spaces
         .find(selector)
         .with_context(|| format!("no space {selector}"))?

@@ -9,6 +9,7 @@ mod views;
 
 use anyhow::{Context as _, Result, ensure};
 use clap::ValueEnum;
+use shoal_protocol::reach::Question;
 
 use keys::Action;
 use rows::{Row, rows};
@@ -64,7 +65,7 @@ pub(super) async fn choose(ctx: &Context, start: Option<View>) -> Result<Choice>
 /// An exact search for the current workspace's name when `entries` hold
 /// items of it.
 async fn current_items(ctx: &Context, entries: &Entries) -> Result<Option<String>> {
-    let workspaces = crate::client::spaces::list(&ctx.paths)
+    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_workspaces();
     let Some(current) =

@@ -1,6 +1,7 @@
 //! The spaces each command last acted on, so `-` can name the previous one.
 use shoal_core::paths::StateFiles;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -132,7 +133,7 @@ pub async fn remember(
     if !keeps_history(paths) {
         return;
     }
-    let Ok(spaces) = crate::client::spaces::list(paths).await else {
+    let Ok(spaces) = crate::client::spaces::list(paths, Question::Control).await else {
         return;
     };
     let Some(target) = spaces.find(selector).filter(|space| accepts(space)) else {

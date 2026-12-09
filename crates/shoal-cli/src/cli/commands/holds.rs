@@ -5,6 +5,7 @@ use crate::cli::leaf::LeafCommand;
 use crate::cli::ui::Acting;
 use crate::client::output::leases::HoldAcquired;
 use anyhow::{Result, ensure};
+use shoal_protocol::reach::Question;
 
 use super::acquisition::Finish;
 use crate::client::leases;
@@ -73,7 +74,7 @@ pub(super) async fn release(
 
 pub(super) async fn list(ctx: &CommandContext<LeasesArgs>, filter: SpaceFilter) -> Result<i32> {
     let Some(space) = ui::select_space_filter(ctx, filter, &listing()).await? else {
-        let spaces = crate::client::spaces::list(&ctx.paths).await?;
+        let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
         ctx.show(spaces.0, |spaces| {
             for space in spaces {
                 outln!(

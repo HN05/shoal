@@ -91,6 +91,9 @@ use shoal_core::launches::SpaceRepository;
 pub trait Operations: Send + Sync {
     fn target_check(&self, operation: &Operation) -> Option<TargetCheck>;
 
+    /// The question whose answer lets `operation`'s caller target a space.
+    fn question(&self, operation: &Operation) -> Question;
+
     fn failure(&self, error: &anyhow::Error) -> Body;
 }
 
@@ -911,7 +914,21 @@ pub trait Hub: Send + Sync {
         parent: &'a SpaceId,
     ) -> BoxFuture<'a, Result<()>>;
 
-    fn hub_view<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<HubView>>>;
+    /// The other machines' spaces for which `caller` answers yes to
+    /// `question`.
+    fn hub_view<'a>(
+        &'a self,
+        caller: &'a Caller,
+        question: Question,
+    ) -> BoxFuture<'a, Result<Option<HubView>>>;
+
+    /// The spaces of `view` for which `caller` answers yes to `question`.
+    fn answered_in<'a>(
+        &'a self,
+        caller: &'a Caller,
+        view: &'a HubView,
+        question: Question,
+    ) -> BoxFuture<'a, Result<HashSet<SpaceId>>>;
 
     /// The hub keeps a package of a space whose machine is offline.
     fn kept_package<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<KeptPackage>>>;

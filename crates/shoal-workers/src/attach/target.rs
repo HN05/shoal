@@ -2,6 +2,7 @@
 //! sessions open where it recorded the space's agents.
 use anyhow::Result;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::reach::Question;
 use shoal_protocol::{
     agent::Agent, space_names::SpaceName, space_names::SpaceSelector, status::Inspection,
 };
@@ -40,7 +41,9 @@ impl Target {
 
     /// The chat or workspace with the ID `id`, as it is now.
     pub async fn by_id(paths: &CommandPaths, id: SpaceId) -> Result<Self> {
-        let chats = crate::client::spaces::list(paths).await?.into_chats();
+        let chats = crate::client::spaces::list(paths, Question::Control)
+            .await?
+            .into_chats();
         Self::among(paths, chats, id).await
     }
 

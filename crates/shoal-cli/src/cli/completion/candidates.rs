@@ -1,5 +1,6 @@
 //! The candidates for a target: Shoal's records from this machine's daemon,
 //! and the current repository's branches, each lookup under a short limit.
+use shoal_protocol::reach::Question;
 use std::{ffi::OsStr, future::Future, time::Duration};
 
 use anyhow::{Context as _, Result};
@@ -107,7 +108,7 @@ impl Typed {
         paths: &CommandPaths,
         target: Target,
     ) -> Result<Vec<CompletionCandidate>> {
-        let spaces = crate::client::spaces::list(paths).await?;
+        let spaces = crate::client::spaces::list(paths, Question::Read).await?;
         let workspaces = spaces.clone().into_workspaces();
         let workspace = self.workspace(&workspaces);
         match target {

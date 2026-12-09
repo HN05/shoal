@@ -3,6 +3,7 @@ use super::super::resume::queue::{restore_stopped, saved_agents};
 use crate::cli::commands::resume::reports::QueuedExt;
 use crate::client::output::resume::Queued;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transfer::StoppedExecutions;
 use std::{
@@ -43,7 +44,7 @@ pub(super) async fn run(ctx: &CommandContext<RepoMoveArgs>, args: RepoMoveArgs) 
     let root = root.map(|root| super::absolute(ctx, root)).transpose()?;
     let moves = plan_moves(ctx, root.clone(), regular_dir).await?;
     if !confirmed && !(moves.repositories.is_empty() && moves.chats.is_empty()) {
-        let spaces = crate::client::spaces::list(&ctx.paths).await?;
+        let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
         ensure!(
             ui::confirm(ctx, &plan(&moves, &spaces), "--yes")?,
             "repository move canceled"

@@ -2,6 +2,7 @@
 //! terminal, or in this process.
 use anyhow::{Context as _, Result};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 use shoal_protocol::{
     protocol::{Launched, Started},
     space_names::SpaceSelector,
@@ -211,7 +212,7 @@ async fn shell_in_place(
 /// the preparation it follows ends and the queue lets it start. Without an
 /// agent, give the workspace a shell.
 async fn run_in_place(starting: &impl Starting, plan: PlacePlan) -> Result<i32> {
-    let spaces = crate::client::spaces::list(starting.caller().paths).await?;
+    let spaces = crate::client::spaces::list(starting.caller().paths, Question::Control).await?;
     let space = (spaces.find(&SpaceSelector::id(&plan.space)))
         .with_context(|| format!("no space {}", plan.space))?;
     let entry = match plan.queue_entry {

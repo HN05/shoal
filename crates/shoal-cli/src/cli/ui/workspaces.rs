@@ -1,6 +1,7 @@
 //! Choosing the workspace a command acts on: the named one, the current
 //! one, or one from a picker.
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 
 use anyhow::{Result, ensure};
 
@@ -140,7 +141,7 @@ pub(super) async fn resolve_workspace<'a>(
     }
     // A scoped caller lists its own workspace first, then the workspaces
     // split from it, which the current directory selects.
-    let workspaces = crate::client::spaces::list(&ctx.paths)
+    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_workspaces();
     let order = match fallback {
@@ -155,14 +156,19 @@ pub(super) async fn resolve_workspace<'a>(
         return Ok(Resolution::Current(workspace.id.clone()));
     }
     match fallback {
-        Fallback::CurrentDirectory(acting) => Ok(Resolution::Picker(workspaces, acting)),
+        // A picker offers every workspace the caller reads, which the
+        // daemon judges by what the command asks of the one picked.
+        Fallback::CurrentDirectory(acting) => {
+            let read = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
+            Ok(Resolution::Picker(read.into_workspaces(), acting))
+        }
         Fallback::CurrentDirectoryOnly | Fallback::OwnSpace => Err(NoCurrentWorkspace.into()),
     }
 }
 
 /// Always run the picker, including for scoped callers (whose list is filtered).
 pub async fn workspace_picker(ctx: &Context, acting: &Acting) -> Result<SpaceId> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
     pick_workspace(ctx, spaces.into_workspaces(), WORKSPACE, acting).await
 }
 

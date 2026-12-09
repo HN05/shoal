@@ -59,8 +59,8 @@ Only the daemon sets the property, when it records the space: it hides space
 0, the system space and task spaces. No command or creation option sets it.
 
 A hidden space keeps its number, and selection treats it as any space.
-`shoal list --hidden` also shows the hidden spaces, as far as the caller's
-scope reaches.
+`shoal list --hidden` also shows the hidden spaces, as far as the caller
+reads.
 
 ### Task spaces
 
@@ -174,7 +174,7 @@ at `direct`, and config cannot change it, so every request has a party that
 can decide it and the user cannot lock themselves out.
 
 Space 0 holds no work of its own. It is [hidden](#hidden-spaces), and
-`shoal list --hidden` shows it to a caller whose scope reaches every space,
+`shoal list --hidden` shows it to a caller that reads every space,
 working in `root_dir`. `shoal status` shows no row for it, only `--parent`
 selects it, and as a [built-in space](#built-in-spaces) cleanup, removal,
 moves and conversions never reach it. A space restored where its parent is
@@ -270,6 +270,12 @@ Space 0's, the root's, reads and controls every space. Beyond its subtree,
 the [`read_any_space`](permissions.md#reaching-any-space) permission decides
 what it reads, and `control_any_space` what it controls. One decision answers
 both questions for every check, here and on the machine that owns a space.
+
+A list shows every space the caller reads, its own subtree first, and marks
+those it controls. A picker offers the spaces the command may act on: those
+the caller reads for a command that only reads, and those it controls for
+any other. The inbox, and the activity of the spaces below that reaches a
+coordinator, stay with the spaces it controls.
 
 The CLI resolves a scoped command, a workspace's or a chat's, to the workspace
 below whose directory it runs in, else to its own space. A chat's agent that

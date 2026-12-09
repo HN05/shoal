@@ -2,9 +2,13 @@ use crate::model::Workspace;
 use crate::refusal::Reason;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{HiddenSpaces, Located};
 use shoal_protocol::space_names::SpaceSelector;
+
+/// Config under which a space's process reads only its own subtree.
+const READS_SUBTREE: &str = "[permissions]\nread_any_space = 'deny'\n";
 
 /// A registered repository's workspace `name` of each of `names`.
 async fn workspaces<const N: usize>(manager: &Fixture, names: [&str; N]) -> [Workspace; N] {
@@ -29,7 +33,9 @@ async fn a_space_here_is_located_here_and_one_outside_the_caller_s_scope_is_not(
         .await
         .unwrap();
     assert!(matches!(&located, Located::Here(space) if space.id == other.id));
-    // A sibling is outside the scope of the other space's process.
+    // A sibling is outside the scope of a process that reads only its
+    // subtree.
+    crate::stand_in::configure(manager, READS_SUBTREE).await;
     let caller = Caller::of_space(own.id.clone());
     let refused = manager
         .spaces
@@ -130,7 +136,7 @@ async fn this_machine_s_spaces_need_no_hub() {
 async fn listed_here(manager: &Fixture, caller: &Caller, hidden: HiddenSpaces) -> Vec<SpaceId> {
     let everywhere = manager
         .spaces
-        .spaces_everywhere(&**manager, caller, Some(hidden), None)
+        .spaces_everywhere(&**manager, caller, Some(hidden), Question::Read, None)
         .await
         .unwrap();
     everywhere
@@ -147,14 +153,22 @@ async fn a_listing_of_hidden_spaces_adds_the_built_in_spaces_where_the_scope_rea
     let left = listed_here(manager, Caller::root(), HiddenSpaces::Left).await;
     assert_eq!(left, std::slice::from_ref(&own.id));
     let shown = (manager.spaces)
-        .spaces_everywhere(&**manager, Caller::root(), Some(HiddenSpaces::Shown), None)
+        .spaces_everywhere(
+            &**manager,
+            Caller::root(),
+            Some(HiddenSpaces::Shown),
+            Question::Read,
+            None,
+        )
         .await
         .unwrap();
     for built_in in [SpaceId::root(), SpaceId::system()] {
         let found = shown.here.iter().find(|space| space.id == built_in);
         assert!(found.is_some_and(|found| found.hidden), "{:?}", shown.here);
     }
-    // A workspace's process reaches only its own space.
+    // A workspace's process that reads only its subtree lists only its own
+    // space.
+    crate::stand_in::configure(manager, READS_SUBTREE).await;
     let scoped = Caller::of_space(own.id.clone());
     let shown = listed_here(manager, &scoped, HiddenSpaces::Shown).await;
     assert_eq!(shown, [own.id]);

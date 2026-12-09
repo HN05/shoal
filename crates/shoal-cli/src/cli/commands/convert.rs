@@ -3,6 +3,7 @@ use crate::cli::args::create::{ConvertAgentArgs, ConvertChatArgs, ConvertWorkspa
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::{Context as _, Result};
+use shoal_protocol::reach::Question;
 use shoal_refs::BranchName;
 
 use super::{claims, issues::Issue};
@@ -154,7 +155,7 @@ async fn load_issue(ctx: &Context, chat: &SpaceSelector, input: &ItemInput) -> R
 /// The branch name the issue linked to the chat `chat` gives, refusing a
 /// chat without one.
 async fn linked_issue_branch(ctx: &Context, chat: &SpaceSelector) -> Result<String> {
-    let chats = crate::client::spaces::list(&ctx.paths)
+    let chats = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_running_chats();
     let linked = (chats.iter())

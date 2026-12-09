@@ -1,6 +1,7 @@
 //! Choosing the spaces a command acts on: the named ones, the current one, or
 //! those from a picker.
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 use std::collections::HashMap;
 
 use anyhow::{Result, ensure};
@@ -50,7 +51,7 @@ pub async fn select_spaces(
             Resolution::Named(selector) => vec![selector],
             Resolution::Current(id) => vec![SpaceSelector::Id(id)],
             Resolution::Picker(workspaces, acting) => {
-                let spaces = crate::client::spaces::list(&ctx.paths).await?;
+                let spaces = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
                 let (chats, offered) = match stopped_chats {
                     true => (spaces.into_chats(), Offered::Spaces),
                     false => (spaces.into_running_chats(), Offered::RunningChats),
@@ -85,7 +86,7 @@ async fn named_workspaces(ctx: &Context, names: Vec<SpaceSelector>) -> Result<Ve
     if names.is_empty() {
         return Ok(Vec::new());
     }
-    let workspaces = crate::client::spaces::list(&ctx.paths)
+    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Read)
         .await?
         .into_workspaces();
     let context = WorkspaceContext::from_directory(&workspaces, None);
@@ -206,7 +207,7 @@ fn resumable_status_cell(text: String, unfinished: bool) -> Cell {
 }
 
 pub async fn pick_any_space(ctx: &Context, acting: &Acting) -> Result<SpaceSelector> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
     let workspaces = spaces.workspaces();
     let chats = spaces.into_running_chats();
     let offered = Offered::RunningChats;
@@ -271,7 +272,7 @@ async fn current_workspace_or_chat(
     chat: SpaceId,
     which: Workspaces,
 ) -> Result<SpaceSelector> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     let below = spaces.below(&chat);
     let workspaces = spaces.workspaces();
     let current = workspace_context::of_directory(&workspaces, ctx.workspace_scoping())?.filter(
@@ -300,7 +301,7 @@ pub async fn select_other_space(
         Resolution::Named(selector) => selector,
         Resolution::Current(id) => SpaceSelector::Id(id),
         Resolution::Picker(workspaces, acting) => {
-            let chats = crate::client::spaces::list(&ctx.paths)
+            let chats = crate::client::spaces::list(&ctx.paths, Question::Read)
                 .await?
                 .into_running_chats();
             let offered = Offered::RunningChats;
@@ -339,7 +340,7 @@ pub async fn select_space_filter(
             Resolution::Named(selector) => Some(selector),
             Resolution::Current(id) => Some(SpaceSelector::Id(id)),
             Resolution::Picker(workspaces, acting) => {
-                let chats = crate::client::spaces::list(&ctx.paths)
+                let chats = crate::client::spaces::list(&ctx.paths, Question::Read)
                     .await?
                     .into_running_chats();
                 (pick_space_or_all(ctx, workspaces, &chats, acting).await?).map(SpaceSelector::Id)

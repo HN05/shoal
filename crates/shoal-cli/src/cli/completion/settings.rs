@@ -1,6 +1,7 @@
 //! The configuration completion reads: configured commands, agents, modes
 //! and the other names config defines, from the typed workspace's layers
 //! when the daemon names them.
+use shoal_protocol::reach::Question;
 use std::{collections::BTreeSet, ffi::OsStr};
 
 use anyhow::Context as _;
@@ -153,7 +154,7 @@ impl Typed {
         if let Some(targets) = self.named_targets()? {
             return Ok(targets);
         }
-        let spaces = crate::client::spaces::list(paths).await?;
+        let spaces = crate::client::spaces::list(paths, Question::Control).await?;
         match self.config_space(&spaces) {
             Some(space) => Ok(space_targets(space, self.converting_to_chat)),
             None => self.checkout_targets(paths).await,

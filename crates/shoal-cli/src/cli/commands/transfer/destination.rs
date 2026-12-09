@@ -1,4 +1,5 @@
 //! Where `shoal move` takes spaces.
+use shoal_protocol::reach::Question;
 use std::{
     io::IsTerminal,
     path::{Path, PathBuf},
@@ -129,8 +130,13 @@ fn file_destination(path: &Path, several: bool) -> Result<Chosen> {
 /// space reaches it there, and that machine refuses a space already here.
 async fn machine_named(ctx: &Context, machine: &MachineSelector) -> Result<String> {
     let MachineSelector::Named(named) = machine else {
-        let everywhere =
-            crate::client::spaces::everywhere(&ctx.paths, false, HiddenSpaces::Left).await?;
+        let everywhere = crate::client::spaces::everywhere(
+            &ctx.paths,
+            false,
+            HiddenSpaces::Left,
+            Question::Control,
+        )
+        .await?;
         let view = (everywhere.elsewhere).context(
             "this machine joined no network, so no move reaches it from another machine",
         )?;

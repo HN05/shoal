@@ -7,7 +7,7 @@ use shoal_daemon_base::callers::reach::{Answer, Placement, Question, Stances};
 use shoal_ids::space_ids::SpaceId;
 
 use super::{Caller, Requester};
-use crate::config::permissions::{Acting, PermissionKey};
+use crate::config::permissions::Acting;
 use crate::model::Space;
 use crate::notifications::Source;
 use shoal_protocol::approvals::OutsideReach;
@@ -75,13 +75,6 @@ impl Coordination {
             }
         }
         Ok(caller)
-    }
-
-    /// The value of `caller`'s `control_any_space` permission, which its mode
-    /// resolves in the global config for a chat without a repository.
-    pub async fn control_any_space(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Acting> {
-        let permissions = self.caller_permissions(daemon, caller, None).await?;
-        Ok(permissions.acting(PermissionKey::ControlAnySpace))
     }
 
     /// The answer to `question` for `caller` and the space `id`, through

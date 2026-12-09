@@ -1,7 +1,8 @@
-use crate::daemon::spaces::offers::judged;
+use crate::daemon::spaces::offers::{Reached, judged};
 use crate::daemon::target_checks::Checked;
 use crate::daemon::target_checks::Facts;
 use crate::{model::Space, state::WorkspaceState};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::{
     model::Offer,
     protocol::{AssignmentMethod, Operation, SpaceMethod, WorkspaceMethod},
@@ -19,8 +20,12 @@ fn workspace(state: WorkspaceState) -> Space {
 
 /// The one offer `acting` makes of `space`.
 fn offer(acting: Operation, space: Space) -> Offer {
-    let [judged] =
-        <[_; 1]>::try_from(judged(acting.target_check(), &[space], &Facts::default())).unwrap();
+    let reached = Reached {
+        question: Question::Read,
+        reached: None,
+    };
+    let judged = judged(acting.target_check(), &[space], &Facts::default(), &reached);
+    let [judged] = <[_; 1]>::try_from(judged).unwrap();
     judged.offer
 }
 
@@ -57,7 +62,9 @@ fn a_space_without_what_the_request_acts_on_is_left_out() {
 
 #[test]
 fn a_request_that_names_no_space_takes_any() {
-    let listing = Operation::Space(SpaceMethod::ListSpaces);
+    let listing = Operation::Space(SpaceMethod::ListSpaces {
+        question: Question::Read,
+    });
     assert_eq!(
         offer(listing, workspace(WorkspaceState::Failed)),
         Offer::Accepted

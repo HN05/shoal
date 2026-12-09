@@ -311,11 +311,14 @@ names no workspace. An invalid target or other invalid argument fails without
 a fallback, before any prompt for the omitted ones. Without a current
 workspace, noninteractive and [JSON](output.md) calls need a target.
 
-Scoped callers stay within their own space and the spaces below it, such as
-[child workspaces](create.md) and those a chat below opened. Without a target,
-a scoped command acts on the workspace below whose directory it runs in, else
-on the caller's own space. Agent hooks always report for the caller's own
-space. Listings of every workspace, and `--all`, keep that scope.
+A scoped caller reads every space its
+[`read_any_space`](../design/permissions.md#reaching-any-space) permission
+allows. It controls its own space and the spaces below it, such as
+[child workspaces](create.md) and those a chat below opened, and beyond them
+what `control_any_space` allows. Without a target, a scoped command acts on
+the workspace below whose directory it runs in, else on the caller's own
+space. Agent hooks always report for the caller's own space. `--all` and the
+listings of every workspace keep to the spaces it controls.
 
 ### By its issue or PR
 
@@ -346,8 +349,9 @@ files follow its space.
 
 ### Pickers
 
-A picker shows the spaces' names. It leaves out spaces without what the command
-acts on, such as an agent session for `attach` or a running agent or command
+A picker shows the spaces' names. It offers the spaces the caller reads for a
+command that only reads, and those it controls for any other. It leaves out
+spaces without what the command acts on, such as an agent session for `attach` or a running agent or command
 for `stop`, and says so when none is left. Spaces the command would refuse,
 for their state or for running `setup` work, come last with the reason in place
 of their status. The daemon of the machine each space runs on judges it from
@@ -392,8 +396,12 @@ starting workflow, as `shoal --help` does. Commands that only Shoal, its agent
 hooks and integrations run live under the hidden `shoal internal`.
 
 `shoal list` with `-p`/`--print`, a filter, `--json` or output that is not a
-terminal prints the list instead. It lists workspaces and chats, each chat
-with its agent, and each space followed by the spaces below it. It also lists
+terminal prints the list instead. It lists the workspaces and chats the caller
+reads on every machine, its own space and the spaces below it first, each chat
+with its agent, and each space followed by the spaces below it. `--json`
+marks each space with `controls`, whether the caller controls it. Under
+`read_any_space = "propose"`, it lists the spaces below the caller's own and
+those an approval granted its command. It also lists
 each agent waiting to start in a workspace the list has no row for, such as a
 new one, with its place in the queue and what it starts.
 
@@ -403,7 +411,7 @@ new one, with its place in the queue and what it starts.
 - `--status <status>`, repeated or comma-separated, lists only the rows with
   one of those statuses, spelled in kebab case, such as `needs-input`,
   `process-running` or `queued`.
-- `--hidden` also lists the hidden spaces as far as your scope reaches: space 0,
+- `--hidden` also lists the hidden spaces as far as you read: space 0,
   which stands for you, the system space, which holds the machine's own work,
   and the task spaces of waiting seed builds. Other lists, the inbox and
   pickers leave them out.
@@ -539,8 +547,9 @@ failing syncs. After clearing its scope token it gets none.
 
 ## Status
 
-`shoal status [SPACE]` summarizes one space, a workspace or a
-[chat](chats.md), running or stopped: the one named, else the current one.
+`shoal status [SPACE]` summarizes one space the caller reads, a workspace, a
+[chat](chats.md) or a task's space, running or stopped, on any machine of the
+hub: the one named, else the current one.
 
 Status shows:
 

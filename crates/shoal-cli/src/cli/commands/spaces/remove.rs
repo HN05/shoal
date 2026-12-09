@@ -1,5 +1,6 @@
 //! `shoal rm`.
 use anyhow::{Result, ensure};
+use shoal_protocol::reach::Question;
 
 use super::super::removal::{ensure_batch_removable, leaving};
 use crate::client::output::removal::{BackgroundRemoval, Removal, Removals, Removed};
@@ -177,7 +178,7 @@ async fn remove_each(
 }
 
 async fn present(ctx: &Context, id: &SpaceId) -> Result<bool> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     Ok(spaces.find(&SpaceSelector::id(id)).is_some())
 }
 

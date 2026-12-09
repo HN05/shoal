@@ -5,6 +5,7 @@ use crate::cli::{
     leaf::{LeafCommand, Prints},
 };
 use anyhow::{Result, bail, ensure};
+use shoal_protocol::reach::Question;
 
 use crate::client::output::workspaces::Bases;
 use crate::{
@@ -125,7 +126,7 @@ async fn find<'a>(
 }
 
 async fn pick(ctx: &Context, selector: &SpaceSelector) -> Result<String> {
-    let workspaces = crate::client::spaces::list(&ctx.paths)
+    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_workspaces();
     let workspace = find(ctx, &workspaces, selector).await?;

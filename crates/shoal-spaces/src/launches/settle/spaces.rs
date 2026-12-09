@@ -107,7 +107,9 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Option<SpaceId>> {
         let coordination = daemon.coordination();
-        let visible = (coordination.visible_spaces(daemon.coordination_daemon(), caller)).await?;
+        let visible =
+            (coordination.visible_spaces(daemon.coordination_daemon(), caller, Question::Control))
+                .await?;
         // A chat sees the workspace it is hosted in, which its scope does
         // not reach, so it starts in, copies and forks none of it.
         let reached =

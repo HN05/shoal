@@ -2,6 +2,7 @@
 use crate::cli::{args::space::ListArgs, context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
 use shoal_protocol::hub::directory::{HubView, Listed};
+use shoal_protocol::reach::Question;
 
 use crate::cli::{
     commands::{listing, queued_agents},
@@ -9,7 +10,7 @@ use crate::cli::{
     output::{self, Palette},
     ui,
 };
-use crate::client::output::spaces::ListedSpace;
+use crate::client::output::spaces::{ListedOn, ListedSpace};
 use crate::model::{HiddenSpaces, QueueEntry, Space, Spaces, Workspace};
 use shoal_ids::space_ids::SpaceId;
 use std::collections::HashSet;
@@ -27,8 +28,9 @@ pub(in crate::cli::commands) async fn list(
 ) -> Result<i32> {
     // Hidden spaces too, whose numbers the rows of the tasks queued in them
     // lead with; the list leaves them out below.
-    let everywhere = everywhere::spaces(ctx, HiddenSpaces::Shown).await?;
+    let everywhere = everywhere::spaces(ctx, HiddenSpaces::Shown, Question::Read).await?;
     let numbers = queued_agents::numbers_anywhere(&everywhere);
+    let controlled = everywhere.controlled;
     let (here, view) = (shown_here(everywhere.here, hidden), everywhere.elsewhere);
     let queued = queued_agents::entries(ctx).await?;
     let (workspaces, kept_chats, mut statuses) = kept_here(here, queued, filter, chats);
@@ -50,10 +52,15 @@ pub(in crate::cli::commands) async fn list(
         Palette::stdout(ctx.json),
         output::stdout_width(ctx.json),
     );
+    let controls = |id: &SpaceId| controlled.contains(id);
     let listed: Vec<ListedSpace> = (workspaces.into_iter())
-        .map(|workspace| ListedSpace::Here(workspace.into()))
-        .chain(kept_chats.into_iter().map(ListedSpace::Here))
-        .chain(elsewhere.into_iter().cloned().map(ListedSpace::Elsewhere))
+        .map(|workspace| ListedOn::Here(workspace.into()))
+        .chain(kept_chats.into_iter().map(ListedOn::Here))
+        .chain(elsewhere.into_iter().cloned().map(ListedOn::Elsewhere))
+        .map(|space| ListedSpace {
+            controls: controls(space.id()),
+            space,
+        })
         .collect();
     ctx.show(listed, |_| {
         for row in rows {

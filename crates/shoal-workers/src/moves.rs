@@ -14,6 +14,7 @@ mod relayed;
 mod removed;
 mod ssh;
 
+use shoal_protocol::reach::Question;
 use std::{io::Write as _, path::PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
@@ -77,7 +78,7 @@ impl Planned {
 /// one that cannot move, and plan the move of those that do not go with
 /// another of them.
 pub async fn plan(paths: &CommandPaths, order: &MoveOrder) -> Result<Vec<Planned>> {
-    let tree = crate::client::spaces::list(paths).await?;
+    let tree = crate::client::spaces::list(paths, Question::Control).await?;
     let (present, removed) = ordered_spaces(paths, order, &tree).await?;
     let alone = checks::exported_alone(&present, &tree, &order.carrying());
     let mut planned = Vec::new();

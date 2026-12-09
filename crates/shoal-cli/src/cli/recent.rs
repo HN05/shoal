@@ -1,6 +1,7 @@
 //! The spaces each command last acted on, so that `-` can name the previous
 //! one.
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 
 use anyhow::{Context as _, Result, ensure};
 use shoal_workers::history::{self, History, keeps_history};
@@ -18,7 +19,7 @@ pub fn is_previous(selector: &SpaceSelector) -> bool {
 /// The space the command last acted on other than the current workspace
 /// and the space this process runs in.
 pub async fn previous(ctx: &Context) -> Result<SpaceId> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     previous_among(ctx, &spaces, &[])
 }
 

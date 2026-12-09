@@ -47,6 +47,14 @@ impl Stances {
         })
     }
 
+    /// Whether a command may ask to take a space outside the caller's
+    /// subtree for either question.
+    pub fn ask_any(&self) -> bool {
+        Question::ALL
+            .into_iter()
+            .any(|question| self.of(question).key == Acting::Propose)
+    }
+
     /// What the caller holds toward `question`.
     pub fn of(&self, question: Question) -> Stance {
         match question {

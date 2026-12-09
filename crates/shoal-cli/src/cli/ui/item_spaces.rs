@@ -3,6 +3,7 @@
 //! those it finds.
 use anyhow::{Result, anyhow, bail, ensure};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::reach::Question;
 use shoal_protocol::{
     model::{FoundSpace, FoundSpaces},
     space_names::SpaceSelector,
@@ -67,7 +68,7 @@ pub async fn given_spaces_here(
 
 /// This machine's spaces, by ID.
 async fn here(ctx: &Context) -> Result<Vec<SpaceId>> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
     Ok(spaces.iter().map(|space| space.id.clone()).collect())
 }
 

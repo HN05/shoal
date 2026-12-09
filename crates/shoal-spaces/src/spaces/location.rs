@@ -2,7 +2,7 @@
 //! where those a request names run.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::{Answer, Question};
 use std::collections::{HashSet, VecDeque};
 
 use anyhow::{Context as _, Result};
@@ -17,7 +17,6 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-use crate::config::permissions::Acting;
 use crate::{
     log,
     scope::{Caller, unreached},
@@ -25,48 +24,54 @@ use crate::{
 use shoal_protocol::approvals::OutsideReach;
 
 impl Spaces {
-    /// This machine's as a listing shows them, with the built-in spaces
-    /// where `here` shows hidden spaces, unless `here` is none, and the other machines'
-    /// as the hub lists them, or why the hub could not be asked. With
-    /// `acting`, the request a picker offers them for, the daemon of the
-    /// machine each runs on judges it. Then none of the other machines' are
-    /// listed for a request that stays on this one.
+    /// The spaces for which `caller` answers yes to `question`: this
+    /// machine's as a listing shows them, with the built-in spaces where
+    /// `here` shows hidden spaces, unless `here` is none, and the other
+    /// machines' as the hub lists them, or why the hub could not be asked,
+    /// each marked where the caller controls it. With `acting`, the request
+    /// a picker offers them for, the daemon of the machine each runs on
+    /// judges it. Then none of the other machines' are listed for a request
+    /// that stays on this one.
     pub async fn spaces_everywhere(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         here: Option<HiddenSpaces>,
+        question: Question,
         acting: Option<&Operation>,
     ) -> Result<Everywhere> {
         let mut listed = match here.is_some() || acting.is_some() {
-            true => self.listed_spaces(daemon, caller).await?,
+            true => self.listed_spaces(daemon, caller, question).await?,
             false => Vec::new(),
         };
         if here == Some(HiddenSpaces::Shown) {
-            listed.extend(self.built_in_spaces_in_reach(daemon, caller).await?);
+            listed.extend(
+                self.built_in_spaces_in_reach(daemon, caller, question)
+                    .await?,
+            );
         }
         let offers = match acting {
             Some(acting) => self.judged_here(daemon, caller, acting, &listed).await,
             None => Vec::new(),
         };
-        let here = match here {
-            Some(_) => Listing(listed),
-            None => Listing::default(),
-        };
         let mut everywhere = Everywhere {
-            here,
+            controlled: self.controlled_here(daemon, caller, &listed).await?,
             offers: (offers.into_iter())
                 .map(|judged| (judged.space, judged.offer))
                 .collect(),
             ..Everywhere::default()
         };
+        if here.is_some() {
+            everywhere.here = Listing(listed);
+        }
         if acting.is_some_and(|acting| !acting.reaches_other_machines()) {
             return Ok(everywhere);
         }
-        match daemon.hub().hub_view(caller).await {
+        match daemon.hub().hub_view(caller, question).await {
             Ok(elsewhere) => everywhere.elsewhere = elsewhere,
             Err(error) => everywhere.unreachable = Some(format!("{error:#}")),
         }
+        mark_controlled_elsewhere(daemon, caller, &mut everywhere).await?;
         if let (Some(acting), Some(view)) = (acting, &everywhere.elsewhere) {
             let judged = self.offers_elsewhere(daemon, caller, acting, view).await;
             everywhere.offers.extend(judged);
@@ -74,9 +79,26 @@ impl Spaces {
         Ok(everywhere)
     }
 
+    /// The spaces of `listed`, this machine's, that `caller` controls.
+    async fn controlled_here(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        listed: &[Space],
+    ) -> Result<HashSet<SpaceId>> {
+        let reached = (daemon.coordination())
+            .reached_spaces(daemon.coordination_daemon(), caller, Question::Control)
+            .await?;
+        Ok((listed.iter())
+            .map(|space| &space.id)
+            .filter(|id| (reached.as_ref()).is_none_or(|reached| reached.contains(id)))
+            .cloned()
+            .collect())
+    }
+
     /// Here, with its record, else on the other joined machine the hub
-    /// lists it on. Refused as absent when neither has it, naming a removed
-    /// space it names by ID.
+    /// lists it on, among the spaces `caller` reads. Refused as absent when
+    /// neither has it, naming a removed space it names by ID.
     pub async fn locate_space(
         &self,
         daemon: &dyn Daemon,
@@ -90,7 +112,7 @@ impl Spaces {
         if let Some(outside) = self.outside_here(daemon, caller, selector).await? {
             return Err(outside);
         }
-        let view = (daemon.hub().hub_view(caller).await)
+        let view = (daemon.hub().hub_view(caller, Question::Read).await)
             .with_context(|| format!("no space {selector} here, and the hub cannot be asked"))?;
         if let Some(view) = &view
             && let Some(listed) = view.selected(selector).map_err(anyhow::Error::msg)?
@@ -108,25 +130,13 @@ impl Spaces {
         caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<Option<anyhow::Error>> {
-        let coordination = daemon.coordination();
-        let at = daemon.coordination_daemon();
-        if coordination.control_any_space(at, caller).await? != Acting::Propose {
-            return Ok(None);
-        }
         let Ok(space) = self.space(selector).await else {
             return Ok(None);
         };
-        let refused = coordination.outside_scope(
-            at,
-            caller,
-            &space.id,
-            unreached(selector),
-            Question::Control,
-        );
-        Ok(Some(refused.await?))
+        asking_to_reach(daemon, caller, &space.id, selector).await
     }
 
-    /// The refusal of `selector`, which names no space `caller` sees: as
+    /// The refusal of `selector`, which names no space `caller` reads: as
     /// outside its scope where it names a space here or on another machine
     /// that the caller's command may ask to reach, else as missing, which
     /// tells nothing of the spaces outside its scope.
@@ -136,22 +146,22 @@ impl Spaces {
         caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<anyhow::Error> {
-        let coordination = daemon.coordination();
-        let at = daemon.coordination_daemon();
-        if coordination.control_any_space(at, caller).await? != Acting::Propose {
-            return Ok(self.missing_space(selector).await);
-        }
-        let Ok(found) = self.space_anywhere(daemon, selector).await else {
-            return Ok(self.missing_space(selector).await);
+        let asks = (daemon.coordination())
+            .stances(daemon.coordination_daemon(), caller)
+            .await?
+            .ask_any();
+        let found = match asks {
+            true => self.space_anywhere(daemon, selector).await.ok(),
+            false => None,
         };
-        (coordination.outside_scope(
-            at,
-            caller,
-            found.id(),
-            unreached(selector),
-            Question::Control,
-        ))
-        .await
+        let asking = match found {
+            Some(found) => asking_to_reach(daemon, caller, found.id(), selector).await?,
+            None => None,
+        };
+        match asking {
+            Some(asking) => Ok(asking),
+            None => Ok(self.missing_space(selector).await),
+        }
     }
 
     /// With `machines`, every space of those joined machines. With `below`,
@@ -175,7 +185,7 @@ impl Spaces {
             true => Tree {
                 here: daemon
                     .coordination()
-                    .visible_spaces(daemon.coordination_daemon(), caller)
+                    .visible_spaces(daemon.coordination_daemon(), caller, Question::Control)
                     .await?,
                 view: self.view_below(daemon, caller).await,
             },
@@ -226,9 +236,11 @@ impl Spaces {
             .all(|machine| *machine == MachineSelector::This)
         {
             true => None,
-            false => Some((daemon.hub().hub_view(caller).await?).context(
-                "this machine joined no network, so it runs every space it has; name no machine",
-            )?),
+            false => Some(
+                (daemon.hub().hub_view(caller, Question::Control).await?).context(
+                    "this machine joined no network, so it runs every space it has; name no machine",
+                )?,
+            ),
         };
         let mut found = Vec::new();
         for machine in machines {
@@ -244,7 +256,7 @@ impl Spaces {
     pub async fn reached_here(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Located>> {
         let visible = daemon
             .coordination()
-            .visible_spaces(daemon.coordination_daemon(), caller)
+            .visible_spaces(daemon.coordination_daemon(), caller, Question::Control)
             .await?;
         let reached = daemon
             .coordination()
@@ -263,7 +275,7 @@ impl Spaces {
     ) -> Result<Option<Space>> {
         let spaces = daemon
             .coordination()
-            .visible_spaces(daemon.coordination_daemon(), caller)
+            .visible_spaces(daemon.coordination_daemon(), caller, Question::Read)
             .await?;
         Ok((spaces.into_iter()).find(|space| selector.selects(&space.id, space.number)))
     }
@@ -271,12 +283,61 @@ impl Spaces {
     /// A walk down the tree crosses into it. None, logged, while the hub
     /// cannot be asked.
     async fn view_below(&self, daemon: &dyn Daemon, caller: &Caller) -> Option<HubView> {
-        match daemon.hub().hub_view(caller).await {
+        match daemon.hub().hub_view(caller, Question::Control).await {
             Ok(view) => view,
             Err(error) => {
                 log!("the other machines' spaces below are left out: {error:#}");
                 None
             }
+        }
+    }
+}
+
+/// The refusal of the space `id`, which `selector` names, as one `caller`'s
+/// command may ask to read, or else to control; none where it may ask
+/// neither.
+async fn asking_to_reach(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    id: &SpaceId,
+    selector: &SpaceSelector,
+) -> Result<Option<anyhow::Error>> {
+    let (coordination, at) = (daemon.coordination(), daemon.coordination_daemon());
+    for question in Question::ALL {
+        if let Answer::Ask(_) = coordination.answer(at, caller, id, question).await? {
+            let refused = coordination.outside_scope(at, caller, id, unreached(selector), question);
+            return Ok(Some(refused.await?));
+        }
+    }
+    Ok(None)
+}
+
+/// Mark the other machines' spaces of `everywhere` that `caller` controls,
+/// and leave out the threads and approval requests of the others.
+async fn mark_controlled_elsewhere(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    everywhere: &mut Everywhere,
+) -> Result<()> {
+    let Some(view) = &mut everywhere.elsewhere else {
+        return Ok(());
+    };
+    let controlled = (daemon.hub())
+        .answered_in(caller, view, Question::Control)
+        .await?;
+    asking_only_where_controlled(view, &controlled);
+    everywhere.controlled.extend(controlled);
+    Ok(())
+}
+
+/// Leave out the threads and approval requests of the spaces of `view` the
+/// caller does not control, which it reads without answering or deciding
+/// them.
+fn asking_only_where_controlled(view: &mut HubView, controlled: &HashSet<SpaceId>) {
+    for listed in &mut view.directory.spaces {
+        if !controlled.contains(&listed.space.id) {
+            listed.space.threads.clear();
+            listed.space.approvals.clear();
         }
     }
 }

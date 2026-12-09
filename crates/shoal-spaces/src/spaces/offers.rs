@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use anyhow::{Result, bail};
 use futures_util::future::join_all;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::{Member, directory::HubView},
@@ -27,11 +28,13 @@ impl Spaces {
         caller: &Caller,
         acting: &Operation,
     ) -> Result<Vec<SpaceOffer>> {
-        let spaces = self.listed_spaces(daemon, caller).await?;
+        let spaces = self.listed_spaces(daemon, caller, Question::Read).await?;
         Ok(self.judged_here(daemon, caller, acting, &spaces).await)
     }
 
-    /// With the facts its check reads of them.
+    /// With the facts its check reads of them. A space for which the
+    /// caller does not answer yes to the question the request asks of its
+    /// target is one the request lacks.
     pub async fn judged_here(
         &self,
         daemon: &dyn Daemon,
@@ -39,11 +42,21 @@ impl Spaces {
         acting: &Operation,
         spaces: &[Space],
     ) -> Vec<SpaceOffer> {
-        let facts = match daemon.operations().target_check(acting) {
+        let check = daemon.operations().target_check(acting);
+        let facts = match check {
             Some(check) => self.facts(daemon, caller, check, spaces).await,
             None => Facts::default(),
         };
-        judged(daemon.operations().target_check(acting), spaces, &facts)
+        let question = daemon.operations().question(acting);
+        let reached = (daemon.coordination())
+            .reached_spaces(daemon.coordination_daemon(), caller, question)
+            .await
+            .unwrap_or_else(|error| {
+                log!("a picker's spaces stay offered whatever the caller reaches: {error:#}");
+                None
+            });
+        let reached = Reached { question, reached };
+        judged(check, spaces, &facts, &reached)
     }
 
     /// The daemon of each connected machine judges its own. A machine that
@@ -95,11 +108,36 @@ fn judging_machines(view: &HubView) -> impl Iterator<Item = &Member> {
     })
 }
 
-pub fn judged(check: Option<TargetCheck>, spaces: &[Space], facts: &Facts) -> Vec<SpaceOffer> {
+/// The spaces for which a picker's caller answers yes to the question its
+/// request asks of the space it targets.
+pub struct Reached {
+    pub question: Question,
+    /// None where it answers yes for every space.
+    pub reached: Option<Vec<SpaceId>>,
+}
+
+impl Reached {
+    /// Whether the caller answers yes for `space`. Every space listed for
+    /// it reads is one it reads.
+    fn takes(&self, space: &SpaceId) -> bool {
+        self.question == Question::Read
+            || (self.reached.as_ref()).is_none_or(|reached| reached.contains(space))
+    }
+}
+
+pub fn judged(
+    check: Option<TargetCheck>,
+    spaces: &[Space],
+    facts: &Facts,
+    reached: &Reached,
+) -> Vec<SpaceOffer> {
     (spaces.iter())
         .map(|space| SpaceOffer {
             space: space.id.clone(),
-            offer: offer(check, space, facts),
+            offer: match reached.takes(&space.id) {
+                true => offer(check, space, facts),
+                false => Offer::Lacking,
+            },
         })
         .collect()
 }
@@ -114,3 +152,6 @@ fn offer(check: Option<TargetCheck>, space: &Space, facts: &Facts) -> Offer {
         Some(Verdict::Lacking(_)) => Offer::Lacking,
     }
 }
+
+#[cfg(test)]
+mod tests;

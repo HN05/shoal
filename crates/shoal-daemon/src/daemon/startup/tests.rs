@@ -1,3 +1,4 @@
+use shoal_daemon_base::callers::reach::Question;
 use std::time::Duration;
 
 use tokio::{
@@ -45,7 +46,14 @@ async fn startup_answers_status_with_its_step_and_serves_other_requests_after() 
     let (unblock, blocked) = oneshot::channel::<()>();
     let audit = startup.step("auditing worktrees", blocked);
     let clients = async {
-        let waiting = send(&socket, 7, SpaceMethod::ListSpaces).await;
+        let waiting = send(
+            &socket,
+            7,
+            SpaceMethod::ListSpaces {
+                question: Question::Control,
+            },
+        )
+        .await;
         let wake = AgentMethod::AwaitAgentWake {
             workspace: "w".into(),
             due: false,

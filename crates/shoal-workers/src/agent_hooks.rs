@@ -9,6 +9,7 @@ pub mod subagents;
 pub mod turns;
 pub mod worktrees;
 
+use shoal_protocol::reach::Question;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
@@ -37,7 +38,9 @@ async fn own_space(caller: Caller<'_>, explicit: Option<SpaceSelector>) -> Resul
 /// shell has moved, such as into a child workspace.
 async fn own_workspace(caller: Caller<'_>) -> Result<SpaceSelector> {
     let paths = caller.paths;
-    let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
+    let workspaces = crate::client::spaces::list(paths, Question::Control)
+        .await?
+        .into_workspaces();
     let scoping = caller.workspace_scoping();
     match workspace_context::current(&workspaces, ScopeOrder::BeforeDirectory, scoping)? {
         Some(workspace) => Ok(SpaceSelector::id(&workspace.id)),

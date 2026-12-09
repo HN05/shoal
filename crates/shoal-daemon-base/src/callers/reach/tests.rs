@@ -206,3 +206,15 @@ fn a_direct_key_answers_yes_everywhere_for_its_question() {
     assert!(everywhere(stances, Question::Read, None));
     assert!(!everywhere(stances, Question::Control, None));
 }
+
+#[test]
+fn a_command_asks_to_take_a_space_where_either_key_proposes() {
+    for (read, control) in every_key_pair() {
+        let proposes = read == Acting::Propose || control == Acting::Propose;
+        assert_eq!(
+            scoped(read, control).ask_any(),
+            proposes,
+            "{read:?} {control:?}"
+        );
+    }
+}

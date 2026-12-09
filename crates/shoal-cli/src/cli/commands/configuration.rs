@@ -1,5 +1,6 @@
 use crate::cli::ui::Acting;
 use anyhow::{Context as _, Result, ensure};
+use shoal_protocol::reach::Question;
 use std::path::PathBuf;
 
 use crate::client::output::{
@@ -228,7 +229,7 @@ async fn target(ctx: &Context, explicit: Option<SpaceSelector>) -> Result<Config
     if let Some(workspace) = explicit {
         return Ok(ConfigTarget::Space(workspace));
     }
-    let workspaces = crate::client::spaces::list(&ctx.paths)
+    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_workspaces();
     let scoping = ctx.workspace_scoping();

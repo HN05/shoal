@@ -1,6 +1,7 @@
 //! The rows each view lists, and the picker ids that tell what a chosen row
 //! stands for.
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::reach::Question;
 use std::{
     os::unix::ffi::{OsStrExt, OsStringExt},
     path::{Path, PathBuf},
@@ -313,7 +314,7 @@ async fn inbox_rows(ctx: &Context) -> Result<Entries> {
 /// spaces, then an entry that adds one unless workspace processes ask.
 async fn space_rows(ctx: &Context, scoping: Scoping) -> Result<Entries> {
     let repos = ui::repository_choices(crate::client::repositories::list(&ctx.paths).await?).await;
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     let mut workspaces = spaces.shown(HiddenSpaces::Left).into_workspaces();
     let palette = Palette::picker();
     let statuses = ui::Statuses {

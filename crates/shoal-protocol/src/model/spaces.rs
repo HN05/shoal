@@ -43,6 +43,8 @@ pub struct Everywhere {
     pub elsewhere: Option<crate::hub::directory::HubView>,
     pub unreachable: Option<String>,
     pub offers: std::collections::HashMap<SpaceId, Offer>,
+    /// The listed spaces the caller controls, here and elsewhere.
+    pub controlled: std::collections::HashSet<SpaceId>,
 }
 
 /// The daemon of the space's machine decides it with the request's own
@@ -74,12 +76,15 @@ pub enum EverywherePart {
     Elsewhere(crate::hub::directory::ViewPart),
     Unreachable(String),
     Offer(SpaceOffer),
+    /// A listed space the caller controls.
+    Controlled(SpaceId),
 }
 
 impl Everywhere {
     pub fn from_parts(parts: Vec<EverywherePart>) -> anyhow::Result<Self> {
         let (mut here, mut view, mut unreachable) = (Vec::new(), Vec::new(), None);
         let mut offers = std::collections::HashMap::new();
+        let mut controlled = std::collections::HashSet::new();
         for part in parts {
             match part {
                 EverywherePart::Here(space) => here.push(space),
@@ -88,6 +93,9 @@ impl Everywhere {
                 EverywherePart::Offer(offer) => {
                     offers.insert(offer.space, offer.offer);
                 }
+                EverywherePart::Controlled(space) => {
+                    controlled.insert(space);
+                }
             }
         }
         Ok(Self {
@@ -95,7 +103,12 @@ impl Everywhere {
             elsewhere: crate::hub::directory::HubView::from_parts(view)?,
             unreachable,
             offers,
+            controlled,
         })
+    }
+
+    pub fn controls(&self, id: &SpaceId) -> bool {
+        self.controlled.contains(id)
     }
 
     pub fn into_parts(self) -> Vec<EverywherePart> {
@@ -108,6 +121,7 @@ impl Everywhere {
         here.chain(view.map(EverywherePart::Elsewhere))
             .chain(self.unreachable.map(EverywherePart::Unreachable))
             .chain(offers.map(EverywherePart::Offer))
+            .chain(self.controlled.into_iter().map(EverywherePart::Controlled))
             .collect()
     }
 }

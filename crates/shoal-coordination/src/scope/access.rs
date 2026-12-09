@@ -342,18 +342,24 @@ impl Coordination {
         Ok(request)
     }
 
-    /// The spaces `caller` sees, running or stopped: those its scope
-    /// reaches, its own first, since scoped commands without a target act
+    /// The spaces for which `caller` answers yes to `question`, running or
+    /// stopped: those below the space whose subtree it takes for the
+    /// question, its own first, since scoped commands without a target act
     /// on the first one, then the spaces an approval of its command let it
-    /// reach, and last the spaces whose worktrees its space reads and the
-    /// task spaces of the CI jobs it reaches; every space for an unscoped
-    /// caller. A read space removed since its
-    /// relation was read is left out, as its removal ends the relation.
-    pub async fn visible_spaces(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Space>> {
-        let root = self.reach_root(daemon, caller, Question::Control).await?;
+    /// take, and last the spaces whose worktrees its space reads and the
+    /// task spaces of the CI jobs it reaches; every space where it takes
+    /// every space. A read space removed since its relation was read is
+    /// left out, as its removal ends the relation.
+    pub async fn visible_spaces(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        question: Question,
+    ) -> Result<Vec<Space>> {
+        let root = self.reach_root(daemon, caller, question).await?;
         let mut spaces = daemon.spaces().spaces_within(root.as_ref()).await?;
         if let Some(root) = &root {
-            for granted in caller.granted_roots(Question::Control) {
+            for granted in caller.granted_roots(question) {
                 spaces.extend(daemon.spaces().spaces_within(Some(granted)).await?);
             }
             let reads = daemon.spaces().read_spaces(root).await?;
@@ -366,8 +372,7 @@ impl Coordination {
                 }
             }
         }
-        // Its own first even where its scope reaches every space.
-        spaces.sort_by_key(|space| space.id != caller.space_id);
+        own_subtree_first(&mut spaces, &caller.space_id);
         Ok(spaces)
     }
 
@@ -673,6 +678,34 @@ fn reached_through<'a>(
         (None, None) => parents.get(&entry.id).into_iter().collect(),
     };
     spaces.into_iter()
+}
+
+/// Order `spaces` with the space `own` first, then the spaces below it, then
+/// the rest, each part in its order before.
+fn own_subtree_first(spaces: &mut [Space], own: &SpaceId) {
+    let parents: HashMap<SpaceId, SpaceId> = (spaces.iter())
+        .filter_map(|space| Some((space.id.clone(), space.parent.as_ref()?.id.clone())))
+        .collect();
+    let rank = |id: &SpaceId| match (id == own, below(&parents, id, own)) {
+        (true, _) => 0,
+        (false, true) => 1,
+        (false, false) => 2,
+    };
+    spaces.sort_by_cached_key(|space| rank(&space.id));
+}
+
+/// Whether the space `id` lies below `own` through `parents`, each space's
+/// parent. A tree has no more levels than spaces, which bounds a cycle.
+fn below(parents: &HashMap<SpaceId, SpaceId>, id: &SpaceId, own: &SpaceId) -> bool {
+    let mut above = parents.get(id);
+    for _ in 0..=parents.len() {
+        match above {
+            Some(parent) if parent == own => return true,
+            Some(parent) => above = parents.get(parent),
+            None => return false,
+        }
+    }
+    false
 }
 
 #[cfg(test)]

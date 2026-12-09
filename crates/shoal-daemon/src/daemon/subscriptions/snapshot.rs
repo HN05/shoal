@@ -4,6 +4,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::Result;
+use shoal_daemon_base::callers::reach::Question;
 
 use super::{agents, open_items::OpenItemFollows};
 use crate::{
@@ -55,13 +56,13 @@ pub(super) async fn take(
         found.extend(repositories(manager, caller).await?);
     }
     if topics.has(Topic::Spaces) {
-        found.extend(space_records(manager, &visible.spaces).await?);
+        found.extend(space_records(manager, &visible.read).await?);
     }
     if topics.has(Topic::Links) {
-        found.extend(links(manager, &visible.spaces).await?);
+        found.extend(links(manager, &visible.read).await?);
     }
     if topics.has(Topic::Sessions) {
-        found.extend(sessions(manager, &visible.spaces).await?);
+        found.extend(sessions(manager, &visible.read).await?);
     }
     if topics.has(Topic::Threads) {
         found.extend(threads(manager, caller, &visible).await?);
@@ -73,7 +74,7 @@ pub(super) async fn take(
         found.extend(alerts(manager, caller, &visible).await?);
     }
     if !follows.is_empty() {
-        found.extend(follows.records(manager, caller, &visible.spaces).await?);
+        found.extend(follows.records(manager, caller, &visible.read).await?);
     }
     if let Some(log) = &topics.log {
         let entries = manager
@@ -93,11 +94,13 @@ pub(super) async fn take(
     Ok(records)
 }
 
-/// The spaces a caller may read: every space, or those a scoped caller
-/// sees, read only for the topics that need them.
+/// The spaces a caller may read, and those it controls, whose threads,
+/// approval requests and alerts it takes part in: every space, or those of
+/// a scoped caller, read only for the topics that need them.
 #[derive(Default)]
 struct Visible {
-    spaces: Vec<Space>,
+    read: Vec<Space>,
+    controlled: Vec<Space>,
 }
 
 impl Visible {
@@ -118,17 +121,16 @@ impl Visible {
         if follows.is_empty() && !reading_spaces.into_iter().any(|topic| topics.has(topic)) {
             return Ok(Self::default());
         }
-        let spaces = manager.coordination.visible_spaces(manager, caller).await?;
-        Ok(Self { spaces })
+        let coordination = &manager.coordination;
+        Ok(Self {
+            read: (coordination.visible_spaces(manager, caller, Question::Read)).await?,
+            controlled: (coordination.visible_spaces(manager, caller, Question::Control)).await?,
+        })
     }
 
-    fn contains(&self, id: &SpaceId) -> bool {
-        self.space(id).is_some()
-    }
-
-    /// The space `id` among them.
-    fn space(&self, id: &SpaceId) -> Option<&Space> {
-        self.spaces.iter().find(|space| space.id == *id)
+    /// Whether the caller controls the space `id`.
+    fn controls(&self, id: &SpaceId) -> bool {
+        self.controlled.iter().any(|space| space.id == *id)
     }
 }
 
@@ -251,7 +253,7 @@ async fn sessions(manager: &Manager, spaces: &[Space]) -> Result<Vec<Record>> {
 async fn threads(manager: &Manager, caller: &Caller, visible: &Visible) -> Result<Vec<Record>> {
     let mut found = Vec::new();
     for thread in manager.coordination.open_threads().await? {
-        if visible.contains(&thread.space_id)
+        if visible.controls(&thread.space_id)
             && manager
                 .coordination
                 .reads_held(manager, caller, &thread)
@@ -274,7 +276,7 @@ async fn approvals(manager: &Manager, caller: &Caller, visible: &Visible) -> Res
         .into_iter()
         .filter(|request| {
             request.status == DecisionStatus::Pending
-                && (caller.controls_every_space() || visible.contains(&request.space_id))
+                && (caller.controls_every_space() || visible.controls(&request.space_id))
         })
         .map(|request| Record::Approval(Box::new(request)))
         .collect())
@@ -288,7 +290,7 @@ async fn alerts(manager: &Manager, caller: &Caller, visible: &Visible) -> Result
         .await?
         .into_iter()
         .filter(|alert| {
-            (alert.recipient.as_ref()).is_some_and(|recipient| visible.contains(&recipient.id))
+            (alert.recipient.as_ref()).is_some_and(|recipient| visible.controls(&recipient.id))
         })
         .map(Record::Alert)
         .collect();

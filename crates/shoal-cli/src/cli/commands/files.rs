@@ -7,6 +7,7 @@ use crate::cli::{
     leaf::{LeafCommand, Prints},
 };
 use anyhow::{Result, ensure};
+use shoal_protocol::reach::Question;
 
 use crate::cli::{
     args::SpaceFilter,
@@ -224,7 +225,7 @@ async fn confirmation(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Op
 }
 
 async fn running_space(ctx: &Context, selector: &SpaceSelector) -> Result<Option<String>> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     Ok(
         match spaces
             .find(selector)

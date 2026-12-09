@@ -227,7 +227,7 @@ impl Spaces {
             return Ok(None);
         };
         // A hub that cannot be asked lists no other machine's.
-        let Ok(Some(view)) = daemon.hub().hub_view(caller).await else {
+        let Ok(Some(view)) = daemon.hub().hub_view(caller, Question::Control).await else {
             return Ok(None);
         };
         let issue = issue.map(|issue| match issue {

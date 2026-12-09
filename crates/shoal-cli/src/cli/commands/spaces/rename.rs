@@ -6,6 +6,7 @@ use crate::cli::{
 };
 use crate::client::output::spaces::Renamed;
 use anyhow::{Result, ensure};
+use shoal_protocol::reach::Question;
 use shoal_selectors::Selector;
 use shoal_workers::hosting;
 
@@ -260,7 +261,7 @@ async fn chosen_space(
     acting: &Acting,
 ) -> Result<SpaceSelector> {
     if space.is_none() && ui::current_chat(ctx, &None).is_none() {
-        let chats = crate::client::spaces::list(&ctx.paths)
+        let chats = crate::client::spaces::list(&ctx.paths, Question::Control)
             .await?
             .into_running_chats();
         if let Some(chat) = super::super::sessions::checkout_chat(ctx, &chats).await? {

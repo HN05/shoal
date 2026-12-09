@@ -381,8 +381,10 @@ async fn workspace_processes_stop_and_resume_the_workspaces_below_theirs() {
     }
 }
 
+/// A lookup by item or lease finds the spaces that opened the item or hold
+/// the lease among those its caller reads, which by default is every space.
 #[tokio::test]
-async fn scoped_lookups_find_opened_items_and_leases_in_the_subtree() {
+async fn scoped_lookups_find_opened_items_and_leases_in_the_spaces_read() {
     let (temp, manager) = manager().await;
     crate::daemon::test_support::configure(&manager, "[resources.lock]\ncapacity = 2\n").await;
     let checkout = repository(temp.path(), "repo");
@@ -474,28 +476,22 @@ async fn scoped_lookups_find_opened_items_and_leases_in_the_subtree() {
         },
     ];
     for target in &targets {
-        let scoped = Caller::of_space(parent.id.clone());
-        let found = (manager.spaces.find_spaces(&*manager, &scoped, target))
-            .await
-            .unwrap();
-        let found: Vec<_> = found.spaces.iter().map(|space| &space.id).collect();
-        assert_eq!(found, [child.id.as_str()], "{target:?}");
-        // Unscoped, the chat opened the items too, but holds no lease.
-        let everywhere = (manager
-            .spaces
-            .find_spaces(&*manager, Caller::root(), target))
-        .await
-        .unwrap();
-        let mut found: Vec<_> = (everywhere.spaces.iter())
-            .map(|space| space.id.as_str())
-            .collect();
+        // The chat opened the items too, but holds no lease.
         let mut expected = vec![child.id.as_str(), sibling.id.as_str()];
         if matches!(target, crate::model::SpaceTarget::Item { .. }) {
             expected.push(chat.id.as_str());
         }
-        found.sort_unstable();
         expected.sort_unstable();
-        assert_eq!(found, expected, "{target:?}");
+        for caller in [&Caller::of_space(parent.id.clone()), Caller::root()] {
+            let found = (manager.spaces.find_spaces(&*manager, caller, target))
+                .await
+                .unwrap();
+            let mut found: Vec<_> = (found.spaces.iter())
+                .map(|space| space.id.as_str())
+                .collect();
+            found.sort_unstable();
+            assert_eq!(found, expected, "{target:?}");
+        }
     }
 }
 

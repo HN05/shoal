@@ -1,5 +1,6 @@
 //! Reading the daemon's slow record for a caller, or another joined
 //! machine's where the hub carries the request.
+use shoal_daemon_base::callers::reach::Question;
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
@@ -50,7 +51,9 @@ impl Manager {
         if caller.controls_every_space() {
             return Ok(record.read(since, |_| true));
         }
-        let visible = self.coordination.visible_spaces(self, caller).await?;
+        let visible = (self.coordination)
+            .visible_spaces(self, caller, Question::Control)
+            .await?;
         let reached: HashSet<SpaceId> = visible.into_iter().map(|space| space.id).collect();
         Ok(record.read(since, |space| reached.contains(space)))
     }

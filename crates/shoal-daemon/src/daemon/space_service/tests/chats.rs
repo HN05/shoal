@@ -4,6 +4,7 @@ use crate::daemon::scope::Caller;
 use crate::model::Repository;
 use crate::model::Space;
 use crate::model::Workspace;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 use crate::model::EventCause;
@@ -800,7 +801,7 @@ async fn a_reader_reads_the_space_it_reads_but_does_not_change_it() {
         .await;
     let listed = manager
         .coordination
-        .visible_spaces(&*manager, &caller)
+        .visible_spaces(&*manager, &caller, Question::Control)
         .await
         .unwrap();
     let names: Vec<_> = listed.into_iter().map(|listed| listed.name).collect();

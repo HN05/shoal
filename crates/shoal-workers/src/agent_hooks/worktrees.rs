@@ -1,5 +1,6 @@
 //! Claude Code's `WorktreeCreate` and `WorktreeRemove` hooks, which make
 //! each worktree a child workspace of the workspace the agent runs in.
+use shoal_protocol::reach::Question;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
@@ -40,7 +41,9 @@ struct Remove {
 pub async fn create(caller: Caller<'_>) -> Result<i32> {
     let paths = caller.paths;
     let input: Create = hook_input()?;
-    let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
+    let workspaces = crate::client::spaces::list(paths, Question::Control)
+        .await?
+        .into_workspaces();
     let parent = super::enclosing(&workspaces, &input.cwd)?.id.clone();
     let start = NewChild::new(SpaceSelector::id(&parent), Some(input.name));
     let preparing =
@@ -59,7 +62,9 @@ pub async fn remove(
     printer: &impl crate::report::Report<shoal_protocol::model::Completion>,
 ) -> Result<i32> {
     let input: Remove = hook_input()?;
-    let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
+    let workspaces = crate::client::spaces::list(paths, Question::Control)
+        .await?
+        .into_workspaces();
     match rooted_at(&workspaces, &input.worktree_path) {
         // Its subagent may already have finished it.
         Some(child) if done_at_head(paths, child).await? => Ok(0),

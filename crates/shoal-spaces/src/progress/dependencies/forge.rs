@@ -4,6 +4,7 @@
 //! account, as it adds assignees, and reads as the user. Each change holds
 //! the issue's `IssueDependencies` claim, which a watch's poll reads as
 //! Shoal's own change under way, and records the change as Shoal's.
+use shoal_daemon_base::callers::reach::Question;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use anyhow::{Context as _, Result};
@@ -334,7 +335,10 @@ pub(in crate::progress) async fn worked_elsewhere(
     daemon: &dyn Daemon,
     issue: &ItemRef,
 ) -> Result<bool> {
-    let view = daemon.hub().hub_view(Caller::root()).await?;
+    let view = daemon
+        .hub()
+        .hub_view(Caller::root(), Question::Control)
+        .await?;
     Ok(view.is_some_and(|view| works_elsewhere(&view, issue)))
 }
 

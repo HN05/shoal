@@ -15,9 +15,14 @@ use super::membership;
 use crate::{Hub, daemon::Daemon};
 
 impl Hub {
-    /// The other machines' spaces `caller` sees; none on a machine that is
-    /// not the hub and joined none.
-    pub async fn hub_view(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Option<HubView>> {
+    /// The other machines' spaces for which `caller` answers yes to
+    /// `question`; none on a machine that is not the hub and joined none.
+    pub async fn hub_view(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        question: Question,
+    ) -> Result<Option<HubView>> {
         let Some((machine, mut directory)) = self.hub_directory(daemon).await? else {
             return Ok(None);
         };
@@ -25,21 +30,7 @@ impl Hub {
         // Callers list live spaces; only routing reads where removed ones'
         // records and files are kept.
         directory.kept.clear();
-        if let Some(root) = daemon
-            .scopes()
-            .reach_root(caller, Question::Control)
-            .await?
-        {
-            let reached = daemon.spaces().spaces_within(Some(&root)).await?;
-            let mut reached: HashSet<SpaceId> = reached.into_iter().map(|space| space.id).collect();
-            // The spaces an approval of its command let it reach, wherever
-            // they run, with this machine's below them, through which the
-            // other machines' below those are reached.
-            for granted in caller.granted_roots(Question::Control) {
-                reached.insert(granted.clone());
-                let below = daemon.spaces().spaces_within(Some(granted)).await?;
-                reached.extend(below.into_iter().map(|space| space.id));
-            }
+        if let Some(reached) = self.reached_here(daemon, caller, question).await? {
             within_reach(&mut directory, &reached);
         }
         let records = self.records.clone();
@@ -57,11 +48,57 @@ impl Hub {
         }))
     }
 
+    /// The spaces of `view`, on machines or in the hub's pool, for which
+    /// `caller` answers yes to `question`.
+    pub async fn answered_in(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        view: &HubView,
+        question: Question,
+    ) -> Result<HashSet<SpaceId>> {
+        let listed = (view.directory.spaces.iter()).chain(&view.directory.pooled);
+        let reached = self.reached_here(daemon, caller, question).await?;
+        let below = reached
+            .as_ref()
+            .map(|reached| Below::of(&view.directory, reached));
+        Ok(listed
+            .filter(|listed| below.as_ref().is_none_or(|below| below.reaches(listed)))
+            .map(|listed| listed.space.id.clone())
+            .collect())
+    }
+
+    /// This machine's spaces through which `caller` answers yes to
+    /// `question` for the other machines' spaces below them: those below the
+    /// space whose subtree it takes for the question, with those an approval
+    /// of its command let it take; none where it takes every space.
+    async fn reached_here(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        question: Question,
+    ) -> Result<Option<HashSet<SpaceId>>> {
+        let Some(root) = daemon.scopes().reach_root(caller, question).await? else {
+            return Ok(None);
+        };
+        let reached = daemon.spaces().spaces_within(Some(&root)).await?;
+        let mut reached: HashSet<SpaceId> = reached.into_iter().map(|space| space.id).collect();
+        // The spaces an approval of its command let it take, wherever they
+        // run, with this machine's below them, through which the other
+        // machines' below those are reached.
+        for granted in caller.granted_roots(question) {
+            reached.insert(granted.clone());
+            let below = daemon.spaces().spaces_within(Some(granted)).await?;
+            reached.extend(below.into_iter().map(|space| space.id));
+        }
+        Ok(Some(reached))
+    }
+
     /// The other machines that run a space `caller` sees, which keep what
     /// it does there; none on a machine that is not the hub and joined
     /// none.
     pub async fn machines_seen(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Member>> {
-        let Some(view) = self.hub_view(daemon, caller).await? else {
+        let Some(view) = self.hub_view(daemon, caller, Question::Control).await? else {
             return Ok(Vec::new());
         };
         let directory = &view.directory;

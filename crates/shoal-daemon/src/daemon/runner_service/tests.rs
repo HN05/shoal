@@ -1,5 +1,6 @@
 use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -824,7 +825,7 @@ async fn a_jobs_workspace_names_its_job_and_lists_with_its_branchs_workspace() {
 
     let listed = manager
         .spaces
-        .listed_spaces(&**manager, Caller::root())
+        .listed_spaces(&**manager, Caller::root(), Question::Control)
         .await
         .unwrap();
     let job = (listed.into_iter())

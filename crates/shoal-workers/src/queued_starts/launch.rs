@@ -1,4 +1,5 @@
 //! An admitted launch, run in a background place or a process of its own.
+use shoal_protocol::reach::Question;
 use std::process::Stdio;
 
 use anyhow::{Context as _, Result};
@@ -27,7 +28,7 @@ pub(super) async fn start(caller: Caller<'_>, entry: &QueueEntryId) -> Result<()
     let paths = caller.paths;
     let queued = queue::plan(paths, entry.clone()).await?;
     let space = (queued.entry.space()).context("the queued launch names no space")?;
-    let spaces = crate::client::spaces::list(paths).await?;
+    let spaces = crate::client::spaces::list(paths, Question::Control).await?;
     let space = (spaces.find(&SpaceSelector::id(space)))
         .with_context(|| format!("the space {space} of the queued launch is gone"))?;
     let target = ConfigTarget::Space(SpaceSelector::id(&space.id));

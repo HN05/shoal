@@ -4,6 +4,7 @@ use shoal_protocol::entities::Resolved;
 
 use crate::connection::{Daemon, Prepared, pages, request};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 use shoal_protocol::{
     hub::MachineSelector,
     model::{
@@ -17,29 +18,34 @@ use shoal_protocol::{
 };
 use std::collections::BTreeMap;
 
-/// The spaces the caller sees, running or stopped.
-pub async fn list(daemon: &impl Daemon) -> Result<Spaces> {
-    let spaces: Vec<Space> = request(daemon, SpaceMethod::ListSpaces).await?;
+/// The spaces for which the caller answers yes to `question`, running or
+/// stopped, its own first.
+pub async fn list(daemon: &impl Daemon, question: Question) -> Result<Spaces> {
+    let spaces: Vec<Space> = request(daemon, SpaceMethod::ListSpaces { question }).await?;
     Ok(Spaces(spaces))
 }
 
+/// The space `selector` names among those the caller controls.
 pub async fn present_space(
     daemon: &impl Daemon,
     selector: &SpaceSelector,
 ) -> Result<Option<Space>> {
-    Ok(list(daemon).await?.find(selector))
+    Ok(list(daemon, Question::Control).await?.find(selector))
 }
 
-/// The spaces the caller sees on every machine: this machine's, unless not
-/// `here`, with space 0 where `hidden` shows it, and the other joined
-/// machines' as the hub lists them, or why the hub could not be asked.
+/// The spaces on every machine for which the caller answers yes to
+/// `question`: this machine's, unless not `here`, with space 0 where
+/// `hidden` shows it, and the other joined machines' as the hub lists them,
+/// or why the hub could not be asked, with those the caller controls.
 pub async fn everywhere(
     daemon: &impl Daemon,
     here: bool,
     hidden: HiddenSpaces,
+    question: Question,
 ) -> Result<Everywhere> {
     let method = SpaceMethod::ListSpacesEverywhere {
         here,
+        question,
         hidden,
         acting: None,
     };
@@ -47,13 +53,14 @@ pub async fn everywhere(
 }
 
 /// How `acting`, the request a picker offers spaces for, judges each space
-/// the caller sees, each by the daemon of the machine it runs on. Returns
+/// the caller reads, each by the daemon of the machine it runs on. Returns
 /// the other machines' spaces as [`everywhere`] lists them. This machine's
 /// spaces are judged but not listed, since the picker lists them itself.
 pub async fn offered(daemon: &impl Daemon, acting: Operation) -> Result<Everywhere> {
     let acting = Some(Box::new(acting));
     let method = SpaceMethod::ListSpacesEverywhere {
         here: false,
+        question: Question::Read,
         hidden: HiddenSpaces::Left,
         acting,
     };

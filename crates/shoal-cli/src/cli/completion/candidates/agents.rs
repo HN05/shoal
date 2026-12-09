@@ -1,5 +1,6 @@
 //! What runs for a space's agents and work: queue entries, saved
 //! executions, open sessions, checkpoints and running demos.
+use shoal_protocol::reach::Question;
 use shoal_selectors::Selector;
 use std::collections::HashMap;
 
@@ -22,7 +23,7 @@ use shoal_protocol::space_names::SpaceSelector;
 /// This machine's queue entries.
 pub(super) async fn queue_entries(paths: &CommandPaths) -> Result<Vec<CompletionCandidate>> {
     let entries = crate::client::queue::entries(paths).await?;
-    let spaces = crate::client::spaces::list(paths).await?;
+    let spaces = crate::client::spaces::list(paths, Question::Control).await?;
     let numbers = (spaces.iter()).map(|space| (space.id.clone(), space.number));
     Ok(queue_entry_candidates(&entries, &numbers.collect()))
 }

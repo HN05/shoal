@@ -153,7 +153,7 @@ impl Spaces for Manager {
     }
 
     fn listed_spaces<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Space>>> {
-        Box::pin(self.spaces.listed_spaces(self, caller))
+        Box::pin(self.spaces.listed_spaces(self, caller, Question::Control))
     }
 
     fn spaces_within<'a>(&'a self, root: Option<&'a SpaceId>) -> BoxFuture<'a, Result<Vec<Space>>> {

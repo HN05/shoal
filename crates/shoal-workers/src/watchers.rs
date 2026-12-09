@@ -2,6 +2,7 @@
 //! final turn finished.
 use crate::paths::StateFiles;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 use shoal_protocol::status::Inspection;
 use std::{
     cell::{Cell, RefCell},
@@ -468,7 +469,7 @@ async fn workspace_lifecycle(paths: &CommandPaths, workspace: &SpaceId) -> Resul
         }),
         Ok(_) => Ok(Lifecycle::Active),
         Err(error) => {
-            if crate::client::spaces::list(paths)
+            if crate::client::spaces::list(paths, Question::Control)
                 .await?
                 .into_workspaces()
                 .iter()

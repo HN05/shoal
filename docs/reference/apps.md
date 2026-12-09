@@ -42,6 +42,10 @@ their agents, the issues, PRs and CI runs spaces link, the sessions their
 agents reported, open threads, pending approval requests and alerts. It
 subscribes again after a daemon restart.
 
+A subscription's spaces, their links and their sessions are those its caller
+reads. Its threads, approval requests and alerts are those of the spaces the
+caller controls.
+
 A subscription can also follow the open issues and PRs of registered
 repositories, each with the spaces that link it, the queued launches that
 start on it and the spaces it blocks. A record for each repository says when

@@ -1,5 +1,6 @@
 //! Finding the repository and issue a command acts on.
 use anyhow::{Result, ensure};
+use shoal_protocol::reach::Question;
 
 use crate::{
     cli::{client, context::Context, ui},
@@ -47,7 +48,7 @@ pub(super) async fn current_repository_id(
     let Some(root) = current_root().await? else {
         return Ok(None);
     };
-    let workspaces = crate::client::spaces::list(&ctx.paths)
+    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_workspaces();
     Ok(repository::at_root(&root, repos, &workspaces).cloned())

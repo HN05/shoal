@@ -1,6 +1,7 @@
 //! `git-remote-shoal`, the remote helper Git runs for an agent's push to a
 //! rewritten URL. Standard output carries only Git's remote helper
 //! protocol.
+use shoal_protocol::reach::Question;
 use std::collections::BTreeMap;
 
 use std::io::{BufRead as _, Write as _};
@@ -280,7 +281,9 @@ fn one_line(message: &str) -> String {
 /// caller's own, which a workspace's scope, of `paths` in `env`, lists
 /// first.
 async fn workspace(paths: &CommandPaths, env: &Environment) -> Result<SpaceSelector> {
-    let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
+    let workspaces = crate::client::spaces::list(paths, Question::Control)
+        .await?
+        .into_workspaces();
     let scoping = Scoping::of_workspace(env, paths.is_scoped());
     let workspace = workspace_context::current(&workspaces, ScopeOrder::AfterDirectory, scoping)?
         .context("the push comes from no workspace")?;

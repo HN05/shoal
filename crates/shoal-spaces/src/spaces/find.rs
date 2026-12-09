@@ -2,6 +2,7 @@
 //! machine, or this machine's workspaces that hold a resource.
 use crate::{Spaces, daemon::Daemon, scope::Caller};
 use anyhow::{Result, anyhow, ensure};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::directory::HubView,
@@ -18,7 +19,7 @@ mod decide;
 use decide::{Here, Wanted};
 
 impl Spaces {
-    /// The spaces `target` finds among those `caller` sees, with the
+    /// The spaces `target` finds among those `caller` reads, with the
     /// statuses lists show them with.
     pub async fn find_spaces(
         &self,
@@ -26,7 +27,7 @@ impl Spaces {
         caller: &Caller,
         target: &SpaceTarget,
     ) -> Result<FoundSpaces> {
-        let spaces = self.listed_spaces(daemon, caller).await?;
+        let spaces = self.listed_spaces(daemon, caller, Question::Read).await?;
         let queued = daemon.coordination_daemon().queue().queue_entries().await?;
         let machine = daemon.machines().machine_name().await;
         let here = Here {
@@ -99,10 +100,10 @@ fn with_left_out(error: anyhow::Error, unreachable: Option<&str>) -> anyhow::Err
     }
 }
 
-/// The other machines' spaces `caller` sees, none off a hub, or else why
+/// The other machines' spaces `caller` reads, none off a hub, or else why
 /// the hub could not be asked.
 async fn other_machines(daemon: &dyn Daemon, caller: &Caller) -> (Option<HubView>, Option<String>) {
-    match daemon.hub().hub_view(caller).await {
+    match daemon.hub().hub_view(caller, Question::Read).await {
         Ok(view) => (view, None),
         Err(error) => (None, Some(format!("{error:#}"))),
     }

@@ -304,23 +304,24 @@ space later. A request that names several such spaces uses up no approval
 until each is approved, so a rerun never asks again for one of them. Together
 they grant a scope token whose requests read, or control, those spaces and the
 spaces below them, on any machine, while the key still proposes, and the
-refused request goes again under it. Lists show only the subtree, since a list
-names no space to ask about.
+refused request goes again under it. A list shows the subtree and the spaces
+granted to the command, since a list names no space to ask about.
 
 A request to control a space the caller reads but does not control is refused,
 naming who coordinates that space, such as "space 12 is outside this space's
 scope; space 4 coordinates it".
 
 Each request names the question its check asks of the space it targets.
-`shoal status`, and the lookup of a workspace it and other commands make,
-name the read question. So do the reads of a space's work: its diff,
-conflicts, changes and checkpoints, its linked and watched items, and what
-its demos show. So do the reads of what it holds: its threads, reviews,
-attached files and agent sessions. A request that names none asks the control
-question, such as linking or watching an item, restoring a checkpoint, and
-opening a demo or typing into one. `shoal read` and `start --read` ask the
-read question of the spaces they read. `files add --from` asks it of its
-source, and the control question of the space it adds to.
+`shoal status`, `log` and `list`, and the lookup of a workspace that status
+and other commands make, name the read question. So do the reads of a
+space's work: its diff, conflicts, changes and checkpoints, its linked and
+watched items, and what its demos show. So do the reads of what it holds:
+its threads, reviews, attached files and agent sessions. A request that
+names none asks the control question, such as linking or watching an item,
+restoring a checkpoint, and opening a demo or typing into one. `shoal read`
+and `start --read` ask the read question of the spaces they read.
+`files add --from` asks it of its source, and the control question of the
+space it adds to.
 
 A parent caps each key as it caps every key, so a child of a space that
 reaches only its subtree never reaches further. Space 0's `root` mode holds

@@ -1,5 +1,6 @@
 //! The CLI's commands and how each runs.
 use crate::paths::PathsExt;
+use shoal_protocol::reach::Question;
 mod absorb;
 mod acquisition;
 mod acting;
@@ -158,7 +159,7 @@ async fn workspace_overviews<C: Prints<Vec<WorkspaceOverviewResult<T>>>, T>(
     request: impl AsyncFn(&Workspace) -> Result<T>,
     render: impl Fn(&T, Palette),
 ) -> Result<i32> {
-    let workspaces = crate::client::spaces::list(&ctx.paths)
+    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_workspaces();
     let overviews = collect_workspace_overviews(&workspaces, request).await;

@@ -1,5 +1,6 @@
 //! Which spaces a stop takes, and refusing them before any stops.
 use anyhow::{Context as _, Result, ensure};
+use shoal_protocol::reach::Question;
 
 use crate::{
     cli::{args::SpaceTargets, commands::space_selection, context::Context},
@@ -15,7 +16,7 @@ pub(in crate::cli::commands) async fn resolve(
     selectors: Vec<SpaceSelector>,
     children: bool,
 ) -> Result<Vec<Space>> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     let mut found: Vec<Space> = Vec::new();
     for selector in selectors {
         let space = (spaces.find(&selector)).with_context(|| format!("no space {selector}"))?;

@@ -1,4 +1,5 @@
 use crate::daemon::scope::Caller;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::executions::TrackedAgent;
 use std::sync::Arc;
 
@@ -98,7 +99,7 @@ async fn kept(manager: &Manager, workspace: &Workspace) -> Option<CleanupReason>
 async fn parent_working(manager: &Manager, workspace: &Workspace) -> bool {
     let listed = manager
         .spaces
-        .listed_spaces(manager, Caller::root())
+        .listed_spaces(manager, Caller::root(), Question::Control)
         .await
         .unwrap();
     let found = (listed.into_iter())

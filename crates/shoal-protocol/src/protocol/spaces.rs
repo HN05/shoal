@@ -7,18 +7,22 @@ use crate::space_names::SpaceSelector;
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpaceMethod {
-    ListSpaces,
+    ListSpaces {
+        question: crate::reach::Question,
+    },
     /// How `acting`, the request a picker offers spaces for, judges each
     /// space of this machine the caller sees, in pages.
     JudgeSpaces {
         acting: Box<super::Operation>,
     },
-    /// The spaces the caller sees on every machine, in pages: this
-    /// machine's unless `here` is false, then the other machines' as the hub
-    /// lists them. With `acting`, the request a picker offers them for, each
-    /// space comes with how that request judges it.
+    /// The spaces on every machine for which the caller answers yes to
+    /// `question`, in pages: this machine's unless `here` is false, then the
+    /// other machines' as the hub lists them, each marked where the caller
+    /// controls it. With `acting`, the request a picker offers them for,
+    /// each space comes with how that request judges it.
     ListSpacesEverywhere {
         here: bool,
+        question: crate::reach::Question,
         /// Whether this machine's spaces include the built-in spaces, where
         /// the caller's scope reaches space 0. Lists show them only with the
         /// other hidden spaces.
@@ -189,7 +193,7 @@ pub enum SpaceMethod {
 impl SpaceMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ListSpaces
+            Self::ListSpaces { .. }
             | Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }
             | Self::LocateSpace { .. }
@@ -219,7 +223,7 @@ impl SpaceMethod {
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ListSpaces
+            Self::ListSpaces { .. }
             | Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }
             | Self::LocateSpace { .. }
@@ -258,7 +262,7 @@ impl SpaceMethod {
             | Self::FollowSessionEvents { .. }
             | Self::ReadSessionBody { .. }
             | Self::AttachSession { .. } => Lifetime::Open,
-            Self::ListSpaces
+            Self::ListSpaces { .. }
             | Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }
             | Self::FindSpaces { .. }
@@ -300,7 +304,7 @@ impl SpaceMethod {
             Self::AttachSession { .. } => Forwarding::Duplex,
             // Each machine judges its own spaces, which a caller's daemon
             // asks every joined machine for.
-            Self::ListSpaces
+            Self::ListSpaces { .. }
             | Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }
             | Self::FindSpaces { .. }
@@ -337,7 +341,7 @@ impl SpaceMethod {
             Self::SpaceLog { space, .. } => space.as_ref().map(Target::Space),
             // A location is this machine's view of where a space runs.
             Self::LocateSpace { .. } | Self::SelectSpaces { .. } | Self::Resolve { .. } => None,
-            Self::ListSpaces
+            Self::ListSpaces { .. }
             | Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }
             | Self::FindSpaces { .. }

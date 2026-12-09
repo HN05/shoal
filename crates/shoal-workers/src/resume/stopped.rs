@@ -1,6 +1,7 @@
 //! Restoring stopped agents through their space's daemon.
 use anyhow::Result;
 use shoal_protocol::model::{AgentResume, ResumeOutcome};
+use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transfer::StoppedExecutions;
 
@@ -26,7 +27,7 @@ pub async fn restore(
 ) -> Result<Queued> {
     let paths = caller.paths;
     let mut report = Queued::default();
-    let listed = crate::client::spaces::list(paths).await?;
+    let listed = crate::client::spaces::list(paths, Question::Control).await?;
     for (space, executions) in stopped.iter().filter(|(_, ids)| !ids.is_empty()) {
         let Some(space) = listed.find(&SpaceSelector::id(space)) else {
             continue;

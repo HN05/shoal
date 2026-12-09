@@ -1,6 +1,7 @@
 //! What `shoal restore` reopens.
 use crate::cli::{args::sessions::RestoreArgs, context::CommandContext};
 use anyhow::{Result, bail};
+use shoal_protocol::reach::Question;
 use shoal_selectors::Selector;
 
 use crate::client::output::restore::Restorable;
@@ -16,7 +17,7 @@ pub(super) async fn removed(
     ctx: &CommandContext<RestoreArgs>,
     names: Vec<SpaceSelector>,
 ) -> Result<Option<Vec<RemovedSpace>>> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     if let Some(space) = names.iter().find_map(|name| spaces.find(name)) {
         let number = space.number;
         bail!(

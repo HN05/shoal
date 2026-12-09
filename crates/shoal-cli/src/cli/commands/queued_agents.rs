@@ -1,5 +1,6 @@
 //! The agent queue's entries as `shoal start`, `list` and `queue` use them.
 use crate::client::output::starts::Started;
+use shoal_protocol::reach::Question;
 
 use anyhow::Result;
 
@@ -77,7 +78,8 @@ pub(super) async fn rows(
 /// task spaces of seed builds and waiting CI jobs included.
 pub(super) async fn space_numbers(ctx: &Context) -> Result<ui::SpaceNumbers> {
     let everywhere =
-        crate::client::spaces::everywhere(&ctx.paths, true, HiddenSpaces::Shown).await?;
+        crate::client::spaces::everywhere(&ctx.paths, true, HiddenSpaces::Shown, Question::Read)
+            .await?;
     Ok(numbers_anywhere(&everywhere))
 }
 

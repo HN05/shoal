@@ -1,6 +1,7 @@
 //! The subagent hooks. A subagent inherits its agent's scope, and under
 //! Codex its instructions and directory too, so `SubagentStart` tells it
 //! which workspace it works in.
+use shoal_protocol::reach::Question;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
@@ -58,7 +59,9 @@ fn hook_input() -> String {
 async fn brief(caller: Caller<'_>, input: &str) -> Result<String> {
     let paths = caller.paths;
     let start: Start = serde_json::from_str(input).context("read the hook's input")?;
-    let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
+    let workspaces = crate::client::spaces::list(paths, Question::Control)
+        .await?
+        .into_workspaces();
     let own = listed_own(caller, &workspaces).await?;
     let child = super::enclosing(&workspaces, &start.cwd)
         .ok()

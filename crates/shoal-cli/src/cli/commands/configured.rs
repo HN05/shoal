@@ -1,6 +1,7 @@
 //! `shoal run <name>`: configured commands take the same workspace selection
 //! and wrapper as arbitrary commands.
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 use std::ffi::{OsStr, OsString};
 
 use anyhow::Result;
@@ -108,7 +109,7 @@ async fn definition(ctx: &Context, name: &str, named: Option<SpaceSelector>) -> 
 }
 
 async fn running_workspaces(ctx: &Context) -> Result<Vec<Workspace>> {
-    match crate::client::spaces::list(&ctx.paths)
+    match crate::client::spaces::list(&ctx.paths, Question::Control)
         .await
         .map(shoal_protocol::model::Spaces::into_workspaces)
     {

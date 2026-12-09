@@ -1,5 +1,6 @@
 //! Finding the workspace and the running demos a demo command acts on.
 use anyhow::{Result, bail};
+use shoal_protocol::reach::Question;
 
 use crate::{
     cli::{
@@ -62,7 +63,7 @@ pub(super) async fn scope(
             Some(ui::select_workspace(ctx, None, Fallback::CurrentDirectoryOnly).await?)
         }
         None => {
-            let workspaces = crate::client::spaces::list(&ctx.paths)
+            let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
                 .await?
                 .into_workspaces();
             crate::workspace_context::of_directory(&workspaces, ctx.workspace_scoping())?

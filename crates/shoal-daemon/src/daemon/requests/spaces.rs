@@ -40,9 +40,12 @@ pub(super) async fn handle(
             let log = manager.log(space.as_ref(), filter, limit).await;
             return Ok(Answer::pages(log, Body::LogEntries));
         }
-        SpaceMethod::ListSpaces => {
-            Body::Spaces(manager.spaces.listed_spaces(&**manager, caller).await?)
-        }
+        SpaceMethod::ListSpaces { question } => Body::Spaces(
+            manager
+                .spaces
+                .listed_spaces(&**manager, caller, question)
+                .await?,
+        ),
         SpaceMethod::JudgeSpaces { acting } => {
             let offers = manager
                 .spaces
@@ -52,13 +55,14 @@ pub(super) async fn handle(
         }
         SpaceMethod::ListSpacesEverywhere {
             here,
+            question,
             hidden,
             acting,
         } => {
-            let acting = acting.as_deref();
+            let (acting, here) = (acting.as_deref(), here.then_some(hidden));
             let everywhere = manager
                 .spaces
-                .spaces_everywhere(&**manager, caller, here.then_some(hidden), acting)
+                .spaces_everywhere(&**manager, caller, here, question, acting)
                 .await;
             let parts = everywhere.map(Everywhere::into_parts);
             return Ok(Answer::pages(parts, Body::SpacesEverywhere));
@@ -286,7 +290,7 @@ impl Checked for SpaceMethod {
             Self::SpaceStatus { .. } | Self::SpaceLog { .. } => Some(TargetCheck::AnySpace),
             Self::AttachSession { .. } => Some(TargetCheck::SessionSpace),
             Self::EnterSpace { .. } => Some(TargetCheck::DirectorySpace),
-            Self::ListSpaces
+            Self::ListSpaces { .. }
             | Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }
             | Self::FindSpaces { .. }
@@ -311,7 +315,7 @@ impl Scoped for SpaceMethod {
                 None
             }
             // It finds only the spaces the caller sees.
-            SpaceMethod::ListSpaces
+            SpaceMethod::ListSpaces { .. }
             | SpaceMethod::JudgeSpaces { .. }
             | SpaceMethod::ListSpacesEverywhere { .. }
             | SpaceMethod::FindSpaces { .. }
@@ -366,7 +370,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::ReadSessionPage { .. }
             | SpaceMethod::ReadSessionBody { .. }
             | SpaceMethod::ReadSessionFile { .. } => Question::Read,
-            SpaceMethod::ListSpaces
+            SpaceMethod::ListSpaces { .. }
             | SpaceMethod::JudgeSpaces { .. }
             | SpaceMethod::ListSpacesEverywhere { .. }
             | SpaceMethod::FindSpaces { .. }

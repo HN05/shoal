@@ -44,7 +44,20 @@ impl Hub for Alone {
         Hub::ensure_parent_elsewhere(&Absent, space, repository, parent)
     }
 
-    fn hub_view<'a>(&'a self, _: &'a Caller) -> BoxFuture<'a, Result<Option<HubView>>> {
+    fn hub_view<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: Question,
+    ) -> BoxFuture<'a, Result<Option<HubView>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn answered_in<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a HubView,
+        _: Question,
+    ) -> BoxFuture<'a, Result<std::collections::HashSet<SpaceId>>> {
         Box::pin(async { Ok(Default::default()) })
     }
 

@@ -1,6 +1,7 @@
 //! What commands that act on any space, a workspace or a chat, print.
 use std::collections::BTreeMap;
 
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 
 use schemars::JsonSchema;
@@ -11,14 +12,32 @@ use shoal_protocol::{
     model::{Completion, Space},
 };
 
-/// A space `shoal list` prints: this machine's, or another joined
-/// machine's as that machine last reported it, which names it.
+/// A space `shoal list` prints, which the caller reads, and whether it
+/// controls it.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct ListedSpace {
+    #[serde(flatten)]
+    pub space: ListedOn,
+    pub controls: bool,
+}
+
+/// A listed space: this machine's, or another joined machine's as that
+/// machine last reported it, which names it.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[expect(clippy::large_enum_variant, reason = "a listing holds a few spaces")]
-pub enum ListedSpace {
+pub enum ListedOn {
     Elsewhere(Listed),
     Here(Space),
+}
+
+impl ListedOn {
+    pub fn id(&self) -> &SpaceId {
+        match self {
+            Self::Elsewhere(listed) => &listed.space.id,
+            Self::Here(space) => &space.id,
+        }
+    }
 }
 
 /// What recording a workspace's work as done says it did.

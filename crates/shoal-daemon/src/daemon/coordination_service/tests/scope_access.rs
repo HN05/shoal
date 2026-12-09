@@ -134,7 +134,7 @@ async fn a_scope_reaches_jobs_and_launches_through_their_spaces() {
     );
     // It sees the task space of the job it reaches, so its number.
     let visible = (manager.coordination)
-        .visible_spaces(&*manager, &caller(&worker.id))
+        .visible_spaces(&*manager, &caller(&worker.id), Question::Control)
         .await
         .unwrap();
     let ids: Vec<&SpaceId> = visible.iter().map(|space| &space.id).collect();
@@ -498,9 +498,11 @@ async fn a_command_reading_one_space_and_controlling_another_waits_for_both() {
     assert!(answers(stopped, Question::Control).await);
 }
 
-/// Under `control_any_space = "propose"`, a request or a lookup that names a
-/// space outside the subtree is refused as one the command may ask to reach,
-/// naming it by ID; under `deny`, a lookup finds no such space.
+/// Under `control_any_space = "propose"`, a request that names a space
+/// outside the subtree is refused as one the command may ask to reach,
+/// naming it by ID. A lookup finds a space the caller reads, asks to reach
+/// one it may only ask to control, and finds none it may neither read nor
+/// ask for.
 #[tokio::test]
 async fn proposing_control_any_space_refuses_an_outside_space_as_one_to_reach() {
     let (temp, manager) = manager().await;
@@ -516,7 +518,16 @@ async fn proposing_control_any_space_refuses_an_outside_space_as_one_to_reach() 
     let top = manager.spaces.space_by_id(&top.id).await.unwrap();
     let given = control_any_space(Acting::Propose);
     let proposing = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
-    let denied = chat(&manager, "solo", "chat", Some(&repo), None).await;
+    let unread = PermissionsConfig {
+        read_any_space: Some(Acting::Deny),
+        ..control_any_space(Acting::Propose)
+    };
+    let unread = given_chat(&manager, "unread", "chat", Some(&repo), None, unread).await;
+    let denied = PermissionsConfig {
+        read_any_space: Some(Acting::Deny),
+        ..control_any_space(Acting::Deny)
+    };
+    let denied = given_chat(&manager, "solo", "chat", Some(&repo), None, denied).await;
     let executions = manager.agents.executions();
     executions
         .issue_scope("scope".into(), caller(&proposing.id))
@@ -538,8 +549,9 @@ async fn proposing_control_any_space_refuses_an_outside_space_as_one_to_reach() 
         .await
         .map(drop)
     };
+    locate(&proposing.id).await.unwrap();
     assert_eq!(
-        outside(locate(&proposing.id).await),
+        outside(locate(&unread.id).await),
         Some(vec![top.id.clone()])
     );
     let missing = locate(&denied.id).await.unwrap_err();
@@ -1104,7 +1116,7 @@ async fn a_scope_reaching_every_space_sees_its_own_first() {
     let given = control_any_space(Acting::Direct);
     let reaching = given_chat(&manager, "z-reaching", "chat", Some(&repo), None, given).await;
     let visible = (manager.coordination)
-        .visible_spaces(&*manager, &caller(&reaching.id))
+        .visible_spaces(&*manager, &caller(&reaching.id), Question::Control)
         .await
         .unwrap();
     assert!(visible.len() > 1);
@@ -1150,4 +1162,52 @@ fn controlling(spaces: &[(SpaceId, SpaceNumber)]) -> Vec<(Asking, SpaceNumber)> 
         )
     };
     spaces.iter().map(asking).collect()
+}
+
+/// What `space`'s caller lists of this machine's spaces, by ID, with those
+/// it controls.
+async fn listed_by(manager: &Manager, space: &SpaceId) -> (Vec<SpaceId>, Vec<SpaceId>) {
+    let hidden = Some(shoal_protocol::model::HiddenSpaces::Left);
+    let listed = (manager.spaces)
+        .spaces_everywhere(manager, &caller(space), hidden, Question::Read, None)
+        .await
+        .unwrap();
+    let ids: Vec<SpaceId> = listed.here.iter().map(|space| space.id.clone()).collect();
+    let controlled = (ids.iter())
+        .filter(|id| listed.controls(id))
+        .cloned()
+        .collect();
+    (ids, controlled)
+}
+
+/// A scope lists every space it reads, its own subtree first, and marks the
+/// spaces it controls; under `read_any_space = "deny"` it lists its subtree.
+#[tokio::test]
+async fn a_list_shows_every_space_read_and_marks_those_controlled() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let top = (manager.create_workspace(&repo.id, "top".into(), None, None, None))
+        .await
+        .unwrap();
+    let lead = chat(&manager, "lead", "chat", Some(&repo), None).await;
+    let child = workspace_below(&manager, &repo, "child", &lead.id, None).await;
+    let given = PermissionsConfig {
+        read_any_space: Some(Acting::Deny),
+        ..PermissionsConfig::default()
+    };
+    let narrow = given_chat(&manager, "narrow", "chat", Some(&repo), None, given).await;
+
+    let (listed, controlled) = listed_by(&manager, &lead.id).await;
+    assert_eq!(listed[..2], [lead.id.clone(), child.id.clone()]);
+    assert!(listed.contains(&top.id), "{listed:?}");
+    assert_eq!(controlled, [lead.id.clone(), child.id.clone()]);
+
+    let (listed, controlled) = listed_by(&manager, &narrow.id).await;
+    assert_eq!(listed, std::slice::from_ref(&narrow.id));
+    assert_eq!(controlled, std::slice::from_ref(&narrow.id));
 }

@@ -1,3 +1,4 @@
+use shoal_daemon_base::callers::reach::Question;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -65,7 +66,7 @@ async fn a_reader_s_listing_leaves_out_a_read_space_removed_meanwhile() {
     );
     let caller = Caller::of_space(reader.id.clone());
     let seen = (fixture.coordination)
-        .visible_spaces(&*fixture.daemon, &caller)
+        .visible_spaces(&*fixture.daemon, &caller, Question::Control)
         .await
         .unwrap();
     let seen: Vec<_> = seen.iter().map(|space| &space.id).collect();
@@ -145,4 +146,31 @@ async fn a_reopening_start_takes_no_command_as_its_launch() {
         .unwrap_err();
     let refusal = format!("{refused:#}");
     assert!(refusal.contains("another launch's"), "{refusal}");
+}
+
+/// The chat `id`, below `parent` when it names one.
+fn chat_below(id: &str, parent: Option<&str>) -> shoal_protocol::model::Space {
+    let mut chat = shoal_protocol::test_support::chat(id, None, "chat", std::path::Path::new("/"));
+    chat.parent = parent.map(|parent| shoal_protocol::model::SpaceRef {
+        id: SpaceId::from(parent.to_owned()),
+        name: parent.into(),
+        worktree: None,
+    });
+    chat
+}
+
+/// A list of the spaces a caller reads leads with its own space, then the
+/// spaces below it at any depth, then the rest, each part in its order.
+#[test]
+fn a_listing_puts_the_caller_s_own_subtree_first() {
+    let mut spaces = vec![
+        chat_below("other", None),
+        chat_below("grandchild", Some("child")),
+        chat_below("beside", Some("other")),
+        chat_below("own", Some("other")),
+        chat_below("child", Some("own")),
+    ];
+    super::own_subtree_first(&mut spaces, &SpaceId::from("own".to_owned()));
+    let order: Vec<&str> = spaces.iter().map(|space| space.id.as_str()).collect();
+    assert_eq!(order, ["own", "grandchild", "child", "other", "beside"]);
 }

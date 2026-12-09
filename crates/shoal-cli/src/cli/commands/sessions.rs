@@ -1,6 +1,7 @@
 //! `shoal attach`, and what the CLI does its own way in the attach steps
 //! [`shoal_workers::attach`] takes.
 use crate::cli::{context::CommandContext, leaf::Prints};
+use shoal_protocol::reach::Question;
 
 use crate::cli::ui::Acting;
 use anyhow::{Result, ensure};
@@ -207,7 +208,8 @@ fn chosen_elsewhere(space: SpaceId, machine: String) -> Chosen {
 /// The space whose session this terminal last left running, other than
 /// the current one, on this machine or another joined one.
 async fn previous(ctx: &Context) -> Result<Chosen> {
-    let everywhere = crate::cli::everywhere::spaces(ctx, HiddenSpaces::Left).await?;
+    let everywhere =
+        crate::cli::everywhere::spaces(ctx, HiddenSpaces::Left, Question::Control).await?;
     let (spaces, view) = (everywhere.here, everywhere.elsewhere);
     let elsewhere = view.as_ref().map(HubView::attachable).unwrap_or_default();
     let id = recent::previous_among(ctx, &attachable(spaces.clone()), &elsewhere)?;
@@ -227,7 +229,7 @@ async fn previous(ctx: &Context) -> Result<Chosen> {
 }
 
 async fn resolve_here(ctx: &Context, name: Option<SpaceSelector>) -> Result<Chosen> {
-    let spaces = crate::client::spaces::list(&ctx.paths).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     let chats = spaces.into_chats();
     let running: Vec<Space> = (chats.iter())
         .filter(|chat| chat.space_state.live())
@@ -272,7 +274,7 @@ async fn picked(ctx: &Context, chats: Vec<Space>) -> Result<Chosen> {
                 || chat.space_state.agent.asleep()
         })
         .collect();
-    let workspaces = crate::client::spaces::list(&ctx.paths)
+    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_workspaces();
     let id = ui::pick_space(

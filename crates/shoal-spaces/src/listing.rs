@@ -62,15 +62,17 @@ impl Spaces {
     }
 
     /// The built-in spaces, space 0 and the system space below it, while
-    /// `caller`'s scope reaches every space and so space 0 too.
+    /// `caller` answers yes to `question` for every space and so for space 0
+    /// too.
     pub(crate) async fn built_in_spaces_in_reach(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
+        question: Question,
     ) -> Result<Vec<Space>> {
         if daemon
             .coordination()
-            .reach_root(daemon.coordination_daemon(), caller, Question::Control)
+            .reach_root(daemon.coordination_daemon(), caller, question)
             .await?
             .is_some()
         {
@@ -83,12 +85,18 @@ impl Spaces {
             .await
     }
 
-    /// With what each workspace's processes use, the turn state of the
-    /// coordinator that does its work, and the job the runner runs there.
-    pub async fn listed_spaces(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Space>> {
+    /// The spaces for which `caller` answers yes to `question`, with what
+    /// each workspace's processes use, the turn state of the coordinator
+    /// that does its work, and the job the runner runs there.
+    pub async fn listed_spaces(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        question: Question,
+    ) -> Result<Vec<Space>> {
         let mut spaces = daemon
             .coordination()
-            .visible_spaces(daemon.coordination_daemon(), caller)
+            .visible_spaces(daemon.coordination_daemon(), caller, question)
             .await?;
         self.load_usage(&mut spaces);
         self.load_coordinator_states(daemon, &mut spaces).await?;

@@ -193,6 +193,19 @@ fn a_listing_carries_each_spaces_offer_through_its_pages() {
 }
 
 #[test]
+fn a_listing_carries_the_spaces_the_caller_controls_through_its_pages() {
+    let controlled = [SpaceId::from("w1"), SpaceId::from("w2")];
+    let everywhere = Everywhere {
+        controlled: controlled.iter().cloned().collect(),
+        ..Everywhere::default()
+    };
+    let parts: Vec<EverywherePart> =
+        serde_json::from_value(serde_json::to_value(everywhere.into_parts()).unwrap()).unwrap();
+    let read = Everywhere::from_parts(parts).unwrap();
+    assert_eq!(read.controlled, controlled.into_iter().collect());
+}
+
+#[test]
 fn a_workspace_s_schema_refuses_a_chat_and_a_space_s_takes_both() {
     let valid = |schema: serde_json::Value, value: &serde_json::Value| {
         jsonschema::validator_for(&schema).unwrap().is_valid(value)
