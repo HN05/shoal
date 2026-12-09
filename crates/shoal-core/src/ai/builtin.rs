@@ -1,4 +1,3 @@
-//! The AI tools Shoal ships, available without configuration.
 use std::{collections::BTreeMap, ffi::OsString, path::Path};
 
 use anyhow::Result;
@@ -9,7 +8,6 @@ use crate::{
     reviews::output::{self, ResultFormat},
 };
 
-/// A provider available without configuration.
 pub struct Provider {
     pub name: &'static str,
     pub(super) command: &'static [&'static str],
@@ -22,21 +20,11 @@ pub struct Provider {
     pub(super) add_dir: Option<&'static [&'static str]>,
     pub(super) model_args: Option<&'static [&'static str]>,
     pub(super) effort_args: Option<&'static [&'static str]>,
-    /// The reasoning efforts it accepts, which completion offers; the tool
-    /// checks the value it is given.
     pub(super) efforts: &'static [&'static str],
-    /// The variable that sets the reasoning effort over the effort
-    /// arguments, which a launch with an effort sets to the same value.
     pub(super) effort_variable: Option<&'static str>,
-    /// The arguments of the gate's one-shot run: read-only, but able to
-    /// reach the daemon for Shoal's commands that read, returning the result
-    /// its output schema describes.
     pub(super) gate: Option<&'static [&'static str]>,
     pub(super) gate_resume: Option<&'static [&'static str]>,
     pub(super) review_result: &'static ResultFormat,
-    /// How long its prompt cache lives after a turn when neither its
-    /// configuration nor its agent's own settings say; `None` leaves it to
-    /// [`super::DEFAULT_PROMPT_CACHE`].
     pub(super) prompt_cache_minutes: Option<u64>,
 }
 
@@ -60,7 +48,6 @@ const AGENTS_SKILLS: SkillDir = SkillDir::Home {
 };
 
 impl SkillDir {
-    /// The directory for a launch whose environment is `environment`.
     pub(super) fn path(
         self,
         environment: &BTreeMap<String, OsString>,
@@ -274,12 +261,10 @@ pub const PROVIDERS: &[Provider] = &[
     },
 ];
 
-/// The built-in tool named `name`, if Shoal ships one.
 pub(super) fn find(name: &str) -> Option<&'static Provider> {
     PROVIDERS.iter().find(|provider| provider.name == name)
 }
 
-/// Built-in launchers, the lowest layer of `[commands]`.
 pub fn default_commands() -> Commands {
     PROVIDERS
         .iter()

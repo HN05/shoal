@@ -1,4 +1,3 @@
-//! Validation of the AI tools the settings and this machine describe.
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
@@ -9,7 +8,6 @@ use anyhow::{Context, Result, ensure};
 use super::{Agent, Agents, resolve::runs_as_agent};
 use crate::named_commands::{self, Commands};
 
-/// Each tool `agents` describes after every layer.
 pub(crate) fn validate(agents: &Agents) -> Result<()> {
     for (name, agent) in agents {
         entry(name, agent)?;
@@ -40,8 +38,8 @@ pub(crate) fn validate(agents: &Agents) -> Result<()> {
     Ok(())
 }
 
-/// What one tool's description must hold whatever the other tools are, so a
-/// single layer can be checked before it is saved.
+/// Independent of the other tools, so a single layer can be checked before
+/// it is saved.
 pub(crate) fn entry(name: &str, agent: &Agent) -> Result<()> {
     crate::validate::name("AI tool", name)?;
     ensure!(
@@ -71,7 +69,6 @@ pub(crate) fn entry(name: &str, agent: &Agent) -> Result<()> {
                 .with_context(|| format!("agents.{name}.{key}"))?;
         }
     }
-    // The gate returns a result in its schema.
     let schema = ["{schema}", "{schema_json}"];
     for (key, argv, resumes) in [
         ("gate", &agent.gate, false),
@@ -101,8 +98,6 @@ fn validate_command(name: &str, argv: &[String]) -> Result<()> {
     named_commands::validate(&Commands::from([(name.to_owned(), argv.to_vec())]))
 }
 
-/// A name `--agent` takes: a portable one, which may be a built-in or
-/// configured command's too, since agents are not commands.
 pub(crate) fn agent_name(name: &str) -> Result<()> {
     ensure!(
         name.parse::<crate::agent::Agent>().is_ok(),
@@ -111,8 +106,6 @@ pub(crate) fn agent_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// A base is another AI tool that runs as an agent, and following bases
-/// from `name` ends at one without.
 fn validate_base(agents: &Agents, name: &str, base: &str) -> Result<()> {
     ensure!(
         runs_as_agent(agents, base),
@@ -130,8 +123,8 @@ fn validate_base(agents: &Agents, name: &str, base: &str) -> Result<()> {
     Ok(())
 }
 
-/// Variables follow `[env]`'s naming rules. Shoal reads where an agent keeps
-/// its config from the variables it sets, so those can be set, not removed.
+/// Shoal reads where an agent keeps its config from the variables it sets, so
+/// those can be set, not removed.
 fn environment(agent: &Agent) -> Result<()> {
     for (variable, value) in &agent.env {
         crate::env::validate_configured_name("env", variable)?;
@@ -158,7 +151,6 @@ fn environment(agent: &Agent) -> Result<()> {
     Ok(())
 }
 
-/// Arguments must name one of `placeholders` when there are any.
 fn validate_arguments(argv: &[String], placeholders: &[&str]) -> Result<()> {
     ensure!(
         placeholders.is_empty()
@@ -175,8 +167,6 @@ fn validate_arguments(argv: &[String], placeholders: &[&str]) -> Result<()> {
     Ok(())
 }
 
-/// Each tool's configured skill directory, by the tool's name, is absolute
-/// or under the home.
 pub(crate) fn skill_dirs<'a>(
     directories: impl IntoIterator<Item = (&'a str, Option<&'a Path>)>,
     home: &Path,

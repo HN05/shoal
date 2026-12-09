@@ -16,12 +16,10 @@ fn parse(text: &str) -> Result<Tools> {
     Ok(config.resolve(&Default::default())?.tools)
 }
 
-/// The built-in tools without configuration.
 fn built_in() -> Tools {
     tools(&Default::default())
 }
 
-/// The launch profile of `name`, which runs as an agent.
 fn launch<'a>(tools: &'a Tools, name: &str) -> &'a LaunchProfile {
     &tools[name].launch
 }
@@ -30,7 +28,6 @@ fn arguments<'a>(tools: &'a Tools, name: &str) -> &'a Arguments {
     &launch(tools, name).arguments
 }
 
-/// Each tool's skill directory for a launch under `home`.
 fn skill_dirs(tools: &Tools, home: &Path) -> Result<BTreeMap<String, Option<PathBuf>>> {
     tools
         .iter()
@@ -52,7 +49,6 @@ fn configured_providers_add_launchers_and_skill_directories() {
     )
     .unwrap();
     assert!(runs_as_agent(&agents, "droid"));
-    // Skill-only tools are not agents, so `shoal notes` stays a command error.
     assert!(!runs_as_agent(&agents, "notes"));
     let directories = skill_dirs(&agents, Path::new("/home")).unwrap();
     assert_eq!(directories["claude"], Some("/home/claude-skills".into()));
@@ -166,7 +162,6 @@ fn argument_templates_alone_make_no_agent_of_a_shortcut() {
     let agents =
         parse("[commands]\nhelper = ['helper']\n[agents.helper]\nresume_latest = ['--continue']\n")
             .unwrap();
-    // Without a `command` or `base`, the entry makes no agent of the shortcut.
     assert!(!runs_as_agent(&agents, "helper"));
     assert_eq!(
         arguments(&agents, "helper").resume_args(None),
@@ -217,10 +212,7 @@ fn provider_launchers_need_portable_names() {
     ] {
         assert!(parse(config).is_err(), "{config}");
     }
-    // Built-in providers may replace their launcher.
     parse("[agents.codex]\ncommand = ['codex']\n").unwrap();
-    // Agents are not commands, so an agent may share a built-in or a
-    // configured command's name.
     parse("[agents.list]\ncommand = ['list']\n[agents.status]\nbase = 'claude'\n").unwrap();
     parse("[commands]\ndroid = ['droid']\n[agents.droid]\ncommand = ['droid']\n").unwrap();
 }
@@ -259,7 +251,6 @@ fn launch_profiles_inherit_along_their_bases() {
     assert!(runs_as_agent(&agents, "claude-fast"));
     assert_eq!(agents["claude-fast"].integration, IntegrationKind::Claude);
     assert_eq!(agents["claude-fast"].bases, ["claude-direct", "claude"]);
-    // The nearest entry wins, then the built-in provider's.
     let fast = arguments(&agents, "claude-fast");
     assert_eq!(
         fast.resume_args(Some(&"s1".into())),
@@ -324,7 +315,6 @@ fn launch_profiles_need_a_reachable_base_and_valid_variables() {
     ] {
         assert!(parse(config).is_err(), "{config}");
     }
-    // Built-in tools take an environment of their own.
     parse("[agents.claude]\nenv_remove = ['ANTHROPIC_BASE_URL']\n").unwrap();
 }
 
@@ -344,8 +334,6 @@ fn prompt_cache_lifetime_prefers_configured_then_reported_then_the_tools_default
         minutes(5)
     );
     assert_eq!(agents["codex-long"].prompt_cache(None), minutes(720));
-    // A launch profile keeps its built-in tool's lifetime, which a report
-    // from the agent's own settings overrides.
     assert_eq!(
         agents["codex-fast"].prompt_cache(None),
         agents["codex"].prompt_cache(None)
@@ -354,8 +342,6 @@ fn prompt_cache_lifetime_prefers_configured_then_reported_then_the_tools_default
         agents["codex-fast"].prompt_cache(Some(minutes(7))),
         minutes(7)
     );
-    // Every tool has a lifetime, so idle stop never takes a cache for gone
-    // the moment a turn ends.
     for tool in ["claude", "codex", "pi", "opencode", "grok"] {
         assert!(agents[tool].prompt_cache(None) > Duration::ZERO, "{tool}");
     }
@@ -384,7 +370,6 @@ fn model_arguments_select_the_model_and_effort_or_name_the_missing_template() {
             .map(OsString::from)
             .to_vec())
     );
-    // A profile keeps its base's templates unless it sets its own.
     assert_eq!(
         arguments(&agents, "claude-fast").model_args(&both),
         Ok(["--model", "m1", "--effort", "high", "--fast"]
@@ -527,10 +512,8 @@ fn gate_runs_reach_shoal_and_stay_read_only() {
     let resumed = &claude_runs[1];
     let resume = resumed.iter().position(|arg| arg == "--resume").unwrap();
     assert_eq!(resumed[resume + 1], "0199a2");
-    // Each template says for itself where its result goes.
     assert!(codex.gate_resume_writes_output());
     assert!(!claude.gate_resume_writes_output());
-    // A tool without the templates has no gate run.
     let droid = arguments(&agents, "droid");
     assert_eq!(droid.gate_args(&fields), None);
     assert_eq!(droid.gate_resume_args(&fields, &session), None);
