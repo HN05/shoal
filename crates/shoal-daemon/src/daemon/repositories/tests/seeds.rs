@@ -263,5 +263,5 @@ async fn a_copy_s_starting_checkpoint_holds_the_seed_it_started_with() {
         .await
         .unwrap();
     assert!(copy.path.join("out/built").is_file());
-    assert!(crate::removal::holds_starting_files(&copy).await.unwrap());
+    assert!(shoal_spaces::inspection::holds_starting_files(&copy).await.unwrap());
 }

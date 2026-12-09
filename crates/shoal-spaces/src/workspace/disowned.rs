@@ -6,7 +6,6 @@ use crate::{
     fsutil::off_runtime,
     git::worktree::{Leftover, left::LeftFiles},
     model::Workspace,
-    removal,
 };
 use anyhow::Result;
 use shoal_daemon_base::ownership::directory_identity;
@@ -17,7 +16,7 @@ impl Spaces {
     /// without one the identity of the directory a removal began deleting
     /// must still match.
     pub async fn disowned(&self, workspace: &Workspace, repo: &Path) -> Result<bool> {
-        Ok(match removal::disowned(workspace, repo).await? {
+        Ok(match crate::inspection::disowned(workspace, repo).await? {
             None => false,
             Some(Leftover::Linked) => true,
             Some(Leftover::Unlinked) => self.holds_removal_directory(workspace).await?,
@@ -38,7 +37,7 @@ impl Spaces {
         if !self.disowned(workspace, &repo.path).await? {
             return Ok(None);
         }
-        removal::read_left(workspace, &repo.path).await.map(Some)
+        crate::inspection::read_left(workspace, &repo.path).await.map(Some)
     }
 
     /// Recorded before Git begins deleting the directory, so a later removal

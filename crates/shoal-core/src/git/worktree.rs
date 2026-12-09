@@ -275,7 +275,7 @@ pub enum Leftover {
 /// What is left at `path` of the linked worktree whose admin directory was
 /// `admin_dir`, when Git disowned it: that directory is gone while a
 /// directory stays at `path` with no `.git` naming another.
-pub(crate) async fn disowned(path: &Path, admin_dir: &Path) -> Result<Option<Leftover>> {
+pub async fn disowned(path: &Path, admin_dir: &Path) -> Result<Option<Leftover>> {
     if !off_runtime::is_dir(path).await? || off_runtime::try_exists(admin_dir).await? {
         return Ok(None);
     }
@@ -298,7 +298,7 @@ pub(crate) async fn disowned(path: &Path, admin_dir: &Path) -> Result<Option<Lef
 /// checkout failed left there when it could not delete every file: its
 /// `.git` link names an admin directory among `repo`'s worktrees that Git
 /// deleted.
-pub(crate) async fn left_by_failed_add(path: &Path, repo: &Path) -> Result<bool> {
+pub async fn left_by_failed_add(path: &Path, repo: &Path) -> Result<bool> {
     let Some(named) = vanished_admin_dir(path).await? else {
         return Ok(false);
     };

@@ -111,14 +111,14 @@ pub async fn head_and_branch(repo: &Path) -> Result<(CommitId, Option<BranchName
 
 /// The commit HEAD names, its tree, and the branch it is on.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct HeadState {
-    pub(crate) commit: CommitId,
-    pub(crate) tree: String,
+pub struct HeadState {
+    pub commit: CommitId,
+    pub tree: String,
     /// `None` when HEAD is detached.
-    pub(crate) branch: Option<BranchName>,
+    pub branch: Option<BranchName>,
 }
 
-pub(crate) async fn head_state(repo: &Path) -> Result<HeadState> {
+pub async fn head_state(repo: &Path) -> Result<HeadState> {
     let in_process = |repo: &gix::Repository| {
         let head = head_in_process(repo)?;
         let branch = head.branch();

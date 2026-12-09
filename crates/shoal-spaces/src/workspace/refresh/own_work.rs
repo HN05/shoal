@@ -89,7 +89,7 @@ impl<'a> OwnWork<'a> {
 
     /// Compares the files as cleanup does.
     async fn only_starting_files(&self, workspace: &Workspace) -> Result<bool> {
-        Ok(self.fresh_copy.is_some() && crate::removal::holds_starting_files(workspace).await?)
+        Ok(self.fresh_copy.is_some() && crate::inspection::holds_starting_files(workspace).await?)
     }
 
     /// None without any.

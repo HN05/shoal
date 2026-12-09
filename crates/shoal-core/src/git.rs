@@ -29,7 +29,8 @@ mod push_target;
 pub(crate) use push_target::add_push_refspecs;
 pub use push_target::{PushTarget, push_remote, push_target, settle_push_refspecs};
 pub(crate) mod queries;
-pub(crate) use queries::{HeadState, config_value, git_path, head_state, is_bare_with_work_tree};
+pub use queries::{HeadState, head_state};
+pub(crate) use queries::{config_value, git_path, is_bare_with_work_tree};
 pub use queries::{
     checked_out_branch, checkout_dirs, common_dir, git_dir, head_and_branch, latest_subject,
     log_stat, revision, symbolic_revision, verify_revision, worktree_root,

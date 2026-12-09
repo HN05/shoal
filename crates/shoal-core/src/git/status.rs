@@ -19,7 +19,7 @@ const UNMERGED: [&str; 7] = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];
 
 /// Whether the [`porcelain`] status `status` lists an unmerged path: the
 /// index has conflicts.
-pub(crate) fn lists_unmerged(status: &str) -> bool {
+pub fn lists_unmerged(status: &str) -> bool {
     (status.lines()).any(|line| line.get(..2).is_some_and(|code| UNMERGED.contains(&code)))
 }
 
@@ -49,7 +49,7 @@ pub async fn unretained_work(repo: &Path, kept: &[super::RemoteHead]) -> Result<
 }
 
 /// Quote paths and list every untracked file for a user-facing preview.
-pub(crate) async fn changed_files(repo: &Path) -> Result<String> {
+pub async fn changed_files(repo: &Path) -> Result<String> {
     run(
         repo,
         &[
@@ -96,7 +96,7 @@ pub async fn unretained_commits(repo: &Path, rev: &str, retained: &[&str]) -> Re
     Ok(run(repo, &args).await?.trim().parse()?)
 }
 
-pub(crate) async fn local_branch(repo: &Path, name: &BranchName) -> Result<Option<String>> {
+pub async fn local_branch(repo: &Path, name: &BranchName) -> Result<Option<String>> {
     let reference = super::local_ref(name);
     Ok(super::ref_exists(repo, &reference)
         .await?
@@ -128,7 +128,7 @@ pub async fn operation_in_progress(repo: &Path) -> Result<bool> {
 /// [`operation_in_progress`], where `unmerged` says whether the index has
 /// conflicts, as a status the caller read listed them, or `None` to read
 /// them.
-pub(crate) async fn operation_in_progress_with(
+pub async fn operation_in_progress_with(
     repo: &Path,
     unmerged: Option<bool>,
 ) -> Result<bool> {
@@ -170,7 +170,7 @@ async fn has_unmerged(repo: &Path) -> Result<bool> {
 /// The default branch's refs that exist, local first: the local branch, its
 /// upstream, and the default remote's remote-tracking branch, which a clone
 /// keeps even without a local branch.
-pub(crate) async fn default_refs(repo: &Path, default: &DefaultBranch) -> Result<Vec<String>> {
+pub async fn default_refs(repo: &Path, default: &DefaultBranch) -> Result<Vec<String>> {
     let local = super::local_ref(&default.name);
     let mut candidates = Vec::new();
     if let Some(upstream) = upstream_of(repo, &local).await? {
@@ -224,7 +224,7 @@ async fn existing_refs(repo: &Path, references: &[String]) -> Result<Vec<String>
 
 /// Whether any of `references` retains `rev`, whose tree is `tree`, by
 /// recording that tree or already having its changes.
-pub(crate) async fn retains(
+pub async fn retains(
     repo: &Path,
     references: &[String],
     rev: &str,

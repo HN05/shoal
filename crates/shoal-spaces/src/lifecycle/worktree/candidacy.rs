@@ -10,7 +10,7 @@ use crate::{
     },
     model::{CleanupReason, Workspace, Worktree},
     process,
-    removal::{self, IdleRestore, Inspection, InspectionPolicy, RemovalCheck},
+    removal::{IdleRestore, Inspection, InspectionPolicy, RemovalCheck},
     {
         cleanup::{Rule, Tree},
         workspace::ownership::CommonDir,
@@ -47,7 +47,7 @@ async fn directory_in_use(
     executions: &CleanupExecutions,
     users: &process::DirectoryUsers,
 ) -> Result<bool> {
-    let wrappers = removal::wrappers(&executions.idle);
+    let wrappers = crate::removal::wrappers(&executions.idle);
     Ok(!users.activity_except(path, &wrappers).await?.is_empty())
 }
 
@@ -115,7 +115,7 @@ impl Spaces {
             self.verify_removed_worktree(&workspace, &baseline.common_dir)
                 .await?;
         }
-        removal::inspect(
+        crate::inspection::inspect(
             workspace,
             executions.running,
             executions.idle,

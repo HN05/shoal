@@ -20,7 +20,7 @@ use crate::{
     hooks::{self, Hook, HookKind},
     model::{CheckpointCause, RemovedSpace, Space, Workspace},
     removal::{
-        self, BranchOutcome, IdleRestore, Inspection, InspectionPolicy, RemovalCheck, RemovalResult,
+        BranchOutcome, IdleRestore, Inspection, InspectionPolicy, RemovalCheck, RemovalResult,
     },
     state::WorkspaceState,
 };
@@ -160,7 +160,7 @@ impl Spaces {
                 .repositories()
                 .repository(crate::repository::Selector::from(workspace.repository_id()))
                 .await?;
-            removal::load_changed_files(&mut check, &repo.path).await?;
+            crate::inspection::load_changed_files(&mut check, &repo.path).await?;
             check.unsaved_files_archived = self
                 .checkpoint_keeps_unsaved_files(daemon, &check.workspace, CheckpointCause::Removal)
                 .await?;

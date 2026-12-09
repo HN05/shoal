@@ -103,7 +103,7 @@ async fn snapshot_commit(
 
 /// Whether the worktree's files are those `snapshot` keeps, as a snapshot
 /// taken now would keep them.
-pub(crate) async fn matches(worktree: &Path, snapshot: &str) -> Result<bool> {
+pub async fn matches(worktree: &Path, snapshot: &str) -> Result<bool> {
     let tree = TemporaryIndex::copy_of(worktree).await?.tree().await?;
     let kept = super::revision(worktree, &format!("{snapshot}^{{tree}}"), run_isolated).await?;
     Ok(tree == kept.trim())

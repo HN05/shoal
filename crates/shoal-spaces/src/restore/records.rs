@@ -203,7 +203,7 @@ impl Spaces {
     ) -> Result<bool> {
         let bytes = match self.left_files(daemon, workspace).await? {
             Some(left) => left.unsaved_bytes().await?,
-            None => match crate::removal::holds_starting_files(workspace).await? {
+            None => match crate::inspection::holds_starting_files(workspace).await? {
                 true => return Ok(true),
                 false => git::checkpoint::unsaved_bytes(&workspace.path).await?,
             },

@@ -42,6 +42,7 @@ pub mod holds;
 pub mod hook_settings;
 pub mod hub_moves;
 pub mod imported_sessions;
+pub mod inspection;
 pub mod item_claims;
 pub mod launches;
 pub mod leftovers;
