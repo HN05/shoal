@@ -714,8 +714,10 @@ a tier by the [rules below](#within-a-tier).
 Tiers start highest first:
 
 1. `checking`: CI jobs on PRs and on the default branch.
-2. `finishing`: the agents of a space with an open PR it opened or was
-   assigned, or with a ready mark.
+2. `finishing`: the agents of a space with an open PR out of draft that it
+   opened or was assigned. Shoal counts a PR once its watch or poll has read
+   it. A draft PR and a [ready mark](completion.md#ready-for-review) give no
+   tier.
 3. `started`: restores of agents that have worked in their space.
 4. `new`: other launches and CI jobs.
 5. `conflicting`: CI jobs on a PR head whose merge conflict with its base

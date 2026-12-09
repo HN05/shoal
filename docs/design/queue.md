@@ -760,6 +760,10 @@ waits on it. Waiting raises no tier: a launch that has waited for hours still
 goes after the build of a space whose PR is ready to merge. Priority alone
 overrides the tier.
 
+`finishing` means a PR ready to merge: open and out of draft. A draft PR still
+changes, so its space ranks as `started` or `new`. A ready mark gives no tier,
+since it may ask the user a question rather than offer work to merge.
+
 CI jobs on PR heads and on the default branch rank in a tier of their own,
 `checking`, above `finishing`. Every agent with an open PR waits on its CI to
 go on, so such a job goes ahead of every space's agent and the commands it

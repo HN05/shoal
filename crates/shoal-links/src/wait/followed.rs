@@ -3,12 +3,9 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use shoal_forge::updates::Snapshot;
-use shoal_forge_types::{
-    items::{
-        link::{ItemKind, LinkKind},
-        reference::ItemRef,
-    },
-    updates::SnapshotState,
+use shoal_forge_types::items::{
+    link::{ItemKind, LinkKind},
+    reference::ItemRef,
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Relation;
@@ -16,7 +13,7 @@ use shoal_refs::CommitId;
 
 use super::{
     cursor::cursor_record,
-    records::{CursorKind, ObservedKind, key},
+    records::{ObservedKind, key},
 };
 use shoal_store::State;
 
@@ -169,25 +166,18 @@ pub fn conflict_reported(state: &State, pull: &ItemRef, head: &CommitId) -> bool
         .any(|snapshot| snapshot.conflict_reported_at(head))
 }
 
-/// The item's state as the space `id` last saw it: the background poll's
+/// The item as the space `id` last saw it: the background poll's
 /// observation, which is current, else its watch cursor's, which waits for
-/// its deliveries to be read; `None` before either read it.
-pub fn seen_state(state: &State, id: &SpaceId, url: &str) -> Option<SnapshotState> {
-    match state.get::<ObservedKind>(&key(id, url)) {
-        Some(observed) => observed.state,
-        None => (state.get::<CursorKind>(&key(id, url))).and_then(|cursor| cursor.state),
-    }
+/// its deliveries to be read; `None` before either recorded it.
+pub fn seen_item(state: &State, id: &SpaceId, url: &str) -> Option<Snapshot> {
+    observed_item(state, id, url).or_else(|| recorded_activity(state, id, url))
 }
 
-/// The item's labels as the space `id` last saw them: the background
-/// poll's observation, else its watch cursor's; none before either read
-/// its details.
+/// The item's labels as the space `id` last saw them, none before a read
+/// of its details.
 pub fn seen_labels(state: &State, id: &SpaceId, url: &str) -> Vec<String> {
-    let seen = match observed_item(state, id, url) {
-        Some(observed) => Some(observed),
-        None => recorded_activity(state, id, url),
-    };
-    seen.map(|snapshot| snapshot.labels().to_vec())
+    (seen_item(state, id, url))
+        .map(|snapshot| snapshot.labels().to_vec())
         .unwrap_or_default()
 }
 

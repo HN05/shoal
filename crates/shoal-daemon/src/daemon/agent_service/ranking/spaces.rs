@@ -14,6 +14,7 @@ use crate::{
     daemon::{progress, spaces::priority},
     forge::{items::link::LinkKind, updates::SnapshotState},
 };
+use shoal_forge::updates::Snapshot;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 use shoal_schedule::snapshot::{Space, Steps};
@@ -24,8 +25,6 @@ struct Row {
     number: Option<i64>,
     name: String,
     priority: Option<Priority>,
-    /// Whether it has a ready mark.
-    ready: bool,
     /// Whether an agent has worked in it.
     started: bool,
     created_at: UnixTime,
@@ -45,7 +44,6 @@ fn rows(db: &Read) -> Result<Vec<Row>> {
     Ok(db
         .prepare(&format!(
             "SELECT s.id,s.number,s.record AS space_record,
-                EXISTS(SELECT 1 FROM space_review WHERE space_id=s.id),
                 s.id NOT IN (SELECT id FROM workspaces)
                     OR EXISTS(SELECT 1 FROM space_agent_state WHERE space_id=s.id)
                     OR EXISTS(SELECT 1 FROM started_spaces WHERE space_id=s.id)
@@ -60,23 +58,16 @@ fn rows(db: &Read) -> Result<Vec<Row>> {
                 id,
                 number: row.get(1)?,
                 name: stored.name.to_string(),
-                ready: row.get(3)?,
-                started: row.get(4)?,
+                started: row.get(3)?,
                 created_at: stored.created_at,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// The space `row` records, with its open PRs and plan steps.
+/// The space `row` records, with its PRs and plan steps.
 fn space(db: &Read, row: &Row) -> Result<Space> {
-    let tier = if row.ready || has_open_pr(db.state(), &row.id)? {
-        Tier::Finishing
-    } else if row.started {
-        Tier::Started
-    } else {
-        Tier::New
-    };
+    let tier = tier(&seen_prs(db.state(), &row.id)?, row.started);
     let steps = progress::current(db, &row.id)?.map(|progress| Steps {
         done: progress.done(),
         total: progress.steps.len(),
@@ -149,16 +140,29 @@ pub(super) fn prioritize(
     }
 }
 
-/// Whether the space `id` has a PR it opened or was assigned that is open,
-/// or that no watch has read yet.
-fn has_open_pr(records: &State, id: &SpaceId) -> Result<bool> {
+/// The PRs the space `id` opened or was assigned, each as the space last
+/// saw it, or `None` before a watch or poll read it.
+fn seen_prs(records: &State, id: &SpaceId) -> Result<Vec<Option<Snapshot>>> {
     let links = shoal_links::linked::space_links(records, id)?;
     let opened = (links.opened.iter()).filter(|item| item.kind() == LinkKind::Pr);
-    for url in links.prs.iter().chain(opened).map(|item| &item.url) {
-        let state = shoal_links::wait::followed::seen_state(records, id, url.url());
-        if !matches!(state, Some(SnapshotState::Merged | SnapshotState::Closed)) {
-            return Ok(true);
-        }
+    Ok((links.prs.iter().chain(opened))
+        .map(|item| shoal_links::wait::followed::seen_item(records, id, item.url.url()))
+        .collect())
+}
+
+/// A space's own tier: `finishing` with a PR ready to merge among its
+/// `prs`, else `started` once an agent has worked there, else `new`.
+pub(super) fn tier(prs: &[Option<Snapshot>], started: bool) -> Tier {
+    if prs.iter().flatten().any(ready_to_merge) {
+        Tier::Finishing
+    } else if started {
+        Tier::Started
+    } else {
+        Tier::New
     }
-    Ok(false)
+}
+
+/// Whether the last read of `pr` showed it open and out of draft.
+fn ready_to_merge(pr: &Snapshot) -> bool {
+    pr.state() == Some(SnapshotState::Open) && pr.draft() == Some(false)
 }

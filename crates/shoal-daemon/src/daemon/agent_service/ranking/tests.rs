@@ -29,7 +29,7 @@ use shoal_protocol::{resources::Scope, space_names::SpaceSelector};
 use shoal_schedule::snapshot::{Carries, Edge, Node};
 
 #[tokio::test]
-async fn a_launch_in_a_child_ranks_with_its_ready_parent_ahead_of_earlier_launches() {
+async fn a_launch_in_a_child_ranks_with_its_finishing_parent_ahead_of_earlier_launches() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     limit_globally(&manager, 1);
@@ -42,9 +42,11 @@ async fn a_launch_in_a_child_ranks_with_its_ready_parent_ahead_of_earlier_launch
         .write(move |db| {
             let (parent, child) = &ids;
             seeds::parent(db, child, parent)?;
-            // A ready mark makes the parent's work finishing.
-            seeds::ready_mark(db, parent)?;
-            Ok(())
+            // A PR ready to merge makes the parent's work finishing.
+            let pr = "https://forge.example/team/repo/pulls/3";
+            let opened = (Relation::Opened, LinkKind::Pr, pr);
+            shoal_links::records::items::record(db, parent, opened, None, UnixTime::now())?;
+            save_observation(db, parent, pr, &pr_seen(SnapshotState::Open, false))
         })
         .await
         .unwrap();
@@ -231,44 +233,74 @@ fn record_labels(
     }
 }
 
-/// A watch's record of an item it last saw in `state`.
-fn watched(state: Option<SnapshotState>) -> WatchRecord {
-    let mut record = WatchRecord::default();
-    record.snapshot.adopt_state(state);
-    record
+/// What a poll or a watch saw of a PR in `state`, in draft or out of it.
+fn pr_seen(state: SnapshotState, draft: bool) -> Snapshot {
+    let details = serde_json::json!({
+        "title": "PR", "body": "", "labels": [], "assignees": [], "draft": draft,
+    });
+    let snapshot = serde_json::json!({
+        "comments": {}, "checks": {}, "conflict": null, "errors": {}, "details": details,
+    });
+    let mut snapshot: Snapshot = serde_json::from_value(snapshot).unwrap();
+    snapshot.adopt_state(Some(state));
+    snapshot
+}
+
+#[test]
+fn only_an_open_pr_out_of_draft_makes_a_space_finishing() {
+    let ready = Some(pr_seen(SnapshotState::Open, false));
+    let draft = Some(pr_seen(SnapshotState::Open, true));
+    let merged = Some(pr_seen(SnapshotState::Merged, false));
+    let closed = Some(pr_seen(SnapshotState::Closed, false));
+    assert_eq!(
+        spaces::tier(&[draft.clone(), ready], false),
+        Tier::Finishing
+    );
+    // A PR no watch or poll has read yet may still be a draft.
+    for prs in [vec![draft], vec![merged, closed], vec![None]] {
+        assert_eq!(spaces::tier(&prs, true), Tier::Started, "{prs:?}");
+        assert_eq!(spaces::tier(&prs, false), Tier::New, "{prs:?}");
+    }
 }
 
 #[tokio::test]
-async fn a_space_with_a_pr_it_opened_finishes_until_the_pr_merges() {
+async fn a_space_finishes_while_the_pr_it_opened_is_ready_to_merge() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     let workspace = create(&manager, &repo, "topic").await;
     let pr = "https://forge.example/team/repo/pulls/3";
-    let tier = |state: Option<SnapshotState>| {
+    let tier = |polled: Option<Snapshot>, watched: Snapshot| {
         let id = workspace.id.clone();
         manager.store.write(move |tx| {
             let opened = (Relation::Opened, LinkKind::Pr, pr);
             shoal_links::records::items::record(tx, &id, opened, None, UnixTime::now())?;
             shoal_links::records::forget_activity(tx, &id, &[pr.to_owned()]);
-            if state.is_some() {
-                save_cursor_record(tx, &id, pr, &watched(state))?;
+            if let Some(polled) = polled {
+                save_observation(tx, &id, pr, &polled)?;
             }
+            let mut record = WatchRecord::default();
+            record.snapshot = watched;
+            save_cursor_record(tx, &id, pr, &record)?;
             Ok(spaces::ranked(&tx.read())?[&id].tier)
         })
     };
-    // No watch has read the PR yet, so it counts as open.
-    assert_eq!(tier(None).await.unwrap(), Tier::Finishing);
-    assert_eq!(
-        tier(Some(SnapshotState::Open)).await.unwrap(),
-        Tier::Finishing
-    );
-    assert_eq!(tier(Some(SnapshotState::Merged)).await.unwrap(), Tier::New);
+    let ready = || pr_seen(SnapshotState::Open, false);
+    assert_eq!(tier(None, ready()).await.unwrap(), Tier::Finishing);
+    let draft = pr_seen(SnapshotState::Open, true);
+    assert_eq!(tier(None, draft).await.unwrap(), Tier::New);
     // The poll saw it merge while the watch's cursor still says open.
+    let merged = pr_seen(SnapshotState::Merged, false);
+    assert_eq!(tier(Some(merged), ready()).await.unwrap(), Tier::New);
+}
+
+#[tokio::test]
+async fn a_ready_mark_gives_a_space_no_tier() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    let workspace = create(&manager, &repo, "marked").await;
     let id = workspace.id.clone();
     let tier = manager.store.write(move |tx| {
-        let merged = watched(Some(SnapshotState::Merged)).snapshot;
-        save_observation(tx, &id, pr, &merged)?;
-        save_cursor_record(tx, &id, pr, &watched(Some(SnapshotState::Open)))?;
+        seeds::ready_mark(tx, &id)?;
         Ok(spaces::ranked(&tx.read())?[&id].tier)
     });
     assert_eq!(tier.await.unwrap(), Tier::New);

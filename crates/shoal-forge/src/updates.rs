@@ -451,6 +451,12 @@ impl Snapshot {
         (self.details.as_ref()).map_or(&[], |details| &details.labels)
     }
 
+    /// Whether the PR is a draft; `None` for an issue, and before its
+    /// details are read.
+    pub fn draft(&self) -> Option<bool> {
+        self.details.as_ref()?.draft
+    }
+
     /// Whether `next` shows the PR in or out of draft where `self` showed
     /// the other; false while either has not read its details.
     pub fn draft_changed(&self, next: &Self) -> bool {
