@@ -268,7 +268,9 @@ A PR adds:
 An issue adds the other spaces that work it, on any machine of the hub, with
 their PRs: every one besides those on the viewing space's ancestor line, as
 [Workers of an issue](../design/links.md#workers-of-an-issue) says. While the
-hub cannot be reached, it shows this machine's only.
+hub cannot be reached, it shows this machine's only. Where the forge records
+dependencies, an issue also lists the issues that block it and those it blocks,
+each with its title and whether it is open.
 
 `--no-comments` leaves out comments and reviews.
 

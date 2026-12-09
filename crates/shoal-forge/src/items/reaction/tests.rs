@@ -68,6 +68,7 @@ fn reactions_go_to_the_item_its_comments_and_its_inline_comments() {
         labels: Vec::new(),
         assignees: Vec::new(),
         milestone: None,
+        dependencies: None,
         body: String::new(),
         pr: None,
         comments: Some(vec![

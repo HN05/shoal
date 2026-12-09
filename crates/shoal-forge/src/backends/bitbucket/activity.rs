@@ -117,6 +117,7 @@ async fn view_details(
         comments: None,
         reviews: None,
         reactions: Vec::new(),
+        dependencies: None,
     })
 }
 

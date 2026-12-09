@@ -32,6 +32,7 @@ fn comments_list_discussion_then_inline_comments_with_their_authors_and_bodies()
         labels: Vec::new(),
         assignees: Vec::new(),
         milestone: None,
+        dependencies: None,
         body: String::new(),
         pr: None,
         comments: Some(vec![comment(CommentId::new(10), "bob")]),

@@ -44,6 +44,20 @@ impl Dependencies for GitHub {
         }
     }
 
+    async fn list_blocked(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: IssueNumber,
+    ) -> Result<Vec<Listed>> {
+        let endpoint = repo.repo_endpoint(&format!("issues/{number}/dependencies/blocking"));
+        let read = repo.refusable_pages(account, &endpoint, &[GONE]).await;
+        match read.hint_login(self)? {
+            Ok(issues) => issues.iter().map(listed).collect(),
+            Err(_) => Ok(Vec::new()),
+        }
+    }
+
     async fn add_dependency(
         &self,
         repo: &ForgeRepo,
@@ -122,12 +136,12 @@ fn add_request(repo: &ForgeRepo, number: IssueNumber, id: u64) -> Request {
     Request::new(HttpMethod::Post, endpoint, Some(json!({ "issue_id": id })))
 }
 
-/// A blocking issue as GitHub lists it, with its repository's path from
-/// its API URL.
+/// An issue as GitHub lists it among dependencies, with its repository's
+/// path from its API URL.
 fn listed(issue: &Value) -> Result<Listed> {
     let api_url = issue["repository_url"].as_str();
     let path = (api_url.and_then(|url| url.rsplit_once("/repos/")))
-        .context("listed blocker has no repository")?
+        .context("listed dependency has no repository")?
         .1;
     let kind = match issue["pull_request"].is_null() {
         true => LinkKind::Issue,
@@ -136,9 +150,14 @@ fn listed(issue: &Value) -> Result<Listed> {
     Ok(Listed {
         path: path.to_owned(),
         kind,
-        number: (issue["number"].as_u64()).context("listed blocker has no number")?,
+        number: (issue["number"].as_u64()).context("listed dependency has no number")?,
+        title: issue["title"].as_str().unwrap_or_default().to_owned(),
         open: issue["state"] == "open",
-        id: Some(issue["id"].as_u64().context("listed blocker has no ID")?),
+        id: Some(
+            issue["id"]
+                .as_u64()
+                .context("listed dependency has no ID")?,
+        ),
     })
 }
 

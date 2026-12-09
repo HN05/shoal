@@ -20,7 +20,7 @@ fn blocker(repo: &ForgeRepo) -> ItemRef {
 
 #[test]
 fn a_listed_blocker_keeps_the_id_that_removes_it() {
-    let issue = json!({"id": 9001, "number": 3, "state": "open",
+    let issue = json!({"id": 9001, "number": 3, "state": "open", "title": "Crash",
         "repository_url": "https://ghe.example/api/v3/repos/other/repo"});
     assert_eq!(
         listed(&issue).unwrap(),
@@ -28,6 +28,7 @@ fn a_listed_blocker_keeps_the_id_that_removes_it() {
             path: "other/repo".into(),
             kind: LinkKind::Issue,
             number: 3,
+            title: "Crash".into(),
             open: true,
             id: Some(9001),
         }
@@ -131,4 +132,27 @@ async fn a_repository_with_issues_off_lists_none_and_refuses_them() {
     let blocker = blocker(&repo);
     let added = repo.add_issue_dependency(&account, number, &blocker).await;
     assert_eq!(added.unwrap(), Err(Unrecordable::Disabled));
+}
+
+#[tokio::test]
+async fn the_issues_an_issue_blocks_are_listed_from_its_blocking_dependencies() {
+    let server = Server::start(|request| match request.line.as_str() {
+        line if line.starts_with("GET /api/v3/repos/team/repo/issues/4/dependencies/blocking") => {
+            reply(
+                200,
+                json!([{"id": 9009, "number": 9, "state": "open", "title": "Release",
+                "repository_url": "https://ghe.example/api/v3/repos/team/repo"}]),
+            )
+        }
+        _ => reply(200, json!([])),
+    });
+    let repo = repo_on(&server, ForgeKind::GitHub, "team/repo");
+    let account = agent_on(&server, "token");
+    let dependents = repo.issue_dependents(&account, IssueNumber::new(4)).await;
+    let dependents = dependents.unwrap().expect("GitHub records dependencies");
+    assert!(dependents.blocked_by.is_empty());
+    let blocks: Vec<_> = (dependents.blocks.iter())
+        .map(|item| (item.url.number().get(), item.title.as_str()))
+        .collect();
+    assert_eq!(blocks, [(9, "Release")]);
 }

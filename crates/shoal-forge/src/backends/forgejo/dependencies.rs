@@ -31,7 +31,6 @@ impl Dependencies for Forgejo {
         &[LinkKind::Issue, LinkKind::Pr]
     }
 
-    /// An issue whose repository has dependencies turned off has none.
     async fn list_dependencies(
         &self,
         repo: &ForgeRepo,
@@ -39,14 +38,17 @@ impl Dependencies for Forgejo {
         number: IssueNumber,
     ) -> Result<Vec<Listed>> {
         let endpoint = repo.repo_endpoint(&format!("issues/{number}/dependencies"));
-        let issues = match repo.refusable_pages(account, &endpoint, &[404]).await? {
-            Ok(issues) => issues,
-            Err(_) if !records_dependencies(repo, account).await? => return Ok(Vec::new()),
-            Err(refusal) => return Err(refusal.failure(&Request::get(endpoint))).hint_login(self),
-        };
-        (issues.iter())
-            .filter_map(|issue| listed(issue).transpose())
-            .collect()
+        listed_issues(self, repo, account, endpoint).await
+    }
+
+    async fn list_blocked(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: IssueNumber,
+    ) -> Result<Vec<Listed>> {
+        let endpoint = repo.repo_endpoint(&format!("issues/{number}/blocks"));
+        listed_issues(self, repo, account, endpoint).await
     }
 
     async fn add_dependency(
@@ -83,6 +85,24 @@ impl Dependencies for Forgejo {
     }
 }
 
+/// The issues `endpoint`, a list of one issue's dependencies, names; an
+/// issue whose repository has dependencies turned off has none.
+async fn listed_issues(
+    forge: &Forgejo,
+    repo: &ForgeRepo,
+    account: &Account,
+    endpoint: String,
+) -> Result<Vec<Listed>> {
+    let issues = match repo.refusable_pages(account, &endpoint, &[404]).await? {
+        Ok(issues) => issues,
+        Err(_) if !records_dependencies(repo, account).await? => return Ok(Vec::new()),
+        Err(refusal) => return Err(refusal.failure(&Request::get(endpoint))).hint_login(forge),
+    };
+    (issues.iter())
+        .filter_map(|issue| listed(issue).transpose())
+        .collect()
+}
+
 /// The request that adds or removes, by `method`, `blocker` as blocking
 /// issue `number`.
 fn dependency_request(
@@ -99,8 +119,8 @@ fn dependency_request(
     Ok(Request::new(method, endpoint, Some(body)))
 }
 
-/// A blocker as Forgejo lists it; none for one the account cannot read,
-/// which Forgejo lists without its repository.
+/// An issue or PR as Forgejo lists it among dependencies; none for one the
+/// account cannot read, which Forgejo lists without its repository.
 fn listed(issue: &Value) -> Result<Option<Listed>> {
     let Some(path) = text(&issue["repository"]["full_name"]).filter(|path| !path.is_empty()) else {
         return Ok(None);
@@ -112,7 +132,8 @@ fn listed(issue: &Value) -> Result<Option<Listed>> {
     Ok(Some(Listed {
         path,
         kind,
-        number: (issue["number"].as_u64()).context("listed blocker has no number")?,
+        number: (issue["number"].as_u64()).context("listed dependency has no number")?,
+        title: text(&issue["title"]).unwrap_or_default(),
         open: issue["state"] == "open",
         id: None,
     }))

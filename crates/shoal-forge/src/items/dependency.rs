@@ -4,6 +4,7 @@ use anyhow::{Result, bail};
 use crate::transport::account::Account;
 use shoal_forge_types::{
     ForgeRepo,
+    activity::view::{DependentItem, IssueDependencies},
     backends::ForgeKind,
     items::{
         dependency::{Dependency, Recorded, Unrecordable},
@@ -25,6 +26,17 @@ pub(crate) trait Dependencies {
     /// The items the forge records as blocking issue `number`, open and
     /// closed.
     async fn list_dependencies(
+        &self,
+        _repo: &ForgeRepo,
+        _account: &Account,
+        _number: IssueNumber,
+    ) -> Result<Vec<Listed>> {
+        Ok(Vec::new())
+    }
+
+    /// The items the forge records issue `number` as blocking, open and
+    /// closed.
+    async fn list_blocked(
         &self,
         _repo: &ForgeRepo,
         _account: &Account,
@@ -57,13 +69,15 @@ pub(crate) trait Dependencies {
     }
 }
 
-/// A dependency as the forge lists it, before its blocker is named.
+/// An item at the other end of a dependency as the forge lists it, before
+/// it is named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Listed {
-    /// The path of the blocker's repository, on the issue's host.
+    /// The path of the item's repository, on the issue's host.
     pub path: String,
     pub kind: LinkKind,
     pub number: u64,
+    pub title: String,
     pub open: bool,
     /// What [`Dependency::id`] holds.
     pub id: Option<u64>,
@@ -75,6 +89,14 @@ impl Listed {
             blocker: item_on(repo, &self.path, self.kind, self.number)?,
             open: self.open,
             id: self.id,
+        })
+    }
+
+    fn item(self, repo: &ForgeRepo) -> Result<DependentItem> {
+        Ok(DependentItem {
+            url: item_on(repo, &self.path, self.kind, self.number)?,
+            title: self.title,
+            open: self.open,
         })
     }
 }
@@ -93,6 +115,33 @@ impl ForgeRepo {
         (listed.into_iter())
             .map(|listed| listed.dependency(self))
             .collect()
+    }
+
+    /// The items the forge records as blocking issue `number`, and those
+    /// it blocks, with their titles; none where the forge records no
+    /// dependencies.
+    pub async fn issue_dependents(
+        &self,
+        account: &Account,
+        number: IssueNumber,
+    ) -> Result<Option<IssueDependencies>> {
+        if self.kind().blocking_kinds().is_empty() {
+            return Ok(None);
+        }
+        let forge = self.kind();
+        let (blocked_by, blocks) = tokio::join!(
+            forge.list_dependencies(self, account, number),
+            forge.list_blocked(self, account, number)
+        );
+        let items = |listed: Vec<Listed>| -> Result<Vec<DependentItem>> {
+            (listed.into_iter())
+                .map(|listed| listed.item(self))
+                .collect()
+        };
+        Ok(Some(IssueDependencies {
+            blocked_by: items(blocked_by?)?,
+            blocks: items(blocks?)?,
+        }))
     }
 
     /// The open items the forge records as blocking issue `number`.

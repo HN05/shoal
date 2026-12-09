@@ -7,7 +7,7 @@ use shoal_forge::capability::CapabilityRequests;
 use crate::forge::{
     activity::{
         status::ReviewState,
-        view::{AutoMerge, Details, ItemView, PrDetails, Review},
+        view::{AutoMerge, DependentItem, Details, ItemView, PrDetails, Review},
     },
     capability::Capability,
     ci::check_state::CheckState,
@@ -136,6 +136,10 @@ impl<P: Paint> Text<'_, P> {
             self.blank();
             self.indented(&details.body, 2);
         }
+        if let Some(dependencies) = &details.dependencies {
+            self.dependents("Blocked by", &dependencies.blocked_by);
+            self.dependents("Blocks", &dependencies.blocks);
+        }
         if let Some(comments) = &details.comments {
             self.blank();
             self.line(&format!("Comments: {}", comments.len()));
@@ -154,6 +158,20 @@ impl<P: Paint> Text<'_, P> {
             for review in reviews {
                 self.review(review);
             }
+        }
+    }
+
+    /// The items at the other end of an issue's dependencies of one
+    /// direction, under `heading`, when it has any.
+    fn dependents(&mut self, heading: &str, items: &[DependentItem]) {
+        if items.is_empty() {
+            return;
+        }
+        self.blank();
+        self.line(&format!("{heading}: {}", items.len()));
+        for item in items {
+            let state = if item.open { "open" } else { "closed" };
+            self.line(&format!("  {} · {state} · {}", item.url, item.title));
         }
     }
 

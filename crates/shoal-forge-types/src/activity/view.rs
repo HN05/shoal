@@ -55,6 +55,25 @@ pub struct Details {
     /// Read with the comments, where the forge has reactions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reactions: Vec<Reaction>,
+    /// An issue's dependencies; absent for a PR, where the forge records
+    /// none, or where their lookup failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dependencies: Option<IssueDependencies>,
+}
+
+/// The items the forge records as blocking an issue, and those it blocks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct IssueDependencies {
+    pub blocked_by: Vec<DependentItem>,
+    pub blocks: Vec<DependentItem>,
+}
+
+/// An item at the other end of an issue's dependency.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DependentItem {
+    pub url: ItemRef,
+    pub title: String,
+    pub open: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

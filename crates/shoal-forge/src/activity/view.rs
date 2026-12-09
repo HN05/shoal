@@ -4,7 +4,10 @@ use anyhow::Result;
 use crate::{
     activity::status::StatusRequests,
     capability::CapabilityRequests,
-    items::{discussion::Views, merging::Merging, reaction::ReactionRequests},
+    items::{
+        dependency::DependencyRequests, discussion::Views, merging::Merging,
+        reaction::ReactionRequests,
+    },
     transport::account::Account,
 };
 use shoal_forge_types::{
@@ -12,7 +15,7 @@ use shoal_forge_types::{
     activity::view::{Details, ItemView},
     capability::Capability,
     items::link::ItemKind,
-    numbers::PullNumber,
+    numbers::{IssueNumber, PullNumber},
 };
 
 /// Reading items as views.
@@ -68,8 +71,22 @@ impl ForgeRepo {
                 ItemKind::Issue => None,
             }
         };
-        let (content, status) = tokio::join!(content, status);
+        let dependencies = async {
+            match kind {
+                ItemKind::Issue => {
+                    let number = IssueNumber::new(number);
+                    Some(self.issue_dependents(account, number).await)
+                }
+                ItemKind::Pr => None,
+            }
+        };
+        let (content, status, dependencies) = tokio::join!(content, status, dependencies);
         let mut details = content?;
+        match dependencies {
+            Some(Ok(dependencies)) => details.dependencies = dependencies,
+            Some(Err(error)) => errors.push(format!("dependencies lookup failed: {error:#}")),
+            None => {}
+        }
         if let (Some(pr), Some((status, behind))) = (&mut details.pr, status) {
             pr.record(status, errors);
             match behind {

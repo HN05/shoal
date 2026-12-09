@@ -50,6 +50,7 @@ fn a_listed_dependency_names_its_blocker_on_the_issues_host() {
         path: "Other/repo".into(),
         kind: LinkKind::Pr,
         number: 5,
+        title: "Release".into(),
         open: false,
         id: Some(40),
     };

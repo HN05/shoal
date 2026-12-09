@@ -387,6 +387,7 @@ pub(crate) fn details(item: &Value, kind: ItemKind, number: u64, owner: &str) ->
         comments: None,
         reviews: None,
         reactions: Vec::new(),
+        dependencies: None,
     })
 }
 

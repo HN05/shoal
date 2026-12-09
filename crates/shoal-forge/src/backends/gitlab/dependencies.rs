@@ -26,6 +26,9 @@ use shoal_forge_types::{
 /// The type of a link from an issue to one that blocks it.
 const BLOCKED_BY: &str = "is_blocked_by";
 
+/// The type of a link from an issue to one it blocks.
+const BLOCKS: &str = "blocks";
+
 impl Dependencies for GitLab {
     fn blocking_kinds(&self) -> &'static [LinkKind] {
         &[LinkKind::Issue]
@@ -37,12 +40,16 @@ impl Dependencies for GitLab {
         account: &Account,
         number: IssueNumber,
     ) -> Result<Vec<Listed>> {
-        let endpoint = repo.repo_endpoint(&format!("issues/{number}/links"));
-        let links = repo.pages(account, &endpoint).await.hint_login(self)?;
-        (links.iter())
-            .filter(|link| link["link_type"] == BLOCKED_BY)
-            .map(listed)
-            .collect()
+        linked(self, repo, account, number, BLOCKED_BY).await
+    }
+
+    async fn list_blocked(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: IssueNumber,
+    ) -> Result<Vec<Listed>> {
+        linked(self, repo, account, number, BLOCKS).await
     }
 
     async fn add_dependency(
@@ -77,6 +84,22 @@ impl Dependencies for GitLab {
     }
 }
 
+/// The issues linked to issue `number` by links of `link_type`.
+async fn linked(
+    forge: &GitLab,
+    repo: &ForgeRepo,
+    account: &Account,
+    number: IssueNumber,
+    link_type: &str,
+) -> Result<Vec<Listed>> {
+    let endpoint = repo.repo_endpoint(&format!("issues/{number}/links"));
+    let links = repo.pages(account, &endpoint).await.hint_login(forge)?;
+    (links.iter())
+        .filter(|link| link["link_type"] == link_type)
+        .map(listed)
+        .collect()
+}
+
 /// The request that links `blocker` as blocking issue `number`.
 fn add_request(repo: &ForgeRepo, number: IssueNumber, blocker: &ItemRef) -> Request {
     let endpoint = repo.repo_endpoint(&format!("issues/{number}/links"));
@@ -88,7 +111,7 @@ fn add_request(repo: &ForgeRepo, number: IssueNumber, blocker: &ItemRef) -> Requ
     Request::new(HttpMethod::Post, endpoint, Some(body))
 }
 
-/// A blocking link as GitLab lists it, with the project's path from the
+/// A linked issue as GitLab lists it, with the project's path from the
 /// issue's web URL, which ends in `/-/` and the issue's route.
 fn listed(link: &Value) -> Result<Listed> {
     let url = link["web_url"]
@@ -103,6 +126,7 @@ fn listed(link: &Value) -> Result<Listed> {
         path: path.to_owned(),
         kind: LinkKind::Issue,
         number: (link["iid"].as_u64()).context("linked issue has no number")?,
+        title: link["title"].as_str().unwrap_or_default().to_owned(),
         open: link["state"] == "opened",
         id: Some(link["issue_link_id"].as_u64().context("link has no ID")?),
     })

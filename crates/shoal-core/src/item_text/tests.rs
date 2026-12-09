@@ -2,7 +2,7 @@ use super::*;
 use crate::forge::{
     activity::{
         status::CheckResult,
-        view::{Comment, ReviewComment},
+        view::{Comment, IssueDependencies, ReviewComment},
     },
     items::{item::ItemState, link::ItemKind},
     numbers::CommentId,
@@ -26,6 +26,7 @@ fn details(number: u64, title: &str) -> Details {
         comments: Some(Vec::new()),
         reviews: None,
         reactions: Vec::new(),
+        dependencies: None,
     }
 }
 
@@ -231,4 +232,46 @@ fn an_unread_item_names_its_kind_and_why() {
     issue.errors = vec!["not found".into()];
     let text = plain(&issue);
     assert_eq!(text, format!("Issue\nURL:      {ISSUE}\nnot found\n"));
+}
+
+#[test]
+fn an_issue_names_the_issues_that_block_it_and_those_it_blocks() {
+    let mut issue = details(34, "Crash");
+    let item = |number: u64, title: &str, open| DependentItem {
+        url: format!("https://forge.example/team/app/issues/{number}")
+            .parse()
+            .unwrap(),
+        title: title.into(),
+        open,
+    };
+    issue.dependencies = Some(IssueDependencies {
+        blocked_by: vec![item(12, "Parser", true), item(13, "Lexer", false)],
+        blocks: vec![item(40, "Release", true)],
+    });
+    let text = plain(&view(ISSUE, ItemKind::Issue, issue));
+    assert!(
+        text.contains(
+            "Blocked by: 2\n  https://forge.example/team/app/issues/12 · open · Parser\n  \
+             https://forge.example/team/app/issues/13 · closed · Lexer\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("Blocks: 1\n  https://forge.example/team/app/issues/40 · open · Release\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_issue_without_dependencies_has_no_dependency_section() {
+    let mut issue = details(34, "Crash");
+    issue.dependencies = Some(IssueDependencies {
+        blocked_by: Vec::new(),
+        blocks: Vec::new(),
+    });
+    let text = plain(&view(ISSUE, ItemKind::Issue, issue));
+    assert!(
+        !text.contains("Blocked by") && !text.contains("Blocks"),
+        "{text}"
+    );
 }

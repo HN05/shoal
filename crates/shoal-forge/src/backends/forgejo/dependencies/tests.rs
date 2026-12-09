@@ -5,7 +5,9 @@ use crate::{
     items::dependency::DependencyRequests,
     test_support::{Received, Reply, Server, agent_on, repo_on},
 };
-use shoal_forge_types::{backends::ForgeKind, items::dependency::Recorded};
+use shoal_forge_types::{
+    activity::view::DependentItem, backends::ForgeKind, items::dependency::Recorded,
+};
 
 fn reply(status: u16, body: Value) -> Reply {
     (status, Vec::new(), body.to_string().into_bytes())
@@ -51,7 +53,7 @@ fn lines(server: &Server) -> Vec<String> {
 
 #[test]
 fn listed_blockers_are_issues_and_prs_and_unreadable_ones_are_left_out() {
-    let issue = json!({"number": 3, "state": "closed", "pull_request": null,
+    let issue = json!({"number": 3, "state": "closed", "title": "Crash", "pull_request": null,
         "repository": {"full_name": "other/repo"}});
     let pull = json!({"number": 5, "state": "open", "pull_request": {"merged": false},
         "repository": {"full_name": "team/repo"}});
@@ -63,6 +65,7 @@ fn listed_blockers_are_issues_and_prs_and_unreadable_ones_are_left_out() {
             path: "other/repo".into(),
             kind: LinkKind::Issue,
             number: 3,
+            title: "Crash".into(),
             open: false,
             id: None,
         })
@@ -186,4 +189,26 @@ async fn a_missing_issue_fails_where_dependencies_are_on() {
     let listed = repo.issue_dependencies(&account, IssueNumber::new(4)).await;
     let error = format!("{:#}", listed.unwrap_err());
     assert!(error.contains("HTTP 404"), "{error}");
+}
+
+#[tokio::test]
+async fn dependents_list_the_blockers_and_the_blocked_issues_with_titles() {
+    let (server, repo) = forge(|request| match asked(request) {
+        "/issues/4/dependencies" => reply(200, json!([listed_blocker()])),
+        "/issues/4/blocks" => reply(
+            200,
+            json!([{"number": 9, "state": "closed", "title": "Release",
+                "pull_request": null, "repository": {"full_name": "team/repo"}}]),
+        ),
+        _ => reply(404, json!({"message": "Not Found"})),
+    });
+    let account = agent_on(&server, "token");
+    let dependents = repo.issue_dependents(&account, IssueNumber::new(4)).await;
+    let dependents = dependents.unwrap().expect("Forgejo records dependencies");
+    let item = |item: &DependentItem| (item.url.number().get(), item.title.clone(), item.open);
+    let blocked_by: Vec<_> = dependents.blocked_by.iter().map(item).collect();
+    assert_eq!(blocked_by, [(3, String::new(), true)]);
+    let blocks: Vec<_> = dependents.blocks.iter().map(item).collect();
+    assert_eq!(blocks, [(9, "Release".to_owned(), false)]);
+    assert_eq!(dependents.blocks[0].url.repository().path, "team/repo");
 }

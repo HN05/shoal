@@ -10,7 +10,7 @@ use shoal_forge_types::backends::ForgeKind;
 #[test]
 fn listed_blockers_are_the_is_blocked_by_links_with_their_ids() {
     let link = json!({"issue_link_id": 77, "iid": 3, "state": "closed",
-        "link_type": "is_blocked_by",
+        "link_type": "is_blocked_by", "title": "Crash",
         "web_url": "https://gitlab.example/group/sub/project/-/issues/3"});
     assert_eq!(
         listed(&link).unwrap(),
@@ -18,6 +18,7 @@ fn listed_blockers_are_the_is_blocked_by_links_with_their_ids() {
             path: "group/sub/project".into(),
             kind: LinkKind::Issue,
             number: 3,
+            title: "Crash".into(),
             open: false,
             id: Some(77),
         }
@@ -73,7 +74,7 @@ fn a_plan_without_blocking_links_refuses_them() {
 }
 
 #[tokio::test]
-async fn listing_keeps_only_links_that_block_the_issue() {
+async fn listing_keeps_only_blocking_links_by_their_direction() {
     let links = json!([
         {"issue_link_id": 1, "iid": 3, "state": "opened", "link_type": "is_blocked_by",
             "web_url": "https://gitlab.example/team/repo/-/issues/3"},
@@ -92,4 +93,10 @@ async fn listing_keeps_only_links_that_block_the_issue() {
         .collect();
     assert_eq!(numbers, [(3, Some(1))]);
     assert_eq!(listed[0].blocker.repository().host, server.host);
+    let dependents = repo.issue_dependents(&account, IssueNumber::new(4)).await;
+    let dependents = dependents.unwrap().expect("GitLab records dependencies");
+    let blocks: Vec<_> = (dependents.blocks.iter())
+        .map(|item| item.url.number().get())
+        .collect();
+    assert_eq!(blocks, [5]);
 }
