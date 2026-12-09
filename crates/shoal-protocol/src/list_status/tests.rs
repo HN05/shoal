@@ -219,7 +219,7 @@ fn a_preparation_waiting_for_blockers_shows_blocked() {
     let blockers = PreparationWait::Blockers {
         blocked_by: vec!["api".into()],
     };
-    assert_eq!(preparing(Some(blockers)), ListStatus::Blocked);
+    assert_eq!(preparing(Some(blockers)), ListStatus::PreparationBlocked);
     assert_eq!(
         preparing(Some(PreparationWait::Disk)),
         ListStatus::Preparing

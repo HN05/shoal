@@ -608,6 +608,7 @@ pub(super) fn takes_children(status: ListStatus) -> bool {
     !matches!(
         status,
         ListStatus::Preparing
+            | ListStatus::PreparationBlocked
             | ListStatus::Stopping
             | ListStatus::Removing
             | ListStatus::Moving

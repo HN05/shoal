@@ -31,6 +31,7 @@ impl ListStatusStyle for ListStatus {
             | Self::Updating
             | Self::Stopped
             | Self::Blocked
+            | Self::PreparationBlocked
             | Self::Starting => Style::Warning,
         }
     }

@@ -32,9 +32,11 @@ shoal_states::states! {
         /// A move to another machine carries it.
         Moving => "moving",
         Queued => "queued",
-        /// Its progress records what blocks it, or its preparation waits
-        /// for the blockers of the agent that opens it.
+        /// Its progress records what blocks it.
         Blocked => "blocked",
+        /// Its preparation waits for the blockers of the agent that opens
+        /// it, before it creates the worktree; it shows as blocked.
+        PreparationBlocked => "preparation-blocked",
         Waiting => "waiting",
         /// An agent Shoal stopped and brings back on its own, or an idle
         /// one `shoal sleep` put to sleep.
@@ -51,7 +53,7 @@ impl ListStatus {
         match space.space_state.presence {
             Presence::Ready => Self::of_ready(space),
             Presence::Preparing if space.worktree().is_some_and(Worktree::waits_for_blockers) => {
-                Self::Blocked
+                Self::PreparationBlocked
             }
             Presence::Preparing => Self::Preparing,
             Presence::Stopping => Self::Stopping,
@@ -165,7 +167,7 @@ impl ListStatus {
             Self::Failed => "failed",
             Self::Stopped => "stopped",
             Self::NeedsInput => "needs input",
-            Self::Blocked => "blocked",
+            Self::Blocked | Self::PreparationBlocked => "blocked",
             Self::Finished => "finished",
             Self::Ready => "ready",
             Self::Working => "working",
@@ -187,6 +189,7 @@ impl ListStatus {
             Self::Waiting
             | Self::Asleep
             | Self::Blocked
+            | Self::PreparationBlocked
             | Self::Finished
             | Self::Inactive
             | Self::Queued => Group::Quiet,

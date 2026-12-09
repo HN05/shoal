@@ -3964,6 +3964,7 @@
         "moving",
         "queued",
         "blocked",
+        "preparation-blocked",
         "waiting",
         "asleep",
         "inactive",
