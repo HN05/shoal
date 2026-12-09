@@ -257,19 +257,22 @@ names its responsibility.
   daemon.
 - Forge requests live in `shoal-forge`. The forge data the protocol carries,
   with the logic that reads it without a request or the daemon's state, lives
-  in `shoal-forge-types`, at the module path the type has in `shoal-forge`.
+  in `shoal-forge-types`. So do the logins requests sign in with and each
+  forge's sign-in scheme, which config builds and reads without a request.
+  Each type there keeps the module path it has in `shoal-forge`.
   `shoal-forge` re-exports none of it and adds its requests as each module's
   extension trait.
 - `shoal-forge` takes the account to act as. Scope, approvals, identity choice
   and workspace records stay in the daemon.
 - What one forge does its own way belongs in its implementation of a trait,
-  never in a match on the forge kind: `Routes` in `shoal-forge-types` where
-  reading a URL needs it, or else the trait of the `shoal-forge` module that
-  covers it, such as `transport`'s `Backend`. Each forge implements those in
-  its module under `backends`, which no other module names. What a family of
-  forges does alike belongs in blanket impls over the family's trait, never in
-  each member's impl. Reading an issue, PR or run by its kind goes through
-  `ForgeRepo`'s one operation for it.
+  never in a match on the forge kind: `Routes` or `SignIn` in
+  `shoal-forge-types` where reading a URL or signing in needs it, or else the
+  trait of the `shoal-forge` module that covers it, such as `transport`'s
+  `Backend`. Each forge implements those in its module under `backends`, which
+  no other module names. What a family of forges does alike belongs in blanket
+  impls over the family's trait, never in each member's impl. Reading an
+  issue, PR or run by its kind goes through `ForgeRepo`'s one operation for
+  it.
 
 ### Command line
 

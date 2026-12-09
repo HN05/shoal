@@ -1,5 +1,6 @@
 //! Forge data that needs no request: repositories and items read from their
-//! URLs, and the data `shoal-forge`'s requests return.
+//! URLs, the data `shoal-forge`'s requests return, and the logins and
+//! sign-in schemes those requests sign in with.
 pub mod activity;
 pub mod backends;
 pub mod branches;

@@ -1,7 +1,7 @@
 [package]
 name = "shoal-forge-types"
 version = "0.1.0"
-description = "Forge repositories, items and the data their requests return, read without a request"
+description = "Forge repositories, items, the data their requests return and the logins they sign in with, read without a request"
 publish = false
 edition.workspace = true
 rust-version.workspace = true

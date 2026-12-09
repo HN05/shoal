@@ -1,8 +1,9 @@
 # Forges
 
-This file covers `shoal-forge`: which forge serves a host, the accounts
-requests act as, item references, forge reads and writes, branch deletion and
-other repositories. The [issues reference](../reference/issues.md) says what
+This file covers `shoal-forge` and the forge data and logins of
+`shoal-forge-types`: which forge serves a host, the accounts requests act as,
+item references, forge reads and writes, branch deletion and other
+repositories. The [issues reference](../reference/issues.md) says what
 the `issue`, `pr` and `forge` commands do.
 
 ## Requests through the daemon
