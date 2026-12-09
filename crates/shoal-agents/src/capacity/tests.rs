@@ -445,6 +445,14 @@ fn without_memory_readings_no_start_waits_for_the_stagger() {
         matches!(room(sample(20 * GIB), recent, &settings), Room::Free { .. }),
         "a recent start staggers nothing"
     );
+    // No idle exception either, whose first start would hold the rest of the
+    // pass.
+    for room in [
+        super::room(sample(20 * GIB), Agents::default(), &settings),
+        measured_room(sample(20 * GIB), recent, &settings),
+    ] {
+        assert!(matches!(room, Room::Free { .. }), "{room:?}");
+    }
     // Disk still holds a start beside running work.
     let low_disk = HostSample {
         disk_free: Some(settings.warning.disk_free_bytes() - 1),

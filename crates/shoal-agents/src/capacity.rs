@@ -528,13 +528,16 @@ pub fn room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
 /// job, command or seed build running and memory healthy, one starts
 /// whatever it is expected to use: the agents it runs beside free no memory
 /// by its waiting, so it would wait for good. Low disk holds back every one,
-/// the first too.
+/// the first too. With memory protection off, that exception does not apply.
 pub fn measured_room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
     if blocked(sample, settings) {
         return Room::Held(HeldBy::Reading);
     }
     if disk(sample.disk_free, settings) != Disk::Healthy {
         return Room::Held(HeldBy::Disk);
+    }
+    if !settings.memory.enabled {
+        return free_room(sample, agents, settings);
     }
     if agents.jobs + agents.commands == 0 && sample.memory == MemoryState::Healthy {
         return Room::Idle;
