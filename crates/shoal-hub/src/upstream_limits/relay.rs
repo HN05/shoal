@@ -60,10 +60,24 @@ impl Relay {
 
     /// Drop what `machine` reported, once the hub revoked it or it left.
     pub(crate) fn forget(&self, machine: &MemberId) {
-        if self.lock().remove(machine).is_some() {
-            let machine = machine.clone();
-            let _ = self.news.send(LimitNews::Dropped { machine });
+        self.forget_while(machine, || true);
+    }
+
+    /// Drop what `machine` reported while `unlinked` says no link of it is
+    /// open, as once its link ended: a machine that cannot answer for its
+    /// limit would hold the others' agents with nobody to probe it. It asks
+    /// under the relay's lock, where a new link's report asks
+    /// [`Self::report_while`], so a teardown cannot drop what a link that
+    /// opened meanwhile reported.
+    pub(crate) fn forget_while(&self, machine: &MemberId, unlinked: impl FnOnce() -> bool) {
+        let mut machines = self.lock();
+        if !machines.contains_key(machine) || !unlinked() {
+            return;
         }
+        machines.remove(machine);
+        let machine = machine.clone();
+        // Without a follower, nobody misses the news.
+        let _ = self.news.send(LimitNews::Dropped { machine });
     }
 
     /// Start following the limits as `machine`.

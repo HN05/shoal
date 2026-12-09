@@ -526,10 +526,14 @@ of an agent's own login stays on its machine.
   limit's end needs no report of its own, since the limit carries it.
 - The hub keeps each machine's report in memory and writes the others' on a
   stream each member keeps open on its link: all of them, then each change.
-  It drops a revoked or departed machine's report. The hub's own machine
-  reports and follows through the hub's copies.
-- A member keeps what it last heard while its link is down, and goes on
-  probing and lifting by itself.
+  The hub's own machine reports and follows through the hub's copies.
+- The hub drops a machine's report once its link ends, or the hub revokes
+  it. A machine that cannot answer for its limit would otherwise hold the
+  others' agents until the limit's end, which may be days away, and only the
+  machine that met a limit keeps a request to probe it with. The others'
+  agents then start, and meet the limit themselves if it still stands.
+- A member keeps what it last heard while its own link is down, and goes on
+  probing and lifting by itself. It forgets it once it leaves the hub.
 
 Each machine merges the reports of a key itself. The newer limit replaces an
 older one, and a limit stands while its end has not passed and no lift came

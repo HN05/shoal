@@ -178,8 +178,8 @@ impl Hub {
     }
 
     /// Make `change` to this machine's membership, then stop numbering from
-    /// a hub's sequence and forget the other machines' alerts unless it is
-    /// still a member of a hub.
+    /// a hub's sequence and forget the other machines' alerts and upstream
+    /// limits unless it is still a member of a hub.
     pub(super) async fn forget_hub_unless_joined(
         &self,
         change: impl FnOnce(&Write<'_>) -> Result<()> + Send + 'static,
@@ -192,6 +192,7 @@ impl Hub {
             .await?;
         if forgot {
             self.notifications.forget_copies();
+            self.shared_limits.forget_others();
         }
         Ok(())
     }

@@ -70,6 +70,17 @@ fn a_late_report_of_a_closed_link_changes_nothing() {
 }
 
 #[test]
+fn a_link_that_opened_meanwhile_keeps_its_machines_report() {
+    let relay = Relay::default();
+    reported(&relay, "b", probed(2));
+    relay.forget_while(&MemberId::from("b"), || false);
+    let following = relay.follow(&MemberId::from("a"));
+    assert_eq!(carried(&following.first), [("b".to_owned(), probed(2))]);
+    relay.forget_while(&MemberId::from("b"), || true);
+    assert_eq!(carried(&relay.follow(&MemberId::from("a")).first), []);
+}
+
+#[test]
 fn a_revoked_machines_report_goes() {
     let relay = Relay::default();
     reported(&relay, "b", probed(2));

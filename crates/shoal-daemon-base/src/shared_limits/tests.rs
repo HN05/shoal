@@ -28,6 +28,14 @@ fn a_whole_report_replaces_every_machine_and_a_drop_removes_one() {
 }
 
 #[test]
+fn leaving_the_hub_forgets_every_other_machine() {
+    let shared = SharedLimits::default();
+    shared.take(LimitNews::Whole(vec![machine("a")]));
+    shared.forget_others();
+    assert_eq!(machines(&shared), Vec::<String>::new());
+}
+
+#[test]
 fn an_unchanged_report_tells_nobody() {
     let shared = SharedLimits::default();
     let mut reports = shared.reports();
