@@ -9,7 +9,7 @@ use crate::{
     sessions::{Origin, OriginExt as _},
     terminal::Session,
 };
-use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::space_names::SpaceSelector;
 
 /// An attach's steps for a caller that does its own way what `attaching`
 /// does, calling the daemon at `paths`.
@@ -25,20 +25,18 @@ impl<A: Attaching> Steps<'_, A> {
     /// picked, taken once the agent there runs. With no session named and
     /// none showing an agent, an agent that sleeps wakes first, and a
     /// stopped one when no session is left to attach to; a session where
-    /// Shoal stopped the agent wakes it. For a user on another machine, a
-    /// refusal names `machine`, this one.
+    /// Shoal stopped the agent wakes it.
     pub async fn awake_session(
         &self,
         target: Target,
         named: Option<String>,
-        machine: Option<&str>,
     ) -> Result<(Target, Session)> {
         let sessions = target.sessions(self.paths).await?;
         let shows_agent = sessions.iter().any(|session| session.agent.is_some());
         if named.is_none() && !shows_agent && self.wake(&target, sessions.is_empty()).await? {
             return self.awaited(target, None).await;
         }
-        let chosen = self.chosen(&target, named, &sessions, machine)?.clone();
+        let chosen = self.chosen(&target, named, &sessions)?.clone();
         let (Some(execution), Some(protection)) = (&chosen.execution, &chosen.stopped) else {
             return Ok((target, chosen));
         };
@@ -49,14 +47,12 @@ impl<A: Attaching> Steps<'_, A> {
     }
 
     /// The one of `target`'s `sessions` that `named` names, else the only
-    /// one [`offered`] offers, or one picked among them; for a user on
-    /// another machine, a refusal names `machine`, this one.
+    /// one [`offered`] offers, or one picked among them.
     fn chosen<'s>(
         &self,
         target: &Target,
         named: Option<String>,
         sessions: &'s [Session],
-        machine: Option<&str>,
     ) -> Result<&'s Session> {
         if let Some(name) = named {
             return sessions
@@ -65,7 +61,7 @@ impl<A: Attaching> Steps<'_, A> {
                 .with_context(|| format!("{} has no session {name}", target.name()));
         }
         match offered(sessions).as_slice() {
-            [] => bail!("{}", target.without_sessions(machine)),
+            [] => bail!("{}", target.without_sessions()),
             [only] => Ok(only),
             several => self.attaching.pick_session(several),
         }
@@ -93,8 +89,7 @@ impl<A: Attaching> Steps<'_, A> {
 
     /// Resume `target`'s agent at once, as `shoal resume --now` does, and
     /// wait for the restore or launch it starts through the queue; whether
-    /// it had one to resume, refusing a resume that found only stopped
-    /// commands.
+    /// it had one to resume.
     async fn resume_now(&self, target: &Target) -> Result<bool> {
         let resume = AgentResume {
             now: true,
@@ -105,7 +100,7 @@ impl<A: Attaching> Steps<'_, A> {
         let request = crate::client::agents::resume(SpaceSelector::id(target.id()), resume);
         let outcome = request.send(self.paths).await?;
         self.report_commands(target, &outcome);
-        if !resumed(target.name(), outcome)? {
+        if !resumed(&outcome) {
             return Ok(false);
         }
         // A restore whose agent registered already left the queue, which
@@ -191,14 +186,12 @@ impl<A: Attaching> Steps<'_, A> {
     }
 }
 
-/// Whether the resume of the agent of the space `name` started one, as its
-/// `outcome` says, refusing one that found only stopped commands, which
-/// an attach shows no session of.
-fn resumed(name: &SpaceName, outcome: ResumeOutcome) -> Result<bool> {
+/// Whether a resume started an agent, as its `outcome` says: stopped
+/// commands alone start none.
+fn resumed(outcome: &ResumeOutcome) -> bool {
     match outcome {
-        ResumeOutcome::Continued { .. } | ResumeOutcome::Queued { .. } => Ok(true),
-        ResumeOutcome::Commands { .. } => bail!("{name} has no stopped agent to resume"),
-        ResumeOutcome::Nothing { .. } => Ok(false),
+        ResumeOutcome::Continued { .. } | ResumeOutcome::Queued { .. } => true,
+        ResumeOutcome::Commands { .. } | ResumeOutcome::Nothing { .. } => false,
     }
 }
 

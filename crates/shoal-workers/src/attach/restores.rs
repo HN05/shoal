@@ -42,16 +42,11 @@ impl<A: Attaching> Steps<'_, A> {
     }
 
     /// The session the agent the start of `entry` started runs in, once it
-    /// runs there, as `queue start --attach` attaches to it, for a viewer
-    /// on `machine` when another machine's.
-    pub(super) async fn started_session(
-        &self,
-        entry: &QueueEntry,
-        machine: Option<&str>,
-    ) -> Result<(Target, Session)> {
+    /// runs there, as `queue start --attach` attaches to it.
+    pub(super) async fn started_session(&self, entry: &QueueEntry) -> Result<(Target, Session)> {
         let (workspace, session) = entry_session(self.paths, entry, None).await?;
         let target = Target::by_id(self.paths, workspace).await?;
-        self.awake_session(target, Some(session), machine).await
+        self.awake_session(target, Some(session)).await
     }
 
     /// Wait until the agent a launch is starting in the space `space` runs

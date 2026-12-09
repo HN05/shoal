@@ -54,7 +54,7 @@ pub async fn here(
         env: caller.env,
         attaching,
     };
-    let (mut target, mut session) = steps.awake_session(target, session, None).await?;
+    let (mut target, mut session) = steps.awake_session(target, session).await?;
     loop {
         let number = target.number().to_string();
         if crate::terminal::attach(&number, &session, caller.env).await? {

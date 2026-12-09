@@ -263,9 +263,12 @@ there, as `shoal queue start --attach` does.
 Without a session that shows an agent, attaching starts the restore an asleep
 agent waits for. Otherwise it waits for the agent a launch is starting there,
 even when the place opened for that agent already has a session. Without any
-session left, it resumes the agent as `shoal resume --now` does, and refuses a
-space with only stopped commands. Neither starts a second agent
-beside one whose wrapper waits.
+session left, it resumes the agent as `shoal resume --now` does. Neither starts
+a second agent beside one whose wrapper waits.
+
+When no session is left to attach to, the attach is refused. A workspace
+without an agent is refused naming `shoal start --in`, which starts one. A chat
+whose agent runs in an app, such as Happy, is refused naming the app.
 
 A session whose agent stopped without a restore in the queue says why the agent
 stopped and what restores it.
@@ -295,9 +298,6 @@ Rex server under the label your machine's Rex reports. Your terminal gets its
 shell back. When your app does not connect there, the attach is refused, naming
 the address to add in Rex. Without a Rex app here, the refusal says to open
 Rex.
-
-A space with no session there, such as a chat in the Happy app, is refused. The
-refusal names its machine and `shoal move`.
 
 When the link drops, that machine hangs up the terminal, so its client
 detaches and the session keeps running. Your terminal says so on one line and

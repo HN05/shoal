@@ -2,7 +2,9 @@
 //! sessions open where it recorded the space's agents.
 use anyhow::Result;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_protocol::{space_names::SpaceName, space_names::SpaceSelector, status::Inspection};
+use shoal_protocol::{
+    agent::Agent, space_names::SpaceName, space_names::SpaceSelector, status::Inspection,
+};
 
 use crate::{
     client::connection::CommandPaths,
@@ -90,32 +92,34 @@ impl Target {
         }
     }
 
-    /// Why there is nothing to attach to, and for a chat where it runs
-    /// instead; for a user on another machine, that it runs on `machine`.
-    pub(super) fn without_sessions(&self, machine: Option<&str>) -> String {
-        let without = self.without_sessions_here();
-        match machine {
-            Some(machine) => format!(
-                "{without}; it runs on machine {machine}: attach there, or move it to your machine with shoal move"
-            ),
-            None => without,
+    fn agent(&self) -> Option<&Agent> {
+        match self {
+            Self::Workspace(inspection) => inspection.workspace.agent.as_ref(),
+            Self::Chat(chat) => chat.agent.as_ref(),
         }
     }
 
-    fn without_sessions_here(&self) -> String {
-        match self {
-            Self::Workspace(inspection) => {
-                format!("{} has no agent sessions", inspection.workspace.name)
-            }
-            Self::Chat(chat) => match chat.agent.as_ref().and_then(crate::agents::chat_place) {
-                Some(place) => {
-                    format!("{} runs in {place}; it has no session to attach", chat.name)
-                }
-                None => format!(
-                    "{} has no session to attach; it runs in the terminal that started it",
-                    chat.name
+    /// Why the target shows no session to attach to, where no agent of it
+    /// waits to start or restore either.
+    pub(super) fn without_sessions(&self) -> String {
+        let space = format!("space {} {}", self.number(), self.name());
+        let Some(agent) = self.agent() else {
+            return match self {
+                Self::Workspace(_) => format!(
+                    "{space} has no agent; shoal start --in {} starts one",
+                    self.number()
                 ),
-            },
+                Self::Chat(_) => format!("{space} has no agent"),
+            };
+        };
+        match (self, crate::agents::chat_place(agent)) {
+            (Self::Workspace(_), _) => format!("{space}'s agent has no session to attach"),
+            (Self::Chat(_), Some(app)) => {
+                format!("{space} runs in {app}, which has no session to attach; open it there")
+            }
+            (Self::Chat(_), None) => format!(
+                "{space} has no session to attach; its agent runs in the terminal that started it"
+            ),
         }
     }
 
@@ -130,3 +134,6 @@ impl Target {
         )
     }
 }
+
+#[cfg(test)]
+mod tests;

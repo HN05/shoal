@@ -58,9 +58,7 @@ fn an_attach_offers_only_the_sessions_of_the_agent_while_one_shows_it() {
 }
 
 #[test]
-fn an_attach_waits_for_what_its_resume_started_and_refuses_stopped_commands() {
-    let name = SpaceName::from("work");
-    let outcome = |outcome| resumed(&name, outcome).map_err(|error| format!("{error:#}"));
+fn an_attach_waits_only_for_an_agent_its_resume_started() {
     let queued = ResumeOutcome::Queued {
         entries: Vec::new(),
         commands: Vec::new(),
@@ -72,7 +70,7 @@ fn an_attach_waits_for_what_its_resume_started_and_refuses_stopped_commands() {
         commands: vec![vec!["cargo".into(), "test".into()]],
     };
 
-    assert_eq!(outcome(queued), Ok(true));
-    assert_eq!(outcome(nothing), Ok(false));
-    assert!(outcome(commands).is_err());
+    assert!(resumed(&queued));
+    assert!(!resumed(&nothing));
+    assert!(!resumed(&commands));
 }
