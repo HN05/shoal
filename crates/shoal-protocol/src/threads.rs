@@ -1,5 +1,3 @@
-//! Threads, the conversations between an opener and a holder, with their
-//! posts and typed resolutions.
 use std::{fmt, str::FromStr};
 
 use anyhow::{Result, bail};
@@ -21,22 +19,14 @@ pub const MAX_POST_LEN: usize = crate::validate::MAX_AGENT_MESSAGE_LEN;
 pub const MAX_THREAD_BYTES: usize = crate::protocol::MAX_FRAME - 8 * 1024;
 
 states!(
-    /// What a thread is for, which decides the outcomes it takes.
     ThreadKind: ValueEnum {
-        /// Its opener asks, and its holder answers.
         Question => "question",
-        /// Its opener asks its holder to do something, such as implement
-        /// the code its posts point at, and accepts the work once done.
         Request => "request",
-        /// A reviewer's finding on the holder's code, which Shoal opens for
-        /// a local review and its holder resolves, or a comment of a review
-        /// the user or a space writes, which its opener resolves.
         Review => "review",
     }
 );
 
 states!(
-    /// An outcome's name, as `shoal thread resolve` takes it.
     OutcomeKind: ValueEnum {
         Answered => "answered",
         Done => "done",
@@ -51,8 +41,6 @@ states!(
 );
 
 states!(
-    /// Why Shoal closed a thread: a space that opened or held it finished
-    /// its work, or was removed.
     CloseCause {
         Completion => "completion",
         Removal => "removal",
@@ -60,17 +48,13 @@ states!(
 );
 
 states!(
-    /// Which side of a thread a post came from.
     Side {
-        /// Whoever opened the thread.
         Opener => "opener",
-        /// Whoever held it when the post came.
         Holder => "holder",
     }
 );
 
 impl Side {
-    /// The side across from this one.
     pub fn other(self) -> Self {
         match self {
             Self::Opener => Self::Holder,
@@ -80,7 +64,6 @@ impl Side {
 }
 
 states!(
-    /// Which threads a listing shows.
     ThreadState: ValueEnum {
         Open => "open",
         Resolved => "resolved",
@@ -88,37 +71,34 @@ states!(
     }
 );
 
-/// How a thread was settled; each outcome carries what it needs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "kebab-case")]
 pub enum Outcome {
-    /// A question got its answer.
     Answered,
-    /// A request's work was made and its opener accepted it.
     Done,
-    /// A finding's code was changed to address it; the next review checks
-    /// it against the edits made for the thread.
     Fixed,
-    /// A finding's claim is wrong.
-    FalsePositive { reason: String },
-    /// A finding's claim holds, but the code is not changed.
-    WontFix { reason: String },
-    /// A finding's claim holds and the work of an issue fixes it.
-    Deferred { issue: String },
-    /// Another thread asks the same.
-    Duplicate { of: ItemNumber },
-    /// Its opener no longer needs it.
+    FalsePositive {
+        reason: String,
+    },
+    WontFix {
+        reason: String,
+    },
+    Deferred {
+        issue: String,
+    },
+    Duplicate {
+        of: ItemNumber,
+    },
     Withdrawn {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
-    /// Shoal closed it when a space that took part finished or went.
-    Closed { cause: CloseCause },
+    Closed {
+        cause: CloseCause,
+    },
 }
 
 impl Outcome {
-    /// Refuses an outcome the thread's kind does not take, missing or extra
-    /// data, and `closed`, which only Shoal sets.
     pub fn new(
         thread: ThreadKind,
         kind: OutcomeKind,
@@ -163,7 +143,6 @@ impl Outcome {
         }
     }
 
-    /// The outcome with its data, as one line.
     pub fn describe(&self) -> String {
         match self {
             Self::Answered => "answered".into(),
@@ -188,7 +167,6 @@ impl Outcome {
 }
 
 impl OutcomeKind {
-    /// The options the outcome takes.
     fn data(self) -> &'static str {
         match self {
             Self::Answered | Self::Done | Self::Fixed => "nothing",
@@ -202,7 +180,6 @@ impl OutcomeKind {
 }
 
 impl ThreadKind {
-    /// The outcome it is settled with once it got what it asked.
     pub fn settled(self) -> OutcomeKind {
         match self {
             Self::Question => OutcomeKind::Answered,
@@ -211,7 +188,6 @@ impl ThreadKind {
         }
     }
 
-    /// Whether a thread of this kind may end with `outcome`.
     pub fn takes(self, outcome: OutcomeKind) -> bool {
         match outcome {
             OutcomeKind::Answered => self == Self::Question,
@@ -225,9 +201,6 @@ impl ThreadKind {
     }
 }
 
-/// A space a thread names: by its ID, and by its name and number while it
-/// exists here, or as Shoal found them when the thread named a space of
-/// another machine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ThreadSpace {
     pub id: SpaceId,
@@ -238,7 +211,6 @@ pub struct ThreadSpace {
 }
 
 impl ThreadSpace {
-    /// The space `id` of this machine, which its record here names.
     pub fn here(id: SpaceId) -> Self {
         Self {
             id,
@@ -247,7 +219,6 @@ impl ThreadSpace {
         }
     }
 
-    /// The space `space` of this machine, by its number and name.
     pub fn of(space: &Space) -> Self {
         Self {
             id: space.id.clone(),
@@ -256,7 +227,6 @@ impl ThreadSpace {
         }
     }
 
-    /// The space `located`, by the number and name it has there.
     pub fn located(located: Located) -> Self {
         match located {
             Located::Here(space) => Self::of(&space),
@@ -268,7 +238,6 @@ impl ThreadSpace {
         }
     }
 
-    /// The space as text names it: its number and name while it has them.
     pub fn label(&self) -> String {
         match (self.number, &self.name) {
             (Some(number), Some(name)) => crate::space_names::label(number, name),
@@ -278,7 +247,6 @@ impl ThreadSpace {
     }
 }
 
-/// Who holds a thread: the user or a space.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Holder {
@@ -287,7 +255,6 @@ pub enum Holder {
 }
 
 impl Holder {
-    /// The space it names, unless it is the user.
     pub fn space(&self) -> Option<&ThreadSpace> {
         match self {
             Self::User => None,
@@ -295,7 +262,6 @@ impl Holder {
         }
     }
 
-    /// Whether it is the party `party`, the root at space 0 for the user.
     pub fn is(&self, party: &SpaceId) -> bool {
         match self {
             Self::User => party.is_root(),
@@ -311,9 +277,6 @@ impl Holder {
     }
 }
 
-/// What a new post says: its Markdown text, and optionally a surface it
-/// offers, an interface to pick or fill in, or the action of the other
-/// side's surface it answers.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NewPost {
     pub text: String,
@@ -323,15 +286,12 @@ pub struct NewPost {
     pub answer: Option<Answer>,
 }
 
-/// An answer to a surface: one of its actions, with the values entered for
-/// the inputs it takes.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Answer {
     /// The post whose surface it answers. A new post without one answers
     /// the latest surface the other side posted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post: Option<i64>,
-    /// The action's id.
     pub action: String,
     /// A new post's values by input key; a recorded answer's whole context
     /// of the action, as its event carries it.
@@ -339,7 +299,6 @@ pub struct Answer {
     pub values: serde_json::Map<String, serde_json::Value>,
 }
 
-/// A post in a thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Post {
     pub id: i64,
@@ -349,34 +308,25 @@ pub struct Post {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<Side>,
     pub sender: Sender,
-    /// The space that sent it, unless the user or Shoal did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space: Option<ThreadSpace>,
     #[serde(flatten)]
     pub post: NewPost,
-    /// The files sent with it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<crate::files::SentFile>,
-    /// The places in code it points at.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub code: Vec<crate::code::CodeRef>,
-    /// The edits it points at, where Shoal followed them to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edits: Vec<crate::edits::EditDiff>,
-    /// Whether it is the final message of a turn in the sender's chat.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_chat: bool,
-    /// Whom it forwarded its side's role in the thread to, with its text as
-    /// the note.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forwarded_to: Option<Holder>,
-    /// The alert that carried it to whom it was for, until delivered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alert: Option<crate::alerts::MarkedAlert>,
 }
 
 impl Post {
-    /// Who sent it, as text names them.
     pub fn author(&self) -> String {
         match (&self.space, self.sender) {
             (Some(space), _) => space.label(),
@@ -385,25 +335,16 @@ impl Post {
         }
     }
 
-    /// Whether it says something to the other side, rather than forwarding
-    /// the thread.
     pub fn speaks(&self) -> bool {
         self.forwarded_to.is_none()
     }
 }
 
-/// Where a thread stands for editors, which draw it around its code; it
-/// comes from its posts and resolution, not a record of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThreadStatus {
-    /// Open, and its holder's agent works for it: its edits go to it.
     Working,
-    /// Open, and its last post is its opener's: its holder's turn.
     Queued,
-    /// Open, and its last post is its holder's, or it has none: its
-    /// opener's turn.
     Waiting,
-    /// Resolved with this outcome.
     Resolved(OutcomeKind),
 }
 
@@ -418,8 +359,6 @@ impl fmt::Display for ThreadStatus {
     }
 }
 
-/// How a thread is to be settled, as `shoal thread resolve` names it: an
-/// outcome with its data, or none to reopen it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Resolving {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -433,14 +372,13 @@ pub struct Resolving {
 }
 
 impl Resolving {
-    /// Whether it names any outcome data, which reopening takes none of.
     pub fn has_data(&self) -> bool {
         self.of.is_some() || self.reason.is_some() || self.issue.is_some()
     }
 }
 
-/// What a thread opens with. Without text or code it opens empty; with
-/// code alone its opening post is its name.
+/// Without text or code a thread opens empty; with code alone its opening
+/// post is its name.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ThreadOpening {
     pub name: String,
@@ -453,7 +391,6 @@ pub struct ThreadOpening {
 }
 
 impl ThreadOpening {
-    /// An empty thread named `name`.
     pub fn named(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -461,7 +398,6 @@ impl ThreadOpening {
         }
     }
 
-    /// The text of its opening post, none for an empty thread.
     pub fn post_text(&self) -> Option<&str> {
         match (&self.body, self.code.is_empty()) {
             (Some(body), _) => Some(body),
@@ -471,29 +407,21 @@ impl ThreadOpening {
     }
 }
 
-/// What a `review` thread is about: the review that opened it, while it
-/// exists, and how much its finding matters, as its reviewer or writer
-/// judged it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Finding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub severity: Option<crate::reviews::Severity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<crate::reviews::ReviewId>,
-    /// Whether a reviewer agent raised it, so its holder settles it with a
-    /// typed outcome, as a finding of Shoal's earlier reviewer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reviewer: bool,
 }
 
-/// How a thread was settled, by whom and when.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Resolution {
     #[serde(flatten)]
     pub outcome: Outcome,
     pub by: Sender,
-    /// The space that resolved it, or whose completion or removal closed
-    /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_space: Option<SpaceId>,
     pub resolved_at: crate::time::UnixTime,
@@ -503,24 +431,16 @@ pub struct Resolution {
 pub struct Thread {
     /// Its record's ID, which outlasts a change of its number.
     pub id: i64,
-    /// Its number: the space it is numbered in, then its own.
     #[serde(flatten, serialize_with = "crate::item_numbers::as_thread::serialize")]
     #[schemars(schema_with = "crate::item_numbers::as_thread::schema")]
     pub number: ItemNumber,
-    /// The space it is numbered in: its opener's, or the space the user or
-    /// Shoal opened it with.
     pub space_id: SpaceId,
-    /// That space's current name.
     pub space: SpaceName,
     pub kind: ThreadKind,
-    /// A `review` thread's finding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finding: Option<Finding>,
     pub name: String,
     pub opener: Sender,
-    /// The space that opened it, for a thread a space opened: the one it is
-    /// numbered in, or for a comment of a space's review of a workspace on
-    /// another machine, that space, as the hub listed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opener_space: Option<ThreadSpace>,
     pub holder: Holder,
@@ -529,22 +449,15 @@ pub struct Thread {
     pub posts: Vec<Post>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolution: Option<Resolution>,
-    /// Whether its holder's agent works for it now, having switched to it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub working: bool,
-    /// Whether its posts are held, as a pending review's are, which reach
-    /// nobody until the review is submitted.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
-    /// What agents changed for it, one entry per turn, which its history
-    /// shows between its posts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edits: Vec<crate::edits::EditEntry>,
 }
 
 impl Thread {
-    /// Its posts' files as a machine other than `machine`, which keeps
-    /// them, sees them.
     pub fn files_kept_on(&mut self, machine: &str) {
         for file in self.posts.iter_mut().flat_map(|post| &mut post.files) {
             file.copy.kept_on(machine);
@@ -565,8 +478,6 @@ impl Thread {
         Some(self.last_turn()?.side?.other())
     }
 
-    /// The posts after the post `id` that answer it: those that speak from
-    /// a side other than its own; none when it has no post `id`.
     pub fn replies_to(&self, id: i64) -> Option<impl Iterator<Item = &Post>> {
         let side = self.posts.iter().find(|post| post.id == id)?.side;
         Some((self.posts.iter()).filter(move |post| {
@@ -574,7 +485,6 @@ impl Thread {
         }))
     }
 
-    /// Where it stands for editors.
     pub fn status(&self) -> ThreadStatus {
         match (&self.resolution, self.awaits()) {
             (Some(resolution), _) => ThreadStatus::Resolved(resolution.outcome.kind()),
@@ -584,13 +494,10 @@ impl Thread {
         }
     }
 
-    /// The ID of the space that opened it, for a thread a space opened.
     pub fn opener_id(&self) -> Option<&SpaceId> {
         self.opener_space.as_ref().map(|opener| &opener.id)
     }
 
-    /// Whether the party `party`, the root at space 0 for the user, opened
-    /// it.
     pub fn opened_by(&self, party: &SpaceId) -> bool {
         match self.opener {
             Sender::User => party.is_root(),
@@ -599,8 +506,6 @@ impl Thread {
         }
     }
 
-    /// Whether the space `space` takes part in it now: as the space it is
-    /// numbered in, as its opener, or as its holder.
     pub fn has_party(&self, space: &SpaceId) -> bool {
         self.space_id == *space
             || self.opener_id() == Some(space)
@@ -610,14 +515,10 @@ impl Thread {
                 .is_some_and(|holder| holder.id == *space)
     }
 
-    /// Whether it waits for its holder: open, with a post, the last from
-    /// its opener's side.
     pub fn is_waiting(&self) -> bool {
         self.awaits() == Some(Side::Holder)
     }
 
-    /// Whether it waits for the user: the side whose turn it is is the
-    /// user's.
     pub fn waits_for_user(&self) -> bool {
         match self.awaits() {
             Some(Side::Holder) => self.holder == Holder::User,
@@ -626,7 +527,6 @@ impl Thread {
         }
     }
 
-    /// Whom the side `side` names, as text names them.
     pub fn party(&self, side: Side) -> String {
         match (side, self.opener) {
             (Side::Holder, _) => self.holder.label(),
@@ -639,25 +539,18 @@ impl Thread {
         }
     }
 
-    /// Its name on one line, as listings and alerts show it.
     pub fn one_line(&self) -> String {
         self.name.replace(['\n', '\t'], " ")
     }
 
-    /// The latest surface across from `side`, the only one an answer from
-    /// `side` takes.
     pub fn offer_to(&self, side: Side) -> Option<&Post> {
         self.surface_from(side.other())
     }
 
-    /// The latest post from `side` with a surface, the only one of that
-    /// side's surfaces whose actions an answer takes.
     pub fn surface_from(&self, side: Side) -> Option<&Post> {
         (self.posts.iter().rev()).find(|post| post.side == Some(side) && post.post.ui.is_some())
     }
 
-    /// The post `id` as `view thread` numbers it, among the posts that
-    /// speak.
     pub fn post_number(&self, id: i64) -> Option<usize> {
         let speaking = self.posts.iter().filter(|post| post.speaks());
         (1..)
@@ -665,10 +558,6 @@ impl Thread {
             .find_map(|(number, post)| (post.id == id).then_some(number))
     }
 
-    /// What `post` offers and answers, as lines of text: its surface, with
-    /// its [`action_lines`], and the action it answers with its values.
-    ///
-    /// [`action_lines`]: Thread::action_lines
     pub fn interaction_lines(&self, post: &Post) -> Vec<String> {
         let layout = post.post.ui.iter().flat_map(Surface::layout_lines);
         let answer = post
@@ -682,9 +571,6 @@ impl Thread {
             .collect()
     }
 
-    /// What `post` shows of what it offers and answers, without the
-    /// commands that answer its surface: its surface's layout and the
-    /// action it answers with its values.
     pub fn shown_lines(&self, post: &Post) -> Vec<String> {
         let layout = post.post.ui.iter().flat_map(Surface::layout_lines);
         let answer = post
@@ -695,8 +581,6 @@ impl Thread {
         layout.chain(answer).collect()
     }
 
-    /// The commands that answer the actions of `post`'s surface, while it
-    /// is the latest its side posted; none for any other post.
     pub fn action_lines(&self, post: &Post) -> Vec<String> {
         let current = (post.side.and_then(|side| self.surface_from(side)))
             .is_some_and(|latest| latest.id == post.id);
@@ -706,8 +590,6 @@ impl Thread {
         }
     }
 
-    /// An answer as a line: the action it takes on which post, and the
-    /// context it carries.
     fn answer_line(&self, answer: &Answer) -> String {
         let post = (answer.post.and_then(|id| self.post_number(id)))
             .map_or(String::new(), |number| format!(" on #{number}"));
@@ -724,15 +606,10 @@ impl Thread {
         }
     }
 
-    /// The place in code its opening post points at first, which a
-    /// review's finding is about.
     pub fn about(&self) -> Option<&crate::code::CodeRef> {
         self.posts.first()?.code.first()
     }
 
-    /// Its number, a finding's severity, where the code it is about is now
-    /// and its name, on one line, such as
-    /// `s3/t2 blocker at src/a.rs:4-6: Unchecked index`.
     pub fn finding_line(&self) -> String {
         let severity = (self.finding.and_then(|finding| finding.severity))
             .map_or(String::new(), |severity| format!(" {severity}"));
@@ -744,19 +621,15 @@ impl Thread {
         )
     }
 
-    /// The latest post, which a listing shows.
     pub fn last_post(&self) -> Option<&Post> {
         self.posts.iter().rev().find(|post| post.speaks())
     }
 
-    /// The latest post from a side, which decides whose turn it is and is
-    /// the one that turn answers.
     pub fn last_turn(&self) -> Option<&Post> {
         (self.posts.iter().rev()).find(|post| post.speaks() && post.side.is_some())
     }
 
-    /// What the user is told of its latest post, in one line, with how to
-    /// reply; it is cut to the length of other alerts, so a batch of them
+    /// The notice is cut to the length of other alerts, so a batch of them
     /// still fits one response.
     pub fn notice(&self) -> String {
         let number = self.number.thread();
@@ -773,16 +646,12 @@ impl Thread {
     }
 }
 
-/// Threads that fit one response, and how many older ones were left out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Listing {
     pub threads: Vec<Thread>,
     pub omitted: usize,
 }
 
-/// A thread as a command names it: its selector, `s3/t2`, or inside a
-/// space `t2` or a bare `2`, which name the thread 2 of the caller's own
-/// space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ThreadNumber {
@@ -791,8 +660,6 @@ pub enum ThreadNumber {
 }
 
 impl ThreadNumber {
-    /// The thread's full number, given the number of the caller's space,
-    /// which an own number needs.
     pub fn resolve(self, own: Option<SpaceNumber>) -> Result<ItemNumber> {
         match self {
             Self::Full(number) => Ok(number),

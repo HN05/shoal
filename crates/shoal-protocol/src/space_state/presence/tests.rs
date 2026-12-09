@@ -44,7 +44,6 @@ fn a_move_carries_a_chat() {
 #[test]
 fn a_space_moved_away_once_its_destination_has_it() {
     let moving = |phase| Presence::Moving { phase };
-    // The move may still fail and leave the space here.
     assert!(!moving(MovePhase::Delivering).moved_away());
     assert!(!moving(MovePhase::Settling).moved_away());
     assert!(moving(MovePhase::Delivered).moved_away());

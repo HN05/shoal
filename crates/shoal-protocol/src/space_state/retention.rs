@@ -1,5 +1,3 @@
-//! The retention region: the claims the store records that keep a space
-//! from unattended removal.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
@@ -7,53 +5,32 @@ use shoal_ids::space_ids::SpaceId;
 use super::{AgentRecords, AgentStage, SpaceSnapshot};
 use crate::space_names::SpaceName;
 
-/// A claim that keeps a space from unattended removal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "claim", rename_all = "snake_case")]
 pub enum Claim {
-    /// It is a task's, such as a waiting seed build's, and goes once its
-    /// task ends.
     Task,
     Held,
-    /// A thread it opened here waits for its holder.
     WaitingThread,
-    /// A PR proposal waits for the user's approval.
     PrProposal,
-    /// A push waits for the user's approval.
     PushRequest,
-    /// A conversion waits to restart its agent in the new place.
     Converting,
-    /// It looks for, or follows, the CI runs of a merge.
     MergeRuns,
-    /// An agent launch in it waits in the queue or starts.
     QueuedAgent,
-    /// An execution of its agent runs or has yet to reattach.
     AgentRunning,
-    /// A stopped agent's record waits to restore.
     AgentSaved,
-    /// A space above finished its assignment with cleanup, which takes
-    /// this one too.
-    AncestorCompleted {
-        id: SpaceId,
-        name: SpaceName,
-    },
-    /// Cleanup waits for the PRs it watches.
+    AncestorCompleted { id: SpaceId, name: SpaceName },
     PrWatch,
     Completed,
     Issue,
-    /// It has no agent of its own, and the agent above it that does its
-    /// work runs.
     CoordinatorRunning,
     RunningCommands,
     Permits,
     Simulators,
-    /// Its containers may run.
     Containers,
 }
 
 impl Claim {
-    /// The claims `snapshot` records, in the order cleanup checks them,
-    /// with `agent`, the stage its agent records give.
+    /// In the order cleanup checks the claims.
     pub(super) fn of(snapshot: &SpaceSnapshot, agent: &AgentStage) -> Vec<Self> {
         let claims = &snapshot.claims;
         let ancestor =
@@ -88,7 +65,6 @@ impl Claim {
     }
 }
 
-/// Whether the agent of the nearest space `above` with one of its own runs.
 fn coordinator_runs(above: &[AgentRecords]) -> bool {
     (above.iter())
         .map(AgentStage::of)

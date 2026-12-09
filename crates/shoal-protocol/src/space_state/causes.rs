@@ -3,7 +3,6 @@
 use crate::agent_ends::EndCause;
 
 shoal_states::states!(
-    /// What put an agent to sleep, as the spec's `SleepReason` names it.
     SleepReason {
         SleptIdle => "slept_idle",
         MakingRoom => "making_room",
@@ -16,19 +15,14 @@ shoal_states::states!(
 );
 
 shoal_states::states!(
-    /// What left an agent stopped until `shoal resume`, as the spec's
-    /// `StopCause` names it.
     StopCause {
-        /// `shoal stop`, or a signal from the agent's own terminal.
         UserStop => "user_stop",
         OwnExit => "own_exit",
         CrashSignal => "crash_signal",
         SpaceRemoved => "space_removed",
         MovedAway => "moved_away",
-        /// `shoal done` cancelled the restore Shoal would have carried out.
         WorkDone => "work_done",
         RestartFailed => "restart_failed",
-        /// An agent of an earlier boot with no session to resume.
         Lost => "lost",
     }
 );

@@ -11,7 +11,6 @@ fn post(id: i64, side: Side) -> Post {
     on(id, Some(side))
 }
 
-/// A post on `side`, or a participant's on neither.
 fn on(id: i64, side: Option<Side>) -> Post {
     Post {
         id,
@@ -260,7 +259,6 @@ fn a_thread_s_status_follows_whose_turn_it_is_and_its_outcome() {
     let replied = vec![post(1, Side::Opener), post(2, Side::Holder)];
     let mut replied = thread(Sender::Space, Holder::User, replied);
     assert_eq!(replied.status(), ThreadStatus::Waiting);
-    // Its holder's agent switched to it, whoever's turn it is.
     replied.working = true;
     assert_eq!(replied.status(), ThreadStatus::Working);
     replied.resolution = Some(Resolution {

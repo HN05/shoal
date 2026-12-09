@@ -17,8 +17,6 @@ fn disk() -> EndCause {
     }
 }
 
-/// Each cause with the sleep it puts an agent in and the stop it leaves one
-/// in while its space's work is open.
 fn mapped() -> Vec<(EndCause, SleepReason, StopCause)> {
     use SleepReason as Sleep;
     use StopCause as Stop;
@@ -131,8 +129,6 @@ fn an_agent_that_exited_on_its_own_stopped_by_its_own_exit() {
     assert_eq!(StopCause::of(None, false), StopCause::OwnExit);
 }
 
-/// A sleep's cause leaves the agent stopped once its restore is cancelled:
-/// by a stop while the work is open, and by `shoal done` once it is done.
 #[test]
 fn a_sleeps_cause_reads_as_what_cancelled_its_restore() {
     for cause in [
