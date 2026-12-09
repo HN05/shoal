@@ -104,6 +104,7 @@
       "last_seen": 1795900060,
       "name": "laptop",
       "number": 11,
+      "restarting_until": 1795900660,
       "version": "0.22.1"
     },
     "previous": "iphone"

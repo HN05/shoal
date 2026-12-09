@@ -7510,6 +7510,7 @@
       "last_seen": null,
       "name": "laptop",
       "number": 104,
+      "restarting_until": 1795901380,
       "version": "0.22.13"
     },
     "space": {

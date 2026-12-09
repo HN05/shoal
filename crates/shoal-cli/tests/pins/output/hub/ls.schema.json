@@ -284,6 +284,16 @@
         "number": {
           "$ref": "#/$defs/MemberNumber"
         },
+        "restarting_until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "speeds": {
           "additionalProperties": {
             "format": "uint32",
@@ -460,6 +470,16 @@
         },
         "number": {
           "$ref": "#/$defs/MemberNumber"
+        },
+        "restarting_until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "revoked_at": {
           "$ref": "#/$defs/UnixTime"

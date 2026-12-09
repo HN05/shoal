@@ -4336,6 +4336,16 @@
         "number": {
           "$ref": "#/$defs/MemberNumber"
         },
+        "restarting_until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "speeds": {
           "additionalProperties": {
             "format": "uint32",
