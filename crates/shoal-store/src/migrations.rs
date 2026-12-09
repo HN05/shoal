@@ -2,7 +2,7 @@
 //! tables reference, with the migrations that bring an older database to
 //! this build's version. They live apart from the rest of the store so that
 //! two changes that each add a migration conflict here.
-use crate::schema::{FieldEdit, Migration, Schema, Step};
+use crate::schema::{EACH, FieldEdit, Migration, Schema, Step};
 
 mod journal_in_log;
 mod removal_parents;
@@ -22,7 +22,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 453;
+pub const SCHEMA_VERSION: i64 = 454;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -93,6 +93,65 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         Some(Step::Before(step_numbers::number_steps)),
     ),
     (453, include_str!("migrations/0453_last_ids.sql"), None),
+    (
+        454,
+        include_str!("migrations/0454_skip_queue_permission.sql"),
+        Some(Step::Fields(SKIP_QUEUE_FIELDS)),
+    ),
+];
+
+/// The `limits` permission, named `skip_queue`, in each core record that
+/// holds permissions.
+const SKIP_QUEUE_FIELDS: &[FieldEdit] = &[
+    FieldEdit::rename("spaces", "narrowing", &["limits"], "skip_queue"),
+    FieldEdit::rename(
+        "executions",
+        "record",
+        &["narrowing", "limits"],
+        "skip_queue",
+    ),
+    FieldEdit::rename(
+        "removed_spaces",
+        "record",
+        &["agents", EACH, "record", "narrowing", "limits"],
+        "skip_queue",
+    ),
+    FieldEdit::rename(
+        "removed_spaces",
+        "record",
+        &["chat", "narrowing", "limits"],
+        "skip_queue",
+    ),
+    FieldEdit::rename(
+        "removed_spaces",
+        "record",
+        &["last_sessions", EACH, "narrowing", "limits"],
+        "skip_queue",
+    ),
+    FieldEdit::rename(
+        "removed_spaces",
+        "record",
+        &["launch", "launch", "narrowing", "limits"],
+        "skip_queue",
+    ),
+    FieldEdit::rename(
+        "space_operations",
+        "record",
+        &["carrying", "taking", "narrowing", "limits"],
+        "skip_queue",
+    ),
+    FieldEdit::rename(
+        "space_operations",
+        "record",
+        &["chat", "narrowing", "limits"],
+        "skip_queue",
+    ),
+    FieldEdit::rename(
+        "space_operations",
+        "record",
+        &["taking", "narrowing", "limits"],
+        "skip_queue",
+    ),
 ];
 
 /// The workspace a chat ran in, which the records of a removed chat and of

@@ -259,12 +259,12 @@
             "decide": "deny",
             "issue_open": "propose",
             "issue_other_repositories": "deny",
-            "limits": "deny",
             "merge": "gate",
             "notifications": "direct",
             "pr_open": "direct",
             "pr_review": "deny",
             "push": "deny",
+            "skip_queue": "deny",
             "triggers": "deny",
             "user_holds": "deny"
           },
@@ -346,10 +346,6 @@
           "from": "mode",
           "value": "deny"
         },
-        "limits": {
-          "from": "mode",
-          "value": "deny"
-        },
         "merge": {
           "from": "mode",
           "value": "deny"
@@ -367,6 +363,10 @@
           "value": "deny"
         },
         "push": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "skip_queue": {
           "from": "mode",
           "value": "deny"
         },
@@ -2258,12 +2258,12 @@
             "decide": "deny",
             "issue_open": "propose",
             "issue_other_repositories": "deny",
-            "limits": "deny",
             "merge": "gate",
             "notifications": "direct",
             "pr_open": "direct",
             "pr_review": "deny",
             "push": "deny",
+            "skip_queue": "deny",
             "triggers": "deny",
             "user_holds": "deny"
           },
@@ -2330,10 +2330,6 @@
           "from": "mode",
           "value": "deny"
         },
-        "limits": {
-          "from": "mode",
-          "value": "deny"
-        },
         "merge": {
           "from": "mode",
           "value": "propose"
@@ -2351,6 +2347,10 @@
           "value": "deny"
         },
         "push": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "skip_queue": {
           "from": "mode",
           "value": "deny"
         },
@@ -3892,7 +3892,7 @@
       "restart": {
         "change": {
           "dropped": [
-            "limits",
+            "skip_queue",
             "user_holds",
             "notifications",
             "decide",

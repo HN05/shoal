@@ -491,12 +491,12 @@
           "decide": "deny",
           "issue_open": "propose",
           "issue_other_repositories": "deny",
-          "limits": "direct",
           "merge": "deny",
           "notifications": "direct",
           "pr_open": "direct",
           "pr_review": "direct",
           "push": "deny",
+          "skip_queue": "direct",
           "triggers": "direct",
           "user_holds": "direct"
         },
@@ -1075,7 +1075,7 @@
         "restart": {
           "change": {
             "dropped": [
-              "limits",
+              "skip_queue",
               "user_holds",
               "notifications",
               "decide",
@@ -1674,12 +1674,12 @@
           "decide": "deny",
           "issue_open": "propose",
           "issue_other_repositories": "deny",
-          "limits": "direct",
           "merge": "gate",
           "notifications": "direct",
           "pr_open": "direct",
           "pr_review": "direct",
           "push": "deny",
+          "skip_queue": "direct",
           "triggers": "direct",
           "user_holds": "direct"
         },
@@ -2149,7 +2149,7 @@
         "restart": {
           "change": {
             "dropped": [
-              "limits",
+              "skip_queue",
               "user_holds",
               "notifications",
               "decide",
@@ -3028,10 +3028,6 @@
             "from": "parent",
             "value": "deny"
           },
-          "limits": {
-            "from": "parent",
-            "value": "direct"
-          },
           "merge": {
             "from": "parent",
             "value": "direct"
@@ -3051,6 +3047,10 @@
           "push": {
             "from": "parent",
             "value": "deny"
+          },
+          "skip_queue": {
+            "from": "parent",
+            "value": "direct"
           },
           "triggers": {
             "from": "parent",
@@ -5383,12 +5383,12 @@
           "decide": "deny",
           "issue_open": "propose",
           "issue_other_repositories": "deny",
-          "limits": "direct",
           "merge": "gate",
           "notifications": "direct",
           "pr_open": "direct",
           "pr_review": "direct",
           "push": "deny",
+          "skip_queue": "direct",
           "triggers": "direct",
           "user_holds": "direct"
         },
@@ -6167,10 +6167,6 @@
             "from": "parent",
             "value": "deny"
           },
-          "limits": {
-            "from": "parent",
-            "value": "direct"
-          },
           "merge": {
             "from": "parent",
             "value": "direct"
@@ -6190,6 +6186,10 @@
           "push": {
             "from": "parent",
             "value": "deny"
+          },
+          "skip_queue": {
+            "from": "parent",
+            "value": "direct"
           },
           "triggers": {
             "from": "parent",

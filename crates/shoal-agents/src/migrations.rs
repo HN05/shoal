@@ -2,13 +2,13 @@
 //! daemon use, with the migrations that bring an older database to this
 //! build's version. They live apart from the rest of the subsystem so
 //! that two changes that each add a migration conflict here.
-use shoal_store::schema::{Migration, Schema};
+use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
 /// The agents schema.
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 15,
+    version: 16,
     floor: 11,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -40,6 +40,38 @@ const MIGRATIONS: &[Migration] = &[
         None,
     ),
     (15, include_str!("migrations/0015_queue_waits.sql"), None),
+    (
+        16,
+        include_str!("migrations/0016_skip_queue_permission.sql"),
+        Some(Step::Fields(&[
+            FieldEdit::rename(
+                "agent_operations",
+                "record",
+                &["restart", "change", "set", "limits"],
+                "skip_queue",
+            ),
+            FieldEdit::value(
+                "agent_operations",
+                "record",
+                &["restart", "change", "dropped"],
+                "limits",
+                "skip_queue",
+            ),
+            FieldEdit::rename(
+                "saved_work",
+                "record",
+                &["narrowing", "limits"],
+                "skip_queue",
+            ),
+            FieldEdit::rename(
+                "queue_entries",
+                "record",
+                &["narrowing", "limits"],
+                "skip_queue",
+            ),
+            FieldEdit::rename("failed_launches", "narrowing", &["limits"], "skip_queue"),
+        ])),
+    ),
 ];
 
 #[cfg(test)]

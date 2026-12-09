@@ -121,7 +121,7 @@ impl Spaces {
             .worker_target(daemon.coordination_daemon(), caller, selector, mode, given)
             .await?;
         if launch.now {
-            (daemon.coordination().authorize_start_beyond_limits(
+            (daemon.coordination().authorize_start_ahead_of_queue(
                 daemon.coordination_daemon(),
                 caller,
                 "start",

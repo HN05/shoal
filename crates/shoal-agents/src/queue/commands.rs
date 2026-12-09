@@ -248,7 +248,7 @@ impl Agents {
 
     /// Refuse a run admitted as the running `execution` in `space` unless
     /// the `peer` asking is that command's wrapper, which alone skips the
-    /// wait that `now` needs the `limits` permission for.
+    /// wait that `now` needs the `skip_queue` permission for.
     async fn ensure_running_wrapper(
         &self,
         execution: &ExecutionId,

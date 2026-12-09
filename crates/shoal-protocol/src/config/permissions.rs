@@ -202,8 +202,9 @@ permission_keys! {
     /// Administering Shoal: its config, repositories, cleanup, the repair,
     /// adoption, restoring and moving of workspaces.
     admin: Admin => "admin", Acting;
-    /// Starting agents regardless of `max_heavy_agents` and memory.
-    limits: Limits => "limits", Acting;
+    /// Starting agents, commands and jobs ahead of the queue, regardless of
+    /// `max_heavy_agents` and memory.
+    skip_queue: SkipQueue => "skip_queue", Acting;
     /// Removing or converting a space the user holds, and releasing the
     /// user's holds.
     user_holds: UserHolds => "user_holds", Acting;
@@ -249,7 +250,7 @@ impl PermissionsConfig {
         api_writes: Some(Acting::Deny),
         daemon: Some(Acting::Deny),
         admin: Some(Acting::Propose),
-        limits: Some(Acting::Propose),
+        skip_queue: Some(Acting::Propose),
         user_holds: Some(Acting::Propose),
         notifications: Some(Allowed::Deny),
         decide: Some(Allowed::Deny),
@@ -284,7 +285,7 @@ impl PermissionsConfig {
         api_writes: Some(Acting::Propose),
         daemon: Some(Acting::Propose),
         admin: Some(Acting::Direct),
-        limits: Some(Acting::Direct),
+        skip_queue: Some(Acting::Direct),
         user_holds: Some(Acting::Direct),
         notifications: Some(Allowed::Direct),
         decide: Some(Allowed::Direct),
@@ -305,7 +306,7 @@ impl PermissionsConfig {
         api_writes: Some(Acting::Direct),
         daemon: Some(Acting::Direct),
         admin: Some(Acting::Direct),
-        limits: Some(Acting::Direct),
+        skip_queue: Some(Acting::Direct),
         user_holds: Some(Acting::Direct),
         notifications: Some(Allowed::Direct),
         decide: Some(Allowed::Direct),
@@ -327,7 +328,7 @@ impl PermissionsConfig {
         api_writes: Some(Acting::Deny),
         daemon: Some(Acting::Deny),
         admin: Some(Acting::Deny),
-        limits: Some(Acting::Deny),
+        skip_queue: Some(Acting::Deny),
         user_holds: Some(Acting::Deny),
         notifications: Some(Allowed::Deny),
         decide: Some(Allowed::Deny),

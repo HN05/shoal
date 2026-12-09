@@ -49,12 +49,12 @@
                 "decide": "deny",
                 "issue_open": "propose",
                 "issue_other_repositories": "deny",
-                "limits": "deny",
                 "merge": "deny",
                 "notifications": "direct",
                 "pr_open": "direct",
                 "pr_review": "deny",
                 "push": "deny",
+                "skip_queue": "deny",
                 "triggers": "deny",
                 "user_holds": "deny"
               },
@@ -2495,7 +2495,7 @@
             "restart": {
               "change": {
                 "dropped": [
-                  "limits",
+                  "skip_queue",
                   "user_holds",
                   "notifications",
                   "decide",
@@ -3041,12 +3041,12 @@
                 "decide": "deny",
                 "issue_open": "propose",
                 "issue_other_repositories": "deny",
-                "limits": "deny",
                 "merge": "gate",
                 "notifications": "direct",
                 "pr_open": "direct",
                 "pr_review": "deny",
                 "push": "deny",
+                "skip_queue": "deny",
                 "triggers": "deny",
                 "user_holds": "deny"
               },
@@ -4158,12 +4158,12 @@
                 "decide": "deny",
                 "issue_open": "propose",
                 "issue_other_repositories": "deny",
-                "limits": "deny",
                 "merge": "gate",
                 "notifications": "direct",
                 "pr_open": "direct",
                 "pr_review": "deny",
                 "push": "deny",
+                "skip_queue": "deny",
                 "triggers": "deny",
                 "user_holds": "deny"
               },
@@ -5765,7 +5765,7 @@
             "restart": {
               "change": {
                 "dropped": [
-                  "limits",
+                  "skip_queue",
                   "user_holds",
                   "notifications",
                   "decide",
@@ -6877,12 +6877,12 @@
                 "decide": "deny",
                 "issue_open": "propose",
                 "issue_other_repositories": "deny",
-                "limits": "deny",
                 "merge": "deny",
                 "notifications": "direct",
                 "pr_open": "direct",
                 "pr_review": "deny",
                 "push": "deny",
+                "skip_queue": "deny",
                 "triggers": "deny",
                 "user_holds": "deny"
               },
@@ -9323,7 +9323,7 @@
             "restart": {
               "change": {
                 "dropped": [
-                  "limits",
+                  "skip_queue",
                   "user_holds",
                   "notifications",
                   "decide",

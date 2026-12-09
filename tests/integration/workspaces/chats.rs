@@ -1491,7 +1491,7 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
         "{workspace} {chat}"
     );
     // One that would start at once, ignoring the queue, waits for its
-    // `limits` approval before its workspace exists.
+    // `skip_queue` approval before its workspace exists.
     let error = fs::read_to_string(home.join("now.err")).unwrap();
     let code = fs::read_to_string(home.join("now")).unwrap();
     assert_eq!(code.trim(), "2", "{error}");

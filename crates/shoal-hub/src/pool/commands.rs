@@ -109,25 +109,25 @@ fn ensure_permitted(caller: &Vouched, command: &Command) -> Result<()> {
     }
     match command {
         Command::Prioritize(priority) => ensure_gives(caller, *priority),
-        Command::StartNow { .. } => ensure_beyond_limits(caller),
+        Command::StartNow { .. } => ensure_ahead_of_queue(caller),
         Command::Status | Command::Rename(_) | Command::CheckRemoval | Command::Remove { .. } => {
             Ok(())
         }
     }
 }
 
-/// Refuse a start regardless of the limits to a caller whose `limits`
+/// Refuse a start ahead of the queue to a caller whose `skip_queue`
 /// permission does not let it, as a space's own machine refuses it: one it
 /// holds at `direct`, or whose approval its machine vouches for.
-fn ensure_beyond_limits(caller: &Vouched) -> Result<()> {
+fn ensure_ahead_of_queue(caller: &Vouched) -> Result<()> {
     let Vouched::Space(vouched) = caller else {
         return Ok(());
     };
     let granted =
-        (vouched.granted.as_ref()).is_some_and(|grant| grant.takes(PermissionKey::Limits));
+        (vouched.granted.as_ref()).is_some_and(|grant| grant.takes(PermissionKey::SkipQueue));
     ensure!(
-        granted || vouched.permissions.acting(PermissionKey::Limits) == Acting::Direct,
-        "this space's limits permission does not let it start work regardless of the agent limits"
+        granted || vouched.permissions.acting(PermissionKey::SkipQueue) == Acting::Direct,
+        "this space's skip_queue permission does not let it start work ahead of the queue"
     );
     Ok(())
 }

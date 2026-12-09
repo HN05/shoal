@@ -897,7 +897,7 @@ workspaces and chats its scope reaches, but not its own space:
   `shoal resume <space>`, `--all` or the current space. The daemon starts
   them detached.
 - It starts those restores regardless of the limits, with `--now` or
-  `--focus`, as its space's [`limits` permission](modes.md#permitted-actions)
+  `--focus`, as its space's [`skip_queue` permission](modes.md#permitted-actions)
   allows.
 
 A space outside the scope is refused with an error naming it. A scoped process

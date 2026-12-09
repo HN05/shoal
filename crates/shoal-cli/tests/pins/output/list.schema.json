@@ -3267,7 +3267,7 @@
         "api_writes",
         "daemon",
         "admin",
-        "limits",
+        "skip_queue",
         "user_holds",
         "notifications",
         "decide",
@@ -3312,9 +3312,6 @@
         "issue_other_repositories": {
           "$ref": "#/$defs/Permission2"
         },
-        "limits": {
-          "$ref": "#/$defs/Permission4"
-        },
         "merge": {
           "$ref": "#/$defs/Permission"
         },
@@ -3329,6 +3326,9 @@
         },
         "push": {
           "$ref": "#/$defs/Permission3"
+        },
+        "skip_queue": {
+          "$ref": "#/$defs/Permission4"
         },
         "triggers": {
           "$ref": "#/$defs/Permission4"
@@ -3346,7 +3346,7 @@
         "api_writes",
         "daemon",
         "admin",
-        "limits",
+        "skip_queue",
         "user_holds",
         "notifications",
         "decide",
@@ -3440,16 +3440,6 @@
             }
           ]
         },
-        "limits": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Acting"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "merge": {
           "anyOf": [
             {
@@ -3494,6 +3484,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Pushes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "skip_queue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
             },
             {
               "type": "null"

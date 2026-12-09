@@ -18,7 +18,7 @@ fn every_permission() -> Value {
     json!({
         "issue_open": "propose", "pr_open": "gate", "issue_other_repositories": "deny",
         "merge": "direct", "push": "deny", "api_writes": "deny", "daemon": "propose",
-        "admin": "direct", "limits": "deny", "user_holds": "propose", "notifications": "deny",
+        "admin": "direct", "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
         "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny",
         "control_any_space": "propose",
     })
@@ -159,7 +159,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         }),
         json!({
             "links": links(), "cause": "start_failed", "removed_at": 46,
-            "chat": {"mode": "chat", "narrowing": {"merge": "propose", "limits": "propose",
+            "chat": {"mode": "chat", "narrowing": {"merge": "propose", "skip_queue": "propose",
                 "decide": "deny", "issue_open": "direct", "issue_other_repositories": "direct",
                 "api_writes": "direct", "notifications": "deny", "push": "propose"},
                 "workspace": {"id": "work", "name": "work", "branch": "topic"}},

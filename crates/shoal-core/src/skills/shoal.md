@@ -566,8 +566,8 @@ are the ones agents meet most:
 - `admin`: administering Shoal, such as `config set`, `repo add`, `cleanup`,
   `setup --skip`, `contribute` and restoring removed workspaces. You set a
   permission in config only to a value your space holds.
-- `limits`: starting agents regardless of the limits, with `--now`,
-  `--focus` or `queue start`.
+- `skip_queue`: starting agents, commands and jobs ahead of the queue, with
+  `--now`, `--focus` or `queue start`.
 - `user_holds`: releasing the user's holds and removing what the user holds.
 - `daemon`: the daemon's service commands, `shoal update` and
   `shoal hub update`.
@@ -578,7 +578,7 @@ With `propose`, the command exits 2 with `approval_pending` and the request.
 The request goes to the space above whose own value is `direct`, or to the
 user. Once it is approved, the same command proceeds once. The `orchestrate`
 mode holds every key at `direct`, except `daemon`, `triggers` and
-`api_writes`, which it proposes. Other modes propose `admin`, `limits`,
+`api_writes`, which it proposes. Other modes propose `admin`, `skip_queue`,
 `ci_approve`, `pr_review`, `triggers` and `user_holds`, and are denied the
 rest.
 
@@ -1293,7 +1293,7 @@ commands before its working agent; a stopped command runs again once it fits,
 and gives up after its third stop. Higher-ranked work may pause a command, or
 stop it where a pause frees no memory; a paused command resumes once it fits. Run builds
 and tests this way, a long one in the background, since one may wait longer
-than your tool's timeout. `--now` follows the space's `limits`
+than your tool's timeout. `--now` follows the space's `skip_queue`
 [permission](#permitted-actions). `shoal log` shows each run's peak memory.
 
 ## Processes

@@ -246,7 +246,7 @@ impl Scoped for QueueMethod {
                 let start = format!("start pooled space {space} now");
                 (manager
                     .coordination
-                    .authorize_beyond_limits(manager, caller, start, None))
+                    .authorize_ahead_of_queue(manager, caller, start, None))
                 .await?;
                 Some(space)
             }
@@ -261,7 +261,7 @@ impl Scoped for QueueMethod {
                     let start = format!("run {command} now");
                     (manager
                         .coordination
-                        .authorize_beyond_limits(manager, caller, start, repository))
+                        .authorize_ahead_of_queue(manager, caller, start, repository))
                     .await?;
                 }
                 Some(space)
@@ -277,7 +277,7 @@ impl Scoped for QueueMethod {
                 if launch.now {
                     (manager
                         .coordination
-                        .authorize_start_beyond_limits(manager, caller, "start", target))
+                        .authorize_start_ahead_of_queue(manager, caller, "start", target))
                     .await?;
                 }
                 Some(target)
@@ -294,7 +294,7 @@ impl Scoped for QueueMethod {
                     let start = format!("start queue entry {entry} now");
                     (manager
                         .coordination
-                        .authorize_beyond_limits(manager, caller, start, repository))
+                        .authorize_ahead_of_queue(manager, caller, start, repository))
                     .await?;
                 }
                 None
@@ -309,7 +309,7 @@ impl Scoped for QueueMethod {
                 let start = format!("start queue entry {entry} now");
                 (manager
                     .coordination
-                    .authorize_beyond_limits(manager, caller, start, repository))
+                    .authorize_ahead_of_queue(manager, caller, start, repository))
                 .await?;
                 None
             }
@@ -323,7 +323,7 @@ impl Scoped for QueueMethod {
                     .ensure_job_reached(manager, caller, &job)
                     .await?;
                 let start = format!("start the pooled job of space {space} now");
-                (manager.coordination.authorize_beyond_limits(
+                (manager.coordination.authorize_ahead_of_queue(
                     manager,
                     caller,
                     start,

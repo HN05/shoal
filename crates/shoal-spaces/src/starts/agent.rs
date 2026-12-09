@@ -143,7 +143,7 @@ impl Spaces {
 
     /// Runs before the start records anything. Refuses permissions the caller
     /// does not hold, and starting regardless of the limits beyond what its
-    /// `limits` permission allows.
+    /// `skip_queue` permission allows.
     pub(super) async fn authorize_start_agent(
         &self,
         daemon: &dyn Daemon,
@@ -166,7 +166,7 @@ impl Spaces {
             return Ok(());
         }
         let start = "start the agent of a new space now".to_owned();
-        (daemon.coordination().authorize_beyond_limits(
+        (daemon.coordination().authorize_ahead_of_queue(
             daemon.coordination_daemon(),
             caller,
             start,

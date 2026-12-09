@@ -52,7 +52,7 @@ estimate. Meanwhile `shoal queue` lists it and the command prints what it
 waits for, such as
 `waits for memory: needs 12.0 GiB, 7.0 GiB left; estimated from its family's runs`.
 `--now` runs it at once, as the space's
-[`limits` permission](modes.md#permitted-actions) allows. It starts only the
+[`skip_queue` permission](modes.md#permitted-actions) allows. It starts only the
 first run at once: a run that protection stopped waits for healthy readings all
 the same. A configured `edit` command waits like any other; `shoal edit` with
 `$VISUAL` or `$EDITOR` does not wait.

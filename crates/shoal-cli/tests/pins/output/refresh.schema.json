@@ -1671,7 +1671,7 @@
         "api_writes",
         "daemon",
         "admin",
-        "limits",
+        "skip_queue",
         "user_holds",
         "notifications",
         "decide",
@@ -1765,16 +1765,6 @@
             }
           ]
         },
-        "limits": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Acting"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "merge": {
           "anyOf": [
             {
@@ -1819,6 +1809,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Pushes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "skip_queue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
             },
             {
               "type": "null"

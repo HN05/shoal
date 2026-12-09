@@ -13,7 +13,7 @@ pub(super) fn steps() -> Vec<StoredSteps> {
                     "issue_open": "propose", "pr_open": "gate",
                     "issue_other_repositories": "deny", "merge": "direct", "push": "deny",
                     "api_writes": "deny", "daemon": "propose", "admin": "direct",
-                    "limits": "deny", "user_holds": "propose", "notifications": "deny",
+                    "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
                     "decide": "direct", "ci_approve": "direct", "pr_review": "propose",
                     "triggers": "deny", "control_any_space": "propose",
                 },

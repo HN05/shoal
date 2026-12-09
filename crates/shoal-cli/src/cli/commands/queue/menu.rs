@@ -23,8 +23,8 @@ pub(super) async fn choose(ctx: &CommandContext<QueueArgs>) -> Result<i32> {
         return listing::list(ctx, None).await;
     }
     let picked = selection::pick(ctx, &waiting, "Queue> ").await?;
-    let limits = crate::config::permissions::PermissionKey::Limits;
-    let may_start = crate::cli::commands::authorization::permits(ctx, limits).await?;
+    let skip_queue = crate::config::permissions::PermissionKey::SkipQueue;
+    let may_start = crate::cli::commands::authorization::permits(ctx, skip_queue).await?;
     let actions = actions(&picked, may_start);
     let action = ui::pick_choice(ctx, &format!("{}> ", picked.name()), &actions)?;
     match action {
@@ -44,7 +44,7 @@ pub(super) async fn choose(ctx: &CommandContext<QueueArgs>) -> Result<i32> {
 }
 
 /// What the picker offers for `waiting`: an entry or pooled start starts
-/// only where the `limits` permission lets, which `may_start` says, and
+/// only where the `skip_queue` permission lets, which `may_start` says, and
 /// only an entry of a machine's queue starts attached.
 fn actions(waiting: &Waiting, may_start: bool) -> Vec<(Action, &'static str)> {
     let cancel = (Action::Cancel, "Cancel");

@@ -109,12 +109,12 @@
       "decide": "deny",
       "issue_open": "direct",
       "issue_other_repositories": "deny",
-      "limits": "direct",
       "merge": "gate",
       "notifications": "direct",
       "pr_open": "propose",
       "pr_review": "propose",
       "push": "deny",
+      "skip_queue": "direct",
       "triggers": "deny",
       "user_holds": "propose"
     },

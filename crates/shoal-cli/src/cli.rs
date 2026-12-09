@@ -350,12 +350,14 @@ impl Command {
             Command::Lifecycle(LifecycleCommand::Move(args)) if args.machine.is_none() => {
                 Some(PermissionKey::Admin)
             }
-            Command::Create(CreateCommand::Start(args)) if args.now => Some(PermissionKey::Limits),
+            Command::Create(CreateCommand::Start(args)) if args.now => {
+                Some(PermissionKey::SkipQueue)
+            }
             Command::Sessions(SessionsCommand::Restore(args::sessions::RestoreArgs {
                 now,
                 focus,
                 ..
-            })) if *now || *focus => Some(PermissionKey::Limits),
+            })) if *now || *focus => Some(PermissionKey::SkipQueue),
             _ => None,
         }
     }

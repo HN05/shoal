@@ -272,7 +272,7 @@ async fn an_app_queues_an_agent_once_it_can_run() {
     assert_eq!(queued.agent, "probe");
 
     // A workspace's agent queues agents only in the workspaces below its own,
-    // and regardless of the limits as its limits permission allows.
+    // and regardless of the limits as its skip_queue permission allows.
     let parent = daemon.workspace("parent").await;
     let split = WorkspaceMethod::CreateChild {
         parent: SpaceSelector::id(&parent.id),
@@ -303,7 +303,7 @@ async fn an_app_queues_an_agent_once_it_can_run() {
     assert_eq!(
         request.target,
         shoal_protocol::approvals::Target::Action(
-            shoal_core::config::permissions::PermissionKey::Limits
+            shoal_core::config::permissions::PermissionKey::SkipQueue
         )
     );
     let child: QueueEntry = connection::request(&agent, queue_worker(child.id.as_str(), probe()))

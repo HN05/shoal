@@ -749,7 +749,7 @@ push = "direct"                       # "deny", "propose", "gate" or "direct"
 api_writes = "deny"                   # "deny", "propose" or "direct"
 daemon = "deny"                       # "deny", "propose" or "direct"
 admin = "propose"                     # "deny", "propose" or "direct"
-limits = "propose"                    # "deny", "propose" or "direct"
+skip_queue = "propose"                # "deny", "propose" or "direct"
 user_holds = "propose"                # "deny", "propose" or "direct"
 notifications = "deny"                # "deny" or "direct"
 decide = "deny"                       # "deny" or "direct"
@@ -778,7 +778,8 @@ Each key governs these actions:
 - `api_writes`: `shoal forge api` requests other than reads.
 - `daemon`: installing, starting, stopping and restarting the daemon,
   `shoal update` and `shoal hub update`.
-- `limits`: starting agents regardless of `max_heavy_agents` and memory.
+- `skip_queue`: starting agents, commands and jobs ahead of the queue,
+  regardless of `max_heavy_agents` and memory.
 - `user_holds`: releasing your holds, and removing the spaces you hold.
 - `notifications`: reading your alerts, Shoal's own log and the inbox's
   daemon-wide problems.
@@ -813,7 +814,7 @@ The built-in modes change these defaults:
 
 - `chat`, `plan`, `coordinate` and `orchestrate` set
   `issue_other_repositories` to `"direct"`.
-- `orchestrate` sets `merge`, `admin`, `limits`, `user_holds`,
+- `orchestrate` sets `merge`, `admin`, `skip_queue`, `user_holds`,
   `notifications`, `decide`, `ci_approve`, `pr_review` and
   `control_any_space` to `"direct"`, and `api_writes` and `daemon` to
   `"propose"`.

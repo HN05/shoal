@@ -161,7 +161,7 @@ and the start reports its number with its entry. The queue starts the
 agent once a slot is free.
 
 `--now` starts the chat regardless of the limits. A scoped caller's `--now`
-works as its space's [`limits` permission](modes.md#permitted-actions)
+works as its space's [`skip_queue` permission](modes.md#permitted-actions)
 allows.
 
 A chat whose place fails to start its agent stays, as a new workspace does.

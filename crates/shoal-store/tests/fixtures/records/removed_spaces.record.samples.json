@@ -31,12 +31,12 @@
             "decide": "direct",
             "issue_open": "propose",
             "issue_other_repositories": "deny",
-            "limits": "deny",
             "merge": "direct",
             "notifications": "deny",
             "pr_open": "gate",
             "pr_review": "propose",
             "push": "deny",
+            "skip_queue": "deny",
             "triggers": "deny",
             "user_holds": "propose"
           },
@@ -444,10 +444,10 @@
         "decide": "deny",
         "issue_open": "direct",
         "issue_other_repositories": "direct",
-        "limits": "propose",
         "merge": "propose",
         "notifications": "deny",
-        "push": "propose"
+        "push": "propose",
+        "skip_queue": "propose"
       }
     },
     "links": {

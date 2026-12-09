@@ -286,7 +286,7 @@ apply only under a condition:
   agent's subtree that it names. The approved command reaches that space and those
   below it, on any machine, without asking again. Lists show only the
   agent's subtree.
-- `limits` covers `--now`, `--focus`, `queue start` and the queue picker's
+- `skip_queue` covers `--now`, `--focus`, `queue start` and the queue picker's
   start.
 - `daemon` lets a scoped process take its action only while a daemon of the
   same Shoal answers to decide it.

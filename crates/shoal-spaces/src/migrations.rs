@@ -8,7 +8,7 @@ use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 20,
+    version: 21,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -28,14 +28,34 @@ pub(crate) const TESTED: shoal_store::Schemas = &[
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`.
-const MIGRATIONS: &[Migration] = &[(
-    20,
-    include_str!("migrations/0020_no_placement_blockers.sql"),
-    Some(Step::Fields(&[
-        FieldEdit::drop("waiting_preparations", "steps", &["agent", "pooled"]),
-        FieldEdit::drop("waiting_preparations", "steps", &["waiting", "pooled"]),
-    ])),
-)];
+const MIGRATIONS: &[Migration] = &[
+    (
+        20,
+        include_str!("migrations/0020_no_placement_blockers.sql"),
+        Some(Step::Fields(&[
+            FieldEdit::drop("waiting_preparations", "steps", &["agent", "pooled"]),
+            FieldEdit::drop("waiting_preparations", "steps", &["waiting", "pooled"]),
+        ])),
+    ),
+    (
+        21,
+        include_str!("migrations/0021_skip_queue_permission.sql"),
+        Some(Step::Fields(&[
+            FieldEdit::rename(
+                "waiting_preparations",
+                "steps",
+                &["agent", "narrowing", "limits"],
+                "skip_queue",
+            ),
+            FieldEdit::rename(
+                "waiting_preparations",
+                "steps",
+                &["waiting", "narrowing", "limits"],
+                "skip_queue",
+            ),
+        ])),
+    ),
+];
 
 #[cfg(test)]
 mod tests;

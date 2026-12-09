@@ -332,17 +332,17 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
 async fn a_chat_without_a_repository_takes_an_action_as_its_repository_allows() {
     let fixture = Arc::new(Fixture::in_no_hub(|_| {}).await);
     let repo = fixture.repository("repo").await;
-    let config = "[modes.orchestrate.permissions]\nlimits = 'deny'\n";
+    let config = "[modes.orchestrate.permissions]\nskip_queue = 'deny'\n";
     fixture.set_local_config(&repo, config);
     let master = chat(&fixture, "master", "orchestrate", None, None).await;
     let start = || "start the agent of worker now".to_owned();
     let mastering = Caller::of_space(master.id.clone());
     (fixture
         .coordination
-        .authorize_beyond_limits(&**fixture, &mastering, start(), None))
+        .authorize_ahead_of_queue(&**fixture, &mastering, start(), None))
     .await
     .unwrap();
-    let denied = fixture.coordination.authorize_beyond_limits(
+    let denied = fixture.coordination.authorize_ahead_of_queue(
         &**fixture,
         &mastering,
         start(),

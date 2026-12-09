@@ -134,7 +134,7 @@ pub enum RetryStart {
     #[default]
     Queued,
     /// At once, regardless of the limits, which a scoped caller does as its
-    /// `limits` permission allows.
+    /// `skip_queue` permission allows.
     Now,
     /// In the caller, which holds it: the queue keeps it out of admission
     /// meanwhile.

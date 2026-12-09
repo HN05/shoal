@@ -433,16 +433,6 @@
             }
           ]
         },
-        "limits": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Acting"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "merge": {
           "anyOf": [
             {
@@ -487,6 +477,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Pushes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "skip_queue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
             },
             {
               "type": "null"

@@ -67,27 +67,28 @@ impl Coordination {
         Ok(())
     }
 
-    /// Let `caller` `start` an agent in `repository` regardless of
-    /// `max_heavy_agents` and memory, as its `limits` permission allows.
-    pub async fn authorize_beyond_limits(
+    /// Let `caller` `start` an agent, a command or a job in `repository`
+    /// ahead of the queue, regardless of `max_heavy_agents` and memory, as
+    /// its `skip_queue` permission allows.
+    pub async fn authorize_ahead_of_queue(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         start: String,
         repository: Option<RepositoryId>,
     ) -> Result<()> {
-        let start = format!("{start}, regardless of the agent limits");
+        let start = format!("{start}, ahead of the queue");
         let action = Action {
             repository,
-            ..Action::new(PermissionKey::Limits, start)
+            ..Action::new(PermissionKey::SkipQueue, start)
         };
         self.authorize_action(daemon, caller, action).await
     }
 
-    /// [`Self::authorize_beyond_limits`] for `starting` the agent of the
+    /// [`Self::authorize_ahead_of_queue`] for `starting` the agent of the
     /// space `selector` names, which the approval names by its ID, since a
     /// number or a name may name another space later.
-    pub async fn authorize_start_beyond_limits(
+    pub async fn authorize_start_ahead_of_queue(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
@@ -97,14 +98,14 @@ impl Coordination {
         let space = daemon.spaces().space(selector).await?;
         let start = format!("{starting} the agent of {} ({}) now", space.name, space.id);
         let repository = space.repository_id().cloned();
-        self.authorize_beyond_limits(daemon, caller, start, repository)
+        self.authorize_ahead_of_queue(daemon, caller, start, repository)
             .await
     }
 
     /// Whether `caller` starts the agent of the space `selector` names past
-    /// the agent limits without asking, as its `limits` permission at
+    /// the agent limits without asking, as its `skip_queue` permission at
     /// `direct` lets it.
-    pub async fn starts_beyond_limits(
+    pub async fn starts_ahead_of_queue(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
@@ -112,7 +113,7 @@ impl Coordination {
     ) -> Result<bool> {
         let repository = self.space_repository(daemon, selector).await?;
         let permissions = self.caller_permissions(daemon, caller, repository.as_ref());
-        Ok(permissions.await?.limits.value == Acting::Direct)
+        Ok(permissions.await?.skip_queue.value == Acting::Direct)
     }
 
     /// The repository of the space `selector` names, which an action on it

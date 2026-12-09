@@ -8,7 +8,7 @@ use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 10,
+    version: 11,
     floor: 5,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -61,6 +61,16 @@ const MIGRATIONS: &[Migration] = &[
             "record",
             &["cut_short"],
             "stop",
+        )])),
+    ),
+    (
+        11,
+        include_str!("migrations/0011_skip_queue_permission.sql"),
+        Some(Step::Fields(&[FieldEdit::rename(
+            "trigger_runs",
+            "launch",
+            &["launch", "permissions", "limits"],
+            "skip_queue",
         )])),
     ),
 ];

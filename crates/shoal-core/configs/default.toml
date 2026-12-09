@@ -455,9 +455,10 @@
 # Administering Shoal: config changes, repositories, shoal cleanup, repairing,
 # adopting, restoring and moving workspaces: "deny", "propose" or "direct".
 # admin = "propose"
-# Starting agents regardless of max_heavy_agents and memory, with --now, --focus or
-# shoal queue start: "deny", "propose" or "direct".
-# limits = "propose"
+# Starting agents, commands and jobs ahead of the queue, regardless of
+# max_heavy_agents and memory, with --now, --focus or shoal queue start:
+# "deny", "propose" or "direct".
+# skip_queue = "propose"
 # Releasing your holds and removing the spaces you hold: "deny", "propose" or
 # "direct".
 # user_holds = "propose"

@@ -18,7 +18,7 @@ pub struct AgentResume {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub now: bool,
     /// The resume names this space alone, so a last session, which holds no
-    /// heavy slot, continues at once. A scoped caller needs a `limits`
+    /// heavy slot, continues at once. A scoped caller needs a `skip_queue`
     /// permission that starts past the limits without asking.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub alone: bool,

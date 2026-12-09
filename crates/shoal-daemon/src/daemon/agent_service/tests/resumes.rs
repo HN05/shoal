@@ -345,7 +345,7 @@ async fn a_scoped_process_resumes_only_the_spaces_below_its_own() {
         let authorized = crate::daemon::scope::authorize(&manager, Some(&token), &mut request);
         allowed.push(authorized.await.is_ok());
     }
-    // Its `limits` permission does not let it start a last session past
+    // Its `skip_queue` permission does not let it start a last session past
     // the limits without asking, so its resume of one space alone queues.
     let mut alone = crate::protocol::AgentMethod::ResumeAgent {
         space: SpaceSelector::id(&child.id),

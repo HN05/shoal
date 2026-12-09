@@ -67,13 +67,13 @@ pub(super) async fn start<C: Prints<QueueEntry> + Prints<Granted>>(
     Ok(0)
 }
 
-/// Have the command carry an approval of its start regardless of the limits
+/// Have the command carry an approval of its start ahead of the queue
 /// where the hub or another machine decides the start. Neither asks this
 /// space's coordinator, so this machine asks before they check the scope.
 /// This machine's daemon asks for its own entries after their scope check.
 async fn authorize_elsewhere(ctx: &Context) -> Result<()> {
-    let limits = crate::config::permissions::PermissionKey::Limits;
-    crate::cli::commands::authorization::authorize_key(ctx, limits).await
+    let skip_queue = crate::config::permissions::PermissionKey::SkipQueue;
+    crate::cli::commands::authorization::authorize_key(ctx, skip_queue).await
 }
 
 /// Grant the start that waits in the hub's pool for `space` to the

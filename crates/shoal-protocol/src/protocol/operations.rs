@@ -334,7 +334,7 @@ pub struct QueuedLaunch<A = crate::agent::Agent> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<BTreeMap<String, String>>,
     /// Start at once regardless of the limits, which a scoped caller does as
-    /// its `limits` permission allows.
+    /// its `skip_queue` permission allows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub now: bool,
     /// The caller runs the agent in its own terminal or process. The queue

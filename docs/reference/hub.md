@@ -732,7 +732,7 @@ never takes it back.
 
 `shoal queue start` on a pooled start has the hub grant it now to the
 machine `--machine` names, or else to the one `balanced` ranks first, which
-starts it at once regardless of its limits, as the `limits` permission
+starts it at once regardless of its limits, as the `skip_queue` permission
 allows. Where that machine is offline, the command fails and the start stays
 in the pool. Where the machine does not confirm the start, the command fails
 too, but the grant stands, and the machine starts the space as it next reads
