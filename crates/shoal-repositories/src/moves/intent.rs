@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail, ensure};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_core::{fsutil::off_runtime, git};
+use shoal_core::fsutil::off_runtime;
 use shoal_daemon_base::{
     claims::{Claim, ClaimId},
     log,
@@ -21,6 +21,7 @@ use shoal_daemon_base::{
         paths::{is_real_directory, real_directory_identity},
     },
 };
+use shoal_git as git;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     model::{Repository, Workspace},

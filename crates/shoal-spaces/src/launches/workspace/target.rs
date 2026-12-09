@@ -166,7 +166,7 @@ impl Spaces {
         let repo = match (named, &issue) {
             (Some(named), _) => {
                 let selector = crate::repository::named_in(named, launch.directory.as_deref())?;
-                crate::repository::select(repos, selector, &shoal_core::git::origins())
+                crate::repository::select(repos, selector, &shoal_git::origins())
                     .await?
                     .clone()
             }
@@ -205,7 +205,7 @@ impl Spaces {
             let directory = launch.directory.as_deref();
             let selector = crate::repository::named_in(named.clone(), directory)?;
             return Ok(
-                crate::repository::select(repos, selector, &shoal_core::git::origins())
+                crate::repository::select(repos, selector, &shoal_git::origins())
                     .await?
                     .clone(),
             );
@@ -217,7 +217,7 @@ impl Spaces {
                     repos,
                     linked.clone(),
                     retry,
-                    &shoal_core::git::origins(),
+                    &shoal_git::origins(),
                 )
                 .await?;
                 Ok(repo.clone())
@@ -293,7 +293,7 @@ async fn item_repository<'a>(repos: &'a [Repository], item: &ItemRef) -> Result<
         repos,
         item.repository().clone(),
         retry,
-        &shoal_core::git::origins(),
+        &shoal_git::origins(),
     )
     .await
 }

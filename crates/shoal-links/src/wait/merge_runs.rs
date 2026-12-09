@@ -9,7 +9,6 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use shoal_core::git;
 use shoal_daemon_base::log;
 use shoal_forge::{
     capability::CapabilityRequests,
@@ -24,6 +23,7 @@ use shoal_forge_types::{
     repo::remote_url::RemoteUrl,
     updates::SnapshotState,
 };
+use shoal_git as git;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
 use shoal_refs::CommitId;

@@ -3,7 +3,6 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use shoal_core::git::origin_url;
 use shoal_forge::{RepoRequests, items::issue::IssueRequests};
 use shoal_forge_types::{
     ForgeRepo,
@@ -12,6 +11,7 @@ use shoal_forge_types::{
         reference::{ItemInput, ItemRef},
     },
 };
+use shoal_git::origin_url;
 
 use crate::Links;
 

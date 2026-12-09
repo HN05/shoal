@@ -6,13 +6,13 @@ use anyhow::{Context, Result, ensure};
 use rusqlite::params;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_core::git;
 use shoal_daemon_base::{
     alerts::NewAlert,
     claims::Claim,
     notifications::{About, AlertKind},
     ownership::paths::real_directory_identity,
 };
+use shoal_git as git;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::Repository, time::UnixTime};
 use shoal_store::records::Json;

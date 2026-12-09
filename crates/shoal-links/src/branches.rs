@@ -6,7 +6,6 @@ use std::path::Path;
 
 use anyhow::Result;
 use futures_util::{StreamExt, TryStreamExt, stream};
-use shoal_core::git;
 use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::{
     branches::BranchRequests, repo::default_branch::DefaultBranchRequests,
@@ -16,6 +15,7 @@ use shoal_forge_types::{
     ForgeRepo,
     branches::{ForgeBranch, OpenPull},
 };
+use shoal_git as git;
 use shoal_protocol::{
     branches::{BranchSpace, ListedBranch, SpaceWork},
     model::{Repository, Workspace},

@@ -3,7 +3,8 @@
 use std::fs;
 
 use anyhow::{Result, ensure};
-use shoal_core::{fsutil::off_runtime, git};
+use shoal_core::fsutil::off_runtime;
+use shoal_git as git;
 use shoal_protocol::model::Repository;
 use shoal_refs::CommitId;
 

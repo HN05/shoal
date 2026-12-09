@@ -112,7 +112,7 @@ pub unsafe fn stop_git_at_temporary_directories() {
 /// tool shims, such as `git` and `python3`, run: a shim looks the developer
 /// directory up on every run, which nearly doubles what a Git command
 /// costs, and tests run Git many times each.
-pub(crate) fn developer_tools() -> Option<&'static Path> {
+pub fn developer_tools() -> Option<&'static Path> {
     static TOOLS: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     let find = || {
         let output = Command::new("xcode-select").arg("-p").output().ok()?;

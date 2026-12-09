@@ -139,7 +139,7 @@ impl Spaces {
         let Some((forge, item)) = self.item_at_url(selection).await? else {
             return Ok(None);
         };
-        let remote = shoal_core::git::origin_url(checkout)
+        let remote = shoal_git::origin_url(checkout)
             .await?
             .context("item lookup needs an origin remote")?;
         if forge == self.forges.forge(&remote).await? {

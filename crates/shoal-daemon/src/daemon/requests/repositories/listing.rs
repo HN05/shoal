@@ -39,7 +39,7 @@ pub(super) async fn listing(manager: &Manager, caller: &Caller) -> Result<Reposi
 /// at once. One whose origin cannot be read in time matches no other
 /// machine's.
 async fn keyed_here(here: Vec<Repository>) -> Vec<(Repository, Option<String>)> {
-    let origins = shoal_core::git::origins();
+    let origins = shoal_git::origins();
     let keys = here
         .iter()
         .map(|repository| origins.identity_in_time(&repository.source));

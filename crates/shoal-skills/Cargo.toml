@@ -16,6 +16,7 @@ serde.workspace = true
 serde_json.workspace = true
 shoal-core.workspace = true
 shoal-daemon-base.workspace = true
+shoal-git.workspace = true
 shoal-protocol.workspace = true
 shoal-refs.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }

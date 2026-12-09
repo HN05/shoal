@@ -149,9 +149,7 @@ impl Coordination {
         view.directory.pooled.clear();
         if let Some(own) = self.caller_repository(caller).await? {
             let own = daemon.repositories().repository(own.into()).await?;
-            let origin = shoal_core::git::origins()
-                .identity_in_time(&own.source)
-                .await;
+            let origin = shoal_git::origins().identity_in_time(&own.source).await;
             (view.directory.repositories)
                 .retain(|listed| origin.is_some() && listed.repository.repository.origin == origin);
         }

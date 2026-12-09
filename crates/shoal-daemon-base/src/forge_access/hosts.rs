@@ -97,7 +97,7 @@ impl ForgeAccess {
 
     /// The forge of the `origin` of the checkout or worktree at `path`.
     pub async fn origin_forge(&self, path: &Path) -> Result<ForgeRepo> {
-        let remote = shoal_core::git::origin_url(path)
+        let remote = shoal_git::origin_url(path)
             .await?
             .context("forge actions need an origin remote")?;
         self.forge(&remote).await

@@ -241,8 +241,7 @@ impl Spaces {
             let repositories = daemon.repositories().all().await?;
             let key = shoal_protocol::repository::url_key(origin);
             let found =
-                crate::repository::with_origin(&repositories, &key, &shoal_core::git::origins())
-                    .await;
+                crate::repository::with_origin(&repositories, &key, &shoal_git::origins()).await;
             return Ok(found.map(|repository| repository.id.clone()));
         }
         match self.settling_repository(daemon, launch, caller).await? {

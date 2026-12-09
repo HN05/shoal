@@ -30,6 +30,7 @@ dependencies = [
     "shoal-core",
     "shoal-daemon-base",
     "shoal-forge-types",
+    "shoal-git",
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
@@ -57,6 +58,7 @@ dependencies = [
     "shoal-core",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-git",
     "shoal-http",
     "shoal-ids",
     "shoal-protocol",
@@ -79,6 +81,7 @@ dependencies = [
     "shoal-daemon-base",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-git",
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
@@ -110,6 +113,7 @@ dependencies = [
     "shoal-demos",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-git",
     "shoal-http",
     "shoal-hub",
     "shoal-ids",
@@ -133,6 +137,7 @@ dependencies = [
     "shoal-core",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-git",
     "shoal-http",
     "shoal-ids",
     "shoal-interface-derive",
@@ -172,6 +177,15 @@ dependencies = []
 [shoal-forge-types]
 dependencies = ["shoal-forge-derive", "shoal-refs", "shoal-states", "shoal-text", "shoal-time"]
 
+[shoal-git]
+dependencies = [
+    "shoal-core",
+    "shoal-forge-types",
+    "shoal-protocol",
+    "shoal-refs",
+    "shoal-subprocess",
+]
+
 [shoal-http]
 dependencies = ["shoal-time"]
 
@@ -179,6 +193,7 @@ dependencies = ["shoal-time"]
 dependencies = [
     "shoal-core",
     "shoal-daemon-base",
+    "shoal-git",
     "shoal-http",
     "shoal-ids",
     "shoal-interface-derive",
@@ -199,6 +214,7 @@ dependencies = []
 dependencies = [
     "shoal-core",
     "shoal-daemon-base",
+    "shoal-git",
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
@@ -213,6 +229,7 @@ dependencies = [
     "shoal-daemon-base",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-git",
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
@@ -249,6 +266,7 @@ dependencies = [
     "shoal-daemon-base",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-git",
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
@@ -263,6 +281,7 @@ dependencies = [
     "shoal-daemon-base",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-git",
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
@@ -277,6 +296,7 @@ dependencies = [
     "shoal-daemon-base",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-git",
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
@@ -291,6 +311,7 @@ dependencies = ["shoal-ids", "shoal-states", "shoal-time"]
 dependencies = [
     "shoal-core",
     "shoal-daemon-base",
+    "shoal-git",
     "shoal-protocol",
     "shoal-refs",
 ]
@@ -304,6 +325,7 @@ dependencies = [
     "shoal-daemon-base",
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-git",
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
@@ -336,6 +358,7 @@ dependencies = [
     "shoal-client",
     "shoal-core",
     "shoal-forge-types",
+    "shoal-git",
     "shoal-http",
     "shoal-ids",
     "shoal-protocol",

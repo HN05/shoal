@@ -77,17 +77,15 @@ impl Spaces {
         let directory = launch.directory.as_deref();
         // A name several registrations here carry stays refused.
         let registered = match crate::repository::named_in(named.to_owned(), directory) {
-            Ok(selector) => match crate::repository::select(
-                &repositories,
-                selector,
-                &shoal_core::git::origins(),
-            )
-            .await
-            {
-                Ok(_) => true,
-                Err(error) if NotRegistered::refused(&error) => false,
-                Err(error) => return Err(error),
-            },
+            Ok(selector) => {
+                match crate::repository::select(&repositories, selector, &shoal_git::origins())
+                    .await
+                {
+                    Ok(_) => true,
+                    Err(error) if NotRegistered::refused(&error) => false,
+                    Err(error) => return Err(error),
+                }
+            }
             Err(_) => false,
         };
         if registered {

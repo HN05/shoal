@@ -9,7 +9,8 @@ use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use tokio::net::UnixStream;
 
-use shoal_core::{config::Effective, git};
+use shoal_core::config::Effective;
+use shoal_git as git;
 use shoal_protocol::{
     agent::Agent,
     model::{Contribution, Repository},

@@ -9,7 +9,7 @@ pub const OWNER_MARKER: &str = "owner";
 /// Create `root` marked as `owner`'s when it is missing; an existing one,
 /// even one appearing meanwhile, is never claimed and is left for
 /// [`is_marked_dir`] to judge.
-pub(crate) fn create_marked_dir(root: &Path, owner: &str) -> io::Result<()> {
+pub fn create_marked_dir(root: &Path, owner: &str) -> io::Result<()> {
     let parent = root.parent().unwrap_or(Path::new("/"));
     fs::create_dir_all(parent)?;
     // Creators in any process take turns on the parent, so none finds a
@@ -42,7 +42,7 @@ pub(crate) fn is_marked_dir(root: &Path, owner: &str) -> bool {
 
 /// [`is_marked_dir`], failing when `root` or its marker exists but cannot be
 /// read, rather than taking that for a directory Shoal did not create.
-pub(crate) fn check_marked_dir(root: &Path, owner: &str) -> io::Result<bool> {
+pub fn check_marked_dir(root: &Path, owner: &str) -> io::Result<bool> {
     match fs::symlink_metadata(root) {
         Ok(metadata) if metadata.is_dir() => {}
         Ok(_) => return Ok(false),

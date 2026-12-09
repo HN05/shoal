@@ -1,8 +1,8 @@
 //! Where a PR from a workspace's branch has its head: the branch plain
 //! `git push` updates, in the repository its push remote names.
 use anyhow::{Context, Result, ensure};
-use shoal_core::git;
 use shoal_forge_types::{ForgeRepo, items::item::Item};
+use shoal_git as git;
 use shoal_protocol::model::Workspace;
 use shoal_refs::BranchName;
 

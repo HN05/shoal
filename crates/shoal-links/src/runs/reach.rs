@@ -1,7 +1,7 @@
 //! The branches whose CI runs a scoped caller acts on.
 use anyhow::{Context, Result, ensure};
-use shoal_core::git::{self, default_branch::DefaultBranchLookup};
 use shoal_daemon_base::callers::{Caller, Requester};
+use shoal_git::{self as git, default_branch::DefaultBranchLookup};
 use shoal_ids::repository_ids::RepositoryId;
 
 use super::place::RunPlace;

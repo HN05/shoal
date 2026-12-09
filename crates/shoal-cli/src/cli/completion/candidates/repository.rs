@@ -15,11 +15,11 @@ pub(super) async fn branch_candidates(
     directory: &Path,
     target: Target,
 ) -> Result<Vec<CompletionCandidate>> {
-    let root = shoal_core::git::worktree_root(directory).await?;
+    let root = shoal_git::worktree_root(directory).await?;
     let names = match target {
-        Target::Refs => shoal_core::git::branch::selectors(&root).await?,
+        Target::Refs => shoal_git::branch::selectors(&root).await?,
         _ => {
-            let names = shoal_core::git::branch::names_in_use(&root).await?;
+            let names = shoal_git::branch::names_in_use(&root).await?;
             // A clone's `origin/HEAD` names the branch it points at, not one
             // of its own.
             (names.into_iter())

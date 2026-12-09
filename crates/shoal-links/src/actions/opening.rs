@@ -209,7 +209,7 @@ async fn new_pull(
                 .item
                 .title
         }
-        (None, None, None) => shoal_core::git::latest_subject(&workspace.path)
+        (None, None, None) => shoal_git::latest_subject(&workspace.path)
             .await?
             .trim()
             .to_owned(),
@@ -222,9 +222,9 @@ async fn new_pull(
         (Some(base), _) => base,
         (None, Some(branch)) => branch,
         (None, None) => {
-            shoal_core::git::default_branch::resolve(
+            shoal_git::default_branch::resolve(
                 &workspace.path,
-                shoal_core::git::default_branch::DefaultBranchLookup::Discover,
+                shoal_git::default_branch::DefaultBranchLookup::Discover,
             )
             .await?
         }

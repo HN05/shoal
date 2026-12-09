@@ -46,7 +46,7 @@ impl OpenItemFollows {
         let registered = (manager.coordination)
             .visible_repositories(&**manager, Caller::root())
             .await?;
-        let origins = shoal_core::git::origins();
+        let origins = shoal_git::origins();
         let mut follows = Vec::new();
         for id in repositories {
             let Some(repository) = registered.iter().find(|repository| repository.id == *id) else {

@@ -6,12 +6,13 @@ use shoal_daemon_base::operations::Operations;
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_core::{config, git, refusal, repository};
+use shoal_core::{config, refusal, repository};
 use shoal_daemon_base::{
     config_state::ConfigState, events, gates::Gates, item_numbers, log, notifications,
     notifications::Notifications, signals::Signals,
 };
 use shoal_forge_types as forge;
+use shoal_git as git;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{model, protocol, state, time, validate};
 use shoal_store::{self as store, Store, tree};

@@ -43,11 +43,11 @@ class CheckCliDecisionsTests(unittest.TestCase):
         self.write("crates/cli/src/diff.rs",
                    "use crate::{\n    cli::context::Context,\n    execution, git,\n};\n")
         self.write("crates/cli/src/branch.rs",
-                   "fn f() {\n    shoal_core::git::check_branch_name(name)?;\n}\n")
+                   "fn f() {\n    shoal_git::head_branch(path)?;\n}\n")
         self.write("crates/cli/src/rows.rs", "fn f(store: &shoal_store::Store) {}\n")
         self.assertEqual(self.found(), [
-            ("crates/cli/src/branch.rs", 2, "names the `git` module: ask the daemon instead"),
-            ("crates/cli/src/diff.rs", 3, "names the `git` module: ask the daemon instead"),
+            ("crates/cli/src/branch.rs", 2, "names `shoal-git`: ask the daemon instead"),
+            ("crates/cli/src/diff.rs", 3, "names `shoal-git`: ask the daemon instead"),
             ("crates/cli/src/rows.rs", 1, "names the store: ask the daemon instead"),
         ])
 
@@ -60,11 +60,11 @@ class CheckCliDecisionsTests(unittest.TestCase):
                    'const HELP: &str = "run git::diff on the Effective config";\n'
                    "#[cfg(test)]\nmod inline {\n    use crate::config::Effective;\n}\n")
         self.write("crates/cli/src/start/tests.rs", "use crate::config::Effective;\n")
-        self.write("crates/cli/src/start/test_support.rs", "use shoal_core::git;\n")
+        self.write("crates/cli/src/start/test_support.rs", "use shoal_git as git;\n")
         self.assertEqual(self.found(), [])
 
     def test_a_listed_file_passes(self):
-        self.write("crates/cli/src/entry.rs", "use shoal_core::git;\n")
+        self.write("crates/cli/src/entry.rs", "use shoal_git as git;\n")
         self.write("crates/cli/src/start.rs", "use crate::config::Effective;\n")
         listing = {"process": {"crates/cli/src/entry.rs": "clears its own Git variables"},
                    "moves": {"4340": ["crates/cli/src/start.rs"]}}
@@ -74,8 +74,8 @@ class CheckCliDecisionsTests(unittest.TestCase):
         self.write("crates/cli/src/start.rs", "use crate::protocol::Launch;\n")
         listing = {"process": {"crates/cli/src/gone.rs": "completes arguments"},
                    "moves": {"4340": ["crates/cli/src/start.rs"]}}
-        stale = ("is listed, but names none of config resolution, the store or the `git` "
-                 "module: remove its entry")
+        stale = ("is listed, but names none of config resolution, the store or `shoal-git`: "
+                 "remove its entry")
         self.assertEqual(self.found(listing), [
             (LISTING, 0, f"`crates/cli/src/gone.rs` {stale}"),
             (LISTING, 0, f"`crates/cli/src/start.rs` {stale}"),
@@ -83,7 +83,7 @@ class CheckCliDecisionsTests(unittest.TestCase):
 
     def test_the_listing_refuses_a_double_entry_a_missing_reason_and_a_key_that_is_no_issue(
             self):
-        self.write("crates/cli/src/entry.rs", "use shoal_core::git;\n")
+        self.write("crates/cli/src/entry.rs", "use shoal_git as git;\n")
         self.write("crates/cli/src/start.rs", "use crate::config::Effective;\n")
         listing = {"process": {"crates/cli/src/entry.rs": " "},
                    "moves": {"start": ["crates/cli/src/start.rs", "crates/cli/src/entry.rs"]}}

@@ -1,7 +1,7 @@
 //! The registered repository a name names, found by the forge of each
 //! registered checkout's origin.
 use anyhow::{Context, Result, bail};
-use shoal_core::git::origin_url;
+use shoal_git::origin_url;
 use shoal_protocol::model::Repository;
 
 use crate::{Links, daemon::Daemon};

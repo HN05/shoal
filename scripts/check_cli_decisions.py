@@ -1,5 +1,5 @@
 """Fail when the CLI's production code names what decides a command in the
-daemon's place: config resolution, the store, or the `git` module. AGENTS.md,
+daemon's place: config resolution, the store, or `shoal-git`. AGENTS.md,
 under Crates, states the rule.
 
 It reads `shoal-cli`'s Rust sources outside their comments, string literals
@@ -30,7 +30,9 @@ READS = {
         r"|config\s*::\s*configuration"
         r"|settings\s*::\s*(?:of|configuration|configured_environment))\b"),
     "the store": re.compile(r"\b(shoal_store|rusqlite)\b"),
-    "the `git` module": re.compile(r"\b(git)\s*::|\buse\b[^;]*?\b(git)\b"),
+    "`shoal-git`": re.compile(
+        r"\b(git|shoal_git)\s*::|\buse\b[^;]*?\b(git|shoal_git)\b"
+    ),
 }
 
 
@@ -84,7 +86,7 @@ def problems(root, directories, listing):
               for path, reads in sorted(reading.items()) if path not in entries
               for line, kind in reads]
     found += [Problem(LISTING, 0, f"`{path}` is listed, but names none of config resolution, "
-                      "the store or the `git` module: remove its entry")
+                      "the store or `shoal-git`: remove its entry")
               for path in sorted(entries) if path not in reading]
     return sorted(found)
 

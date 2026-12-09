@@ -7,7 +7,6 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use shoal_core::git::{self, default_branch::DefaultBranchLookup};
 use shoal_daemon_base::events;
 use shoal_forge::updates::{Snapshot, WatchRecord};
 use shoal_forge_types::{
@@ -18,6 +17,7 @@ use shoal_forge_types::{
     },
     updates::{SnapshotState, Update, UpdateKind},
 };
+use shoal_git::{self as git, default_branch::DefaultBranchLookup};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     events::MergeEvent, model::Relation, space_names::SpaceSelector, time::UnixTime,

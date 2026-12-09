@@ -6,9 +6,10 @@ use shoal_daemon_base::operations::Operations;
 use shoal_daemon_base::slow_record::SlowRecord;
 use std::sync::Arc;
 
-use shoal_core::{ai, config, env, git, process, reviews, shoal_dirs};
+use shoal_core::{ai, config, env, process, reviews, shoal_dirs};
 use shoal_daemon_base::{gates::Gates, log};
 use shoal_forge_types as forge;
+use shoal_git as git;
 #[cfg(test)]
 use shoal_protocol::time;
 use shoal_protocol::{agent, model, paths::Paths, validate};

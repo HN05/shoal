@@ -1,9 +1,9 @@
 //! Deleting branches on the forge, each only at the commit it was read at.
 //! `docs/design/forge.md` says which branches go.
 use anyhow::{Context, Result, bail};
-use shoal_core::git;
 use shoal_daemon_base::{callers::Caller, permitted_actions::Action};
 use shoal_forge::branches::BranchRequests;
+use shoal_git as git;
 use shoal_protocol::{
     branches::{DeletedBranch, ListedBranch, SpaceWork},
     config::permissions::PermissionKey,

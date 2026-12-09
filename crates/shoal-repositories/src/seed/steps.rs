@@ -181,7 +181,7 @@ async fn identify_toolchains(steps: &mut Steps<'_>, build: &Build) -> Result<Too
 pub(super) struct StepIdentity<'a> {
     token: &'a ScopeToken,
     state_dir: &'a Path,
-    gate: shoal_core::push_gates::Launch,
+    gate: shoal_git::push_gates::Launch,
 }
 
 impl<'a> StepIdentity<'a> {
@@ -195,7 +195,7 @@ impl<'a> StepIdentity<'a> {
         Ok(Self {
             token,
             state_dir: &paths.state,
-            gate: shoal_core::push_gates::Launch::prepare(paths, worktree).await?,
+            gate: shoal_git::push_gates::Launch::prepare(paths, worktree).await?,
         })
     }
 

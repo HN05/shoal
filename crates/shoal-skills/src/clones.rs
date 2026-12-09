@@ -9,7 +9,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use shoal_core::git::source_clone;
+use shoal_git::source_clone;
 use shoal_refs::{BranchName, CommitId};
 
 #[derive(Clone)]

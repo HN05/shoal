@@ -167,7 +167,7 @@ pub(crate) async fn applying(
     match shoal_core::repository::with_origin(
         repositories,
         copy.key.as_str(),
-        &shoal_core::git::origins(),
+        &shoal_git::origins(),
     )
     .await
     {

@@ -20,7 +20,7 @@
 "crates/shoal-core/src/config/resolve.rs NONE" = "the empty launch profile, which never changes"
 "crates/shoal-core/src/env/git.rs INHERITED" = "what reads through gix depend on of the environment, kept at startup"
 "crates/shoal-core/src/env/git.rs SYSTEM" = "the system config file of the Git on `PATH`, which stays the same while the process runs"
-"crates/shoal-core/src/git/status.rs ANSWERS" = "`merged_into`'s answers, keyed by the IDs of the two commits they compare"
+"crates/shoal-git/src/status.rs ANSWERS" = "`merged_into`'s answers, keyed by the IDs of the two commits they compare"
 "crates/shoal-core/src/installed.rs STARTED" = "the binary the process started from, read at startup"
 "crates/shoal-core/src/process/executable.rs INHERITED" = "how the process was started, kept at startup"
 "crates/shoal-core/src/process/identity/linux.rs BOOT" = "the boot ID, which stays the same until the machine restarts"

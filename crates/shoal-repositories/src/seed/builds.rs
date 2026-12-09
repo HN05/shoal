@@ -8,19 +8,16 @@ use std::{
 };
 
 use anyhow::{Result, bail, ensure};
-use shoal_core::{
-    config::Effective,
-    fsutil::off_runtime,
-    git::{
-        self,
-        default_branch::{self, DefaultBranchLookup},
-    },
-};
+use shoal_core::{config::Effective, fsutil::off_runtime};
 use shoal_daemon_base::{
     alerts::NewAlert,
     log,
     notifications::{About, AlertKind},
     run_usage::RunUsage,
+};
+use shoal_git::{
+    self as git,
+    default_branch::{self, DefaultBranchLookup},
 };
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::Repository;

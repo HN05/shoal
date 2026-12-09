@@ -1,5 +1,5 @@
-# The `shoal-cli` files that name config resolution, the store or the `git`
-# module, which `scripts/check_cli_decisions.py` otherwise refuses. AGENTS.md,
+# The `shoal-cli` files that name config resolution, the store or
+# `shoal-git`, which `scripts/check_cli_decisions.py` otherwise refuses. AGENTS.md,
 # under Crates, states the rule. The listing only shrinks: the check fails on
 # an entry whose file names none of these.
 

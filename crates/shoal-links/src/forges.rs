@@ -1,7 +1,6 @@
 //! The forge of the repository a space, a name or an item names. Reads of a
 //! checkout run under the file-access stall guard.
 use anyhow::{Context, Result};
-use shoal_core::git::origin_url;
 use shoal_forge_types::{
     ForgeRepo,
     items::{
@@ -9,6 +8,7 @@ use shoal_forge_types::{
         reference::{ItemInput, ItemRef},
     },
 };
+use shoal_git::origin_url;
 
 use shoal_daemon_base::forge_access::ForgeAccess;
 

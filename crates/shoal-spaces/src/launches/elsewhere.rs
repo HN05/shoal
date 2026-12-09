@@ -130,9 +130,7 @@ impl Spaces {
                 ..Carried::default()
             },
             Some(repository) => Carried {
-                origin: shoal_core::git::origins()
-                    .source_url(&repository.source)
-                    .await?,
+                origin: shoal_git::origins().source_url(&repository.source).await?,
                 tracked_config: Some(daemon.repositories().tracked_config(&repository).await?),
                 ..Carried::default()
             },
@@ -219,7 +217,7 @@ impl Spaces {
         let repositories = daemon.repositories().all().await?;
         let key = shoal_protocol::repository::url_key(&origin);
         let Some(repository) =
-            crate::repository::with_origin(&repositories, &key, &shoal_core::git::origins()).await
+            crate::repository::with_origin(&repositories, &key, &shoal_git::origins()).await
         else {
             return Ok(carried.tracked_config);
         };
@@ -428,9 +426,7 @@ impl Spaces {
         let selector = (&repository.id).into();
         self.ensure_parent_takes(daemon, Some(&selector), parent)
             .await?;
-        let origin = shoal_core::git::origins()
-            .source_url(&repository.source)
-            .await?;
+        let origin = shoal_git::origins().source_url(&repository.source).await?;
         let origin = origin.with_context(|| {
             format!(
                 "repository {} has no origin that machine {} could clone",
@@ -521,8 +517,7 @@ impl Spaces {
             let directory = launch.directory.as_deref();
             let selector = crate::repository::named_in(named.to_owned(), directory)?;
             let repository =
-                crate::repository::select(&repositories, selector, &shoal_core::git::origins())
-                    .await?;
+                crate::repository::select(&repositories, selector, &shoal_git::origins()).await?;
             return Ok(Some(repository.clone()));
         }
         let state = self.launch_state(daemon, launch, caller).await?;

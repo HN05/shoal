@@ -104,7 +104,7 @@ impl Recorded {
     ) -> Result<Repository> {
         let repositories = self.store.write(|db| registered(db)).await?;
         Ok(
-            crate::repository::select(&repositories, selector, &shoal_core::git::origins())
+            crate::repository::select(&repositories, selector, &shoal_git::origins())
                 .await?
                 .clone(),
         )

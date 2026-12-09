@@ -95,8 +95,6 @@ async fn a_repository_above_the_temporary_directory_holds_no_test_child() -> Res
         let found = command.args(["rev-parse", "--absolute-git-dir"]).output()?;
         assert!(!found.status.success(), "{}", printed(&found));
     }
-    let read = crate::git::head_and_branch(dir.path()).await;
-    assert!(read.is_err(), "{read:?}");
     Ok(())
 }
 

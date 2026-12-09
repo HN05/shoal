@@ -872,8 +872,8 @@ async fn head_commit(
         }
         None => {
             let branch = workspace.require_branch("opening a PR")?;
-            let remote = shoal_core::git::push_remote(&workspace.path, branch).await?;
-            shoal_core::git::pushed_commit(&workspace.path, &remote, &head.branch).await
+            let remote = shoal_git::push_remote(&workspace.path, branch).await?;
+            shoal_git::pushed_commit(&workspace.path, &remote, &head.branch).await
         }
     }
 }
@@ -884,7 +884,7 @@ async fn proposed_from(space: &LinkSpace) -> Result<Option<ProposedAt>> {
     let Some(workspace) = space.worktree() else {
         return Ok(None);
     };
-    let commit = shoal_core::git::revision(&workspace.path, "HEAD", shoal_core::git::run).await?;
+    let commit = shoal_git::revision(&workspace.path, "HEAD", shoal_git::run).await?;
     Ok(Some(ProposedAt {
         branch: workspace.branch().cloned(),
         commit: commit.trim().into(),

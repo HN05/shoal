@@ -1,5 +1,5 @@
-//! The code the CLI and the daemon share: Git, agents, executions,
-//! processes, terminal hosts and the rest of what both reach.
+//! The code the CLI and the daemon share: agents, executions, processes,
+//! terminal hosts and the rest of what both reach.
 
 // First, so that every module below sees its print macros.
 #[macro_use]
@@ -19,8 +19,6 @@ pub mod executable_link;
 pub mod execution;
 pub mod fetched_copies;
 pub mod fsutil;
-pub mod git;
-pub mod git_profile;
 mod happy;
 pub mod hooks;
 pub mod installed;
@@ -33,7 +31,6 @@ pub mod presets;
 pub mod process;
 pub mod profile;
 pub mod proxy;
-pub mod push_gates;
 pub mod releases;
 pub mod removal;
 pub mod repository;

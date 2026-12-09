@@ -167,8 +167,7 @@ fn named(launch: &Launch) -> Option<String> {
 /// Only a checkout or URL that could be registered is offered.
 async fn named_repository(repos: &[crate::model::Repository], selector: Selector) -> Result<Found> {
     let error =
-        match crate::repository::select(repos, selector.clone(), &shoal_core::git::origins()).await
-        {
+        match crate::repository::select(repos, selector.clone(), &shoal_git::origins()).await {
             Ok(repository) => return Ok(Found::Repository(Some(repository.id.clone()))),
             Err(error) => error,
         };
@@ -210,7 +209,7 @@ async fn remote_repository(
     retry: &str,
 ) -> Result<Found> {
     let url = linked.repository_url();
-    match crate::repository::with_remote(repos, linked, retry, &shoal_core::git::origins()).await {
+    match crate::repository::with_remote(repos, linked, retry, &shoal_git::origins()).await {
         Ok(repository) => Ok(Found::Repository(Some(repository.id.clone()))),
         Err(error) if error.is::<UnregisteredRemote>() => Ok(Found::Unregistered {
             source: url,

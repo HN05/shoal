@@ -9,9 +9,9 @@ use shoal_core::{
         off_runtime,
         subvolume::{self, Btrfs},
     },
-    git,
 };
 use shoal_daemon_base::{log, notifications::About};
+use shoal_git as git;
 use shoal_protocol::model::{Repository, Workspace};
 
 use super::{Layout, Snapshot, build, builds::Plan, state::SeedSlot};

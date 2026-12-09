@@ -44,9 +44,7 @@ impl Origins {
             _ => {
                 // A checkout whose origin cannot be read matches no other
                 // machine's.
-                let read = shoal_core::git::origins()
-                    .source_url(&repository.source)
-                    .await;
+                let read = shoal_git::origins().source_url(&repository.source).await;
                 let url = read.unwrap_or_default();
                 let entry = (url.clone(), Instant::now());
                 self.0.insert(repository.id.clone(), entry);

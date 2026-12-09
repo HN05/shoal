@@ -4,7 +4,6 @@
 use std::{collections::HashSet, path::Path};
 
 use anyhow::{Context, Result};
-use shoal_core::git;
 use shoal_daemon_base::log;
 use shoal_forge::{
     ci::{
@@ -17,6 +16,7 @@ use shoal_forge_types::{
     ForgeRepo,
     ci::{run_action::Run, run_view::RunFilter},
 };
+use shoal_git as git;
 use shoal_protocol::model::SyncedRepository;
 use shoal_refs::{BranchName, CommitId};
 

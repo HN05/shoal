@@ -29,11 +29,12 @@ use shoal_core::test_support;
 #[cfg(test)]
 use shoal_core::{agents, launches, presets, tmp_dirs};
 use shoal_core::{
-    caches, config, config_file, daemon_handoff, executable_link, execution, fsutil, git, hooks,
+    caches, config, config_file, daemon_handoff, executable_link, execution, fsutil, hooks,
     installed, paths, process, profile, refusal, releases, removal, repository, service, sessions,
     shoal_dirs, terminal, tools, transfer, workers,
 };
 use shoal_forge_types as forge;
+use shoal_git as git;
 use shoal_protocol::time;
 #[cfg(test)]
 use shoal_protocol::validate;

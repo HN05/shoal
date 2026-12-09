@@ -662,7 +662,7 @@ impl Spaces {
         git_profile: Option<&str>,
     ) -> Result<()> {
         if let Some(name) = git_profile.or(settings.git_profile.as_deref()) {
-            crate::git_profile::apply(&workspace.path, config.machine.git_profiles.profile(name)?)
+            crate::git::profile::apply(&workspace.path, config.machine.git_profiles.profile(name)?)
                 .await
                 .with_context(|| format!("apply git profile {name}"))?;
         }

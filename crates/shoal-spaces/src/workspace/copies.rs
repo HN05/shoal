@@ -603,7 +603,7 @@ impl Spaces {
         let config = self.config.current();
         if let Some(name) = git_profile {
             let profile = config.machine.git_profiles.profile(name)?;
-            crate::git_profile::apply(&workspace.path, profile).await?;
+            crate::git::profile::apply(&workspace.path, profile).await?;
         }
         let settings = daemon
             .settings()

@@ -7,8 +7,9 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::params;
-use shoal_core::{config, git, repository};
+use shoal_core::{config, repository};
 use shoal_forge::repo::fork::ForkRequests;
+use shoal_git as git;
 use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 use shoal_protocol::{model::Repository, validate};
 use shoal_store as store;
@@ -85,7 +86,7 @@ impl Repositories {
             validate::repository_name(name)?;
         }
         let repositories = self.list().await?;
-        let origins = shoal_core::git::origins();
+        let origins = shoal_git::origins();
         let source = match repository::select(&repositories, &source, &origins).await {
             Ok(existing) if names_itself(existing, &source) => existing.source.clone(),
             Ok(_) => source.source()?.to_owned(),

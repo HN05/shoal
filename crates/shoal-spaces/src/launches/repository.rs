@@ -63,14 +63,13 @@ pub async fn named_repository(repos: &[Repository], launch: &Launch) -> Option<R
     let directory = launch.directory.as_deref();
     if let Some(Ok(selector)) =
         named.map(|named| crate::repository::named_in(named.to_owned(), directory))
-        && let Ok(repo) =
-            crate::repository::select(repos, selector, &shoal_core::git::origins()).await
+        && let Ok(repo) = crate::repository::select(repos, selector, &shoal_git::origins()).await
     {
         return Some(repo.clone());
     }
     for item in launches::linked_items(launch) {
         if let Ok(Some(repo)) =
-            crate::repository::registered_for_item(repos, item, &shoal_core::git::origins()).await
+            crate::repository::registered_for_item(repos, item, &shoal_git::origins()).await
         {
             return Some(repo.clone());
         }
@@ -106,7 +105,7 @@ pub async fn directory_repository(
     let Some(directory) = &launch.directory else {
         return Ok(None);
     };
-    let Some(root) = shoal_core::git::containing_worktree(directory).await else {
+    let Some(root) = shoal_git::containing_worktree(directory).await else {
         return Ok(None);
     };
     Ok(crate::repository::at_root(&root, repos, workspaces).cloned())
@@ -128,7 +127,7 @@ async fn branch_workspace(
 /// Refuse a link that is not of `repo`, the repository of its checkout's
 /// origin.
 pub async fn ensure_link_in(repo: &Repository, linked: Option<&ForgeRepo>) -> Result<()> {
-    let remote = shoal_core::git::origin_url(&repo.path)
+    let remote = shoal_git::origin_url(&repo.path)
         .await?
         .context("forge lookup needs an origin remote")?;
     ensure!(

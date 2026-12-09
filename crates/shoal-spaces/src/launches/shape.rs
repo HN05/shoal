@@ -202,7 +202,7 @@ impl Spaces {
         let Some(directory) = &launch.directory else {
             return Ok(None);
         };
-        let Some(root) = shoal_core::git::containing_worktree(directory).await else {
+        let Some(root) = shoal_git::containing_worktree(directory).await else {
             return Ok(None);
         };
         let workspaces = self.list_workspaces().await?;

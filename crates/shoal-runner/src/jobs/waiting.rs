@@ -4,12 +4,12 @@ use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use shoal_core::git::default_branch::{self, DefaultBranchLookup};
 use shoal_forge::ci::runner::RunnerRequests;
 use shoal_forge_types::{
     ForgeRepo,
     ci::runner::{JobRun, Trigger, WaitingJob},
 };
+use shoal_git::default_branch::{self, DefaultBranchLookup};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{

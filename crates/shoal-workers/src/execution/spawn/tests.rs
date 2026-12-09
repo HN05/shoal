@@ -365,7 +365,7 @@ async fn the_agents_environment_cannot_remove_its_push_gate() {
     launch.apply(&mut command, &BTreeMap::new()).unwrap();
 
     let system =
-        shoal_core::git::config_env::variable(&command, "GIT_CONFIG_SYSTEM", &Default::default())
+        shoal_git::config_env::variable(&command, "GIT_CONFIG_SYSTEM", &Default::default())
             .unwrap();
     let system = Path::new(&system);
     assert!(system.starts_with(&paths.state), "{}", system.display());

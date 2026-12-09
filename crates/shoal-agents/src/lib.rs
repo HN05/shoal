@@ -10,14 +10,15 @@ use std::{collections::HashMap, sync::Arc};
 use shoal_ids::execution_ids::ExecutionId;
 
 use shoal_core::{
-    agents, ai, caches, config, env, execution, fsutil, git, hooks, installed, paths, process,
-    refusal, shoal_dirs, start_plan, terminal, tmp_dirs, workers,
+    agents, ai, caches, config, env, execution, fsutil, hooks, installed, paths, process, refusal,
+    shoal_dirs, start_plan, terminal, tmp_dirs, workers,
 };
 use shoal_daemon_base::{
     config_state::ConfigState, file_access::FileAccess, gates::Gates, log,
     notifications::Notifications, signals::Signals,
 };
 use shoal_forge_types as forge;
+use shoal_git as git;
 use shoal_protocol::{agent, model, paths::Paths, protocol, state, time, validate};
 use shoal_store::Store;
 

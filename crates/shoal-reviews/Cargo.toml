@@ -27,6 +27,7 @@ shoal-core.workspace = true
 shoal-daemon-base.workspace = true
 shoal-forge.workspace = true
 shoal-forge-types.workspace = true
+shoal-git.workspace = true
 shoal-ids = { workspace = true, features = ["rusqlite"] }
 shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }

@@ -14,7 +14,7 @@ pub struct Git {
 }
 
 impl Git {
-    pub(crate) fn validate(&self) -> Result<()> {
+    pub fn validate(&self) -> Result<()> {
         for (name, profile) in &self.profiles {
             validate::name("git profile", name)?;
             profile

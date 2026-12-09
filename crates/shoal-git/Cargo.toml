@@ -1,0 +1,33 @@
+[package]
+name = "shoal-git"
+version = "0.1.0"
+description = "Shoal's production Git access: the Git commands it runs and its reads through gix"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+futures-util.workspace = true
+gix = { version = "0.91", default-features = false, features = ["sha1", "sha256"] }
+ignore = "0.4"
+serde.workspace = true
+serde_json.workspace = true
+shoal-core.workspace = true
+shoal-forge-types.workspace = true
+shoal-protocol.workspace = true
+shoal-refs.workspace = true
+shoal-subprocess.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "time"] }
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+rustix = { workspace = true, features = ["fs"] }
+shoal-core = { workspace = true, features = ["test-support"] }
+toml.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

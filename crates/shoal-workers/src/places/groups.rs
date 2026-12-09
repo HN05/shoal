@@ -52,8 +52,7 @@ impl<'a> Repo<'a> {
         };
         let repo = match self {
             Self::Selected(selector) => {
-                crate::repository::select(&repos, selector.clone(), &shoal_core::git::origins())
-                    .await?
+                crate::repository::select(&repos, selector.clone(), &shoal_git::origins()).await?
             }
             _ => repos
                 .iter()

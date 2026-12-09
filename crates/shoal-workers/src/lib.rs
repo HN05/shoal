@@ -34,11 +34,12 @@ pub mod watchers;
 
 use shoal_client as client;
 use shoal_core::{
-    agents, ai, caches, config, env, fsutil, git, hooks, installed, paths, process, releases,
+    agents, ai, caches, config, env, fsutil, hooks, installed, paths, process, releases,
     repository, scoping, sessions, shell, start_plan, subject, terminal, tools, workers,
     workspace_context,
 };
 use shoal_forge_types as forge;
+use shoal_git as git;
 use shoal_protocol::{agent, model, protocol, state, time};
 
 #[cfg(test)]

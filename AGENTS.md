@@ -163,10 +163,10 @@ should take another shape, change it now, while that is cheap.
 
 ### Git
 
-- Keep production Git access in the `git` module: Git command arguments and
-  the reads it makes in process with `gix` alike. Callers use its named
+- Keep production Git access in `shoal-git`: Git command arguments and the
+  reads it makes in process with `gix` alike. Callers use its named
   operations and keep lifecycle and execution policy.
-- Create and remove worktrees with plain Git through that module, keeping
+- Create and remove worktrees with plain Git through that crate, keeping
   Shoal's ownership records and cleanup policy.
 - `docs/design/git.md` says which reads use `gix` and which run Git.
 
@@ -220,7 +220,7 @@ names its responsibility.
   session, a copy's files and its terminal host. It never reads config, the
   store or Git state to decide what a command does. CI's
   `scripts/check_cli_decisions.py` refuses CLI code that names config
-  resolution, the store or the `git` module, outside the files
+  resolution, the store or `shoal-git`, outside the files
   `scripts/cli_decisions.toml` lists with their reasons.
 - A subsystem of the daemon is a crate of its own. Its service, a field of
   `Manager`, holds what the subsystem keeps in memory and offers its

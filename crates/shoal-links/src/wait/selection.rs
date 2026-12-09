@@ -1,10 +1,10 @@
 //! The items a request selects among a space's links.
 use anyhow::{Context, Result, ensure};
-use shoal_core::git::origin_url;
 use shoal_forge_types::items::{
     link::{LinkKind, Selection},
     reference::{ItemInput, ItemRef},
 };
+use shoal_git::origin_url;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::Space;
 

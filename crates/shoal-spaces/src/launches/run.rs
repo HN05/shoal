@@ -70,7 +70,7 @@ impl Spaces {
             let directory = launch.directory.as_deref();
             let selector = crate::repository::named_in(named.clone(), directory)?;
             return Ok(
-                crate::repository::select(&repos, selector, &shoal_core::git::origins())
+                crate::repository::select(&repos, selector, &shoal_git::origins())
                     .await?
                     .clone(),
             );

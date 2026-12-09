@@ -3,11 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
-use shoal_core::git::{
-    self,
+use shoal_daemon_base::ownership::paths::{is_real_directory, matches_recorded_worktree_path};
+use shoal_git::{
+    self as git,
     worktree::{BranchRemoval, FileRemoval},
 };
-use shoal_daemon_base::ownership::paths::{is_real_directory, matches_recorded_worktree_path};
 use shoal_protocol::model::{Repository, Workspace};
 
 /// What a removal does with the checkout's linked worktrees outside Shoal,
@@ -92,7 +92,7 @@ impl Deletion {
 /// Refuse a checkout that is not a plain repository at its own root, with
 /// its own Git directory.
 pub(super) async fn check_plain(repo: &Repository) -> Result<()> {
-    if let Some(problem) = shoal_core::git::bare_flag_problem(&repo.path).await? {
+    if let Some(problem) = shoal_git::bare_flag_problem(&repo.path).await? {
         bail!("{problem}, then retry shoal repo rm --yes");
     }
     let root = git::worktree_root(&repo.path).await?;

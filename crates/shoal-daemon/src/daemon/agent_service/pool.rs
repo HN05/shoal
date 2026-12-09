@@ -29,7 +29,7 @@ impl Manager {
                     shoal_core::repository::with_origin(
                         &repositories,
                         origin,
-                        &shoal_core::git::origins(),
+                        &shoal_git::origins(),
                     )
                     .await
                 }

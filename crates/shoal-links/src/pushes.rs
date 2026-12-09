@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use shoal_core::git;
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
     callers::Caller,
     claims::Claim,
     log,
 };
+use shoal_git as git;
 use shoal_protocol::{
     agent::Agent,
     approvals::{

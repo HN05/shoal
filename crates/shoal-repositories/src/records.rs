@@ -23,7 +23,7 @@ impl Repositories {
     /// equivalent remote to a registered repository.
     pub async fn repository(&self, selector: impl Into<Selector>) -> Result<Repository> {
         Ok(
-            repository::select(&self.list().await?, selector, &shoal_core::git::origins())
+            repository::select(&self.list().await?, selector, &shoal_git::origins())
                 .await?
                 .clone(),
         )
@@ -136,7 +136,7 @@ impl Repositories {
 /// The URL of the origin of `source`, the repository `name`, which the
 /// other machines of the hub clone it from.
 async fn shared_url(source: &str, name: &str) -> Result<String> {
-    (shoal_core::git::origins().source_url(source).await?).with_context(|| {
+    (shoal_git::origins().source_url(source).await?).with_context(|| {
         format!(
             "{name} has no origin for other machines to clone it from; add one with git remote add origin <url>"
         )

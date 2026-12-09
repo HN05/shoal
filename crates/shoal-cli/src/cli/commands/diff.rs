@@ -13,7 +13,7 @@ use crate::{
     },
     execution,
 };
-use shoal_core::git;
+use shoal_git as git;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A thread's edits print as JSON; a workspace's diff passes Git's through.

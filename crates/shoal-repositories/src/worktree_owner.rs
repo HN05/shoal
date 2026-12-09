@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use shoal_core::git;
+use shoal_git as git;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::{Repository, WorktreeRepository};
 

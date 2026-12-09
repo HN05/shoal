@@ -158,11 +158,7 @@ impl Spaces {
     ) -> (Vec<PrStatus>, Vec<IssueStatus>) {
         let remote = self
             .file_access
-            .checked(
-                &self.notifications,
-                origin,
-                shoal_core::git::origin_url(origin),
-            )
+            .checked(&self.notifications, origin, shoal_git::origin_url(origin))
             .await;
         (daemon
             .items()

@@ -86,7 +86,7 @@ It also runs `scripts/check_assert_messages.py`. It refuses an `assert!` over
 and names each one's file and line.
 
 It also runs `scripts/check_cli_decisions.py`. It refuses `shoal-cli`
-production code that names config resolution, the store or the `git` module, as
+production code that names config resolution, the store or `shoal-git`, as
 AGENTS.md's [Crates](../AGENTS.md#crates) rules say, and names each file and
 line. It skips the files `scripts/cli_decisions.toml` lists, and refuses an
 entry there whose file names none of these.
