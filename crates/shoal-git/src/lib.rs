@@ -76,7 +76,8 @@ use shoal_forge_types as forge;
 use shoal_protocol::{model, time};
 use shoal_subprocess as subprocess;
 
-/// Git's program, which only this module and those below it start.
+/// Git's program, which only this crate starts, but for core's query of
+/// Git's system config file.
 const PROGRAM: &str = "git";
 
 /// A Git command still running after this long is presumed hung, as on a

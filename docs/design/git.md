@@ -8,14 +8,16 @@ commands do.
 
 ## Running Git
 
-Only `shoal-git` names Git's program, so every Git command Shoal runs goes
-through one of its operations. The push gate's commands are among them: they
-run without the push rewrites, so they reach the real remote. The crate sits
-above `shoal-core`, so a change to it rebuilds only the crates that run Git.
+Every Git command Shoal runs goes through an operation of `shoal-git`, but
+one: core asks Git for its system config file. The push gate's commands are
+among those operations: they run without the push rewrites, so they reach the
+real remote. The crate sits above `shoal-core`, so a change to it rebuilds
+only the crates that run Git.
 
 Core keeps what every process does with the Git variables it inherits. It
-drops those that point Git at a repository and asks Git for its system config
-file, as [Reads in process](#reads-in-process) says.
+drops those that point Git at a repository. It asks Git for its system config
+file, as [Reads in process](#reads-in-process) says, because every process
+hands that answer down to the processes it starts.
 
 Shoal's own Git commands run with `--no-optional-locks`. A background status
 check therefore never holds the index lock that the user's or an agent's Git
