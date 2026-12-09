@@ -2,7 +2,7 @@
 //! chat or one-shot run that owns it, by its own environment, its
 //! ancestors' or what earlier inventories remember.
 use super::{
-    Identity, Inventories, Lineage, MAX_ANCESTRY, alive, listed,
+    Identity, Inventories, Lineage, MAX_ANCESTRY, Runs, alive, listed,
     marks::{Evidence, Marker, Marks, Observed, observe, observe_elevated},
     owners,
 };
@@ -169,16 +169,14 @@ pub(super) struct Listing {
 }
 
 pub(super) fn list_processes() -> Result<Listing> {
-    let user = rustix::process::geteuid().as_raw();
     let mut listing = Listing {
         own: Vec::new(),
         elevated: Vec::new(),
     };
     for process in listed()? {
-        if process.uid == user {
-            listing.own.push(process.pid);
-        } else if process.real_uid == user {
-            listing.elevated.push(process.pid);
+        match process.runs {
+            Runs::AsUser => listing.own.push(process.pid),
+            Runs::Elevated => listing.elevated.push(process.pid),
         }
     }
     Ok(listing)

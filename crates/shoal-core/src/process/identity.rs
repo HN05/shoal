@@ -283,19 +283,41 @@ fn descends_from_detached<'a>(
     false
 }
 
-/// A live process, with its effective and real user, process group and
+/// A live process of this user, with how it runs, its process group and its
 /// parent.
 struct Listed {
     pid: u32,
-    uid: u32,
-    real_uid: u32,
+    runs: Runs,
     group: u32,
     parent: u32,
 }
 
-/// Every live process other than init and the daemon, read from the kernel.
-/// Inventories run often, and spawning `ps` for each cost more than all the
-/// reads it saves.
+/// How a process of this user runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Runs {
+    /// As this user.
+    AsUser,
+    /// As another user, a setuid program this user started, such as `login`.
+    Elevated,
+}
+
+impl Runs {
+    /// How a process with the effective user `uid` and the real user
+    /// `real_uid` runs for `user`; none for another user's process.
+    fn of(user: u32, uid: u32, real_uid: u32) -> Option<Self> {
+        if uid == user {
+            Some(Self::AsUser)
+        } else if real_uid == user {
+            Some(Self::Elevated)
+        } else {
+            None
+        }
+    }
+}
+
+/// This user's live processes other than init and the daemon, read from the
+/// kernel. Inventories run often, and spawning `ps` for each cost more than
+/// all the reads it saves.
 fn listed() -> Result<Vec<Listed>> {
     let mut listed = platform::listed()?;
     listed.retain(|process| process.pid > 1 && process.pid != std::process::id());
@@ -485,10 +507,9 @@ pub(crate) fn programs() -> Result<Vec<PathBuf>> {
 }
 
 fn list_same_user() -> Result<Vec<(u32, u32, u32)>> {
-    let user = rustix::process::geteuid().as_raw();
     Ok(listed()?
         .into_iter()
-        .filter(|process| process.uid == user)
+        .filter(|process| process.runs == Runs::AsUser)
         .map(|process| (process.pid, process.group, process.parent))
         .collect())
 }

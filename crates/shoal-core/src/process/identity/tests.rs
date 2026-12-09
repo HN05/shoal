@@ -10,6 +10,17 @@ use shoal_protocol::processes::UniqueId;
 use std::collections::HashMap;
 
 #[test]
+fn a_process_runs_as_its_effective_user_else_elevated_from_its_real_one() {
+    let user = 1000;
+
+    assert_eq!(Runs::of(user, user, user), Some(Runs::AsUser));
+    assert_eq!(Runs::of(user, user, 0), Some(Runs::AsUser));
+    assert_eq!(Runs::of(user, 0, user), Some(Runs::Elevated));
+    assert_eq!(Runs::of(user, 0, 0), None);
+    assert_eq!(Runs::of(user, 1001, 1002), None);
+}
+
+#[test]
 fn lineage_follows_unique_ids_through_exited_parents_only_to_the_root() {
     let process = |pid, unique, parent| Lineage {
         identity: Identity {

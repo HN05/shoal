@@ -1,6 +1,6 @@
 //! The macOS back end of process identity: processes, their lineage and
 //! their environments as `proc_info` and `sysctl` show them.
-use super::{Identity, Image, Lineage, Listed};
+use super::{Identity, Image, Lineage, Listed, Runs};
 use anyhow::{Context, Result, ensure};
 use rustix::io::Errno;
 use shoal_protocol::processes::UniqueId;
@@ -309,18 +309,21 @@ pub(in crate::process) fn pid_info<T>(pid: u32, flavor: i32, argument: u64) -> R
 pub(super) fn listed() -> Result<Vec<Listed>> {
     // PROC_ALL_PIDS in sys/proc_info.h.
     const PROC_ALL_PIDS: u32 = 1;
+    let user = rustix::process::geteuid().as_raw();
     let mut listed = Vec::new();
     for pid in listed_pids(PROC_ALL_PIDS, 0)? {
         let Some(info) = pid_info::<libc::proc_bsdshortinfo>(pid, libc::PROC_PIDT_SHORTBSDINFO, 0)?
         else {
             continue;
         };
+        let Some(runs) = Runs::of(user, info.pbsi_uid, info.pbsi_ruid) else {
+            continue;
+        };
         // BSD SZOMB = 5. Zombies cannot execute or hold resources.
         if info.pbsi_status != 5 {
             listed.push(Listed {
                 pid,
-                uid: info.pbsi_uid,
-                real_uid: info.pbsi_ruid,
+                runs,
                 group: info.pbsi_pgid,
                 parent: info.pbsi_ppid,
             });

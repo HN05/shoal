@@ -1,6 +1,6 @@
 //! The Linux back end of process identity: processes, their lineage and
 //! their environments as `/proc` shows them.
-use super::{Identity, Image, Lineage, Listed};
+use super::{Identity, Image, Lineage, Listed, Runs};
 use anyhow::{Context, Result, ensure};
 use rustix::io::Errno;
 use std::{path::PathBuf, time::Duration};
@@ -143,7 +143,7 @@ pub(in crate::process) fn stat_fields(stat: &str) -> Result<Vec<&str>> {
         .rsplit_once(')')
         .context("invalid process stat")?
         .1
-        .split_whitespace()
+        .split_ascii_whitespace()
         .collect())
 }
 
@@ -158,16 +158,21 @@ pub(in crate::process) fn read_process_stat(path: &str) -> Result<Option<String>
 }
 
 pub(in crate::process) fn process_record_unavailable(error: &std::io::Error) -> bool {
+    Errno::from_io_error(error).is_some_and(record_unavailable)
+}
+
+fn record_unavailable(errno: Errno) -> bool {
     // Linux returns ESRCH if the process exits between open and read. A
     // `hidepid` mount shows another user's PID but refuses its records, as
     // `ps` finds; this user's own are never refused.
     matches!(
-        Errno::from_io_error(error),
-        Some(Errno::NOENT | Errno::SRCH | Errno::ACCESS | Errno::PERM)
+        errno,
+        Errno::NOENT | Errno::SRCH | Errno::ACCESS | Errno::PERM
     )
 }
 
 pub(super) fn listed() -> Result<Vec<Listed>> {
+    let user = rustix::process::geteuid().as_raw();
     let mut listed = Vec::new();
     for entry in std::fs::read_dir("/proc")? {
         let Some(pid) = entry?
@@ -175,6 +180,9 @@ pub(super) fn listed() -> Result<Vec<Listed>> {
             .to_str()
             .and_then(|name| name.parse().ok())
         else {
+            continue;
+        };
+        let Some(runs) = runs(pid, user)? else {
             continue;
         };
         let Some(stat) = read_process_stat(&format!("/proc/{pid}/stat"))? else {
@@ -186,26 +194,44 @@ pub(super) fn listed() -> Result<Vec<Listed>> {
         if fields[0] == "Z" || fields[0] == "X" {
             continue;
         }
-        let Some(status) = read_process_stat(&format!("/proc/{pid}/status"))? else {
-            continue;
-        };
-        let users = status
-            .lines()
-            .find_map(|line| line.strip_prefix("Uid:"))
-            .context("process status names no user")?;
-        let mut users = users.split_whitespace().map(str::parse::<u32>);
-        let (Some(real_uid), Some(uid)) = (users.next(), users.next()) else {
-            anyhow::bail!("incomplete process users");
-        };
         listed.push(Listed {
             pid,
-            uid: uid?,
-            real_uid: real_uid?,
+            runs,
             group: fields[2].parse()?,
             parent: fields[1].parse()?,
         });
     }
     Ok(listed)
+}
+
+/// How the process `pid` runs for `user`, none for another user's process or
+/// one that has exited, from the owner of its `/proc` directory as
+/// `docs/design/daemon.md` says.
+fn runs(pid: u32, user: u32) -> Result<Option<Runs>> {
+    match rustix::fs::stat(format!("/proc/{pid}")) {
+        Ok(directory) if directory.st_uid == user => return Ok(Some(Runs::AsUser)),
+        Ok(_) => {}
+        Err(errno) if record_unavailable(errno) => return Ok(None),
+        Err(errno) => return Err(errno.into()),
+    }
+    let Some(status) = read_process_stat(&format!("/proc/{pid}/status"))? else {
+        return Ok(None);
+    };
+    let (uid, real_uid) = status_users(&status)?;
+    Ok(Runs::of(user, uid, real_uid))
+}
+
+/// The effective and real user of the process whose `status` record this is.
+fn status_users(status: &str) -> Result<(u32, u32)> {
+    let users = status
+        .lines()
+        .find_map(|line| line.strip_prefix("Uid:"))
+        .context("process status names no user")?;
+    let mut users = users.split_ascii_whitespace().map(str::parse::<u32>);
+    let (Some(real_uid), Some(uid)) = (users.next(), users.next()) else {
+        anyhow::bail!("incomplete process users");
+    };
+    Ok((uid?, real_uid?))
 }
 
 pub(super) fn environment(pid: u32) -> Result<Vec<Vec<u8>>> {

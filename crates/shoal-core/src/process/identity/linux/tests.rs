@@ -12,6 +12,39 @@ fn a_hidden_or_exited_process_record_is_unavailable_not_an_error() {
 }
 
 #[test]
+fn the_listing_holds_this_users_processes_and_no_other_users() {
+    let mut child = std::process::Command::new("sleep")
+        .arg("60")
+        .spawn()
+        .unwrap();
+
+    let listed = listed().unwrap();
+    let _ = child.kill();
+    let _ = child.wait();
+
+    let runs = |pid: u32| {
+        (listed.iter())
+            .find(|process| process.pid == pid)
+            .map(|process| process.runs)
+    };
+    assert_eq!(runs(child.id()), Some(Runs::AsUser));
+    // Init and the kernel's threads, root's, unless the tests run as root.
+    if !rustix::process::geteuid().is_root() {
+        assert_eq!(runs(1), None);
+        assert_eq!(runs(2), None);
+    }
+}
+
+#[test]
+fn a_status_record_gives_the_effective_and_the_real_user() {
+    let status = "Name:\tlogin\nUmask:\t0022\nUid:\t1000\t0\t0\t0\nGid:\t1000\t1000\t1000\t1000\n";
+
+    assert_eq!(status_users(status).unwrap(), (0, 1000));
+    assert!(status_users("Name:\tlogin\n").is_err());
+    assert!(status_users("Uid:\t1000\n").is_err());
+}
+
+#[test]
 fn empty_environment_waits_only_for_a_loading_image() {
     let stat = |flags: u64, env_end: u64| {
         let mut fields = vec![0; 50];

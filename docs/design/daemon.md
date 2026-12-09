@@ -1209,3 +1209,8 @@ foreground process groups that Shoal shows or checks. Shoal runs no `ps`:
 - `ps` reads more of each process than Shoal needs, while Shoal reads a
   zombie's record once and skips the rest.
 - Shoal needs no `ps` installed.
+
+A listing on Linux tells this user's processes by the owner of their `/proc`
+directory, which is the process's effective user while it is dumpable and
+root otherwise. It reads the costlier status record only for a process
+another user seems to run, to find the setuid programs this user started.
