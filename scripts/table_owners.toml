@@ -63,8 +63,8 @@ shoal-demos = [
     "demos",
 ]
 shoal-gate = [
-    "gate_sessions",
-    "gate_verdicts",
+    "gate_action_verdicts",
+    "gate_subject_sessions",
 ]
 shoal-leases = [
     "ports",

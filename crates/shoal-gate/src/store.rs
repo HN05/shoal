@@ -15,7 +15,7 @@ use shoal_protocol::{approvals::GateVerdict, time::UnixTime};
 shoal_store::stored_record! {
     /// A subject's gate session, as its row keeps it beside the space and
     /// the subject.
-    SessionRecord(StoredSession) in gate_sessions.record;
+    SessionRecord(StoredSession) in gate_subject_sessions.record;
     schema = crate::SCHEMA;
     samples = tests::sessions();
 }
@@ -23,7 +23,7 @@ shoal_store::stored_record! {
 shoal_store::stored_record! {
     /// Why the gate decided as it did, and when, beside the action and the
     /// verdict.
-    VerdictRecord(StoredVerdict) in gate_verdicts.record;
+    VerdictRecord(StoredVerdict) in gate_action_verdicts.record;
     schema = crate::SCHEMA;
     samples = tests::verdicts();
 }
@@ -81,7 +81,7 @@ impl Rules {
 pub fn session(db: &Connection, space: &SpaceId, subject: &str) -> Result<Option<Session>> {
     let stored = db
         .query_row(
-            "SELECT record FROM gate_sessions WHERE space_id=?1 AND subject=?2",
+            "SELECT record FROM gate_subject_sessions WHERE space_id=?1 AND subject=?2",
             params![space, subject],
             |row| row.get::<_, Json<SessionRecord>>(0),
         )
@@ -125,7 +125,7 @@ pub fn save_session(
         updated_at: now,
     };
     db.execute(
-        "INSERT INTO gate_sessions(space_id,subject,record) VALUES (?1,?2,?3)
+        "INSERT INTO gate_subject_sessions(space_id,subject,record) VALUES (?1,?2,?3)
          ON CONFLICT(space_id,subject) DO UPDATE SET record=?3",
         params![space, subject, Json::<SessionRecord>::new(stored)],
     )?;
@@ -146,7 +146,7 @@ pub fn record_verdict(
         created_at: now,
     };
     db.execute(
-        "INSERT INTO gate_verdicts(space_id,action,verdict,record) VALUES (?1,?2,?3,?4)",
+        "INSERT INTO gate_action_verdicts(space_id,action,verdict,record) VALUES (?1,?2,?3,?4)",
         params![
             space,
             action,
@@ -161,7 +161,7 @@ pub fn record_verdict(
 /// the reason of the latest denial.
 pub fn denials(db: &Connection, space: &SpaceId, action: &str) -> Result<(u32, String)> {
     let mut statement = db.prepare(
-        "SELECT record FROM gate_verdicts
+        "SELECT record FROM gate_action_verdicts
          WHERE space_id=?1 AND action=?2 AND verdict='deny' ORDER BY id",
     )?;
     let reasons = statement.query_map(params![space, action], |row| {

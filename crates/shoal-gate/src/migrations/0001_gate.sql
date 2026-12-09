@@ -1,7 +1,7 @@
--- The gate's sessions and verdicts, which the reviews' schema kept until its
--- migration 7 dropped them, so the daemon migrates this schema after that
--- one. A gate session starts anew and a denial counts from here.
-CREATE TABLE gate_sessions (
+-- The gate's sessions and verdicts, which the reviews' schema kept under
+-- other names until its migration 7 dropped them. A gate session starts anew
+-- and a denial counts from here.
+CREATE TABLE gate_subject_sessions (
     space_id TEXT NOT NULL,
     subject TEXT NOT NULL,
     record TEXT NOT NULL CHECK (json_valid(record)),
@@ -10,7 +10,7 @@ CREATE TABLE gate_sessions (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE gate_verdicts (
+CREATE TABLE gate_action_verdicts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     space_id TEXT NOT NULL,
     action TEXT NOT NULL,
@@ -19,4 +19,4 @@ CREATE TABLE gate_verdicts (
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
-CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
+CREATE INDEX gate_action_verdicts_action ON gate_action_verdicts(space_id, action);

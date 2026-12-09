@@ -2,7 +2,7 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-gate -E 'test(a_new_database_takes)'
 
-CREATE TABLE gate_sessions (
+CREATE TABLE gate_subject_sessions (
     space_id TEXT NOT NULL,
     subject TEXT NOT NULL,
     record TEXT NOT NULL CHECK (json_valid(record)),
@@ -11,7 +11,7 @@ CREATE TABLE gate_sessions (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE gate_verdicts (
+CREATE TABLE gate_action_verdicts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     space_id TEXT NOT NULL,
     action TEXT NOT NULL,
@@ -21,4 +21,4 @@ CREATE TABLE gate_verdicts (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
+CREATE INDEX gate_action_verdicts_action ON gate_action_verdicts(space_id, action);
