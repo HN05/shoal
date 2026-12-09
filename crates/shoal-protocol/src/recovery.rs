@@ -1,4 +1,3 @@
-//! Explicit recovery: what to repair, and what an inspection found.
 use shoal_ids::execution_ids::ExecutionId;
 use std::path::PathBuf;
 
@@ -10,14 +9,9 @@ use crate::{model::Workspace, processes::Identity, state::ExecutionState};
 
 #[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub struct ReconcileOptions {
-    /// Apply safe state repairs instead of only reporting.
     pub repair: bool,
-    /// Stop connected commands and identity-verified survivors first.
     pub stop: bool,
-    /// The caller checked that untracked processes have stopped.
     pub acknowledge_stopped: bool,
-    /// The caller checked that the worktree at the recorded path is this
-    /// workspace's; re-establish ownership when verification fails.
     #[serde(default)]
     pub reclaim: bool,
 }
@@ -54,7 +48,6 @@ pub struct Report {
 }
 
 impl Report {
-    /// The problems `reports` leave, joined for a message.
     pub fn issues_of(reports: &[Self]) -> String {
         reports
             .iter()

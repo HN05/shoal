@@ -1,5 +1,3 @@
-//! Repository selectors and the names and identity a source path or URL
-//! gives a repository.
 pub mod by_origin;
 
 use anyhow::{Context, Result, bail};
@@ -10,9 +8,6 @@ use std::path::Path;
 use crate::forge::repo::remote_url::{RemoteUrl, source_name};
 use shoal_ids::repository_ids::RepositoryId;
 
-/// What names a repository: the ID of a registered one, or the caller's
-/// argument, an ID, name, path or source, with a path resolved in its
-/// directory. An ID serializes as `{"id": ...}`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub enum Selector {
     #[serde(rename = "id")]
@@ -101,7 +96,6 @@ impl From<&Selector> for Selector {
     }
 }
 
-/// A filesystem-safe clone directory name derived from the source.
 pub fn directory_name(source: &str) -> String {
     let name: String = source_name(source)
         .chars()
@@ -122,18 +116,14 @@ pub fn directory_name(source: &str) -> String {
     }
 }
 
-/// The host part of a remote URL (`https://user@host/...` or `user@host:...`),
-/// without credentials.
 pub fn host(source: &str) -> Option<&str> {
     RemoteUrl::parse(source).and_then(|remote| remote.host)
 }
 
-/// A remote URL with a host and repository path, as registration matches it.
 pub fn is_remote_url(source: &str) -> bool {
     RemoteUrl::parse(source).is_some_and(|remote| remote.host.is_some() && remote.path.is_some())
 }
 
-/// Normalize equivalent transports of one remote to a comparable key.
 pub fn url_key(url: &str) -> String {
     RemoteUrl::parse(url)
         .map(|remote| remote.registration_key())

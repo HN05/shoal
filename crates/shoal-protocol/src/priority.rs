@@ -1,4 +1,3 @@
-//! A space's priority, which ranks its queued work.
 use std::{fmt, str::FromStr};
 
 use anyhow::{Context, Result, ensure};
@@ -7,7 +6,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::space_names::SpaceName;
 
-/// A priority in the agent queue, higher first.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
@@ -29,7 +27,6 @@ impl Priority {
         self.0
     }
 
-    /// The names a priority goes by, besides its number.
     pub fn names() -> impl Iterator<Item = &'static str> {
         Self::NAMES.iter().map(|(name, _)| *name)
     }
@@ -100,7 +97,6 @@ impl rusqlite::types::FromSql for Priority {
     }
 }
 
-/// A space's priority after `shoal priority`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Prioritized {
     pub space: SpaceName,

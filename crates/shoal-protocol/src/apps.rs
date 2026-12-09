@@ -1,5 +1,3 @@
-//! Apps built on Shoal: their `[apps.<name>]` settings, which Shoal hands
-//! them unread, and their app store entries.
 use std::{fmt, str::FromStr};
 
 use anyhow::{Result, ensure};
@@ -7,8 +5,6 @@ use shoal_states::text_key;
 
 pub mod store;
 
-/// The name an app goes by in Shoal: its `[apps.<name>]` table's. At most
-/// [`AppName::MAX`] bytes of printable text without a `/`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AppName(String);
 

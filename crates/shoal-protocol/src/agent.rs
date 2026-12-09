@@ -1,8 +1,4 @@
-//! Agent names and the models they run with, independent of the
-//! integrations that launch them.
-/// What `add --agent` and `agent.default` start: an AI tool, a configured
-/// command, or a name an integration serves. Parsing validates the name;
-/// a record loads the name it holds unchanged, so one saved before names
+/// An agent name a record holds loads unchanged, so one saved before names
 /// were validated still loads.
 #[derive(
     Debug,
@@ -20,8 +16,6 @@
 pub struct Agent(String);
 
 impl Agent {
-    /// The agent `name` names without validating it: a name a record holds,
-    /// which may predate validation, or one Shoal gives itself.
     pub fn unchecked(name: String) -> Self {
         Self(name)
     }
@@ -30,9 +24,6 @@ impl Agent {
         &self.0
     }
 
-    /// The agent as `--agent` and recovery records name it: a name an app's
-    /// execution records with a space, such as `happy claude`, takes `-`
-    /// instead.
     pub fn normalized(&self) -> Self {
         Self(self.0.replace(' ', "-"))
     }
@@ -53,7 +44,6 @@ impl std::str::FromStr for Agent {
     }
 }
 
-/// Config spelling: the same values `--agent` accepts.
 pub fn configured<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Agent>, D::Error> {
@@ -102,7 +92,6 @@ impl PartialEq<&str> for Agent {
     }
 }
 
-/// Agents tests write as literals.
 #[cfg(any(test, feature = "test-support"))]
 impl From<&str> for Agent {
     fn from(name: &str) -> Self {
@@ -124,9 +113,6 @@ impl rusqlite::types::FromSql for Agent {
     }
 }
 
-/// The model and reasoning effort an agent runs with; each one left out
-/// keeps the tool's own. Values pass to the tool unchanged, which checks
-/// them.
 #[derive(
     Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
 )]
@@ -138,13 +124,10 @@ pub struct ModelChoice {
 }
 
 impl ModelChoice {
-    /// Whether it leaves both to the tool.
     pub fn is_empty(&self) -> bool {
         self.model.is_none() && self.effort.is_none()
     }
 
-    /// Refuse an empty value or one with NUL, which no argument can carry;
-    /// `section` is where they are set.
     pub fn validate(&self, section: &str) -> anyhow::Result<()> {
         for (key, value) in [("model", &self.model), ("effort", &self.effort)] {
             anyhow::ensure!(
@@ -157,7 +140,6 @@ impl ModelChoice {
         Ok(())
     }
 
-    /// Each value it sets, else `fallback`'s.
     pub fn or(self, fallback: Self) -> Self {
         Self {
             model: self.model.or(fallback.model),

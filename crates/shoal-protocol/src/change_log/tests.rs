@@ -2,7 +2,6 @@ use serde_json::Value;
 
 use super::*;
 
-/// A put of `body`, or a remove without one.
 fn entry(body: Option<Value>) -> Entry {
     Entry {
         sequence: Sequence::new(1),

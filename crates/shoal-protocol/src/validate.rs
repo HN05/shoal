@@ -1,4 +1,3 @@
-//! Shared syntax rules for user-supplied names and free-text reasons.
 use anyhow::{Result, ensure};
 
 pub const MAX_NAME_LEN: usize = 64;
@@ -7,9 +6,6 @@ pub const MAX_MESSAGE_LEN: usize = 512;
 pub const MAX_AGENT_MESSAGE_LEN: usize = 8 * 1024;
 pub const MAX_FILE_TITLE_LEN: usize = 128;
 
-/// Portable identifier: ASCII letters, digits, `-` or `_`, starting with a
-/// letter or digit. Used for repositories, simulator profiles and other
-/// names configuration and commands select by; a space's name is free text.
 pub fn name(kind: &str, value: &str) -> Result<()> {
     ensure!(
         !value.is_empty()
@@ -23,14 +19,11 @@ pub fn name(kind: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-/// A repository's name: a [`name`] that [`repository_name_reads_as_name`].
 pub fn repository_name(value: &str) -> Result<()> {
     name("repository", value)?;
     repository_name_reads_as_name(value)
 }
 
-/// Refuse a repository's name, given or inferred from its source, that
-/// would read as its number or a selector.
 pub fn repository_name_reads_as_name(value: &str) -> Result<()> {
     ensure!(
         shoal_selectors::Kind::Repository.digits(value).is_none(),
@@ -53,8 +46,6 @@ pub fn selector_shaped(value: &str) -> bool {
         && digits.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// Lowercase identifier used for ports and resources, which also map onto
-/// environment variables and configuration keys.
 pub fn lowercase_name(kind: &str, value: &str) -> Result<()> {
     ensure!(
         !value.is_empty()
@@ -68,7 +59,6 @@ pub fn lowercase_name(kind: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-/// Optional single-line explanation attached to a lease or reservation.
 pub fn reason(kind: &str, value: Option<&str>) -> Result<()> {
     ensure!(
         value.is_none_or(|text| !text.trim().is_empty()
@@ -105,8 +95,6 @@ pub fn agent_message(value: &str) -> Result<()> {
     Ok(())
 }
 
-/// What an attached file is, which listings show beside its name: a single
-/// line without control characters.
 pub fn file_title(value: &str) -> Result<()> {
     ensure!(
         !value.trim().is_empty()

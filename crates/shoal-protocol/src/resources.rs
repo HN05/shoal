@@ -1,4 +1,3 @@
-//! Resource pools: their configuration, leases and what they have free.
 use crate::config::repo::Lifetime;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -17,8 +16,6 @@ pub struct RepositoryView {
     pub path: PathBuf,
 }
 
-/// Where a pool's leases are shared: across every repository or within one.
-/// Spelled `global` or `repo/<repository id>` in the database and JSON.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Scope {
     Global,
@@ -97,7 +94,6 @@ pub struct PoolConfig {
     pub resources: BTreeMap<String, ResourceConfig>,
 }
 
-/// A normalized pool: standalone resources become one-member pools.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 pub struct Definition {
     pub capacity: u32,
@@ -179,9 +175,7 @@ pub struct ResourceLease {
     pub workspace_id: SpaceId,
     pub scope: Scope,
     pub pool: String,
-    /// Caller-chosen lease name; one workspace may hold several per pool.
     pub name: String,
-    /// The pool member actually granted.
     pub resource: String,
     pub reason: Option<String>,
     pub created_at: crate::time::UnixTime,
@@ -192,14 +186,12 @@ pub struct ResourceLease {
 pub struct ResourceRequest {
     #[serde(default)]
     pub mode: Option<LockMode>,
-    /// Restrict selection to members of this kind.
     #[serde(default)]
     pub kind: Option<ResourceKind>,
     pub pool: String,
     pub name: String,
     pub resource: Option<String>,
     pub reason: Option<String>,
-    /// Take a place in the pool's arrival-order queue while it is busy.
     #[serde(default)]
     pub queue: bool,
 }
@@ -224,8 +216,6 @@ pub struct PoolStatus {
     pub capacity: u32,
     pub used: u32,
     pub available: u32,
-    /// The stored definition matches the current configuration; leases must
-    /// drain before a changed definition takes effect.
     pub configuration_matches: bool,
     pub resources: Vec<ResourceStatus>,
 }
@@ -236,7 +226,6 @@ pub struct Overview {
     pub leases: Vec<ResourceLease>,
 }
 
-/// A configured pool with the scope its leases count against.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CatalogPool {
     pub name: String,
@@ -245,7 +234,6 @@ pub struct CatalogPool {
     pub definition: Definition,
 }
 
-/// The pools a workspace's resource and repository leases draw from.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Catalog {
     pub pools: Vec<CatalogPool>,

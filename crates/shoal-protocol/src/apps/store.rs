@@ -13,19 +13,12 @@ use shoal_states::{states, text_key};
 use crate::{protocol::MAX_FRAME, time::UnixTime};
 
 states! {
-    /// Whom an entry belongs to.
     AppScope {
-        /// Every machine and device of the user, through the hub when
-        /// there is one.
         Shared => "shared",
-        /// The machine or device that writes it.
         Device => "device",
     }
 }
 
-/// The key of an entry: `/`-separated segments, such as `layout/main`,
-/// none empty, `.` or `..`, of printable text, at most [`EntryKey::MAX`]
-/// bytes in all.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct EntryKey(String);
 
@@ -67,8 +60,6 @@ impl fmt::Display for EntryKey {
 
 text_key!(EntryKey);
 
-/// The start of the keys a listing or a watch covers, such as `exports/`;
-/// empty for every key. Printable text of at most [`EntryKey::MAX`] bytes.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct KeyPrefix(String);
 
@@ -107,9 +98,6 @@ impl fmt::Display for KeyPrefix {
 
 text_key!(KeyPrefix);
 
-/// What an entry's bytes are, such as `application/json`, which is what an
-/// app's settings take: printable ASCII of at most
-/// [`ContentType::MAX`] bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ContentType(String);
 
@@ -146,8 +134,6 @@ impl fmt::Display for ContentType {
 
 text_key!(ContentType);
 
-/// An entry's revision: each change of the daemon's entries takes the next
-/// one, so a later change has a higher revision.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
@@ -160,32 +146,25 @@ impl fmt::Display for Revision {
     }
 }
 
-/// What an entry is, without its bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Entry {
     pub key: EntryKey,
     pub content_type: ContentType,
     pub revision: Revision,
-    /// How many bytes it holds.
     pub size: u64,
     pub updated_at: UnixTime,
 }
 
 impl Entry {
-    /// The largest entry the hub's link carries whole, in MiB, which bounds
-    /// the `max_entry_mib` a machine sets.
     pub const MOST_MIB: u64 = 128;
 }
 
-/// An entry with its bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stored {
     pub entry: Entry,
     pub bytes: Vec<u8>,
 }
 
-/// What to write to an entry: what its bytes are, and the revision it
-/// replaces, none for a key that holds no entry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Write {
     pub key: EntryKey,
@@ -208,7 +187,6 @@ pub enum EntryPiece {
 }
 
 impl EntryPiece {
-    /// The pieces that carry `stored`.
     pub fn split(stored: Stored) -> Vec<Self> {
         let bytes =
             (stored.bytes.chunks(PIECE_BYTES)).map(|chunk| Self::Bytes(BASE64.encode(chunk)));
@@ -217,7 +195,6 @@ impl EntryPiece {
             .collect()
     }
 
-    /// The entry `pieces` carry, none for no pieces.
     pub fn join(pieces: Vec<Self>) -> Result<Option<Stored>> {
         let mut pieces = pieces.into_iter();
         let Some(first) = pieces.next() else {
@@ -257,12 +234,10 @@ pub struct AppData(pub String);
 impl AppData {
     pub const BYTES: usize = PIECE_BYTES;
 
-    /// The pieces that carry `bytes`.
     pub fn split(bytes: &[u8]) -> impl Iterator<Item = Self> + '_ {
         (bytes.chunks(Self::BYTES)).map(|chunk| Self(BASE64.encode(chunk)))
     }
 
-    /// The bytes it carries.
     pub fn bytes(&self) -> Result<Vec<u8>> {
         let bytes = BASE64
             .decode(&self.0)
@@ -276,13 +251,10 @@ impl AppData {
     }
 }
 
-/// A change a watch reports.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Change {
-    /// The entry was written.
     Written(Entry),
-    /// The entry under the key was deleted.
     Deleted(EntryKey),
 }
 

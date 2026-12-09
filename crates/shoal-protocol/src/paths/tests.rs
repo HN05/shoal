@@ -7,7 +7,6 @@ fn xdg_config_home_belongs_to_the_home_home_names() {
         config_home(&env, Path::new("/home/user")),
         Path::new("/config")
     );
-    // Another home, such as a test's temporary one, keeps its config inside.
     assert_eq!(
         config_home(&env, Path::new("/tmp/home")),
         Path::new("/tmp/home/.config")

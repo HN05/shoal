@@ -4,7 +4,6 @@ use crate::space_state::{AgentRecords, PendingStart, SpaceSnapshot, SpaceState, 
 use crate::state::{ExecutionState, WorkspaceState};
 use crate::transfer::MovePhase;
 
-/// A ready workspace whose state `snapshot` records.
 fn space(snapshot: &SpaceSnapshot) -> Space {
     let path = std::path::Path::new("/child");
     let mut space = crate::test_support::space(&crate::test_support::workspace(
@@ -18,7 +17,6 @@ fn ready() -> SpaceSnapshot {
     SpaceSnapshot::workspace(WorkspaceState::Ready)
 }
 
-/// A ready workspace whose running agent reports `turn`.
 fn running(turn: Option<AgentState>) -> SpaceSnapshot {
     let mut snapshot = ready();
     snapshot.agent.executions = vec![ExecutionState::Running];
@@ -26,8 +24,6 @@ fn running(turn: Option<AgentState>) -> SpaceSnapshot {
     snapshot
 }
 
-/// A ready workspace without an agent of its own, below one whose running
-/// agent does its work.
 fn coordinated() -> SpaceSnapshot {
     let mut snapshot = ready();
     snapshot.claims.above = vec![AgentRecords {
@@ -89,7 +85,6 @@ fn only_an_idle_agent_shows_its_sleep() {
         status(AgentState::Idle, Some(Sleep::Turn)),
         ListStatus::Asleep
     );
-    // A permanent sleep outlasts the turns the agent works.
     assert_eq!(
         status(AgentState::Working, Some(Sleep::Permanent)),
         ListStatus::Working
@@ -204,8 +199,6 @@ fn value_names_spell_the_labels() {
     }
 }
 
-/// A workspace whose preparation waits for its agent's blockers is
-/// blocked; one that waits for anything else still prepares.
 #[test]
 fn a_preparation_waiting_for_blockers_shows_blocked() {
     let preparing = |waits: Option<PreparationWait>| {

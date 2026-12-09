@@ -1,7 +1,5 @@
 use super::*;
 
-/// A workspace's event of `kind` as the journal stores it, with `extra`
-/// fields.
 fn event(kind: &str, extra: serde_json::Value) -> LogEntry {
     let mut record = serde_json::json!({
         "type": "event",

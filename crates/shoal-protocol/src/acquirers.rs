@@ -1,4 +1,3 @@
-//! Who acquired a lease, which decides how long it lasts.
 use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -6,7 +5,6 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 shoal_states::states!(
-    /// What acquired a lease, as its SQLite column and listings name it.
     AcquirerKind {
         User => "user",
         Agent => "agent",
@@ -14,24 +12,15 @@ shoal_states::states!(
     }
 );
 
-/// Who acquired a lease.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Acquirer {
-    /// An unscoped caller, whose lease stays until it is released or its
-    /// workspace is removed.
     User,
-    /// The agent of the space `space_id`, a scoped caller's own or its
-    /// coordinator's, whose lease outlives its sleeps, restores and restarts
-    /// and ends when that agent quits or is stopped.
     Agent { space_id: SpaceId },
-    /// A demo's execution, whose lease ends when the demo does.
     Demo { execution_id: ExecutionId },
 }
 
 impl Acquirer {
-    /// The acquirer stored as `kind` and `id`: an agent's space, a demo's
-    /// execution, or space 0 for the user.
     pub fn from_parts(kind: AcquirerKind, id: String) -> Result<Self> {
         Ok(match kind {
             AcquirerKind::User if id == SpaceId::ROOT => Self::User,
@@ -45,8 +34,6 @@ impl Acquirer {
         })
     }
 
-    /// The ID stored beside its kind: the agent's space, the demo's
-    /// execution, or space 0, which stands for the user.
     pub fn id(&self) -> &str {
         match self {
             Self::User => SpaceId::ROOT,
@@ -63,7 +50,6 @@ impl Acquirer {
         }
     }
 
-    /// The space whose agent acquired the lease, none for another acquirer.
     pub fn agent_space(&self) -> Option<&SpaceId> {
         match self {
             Self::Agent { space_id } => Some(space_id),
@@ -71,8 +57,6 @@ impl Acquirer {
         }
     }
 
-    /// The acquirer after `requested` acquires the same lease again: the
-    /// user's acquire makes it the user's, and any other leaves it as it is.
     pub fn renewed_by(&self, requested: &Acquirer) -> Acquirer {
         match requested {
             Self::User => Self::User,

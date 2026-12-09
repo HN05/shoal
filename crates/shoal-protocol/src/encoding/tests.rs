@@ -68,7 +68,6 @@ fn a_struct_reads_as_a_map_of_its_named_fields() {
     assert_eq!(as_json, serde_json::to_value(sample()).unwrap());
 }
 
-/// A message with a byte field, as the link's calls carry them.
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Carried {
     #[serde(with = "serde_bytes")]

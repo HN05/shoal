@@ -1,4 +1,3 @@
-//! A space's log, or Shoal's, as the daemon's event journal holds them.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
@@ -10,11 +9,8 @@ use crate::{
 };
 
 states!(
-    /// Which events a log shows.
     LogFilter {
-        /// The events of the space's life and Shoal's own events.
         Entries => "entries",
-        /// Every event the journal holds for the log.
         All => "all",
     }
 );
@@ -36,8 +32,6 @@ impl LogFilter {
     }
 }
 
-/// The entries of a space's log, or Shoal's without `space`, that a
-/// subscription follows: the newest `limit` that `filter` shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LogTopic {
     pub space: Option<SpaceSelector>,
@@ -45,7 +39,6 @@ pub struct LogTopic {
     pub limit: u32,
 }
 
-/// One event of a log, as `shoal internal events` prints it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum LogEntry {
@@ -55,15 +48,12 @@ pub enum LogEntry {
 }
 
 impl LogEntry {
-    /// The entry as a machine other than `machine`, which keeps the file
-    /// it records, reads it.
     pub fn files_kept_on(&mut self, machine: &str) {
         if let Self::File(event) = self {
             event.details.file.copy.kept_on(machine);
         }
     }
 
-    /// The journal ID, which orders a log's entries.
     pub fn id(&self) -> EventCursor {
         match self {
             Self::Event(event) => event.id,
@@ -80,8 +70,6 @@ impl LogEntry {
         }
     }
 
-    /// Whether [`LogFilter::Entries`] shows the event: Shoal's events, and
-    /// the events of spaces that filter names.
     pub fn is_entry(&self) -> bool {
         let Self::Event(event) = self else {
             return matches!(self, Self::Shoal(_));
@@ -94,7 +82,6 @@ impl LogEntry {
     }
 }
 
-/// The events of spaces the log shows, apart from forge activity.
 const ENTRY_KINDS: [EventKind; 37] = [
     EventKind::Created,
     EventKind::Renamed,

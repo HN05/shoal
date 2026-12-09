@@ -1,36 +1,18 @@
-//! Refusals with a typed reason, which the daemon reports as error codes. A
-//! refusal displays as its message alone.
 use std::fmt;
 
 use crate::space_names::SpaceSelector;
 
-/// Why the daemon refused an operation, where a caller can act on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
-    /// The workspace, repository, link, question or approval does not exist.
     NotFound,
-    /// A workspace, an unfinished rename or a running chat has the name or
-    /// branch.
     NameTaken,
-    /// The workspace is not ready, or its worktree is not verified as its own.
     NotReady,
-    /// Removal would delete unsaved work the caller did not confirm.
     UnsavedWork,
-    /// An import failed before it recorded anything of the space.
     NotImported,
-    /// The other joined machine a request goes to cannot be reached through
-    /// the hub now, or its answer broke off.
     MachineUnreachable,
-    /// A write or deletion of an app's entry names a revision the entry is
-    /// no longer at.
     StaleRevision,
-    /// A move of the space is recorded, which its worker or Shoal finishes.
     MoveInProgress,
-    /// Another space works the issue the request assigns, and the caller
-    /// did not confirm sharing it.
     IssueWorked,
-    /// The workspace a launch starts in has a stopped or asleep agent of its
-    /// own, which the launch does not replace.
     StoppedAgent,
     /// The machine a start goes to is not connected, so the start never
     /// reached it.
@@ -41,10 +23,7 @@ pub enum Reason {
 pub struct Refusal {
     reason: Reason,
     message: String,
-    /// The space the request named that this machine has none of, which
-    /// another joined machine may have.
     absent: Option<SpaceSelector>,
-    /// The typed error the refusal reports, which callers tell apart.
     cause: Option<Box<dyn std::error::Error + Send + Sync>>,
 }
 
@@ -58,8 +37,6 @@ impl Refusal {
         }
     }
 
-    /// `cause` refused for `reason`, showing its message; [`Self::cause`]
-    /// finds it again.
     pub fn because(reason: Reason, cause: impl std::error::Error + Send + Sync + 'static) -> Self {
         let refusal = Self::new(reason, &cause);
         Self {
@@ -68,8 +45,6 @@ impl Refusal {
         }
     }
 
-    /// The refusal of a request for the space `selector` names, which this
-    /// machine has none of.
     pub fn absent(selector: &SpaceSelector, message: impl fmt::Display) -> Self {
         Self {
             absent: Some(selector.clone()),
@@ -77,8 +52,6 @@ impl Refusal {
         }
     }
 
-    /// The space this machine has none of that the first refusal in
-    /// `error`'s chain names, if it names one.
     pub fn absent_space(error: &anyhow::Error) -> Option<&SpaceSelector> {
         let refusal = error
             .chain()
@@ -86,8 +59,6 @@ impl Refusal {
         refusal.absent.as_ref()
     }
 
-    /// The cause of type `T` that the first refusal in `error`'s chain
-    /// reports, if it reports one.
     pub fn cause<T: std::error::Error + 'static>(error: &anyhow::Error) -> Option<&T> {
         let refusal = error
             .chain()
@@ -95,7 +66,6 @@ impl Refusal {
         refusal.cause.as_ref()?.downcast_ref()
     }
 
-    /// `error` refused for `reason`, keeping its message.
     pub fn wrap(reason: Reason, error: anyhow::Error) -> anyhow::Error {
         Self::new(reason, format!("{error:#}")).into()
     }
@@ -120,7 +90,6 @@ pub fn ensure_unchanged(same: bool, record: impl fmt::Display) -> anyhow::Result
 }
 
 impl Reason {
-    /// The code the daemon answers a refusal for this reason with.
     pub fn code(self) -> crate::protocol::ErrorCode {
         use crate::protocol::ErrorCode;
         match self {
@@ -138,7 +107,6 @@ impl Reason {
         }
     }
 
-    /// The reason of the first refusal in `error`'s chain.
     pub fn of(error: &anyhow::Error) -> Option<Self> {
         error
             .chain()

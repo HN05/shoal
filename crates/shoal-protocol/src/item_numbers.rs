@@ -1,6 +1,3 @@
-//! The numbers of threads and approval requests: the number of the space
-//! they belong to, then the item's own number within it, which a selector
-//! names as `s3/t2` or `s3/ap2`.
 use std::borrow::Cow;
 
 use anyhow::{Result, bail};
@@ -10,9 +7,6 @@ use serde::{Deserialize, Serialize, ser::SerializeStruct};
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_selectors::{Kind, Position, Selector, SpaceItem};
 
-/// A thread or approval request by its space's number and its own. Both
-/// kinds share one sequence per space, so a number names one item. It
-/// prints only as one kind's selector, through [`ItemKind::selector`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ItemNumber {
     pub space: SpaceNumber,
@@ -20,18 +14,15 @@ pub struct ItemNumber {
 }
 
 impl ItemNumber {
-    /// Its selector as a thread's: `s3/t2`.
     pub fn thread(self) -> Selector {
         ItemKind::Thread.selector(self)
     }
 
-    /// Its selector as an approval request's: `s3/ap2`.
     pub fn approval(self) -> Selector {
         ItemKind::Approval.selector(self)
     }
 }
 
-/// A thread or an approval request, which share their numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemKind {
     Thread,
@@ -39,7 +30,6 @@ pub enum ItemKind {
 }
 
 impl ItemKind {
-    /// The selector's kind for this one.
     pub const fn kind(self) -> Kind {
         match self {
             Self::Thread => Kind::Thread,
@@ -47,7 +37,6 @@ impl ItemKind {
         }
     }
 
-    /// The selector of the item `number` names, as this kind.
     pub fn selector(self, number: ItemNumber) -> Selector {
         let item = SpaceItem {
             space: Some(number.space),
@@ -59,8 +48,6 @@ impl ItemKind {
         }
     }
 
-    /// The refusal of `number`, which names an item of this kind, given
-    /// where the other kind is expected.
     pub fn misdirected(self, number: ItemNumber) -> String {
         let selector = self.selector(number);
         match self {
@@ -87,8 +74,6 @@ impl ItemKind {
         }
     }
 
-    /// The selector of an item of this kind numbered `item` in `space`, or
-    /// in the caller's space for none.
     pub fn named(self, space: Option<SpaceNumber>, item: u32) -> Selector {
         let item = SpaceItem {
             space,
@@ -100,8 +85,6 @@ impl ItemKind {
         }
     }
 
-    /// The whole number of an item of this kind numbered `item` in `space`,
-    /// where none is the caller's space `own`.
     pub fn resolve(
         self,
         space: Option<SpaceNumber>,
@@ -126,8 +109,6 @@ impl ItemKind {
     }
 }
 
-/// How a record of a thread flattens its number: both numbers and its
-/// selector.
 pub mod as_thread {
     use super::*;
 
@@ -143,8 +124,6 @@ pub mod as_thread {
     }
 }
 
-/// How a record of an approval request flattens its number: both numbers
-/// and its selector.
 pub mod as_approval {
     use super::*;
 
@@ -160,11 +139,8 @@ pub mod as_approval {
     }
 }
 
-/// Fields of the records an item number flattens into: both numbers and
-/// the selector of the item's kind.
 const FIELDS: [&str; 3] = ["space_number", "item", "selector"];
 
-/// Fields of a number alone: both numbers and their text.
 const STORED: [&str; 3] = ["space_number", "item", "number"];
 
 fn serialize<S: serde::Serializer>(
@@ -205,7 +181,6 @@ impl Serialize for ItemNumber {
 }
 
 impl<'de> Deserialize<'de> for ItemNumber {
-    /// Reads both numbers; a selector repeats them.
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         struct Numbers {

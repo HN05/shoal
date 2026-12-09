@@ -1,4 +1,3 @@
-//! The status lists show for a space or a queued agent.
 use crate::{
     model::{QueueEntry, RepositoryPart, Space, Worktree},
     space_state::{AgentStage, Presence},
@@ -6,17 +5,11 @@ use crate::{
 };
 
 shoal_states::states! {
-    /// What a list row shows a workspace, chat or queued agent doing; its
-    /// value name is its label in kebab case. Lists sort spaces by it in
-    /// declaration order: working agents first, then what needs the user,
-    /// failures, changes under way, queued agents, and quiet spaces last.
+    /// Lists sort spaces by it in declaration order.
     #[derive(PartialOrd, Ord)]
     ListStatus: ValueEnum {
         Working => "working",
-        /// An agent or command without a reported turn state runs.
         ProcessRunning => "process-running",
-        /// No agent of its own has started, and the agent above that does
-        /// its work is working.
         ParentWorking => "parent-working",
         NeedsInput => "needs-input",
         Ready => "ready",
@@ -29,17 +22,11 @@ shoal_states::states! {
         Reconciling => "reconciling",
         Stopping => "stopping",
         Removing => "removing",
-        /// A move to another machine carries it.
         Moving => "moving",
         Queued => "queued",
-        /// Its progress records what blocks it.
         Blocked => "blocked",
-        /// Its preparation waits for the blockers of the agent that opens
-        /// it, before it creates the worktree.
         PreparationBlocked => "preparation-blocked",
         Waiting => "waiting",
-        /// An agent Shoal stopped and brings back on its own, or an idle
-        /// one `shoal sleep` put to sleep.
         Asleep => "asleep",
         Inactive => "inactive",
         Finished => "finished",
@@ -47,8 +34,6 @@ shoal_states::states! {
 }
 
 impl ListStatus {
-    /// What `space`'s state shows, with what its record adds: its ready
-    /// marks, its sleep, and the turn of the coordinator that does its work.
     pub fn of<W: RepositoryPart>(space: &Space<W>) -> Self {
         match space.space_state.presence {
             Presence::Ready => Self::of_ready(space),
@@ -83,7 +68,6 @@ impl ListStatus {
         }
     }
 
-    /// A space whose agent runs and last reported `turn`.
     fn of_turn<W: RepositoryPart>(space: &Space<W>, turn: Option<AgentState>) -> Self {
         let work = &space.space_state.work;
         match turn {
@@ -96,7 +80,6 @@ impl ListStatus {
         }
     }
 
-    /// A space without an agent of its own.
     fn of_unattended<W: RepositoryPart>(space: &Space<W>) -> Self {
         let state = &space.space_state;
         match () {
@@ -109,8 +92,6 @@ impl ListStatus {
         }
     }
 
-    /// [`Self::of`], or while nothing Shoal started runs in the ready
-    /// space, the status of `entry`, an agent queued to start there.
     pub fn of_listed<W: RepositoryPart>(space: &Space<W>, entry: Option<&QueueEntry>) -> Self {
         let state = &space.space_state;
         match entry {
@@ -121,8 +102,6 @@ impl ListStatus {
         }
     }
 
-    /// [`Self::of_listed`] with the first agent of `queued` that
-    /// [`queued_in`] finds in `space`.
     pub fn of_queued<W: RepositoryPart>(space: &Space<W>, queued: &[QueueEntry]) -> Self {
         let entry = queued_in(space, queued).into_iter().next();
         Self::of_listed(space, entry)
@@ -144,8 +123,6 @@ impl ListStatus {
         }
     }
 
-    /// The agent's turn `state`, an idle agent shown asleep while `sleep`
-    /// lasts.
     pub fn sleeping(state: AgentState, sleep: Option<Sleep>) -> Self {
         match (state, sleep) {
             (AgentState::Idle, Some(_)) => Self::Asleep,
@@ -153,8 +130,6 @@ impl ListStatus {
         }
     }
 
-    /// An agent whose turn finished is waiting, for the user or for PR
-    /// activity that wakes it; inactive means nothing runs.
     pub fn label(self) -> &'static str {
         match self {
             Self::Preparing => "preparing",
@@ -182,7 +157,6 @@ impl ListStatus {
         }
     }
 
-    /// What the status asks of the user, which its row marker shows.
     pub fn group(self) -> Group {
         match self {
             Self::NeedsInput | Self::Ready | Self::Stopped => Group::YourTurn,
@@ -207,9 +181,6 @@ impl ListStatus {
     }
 }
 
-/// The agents of `queued` waiting to start in `space`, in queue order,
-/// except the restore that brings back its asleep agent, which its own
-/// status shows.
 pub fn queued_in<'a, W: RepositoryPart>(
     space: &Space<W>,
     queued: &'a [QueueEntry],
@@ -231,16 +202,11 @@ pub fn marks_wait(agent: Option<AgentState>) -> bool {
     agent != Some(AgentState::Working)
 }
 
-/// Statuses that ask the same of the user share a row marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
-    /// The user has something to answer, review or resume.
     YourTurn,
-    /// An agent or process works.
     Busy,
-    /// Nothing happens until something wakes it.
     Quiet,
-    /// The workspace moves between states.
     Changing,
     Failed,
 }

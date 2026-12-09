@@ -1,11 +1,6 @@
-//! One entry per repository among the registrations of the hub's machines,
-//! which match by the key [`super::url_key`] gives their origin.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// The registrations of one repository: this machine's, if it has one, and
-/// the other machines'. Its JSON is this machine's registration's, with the
-/// other machines' as `elsewhere`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(bound(deserialize = "H: Deserialize<'de>, E: Deserialize<'de>"))]
 pub struct Grouped<H, E> {
@@ -15,11 +10,6 @@ pub struct Grouped<H, E> {
     pub elsewhere: Vec<E>,
 }
 
-/// One entry for each of this machine's registrations, with the other
-/// machines' registrations of its origin, then one for each origin only
-/// other machines register, in the order `elsewhere` first names it. Each
-/// registration comes with the key of its origin, such as
-/// [`super::url_key`] gives; one without an origin is an entry of its own.
 pub fn by_origin<H, E, K: PartialEq>(
     here: impl IntoIterator<Item = (H, Option<K>)>,
     elsewhere: impl IntoIterator<Item = (E, Option<K>)>,

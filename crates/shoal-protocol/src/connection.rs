@@ -1,12 +1,8 @@
-//! What a connection to the daemon can find that a caller reads without
-//! one: a daemon that speaks another protocol version.
 use crate::protocol;
 
-/// The daemon answered with another protocol `version`.
 #[derive(Debug)]
 pub struct ProtocolMismatch {
     pub daemon: u32,
-    /// The daemon restarts onto the installed update once its work allows.
     pub updating: bool,
 }
 

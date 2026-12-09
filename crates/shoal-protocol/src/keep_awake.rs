@@ -1,5 +1,3 @@
-//! What a machine does once its user walks away from it: the levels of
-//! `[machine] keep_awake`, which `shoal caffeinate` also puts in effect.
 use serde::Deserialize;
 
 shoal_states::states! {
@@ -18,7 +16,6 @@ impl KeepAwake {
         matches!(self, Self::Handover | Self::Finish)
     }
 
-    /// A level by its name, refusing any other value with the names it takes.
     pub fn deserialize_named<'de, D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: serde::Deserializer<'de>,
