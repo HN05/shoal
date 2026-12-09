@@ -45,7 +45,7 @@ PR may be its own space's or a [child](create.md)'s without an agent.
 shoal caffeinate                    # Choose a level, the one in effect marked
 shoal caffeinate on                 # Awake while agents have work, until it next wakes
 shoal caffeinate off --for 2h       # Or --until 07:00
-shoal caffeinate on --machine desk  # Another machine of the hub, by name or ID
+shoal caffeinate on --machine desk  # Another machine of the network, by name or ID
 ```
 
 `shoal caffeinate` puts a `keep_awake` level in effect for a while, whatever
@@ -65,7 +65,7 @@ one in effect and the config's. `shoal status` outside a space names the level
 in effect and what sets it.
 
 Only the user's own terminal caffeinates a machine. `--machine` caffeinates
-another machine of the hub through the hub, and fails at once while that
+another machine of the network through the hub, and fails at once while that
 machine is offline.
 
 ## Sleep inhibitor
@@ -91,11 +91,11 @@ machine wakes. An inhibitor it already holds stays.
 
 Once the user walks away under `finish`, the machine admits no new work. The
 [agent queue](queue.md) starts no agent, restore, CI job or review, and the
-hub's [placement](hub.md#placement) skips the machine. Queued work waits for the user's
+hub's [placement](network.md#placement) skips the machine. Queued work waits for the user's
 return.
 
 Running turns go on. Once they end, the machine sleeps, and its sleep announcement hands what is left to
-the [hub](hub.md#sleep-announcement).
+the [hub](network.md#sleep-announcement).
 
 ## Handing work over
 
@@ -104,7 +104,7 @@ it is about to sleep, as when its lid closes. It then admits no new work, as
 under `finish`.
 
 On a machine joined to a hub, other than the hub's own, the spaces with
-something to do go to other machines as a [hand-over](hub.md#hand-over) sends
+something to do go to other machines as a [hand-over](network.md#hand-over) sends
 them. A space has something to do while its agent works on a turn, waits in the
 queue to be restored, or waits there to start for the first time. Its agent stops as `shoal stop` stops it, saving its
 session, and its final package goes to the hub, which continues it on another
@@ -114,7 +114,7 @@ and the sleep announcement covers them. An alert says where each space went.
 The machine stays awake until the hub confirms every package, for at most 10
 minutes. Before a sleep, the hand-over takes most of the time the platform
 allows and leaves the rest for the sleep's announcement. The machine may then
-sleep. A shutdown meanwhile, even during the hand-over, [tells the hub](hub.md#shutdown)
+sleep. A shutdown meanwhile, even during the hand-over, [tells the hub](network.md#shutdown)
 of the spaces still here.
 
 Once the user is back, or the machine wakes from such a sleep, it admits work
@@ -151,18 +151,18 @@ notification allows.
 ```sh
 shoal pause                    # Stop all work here, send it elsewhere, admit nothing new
 shoal unpause                  # Admit work again and restore what stayed
-shoal pause --machine desktop  # Another machine of the hub, by number, name or ID
+shoal pause --machine desktop  # Another machine of the network, by number, name or ID
 ```
 
 `shoal pause` frees a machine, such as a gaming PC, for its user at once. The
 pause lasts through daemon restarts and reboots until `shoal unpause`. Only the
-user's own terminal pauses or unpauses a machine, since that acts on every
-space there. `--machine` pauses or unpauses another machine of the hub through
-the hub, and fails at once while that machine is offline.
+user's own terminal pauses or unpauses a machine, since that acts on every space
+there. `--machine` pauses or unpauses another machine of the network through the
+hub, and fails at once while that machine is offline.
 
 A paused machine admits no new work, as under `finish`. Every agent stops as
-`shoal stop` stops it, saving its session. On a machine of a hub, the hub's own
-included, the spaces with something to do go to other connected machines, as
+`shoal stop` stops it, saving its session. On a machine of a network, the hub's
+own included, the spaces with something to do go to other connected machines, as
 under [`handover`](#handing-work-over).
 
 The CI jobs the machine runs end and run again elsewhere, as a
@@ -170,13 +170,13 @@ The CI jobs the machine runs end and run again elsewhere, as a
 Its running reviews wait in the queue again, and its demos stop.
 
 A `handed_over` alert names where each space went, or why it stayed: the
-machine is in no hub, no other connected machine can take it, or its package
+machine is in no network, no other connected machine can take it, or its package
 did not reach the hub in time. A space that stays is stopped with its session
 saved.
 
 The hub's own machine keeps routing requests, syncing default branches and
-following the forge while paused. `shoal status` outside a space says since
-when the machine is paused, and `shoal hub ls` names each paused machine with
+following the forge while paused. `shoal status` outside a space says since when
+the machine is paused, and `shoal network ls` names each paused machine with
 since when.
 
 ## Unpausing a machine

@@ -224,7 +224,7 @@ conversations describe work its files lack. Its agents are told so too.
 
 `shoal move [space]... --machine <machine>` moves spaces to another machine
 joined to the same hub. `--machine` takes the machine's name or the ID
-`shoal hub ls` shows. The move can start on any joined machine. The machine
+`shoal network ls` shows. The move can start on any joined machine. The machine
 that runs the spaces runs it.
 
 Both machines must be online. A move to this machine or to an offline one is

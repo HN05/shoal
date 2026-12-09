@@ -89,7 +89,7 @@ launches above do, such as in a zmx session attached here. A chat runs in
 place.
 
 A `--here` start stays on this machine, and fails when this machine cannot
-run its agent. The hub can [place](hub.md#placement) another start that would
+run its agent. The hub can [place](network.md#placement) another start that would
 run in place, or one that would open a tab, on another machine. This terminal
 then attaches to its agent there.
 
@@ -280,8 +280,8 @@ to run in its next session and attaches there.
 
 ### Attach on another machine
 
-`shoal attach <target>` can name a space that another machine of the hub runs,
-by its number or ID. That machine then runs the same attach for you, on a
+`shoal attach <target>` can name a space that another machine of the network
+runs, by its number or ID. That machine then runs the same attach for you, on a
 terminal of your terminal's size and `TERM`. It wakes or restores the agent and
 picks a session there, which `--session` may name. It draws its picker on that
 terminal, which yours shows in raw mode.

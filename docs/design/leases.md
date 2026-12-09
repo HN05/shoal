@@ -182,7 +182,7 @@ Shoal prints no written value.
 
 A `{ cmd }` with `on` runs on the joined machine it names. A credential set up
 on one machine thus serves every machine.
-[Settings from another machine](../reference/hub.md#settings-from-another-machine)
+[Settings from another machine](../reference/network.md#settings-from-another-machine)
 says how a value travels.
 
 - Only a machine's daemon asks the hub for a value, never a device.

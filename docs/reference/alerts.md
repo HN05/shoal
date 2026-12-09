@@ -40,7 +40,7 @@ Each alert records:
 
 From a space, `shoal send` without `--space` sends the alert up. It goes to
 the space's [coordinator](create.md#coordinators): the agent of the nearest
-space above with one, on this machine or another [joined machine](hub.md), or
+space above with one, on this machine or another [joined machine](network.md), or
 else the user.
 
 An alert sent up is one line of at most 512 bytes, without control
@@ -108,7 +108,7 @@ The sender withdraws an alert by its number until it is read:
 which finds it on the joined machine that has that space. On a terminal,
 Ctrl-W in the `alert list` picker withdraws an alert you sent.
 
-On machines joined to a [hub](hub.md), alert numbers come from one sequence.
+On the machines of a [network](network.md), alert numbers come from one sequence.
 Once an alert is read or withdrawn, its number is given again seven days
 later, the smallest free number first. An alert numbered while its
 machine could not reach the hub may take a new number once it can. The sending
@@ -182,14 +182,14 @@ why and what wakes it.
 
 A stop alerts when:
 
-- the agent stopped idle and nothing its space waits on will restore it. A
-  space waits on a `shoal sleep` timer, a turn retry, an open PR or unfinished
-  CI run it watches, the [runs of its own merge](links.md#merge-runs), a
-  thread it opened that waits for its holder, a request
-  that waits for a decision, and a space below it, on any machine of the hub,
-  whose agent runs or waits in the agent queue. A space below without an
-  agent of its own passes the activity of what it watches up, which counts
-  too. The alert says that nothing will restore the agent.
+- the agent stopped idle and nothing its space waits on will restore it. A space
+  waits on a `shoal sleep` timer, a turn retry, an open PR or unfinished CI run
+  it watches, the [runs of its own merge](links.md#merge-runs), a thread it
+  opened that waits for its holder, a request that waits for a decision, and a
+  space below it, on any machine of the network, whose agent runs or waits in
+  the agent queue. A space below without an agent of its own passes the activity
+  of what it watches up, which counts too. The alert says that nothing will
+  restore the agent.
 - protection stopped the agent in a turn, for memory or disk space.
 - the agent has no automatic restore, such as when the store could not record
   its stop.
@@ -236,7 +236,7 @@ WezTerm and Kitty show it as a desktop notification, and tmux needs
 
 ## Alerts on a hub
 
-On machines joined to a [hub](hub.md), every machine shows the user's alerts
+On the machines of a [network](network.md), every machine shows the user's alerts
 from all of them. While this machine cannot reach the hub, it shows another
 machine's alerts as the hub last sent them. Lists order alerts by when they
 were recorded.

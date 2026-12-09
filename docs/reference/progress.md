@@ -81,7 +81,7 @@ assigned issues names the one the blocker holds back with `--issue`, and
   `--remove-blocker`, `shoal done`, a step the plan drops, a blocker that
   clears, and removing the space. A dependency that existed before the
   blocker stays on the forge, and so does one another space's blocker still
-  ties, or whose issue a space on another machine of the hub works.
+  ties, or whose issue a space on another machine of the network works.
 - Removing the dependency on the forge, whoever wrote it, clears its blocker
   within a check, as [When a blocker clears](#when-a-blocker-clears) says.
 - A dependency added by hand on the forge never becomes a blocker.

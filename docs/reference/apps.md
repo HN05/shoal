@@ -58,7 +58,8 @@ result, or a typed failure such as `setup_failed` or `hook_failed`.
 
 `transcripts::events::follow_session_events` follows an agent's session as the
 events the daemon parses from its files, a named session or the space's current
-one. It follows it on whichever machine of the hub the space runs. It reports:
+one. It follows it on whichever machine of the network the space runs. It
+reports:
 
 - the session, with the tool whose format its files are in;
 - the events of each of the session's files, from where the follow starts it
@@ -130,15 +131,15 @@ its own is no interaction.
 
 `files::read` reads the bytes of a space's [attached file](files.md), by the
 space and the file's record ID. An alert's or a post's file record gives both,
-the space as its `space`. The read runs on whichever machine of the hub keeps
-the file's copy, and fails at once while that machine is offline. The caller
-needs the scope that lists the file, or one that reads a thread the file was
-posted in.
+the space as its `space`. The read runs on whichever machine of the network
+keeps the file's copy, and fails at once while that machine is offline. The
+caller needs the scope that lists the file, or one that reads a thread the file
+was posted in.
 
 ## Open demos
 
-`demos::open_stream` opens a stream to a running [demo](demos.md) of a space,
-by the space and the demo's name, on whichever machine of the hub runs it. It
+`demos::open_stream` opens a stream to a running [demo](demos.md) of a space, by
+the space and the demo's name, on whichever machine of the network runs it. It
 returns the demo. Its connection then carries the demo's bytes both ways until
 either side closes it:
 
@@ -198,7 +199,7 @@ link to the hub breaks off.
 
 ### Entries and the hub
 
-Without a [hub](hub.md), the daemon keeps every entry itself. Once it becomes
+Without a [hub](network.md), the daemon keeps every entry itself. Once it becomes
 the hub, the same entries are the hub's.
 
 A machine that joined a hub keeps its own entries, and reaches the shared ones

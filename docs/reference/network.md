@@ -1,21 +1,22 @@
-# Hub
+# Network
 
-This file says what the `hub` commands do and how machines joined to a hub work
-together. [Hub](../design/hub.md) gives the reasons.
+This file says what the `network` commands do and how the machines of a
+network work together. [Hub](../design/hub.md) gives the reasons.
 
 ```sh
-shoal hub pair                     # On the hub or a joined machine: a code to join with
-shoal hub join <code> [--name N]   # Join this machine with that code
-shoal hub join --connect "ssh desk shoal daemon connect"   # Or through a command, without a code
-shoal hub ls                       # The listener, and every machine and device
-shoal hub revoke <machine or device>   # By the number or name hub ls shows
-shoal hub rename <machine or device> <name>   # Selected as revoke selects it
-shoal hub leave
+shoal network pair                     # On the hub or a joined machine: a code to join with
+shoal network join <code> [--name N]   # Join this machine with that code
+shoal network join --connect "ssh desk shoal daemon connect"   # Or through a command, without a code
+shoal network ls                       # The hub's listener, and every machine and device
+shoal network revoke <machine or device>   # By the number or name network ls shows
+shoal network rename <machine or device> <name>   # Selected as revoke selects it
+shoal network leave
 ```
 
 ## The hub and its members
 
-One of your daemons takes the hub role, which
+A network is your machines and devices. One of your daemons takes the hub
+role, which
 [`[machine.hub] enabled`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
 turns on. Your other machines and devices join it. The hub stays the machine
 of its own spaces. A hub without repositories serves only as the hub.
@@ -32,7 +33,7 @@ open, and why not.
 
 The hub's listener serves HTTP on `[machine.hub] listen`, on loopback by
 default. It serves the link as a WebSocket at `/hub`. Shoal handles no TLS, so
-`shoal status` and `shoal hub ls` show the listener as unencrypted. Put a
+`shoal status` and `shoal network ls` show the listener as unencrypted. Put a
 tunnel or reverse proxy in front of it, as the
 [configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
 describes. Set `[machine.hub] url` to the address machines reach the hub at
@@ -47,23 +48,23 @@ can it read, change, add or replay a frame.
 
 ## Pair and join
 
-`shoal hub pair` runs on the hub or on a joined machine. It prints a code,
+`shoal network pair` runs on the hub or on a joined machine. It prints a code,
 as the command to run on the machine that joins:
 
 ```sh
-shoal hub join '<hub url>/pair#code=<secret>&key=<fingerprint>'
+shoal network join '<hub url>/pair#code=<secret>&key=<fingerprint>'
 ```
 
 The code is that whole URL, quoted for the shell. It holds the hub's URL, its
 key's fingerprint and a secret.
-The secret admits one join within ten minutes. `hub pair` warns when the URL
+The secret admits one join within ten minutes. `network pair` warns when the URL
 is `http://` to another machine.
 
-`shoal hub join <code>` joins this machine under its host's name, or the name
-`--name` gives. A name made only of digits is refused, since digits select a
-member by its number. So is a name of lowercase letters followed by digits,
-such as `m2`, which reads as a selector. An app joins as a device with the
-same code.
+`shoal network join <code>` joins this machine under its host's name, or the
+name `--name` gives. A name made only of digits is refused, since digits select
+a member by its number. So is a name of lowercase letters followed by digits,
+such as `m2`, which reads as a selector. An app joins as a device with the same
+code.
 
 Each join gives the machine a key pair of its own. A machine that left or was
 revoked joins again as a new member.
@@ -72,7 +73,7 @@ Only your own terminal pairs, joins, leaves, revokes and renames.
 
 ## Install Shoal from the hub
 
-`hub pair` also prints a line to run on a computer without Shoal:
+`network pair` also prints a line to run on a computer without Shoal:
 
 ```sh
 curl -fsSL <hub url>/install | sh -s -- '<code>'
@@ -83,11 +84,11 @@ version for the platform from its GitHub release. It checks the download as
 [`shoal update`](install.md#update-a-downloaded-binary) does. It installs it as
 a downloaded binary at `~/.local/bin/shoal`. On macOS, it installs
 `~/Applications/Shoal.app` instead and links that path to it. It then runs
-`shoal daemon install`, and `shoal hub join` with the code, which pins the
+`shoal daemon install`, and `shoal network join` with the code, which pins the
 hub's key.
 
 The script installs nothing where `shoal` is already installed at either path.
-Run `shoal hub join` there instead. It installs neither the
+Run `shoal network join` there instead. It installs neither the
 [runtime dependencies](../../README.md#runtime-dependencies) nor agent tools
 and their logins. A machine clones a repository once a start there needs it.
 
@@ -102,7 +103,7 @@ The command ends in `shoal daemon connect` on the hub, such as
 input and output to the daemon's socket there, byte for byte. It fails when no
 daemon runs there, and never starts one.
 
-`shoal hub join --connect "<command>"` joins without a code, since running
+`shoal network join --connect "<command>"` joins without a code, since running
 commands on the hub as you proves more than a code does. It checks that the
 command answers. When the command fails, it suggests naming `shoal` by its
 absolute path, for a remote side whose `PATH` lacks it. The machine keeps the
@@ -113,7 +114,7 @@ overrides the route a machine joined by.
 ## List, rename, revoke and leave
 
 The hub gives each machine and device an ID and a number at pairing. The
-number is the smallest one free, as a space's is. `shoal hub ls` lists them
+number is the smallest one free, as a space's is. `shoal network ls` lists them
 with their number, name, kind, Shoal version and when each was last seen. For
 each machine, it shows its [availability](#availability). For a connected
 machine, it also shows what it last reported for [placement](#placement),
@@ -121,37 +122,37 @@ with the agents it can launch, `capacity` in `--json`, and its speed at each
 repository, `speeds` in `--json`. Anyone lists the members.
 
 A connected machine that has not reported its capacity takes no placed work,
-and `hub ls` shows it as `undescribed`, without `capacity` in `--json`. When
+and `network ls` shows it as `undescribed`, without `capacity` in `--json`. When
 a machine cannot measure its capacity, or cannot build or send its report,
-it tells the hub why apart from that report. `hub ls` shows the reason, such
+it tells the hub why apart from that report. `network ls` shows the reason, such
 as `could not report its spaces: approval request 8.1 has an invalid
 record`, until a report with its capacity gets through. `--json` gives it as
 `unreported`: what `failed`, `measure` or `report`, and the `error`.
 
-`shoal hub revoke` revokes a member by the number or name `hub ls` shows,
-or by the ID `--json` gives.
-`shoal hub rename <machine or device> <name>` renames a member, selected the
-same way: the hub's own machine, a joined machine or a device. It runs on the
-hub or any joined machine. A name is at most 40 characters, takes a shape a
-join takes, and is neither a member's ID nor another member's name. `hub ls` and
-every selector take the new name at once. A joined machine learns it at once
-while connected, and otherwise when it next connects.
+`shoal network revoke` revokes a member by the number or name `network ls`
+shows, or by the ID `--json` gives.
+`shoal network rename <machine or device> <name>` renames a member, selected
+the same way: the hub's own machine, a joined machine or a device. It runs on the hub or any joined machine. A name is at most
+40 characters, takes a shape a join takes, and is neither a member's ID nor
+another member's name. `network ls` and every selector take the new name at
+once. A joined machine learns it at once while connected, and otherwise when it
+next connects.
 
 A setting whose `on` names the renamed machine by its old name no longer
-resolves, and one that names it by ID still does. `hub rename` leaves config
+resolves, and one that names it by ID still does. `network rename` leaves config
 as it is. It lists the settings the hub saw other machines fetch from the
 renamed one, with the machine that asked, so you can update their `on`.
-`shoal hub leave` revokes this machine's own credential. When it cannot reach
-the hub, it names what to revoke on the hub instead.
+`shoal network leave` revokes this machine's own credential. When it cannot
+reach the hub, it names what to revoke on the hub instead.
 
-A revoked or departed member keeps its number for seven days, and `hub ls`
+A revoked or departed member keeps its number for seven days, and `network ls`
 lists it as revoked until then. The hub gives the number to a new member only
 after that, so a number you saw lately never names another machine.
 
 Every option that names a machine or device takes its number, as well as its
 name or ID, such as `--machine 2`. A selector made only of digits is always a
 number. `--machine` without a value names this machine, on a machine in no
-hub too. Since the flag may then take the next word as its value, write it
+network too. Since the flag may then take the next word as its value, write it
 last or before another flag. Lists name each machine by its number and name. `shoal status` on a
 joined machine shows its own.
 
@@ -195,7 +196,7 @@ foreground daemon tells you to restart it.
 
 A machine never installs a release too old to read the state its newer release
 migrated. It tells you to update the hub instead, with `shoal update` on the
-hub or on a machine connected to it. `shoal hub join` never
+hub or on a machine connected to it. `shoal network join` never
 suggests such a release either.
 
 [`[machine] auto_update = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
@@ -238,13 +239,13 @@ It uses that value while the named machine cannot be reached. Without one,
 reading the setting fails, naming the machine and the setting.
 
 The hub records which settings each machine fetched from which machine, and
-when, never the values. `shoal hub revoke` stops a machine from asking again.
-It lists the settings that machine fetched, for you to rotate, since a value
-it received cannot be taken back.
+when, never the values. `shoal network revoke` stops a machine from asking
+again. It lists the settings that machine fetched, for you to rotate, since a
+value it received cannot be taken back.
 
 ## Shared config
 
-Every machine of a hub, the hub's own included, shares the
+Every machine of the network, the hub's own included, shares the
 [shared config](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#files-and-layers):
 `shared.toml` and the mode and rule files in `shared/` beside it.
 
@@ -320,7 +321,7 @@ keeps its local config as it is.
 
 ## Availability
 
-Each machine is `always_on` or `intermittent`. `hub ls` shows each machine's
+Each machine is `always_on` or `intermittent`. `network ls` shows each machine's
 availability with its reason, and `shoal status` shows this machine's.
 
 [`[machine] availability`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
@@ -358,7 +359,7 @@ machine is no longer at risk, and nothing moves. The battery level is fixed,
 not a setting.
 
 The machine reports whether it is at risk with its capacity, at once as that
-changes, and `hub ls --json` shows it as the capacity's `at_risk`. A machine
+changes, and `network ls --json` shows it as the capacity's `at_risk`. A machine
 whose link drops while its last report said it was at risk
 [goes dark](#takeover-after-going-dark) then. A link that drops after a
 [planned restart's](#planned-restarts) notice goes dark only once its window
@@ -382,7 +383,7 @@ it changes, and all of them again whenever its link opens. A summary holds:
   package is current.
 
 `shoal list`, `shoal inbox` and `shoal status <space>` on any machine of the
-hub show the other machines' spaces as their machines last reported them.
+network show the other machines' spaces as their machines last reported them.
 Once they do, every row names its machine. A scoped caller sees a space its
 scope reaches through the spaces above it, on any machine. The `--repo`
 filter matches another machine's spaces by their repository's origin.
@@ -398,7 +399,7 @@ machine keeps the space's sessions and transcripts. While it is offline,
 
 ## Space numbers across machines
 
-The hub's machines number their spaces from one sequence, so a
+The network's machines number their spaces from one sequence, so a
 [space number](workspaces.md#space-numbers) names the same space on every
 machine. The hub keeps a few spare numbers for each machine, so creating a
 space never waits for the hub. A machine that runs out of spares while it
@@ -411,7 +412,7 @@ approval requests follow it as `S.N`. Its machine tells you and the space's
 agent the old and new numbers in a `space_renumbered` alert. The space that
 held the number first keeps it.
 
-A space that `shoal move --machine` or `--ssh` moves between the hub's
+A space that `shoal move --machine` or `--ssh` moves between the network's
 machines keeps its number. A space that `shoal move -o` wrote takes a new
 number when it is imported after its source is gone.
 
@@ -436,7 +437,8 @@ duplicate then shows as a conflict once both machines report it.
 
 ## Commands for another machine's space
 
-A command for a space another machine of the hub owns works from any of them.
+A command for a space another machine of the network owns works from any of
+them.
 The daemon that receives it forwards it through the hub to the space's
 machine. That machine decides it as it decides its own callers' requests.
 This covers every command that reads or changes a space's state. It also
@@ -608,7 +610,7 @@ A start stays on your machine when it needs your machine:
 - it runs its agent with `--here`, in your terminal or a space's process.
 
 The hub places a start from what each connected machine last reported with
-its spaces, which `hub ls --json` shows as `capacity`:
+its spaces, which `network ls --json` shows as `capacity`:
 
 - the origins of its repositories, each with the agents it can launch
   there, its `default_agent` and its `modes`, each with its `label`, `weight`
@@ -629,12 +631,12 @@ its spaces, which `hub ls --json` shows as `capacity`:
 
 Each machine also reports, per repository, the median duration of each CI
 job, `shoal run` command and seed build it ran whole over the last 7 days.
-The hub compares two machines on the runs both made, and `hub ls --json`
+The hub compares two machines on the runs both made, and `network ls --json`
 shows each machine's `speeds`, by repository origin: its speed in percent of
 the machines it shares runs with, where 200 takes half their time. A machine
 that shares no run with another has no speed for that repository.
 
-`hub ls --json` also shows, as `exclusive`, the repositories each machine
+`network ls --json` also shows, as `exclusive`, the repositories each machine
 alone serves, which no other connected `always_on` machine has, with their
 summed demand.
 
@@ -874,7 +876,7 @@ connects.
 Under [`keep_awake = "handover"`](machine.md#handing-work-over), a joined
 machine hands the spaces with something to do over to other machines once its
 user walks away. So does a [pause](machine.md#pausing-a-machine). A machine in
-no hub keeps its spaces. So does the hub's own machine, unless it is paused.
+no network keeps its spaces. So does the hub's own machine, unless it is paused.
 
 The stop saves the agents first. The machine then sends the hub the final
 package of each chat it hands over, and of each such workspace whose worktree
@@ -916,7 +918,7 @@ The hub raises a `handover_failed` alert naming `shoal resume <id>` here and
 
 A joined machine tells the hub as it shuts down, whether it is `always_on` or
 `intermittent`, and keeps its spaces. The hub's own machine and a machine in
-no hub tell nothing.
+no network tell nothing.
 
 The [stop before the shutdown](load.md) saves the agents first. The machine
 then sends the notice a [sleep](#sleep-announcement) sends, and the packages a

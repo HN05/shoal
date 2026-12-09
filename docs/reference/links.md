@@ -265,7 +265,7 @@ A PR adds:
   that `status` reports;
 - the log tails of failed CI jobs, as below.
 
-An issue adds the other spaces that work it, on any machine of the hub, with
+An issue adds the other spaces that work it, on any machine of the network, with
 their PRs: every one besides those on the viewing space's ancestor line, as
 [Workers of an issue](../design/links.md#workers-of-an-issue) says. While the
 hub cannot be reached, it shows this machine's only. Where the forge records

@@ -565,7 +565,7 @@ What holds an entry back is one of:
 The stagger between starts is too brief to show. A restore shows its agent,
 and a command its `shoal run` command.
 
-A start or a CI job that waits in the hub's [pool](hub.md#the-pool) is in no
+A start or a CI job that waits in the hub's [pool](network.md#the-pool) is in no
 machine's queue until one claims it. The listing shows it after the entries,
 as a row of their table with `pool` as its machine, and a CI job's row says
 so. `queue start` and `queue cancel` take it by its space's number, and their
@@ -584,7 +584,7 @@ cancels it.
 ### The queue as JSON
 
 `shoal queue --json` gives `entries`, each with its `machine` (`id` and
-`name`, none on a machine in no hub), `here` for this machine's, its
+`name`, none on a machine in no network), `here` for this machine's, its
 `repository` for another machine's, with the `origin` and `name` that
 machine reports, and the `entry` itself. `unreachable` lists the machines
 without a listing, each with its `error`, and `hub_unreachable` says why the
@@ -645,7 +645,7 @@ refused.
 
 Given the number or ID of a space that waits in the hub's pool, `shoal queue
 start` has the hub grant the start now to the machine `--machine` names, or
-else to the one its placement picks, as [The pool](hub.md#the-pool) says.
+else to the one its placement picks, as [The pool](network.md#the-pool) says.
 That machine starts it regardless of its limits. Where it is offline, the
 command fails and the start stays in the pool. `--machine` applies to no
 other entry, and `--attach` to no pooled start.
@@ -713,7 +713,7 @@ A queued launch has the priority it was queued with, or else the highest its
 issue's labels map to, until its space exists.
 
 Within a priority, work fewer machines could run starts first. A start that
-waits in the hub's [pool](hub.md#the-pool) counts the joined machines that
+waits in the hub's [pool](network.md#the-pool) counts the joined machines that
 can run it, by what each last reported, and an entry of this machine's
 counts one. So a machine takes a pooled start only it can run before one
 another machine could take. Then entries start by [tier](#tiers), and within

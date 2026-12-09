@@ -333,7 +333,7 @@ over and leaves it to other runners.
 
 ### Jobs in a hub
 
-On a machine joined to a [hub](hub.md#placement), the daemon reports the
+On a machine joined to a [hub](network.md#placement), the daemon reports the
 waiting jobs it reads to the hub instead of queueing them. The hub's pool
 keeps each job once, with one space and number, however many machines report
 it, and `shoal queue` lists it after the machines' queues. The hub removes a
@@ -355,7 +355,7 @@ pool claims it for the calling machine and starts it there. `shoal queue
 cancel` takes it out of the pool, which then ignores reports of it for an
 hour.
 
-A machine in no hub, or whose hub does not answer within 3 seconds, queues
+A machine in no network, or whose hub does not answer within 3 seconds, queues
 the jobs it reads itself, each in a space of its own. Once the hub answers,
 its next report gives the pool the jobs it queued, with their spaces and
 numbers, as this machine's claims, which it gives back if it cannot start
@@ -550,7 +550,7 @@ Shoal ends such a job as [load protection](load.md#stopped-ci-jobs) does: it
 cancels that job alone, then reruns it on its forge as soon as its run has finished, so any
 runner can take it. A `jobs_rerun` alert names each such job once it reruns.
 
-On a machine joined to a [hub](hub.md), a sleep or shutdown hands the jobs it
+On a machine joined to a [hub](network.md), a sleep or shutdown hands the jobs it
 cut off to the hub. The hub reruns them while the machine is away, through its
 own machine or another connected one with your login for the run's forge. The
 machine never reruns them itself once it is back.

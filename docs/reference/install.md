@@ -38,7 +38,7 @@ installation, which Homebrew updates.
 
 On a machine joined to a hub, `shoal update` installs the release on the hub
 instead, and the machine follows it, as
-[Update the hub](hub.md#update-the-hub) says. A machine whose daemon does not
+[Update the hub](network.md#update-the-hub) says. A machine whose daemon does not
 run, or runs another release, installs the release on itself.
 
 ## Automatic updates
@@ -50,7 +50,7 @@ release when it starts and every hour after. It installs a newer one as
 one alert per release.
 
 A machine joined to a hub installs the hub's release instead, and never the
-latest on its own. See [following the hub's version](hub.md#follow-the-hubs-version).
+latest on its own. See [following the hub's version](network.md#follow-the-hubs-version).
 
 [`[machine] auto_update = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
 keeps the installed release until `shoal update`. Homebrew installations,

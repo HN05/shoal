@@ -101,7 +101,7 @@ You interact with an agent when you:
 - follow its session in an app.
 - start its queued restore, or press Enter on its sleep screen.
 
-Each counts from any machine or device of the hub. The same commands from an
+Each counts from any machine or device of the network. The same commands from an
 agent, such as a coordinator, are not your interaction. Nor are updates,
 Shoal's alerts and idle wakes. A terminal that shows the agent plays no part.
 

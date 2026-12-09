@@ -5,7 +5,7 @@ deleting and moving repositories, and Git profiles.
 
 Other files cover the other `repo` commands: [Issues](issues.md#repository-conventions)
 covers `repo labels`, [Configuration](config.md) covers `repo setup` and
-`repo config`, and [Hub](hub.md#shared-repositories) covers sharing
+`repo config`, and [Network](network.md#shared-repositories) covers sharing
 repositories between machines.
 
 ## Register a repository
@@ -28,7 +28,7 @@ path succeeds, and with another path is refused. Shoal drops a clone URL's
 trailing slashes, so forge CLIs recognize the worktrees' remote.
 
 `repo ls` lists the registered repositories, one entry for each across the
-[hub's machines](hub.md#repositories-across-machines), each with its
+[network's machines](network.md#repositories-across-machines), each with its
 number. `repo rename` renames one, and asks for the new name when you omit
 it.
 

@@ -85,7 +85,7 @@ naming the command that installs serve-sim.
 ### A demo on another machine
 
 `shoal demo [NAME] --workspace W` opens a demo that another
-[machine of the hub](hub.md) runs.
+[machine of the network](network.md) runs.
 
 For a `server`, `web` or `simulator` demo, Shoal listens on this machine's
 loopback and prints the local `localhost` address or URL. It takes the demo's

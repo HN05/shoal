@@ -578,7 +578,7 @@ A [signal to the daemon](daemon.md#signals) stops work as a shutdown does,
 unless a shutdown's stop already did. It records `daemon_stopped` instead of
 `system_shutdown`.
 
-On a machine joined to a hub, the stop then [tells the hub](hub.md#shutdown),
+On a machine joined to a hub, the stop then [tells the hub](network.md#shutdown),
 which continues the spaces with something to do on other machines only once
 this one stays away.
 
@@ -660,7 +660,7 @@ updated agent binary runs.
 
 ### Select agents
 
-- A named space is restarted on whichever [joined machine](hub.md) runs it.
+- A named space is restarted on whichever [joined machine](network.md) runs it.
 - `--all` selects every workspace and chat of this machine that the caller's
   scope reaches, but its own. A space it only reads is left out.
 - `--machine <number, name or ID>`, repeatable, selects every space of that machine

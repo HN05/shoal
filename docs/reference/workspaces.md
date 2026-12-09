@@ -280,8 +280,8 @@ it reads, and `shoal restore` brings none of it back.
 ## Space numbers
 
 Every space, a workspace or a [chat](chats.md), has a number that no other
-space holds on any machine joined to the same
-[hub](hub.md#space-numbers-across-machines). It is the smallest free number
+space holds on any machine of the same
+[network](network.md#space-numbers-across-machines). It is the smallest free number
 when the space is created. It stays through renames and stops, and
 a later space may take it once the space is removed. `shoal status` shows it,
 and `--json` gives it as `number`.
@@ -321,8 +321,8 @@ space. Listings of every workspace, and `--all`, keep that scope.
 a command that acts on a space, as in `shoal attach --pr 21` or
 `shoal send --issue 4117 "…"`. The item selects a space the way
 [Find the spaces of an item](#find-the-spaces-of-an-item) finds it: a space on
-any machine of the hub that the item is assigned to or that opened it, within
-the caller's scope.
+any machine of the network that the item is assigned to or that opened it,
+within the caller's scope.
 
 - One space found is selected.
 - Several open a picker of only those spaces on a terminal, which offers them
@@ -637,10 +637,10 @@ assigned to, then those that opened it. A space that only relates to the item
 is not found. Done spaces are found until they are removed. A number must name
 an item of only one repository among the spaces found; otherwise pass its URL.
 
-The lookup searches every machine of the hub. While the hub cannot be reached,
-it searches this machine's spaces and warns that it did. Another machine's
-spaces are found by the issues and PRs their machine reports, so a CI run
-finds only this machine's spaces.
+The lookup searches every machine of the network. While the hub cannot be
+reached, it searches this machine's spaces and warns that it did. Another
+machine's spaces are found by the issues and PRs their machine reports, so a CI
+run finds only this machine's spaces.
 
 `resource` with a pool or member name finds this machine's workspaces that
 hold it.

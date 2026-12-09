@@ -414,10 +414,10 @@ When something looks wrong, `shoal inbox` and `shoal alert list` show what
 Shoal found and the command that fixes it. See
 [recovery](docs/reference/daemon.md#recovery).
 
-## Join your machines to a hub
+## Join your machines into a network
 
-One machine's daemon can be the hub that your other machines join. On that
-machine:
+One machine's daemon can be the hub of a network that your other machines
+join. On that machine:
 
 ```toml
 # ~/.config/shoal/config.toml, then shoal config reload
@@ -427,14 +427,14 @@ url = "https://desk.example.ts.net"   # What a tunnel or proxy with TLS serves t
 ```
 
 ```sh
-shoal hub pair                       # On the hub: a code
-shoal hub join '<code>'              # On the machine that joins
-shoal hub join --connect "ssh desk shoal daemon connect"   # Or over SSH, without a code or proxy
-shoal hub ls                         # Every machine and device, and whether it is connected
+shoal network pair                   # On the hub: a code
+shoal network join '<code>'          # On the machine that joins
+shoal network join --connect "ssh desk shoal daemon connect"   # Or over SSH, without a code or proxy
+shoal network ls                     # Every machine and device, and whether it is connected
 ```
 
 The listener stays on loopback until something with TLS is in front of it.
-See [hub](docs/reference/hub.md).
+See [network](docs/reference/network.md).
 
 ## Update
 

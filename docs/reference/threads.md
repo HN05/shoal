@@ -333,7 +333,7 @@ names the other kind, and names the form or command to use.
 
 A thread keeps its number, resolved or not, until its space goes. The thread is
 kept on the machine of that space, while its holder may run on another machine
-of the [hub](hub.md).
+of the [network](network.md).
 
 `--json` gives `space_number`, `item` and the `number` text.
 

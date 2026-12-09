@@ -127,9 +127,9 @@ prepared, until the agent exits.
 its task after `--`. With the same model, the child reads your prompt cache
 instead of writing the conversation again.
 
-`--machine <number, name or ID>` starts the space on another machine of the hub,
-below the caller there too. Shoal carries over what the start needs, such as
-a forked session and copied files.
+`--machine <number, name or ID>` starts the space on another machine of the
+network, below the caller there too. Shoal carries over what the start needs,
+such as a forked session and copied files.
 
 ### Preparation and the agent queue
 
@@ -1040,7 +1040,7 @@ here, from the copy the hub keeps, as the space's `admin` permission allows.
 without waiting for its idle delay. `--dry-run` lists those, and says why each
 other space stays.
 
-`move --machine` moves a space to another machine joined to the same hub,
+`move --machine` moves a space to another machine of the same network,
 under its ID and number; `--recursive` moves the spaces below it too.
 `move --ssh` moves a space, with the spaces below it, to a machine `ssh`
 reaches. Both resume its agents there unless `--no-resume`. With `--keep`,
@@ -1249,7 +1249,7 @@ A preset prepares what the demo needs:
   `SHOAL_SIM_UDID`.
 
 `shoal demo NAME --workspace W` reaches a `server`, `web` or `simulator` demo
-that another machine of the hub runs. It forwards the demo to a port of this
+that another machine of the network runs. It forwards the demo to a port of this
 machine and prints where, until stopped. For a simulator demo, that is its
 viewer: a page that shows the device and takes touches. A terminal demo there
 opens in the calling terminal as `shoal attach` does, so it needs one.
@@ -1340,7 +1340,7 @@ Only the user's own terminal reads it.
 
 `shoal pause` stops all work on the machine until `shoal unpause`, even
 across restarts. Every agent stops with its session saved, and spaces with
-something to do continue on other machines of the hub. An alert names where
+something to do continue on other machines of the network. An alert names where
 each space went. Only the user's own terminal pauses or unpauses a machine.
 
 `shoal caffeinate <level>` puts a `keep_awake` level in effect, whatever the

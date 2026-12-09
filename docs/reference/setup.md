@@ -39,7 +39,7 @@ enters the worktree or launches an agent. When that command is interrupted
 before setup starts, `shoal setup` prepares the workspace and `shoal rm`
 removes it.
 
-For a workspace that another machine of the hub runs, `shoal setup` and
+For a workspace that another machine of the network runs, `shoal setup` and
 `shoal refresh` run setup and the post-setup hook on that machine, in its
 daemon's environment.
 

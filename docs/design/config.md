@@ -131,7 +131,7 @@ global file, so a machine's own file overrides any of its keys.
 The machines of a hub, the hub's own included, share items of several kinds,
 each under keys of its own: the shared files, repositories and the local
 configs of shared repositories. The
-[hub reference](../reference/hub.md#shared-config) says when an edit goes and
+[network reference](../reference/network.md#shared-config) says when an edit goes and
 what the user sees.
 
 ### Edits and copies

@@ -2,7 +2,7 @@
 
 This file covers `shoal-hub`: the hub role and its membership, what crosses
 machines, shutdowns, sleeps and pauses, and where new spaces go.
-[Hub](../reference/hub.md) says what each command does and how joined machines
+[Network](../reference/network.md) says what each command does and how joined machines
 behave; this file gives the reasons.
 
 ## The hub role
@@ -10,6 +10,10 @@ behave; this file gives the reasons.
 The hub is a role of the ordinary daemon, which `[machine.hub] enabled` turns
 on. The user's other machines join it. So the hub needs no server of its own,
 and it stays the machine of its own spaces.
+
+The hub and the machines and devices that joined it form the user's network.
+The `shoal network` commands act on that set, and "hub" names only the role
+of the machine that decides for it.
 
 A user has one hub. It has no failover, and hubs never chain. The hub still
 gives each machine an ID at pairing, and every request addresses a machine by
@@ -375,7 +379,7 @@ once. Each machine finds the overlaps among its own spaces itself.
 
 ### Space numbers
 
-Space numbers form one sequence across the hub's machines, which the hub
+Space numbers form one sequence across the network's machines, which the hub
 holds. A machine never waits for the hub to number a space. The hub answers
 each report with a few spare numbers for that machine, and the machine numbers
 new spaces from them. With none left, as while the hub cannot be reached, it
@@ -635,7 +639,7 @@ A resume never waits.
 
 Every `--machine` without a value names this machine, so each command that
 acts on a machine can name the caller's own without knowing its name, and
-does so on a machine in no hub too.
+does so on a machine in no network too.
 
 ## Streams
 
@@ -893,7 +897,7 @@ when it changes.
 
 `[machine] availability` sets it. Otherwise the hub guesses it from the
 machine's link history alone, never from what powers the machine, by the
-rules [availability](../reference/hub.md#availability) gives. For its first
+rules [availability](../reference/network.md#availability) gives. For its first
 day the hub goes by whether the machine reports a battery. So a new portable
 machine takes lasting work only as overflow before the hub has seen it
 behave.
@@ -905,7 +909,7 @@ fixed, not settings.
 ## At risk
 
 A joined machine is at risk while it may soon go dark, as
-[at risk](../reference/hub.md#at-risk) lists. An announced sleep or shutdown
+[at risk](../reference/network.md#at-risk) lists. An announced sleep or shutdown
 puts any machine but the hub's own at risk. Walking away and a low battery put
 only an `intermittent` machine at risk: a headless `always_on` machine reads as
 idle nearly all the time. So an `intermittent` machine reads the lid and idle
@@ -928,7 +932,7 @@ An `intermittent` machine keeps the latest package of each of its spaces on the
 hub, so their work outlives the machine going away. It is the package
 `shoal move --keep` builds, but under the space's own ID, built without
 stopping its agents. The machine sends a space's package when it changed, at
-the times [packages on the hub](../reference/hub.md#packages-on-the-hub) gives,
+the times [packages on the hub](../reference/network.md#packages-on-the-hub) gives,
 each over a stream of its own. It reports with each space since when it has
 changes the hub's package lacks. These times are fixed, not settings. As its
 link opens, after any change of its availability and before it announces a
@@ -1248,7 +1252,7 @@ dropped while it was [at risk](#at-risk), or once the window of a
 [planned restart](#planned-restarts) it was at risk for ended. Once a dark
 machine has stayed away its `takeover_after_minutes`, the hub moves each of its
 spaces that
-[has something to do](../reference/hub.md#takeover-after-going-dark). An update
+[has something to do](../reference/network.md#takeover-after-going-dark). An update
 the hub held for a space while the machine is dark takes the space over as it
 arrives. The hub moves only a space whose package is current, or lagged less
 than 15 minutes before it went dark. It moves it as a [hand-over](#hand-over)
@@ -1358,7 +1362,7 @@ only from the answer, and reports a start whose agent runs in an app as a
 background start.
 
 A start whose agent would run in the caller's terminal is placed too, since
-the terminal attaches to an agent on any machine of the hub. The machine it
+the terminal attaches to an agent on any machine of the network. The machine it
 goes to starts the agent detached. Placement never lets a start skip that
 machine's queue: it skips it only where it would skip the caller's, as with
 any start that would open focused on a terminal. The caller then
@@ -1523,7 +1527,7 @@ then could go to local work before the grant's start takes it.
 A machine settles its bids first in each look at the pool, so a bid the hub
 cannot hear frees its slot while the hub stays out of reach. A look that
 fails drops the machine's offers, so admission bids for no start it could
-not read again, and local work goes on as with no hub. A machine in no hub
+not read again, and local work goes on as with no hub. A machine in no network
 drops its bids, since no hub grants them.
 
 `shoal queue start` on a pooled start grants it to the machine `--machine`
@@ -1579,7 +1583,7 @@ machine, as it would without a pool.
 ### Capacity reports
 
 Each machine reports its capacity with its spaces, as
-[placement](../reference/hub.md#placement) lists it. The daemon measures it
+[placement](../reference/network.md#placement) lists it. The daemon measures it
 every 15 seconds, and at once as a pause starts or ends or its registered
 repositories change. It also measures a second after an agent starts or ends, so
 a burst of starts and ends makes one measurement, and the hub places and
@@ -1620,7 +1624,7 @@ report that carries it, tells the hub why in a call of its own. Building a
 report reads the machine's whole state, so one broken record would otherwise
 keep the machine undescribed with nothing on the hub to say so. The hub keeps
 the reason in memory, beside the capacity, until a report with a capacity
-arrives on the same link, and `hub ls` shows it. A machine that measured its
+arrives on the same link, and `network ls` shows it. A machine that measured its
 capacity before keeps reporting that one, so a later failed measurement
 leaves it described and says nothing.
 
@@ -1689,7 +1693,7 @@ on a terminal. A CI job is always heavy.
 and a reason. A later stage only orders the machines an earlier one ranks
 equal, so adding a preference adds a stage in its place. Each machine's reason
 names the first stage that prefers it, so a start can say why it went there.
-A stage that only ranks a machine later gives no reason; `hub ls --json`
+A stage that only ranks a machine later gives no reason; `network ls --json`
 shows what it read. The stages, in order:
 
 1. The hard rules. The machine must fit the start: not paused or away, with

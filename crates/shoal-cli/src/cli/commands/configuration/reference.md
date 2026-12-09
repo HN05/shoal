@@ -17,8 +17,8 @@ its own, from the first file that sets it:
    settings only you want. Shoal reads it in place on every request, so an
    edit applies to every workspace at once. An invalid file fails each request
    until it is fixed. A
-   [shared repository](../../../../../../docs/reference/hub.md#shared-repositories)
-   has the same local config on every machine of its hub.
+   [shared repository](../../../../../../docs/reference/network.md#shared-repositories)
+   has the same local config on every machine of its network.
 2. The **repository file** in a workspace's worktree: `.shoal.toml` or
    `.shoal/config.toml`, never both. Where no workspace applies, such as for
    the seed build, the registered checkout's file applies. Shoal ignores a
@@ -35,8 +35,8 @@ its own, from the first file that sets it:
    takes, except `enabled`, `listen`, `url` and `connect` under
    `[machine.hub]`. It must be valid on its own. Paths, hooks and `{ cmd }`
    values in it resolve on each machine, except a `{ cmd }` whose `on` names
-   the machine that runs it. Machines joined to a
-   [hub](../../../../../../docs/reference/hub.md#shared-config) keep it, and
+   the machine that runs it. The machines of a
+   [network](../../../../../../docs/reference/network.md#shared-config) keep it, and
    its mode and rule files in `shared/`, the same on each.
 5. The **built-in default**.
 
@@ -70,9 +70,9 @@ values:
 - `{ cmd = [...] }`, an argument array run without input, whose output is the
   value;
 - `{ cmd = [...], on = "<machine>" }`, run on the machine of the
-  [hub](../../../../../../docs/reference/hub.md#settings-from-another-machine)
+  [network](../../../../../../docs/reference/network.md#settings-from-another-machine)
   that `on` names, by its current name or its ID. A secret set up there then
-  serves every machine. After `shoal hub rename`, an `on` that gives the old
+  serves every machine. After `shoal network rename`, an `on` that gives the old
   name no longer resolves.
 
 A secret written in `shared.toml` reaches every machine too, and sits in that
@@ -154,7 +154,7 @@ limit in effect.
 
 - `off`: it sleeps as usual.
 - `handover`: it admits nothing new, hands work over to other machines of the
-  hub, then sleeps.
+  network, then sleeps.
 - `finish`: it admits nothing new, lets running turns end, then sleeps.
 - `on`: it carries on, and stays awake while an agent works or waits on a
   watched PR.
@@ -164,12 +164,12 @@ See [keeping the machine awake](../../../../../../docs/reference/machine.md#keep
 puts one of these levels in effect for a while, whatever this says.
 
 `availability` tells the
-[hub](../../../../../../docs/reference/hub.md#availability) whether this
+[hub](../../../../../../docs/reference/network.md#availability) whether this
 machine stays reachable: `always_on`, `intermittent`, or `auto` for the hub's
 guess. It does nothing without a hub.
 
 `takeover_after_minutes` is how long the hub waits for this machine to come
-back once it [went dark](../../../../../../docs/reference/hub.md#takeover-after-going-dark),
+back once it [went dark](../../../../../../docs/reference/network.md#takeover-after-going-dark),
 as by a sleep or a shutdown, before it continues this machine's spaces with
 something to do on other machines. The hub goes by the value the machine last told it, and waits 15
 minutes for a machine that never told one.
@@ -425,7 +425,7 @@ placement = "balanced"                   # The default; or "local" or "external"
 "/quay/" = "127.0.0.1:8080"              # A path prefix and the local server it reaches
 ```
 
-These options configure the [hub](../../../../../../docs/reference/hub.md).
+These options configure the [hub](../../../../../../docs/reference/network.md).
 
 - `enabled` makes this daemon the hub that your other machines and devices
   join.
@@ -447,11 +447,11 @@ These options configure the [hub](../../../../../../docs/reference/hub.md).
   described below.
 - `forward` maps path prefixes, each starting and ending with `/`, to local
   addresses, such as an app's own server. See
-  [path forwarding](../../../../../../docs/reference/hub.md#path-forwarding).
+  [path forwarding](../../../../../../docs/reference/network.md#path-forwarding).
 
 A start is placed whether its agent runs detached or in your terminal, unless
 it needs its machine, as
-[placement](../../../../../../docs/reference/hub.md#placement) lists.
+[placement](../../../../../../docs/reference/network.md#placement) lists.
 `--machine` always picks the machine.
 `placement` takes these values:
 
@@ -466,7 +466,7 @@ it needs its machine, as
   must have the start's repository registered, matched by origin, and launch
   its agent there. Without such a machine, the start stays where it was made.
   Placement never clones a repository; the start reports the machines it
-  skipped and why. [Placement](../../../../../../docs/reference/hub.md#placement)
+  skipped and why. [Placement](../../../../../../docs/reference/network.md#placement)
   gives the rules in full.
 - `external` asks the app registered as the placer. It falls back to
   `balanced` when no app is registered, or the app does not answer within two

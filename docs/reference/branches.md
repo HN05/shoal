@@ -32,7 +32,7 @@ local merge. A flag of the other kind is refused.
 A scoped caller merges the work of a space below its own with `-s`. Its own
 `merge` and `push` permissions govern that merge.
 
-A workspace that another machine of the hub runs merges and unmerges on that
+A workspace that another machine of the network runs merges and unmerges on that
 machine. The merge goes into that machine's checkout of the default branch,
 under the `[merge]` settings that machine reads for the workspace.
 
@@ -326,8 +326,8 @@ worktree, since its scope reads the workspace but runs nothing there.
 
 ### A workspace on another machine
 
-`shoal diff` of a workspace on another machine of the hub, by its number or ID,
-runs `git diff` there as a plain read. That machine's Git config for the
+`shoal diff` of a workspace on another machine of the network, by its number or
+ID, runs `git diff` there as a plain read. That machine's Git config for the
 repository applies, such as `diff.algorithm`, `diff.external` and textconv. The
 command exits with Git's exit code.
 
