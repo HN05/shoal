@@ -289,8 +289,8 @@ pub fn admit(
             continue;
         }
         if let Work::Job { cost } = entry.work {
-            if let Some(held) = job_hold(&limits.jobs, jobs) {
-                admission.hold(entry, Some(held));
+            if let Err(held) = job_fit(&limits.jobs, jobs) {
+                admission.hold(entry, held);
                 continue;
             }
             if let Some(held) = target.claim(entry, cost.memory) {
@@ -493,13 +493,21 @@ fn never_admits(limits: &Limits, work: Work) -> Option<Unadmittable> {
     none.then_some(Unadmittable::NoHeavyAgents)
 }
 
-/// What holds back a job's start beside `running` jobs before memory: the
+/// Whether a job's start beside `running` jobs fits before memory: the
 /// count of `machine.max_jobs`, or else under `dynamic` the busy CPU.
-fn job_hold(limits: &JobLimits, running: u32) -> Option<HeldBy> {
+fn job_fit(limits: &JobLimits, running: u32) -> Result<(), Unfit> {
     if limits.fixed.is_some_and(|limit| running >= limit) {
-        return Some(HeldBy::MaxJobs);
+        return Err(Some(HeldBy::MaxJobs));
     }
-    limits.cpu.and_then(|cpu| cpu.fits_job(running).err())
+    let Some(cpu) = limits.cpu else {
+        return Ok(());
+    };
+    // The CPU reading predates the pass's starts, so it shows nothing of a
+    // job the pass started.
+    if running > limits.running {
+        return Err(None);
+    }
+    cpu.fits_job(running).map_err(Some)
 }
 
 /// The count an agent's start in `repository` would exceed. `own` of the

@@ -257,6 +257,26 @@ fn an_unpaced_pass_starts_each_entry_whose_memory_is_left() {
 }
 
 #[test]
+fn an_unpaced_pass_starts_one_job_while_the_cpu_decides_the_next() {
+    let idle_cpu = |fixed| Limits {
+        paced: false,
+        jobs: JobLimits {
+            running: 0,
+            fixed,
+            cpu: fixed.is_none().then_some(capacity::Cpu {
+                busy: Some(10.0),
+                level: 95,
+            }),
+        },
+        ..dynamic(free(100 * GIB))
+    };
+    let queue = [job("j1", GIB), job("j2", GIB)];
+    assert_eq!(admit(&[], &queue, &idle_cpu(None), false), ["j1"]);
+    // A count reads no CPU, so it starts each job it allows.
+    assert_eq!(admit(&[], &queue, &idle_cpu(Some(2)), false), ["j1", "j2"]);
+}
+
+#[test]
 fn the_forge_is_read_while_any_room_is_left_for_a_job() {
     // Agents have no room; a job's room is that of commands.
     let room = |room| Limits::new(capacity::Room::Staggered, room);
