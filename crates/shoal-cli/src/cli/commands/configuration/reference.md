@@ -135,10 +135,10 @@ See the [agent queue](../../../../../../docs/reference/queue.md).
 
 See [queue order](../../../../../../docs/reference/queue.md#queue-order).
 
-`load` says whose machine it is, and its levels protect what that owner needs:
+`load` says how responsive the machine stays to you:
 
-- `light`: a machine you work on too, such as a work laptop. It keeps the
-  machine responsive for you.
+- `light`: a machine you work at, such as a work laptop. It keeps the machine
+  responsive for you.
 - `balanced`: a machine that runs other things too, such as a hosted website.
   Shoal may take most of it, and leaves room and latency for the other
   services.
@@ -246,7 +246,8 @@ starts none until then.
 Memory percentages apply on Linux; macOS uses its native pressure levels.
 
 - Memory used is the share of RAM in use, counting reclaimable cache as free.
-  Swap never counts as room for new work, however large it is.
+  Swap never counts as room for new work, however large it is, and no level
+  reads it.
 - Memory stall is the share of time tasks wait for memory, from the kernel's
   pressure stall information (`/proc/pressure/memory`). The warning and the
   stop read full stall, the time every task waited, over ten seconds.

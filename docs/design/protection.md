@@ -13,15 +13,22 @@ gives each option.
 Protection is configured for the whole machine. Memory protection is on by
 default. CPU protection is opt-in.
 
-One `load` setting sets the default CPU and memory thresholds. It names whose
-machine it is, and each level protects what that owner needs:
+One `load` setting sets the default CPU and memory thresholds. It says how
+responsive the machine stays to its user:
 
-- `light` is for a machine the user works on too, such as a work laptop. It
-  protects the user's responsiveness.
-- `balanced` is for a machine that runs other things too, such as a hosted
-  website. Shoal may take most of it, and leaves room and latency for the
-  other services.
-- `full` is for a machine given entirely to Shoal. It gets the most work done.
+- `light` is for a work machine the user sits at, such as a work laptop.
+- `balanced` is for a machine shared with other work, such as a hosted
+  website.
+- `full` is for a machine dedicated to Shoal. Its responsiveness does not
+  matter, but its throughput does.
+
+Swap is a buffer for running work, never room to plan new work into. A
+[paused command](queue.md#paused-commands)'s memory waits in swap under every
+level. Protection does not yet let running work ride an overrun out in swap:
+under every level, work on a machine that swaps under load stops once
+[stall or RAM in use](#memory) passes its stop level, whatever swap is left.
+The planned buffer follows `load`: none under `light`, a misprediction now and
+then under `balanced`, and up to the free swap under `full`.
 
 A user thus chooses by purpose, without tuning each percentage. An explicit
 threshold overrides it.
@@ -54,6 +61,12 @@ Swap is no room for new work. Work planned into swap runs only by evicting its
 own working set, and a larger swap file would admit more of it. Memory in use,
 and the room admission reads from it, are therefore RAM's alone, whatever swap
 the machine has.
+
+No level reads swap. Swap in use counts idle pages parked there, such as a
+browser's, as much as a machine running out of memory, so a level on it would
+stop work on a machine that is fine. While memory is pressed, the daemon logs
+swap in use, disk and zram together, and the rate of pages swapped in beside
+stall, so a level can be set from them.
 
 The warning and the stop read full stall, the time every task waited for
 memory, since that time is throughput lost. Some stall, the time any task
