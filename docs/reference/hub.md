@@ -353,8 +353,9 @@ not a setting.
 The machine reports whether it is at risk with its capacity, at once as that
 changes, and `hub ls --json` shows it as the capacity's `at_risk`. A machine
 whose link drops while its last report said it was at risk
-[goes dark](#takeover-after-going-dark) then. An at-risk machine takes no
-lasting work that placement sends it.
+[goes dark](#takeover-after-going-dark) then. A link that ends with the hub's
+restart counts as no drop. An at-risk machine takes no lasting work that
+placement sends it.
 
 ## Spaces of other machines
 

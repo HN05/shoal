@@ -13,7 +13,7 @@ use shoal_store::{Key, State, Write};
 use tokio::sync::Notify;
 
 use crate::members::record::HubMemberKind;
-use crate::{Hub, daemon::Daemon, log, members::record, time::UnixTime};
+use crate::{Hub, daemon::Daemon, log, members::record, multiplex::End, time::UnixTime};
 
 shoal_store::stored_record! {
     /// A space of a dark machine whose package lacked changes as it went
@@ -148,12 +148,11 @@ impl Hub {
         }
     }
 
-    /// As the hub: count the drop of `member`'s link as going dark now, when
-    /// its last report said it was at risk, unless it went dark already. A
-    /// machine that went dark may be due for its takeover once its link is
-    /// down.
-    pub(crate) async fn hear_drop(&self, daemon: &dyn Daemon, member: &MemberId) {
-        if !self.capacities.at_risk(member) {
+    /// As the hub: count the `end` of `member`'s link as going dark now, as
+    /// [`goes_dark`] decides, unless it went dark already. A machine that
+    /// went dark may be due for its takeover once its link is down.
+    pub(crate) async fn hear_link_end(&self, daemon: &dyn Daemon, member: &MemberId, end: &End) {
+        if !goes_dark(end, self.capacities.at_risk(member)) {
             return self.dark.look();
         }
         let at = UnixTime::now();
@@ -172,6 +171,14 @@ impl Hub {
             }
         }
     }
+}
+
+/// Whether a link that ended as `end` counts its member as going dark: a
+/// link that dropped while the hub runs, when the member's last report said
+/// it was `at_risk`. A link the hub stopped itself, as once its role ends or
+/// it revokes the member, says nothing of the member.
+fn goes_dark(end: &End, at_risk: bool) -> bool {
+    at_risk && !matches!(end, End::Stopped)
 }
 
 /// What the packages of `member`'s spaces lacked as `directory` lists

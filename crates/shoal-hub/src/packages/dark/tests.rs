@@ -86,10 +86,38 @@ async fn only_a_drop_while_the_last_report_said_at_risk_goes_dark() {
         };
         let member = MemberId::from(member.to_owned());
         (hub.capacities).keep((&member, Some(1)), &changes, Some(capacity), None);
-        hub.hear_drop(&daemon, &member).await;
+        hub.hear_link_end(&daemon, &member, &End::Closed).await;
     }
     assert!(recorded(&hub, "laptop").await.0.is_some());
     assert!(recorded(&hub, "desk").await.0.is_none());
+}
+
+#[tokio::test]
+async fn a_link_the_hub_stopped_leaves_a_member_at_risk_not_dark() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop"]).await;
+    let daemon = crate::stand_in::StandIn::default();
+    let changes = Report::Changes {
+        changed: Vec::new(),
+        removed: Vec::new(),
+    };
+    let capacity = Capacity {
+        at_risk: true,
+        ..Capacity::default()
+    };
+    let laptop = MemberId::from("laptop".to_owned());
+    (hub.capacities).keep((&laptop, Some(1)), &changes, Some(capacity), None);
+    hub.hear_link_end(&daemon, &laptop, &End::Stopped).await;
+    assert!(recorded(&hub, "laptop").await.0.is_none());
+}
+
+#[test]
+fn only_a_link_that_dropped_while_the_hub_runs_counts_a_member_at_risk_dark() {
+    let lost = || End::Lost(anyhow::anyhow!("heard nothing"));
+    assert!(goes_dark(&lost(), true));
+    assert!(goes_dark(&End::Closed, true));
+    assert!(!goes_dark(&End::Stopped, true));
+    assert!(!goes_dark(&lost(), false));
 }
 
 fn machine(name: &str, availability: Availability) -> Member {

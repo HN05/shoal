@@ -472,7 +472,7 @@ impl Hub {
         if !self.links.connected().contains(&member.id) {
             let unlinked = || !self.links.connected().contains(&member.id);
             self.poll_relay.leave_while(&member.id, unlinked);
-            self.hear_drop(&**daemon, &member.id).await;
+            self.hear_link_end(&**daemon, &member.id, &end).await;
         }
         match end {
             End::Closed | End::Stopped => log!("hub: {} {} disconnected", member.kind, member.name),

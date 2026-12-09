@@ -155,13 +155,15 @@ It models one space on two machines and the hub, through link drops, daemon
 restarts and restarts of the hub. Each operation's own spec checks its states
 in detail. The composed spec imports their states and decisions, and models
 each operation where it meets the others: the space's copies and agent, the
-hub's directory, claims and package, and the links. Its invariants are these:
+hub's directory, claims, package and record of dark machines, and the links.
+Its invariants are these:
 
 - Every claim the hub took names the machine its directory lists.
 - At most one machine the hub serves runs the space's agent, apart from a copy
   whose retirement failed, which its user hears of.
 - A space that has not ended is on a machine, live or as a record
   `shoal restore` reopens, or in a package the hub keeps.
+- The hub records no machine as gone dark while its link is open.
 
 `crates/shoal-reviews/specs/requests.qnt` models the handoff of a
 [review request](reviews.md#a-request-wakes-the-reviewer-it-has) to the

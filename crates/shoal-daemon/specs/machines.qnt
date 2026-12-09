@@ -30,8 +30,11 @@ module machines {
     // Whether its agent runs, or comes back once nothing holds it.
     runs: bool,
     restores: bool,
-    // The link to the hub, as the hub records it.
+    // The link to the hub, as the hub records it, and whether the last
+    // report on it said the machine was at risk, which the hub keeps in
+    // memory.
     link: bool,
+    atRisk: bool,
     // The move of its copy to the other machine, its number, whether a
     // claim of the running daemon carries its step, which attempt recorded
     // it, whether its package left, whether its stream is on its way to
@@ -81,6 +84,8 @@ module machines {
     keptBy: str,
     keptState: P::KeptState,
     uploads: Set[Upload],
+    // The machines its store records as gone dark.
+    dark: Set[str],
   }
 
   var mc: str -> Machine
@@ -90,7 +95,7 @@ module machines {
 
   // A linked machine without a copy of the space.
   pure val NO_COPY: Machine = {
-    here: Gone, runs: false, restores: false, link: true,
+    here: Gone, runs: false, restores: false, link: true, atRisk: false,
     move: NoMove, moveNumber: 0, moveClaimed: false, moveOwner: 0, sent: false,
     streaming: false, stopped: false, importing: NoImport, claimFor: 0, importsRecord: false,
     sending: false,
@@ -109,6 +114,7 @@ module machines {
       keptBy: NONE,
       keptState: P::Kept,
       uploads: Set(),
+      dark: Set(),
     },
     ended' = false,
   }
@@ -516,6 +522,12 @@ module machines {
     becomes(mc, { ...hub, keptBy: NONE }),
   }
 
+  // The machine reports whether it is at risk with its capacity.
+  action reportsRisk(m: str, atRisk: bool): bool = all {
+    at(m).link,
+    machineBecomes(m, { ...at(m), atRisk: atRisk }),
+  }
+
   // ---- Hand-overs (`shoal-hub` hand-overs)
 
   // `Event::Begin`, as its user walks away, recorded before the final
@@ -768,6 +780,14 @@ module machines {
     }
   }
 
+  // The hub takes the space of a machine it records as dark over once its
+  // wait passed (`take_over_dark_machines`), by the claim `takesOver`
+  // models, which a user's restore makes too.
+  action hubTakesOver(d: str): bool = all {
+    hub.dark.contains(hub.listed),
+    takesOver(d),
+  }
+
   // ---- The agent
 
   // A queued restore runs once no move or hand-over holds the agent.
@@ -789,19 +809,29 @@ module machines {
   pure def breaksStreams(machines: str -> Machine): str -> Machine =
     MACHINES.mapBy(n => { ...machines.get(n), streaming: false })
 
+  // The hub drops the machine's uploads as its link ends while the hub
+  // runs, and counts the machine as gone dark when its last report said it
+  // was at risk (`goes_dark`).
+  def droppedBy(m: str): Hub = { ...hub,
+    uploads: hub.uploads.filter(u => u.from != m),
+    dark: if (at(m).link and at(m).atRisk) hub.dark.union(Set(m)) else hub.dark,
+  }
+
   // The link drops, which fails the machine's uploads and loses its word.
   action linkDrops(m: str): bool = all {
     at(m).link,
     becomes(breaksStreams(mc.set(m, { ...at(m), link: false, sending: false, word: false })),
-      { ...hub, uploads: hub.uploads.filter(u => u.from != m) }),
+      droppedBy(m)),
   }
 
   // The hub records the link as it opens, with the decision that the
-  // machine is back, before the link retires what was taken over.
+  // machine is back, which forgets that it went dark (`hear_back`), before
+  // the link retires what was taken over.
   action linkOpens(m: str): bool = all {
     not(at(m).link),
     becomes(mc.set(m, { ...at(m), link: true, leaving: false, retireDue: true }),
-      { ...hub, handover: hub.handover.set(m, H::back(hub.handover.get(m))) }),
+      { ...hub, handover: hub.handover.set(m, H::back(hub.handover.get(m))),
+        dark: hub.dark.exclude(Set(m)) }),
   }
 
   // The machine's daemon restarts: startup releases the claims of its
@@ -809,14 +839,15 @@ module machines {
   action restarts(m: str): bool = all {
     becomes(breaksStreams(mc.set(m, { ...at(m),
       link: false, moveClaimed: false, sending: false, word: false, releasing: false,
-    })), { ...hub, uploads: hub.uploads.filter(u => u.from != m) }),
+    })), droppedBy(m)),
   }
 
-  // The hub restarts: every link ends with its run, and what its store
+  // The hub restarts: every link ends with its run, which counts no machine
+  // as gone dark, and the reports it kept in memory go. What its store
   // recorded stays.
   action hubRestarts: bool = all {
     becomes(MACHINES.mapBy(m => { ...at(m),
-      link: false, sending: false, word: false, streaming: false,
+      link: false, atRisk: false, sending: false, word: false, streaming: false,
     }), { ...hub, uploads: Set() }),
   }
 
@@ -854,10 +885,11 @@ module machines {
     agentResumes(m),
   }
 
-  action packaging(m: str): bool = any {
+  action packaging(m: str, flag: bool): bool = any {
     uploadBegins(m),
     all { hub.uploads != Set(), nondet u = hub.uploads.oneOf() uploadArrives(u) },
     outOfRisk(m),
+    reportsRisk(m, flag),
   }
 
   action handingOver(m: str, dest: str, flag: bool): bool = any {
@@ -880,6 +912,7 @@ module machines {
 
   action takingOver(m: str): bool = any {
     takesOver(m),
+    hubTakesOver(m),
     retires(m),
   }
 
@@ -899,7 +932,7 @@ module machines {
       moving(m, a, flag),
       importing(m, flag),
       living(m),
-      packaging(m),
+      packaging(m, flag),
       handingOver(m, dest, flag),
       continuing(m, flag),
       takingOver(m),
@@ -935,7 +968,11 @@ module machines {
   // The machine the directory lists the space under has it.
   val theListedMachineHasTheSpace = hub.listed != NONE implies at(hub.listed).here != Gone
 
+  // The hub records no machine as gone dark while its link is open.
+  val noLinkedMachineIsDark = MACHINES.forall(m => at(m).link implies not(hub.dark.contains(m)))
+
   val invariants = and {
+    noLinkedMachineIsDark,
     hubNamesOneOwner,
     oneMachineRunsTheAgent,
     neverLost,
@@ -1137,6 +1174,35 @@ module machines {
       .then(continued("laptop", true))
       .then(reports("desk"))
       .expect(hub.listed == "desk" and hub.keptBy == NONE and invariants)
+
+  // #5027: the hub's restart ends the link of a laptop at risk without
+  // counting it as gone dark, so the hub takes none of its spaces over.
+  run aHubRestartDarkensNoMachineTest =
+    init
+      .then(reportsRisk("laptop", true))
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(hubRestarts)
+      .then(linkOpens("desk"))
+      .then(retires("desk"))
+      .expect(hub.dark == Set() and invariants)
+      .then(hubTakesOver("desk"))
+      .fail()
+
+  // A link that drops while the hub runs counts a laptop at risk as gone
+  // dark, which the hub's restart keeps, so the hub takes its space over.
+  run aDropAtRiskOutlivesAHubRestartTest =
+    init
+      .then(reportsRisk("laptop", true))
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(linkDrops("laptop"))
+      .then(hubRestarts)
+      .then(linkOpens("desk"))
+      .then(retires("desk"))
+      .expect(hub.dark == Set("laptop") and invariants)
+      .then(hubTakesOver("desk"))
+      .expect(hub.listed == "desk" and invariants)
 
   // The desk the hub continued a hand-over on may remove the space before
   // its answer arrives; the answer then moves the hand-over to claimed, and

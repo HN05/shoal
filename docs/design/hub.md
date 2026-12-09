@@ -854,7 +854,9 @@ and battery, and reports it with its capacity. A false alarm moves nothing:
 the flag clears once its cause ends. A link that drops while the last report
 said the machine was at risk counts as going dark, since a machine can lose
 power or its network before it announces anything. A link that drops while
-the machine was not at risk is silence, which starts no second copy.
+the machine was not at risk is silence, which starts no second copy. A link
+that ends with the hub's own daemon, or that the hub stops itself, says
+nothing of the machine, so the hub's restart counts no machine as gone dark.
 
 ## Packages on the hub
 
