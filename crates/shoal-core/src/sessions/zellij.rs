@@ -22,11 +22,7 @@ use crate::{
     tools::Tool,
 };
 
-/// What a Zellij origin's data records: the socket directory of its
-/// session's server.
 const SOCKET_DIR: &str = "socket_dir";
-/// The plugins Zellij's layouts put in every tab, which are no pane of the
-/// user's.
 const LAYOUT_PLUGINS: &[&str] = &["tab-bar", "status-bar", "compact-bar"];
 /// The oldest Zellij Shoal supports, the first that opens tabs and panes
 /// without focusing them.
@@ -38,70 +34,49 @@ const MAX_SESSION_LEN: usize = 20;
 /// socket directory and the session's name.
 const MAX_SOCKET_PATH: usize = 103;
 const CONTRACT_DIR: &str = "/contract_version_1/";
-/// How often, and for how long, Shoal reads a session's panes until they
-/// show what Shoal did there, such as a new tab's pane; only a hang guard,
-/// since Zellij lists it soon after it answers, or after it stops waiting
-/// for the action, though a loaded machine can take seconds.
+/// Only a hang guard: Zellij lists what Shoal did soon after it answers, though
+/// a loaded machine can take seconds.
 const PANE_POLL: Duration = Duration::from_millis(100);
 const PANE_WAIT: Duration = Duration::from_secs(30);
-/// How often, and how many times, Shoal asks Zellij again about a session
-/// whose server does not answer while it still runs; only a hang guard,
-/// since Zellij finds the session once its server answers in time.
+/// Only a hang guard: Zellij finds the session once its server answers in
+/// time.
 const UNANSWERED_RETRY: Duration = Duration::from_millis(100);
 const UNANSWERED_ATTEMPTS: u32 = 100;
-/// How many times, `UNANSWERED_RETRY` apart, Shoal asks which clients show
-/// a session before it takes the session as shown by none: under load
-/// Zellij can list none of the clients that show a session. Few enough
-/// that a session no client shows costs no noticeable wait.
+/// Under load Zellij can list none of the clients that show a session. Few
+/// enough that a session no client shows costs no noticeable wait.
 const CLIENTLESS_ASKS: u32 = 3;
 
-/// How long a `zellij` command may run before it is stopped; only a hang
-/// guard, since each one answers at once.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The variable choosing the directory of every session's socket.
 pub(crate) const SOCKET_DIR_VAR: &str = "ZELLIJ_SOCKET_DIR";
-/// The variable naming the session a pane runs in, and the one a server
-/// started for.
 pub(crate) const SESSION_VAR: &str = "ZELLIJ_SESSION_NAME";
-/// The variable naming the pane a process runs in, by its number.
 pub(crate) const PANE_VAR: &str = "ZELLIJ_PANE_ID";
 /// The variables Zellij sets in each pane, which name its place and keep a
 /// client from starting inside it.
 pub(crate) const PLACE_VARS: &[&str] = &["ZELLIJ", SESSION_VAR, PANE_VAR];
-/// The variables that choose the sessions `zellij` reaches.
 pub(crate) const SERVER_VARS: &[&str] = &[SOCKET_DIR_VAR];
 
-/// The sessions of one socket directory; `None` is the one `zellij` reaches
-/// by default.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Zellij {
     socket_dir: Option<PathBuf>,
 }
 
-/// A pane of a session, as a place's ID names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PaneRef<'a> {
     pub(crate) session: &'a str,
-    /// The pane, such as `terminal_3`.
     pub(crate) pane: &'a str,
 }
 
-/// A pane and where it sits now: a terminal, or a plugin the user opened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Pane {
-    /// Such as `terminal_3` or `plugin_2`.
     pub(crate) id: String,
     pub(crate) tab: u64,
     pub(crate) tab_name: String,
-    /// What runs in its foreground, as Zellij reads it.
     pub(crate) command: Option<String>,
     /// Whether its command exited and Zellij holds the pane open.
     pub(crate) exited: bool,
 }
 
-/// A pane Shoal opened, with the session, server instance and socket
-/// directory it opened in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Opened {
     pub(crate) session: String,
@@ -110,21 +85,14 @@ pub(crate) struct Opened {
     pub(crate) socket_dir: PathBuf,
 }
 
-/// A pane to open: in a tab of its own, beside a pane, or in a session of
-/// its own.
 pub(crate) struct Shell<'a> {
     pub(crate) label: &'a str,
     pub(crate) cwd: &'a Path,
     pub(crate) focus: bool,
-    /// What the pane runs, without a shell, closing the pane once it ends;
-    /// empty runs the default shell.
     pub(crate) command: &'a [String],
-    /// The environment the process opening the pane inherited.
     pub(crate) env: &'a Environment,
 }
 
-/// A session's server: its instance, the process that started it and the
-/// socket directory it listens in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Server {
     pid: u32,
@@ -132,14 +100,12 @@ struct Server {
     socket_dir: PathBuf,
 }
 
-/// A Zellij server and the name of the socket it listens on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Listening {
     server: Server,
     socket: OsString,
 }
 
-/// What `list-panes --json` reports for a pane.
 #[derive(Deserialize)]
 struct Listed {
     id: u64,
@@ -164,23 +130,18 @@ impl Pane {
 }
 
 impl Zellij {
-    /// The sessions of the socket directory `data` records; without one,
-    /// [`Zellij::reaching`] finds it from the session's server, whatever
-    /// this process's own directory.
     pub(crate) fn recorded(data: &BTreeMap<String, String>) -> Self {
         Self {
             socket_dir: data.get(SOCKET_DIR).map(PathBuf::from),
         }
     }
 
-    /// The sessions the process that inherited `env` reaches.
     pub(crate) fn here(env: &Environment) -> Self {
         Self {
             socket_dir: env.nonempty(SOCKET_DIR_VAR).map(PathBuf::from),
         }
     }
 
-    /// What an origin records to reach a session in `socket_dir`.
     pub(crate) fn data(socket_dir: &Path) -> BTreeMap<String, String> {
         BTreeMap::from([(
             SOCKET_DIR.to_owned(),
@@ -188,9 +149,8 @@ impl Zellij {
         )])
     }
 
-    /// These sessions, in the socket directory of the server of `session`
-    /// where none was chosen, so commands on a place recorded without one
-    /// reach its server whatever this process's default directory.
+    /// Commands on a place recorded without a socket directory reach its
+    /// server whatever this process's default directory.
     pub(crate) async fn reaching(self, session: &str) -> Result<Self> {
         if self.socket_dir.is_some() {
             return Ok(self);
@@ -203,14 +163,10 @@ impl Zellij {
         })
     }
 
-    /// The socket directory these sessions listen in, where the caller or
-    /// a record chose one.
     pub(crate) fn socket_dir(&self) -> Option<&Path> {
         self.socket_dir.as_deref()
     }
 
-    /// Whether `other` names the sessions of this socket directory, as
-    /// [`Zellij::reaching`] resolves both.
     pub(crate) fn same_sessions(&self, other: &Self) -> bool {
         match (&self.socket_dir, &other.socket_dir) {
             (Some(mine), Some(theirs)) => same_dir(mine, theirs),
@@ -218,9 +174,8 @@ impl Zellij {
         }
     }
 
-    /// A `zellij` command for these sessions, without the variables that
-    /// name the caller's own pane. An empty socket directory, as a start
-    /// queued from no terminal carries, is unset.
+    /// An empty socket directory, as a start queued from no terminal carries,
+    /// is unset.
     fn command(&self) -> Command {
         let mut command = Command::new(Tool::Zellij.program());
         crate::env::hand_down(command.as_std_mut());
@@ -256,8 +211,6 @@ impl Zellij {
         Ok(())
     }
 
-    /// The instance of the server of `session`, its process and birth, and
-    /// the socket directory it listens in; none while no server runs it.
     pub(crate) async fn instance(&self, session: &str) -> Result<Option<(String, PathBuf)>> {
         let Some(server) = self.server(session).await? else {
             return Ok(None);
@@ -271,8 +224,6 @@ impl Zellij {
         )))
     }
 
-    /// The server process of `session` in this socket directory, among this
-    /// user's processes. Without a directory, the only one of that name.
     async fn server(&self, session: &str) -> Result<Option<Server>> {
         let (name, socket_dir) = (session.to_owned(), self.socket_dir.clone());
         let named = tokio::task::spawn_blocking(move || servers_of(&name, socket_dir.as_deref()))
@@ -287,13 +238,10 @@ impl Zellij {
         Ok(server)
     }
 
-    /// Every pane of `session`; none when it is gone.
     pub(crate) async fn panes(&self, session: &str) -> Result<Vec<Pane>> {
         self.panes_on(session, None).await
     }
 
-    /// Every pane of `session` while its server is the instance `instance`,
-    /// or any instance without one; none once it is not.
     async fn panes_on(&self, session: &str, instance: Option<&str>) -> Result<Vec<Pane>> {
         let list = ["list-panes", "--all", "--json"];
         let listed = self
@@ -302,9 +250,6 @@ impl Zellij {
         parse_panes(&listed)
     }
 
-    /// What the `zellij action` listing `args` prints for `session` while
-    /// its server is the instance `instance`, or any instance without one,
-    /// once it is `answered`; empty once the server is not.
     async fn session_listing(
         &self,
         session: &str,
@@ -324,10 +269,7 @@ impl Zellij {
         Ok(listed.unwrap_or_default())
     }
 
-    /// What the `zellij action` listing that `list` makes prints for
-    /// `session` once it is `answered`, while its server is the instance
-    /// `instance`, or any instance without one; none once the server is
-    /// not. Zellij reports a busy session missing without sending the
+    /// Zellij reports a busy session missing without sending the
     /// action, and under load a command can return before its answer or
     /// without knowing it, so Shoal asks again while the server still runs.
     async fn answer(
@@ -344,10 +286,7 @@ impl Zellij {
         .await
     }
 
-    /// What became of the `zellij action` that `action` makes, which
-    /// changes `session`, while its server is the instance `instance`, or
-    /// any instance without one; none once the server is not. Zellij
-    /// reports a busy session missing without sending the action, so Shoal
+    /// Zellij reports a busy session missing without sending the action, so Shoal
     /// sends it again while the server still runs, but never once Zellij
     /// sent it.
     async fn send(
@@ -363,9 +302,6 @@ impl Zellij {
         .await
     }
 
-    /// What became of the `zellij action` that `action` makes, which
-    /// changes `session`, while its server is the instance `instance`, or
-    /// any instance without one; see [`Zellij::send`].
     async fn act(
         &self,
         session: &str,
@@ -377,8 +313,6 @@ impl Zellij {
             .with_context(|| format!("the Zellij session {session} ended"))
     }
 
-    /// The pane `place`, while it is open on the server instance `instance`,
-    /// or on any instance without one.
     pub(crate) async fn pane(
         &self,
         place: PaneRef<'_>,
@@ -396,8 +330,6 @@ impl Zellij {
             .find(|pane| pane.id == place.pane))
     }
 
-    /// Whether a server runs `session`: the instance `instance`, or any
-    /// instance without one.
     async fn runs(&self, session: &str, instance: Option<&str>) -> Result<bool> {
         match instance {
             Some(instance) => self.on_instance(session, instance).await,
@@ -405,7 +337,6 @@ impl Zellij {
         }
     }
 
-    /// Whether the server of `session` is the instance `instance`.
     async fn on_instance(&self, session: &str, instance: &str) -> Result<bool> {
         Ok(self
             .instance(session)
@@ -413,15 +344,12 @@ impl Zellij {
             .is_some_and(|(running, _)| running == instance))
     }
 
-    /// The pane `place` on the instance `instance`, which a command on it
-    /// needs.
     async fn require(&self, place: PaneRef<'_>, instance: &str) -> Result<Pane> {
         self.pane(place, Some(instance))
             .await?
             .with_context(|| format!("the Zellij pane {} is gone", place.pane))
     }
 
-    /// The pane each client attached to `session` shows.
     pub(crate) async fn clients(&self, session: &str) -> Result<Vec<String>> {
         let listed = self
             .session_listing(session, None, &["list-clients"], lists_clients)
@@ -429,14 +357,12 @@ impl Zellij {
         Ok(parse_clients(&listed))
     }
 
-    /// Whether a client shows `session`, asked again while Zellij lists
-    /// none; see [`CLIENTLESS_ASKS`].
     pub(crate) async fn shown(&self, session: &str) -> Result<bool> {
         shown_in_any(|| async { Ok(!self.clients(session).await?.is_empty()) }).await
     }
 
-    /// Every session's name, exited ones included, which Zellij would
-    /// resurrect rather than create under that name.
+    /// Exited ones included, which Zellij would resurrect rather than create
+    /// under that name.
     async fn session_names(&self) -> Result<Vec<String>> {
         let mut list = self.command();
         list.args(["list-sessions", "--no-formatting"]);
@@ -444,8 +370,7 @@ impl Zellij {
         Ok(parse_sessions(&listed))
     }
 
-    /// Open `shell` in a new tab of `session`, which a client shows: Zellij
-    /// drops tabs opened in a session no client shows. A tab whose opening
+    /// Zellij drops tabs opened in a session no client shows. A tab whose opening
     /// has an unknown outcome is found once it shows.
     pub(crate) async fn open_tab(&self, session: &str, shell: &Shell<'_>) -> Result<Opened> {
         let before = self.panes(session).await?;
@@ -461,8 +386,7 @@ impl Zellij {
         self.opened(session, pane.id).await
     }
 
-    /// Open `shell` in a pane splitting `beside`, in its tab, which Zellij
-    /// can list only after it answers. Under load Zellij can open the pane
+    /// Zellij can list the pane only after it answers. Under load Zellij can open the pane
     /// and print nothing, or leave the opening's outcome unknown.
     pub(crate) async fn open_split(
         &self,
@@ -487,9 +411,6 @@ impl Zellij {
         self.opened(beside.session, pane.id).await
     }
 
-    /// Open `shell` as the first pane of a new background session, named
-    /// after its label and none other, exited ones included, in a tab that
-    /// shows the label.
     pub(crate) async fn open_session(&self, shell: &Shell<'_>) -> Result<Opened> {
         let taken = self.session_names().await?;
         let session = free_session_name(shell.label, self.name_room(), &taken);
@@ -504,8 +425,6 @@ impl Zellij {
         self.opened(&session, pane.id).await
     }
 
-    /// The first pane of `session` that is `new`, which Shoal just opened,
-    /// once Zellij lists it.
     async fn new_pane(&self, session: &str, new: impl Fn(&Pane) -> bool) -> Result<Pane> {
         self.listing_shows(session, None, |panes| {
             panes.iter().find(|pane| new(pane)).cloned()
@@ -513,10 +432,6 @@ impl Zellij {
         .await
     }
 
-    /// What `shows` finds in the panes of `session` on the server instance
-    /// `instance`, or any instance without one, once Zellij lists what
-    /// Shoal just did there: soon after Zellij answers, or, for an action
-    /// whose outcome is unknown, once the server carries it out.
     async fn listing_shows<T>(
         &self,
         session: &str,
@@ -549,9 +464,7 @@ impl Zellij {
         open
     }
 
-    /// The command that opens `shell` in a pane of `session` splitting the
-    /// pane numbered `beside`, which Zellij takes as the pane the command
-    /// runs in.
+    /// Zellij takes `beside` as the pane the command runs in.
     fn new_split(&self, session: &str, beside: &str, shell: &Shell<'_>) -> Command {
         let mut open = self.action(session);
         open.env(PANE_VAR, beside)
@@ -567,9 +480,8 @@ impl Zellij {
         open
     }
 
-    /// The command that creates `session` in the background with `shell` as
-    /// its first pane. The Shoal variables of `shell`'s environment stay
-    /// out of the session, whose every pane inherits its environment.
+    /// The Shoal variables of `shell`'s environment stay out of the session,
+    /// whose every pane inherits its environment.
     fn new_session(&self, session: &str, shell: &Shell<'_>) -> Command {
         let mut create = self.command();
         create
@@ -580,8 +492,6 @@ impl Zellij {
         create
     }
 
-    /// How long a session's name may be: [`MAX_SESSION_LEN`], or less in a
-    /// socket directory whose path leaves less room in a socket path.
     fn name_room(&self) -> usize {
         let used = self
             .socket_dir
@@ -592,7 +502,6 @@ impl Zellij {
             .clamp(1, MAX_SESSION_LEN)
     }
 
-    /// `pane` of `session`, which Shoal just opened, with its server.
     async fn opened(&self, session: &str, pane: String) -> Result<Opened> {
         let (instance, socket_dir) = self
             .instance(session)
@@ -606,10 +515,8 @@ impl Zellij {
         })
     }
 
-    /// Type `text` into `place` exactly as given, control characters
-    /// included, while its server is the instance `instance`. Text typed
-    /// with an unknown outcome counts as typed: typing it again could type
-    /// it twice.
+    /// Text typed with an unknown outcome counts as typed: typing it again
+    /// could type it twice.
     pub(crate) async fn write(&self, place: PaneRef<'_>, instance: &str, text: &str) -> Result<()> {
         self.require(place, instance).await?;
         self.act(place.session, Some(instance), || {
@@ -624,8 +531,6 @@ impl Zellij {
         Ok(())
     }
 
-    /// The last `lines` lines `place` shows, its scrollback included, as
-    /// text, while its server is the instance `instance`.
     pub(crate) async fn capture(
         &self,
         place: PaneRef<'_>,
@@ -646,9 +551,8 @@ impl Zellij {
         Ok(last_lines(&screen, lines))
     }
 
-    /// Make `pane` the focused pane of `session`, in its tab, which becomes
-    /// the session's current one; a step with an unknown outcome counts as
-    /// taken, as the server carries it out.
+    /// A step with an unknown outcome counts as taken, as the server carries
+    /// it out.
     pub(crate) async fn select(&self, session: &str, pane: &Pane) -> Result<()> {
         let tab = pane.tab.to_string();
         self.act(session, None, || {
@@ -666,8 +570,6 @@ impl Zellij {
         Ok(())
     }
 
-    /// Show `session`, at `pane`, in the Zellij client this process runs
-    /// under, in the session `from`.
     pub(crate) async fn switch_client(&self, from: &str, session: &str, pane: &str) -> Result<()> {
         self.act(from, None, || {
             let mut switch = self.action(from);
@@ -678,8 +580,6 @@ impl Zellij {
         Ok(())
     }
 
-    /// Attach the terminal of this process, which inherited `env`, to
-    /// `session` until the user detaches.
     pub(crate) async fn attach(&self, session: &str, env: &Environment) -> Result<()> {
         let mut attach = self.command();
         attach
@@ -691,8 +591,7 @@ impl Zellij {
         Ok(())
     }
 
-    /// Name the tab of `pane` `name`; a renaming whose outcome is unknown
-    /// is done once the tab shows the name.
+    /// A renaming whose outcome is unknown is done once the tab shows the name.
     pub(crate) async fn rename_tab(&self, session: &str, pane: &Pane, name: &str) -> Result<()> {
         let acted = self
             .act(session, None, || self.renaming(session, pane.tab, name))
@@ -720,12 +619,9 @@ impl Zellij {
         .with_context(|| format!("the Zellij tab {tab} does not show its name"))
     }
 
-    /// Close `place` on the server instance `instance` and nothing else, so
-    /// the user's other panes and tabs stay. A session left with no pane
-    /// ends, as Zellij ends a session whose last pane a client saw close. A
-    /// pane already gone, or under its ID on a later instance, is closed;
-    /// without `instance` nothing tells the pane apart from a later one, so
-    /// it stays.
+    /// A session left with no pane ends, as Zellij ends a session whose last
+    /// pane a client saw close. Without `instance` nothing tells the pane
+    /// apart from a later one, so it stays.
     pub(crate) async fn close(&self, place: PaneRef<'_>, instance: Option<&str>) -> Result<()> {
         let Some(instance) = instance else {
             return Ok(());
@@ -747,12 +643,8 @@ impl Zellij {
         Ok(())
     }
 
-    /// Close `pane` of `session`, whose panes are `panes`, with its tab
-    /// when no other pane is there: Zellij leaves a tab whose last pane
-    /// closed while no client showed the session. A session no longer on
-    /// the server instance `instance` holds the pane no more, and a closing
-    /// whose outcome is unknown is done once Zellij no longer lists the
-    /// pane.
+    /// Zellij leaves a tab whose last pane closed while no client showed the
+    /// session, so the tab closes with its last pane.
     async fn close_pane(
         &self,
         session: &str,
@@ -790,8 +682,6 @@ impl Zellij {
         .with_context(|| format!("the Zellij pane {} does not close", pane.id))
     }
 
-    /// End `session`, which holds no pane, unless it ended already, asking
-    /// again while the server instance `instance` still runs.
     async fn end_session(&self, session: &str, instance: &str) -> Result<()> {
         asked_while_running(
             || self.kill_session(session),
@@ -810,7 +700,6 @@ impl Zellij {
     }
 }
 
-/// What Zellij answered a command on one session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Reply<T> {
     /// The session's server answered; for `kill-session`, also when no
@@ -824,10 +713,8 @@ enum Reply<T> {
     Unknown,
 }
 
-/// What became of an action that changes a session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Acted {
-    /// Zellij carried it out and printed this.
     Printed(String),
     /// Zellij stopped waiting for it, so the server may still carry it out:
     /// Shoal never sends it again, and settles it by what the session then
@@ -845,8 +732,7 @@ impl<T> Reply<T> {
 }
 
 impl Reply<String> {
-    /// This reply to a listing, which is unanswered unless it is
-    /// `answered`: a listing whose outcome is unknown is asked again.
+    /// A listing whose outcome is unknown is asked again.
     fn listing(self, answered: fn(&str) -> bool) -> Self {
         match self {
             Self::Answered(printed) if answered(&printed) => Self::Answered(printed),
@@ -854,8 +740,7 @@ impl Reply<String> {
         }
     }
 
-    /// This reply to an action that changes the session, which counts as
-    /// answered once Zellij sent it, whatever became of it.
+    /// An action counts as answered once Zellij sent it, whatever became of it.
     fn acted(self) -> Reply<Acted> {
         match self {
             Self::Answered(printed) => Reply::Answered(Acted::Printed(printed)),
@@ -866,7 +751,6 @@ impl Reply<String> {
 }
 
 impl Acted {
-    /// What Zellij printed; nothing when the outcome is unknown.
     fn printed(&self) -> &str {
         match self {
             Self::Printed(printed) => printed,
@@ -875,13 +759,11 @@ impl Acted {
     }
 }
 
-/// What `ask` answers once the session's server answers, or `None` once
-/// `running` says the server no longer runs. Zellij counts a session only
-/// when its server answers a probe in time, so it can report a busy one as
-/// missing, and a running session can list no pane: Shoal asks again while
-/// the server still runs. It checks before waiting, so a session that ended
-/// is reported at once, and again after, so a session restarted meanwhile
-/// is not asked under the IDs of the one it replaced.
+/// Zellij counts a session only when its server answers a probe in time, so it
+/// can report a busy one as missing, and a running session can list no pane:
+/// Shoal asks again while the server still runs. It checks before waiting, so a
+/// session that ended is reported at once, and again after, so a session
+/// restarted meanwhile is not asked under the IDs of the one it replaced.
 async fn asked_while_running<T, Asked, Running>(
     mut ask: impl FnMut() -> Asked,
     mut running: impl FnMut() -> Running,
@@ -905,8 +787,6 @@ where
     bail!("the running session does not answer")
 }
 
-/// Whether any of `CLIENTLESS_ASKS` asks, `UNANSWERED_RETRY` apart, finds
-/// a client showing a session; the first that does ends them.
 async fn shown_in_any<Asked>(mut ask: impl FnMut() -> Asked) -> Result<bool>
 where
     Asked: Future<Output = Result<bool>>,
@@ -922,8 +802,6 @@ where
     Ok(false)
 }
 
-/// The arguments that run `shell`'s command in a new pane, which closes
-/// once it ends; none for the default shell.
 fn pane_command<'a>(shell: &Shell<'a>) -> Vec<&'a str> {
     if shell.command.is_empty() {
         return Vec::new();
@@ -938,14 +816,11 @@ async fn run(command: Command) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// What `command` prints, or that Zellij found the session, or any
-/// session, missing.
 async fn reply(command: Command) -> Result<Reply<String>> {
     listed(&Run::new(command).timeout(TIMEOUT).capture().await?)
 }
 
-/// What a command that ended with `output` printed; see [`reply`].
-/// A failure names Zellij's message, which some commands print to stdout.
+/// Some commands print Zellij's message to stdout.
 /// Zellij can report the session missing and still succeed, printing the
 /// sessions it found in place of the listing.
 fn listed(output: &Output) -> Result<Reply<String>> {
@@ -979,7 +854,6 @@ pub(crate) fn parse_place(id: &str) -> Option<PaneRef<'_>> {
     (!session.is_empty() && pane.starts_with("terminal_")).then_some(PaneRef { session, pane })
 }
 
-/// The pane `ZELLIJ_PANE_ID` names by its number.
 pub(crate) fn pane_of_number(number: &str) -> Option<String> {
     number
         .parse::<u64>()
@@ -987,14 +861,12 @@ pub(crate) fn pane_of_number(number: &str) -> Option<String> {
         .map(|number| format!("terminal_{number}"))
 }
 
-/// The number of `pane`, as `ZELLIJ_PANE_ID` names it.
 fn pane_number(pane: &str) -> Result<&str> {
     pane.strip_prefix("terminal_")
         .filter(|number| number.parse::<u64>().is_ok())
         .with_context(|| format!("invalid Zellij pane {pane}"))
 }
 
-/// Whether `a` and `b` name the same directory.
 fn same_dir(a: &Path, b: &Path) -> bool {
     a == b
         || std::fs::canonicalize(a)
@@ -1003,8 +875,6 @@ fn same_dir(a: &Path, b: &Path) -> bool {
             .is_some_and(|(a, b)| a == b)
 }
 
-/// The Zellij servers of `session` among this user's processes, in
-/// `socket_dir` where one is given.
 fn servers_of(session: &str, socket_dir: Option<&Path>) -> Result<Vec<Server>> {
     let listening = details::own_command_lines()?
         .iter()
@@ -1018,8 +888,6 @@ fn servers_of(session: &str, socket_dir: Option<&Path>) -> Result<Vec<Server>> {
     }))
 }
 
-/// The sessions whose servers listen in `socket_dir`, each by the name its
-/// server started for or else its socket's.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn served_in(socket_dir: &Path) -> Result<Vec<String>> {
     let names: std::collections::BTreeSet<_> = details::own_command_lines()?
@@ -1034,8 +902,7 @@ pub(crate) fn served_in(socket_dir: &Path) -> Result<Vec<String>> {
     Ok(names.into_iter().collect())
 }
 
-/// The Zellij server that `process` is, by its command line
-/// `zellij --server <socket dir>/<contract>/<socket>`.
+/// A server's command line is `zellij --server <socket dir>/<contract>/<socket>`.
 fn listening(process: &CommandLine) -> Option<Listening> {
     let (program, arguments) = process.arguments.split_first()?;
     if Path::new(program).file_name()? != "zellij" {
@@ -1056,9 +923,9 @@ fn listening(process: &CommandLine) -> Option<Listening> {
     })
 }
 
-/// The servers among `listening` that serve `session`. Zellij before 0.46
-/// names a server's socket after its session; later ones name it by an ID,
-/// and the session's name is the one its server started with, which
+/// Zellij before 0.46 names a server's socket after its session; later ones
+/// name it by an ID, and the session's name is the one its server started with,
+/// which
 /// `started_as` reads.
 fn serving(
     listening: Vec<Listening>,
@@ -1084,8 +951,8 @@ fn serving(
         .collect()
 }
 
-/// `servers` without the children a server forks to start a pane's
-/// command, which carry the server's command line until they exec it.
+/// The children a server forks to start a pane's command carry the server's
+/// command line until they exec it.
 fn without_forks(servers: Vec<Server>) -> Vec<Server> {
     let pids: HashSet<u32> = servers.iter().map(|server| server.pid).collect();
     servers
@@ -1094,8 +961,6 @@ fn without_forks(servers: Vec<Server>) -> Vec<Server> {
         .collect()
 }
 
-/// The terminals and the user's plugins `list-panes --json` lists, without
-/// the plugins Zellij shows in every tab or keeps hidden.
 fn parse_panes(listed: &str) -> Result<Vec<Pane>> {
     if listed.trim().is_empty() {
         return Ok(Vec::new());
@@ -1121,15 +986,13 @@ fn parse_panes(listed: &str) -> Result<Vec<Pane>> {
         .collect())
 }
 
-/// Whether `listed` is what `list-clients` prints, which heads even a
-/// listing of no client: under load a command can return before its
+/// A header heads even a listing of no client: under load a command can return before its
 /// answer, or print the answer to another command.
 fn lists_clients(listed: &str) -> bool {
     listed.starts_with("CLIENT_ID ")
 }
 
-/// Whether `listed`, what `list-panes --json` printed, lists a pane. A
-/// session lists none before it lays out its first tab, and a busy one can
+/// A session lists no pane before it lays out its first tab, and a busy one can
 /// list none, though every tab holds a pane or its layout's plugins. A
 /// number is the answer to another command, such as the tab `new-tab`
 /// opened: Zellij can hand a command the answer to one that returned
@@ -1143,15 +1006,13 @@ fn lists_panes(listed: &str) -> bool {
     }
 }
 
-/// Whether `printed`, what `dump-screen` printed, shows a screen: every
-/// screen dumps at least its end of line, and under load Zellij can let the
+/// Every screen dumps at least its end of line, and under load Zellij can let the
 /// command return before its answer, printing nothing.
 fn shows_screen(printed: &str) -> bool {
     !printed.is_empty()
 }
 
-/// The tab `zellij action new-tab` printed, unless `before`, the session's
-/// panes before it, lists that tab: a server never reuses a tab's number.
+/// A server never reuses a tab's number.
 /// Under load Zellij can print nothing once the tab is open, or the answer
 /// to an earlier command, which it hands to the next one when that command
 /// returned before it.
@@ -1160,8 +1021,6 @@ fn printed_tab(printed: &str, before: &[Pane]) -> Option<u64> {
     (!before.iter().any(|old| old.tab == tab)).then_some(tab)
 }
 
-/// Whether `pane` is the terminal a new tab opened: in `tab`, which Zellij
-/// printed, or else one `before` did not list in a tab named `label`.
 fn opened_tab(pane: &Pane, tab: Option<u64>, label: &str, before: &[Pane]) -> bool {
     pane.is_terminal()
         && tab.map_or_else(
@@ -1170,11 +1029,6 @@ fn opened_tab(pane: &Pane, tab: Option<u64>, label: &str, before: &[Pane]) -> bo
         )
 }
 
-/// Whether `pane` is the terminal a split of `beside` opened: `printed`,
-/// the pane Zellij printed, unless `before` lists it, or else one `before`
-/// did not list in the tab of `beside`. Under load Zellij can print nothing
-/// once the pane is open, or the answer to an earlier command; see
-/// [`printed_tab`].
 fn opened_split(pane: &Pane, printed: &str, beside: &str, before: &[Pane]) -> bool {
     if printed.starts_with("terminal_") && !before.iter().any(|old| old.id == printed) {
         return pane.id == printed;
@@ -1186,14 +1040,11 @@ fn opened_split(pane: &Pane, printed: &str, beside: &str, before: &[Pane]) -> bo
     pane.is_terminal() && Some(pane.tab) == tab && !listed_in(pane, before)
 }
 
-/// Whether `panes`, a listing of its session, has `pane`: a server never
-/// reuses a pane's number.
+/// A server never reuses a pane's number.
 fn listed_in(pane: &Pane, panes: &[Pane]) -> bool {
     panes.iter().any(|listed| listed.id == pane.id)
 }
 
-/// Whether `panes`, a listing of their session, show the tab `tab` named
-/// `name`.
 fn tab_named(panes: &[Pane], tab: u64, name: &str) -> bool {
     panes
         .iter()
@@ -1206,7 +1057,6 @@ fn alone_in_tab(pane: &Pane, panes: &[Pane]) -> bool {
         .all(|other| other.id == pane.id || other.tab != pane.tab)
 }
 
-/// The IDs of `panes`, for a message; `none` without any.
 fn pane_ids(panes: &[Pane]) -> String {
     if panes.is_empty() {
         return "none".to_owned();
@@ -1224,7 +1074,6 @@ fn in_layout(pane: &Listed) -> bool {
         .is_some_and(|url| LAYOUT_PLUGINS.contains(&url.strip_prefix("zellij:").unwrap_or(url)))
 }
 
-/// The pane each listed client shows, after the header.
 fn parse_clients(listed: &str) -> Vec<String> {
     listed
         .lines()
@@ -1234,8 +1083,6 @@ fn parse_clients(listed: &str) -> Vec<String> {
         .collect()
 }
 
-/// The names `list-sessions --no-formatting` lists, before their creation
-/// time.
 fn parse_sessions(listed: &str) -> Vec<String> {
     listed
         .lines()
@@ -1244,9 +1091,8 @@ fn parse_sessions(listed: &str) -> Vec<String> {
         .collect()
 }
 
-/// A session name for `label` that none of `taken` has: what Zellij keeps,
-/// without `/`, up to `room` bytes for its socket path with the `-2`, `-3`
-/// it takes while taken.
+/// Zellij keeps no `/` in a name, and the name leaves room in the socket path
+/// for the `-2`, `-3` it takes while taken.
 fn free_session_name(label: &str, room: usize, taken: &[String]) -> String {
     let label = label.replace('/', "_");
     let named = |n: u32| {
@@ -1267,8 +1113,6 @@ fn free_session_name(label: &str, room: usize, taken: &[String]) -> String {
         .unwrap_or_else(|| named(1))
 }
 
-/// The last `lines` lines of `screen`, without the blank lines below what
-/// it shows.
 fn last_lines(screen: &str, lines: usize) -> String {
     let shown: Vec<&str> = screen.trim_end().lines().collect();
     let start = shown.len().saturating_sub(lines);
@@ -1277,8 +1121,6 @@ fn last_lines(screen: &str, lines: usize) -> String {
     text
 }
 
-/// The major and minor version `zellij --version` reports, such as 0.45
-/// for `zellij 0.45.1`.
 fn parse_version(output: &str) -> Option<(u32, u32)> {
     let version = output.trim().strip_prefix("zellij ")?;
     let mut parts = version.split('.');
@@ -1291,23 +1133,19 @@ fn parse_version(output: &str) -> Option<(u32, u32)> {
     Some((major, minor.parse().ok()?))
 }
 
-/// Whether Zellij's `message` says it found the session, or any session,
-/// missing.
 fn nothing_to_list(message: &str) -> bool {
     message.contains("There is no active session")
         || message.contains("No active zellij sessions found")
         || message.contains("' not found")
 }
 
-/// Whether Zellij's `message` says it stopped waiting for an action, which
-/// it gives a second, so the action's outcome is unknown.
+/// Zellij gives an action a second before it stops waiting.
 fn outcome_unknown(message: &str) -> bool {
     message.contains("its outcome is unknown")
 }
 
-/// What a `zellij kill-session` that ended with `output` did. Zellij says
-/// on stdout when no session of the name answered among the others; when it
-/// finds no session at all, nothing is left to end.
+/// Zellij says on stdout when no session of the name answered among the others;
+/// when it finds no session at all, nothing is left to end.
 fn killed(output: &Output) -> Result<Reply<()>> {
     if !output.status.success()
         && String::from_utf8_lossy(&output.stdout).contains("No session named ")

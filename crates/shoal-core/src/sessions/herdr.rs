@@ -10,17 +10,13 @@ use tokio::process::Command;
 
 use crate::subprocess::Run;
 
-/// The variable naming the `herdr` that reaches the server of a pane.
 const BIN_PATH: &str = "HERDR_BIN_PATH";
 
 /// The variables naming the Herdr server a pane runs in, most specific first.
 pub(crate) const SERVER_VARS: &[&str] = &["HERDR_SOCKET_PATH", "HERDR_SESSION"];
 
-/// The variables that choose the server a process reaches and its `herdr`.
 pub(crate) const SERVER_SELECTION: &[&str] = &["HERDR_SOCKET_PATH", "HERDR_SESSION", BIN_PATH];
 
-/// The server whose variables `data` records, by the variable that routes
-/// to it: the most specific one present, as `herdr` reads them.
 fn server(data: &BTreeMap<String, String>) -> String {
     SERVER_VARS
         .iter()
@@ -28,10 +24,9 @@ fn server(data: &BTreeMap<String, String>) -> String {
         .unwrap_or_default()
 }
 
-/// A `herdr` command reaching the server whose variables `data` records:
-/// the `herdr` Herdr named there, otherwise the one on PATH. Variables this
-/// process inherited that name another server give way, so a record without
-/// them reaches Herdr's default server rather than this process's.
+/// Variables this process inherited that name another server give way, so a
+/// record without them reaches Herdr's default server rather than this
+/// process's.
 pub(crate) fn command(data: &BTreeMap<String, String>) -> Command {
     let mut command = Command::new(named_program(data).unwrap_or("herdr"));
     crate::env::hand_down(command.as_std_mut());
@@ -42,16 +37,14 @@ pub(crate) fn command(data: &BTreeMap<String, String>) -> Command {
     command
 }
 
-/// The `herdr` the variables `data` records name, while it exists.
 pub(crate) fn named_program(data: &BTreeMap<String, String>) -> Option<&str> {
     data.get(BIN_PATH)
         .filter(|path| Path::new(path).is_file())
         .map(String::as_str)
 }
 
-/// Close `pane` of the server `data` records, and nothing else: Herdr
-/// closes a tab with its last pane, so the user's other panes in it stay.
-/// A pane already gone is closed.
+/// Herdr closes a tab with its last pane, so the user's other panes in it
+/// stay.
 async fn close_pane(data: &BTreeMap<String, String>, pane: &str) -> Result<()> {
     let mut close = command(data);
     close.args(["pane", "close", pane]);
@@ -68,10 +61,8 @@ async fn close_pane(data: &BTreeMap<String, String>, pane: &str) -> Result<()> {
     )
 }
 
-/// Whether a failed command's `output` has Herdr report what it named
-/// missing, with the error `code` it gives for that, such as
-/// `tab_not_found`. Herdr prints the error as JSON on stderr. A missing
-/// server is not a missing tab, since a replacement server keeps its tabs.
+/// Herdr prints the error as JSON on stderr. A missing server is not a missing
+/// tab, since a replacement server keeps its tabs.
 pub(crate) fn not_found(output: &Output, code: &str) -> bool {
     serde_json::from_slice::<Failure>(&output.stderr)
         .is_ok_and(|failure| failure.error.code == code)

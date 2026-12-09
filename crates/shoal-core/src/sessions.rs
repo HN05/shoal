@@ -16,8 +16,6 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
-/// A terminal session labelled with the space, a workspace or a chat, that
-/// owns it.
 pub struct Session {
     pub name: String,
     pub space: SpaceId,
@@ -35,18 +33,11 @@ pub enum Owner {
 /// Verified closes must exclude ownership replacement in the native namespace.
 pub trait Host: Send + Sync {
     fn name(&self) -> HostName;
-    /// Refuse when the process that inherited `env` cannot reach the host.
     fn ensure_installed(&self, env: &Environment) -> Result<()>;
-    /// What names the server holding a place among this host's servers, as
-    /// the place's `data` records it; empty for a host with one server.
     fn server(&self, _data: &BTreeMap<String, String>) -> String {
         String::new()
     }
-    /// The sessions this host labels as Shoal's; a host without labels has
-    /// only the places the daemon recorded.
     fn sessions<'a>(&'a self, state: &'a Path) -> BoxFuture<'a, Result<Vec<Session>>>;
-    /// Close `place` while `owner` still owns it, from the process that
-    /// inherited `env`.
     fn close<'a>(
         &'a self,
         state: &'a Path,
@@ -56,17 +47,12 @@ pub trait Host: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 }
 
-/// Operations on the client type [`Origin`] that only the `shoal` command uses.
 pub trait OriginExt {
     /// What names the server holding the place among its host's servers,
     /// as the host reads its data; empty for a host with one server. Places
     /// of different servers may share an ID.
     fn server(&self) -> String;
 
-    /// Whether `other` names the same place: on the same host and server,
-    /// by the same ID and instance, with the same session nested in it,
-    /// whatever else each records of it, such as who created it or the
-    /// group it was in then.
     fn same_place(&self, other: &Origin) -> bool;
 }
 
@@ -93,14 +79,10 @@ pub fn hosts() -> Vec<Arc<dyn Host>> {
     HostName::ALL.iter().copied().filter_map(host).collect()
 }
 
-/// Refuse when the program of host `name` is missing for the process that
-/// inherited `env`; the plain terminal needs none.
 pub fn ensure_installed(name: HostName, env: &Environment) -> Result<()> {
     host(name).map_or(Ok(()), |host| host.ensure_installed(env))
 }
 
-/// The host named `name`, for its sessions and what it reads from its
-/// places' records; none for the plain terminal, which keeps no sessions.
 fn host(name: HostName) -> Option<Arc<dyn Host>> {
     match name {
         HostName::Herdr => Some(Arc::new(herdr::Cleanup)),

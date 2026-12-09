@@ -298,7 +298,6 @@ async fn a_window_takes_a_new_name_only_while_tmux_sees_the_expected_one() {
         let pane = tmux.pane(&opened.pane, None).await.unwrap().unwrap();
         pane.window_name
     };
-    // The user renamed the window after Shoal listed it.
     tmux.run(&["rename-window", "-t", &opened.pane, "mine"])
         .await
         .unwrap();
@@ -316,7 +315,6 @@ async fn a_window_takes_a_new_name_only_while_tmux_sees_the_expected_one() {
         .unwrap();
     assert_eq!(name().await, "next");
 
-    // A split beside the pane leaves the window its name.
     tmux.open(&server.shell(&session, Some(&opened.pane)))
         .await
         .unwrap();
@@ -406,7 +404,6 @@ async fn typed_text_reaches_the_shell_as_it_is() {
     let instance = opened.instance.as_str();
     let marker = server.cwd().join("typed");
     let typed = |text: &str| format!("printf '%s;' '{text}' >> {};\r", marker.display());
-    // Text for a pane under its ID on another server instance goes nowhere.
     tmux.send(&opened.pane, "1:1", &typed("stale"))
         .await
         .unwrap();
@@ -419,7 +416,6 @@ async fn typed_text_reaches_the_shell_as_it_is() {
     assert_eq!(buffers, "", "a discarded paste leaves its buffer");
     let screen = tmux.capture(&opened.pane, instance, 50).await.unwrap();
     assert!(screen.contains("as typed"), "{screen}");
-    // A pane under its ID on another server instance shows nothing.
     let stale = tmux.capture(&opened.pane, "1:1", 50).await.unwrap();
     assert_eq!(stale, "");
 }
@@ -447,8 +443,6 @@ async fn a_pane_runs_its_command_until_respawned_on_its_instance() {
     wait_for_file(&ran, ";").await;
     assert_eq!(std::fs::read_to_string(&ran).unwrap(), "ran;");
 
-    // A pane under its ID on another server instance is left alone, and
-    // the command reaches the pane through tmux's quoting as it is.
     let writes = |path: &Path| {
         let script = format!("printf 'again;' > \"{}\"; exec sleep 600", path.display());
         ["/bin/sh".to_owned(), "-c".into(), script]
@@ -471,8 +465,6 @@ async fn a_pane_runs_its_command_until_respawned_on_its_instance() {
     );
 }
 
-/// Wait until `path` holds text ending in `end`, as a shell in a pane writes
-/// it; the limit is only a hang guard.
 async fn wait_for_file(path: &Path, end: &str) {
     for _ in 0..600 {
         if std::fs::read_to_string(path).is_ok_and(|written| written.ends_with(end)) {

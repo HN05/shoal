@@ -61,9 +61,6 @@ fn servers_are_zellij_listening_on_a_socket() {
     assert_eq!(listening(&other), None);
 }
 
-/// A server whose socket the session names serves it, as Zellij before
-/// 0.46 names sockets; otherwise a server that started for the session,
-/// whose socket an ID names.
 #[test]
 fn a_session_is_served_by_its_socket_or_the_server_started_for_it() {
     let listening = |pid, socket: &str| Listening {
@@ -158,12 +155,10 @@ fn a_pane_opened_without_an_answer_is_the_new_one_in_its_tab() {
     let tab = pane("terminal_2", 2, "placed");
     assert_eq!(printed_tab("2\n", &before), Some(2));
     assert_eq!(printed_tab("", &before), None);
-    // Another command's answer: a tab listed before, or no tab at all.
     assert_eq!(printed_tab("1\n", &before), None);
     assert_eq!(printed_tab("[]", &before), None);
     assert!(opened_tab(&tab, Some(2), "placed", &before));
     assert!(!opened_tab(&other, Some(2), "placed", &before));
-    // Without the tab Zellij printed, the new pane in a tab of that name.
     assert!(opened_tab(&tab, None, "placed", &before));
     assert!(!opened_tab(&other, None, "placed", &before));
     assert!(!opened_tab(&tab, None, "elsewhere", &before));
@@ -171,10 +166,8 @@ fn a_pane_opened_without_an_answer_is_the_new_one_in_its_tab() {
     let split = pane("terminal_3", 0, "Tab #1");
     assert!(opened_split(&split, "terminal_3", "terminal_0", &before));
     assert!(!opened_split(&tab, "terminal_3", "terminal_0", &before));
-    // Another command's answer: a pane listed before, or no pane at all.
     assert!(opened_split(&split, "terminal_1", "terminal_0", &before));
     assert!(opened_split(&split, "2", "terminal_0", &before));
-    // Without the pane Zellij printed, the new pane in the split's tab.
     assert!(opened_split(&split, "", "terminal_0", &before));
     assert!(!opened_split(&users, "", "terminal_0", &before));
     assert!(!opened_split(&tab, "", "terminal_0", &before));
@@ -254,7 +247,6 @@ fn a_missing_session_lists_nothing() {
         listed(&exited(0, "[]", "")).ok(),
         Some(Reply::Answered("[]".to_owned()))
     );
-    // Among several other sessions, Zellij lists them and succeeds.
     let others = "caller [Created 0s ago]\ndemo [Created 0s ago]\n";
     assert_eq!(
         listed(&exited(0, others, missing)).ok(),
@@ -430,8 +422,6 @@ async fn a_session_restarted_while_shoal_waits_is_not_asked_again() {
     assert_eq!(asked, 1);
 }
 
-/// What a command that exited with `code`, printing `stdout` and `stderr`,
-/// leaves.
 fn exited(code: i32, stdout: &str, stderr: &str) -> std::process::Output {
     std::process::Output {
         status: std::os::unix::process::ExitStatusExt::from_raw(code << 8),
@@ -451,22 +441,16 @@ struct Isolated {
     zellij: Zellij,
     session: String,
     client: std::process::Child,
-    /// What the client's terminal showed.
     screen: Arc<Mutex<Screen>>,
-    /// The environment the panes it opens start from.
     env: crate::env::Environment,
 }
 
-/// What a client's terminal showed: the end of its output, and whether it
-/// drew the session's tab bar, which a later screen can leave out of that
-/// end.
 #[derive(Default)]
 struct Screen {
     tail: Vec<u8>,
     drew_session: bool,
 }
 
-/// How much of the client's terminal output a failure reports.
 const SCREEN_TAIL: usize = 4096;
 
 impl Isolated {
@@ -526,7 +510,6 @@ impl Isolated {
         }
     }
 
-    /// `zellij` with the session's environment, which is every pane's.
     fn zellij_in(dir: &Path) -> std::process::Command {
         let mut command = std::process::Command::new(Tool::Zellij.program());
         command
@@ -541,8 +524,6 @@ impl Isolated {
         command
     }
 
-    /// A client attached to `session` on a terminal of its own, whose
-    /// output a thread drains into `screen`.
     fn client(dir: &Path, session: &str, screen: Arc<Mutex<Screen>>) -> std::process::Child {
         let Pty { master, slave, .. } = Pty::open();
         let size = rustix::termios::Winsize {
@@ -619,8 +600,6 @@ impl Isolated {
         panic!("no client attached to {}", self.session);
     }
 
-    /// What Zellij shows of the session: its client, its listing, its
-    /// socket, its server and Zellij's log.
     fn report(&mut self) -> String {
         let client = self.client_state();
         format!(
@@ -635,7 +614,6 @@ impl Isolated {
         )
     }
 
-    /// Whether the client still runs, or how it exited.
     fn client_state(&mut self) -> String {
         match self.client.try_wait() {
             Ok(Some(status)) => format!("exited: {status}"),
@@ -644,13 +622,11 @@ impl Isolated {
         }
     }
 
-    /// The text at the end of what the client's terminal showed.
     fn client_screen(&self) -> String {
         let screen = self.screen.lock().unwrap_or_else(PoisonError::into_inner);
         without_escapes(&String::from_utf8_lossy(&screen.tail))
     }
 
-    /// What `zellij list-sessions` prints in the session's socket directory.
     fn listed(&self) -> String {
         Self::zellij_in(self.dir.path())
             .args(["list-sessions", "--no-formatting"])
@@ -661,8 +637,6 @@ impl Isolated {
             )
     }
 
-    /// The processes naming the session or its directory, with their
-    /// parents and states.
     fn processes(&self) -> String {
         let listed = std::process::Command::new("ps")
             .args(["-A", "-o", "pid=,ppid=,stat=,etime=,args="])
@@ -679,8 +653,6 @@ impl Isolated {
 }
 
 impl Screen {
-    /// Add `output` to the end of the screen, noting whether the screen
-    /// drew `tab_bar`, the session's name as its tab bar shows it.
     fn show(&mut self, output: &[u8], tab_bar: &[u8]) {
         let seen = self.tail.len().saturating_sub(tab_bar.len());
         self.tail.extend_from_slice(output);
@@ -813,7 +785,6 @@ async fn typed_text_reaches_the_shell_as_it_is() {
     let instance = opened.instance.as_str();
     let marker = server.cwd().join("typed");
     let typed = |text: &str| format!("printf '%s;' '{text}' >> {};\r", marker.display());
-    // Text for a pane under its ID on another server instance goes nowhere.
     assert!(zellij.write(place, "1:1", &typed("stale")).await.is_err());
     zellij
         .write(place, instance, &typed("-as typed"))
@@ -847,9 +818,6 @@ async fn a_place_recorded_without_its_directory_reaches_its_server() {
         .unwrap();
 }
 
-/// A listing Zellij reports missing is asked again only while the server
-/// runs, the recorded instance where there is one: a session restarted
-/// meanwhile numbers its panes afresh.
 #[tokio::test]
 async fn a_listing_is_asked_again_only_on_the_recorded_instance() {
     let Some(server) = Isolated::start() else {
@@ -885,8 +853,6 @@ async fn a_session_left_with_no_pane_ends() {
     panic!("{} never ended", server.session);
 }
 
-/// The pane `place`, which is open on `instance`, or any instance without
-/// one; failing, what Zellij lists then tells why it was not found.
 async fn open_pane(zellij: &Zellij, place: PaneRef<'_>, instance: Option<&str>) -> Pane {
     if let Some(pane) = zellij.pane(place, instance).await.unwrap() {
         return pane;
@@ -898,8 +864,6 @@ async fn open_pane(zellij: &Zellij, place: PaneRef<'_>, instance: Option<&str>) 
     );
 }
 
-/// The server of `session` and what Zellij prints listing its panes, as
-/// the reason for a failed assertion.
 async fn what_zellij_lists(zellij: &Zellij, session: &str) -> String {
     let instance = zellij.instance(session).await;
     let mut list = zellij.action(session);
@@ -911,7 +875,6 @@ async fn what_zellij_lists(zellij: &Zellij, session: &str) -> String {
     format!("the server is {instance:?} and Zellij lists {listed}")
 }
 
-/// `text` without its terminal escape sequences.
 fn without_escapes(text: &str) -> String {
     let mut plain = String::new();
     let mut chars = text.chars();
@@ -929,7 +892,6 @@ fn without_escapes(text: &str) -> String {
     plain
 }
 
-/// The end of Zellij's log, which every session of this user writes.
 fn zellij_log() -> String {
     let uid = rustix::process::getuid();
     let file = format!("zellij-{uid}/zellij-log/zellij.log");
@@ -939,7 +901,6 @@ fn zellij_log() -> String {
         .map_or_else(|| "none".to_owned(), |log| last_lines(&log, 60))
 }
 
-/// Every path under `dir`.
 fn walkdir(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -954,7 +915,6 @@ fn walkdir(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Wait until `place` is gone; the limit is only a hang guard.
 async fn wait_until_gone(zellij: &Zellij, place: PaneRef<'_>) {
     for _ in 0..600 {
         if zellij.pane(place, None).await.unwrap().is_none() {
@@ -965,8 +925,6 @@ async fn wait_until_gone(zellij: &Zellij, place: PaneRef<'_>) {
     panic!("{} never closed", place.pane);
 }
 
-/// Wait until `path` holds text ending in `end`, as a shell in a pane writes
-/// it; the limit is only a hang guard.
 async fn wait_for_file(path: &Path, end: &str) {
     for _ in 0..600 {
         if std::fs::read_to_string(path).is_ok_and(|written| written.ends_with(end)) {

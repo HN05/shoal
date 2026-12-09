@@ -19,21 +19,15 @@ use crate::{env::Environment, subprocess::Run};
 const REVISION: u64 = 19;
 /// `rex`'s exit status when the session, window or block it names is gone.
 const NOT_FOUND: i32 = 3;
-/// What a Rex origin's data records: the server's address, when not the
-/// local default, and the directory of the `rex` that reaches it.
 const SERVER: &str = "server";
 const BIN_DIR: &str = "bin_dir";
-/// Where the Mac app keeps `rex`.
 const APP_BIN_DIR: &str = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS";
 const SHELL_FLAVOR: &str = "com.superlogical.terminal.shell";
-/// How long a `rex` command may run before it is stopped; only a hang
-/// guard, since each one answers at once and limits its own requests, while
-/// a `rex` that never ends, or leaves a process holding its output open,
-/// would hold the daemon's operation on it forever.
+/// Only a hang guard: a `rex` that never ends, or leaves a process holding
+/// its output open, would hold the daemon's operation on it forever.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The address of the server `data` records, empty for the local default;
-/// which `rex` reaches it does not tell servers apart.
+/// Which `rex` reaches a server does not tell servers apart.
 fn server(data: &BTreeMap<String, String>) -> String {
     data.get(SERVER).cloned().unwrap_or_default()
 }
@@ -50,7 +44,6 @@ pub(crate) struct Block {
     pub(crate) window: Option<String>,
 }
 
-/// A block Shoal opened, with the window it opened for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Opened {
     pub(crate) window: Option<String>,
@@ -62,10 +55,7 @@ pub(crate) struct Shell<'a> {
     pub(crate) label: &'a str,
     pub(crate) cwd: &'a Path,
     pub(crate) focus: bool,
-    /// What the block runs, through the user's login shell, instead of an
-    /// interactive shell.
     pub(crate) command: Option<&'a [String]>,
-    /// The block to split for it; `None` opens a window of its own.
     pub(crate) beside: Option<&'a str>,
 }
 
@@ -89,8 +79,6 @@ impl Rex {
         })
     }
 
-    /// The server the process that inherited `env` reaches: the one Rex
-    /// named there, otherwise the local default.
     pub(crate) fn here(env: &Environment) -> Result<Self> {
         Ok(Self {
             program: program(env.nonempty("REX_BIN_DIR").map(PathBuf::from))?,
@@ -98,7 +86,6 @@ impl Rex {
         })
     }
 
-    /// What an origin records to reach this server again.
     pub(crate) fn data(&self) -> BTreeMap<String, String> {
         let mut data = BTreeMap::new();
         if let Some(directory) = self.program.parent().and_then(Path::to_str) {
@@ -110,8 +97,6 @@ impl Rex {
         data
     }
 
-    /// `rex` with `args` for this server, which never starts one, stopped
-    /// at [`TIMEOUT`].
     fn command(&self, args: &[&str]) -> Run {
         let mut command = Command::new(&self.program);
         crate::env::hand_down(command.as_std_mut());
@@ -131,7 +116,6 @@ impl Rex {
         Ok(self.command(args).checked().await?.stdout)
     }
 
-    /// Like [`Self::run`], `None` when what `args` name is gone.
     async fn run_found(&self, args: &[&str]) -> Result<Option<Vec<u8>>> {
         let output = self.command(args).capture().await?;
         match output.status.code() {
@@ -149,7 +133,6 @@ impl Rex {
         self.run(&["api", "call", method, &input.to_string()]).await
     }
 
-    /// Refuse a `rex` older than the API revision Shoal needs.
     pub(crate) async fn ensure_supported(&self) -> Result<()> {
         let version: Version = serde_json::from_slice(&self.run(&["version", "--json"]).await?)
             .context("invalid rex version")?;
@@ -162,8 +145,6 @@ impl Rex {
         Ok(())
     }
 
-    /// The oldest session labelled `label`, created at `cwd` when there is
-    /// none.
     pub(crate) async fn session(&self, label: &str, cwd: &Path) -> Result<String> {
         match oldest_labelled(&self.sessions().await?, label) {
             Some(oldest) => Ok(oldest.to_owned()),
@@ -188,8 +169,6 @@ impl Rex {
         Ok(created.session_id)
     }
 
-    /// Open `shell` in a window of its own, or split beside the block it
-    /// names.
     pub(crate) async fn open(&self, shell: &Shell<'_>) -> Result<Opened> {
         match shell.beside {
             Some(anchor) => self.split(shell, anchor).await,
@@ -197,7 +176,6 @@ impl Rex {
         }
     }
 
-    /// Open `shell` in a new window labelled as the shell is.
     async fn open_window(&self, shell: &Shell<'_>) -> Result<Opened> {
         let input = json!({
             "session_id": shell.session,
@@ -218,7 +196,6 @@ impl Rex {
         })
     }
 
-    /// Open `shell` to the right of `anchor`, splitting the anchor's space.
     async fn split(&self, shell: &Shell<'_>, anchor: &str) -> Result<Opened> {
         let input = json!({
             "session_id": shell.session,
@@ -237,7 +214,6 @@ impl Rex {
         })
     }
 
-    /// Where `block` sits now, or `None` once it is gone.
     pub(crate) async fn block(&self, block: &str) -> Result<Option<Block>> {
         let Some(output) = self
             .run_found(&["block", "inspect", block, "--json"])
@@ -252,9 +228,6 @@ impl Rex {
         }))
     }
 
-    /// Whether `block`'s shell is back at its prompt: open, its program
-    /// running, and nothing in the foreground but that shell. A block that is
-    /// gone or unreadable, as on a server that cannot be reached, is not.
     pub(crate) async fn at_prompt(&self, block: &str) -> bool {
         let Ok(Some(output)) = self
             .run_found(&["block", "call", "-b", block, "process"])
@@ -266,8 +239,6 @@ impl Rex {
             .is_ok_and(|processes| processes.shell_in_foreground())
     }
 
-    /// Whether `block`'s terminal takes input a line at a time, as before a
-    /// shell's line editor starts; `None` when it cannot be read.
     pub(crate) async fn canonical(&self, block: &str) -> Option<bool> {
         let output = self
             .run(&["block", "call", "-b", block, "input_mode"])
@@ -278,7 +249,6 @@ impl Rex {
             .map(|mode| mode.canonical)
     }
 
-    /// Type `text` into `block` exactly as given.
     pub(crate) async fn send(&self, block: &str, text: &str) -> Result<()> {
         self.run(&["send", "-b", block, text]).await?;
         Ok(())
@@ -289,14 +259,11 @@ impl Rex {
         Ok(String::from_utf8_lossy(&output).into_owned())
     }
 
-    /// Make `block`'s window the active one of `session`, focused there.
     pub(crate) async fn focus(&self, session: &str, block: &str) -> Result<()> {
         self.run(&["focus", "-s", session, block]).await?;
         Ok(())
     }
 
-    /// Show `block`'s window in the connected Mac app, returning whether one
-    /// was connected.
     pub(crate) async fn show_in_app(&self, block: &Block) -> Result<bool> {
         let clients = self.clients().await?;
         let Some(app) = clients.mac_app() else {
@@ -306,9 +273,6 @@ impl Rex {
         Ok(true)
     }
 
-    /// Show `block`'s window in the connected app labelled `label`, as an
-    /// app on another machine connected to this server is; whether one
-    /// was connected.
     pub(crate) async fn show_in_app_labelled(&self, label: &str, block: &Block) -> Result<bool> {
         let clients = self.clients().await?;
         let Some(app) = clients.app_labelled(label) else {
@@ -318,23 +282,18 @@ impl Rex {
         Ok(true)
     }
 
-    /// The label the connected Mac app reports, which it reports to every
-    /// server it connects to; none without one.
+    /// The Mac app reports its label to every server it connects to.
     pub(crate) async fn mac_app_label(&self) -> Result<Option<String>> {
         let clients = self.clients().await?;
         Ok(clients.mac_app_label().map(str::to_owned))
     }
 
-    /// The address apps on other machines reach this server at, its
-    /// Tailscale name; none where it serves none.
     pub(crate) async fn address(&self) -> Result<Option<String>> {
         let output = self.run(&["whoami", "--json"]).await?;
         let identity: Identity = serde_json::from_slice(&output).context("invalid Rex identity")?;
         Ok(identity.tailscale.and_then(|tailscale| tailscale.dns_name))
     }
 
-    /// How many connected apps show `session`, such as a Mac or iOS app
-    /// with it open.
     pub(crate) async fn showing(&self, session: &str) -> Result<u32> {
         Ok(self.clients().await?.showing(session))
     }
@@ -344,7 +303,6 @@ impl Rex {
         serde_json::from_slice(&output).context("invalid Rex client list")
     }
 
-    /// Have the client `app` show `block`'s session and window.
     async fn select(&self, app: &str, block: &Block) -> Result<()> {
         let session = format!("session_id={}", block.session);
         let window = block
@@ -357,8 +315,7 @@ impl Rex {
         Ok(())
     }
 
-    /// What names `id`, a block that sits at `block`: its window's label
-    /// while it is alone there, otherwise its own label.
+    /// The window's label names a block alone there, otherwise its own label.
     pub(crate) async fn name(&self, id: &str, block: &Block) -> Result<Option<String>> {
         Ok(self
             .window_of(block)
@@ -366,8 +323,6 @@ impl Rex {
             .and_then(|window| window.name_of(id)))
     }
 
-    /// Name `id`, a block that sits at `block`, `label`, and its window too
-    /// while the block is alone there, as [`Self::name`] reads it.
     pub(crate) async fn rename(&self, id: &str, block: &Block, label: &str) -> Result<()> {
         self.set_block_label(&block.session, id, label).await?;
         let Some(window) = self.window_of(block).await? else {
@@ -392,7 +347,6 @@ impl Rex {
         Ok(())
     }
 
-    /// The window `block` sits in, while it is open.
     async fn window_of(&self, block: &Block) -> Result<Option<WindowInfo>> {
         let Some(window) = &block.window else {
             return Ok(None);
@@ -411,9 +365,8 @@ impl Rex {
             .find(|open| open.window_id == *window))
     }
 
-    /// Close `block` and nothing else; Rex removes a window once its last
-    /// block closes, so the user's other blocks in it stay. A block already
-    /// gone is closed.
+    /// Rex removes a window once its last block closes, so the user's other
+    /// blocks in it stay.
     pub(crate) async fn close(&self, id: &str) -> Result<()> {
         if self.block(id).await?.is_none() {
             return Ok(());
@@ -467,8 +420,6 @@ impl super::Host for Cleanup {
     }
 }
 
-/// `rex` in Rex's bin directory when known, otherwise on PATH, otherwise
-/// where the Mac app installs it.
 fn program(bin_dir: Option<PathBuf>) -> Result<PathBuf> {
     let in_bin_dir = bin_dir.map(|directory| directory.join("rex"));
     let on_path = || {
@@ -482,7 +433,7 @@ fn program(bin_dir: Option<PathBuf>) -> Result<PathBuf> {
         .context("Rex is not installed: `rex` is not on PATH or in the Rex app")
 }
 
-/// The oldest of `sessions` labelled `label`; Rex's IDs grow with time.
+/// Rex's IDs grow with time.
 fn oldest_labelled<'a>(sessions: &'a [Session], label: &str) -> Option<&'a str> {
     sessions
         .iter()
@@ -515,14 +466,12 @@ struct Created {
 
 #[derive(Deserialize)]
 struct NewBlocks {
-    /// Set when Rex opened a window for the blocks.
     #[serde(default)]
     window_id: Option<String>,
     block_ids: Option<Vec<Option<String>>>,
 }
 
 impl NewBlocks {
-    /// The only new block, a shell.
     fn block(self) -> Result<String> {
         self.block_ids
             .into_iter()
@@ -565,7 +514,6 @@ struct LabelledBlock {
 }
 
 impl WindowInfo {
-    /// Every block in the window, whatever layer holds it.
     fn blocks(&self) -> impl Iterator<Item = &LabelledBlock> {
         self.layers.iter().flat_map(|layer| &layer.blocks)
     }
@@ -575,8 +523,6 @@ impl WindowInfo {
         blocks.next().is_some_and(|block| block.block_id == id) && blocks.next().is_none()
     }
 
-    /// What names block `id` here: the window's label while the block is
-    /// alone in it, otherwise the block's own label.
     fn name_of(&self, id: &str) -> Option<String> {
         if self.holds_only(id) {
             return self.label.clone();
@@ -592,9 +538,7 @@ struct BlockInfo {
     window_id: Option<String>,
 }
 
-/// A terminal's processes: the program Rex started, what runs in the
-/// foreground, and that process's ancestors up to the program. The shell is
-/// at its prompt when it is the foreground process itself.
+/// The shell is at its prompt when it is the foreground process itself.
 #[derive(Deserialize)]
 struct Processes {
     last_exit: Option<serde_json::Value>,
@@ -650,7 +594,6 @@ struct Client {
 struct ClientInfo {
     kind: String,
     platform: Option<String>,
-    /// What the app calls the device it runs on.
     label: Option<String>,
 }
 
@@ -665,7 +608,6 @@ struct Tailscale {
 }
 
 impl Clients {
-    /// The connected Mac app, which shows what Shoal selects for the user.
     fn mac_app(&self) -> Option<&str> {
         self.mac_app_client()
             .map(|client| client.client_id.as_str())
@@ -688,7 +630,6 @@ impl Clients {
             .map(|(client, _)| client.client_id.as_str())
     }
 
-    /// The connected apps, with what they report.
     fn apps(&self) -> impl Iterator<Item = (&Client, &ClientInfo)> {
         self.clients.iter().filter_map(|client| {
             let info = client.info.as_ref().filter(|info| info.kind == "app")?;

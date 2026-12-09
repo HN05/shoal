@@ -1,4 +1,3 @@
-//! zmx session discovery and termination.
 use anyhow::{Context as _, Result, bail, ensure};
 use sha2::{Digest, Sha256};
 use shoal_ids::space_ids::SpaceId;
@@ -15,14 +14,12 @@ pub(crate) const CREATED: &str = "shoal.created=1";
 /// The oldest zmx Shoal supports. Since 1.0.0 a zmx reaches only servers of
 /// its own version, and 1.0.0's macOS release could not reach its own.
 const OLDEST: (u32, u32, u32) = (1, 0, 1);
-/// How long a zmx command that discovers or ends sessions may run before it
-/// is stopped; only a hang guard, since each one answers at once, so a
-/// removal that closes a session fails instead of waiting on it forever.
+/// Only a hang guard, so a removal that closes a session fails instead of
+/// waiting on it forever.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Serialize in-place ownership replacement with verified cleanup in the native
-/// namespace, regardless of which Shoal state directory initiated it, for
-/// the sessions the process that inherited `env` reaches.
+/// Serializes ownership replacement with verified cleanup in the native
+/// namespace, whichever Shoal state directory initiated it.
 pub(crate) async fn ownership_lock(env: &Environment) -> Result<std::fs::File> {
     let directory = socket_directory(env).await?;
     super::locking::for_server(&directory).await
@@ -65,7 +62,6 @@ fn reported_socket_directory(version: &str) -> Result<std::path::PathBuf> {
         .context("zmx did not report its socket directory")
 }
 
-/// The version `zmx version` reports, such as 1.0.1.
 fn parse_version(version: &str) -> Option<(u32, u32, u32)> {
     let mut parts = reported(version, "zmx")?.split('.').map(|part| {
         let digits = part
@@ -76,7 +72,6 @@ fn parse_version(version: &str) -> Option<(u32, u32, u32)> {
     Some((parts.next()??, parts.next()??, parts.next()??))
 }
 
-/// The value `zmx version` reports for `key`, when it reports one.
 fn reported<'a>(version: &'a str, key: &str) -> Option<&'a str> {
     version
         .lines()
@@ -88,7 +83,6 @@ fn reported<'a>(version: &'a str, key: &str) -> Option<&'a str> {
         })
 }
 
-/// End `session` with everything running in it.
 pub(crate) async fn kill(session: &str) -> Result<()> {
     let mut kill = Command::new(Tool::Zmx.program());
     crate::env::hand_down(kill.as_std_mut());
@@ -137,7 +131,6 @@ pub(crate) fn parse_list(output: &str) -> Vec<(String, Fields)> {
         .collect()
 }
 
-/// The fields of the session `name` among `sessions`, while zmx lists it.
 pub(crate) fn find<'a>(sessions: &'a [(String, Fields)], name: &str) -> Result<Option<&'a Fields>> {
     sessions
         .iter()
@@ -146,7 +139,6 @@ pub(crate) fn find<'a>(sessions: &'a [(String, Fields)], name: &str) -> Result<O
         .transpose()
 }
 
-/// Refuse `sessions` while one of them, whatever its owner, is unreachable.
 fn ensure_reachable(sessions: &[(String, Fields)]) -> Result<()> {
     sessions
         .iter()
@@ -174,12 +166,10 @@ pub(crate) fn field<'a>(fields: &'a Fields, key: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
-/// The label that names the state directory `state` as a session's owner.
 pub(crate) fn state_label(state: &Path) -> Result<String> {
     Ok(format!("shoal.state={}", state_digest(state)?))
 }
 
-/// A whitespace-free canonical directory identity for zmx's labels.
 pub(crate) fn state_digest(state: &Path) -> Result<String> {
     let state = state
         .canonicalize()
@@ -189,7 +179,6 @@ pub(crate) fn state_digest(state: &Path) -> Result<String> {
     )))
 }
 
-/// Sessions this state directory currently owns and that Shoal created.
 /// Older sessions carry neither label, so their origin is unknown.
 fn in_state(fields: &Fields, state_label: &str) -> bool {
     created(fields)
@@ -271,9 +260,8 @@ fn owned_by(fields: &Fields, owner: &super::Owner) -> bool {
     }
 }
 
-/// The space that owns a session: a chat that took over a workspace's
-/// session labels it as its own, and old launchers left the workspace's label
-/// beside the chat's.
+/// A chat that took over a workspace's session labels it as its own, and old
+/// launchers left the workspace's label beside the chat's.
 fn space_owner(fields: &Fields) -> Option<&str> {
     field(fields, CHAT_LABEL).or_else(|| field(fields, WORKSPACE_LABEL))
 }

@@ -1,6 +1,5 @@
 use super::*;
 
-/// What zmx 1.0.1 prints for `zmx version`.
 const VERSION: &str = "zmx\t\t1.0.1\nghostty_vt\tghostty-1.4.1-dev\n\
     socket_dir\t/path with spaces \nlog_dir\t\t/logs\n";
 
@@ -70,7 +69,6 @@ fn session_cleanup_is_scoped_to_sessions_this_state_created() -> Result<()> {
     }
     for labels in [
         format!("{CREATED}\t{}", state_label(&other)?),
-        // Relabelling a session the user opened never makes it Shoal's.
         label.clone(),
         CREATED.into(),
         String::new(),
