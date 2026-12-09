@@ -21,6 +21,7 @@ mod launches;
 mod launches_admission;
 mod launches_chat;
 mod launches_chat_blockers;
+mod launches_commit;
 mod launches_create;
 mod launches_labels;
 mod launches_run;

@@ -5,6 +5,7 @@ use super::Shape;
 fn shape(worktree: bool) -> Shape {
     Shape {
         worktree,
+        branch: true,
         mode: "chat".parse().unwrap(),
         repository: true,
     }

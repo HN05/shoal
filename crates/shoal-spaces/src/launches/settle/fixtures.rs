@@ -17,6 +17,7 @@ pub(super) fn creating() -> Dialogue {
 fn shape(worktree: bool, repository: bool) -> ModeShape {
     ModeShape {
         worktree,
+        branch: true,
         repository,
         weight: Weight::Heavy,
         label: None,

@@ -24,6 +24,12 @@ The mode alone decides whether a start opens a worktree, and no flag
 overrides it. A mode's rules and instructions thus always describe the space
 its agent is in.
 
+A mode also decides whether its new workspace is on a branch or at a commit.
+An agent that only reads the code, such as an auditor, needs neither a branch
+nor setup, so its mode starts it at `--base`, else the default branch's head,
+without them. A start in such a mode that names no branch still gets a
+workspace, where a start in a mode on a branch begins as a chat.
+
 With `--in`, the mode's `worktree` gives the agent its role in an existing
 workspace. A mode that opens a worktree starts the workspace's own agent and
 creates no space. A workspace thus keeps its place, name and links across

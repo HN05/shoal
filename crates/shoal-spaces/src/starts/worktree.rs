@@ -8,7 +8,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use super::{NewSpace, home::Recorded};
 use crate::{
     model::{OpenedWorkspace, Workspace},
-    protocol::{CopySource, CreationOptions, operations::WorkspaceStart},
+    protocol::{CommitStart, CopySource, CreationOptions, operations::WorkspaceStart},
     repository::Selector,
     {
         scope::Caller,
@@ -151,6 +151,10 @@ impl Spaces {
                 self.open_branch_below(daemon, repository, &branch, base, new, parent, caller)
                     .await
             }
+            WorkspaceStart::Commit => {
+                let new = NewWorkspace { parent, ..new };
+                (self.open_at_commit(daemon, repository, base, new)).await
+            }
             WorkspaceStart::Copy {
                 source,
                 branch,
@@ -197,6 +201,32 @@ impl Spaces {
                     .await
             }
         }
+    }
+}
+
+impl Spaces {
+    /// A new workspace at `base`, else at the default branch's head, without
+    /// a branch or setup.
+    async fn open_at_commit(
+        &self,
+        daemon: &dyn Daemon,
+        repository: Selector,
+        base: Option<String>,
+        mut new: NewWorkspace<'_>,
+    ) -> Result<OpenedWorkspace> {
+        ensure!(
+            new.path.is_none() && new.git_profile.is_none(),
+            "a workspace at a commit takes no path or Git profile"
+        );
+        new.options.skip_setup = true;
+        let start = CommitStart::Revision(base);
+        let workspace = self
+            .create_at_commit_start(daemon, repository, start, new)
+            .await?;
+        Ok(OpenedWorkspace {
+            workspace,
+            reused: false,
+        })
     }
 }
 

@@ -96,7 +96,9 @@ The mode decides the kind of space. `--mode` picks the mode, else the mode
 whose `label` the issue or PR carries, else `worker`. `worker` starts in a
 workspace; `chat`, `plan` and `coordinate` start in a chat. A start that names no branch,
 issue, PR or copy begins as a chat in its mode. `shoal convert workspace`
-makes it a workspace once the work is known.
+makes it a workspace once the work is known. A mode with `branch = false`
+instead starts a workspace at `--base`, else the default branch's head,
+without a branch or setup.
 
 `--name` names the new space. Without it, the space takes the title of its
 issue or PR, else its branch. `--base` takes a Git ref or a space, by number

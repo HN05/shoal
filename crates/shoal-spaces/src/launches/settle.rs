@@ -300,7 +300,7 @@ impl Spaces {
         let configured = mode::configured(&launch, &mode, &modes)?;
         let found = (self.mode_repository(daemon, &mut launch, configured, found, round)).await?;
         let worker = mode::starts_workspace(configured);
-        if worker && workspace.is_none() {
+        if mode::picks_branch(configured) && workspace.is_none() {
             let asks = round.asks.picks && found.is_some();
             settled!(
                 self.open_source(daemon, &launch, found.as_ref(), asks, round)

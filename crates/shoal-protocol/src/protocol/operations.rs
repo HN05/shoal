@@ -195,6 +195,10 @@ pub enum WorkspaceStart {
     Typed(String),
     /// An existing branch, local or remote, reopening the workspace on it.
     Branch(String),
+    /// A new workspace at the request's `base`, else at the default
+    /// branch's head, without a branch or setup; it takes no path or Git
+    /// profile.
+    Commit,
     /// PR `url`'s head, at a commit, reopening the workspace made for the
     /// PR; it takes no base, path or Git profile.
     PullHead {

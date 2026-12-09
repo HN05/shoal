@@ -12,11 +12,16 @@ use crate::{
     protocol::ConfigTarget,
     scope::Caller,
 };
-use shoal_core::launches::{self, shape::SpaceSource};
+use shoal_core::launches::{
+    self,
+    shape::{LaunchSpace, SpaceSource},
+};
 
 pub struct Shape {
     /// Whether it opens a worktree for its space.
     pub worktree: bool,
+    /// Whether a new worktree is on a branch, rather than at a commit.
+    pub branch: bool,
     pub mode: ModeName,
     pub repository: bool,
 }
@@ -91,11 +96,12 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Shape> {
         launches::ensure_mode_fits(launch, &mode)?;
-        let space = self
+        let LaunchSpace { space, branch } = self
             .launch_mode_space(daemon, launch, &mode, caller)
             .await?;
         Ok(Shape {
             worktree: space.worktree,
+            branch,
             mode,
             repository: space.repository,
         })
@@ -109,14 +115,14 @@ impl Spaces {
         launch: &Launch,
         mode: &ModeName,
         caller: &Caller,
-    ) -> Result<ModeSpace> {
+    ) -> Result<LaunchSpace> {
         match launches::shape::space_source(launch, mode) {
-            SpaceSource::Decided(space) => Ok(space),
+            SpaceSource::Decided(space) => Ok(space.into()),
             SpaceSource::Workspace(workspace) => {
                 let modes =
                     (self.target_modes(daemon, ConfigTarget::Space(workspace.clone()))).await?;
                 launches::shape::ensure_worktree_mode(&modes, mode)?;
-                Ok(ModeSpace::WORKSPACE)
+                Ok(ModeSpace::WORKSPACE.into())
             }
             SpaceSource::Modes => {
                 let modes = self.launch_modes(daemon, launch, caller).await?;

@@ -124,8 +124,8 @@ impl Spaces {
         let Some(mode) = &launch.mode else {
             return Ok(true);
         };
-        let space = self.launch_mode_space(daemon, launch, mode, caller).await?;
-        Ok(space.worktree)
+        let launched = self.launch_mode_space(daemon, launch, mode, caller).await?;
+        Ok(launched.space.worktree)
     }
 
     /// Links it as related. The space started whatever happens here, so a

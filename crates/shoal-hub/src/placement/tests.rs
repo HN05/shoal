@@ -337,6 +337,7 @@ async fn a_start_goes_to_the_one_machine_where_its_label_selects_a_mode() {
     let review = Mode {
         name: "review".into(),
         worktree: false,
+        branch: true,
         repository: true,
         label: Some("review".into()),
         weight: Weight::Light,

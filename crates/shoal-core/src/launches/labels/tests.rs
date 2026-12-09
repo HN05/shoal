@@ -31,6 +31,7 @@ fn an_items_labels_name_its_mode() {
 fn only_modes_that_fit_the_arguments_count_their_labels() {
     let shape = |worktree, label: &str| ModeShape {
         worktree,
+        branch: true,
         repository: true,
         weight: Weight::Heavy,
         label: Some(label.into()),

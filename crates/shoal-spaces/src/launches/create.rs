@@ -44,6 +44,7 @@ impl Spaces {
             .await?;
         let shape = Shape {
             worktree: true,
+            branch: true,
             mode: ModeName::DEFAULT,
             repository: true,
         };

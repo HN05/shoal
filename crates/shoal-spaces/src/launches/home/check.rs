@@ -51,7 +51,7 @@ impl Spaces {
         };
         let Settled { repo, creation, .. } = settled;
         match (repo, creation) {
-            (Some(repo), Some(creation)) => {
+            (Some(repo), Some(creation)) if !creation.at_commit => {
                 let reopened = self.reopened_workspace(daemon, &repo, &creation).await?;
                 (self.check_new_worktree(daemon, launch, (repo, creation), caller)).await?;
                 Ok(reopened)

@@ -9,11 +9,21 @@ use crate::{
     model::Workspace,
 };
 
-pub fn ensure_fits(launch: &Launch, worktree: bool, mode: Option<&ModeName>) -> Result<()> {
+/// Refuses what the space of a mode with `worktree`, on a `branch` or at a
+/// commit, cannot take.
+pub fn ensure_fits(
+    launch: &Launch,
+    (worktree, branch): (bool, bool),
+    mode: Option<&ModeName>,
+) -> Result<()> {
     // A space with a worktree takes every argument one without does, but an
     // existing one none that names what a new space starts as.
     if worktree {
-        return ensure_worker_fits(launch);
+        ensure_worker_fits(launch)?;
+        return match branch || launch.in_workspace.is_some() {
+            true => Ok(()),
+            false => ensure_commit_fits(launch, mode),
+        };
     }
     let replaces = launch.replace.then_some("--replace");
     let hint = "start it in a mode that opens a worktree, such as -m worker";
@@ -47,6 +57,45 @@ pub fn ensure_in_fits(launch: &Launch) -> Result<()> {
         "a start with --in starts in the workspace's repository; drop the repository"
     );
     Ok(())
+}
+
+/// A new workspace at a commit takes `--base` as its commit, and nothing
+/// that names or places a branch.
+fn ensure_commit_fits(launch: &Launch, mode: Option<&ModeName>) -> Result<()> {
+    let Some(flag) = branch_flags(launch).first().copied() else {
+        return Ok(());
+    };
+    let mode = mode.map_or_else(String::new, |mode| format!(" {mode}"));
+    anyhow::bail!(
+        "{flag} does not apply to a workspace at a commit, which mode{mode} starts; name the commit with --base"
+    )
+}
+
+/// What names or places a new workspace's branch, which a workspace at a
+/// commit cannot take.
+pub(crate) fn branch_flags(launch: &Launch) -> Vec<&'static str> {
+    [
+        ("--branch", launch.branch.is_some()),
+        ("--issue", launch.issue.is_some()),
+        ("--pr", launch.pr.is_some()),
+        ("--ci", launch.ci.is_some()),
+        (
+            "an issue",
+            named_issue(launch).is_ok_and(|issue| issue.is_some()),
+        ),
+        ("a PR or branch link", links_branch(launch)),
+        (
+            "a CI run link",
+            matches!(launch.target, Some(StartTarget::Run(_))),
+        ),
+        ("--path", launch.path.is_some()),
+        ("--git-profile", launch.git_profile.is_some()),
+        ("--copy", launch.copy.is_some()),
+        ("--checkpoint", launch.checkpoint.is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(flag, set)| set.then_some(flag))
+    .collect()
 }
 
 fn ensure_worker_fits(launch: &Launch) -> Result<()> {

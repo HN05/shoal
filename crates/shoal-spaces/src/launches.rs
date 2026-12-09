@@ -118,7 +118,7 @@ impl Spaces {
             .await?;
         let run = launches::run::settled_run(&launch).cloned();
         let shape = self.launch_shape(&**daemon, &launch, caller).await?;
-        launches::ensure_fits(&launch, shape.worktree, Some(&shape.mode))?;
+        launches::ensure_fits(&launch, (shape.worktree, shape.branch), Some(&shape.mode))?;
         (self.ensure_machine_admits(&**daemon, &launch, &shape, caller)).await?;
         self.authorize_setup(&**daemon, &launch, caller).await?;
         let manual = source == LaunchSource::Manual;

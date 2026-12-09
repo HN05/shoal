@@ -18,6 +18,7 @@ fn mode(name: &str, worktree: bool, weight: Weight, label: Option<&str>) -> Mode
     Mode {
         name: name.into(),
         worktree,
+        branch: true,
         repository: true,
         label: label.map(Into::into),
         weight,
@@ -117,6 +118,7 @@ fn labels_select_only_the_modes_the_start_fits() {
     let start = request(AgentStart {
         fit: Fit {
             worktree: Some(true),
+            branch: None,
             repository: Some(true),
         },
         ..labelled(&["needs-plan"])
@@ -124,6 +126,27 @@ fn labels_select_only_the_modes_the_start_fits() {
     let plan = mode("plan", false, Weight::Light, Some("needs-plan"));
     let machine = machine("server", vec![worker(), plan]);
     assert_eq!(start.weight_on(&machine), Ok(Weight::Heavy));
+}
+
+#[test]
+fn labels_select_no_mode_at_a_commit_for_a_start_on_a_branch() {
+    let on_branch = |branch| {
+        request(AgentStart {
+            fit: Fit {
+                worktree: Some(true),
+                branch,
+                repository: Some(true),
+            },
+            ..labelled(&["audit"])
+        })
+    };
+    let audit = Mode {
+        branch: false,
+        ..mode("audit", true, Weight::Light, Some("audit"))
+    };
+    let machine = machine("server", vec![worker(), audit]);
+    assert_eq!(on_branch(Some(true)).weight_on(&machine), Ok(Weight::Heavy));
+    assert_eq!(on_branch(None).weight_on(&machine), Ok(Weight::Light));
 }
 
 #[test]
@@ -233,6 +256,7 @@ fn a_named_mode_fits_only_where_it_starts_the_space_the_start_calls_for() {
         mode: Some("review".into()),
         fit: Fit {
             worktree: None,
+            branch: None,
             repository: Some(true),
         },
         ..AgentStart::default()
@@ -269,6 +293,7 @@ fn the_repositorys_definition_decides_the_space_before_the_global_one_its_weight
             mode: Some("review".into()),
             fit: Fit {
                 worktree: None,
+                branch: None,
                 repository: Some(repository),
             },
             ..AgentStart::default()

@@ -141,6 +141,29 @@ async fn a_terminal_start_picks_its_mode_source_and_agent() {
     assert_eq!(start.launch.mode, Some(ModeName::DEFAULT));
 }
 
+/// A terminal start in a mode whose workspaces are at a commit asks for no
+/// source, since its workspace has no branch to pick.
+#[tokio::test]
+async fn a_terminal_start_at_a_commit_picks_no_source() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    manager.publish_config(global_config(
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [modes.inspect]\nbranch = false\n[agents.claude]\ncommand = ['sh']\n",
+    ));
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            mode: Some("inspect".into()),
+            agent: Some("claude".into()),
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: terminal(Starts::Agent),
+    };
+    let settled = start.settled().await;
+    assert_eq!(settled.mode, ModeName::from("inspect"));
+}
+
 /// A bare start outside a checkout on a terminal picks its mode first,
 /// among this machine's, and its repository only where that mode has one.
 #[tokio::test]

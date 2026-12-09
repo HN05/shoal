@@ -108,6 +108,7 @@ pub(crate) fn launching(agents: &[&str]) -> Launches {
     let mode = |name: &str, worktree, repository, weight| Mode {
         name: name.into(),
         worktree,
+        branch: true,
         repository,
         label: None,
         weight,

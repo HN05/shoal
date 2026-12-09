@@ -114,6 +114,9 @@ with no branch and nothing to push. Use one to compare with another commit, or
 to read and run older code without touching the parent's worktree.
 
 `--no-branch` takes no `--branch`, `--issue`, `--path` or `--git-profile`.
+`shoal start` in a mode with
+[`branch = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
+starts its agent in a new workspace at a commit, without setup.
 
 ### Starting commit
 

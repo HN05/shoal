@@ -32,3 +32,16 @@ fn config_cannot_change_the_review_mode() {
     );
     assert!(ensure_startable(&ModeName::REVIEW).is_ok());
 }
+
+#[test]
+fn the_worker_always_starts_on_a_branch() {
+    let refused = crate::config::repo::parse("[modes.worker]\nbranch = false\n")
+        .and_then(|layer| super::validate(&layer))
+        .unwrap_err();
+    assert!(
+        format!("{refused:#}").contains("modes.worker.branch must be true"),
+        "{refused:#}"
+    );
+    let inspect = crate::config::repo::parse("[modes.inspect]\nbranch = false\n").unwrap();
+    super::validate(&inspect).unwrap();
+}

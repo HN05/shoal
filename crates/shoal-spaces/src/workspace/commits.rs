@@ -84,7 +84,8 @@ impl Spaces {
         Ok(workspace)
     }
 
-    async fn create_at_commit_start(
+    /// A pending `new` waits for its preparation to create its worktree.
+    pub(crate) async fn create_at_commit_start(
         &self,
         daemon: &dyn Daemon,
         repository: crate::repository::Selector,

@@ -60,6 +60,7 @@ fn launches(agents: &[&str]) -> Launches {
     let mode = |name: &str, worktree, repository, weight| Mode {
         name: name.into(),
         worktree,
+        branch: true,
         repository,
         label: None,
         weight,
@@ -649,6 +650,7 @@ fn a_start_takes_the_weight_of_the_mode_each_machine_resolves() {
                 modes.push(Mode {
                     name: "review".into(),
                     worktree: false,
+                    branch: true,
                     repository: true,
                     label: None,
                     weight,

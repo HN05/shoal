@@ -4692,6 +4692,7 @@
             "default_agent": "claude",
             "modes": [
               {
+                "branch": true,
                 "label": "planned",
                 "name": "worker",
                 "repository": true,
@@ -4699,6 +4700,7 @@
                 "worktree": true
               },
               {
+                "branch": true,
                 "name": "chat",
                 "repository": false,
                 "weight": "light",
@@ -7054,6 +7056,7 @@
         "memory_free": 13,
         "modes": [
           {
+            "branch": true,
             "label": "planned",
             "name": "worker",
             "repository": true,
@@ -7061,6 +7064,7 @@
             "worktree": true
           },
           {
+            "branch": true,
             "name": "chat",
             "repository": false,
             "weight": "light",
@@ -10104,6 +10108,7 @@
             "default_agent": "claude",
             "modes": [
               {
+                "branch": true,
                 "label": "planned",
                 "name": "worker",
                 "repository": true,
@@ -10111,6 +10116,7 @@
                 "worktree": true
               },
               {
+                "branch": true,
                 "name": "chat",
                 "repository": false,
                 "weight": "light",

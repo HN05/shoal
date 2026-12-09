@@ -23,7 +23,7 @@ fn issue(number: &str) -> Option<ItemChoice> {
 
 #[test]
 fn a_start_refuses_flags_its_kind_of_space_cannot_use() {
-    let chat = |launch: Launch| ensure_fits(&launch, false, Some(&"plan".into()));
+    let chat = |launch: Launch| ensure_fits(&launch, (false, true), Some(&"plan".into()));
     let talk = launch(Some("repo"), |launch| {
         launch.issue = issue("7");
         launch.name = Some("talk".into());
@@ -62,7 +62,7 @@ fn a_start_refuses_flags_its_kind_of_space_cannot_use() {
             "{error}"
         );
     }
-    let workspace = |launch: Launch| ensure_fits(&launch, true, Some(&"worker".into()));
+    let workspace = |launch: Launch| ensure_fits(&launch, (true, true), Some(&"worker".into()));
     workspace(launch(Some("repo"), |launch| {
         launch.branch = Some("topic".into());
         launch.base = Some("main".into());
@@ -76,7 +76,7 @@ fn a_start_refuses_flags_its_kind_of_space_cannot_use() {
 
 #[test]
 fn a_workspaces_worker_refuses_what_only_a_new_space_takes() {
-    let worker = |launch: Launch| ensure_fits(&launch, true, Some(&"worker".into()));
+    let worker = |launch: Launch| ensure_fits(&launch, (true, true), Some(&"worker".into()));
     worker(in_workspace(|launch| {
         launch.blockers = vec!["12".into()];
         launch.fork = Some("session".into());
@@ -345,4 +345,40 @@ fn the_setup_mode_starts_only_with_its_own_commands() {
     let setup = launch(Some("app"), |launch| launch.mode = Some(ModeName::SETUP));
     let error = ensure_arguments_fit(&setup).unwrap_err();
     assert!(error.to_string().contains("shoal config setup"), "{error}");
+}
+
+#[test]
+fn a_workspace_at_a_commit_takes_its_base_and_nothing_that_names_a_branch() {
+    let at_commit = |launch: Launch| ensure_fits(&launch, (true, false), Some(&"inspect".into()));
+    at_commit(launch(Some("repo"), |launch| {
+        launch.base = Some("v1.2".into());
+        launch.name = Some("Audit".into());
+    }))
+    .unwrap();
+    let named = [
+        (
+            launch(Some("repo"), |l| l.branch = Some("topic".into())),
+            "--branch",
+        ),
+        (launch(Some("repo"), |l| l.issue = issue("7")), "--issue"),
+        (launch(Some("37"), |_| {}), "an issue"),
+        (launch(Some("repo"), |l| l.pr = issue("8")), "--pr"),
+        (
+            launch(Some("https://forge.example/o/r/pulls/8"), |_| {}),
+            "a PR or branch link",
+        ),
+        (
+            launch(Some("repo"), |l| l.path = Some("/work".into())),
+            "--path",
+        ),
+    ];
+    for (launch, flag) in named {
+        let error = at_commit(launch).unwrap_err().to_string();
+        assert!(
+            error.starts_with(&format!("{flag} ")) && error.contains("mode inspect"),
+            "{error}"
+        );
+    }
+    // The worker of an existing workspace keeps that workspace's head.
+    at_commit(in_workspace(|_| {})).unwrap();
 }

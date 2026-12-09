@@ -122,10 +122,19 @@ pub(super) fn starts_workspace(configured: Option<&ModeShape>) -> bool {
     configured.is_some_and(|mode| mode.worktree)
 }
 
+/// Whether a mode so defined starts a new workspace on a branch, which the
+/// caller may pick, rather than at a commit.
+pub(super) fn picks_branch(configured: Option<&ModeShape>) -> bool {
+    configured.is_some_and(|mode| mode.worktree && mode.branch)
+}
+
 /// Refuse what the space `mode` starts cannot take.
 pub(super) fn ensure_fits(launch: &Launch, mode: &ModeName, modes: &ModeShapes) -> Result<()> {
     match configured(launch, mode, modes)? {
-        Some(configured) => launches::ensure_fits(launch, configured.worktree, Some(mode)),
+        Some(configured) => {
+            let space = (configured.worktree, configured.branch);
+            launches::ensure_fits(launch, space, Some(mode))
+        }
         None => Ok(()),
     }
 }

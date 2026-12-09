@@ -64,9 +64,35 @@ fn a_mode_pick_offers_the_fitting_modes_with_the_usual_one_first() {
     let chats = ModeFit {
         worktree: Some(false),
         repository: Some(true),
+        ..ModeFit::default()
     };
     let chats = picked_mode(&modes, chats, None).unwrap();
     assert_eq!(offered(chats), ["chat", "plan"]);
+}
+
+/// A start that names or places a branch is offered no mode whose
+/// workspace is at a commit, which would refuse it.
+#[test]
+fn a_mode_pick_for_a_branch_offers_no_mode_at_a_commit() {
+    let mut modes = modes();
+    let at_commit = ModeShape {
+        branch: false,
+        ..modes["worker"].clone()
+    };
+    modes.insert("inspect".to_owned(), at_commit);
+    let workspaces = ModeFit {
+        worktree: Some(true),
+        repository: Some(true),
+        ..ModeFit::default()
+    };
+    let any = picked_mode(&modes, workspaces, None).unwrap();
+    assert_eq!(offered(any), ["worker", "hotfix", "inspect"]);
+    let on_branch = ModeFit {
+        branch: Some(true),
+        ..workspaces
+    };
+    let picked = picked_mode(&modes, on_branch, None).unwrap();
+    assert_eq!(offered(picked), ["worker", "hotfix"]);
 }
 
 /// A reviewer's mode is never offered, so a start whose arguments fit only
@@ -79,6 +105,7 @@ fn a_mode_pick_never_offers_the_review_mode() {
     let workspaces = ModeFit {
         worktree: Some(true),
         repository: Some(true),
+        ..ModeFit::default()
     };
     let picked = picked_mode(&modes, workspaces, None).unwrap();
     assert_eq!(offered(picked), ["worker", "hotfix"]);
@@ -110,6 +137,7 @@ fn a_mode_pick_among_labelled_modes_offers_those() {
     let workspaces = ModeFit {
         worktree: Some(true),
         repository: None,
+        ..ModeFit::default()
     };
     let only = picked_mode(&modes, workspaces, Some(&labelled)).unwrap();
     assert!(matches!(only, Step::Settled(mode) if mode == ModeName::DEFAULT));

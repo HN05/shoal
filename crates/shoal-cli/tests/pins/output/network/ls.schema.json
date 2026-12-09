@@ -349,6 +349,9 @@
     },
     "Mode": {
       "properties": {
+        "branch": {
+          "type": "boolean"
+        },
         "label": {
           "type": [
             "string",
@@ -371,6 +374,7 @@
       "required": [
         "name",
         "worktree",
+        "branch",
         "repository",
         "weight"
       ],

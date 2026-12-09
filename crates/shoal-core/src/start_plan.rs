@@ -37,6 +37,9 @@ pub struct Creation {
     pub typed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<shoal_refs::CommitId>,
+    /// At `base` without a branch, for a mode whose workspaces have none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub at_commit: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -47,7 +50,8 @@ pub struct CopyCreation {
 
 impl Creation {
     pub fn unsettled(&self) -> bool {
-        self.branch.is_none()
+        !self.at_commit
+            && self.branch.is_none()
             && self.existing.is_none()
             && self.pull_head.is_none()
             && self.copy.is_none()
@@ -78,8 +82,10 @@ impl Creation {
             copy,
             typed,
             files,
+            at_commit,
         } = self;
         let start = match (pull_head, existing, copy) {
+            _ if at_commit => WorkspaceStart::Commit,
             (Some(head), ..) => WorkspaceStart::PullHead {
                 url: match &pr {
                     Some(crate::forge::items::reference::ItemInput::Url(url)) => url.clone(),

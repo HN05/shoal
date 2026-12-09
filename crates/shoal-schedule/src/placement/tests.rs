@@ -35,6 +35,7 @@ fn snapshot(agents: &[&str]) -> Snapshot {
                     modes: vec![Mode {
                         name: "chat".into(),
                         worktree: false,
+                        branch: true,
                         repository: false,
                         label: None,
                         weight: Weight::Light,

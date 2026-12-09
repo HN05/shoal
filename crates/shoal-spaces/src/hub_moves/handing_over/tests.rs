@@ -56,6 +56,7 @@ async fn a_chat_in_a_repository_hands_over_needing_a_mode_in_one_of_any_kind() {
     let fit = start.agent.map(|start| start.fit);
     let in_repository = Fit {
         worktree: None,
+        branch: None,
         repository: Some(true),
     };
     assert_eq!(fit, Some(in_repository));

@@ -25,6 +25,7 @@
           "memory_free": 3,
           "modes": [
             {
+              "branch": true,
               "label": "planned",
               "name": "worker",
               "repository": true,
@@ -32,6 +33,7 @@
               "worktree": true
             },
             {
+              "branch": true,
               "name": "chat",
               "repository": false,
               "weight": "light",
@@ -51,6 +53,7 @@
               },
               "modes": [
                 {
+                  "branch": true,
                   "label": "planned",
                   "name": "worker",
                   "repository": true,
@@ -58,6 +61,7 @@
                   "worktree": true
                 },
                 {
+                  "branch": true,
                   "name": "chat",
                   "repository": false,
                   "weight": "light",

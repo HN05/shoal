@@ -32,6 +32,9 @@ pub(super) const RULES_DIR: &str = "rules";
 pub struct ModeConfig {
     #[option(default = true)]
     pub(crate) worktree: Option<bool>,
+    /// False opens a new workspace at a commit, without a branch or setup.
+    #[option(default = true)]
+    pub(crate) branch: Option<bool>,
     /// Only a mode without a worktree may have none.
     #[option(default = true)]
     pub(crate) repository: Option<bool>,
@@ -64,6 +67,7 @@ pub struct RuleConfig {
 pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
     let mode = |name: &ModeName, worktree, shared: &[ModeName], instructions: &str| ModeConfig {
         worktree: Some(worktree),
+        branch: None,
         repository: None,
         rules: std::iter::once(WORK_RULE)
             .chain(shared.iter().chain([name]).map(ModeName::as_str))
@@ -138,6 +142,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
 fn review_mode() -> ModeConfig {
     ModeConfig {
         worktree: Some(true),
+        branch: None,
         repository: None,
         rules: vec![REVIEW_RULE.to_owned()],
         instructions: Some(include_str!("modes/review.md").to_owned()),
@@ -191,14 +196,20 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
         );
     }
     let default = ModeName::DEFAULT;
-    let default_worktree = config
-        .modes
-        .get(default.as_str())
-        .and_then(|mode| mode.worktree);
+    let default_mode = config.modes.get(default.as_str());
     ensure!(
-        default_worktree.is_none_or(|worktree| worktree),
+        default_mode
+            .and_then(|mode| mode.worktree)
+            .is_none_or(|worktree| worktree),
         "modes.{default}.worktree must be true: shoal start without --mode opens a \
          worktree; define another mode for chats"
+    );
+    ensure!(
+        default_mode
+            .and_then(|mode| mode.branch)
+            .is_none_or(|branch| branch),
+        "modes.{default}.branch must be true: shoal start without --mode opens a \
+         workspace on a branch; define another mode for workspaces at a commit"
     );
     for name in config.rules.keys() {
         crate::validate::name("rule", name)?;
@@ -248,6 +259,7 @@ pub fn get<'a, M>(modes: &'a BTreeMap<String, M>, name: &ModeName) -> Result<&'a
 pub fn shapes(modes: &BTreeMap<String, Mode>) -> ModeShapes {
     let shape = |mode: &Mode| ModeShape {
         worktree: mode.worktree,
+        branch: mode.branch,
         repository: mode.repository,
         weight: mode.weight,
         label: mode.label.clone(),
@@ -261,6 +273,7 @@ pub fn placed(modes: &BTreeMap<String, Mode>) -> Vec<placement::Mode> {
     let placed = |(name, mode): (&String, &Mode)| placement::Mode {
         name: name.clone(),
         worktree: mode.worktree,
+        branch: mode.branch,
         repository: mode.repository,
         label: mode.label.clone(),
         weight: mode.weight,

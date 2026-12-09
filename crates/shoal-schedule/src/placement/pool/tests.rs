@@ -39,6 +39,7 @@ fn launches() -> Launches {
     let mode = |name: &str, worktree, weight| Mode {
         name: name.into(),
         worktree,
+        branch: true,
         repository: true,
         label: None,
         weight,

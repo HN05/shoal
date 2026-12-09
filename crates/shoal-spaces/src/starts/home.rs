@@ -57,9 +57,10 @@ impl Spaces {
                 self.pull_workspace(repository, url, head.number).await?
             }
             WorkspaceStart::Workspace(workspace) => Some(self.workspace(workspace).await?),
-            WorkspaceStart::Name(_) | WorkspaceStart::Typed(_) | WorkspaceStart::Copy { .. } => {
-                None
-            }
+            WorkspaceStart::Name(_)
+            | WorkspaceStart::Typed(_)
+            | WorkspaceStart::Commit
+            | WorkspaceStart::Copy { .. } => None,
         };
         Ok(reopened.map(|workspace| workspace.id))
     }

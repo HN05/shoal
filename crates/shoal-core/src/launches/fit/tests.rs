@@ -37,3 +37,22 @@ fn a_numbered_item_blocker_takes_a_mode_in_a_repository_with_or_without_a_worktr
     let url = fit(&blocked("https://forge.example/o/r/issues/41")).unwrap();
     assert_eq!((url.worktree, url.repository), (None, None));
 }
+
+#[test]
+fn a_start_that_names_a_branch_takes_only_modes_on_a_branch() {
+    let on_pr = Launch {
+        target: Some("https://forge.example/o/r/pulls/8".parse().unwrap()),
+        ..Launch::default()
+    };
+    assert_eq!(fit(&on_pr).unwrap().branch, Some(true));
+    let on_issue = Launch {
+        target: Some("37".parse().unwrap()),
+        ..Launch::default()
+    };
+    assert_eq!(fit(&on_issue).unwrap().branch, Some(true));
+    let at_base = Launch {
+        base: Some("v1.2".into()),
+        ..Launch::default()
+    };
+    assert_eq!(fit(&at_base).unwrap().branch, None);
+}

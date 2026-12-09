@@ -46,6 +46,7 @@ impl Spaces {
                 mode: Some(mode.to_string()),
                 fit: Fit {
                     worktree: None,
+                    branch: None,
                     repository: Some(space.repository_id().is_some()),
                 },
                 ..AgentStart::default()

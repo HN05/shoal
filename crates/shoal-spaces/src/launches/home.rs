@@ -125,6 +125,11 @@ impl Spaces {
         reading: Reading,
         caller: &Caller,
     ) -> Result<Settling> {
+        if shape.worktree && !shape.branch {
+            return self
+                .settle_at_commit(daemon, launch, shape, reading, caller)
+                .await;
+        }
         if shape.worktree {
             return self.settle_workspace(daemon, launch, reading, caller).await;
         }
@@ -143,6 +148,31 @@ impl Spaces {
         Ok(Settling::New(Box::new(Settled {
             repo: Some(repo),
             creation: None,
+            issue,
+        })))
+    }
+
+    /// For a shape whose worktree is at a commit: the repository and issue
+    /// as a chat's, with a worktree at the launch's base.
+    async fn settle_at_commit(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        shape: &Shape,
+        reading: Reading,
+        caller: &Caller,
+    ) -> Result<Settling> {
+        let (repo, issue) = self
+            .settle_checkout(daemon, launch, shape, reading, caller)
+            .await?;
+        let creation = Creation {
+            base: launch.base.clone(),
+            at_commit: true,
+            ..Creation::default()
+        };
+        Ok(Settling::New(Box::new(Settled {
+            repo: Some(repo),
+            creation: Some(creation),
             issue,
         })))
     }

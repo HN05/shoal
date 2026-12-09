@@ -8,10 +8,27 @@ use crate::{
     protocol::ConfigTarget,
 };
 
+/// The space a mode starts, and whether a new worktree of it is on a branch
+/// rather than at a commit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LaunchSpace {
+    pub space: ModeSpace,
+    pub branch: bool,
+}
+
+impl From<ModeSpace> for LaunchSpace {
+    fn from(space: ModeSpace) -> Self {
+        Self {
+            space,
+            branch: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpaceSource<'a> {
-    /// The default mode always exists and always opens a worktree, so it reads
-    /// no settings.
+    /// The default mode always exists and always opens a worktree on a
+    /// branch, so it reads no settings.
     Decided(ModeSpace),
     Workspace(&'a SpaceSelector),
     Modes,
@@ -30,11 +47,15 @@ pub fn space_source<'a>(launch: &'a Launch, mode: &ModeName) -> SpaceSource<'a> 
     }
 }
 
-pub fn mode_space(modes: &ModeShapes, mode: &ModeName) -> Result<ModeSpace> {
+pub fn mode_space(modes: &ModeShapes, mode: &ModeName) -> Result<LaunchSpace> {
     let found = modes::get(modes, mode)?;
-    Ok(ModeSpace {
+    let space = ModeSpace {
         worktree: found.worktree,
         repository: found.repository,
+    };
+    Ok(LaunchSpace {
+        space,
+        branch: found.branch,
     })
 }
 
