@@ -400,7 +400,7 @@ fn each_entry_passed_over_names_what_holds_it() {
             .map(|(id, held)| (id.to_string(), held.clone()))
             .collect()
     };
-    // Fixed limits: the repository's, then the machine's once it fills.
+    // Counts: the repository's, then the machine's once it fills.
     let queue = waiting(&[("a1", "a"), ("b1", "b"), ("b2", "b")]);
     let fixed = limits(Some(2), &[("a", Some(1))]);
     assert_eq!(
