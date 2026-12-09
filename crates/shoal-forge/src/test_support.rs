@@ -163,7 +163,7 @@ pub fn repo_on(
 /// A token that is always the one it holds.
 pub struct Fixed(pub &'static str);
 
-impl crate::transport::account::Token for Fixed {
+impl shoal_forge_types::transport::account::Token for Fixed {
     fn fetch(&self) -> futures_util::future::BoxFuture<'_, anyhow::Result<String>> {
         Box::pin(async move { Ok(self.0.to_owned()) })
     }
@@ -176,10 +176,10 @@ pub fn client() -> shoal_http::Client {
 
 /// An agent account whose token for `server`'s host is `token`.
 pub fn agent_on(server: &Server, token: &'static str) -> crate::transport::account::Account {
-    let mut logins = crate::transport::account::Logins::default();
+    let mut logins = shoal_forge_types::transport::account::Logins::default();
     logins.insert(
         &server.host,
-        crate::transport::account::Login {
+        shoal_forge_types::transport::account::Login {
             token: Box::new(Fixed(token)),
             email: None,
         },

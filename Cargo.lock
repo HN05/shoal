@@ -3911,6 +3911,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64",
+ "futures-util",
  "rusqlite",
  "schemars 1.2.3",
  "serde",
@@ -3920,6 +3921,7 @@ dependencies = [
  "shoal-states",
  "shoal-text",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

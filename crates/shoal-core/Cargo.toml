@@ -40,7 +40,6 @@ rustix = { workspace = true, features = ["fs", "param", "process", "pty", "stdio
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
-shoal-forge.workspace = true
 shoal-forge-types.workspace = true
 shoal-http.workspace = true
 shoal-protocol.workspace = true

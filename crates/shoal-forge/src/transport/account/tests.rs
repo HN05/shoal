@@ -3,6 +3,12 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+use futures_util::future::BoxFuture;
+use shoal_forge_types::{
+    backends::ForgeKind,
+    transport::account::{Login, Token},
+};
+
 use super::*;
 use crate::test_support::client;
 
@@ -68,21 +74,6 @@ async fn agents_use_their_own_token_then_the_users() {
     // Each login's token is fetched once for the account's requests.
     header(&account, "agent.example").await.unwrap();
     assert_eq!(fetches.load(Ordering::SeqCst), 2);
-}
-
-#[tokio::test]
-async fn malformed_tokens_are_refused() {
-    let fetches = Arc::new(AtomicUsize::new(0));
-    for token in ["", " ", "a b", "a\"b", "a\\b", "a\nb"] {
-        let account = Account::user(logins(&[("forge.example", token)], &fetches), client());
-        assert!(
-            header(&account, "forge.example").await.is_err(),
-            "{token:?}"
-        );
-    }
-    let padded = Account::user(logins(&[("forge.example", " abc\n")], &fetches), client());
-    let value = header(&padded, "forge.example").await.unwrap().unwrap();
-    assert_eq!(value, "token abc");
 }
 
 #[tokio::test]

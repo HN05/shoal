@@ -9,8 +9,10 @@ use serde::{Deserialize, Serialize};
 use super::values::Values;
 use crate::forge::backends::ForgeKind;
 use crate::value::{self, Value};
-use shoal_forge::transport::account::{Login, Logins, Missing, Token};
-use shoal_forge_types::transport::backend::SignIn;
+use shoal_forge_types::transport::{
+    account::{Login, Logins, Missing, Token},
+    backend::SignIn,
+};
 
 #[derive(Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(transparent)]
