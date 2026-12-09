@@ -115,7 +115,8 @@ overrides the route a machine joined by.
 
 The hub gives each machine and device an ID and a number at pairing. The
 number is the smallest one free, as a space's is. `shoal network ls` lists them
-with their number, name, kind, Shoal version and when each was last seen. For
+with their number, name, kind, Shoal version, stage in the hub's
+[rollout](#update-the-hub) and when each was last seen. For
 each machine, it shows its [availability](#availability). For a connected
 machine, it also shows what it last reported for [placement](#placement),
 with the agents it can launch, `capacity` in `--json`, and its speed at each
@@ -174,16 +175,44 @@ and escalations.
 
 ## Update the hub
 
-The hub updates the way it was installed. A Homebrew installation updates with
-`brew upgrade hn05/tap/shoal` on the hub. A downloaded binary updates with
-`shoal update` on the hub or on any machine joined to it, whichever way that
-machine was installed. `--version` names the hub's release, older or newer,
-with the checks [`shoal update`](install.md#update-a-downloaded-binary) makes.
-A hub that Homebrew installed refuses it. The
+The hub rolls each new release out to the network. A rollout starts from
+`shoal update` on the hub or on any machine joined to it, from the hub's
+hourly [automatic update](install.md#automatic-updates), or once
+`brew upgrade hn05/tap/shoal` replaced the binary of a hub that Homebrew
+installed. A joined machine never starts one. `--version` names the hub's
+release, older or newer, with the checks
+[`shoal update`](install.md#update-a-downloaded-binary) makes. The
 [`daemon` permission](modes.md#permitted-actions) governs `shoal update`.
 
-A managed daemon restarts on the new release once idle. `shoal update` says
-when a foreground daemon needs a restart.
+`shoal update` returns once the hub recorded the rollout. It prints the
+release and each machine's stage, which `--json` gives as `rollout`. A
+request for the release the hub runs ends a stage under way, and one for
+another release replaces its target and stages again.
+
+### The stage
+
+The hub first stages the release itself, then sends each connected machine a
+notice of it, signed with its key. A machine whose link opens during the stage
+gets the notice then. Each machine reports one of these stages:
+
+- `staged`: it downloaded and checked the release into its state directory,
+  without replacing its binary.
+- `waits for brew upgrade`: Homebrew installed Shoal there, and an alert tells
+  you to run `brew upgrade hn05/tap/shoal`. The machine counts as staged once
+  its binary runs the release, and holds its restart onto it until the hub
+  switches.
+- `failed`: the download or its checks failed, with the error.
+- `won't follow`: `[machine] auto_update` is off there, or it runs a
+  development build.
+- `can't read its state`: the release is older than the state that machine's
+  release migrated. This stops the rollout before any machine switches, and
+  an alert names the machine.
+
+The stage ends once every connected machine reported, apart from one that
+waits for `brew upgrade`, or after 30 minutes. The hub then installs the
+release it staged, and its managed daemon restarts on it once idle;
+`shoal update` says when a foreground daemon needs a restart. `shoal network ls`
+shows the rollout and each machine's stage.
 
 A machine the hub refuses for running another release cannot reach the hub.
 There, `shoal update` installs the hub's release, as following it does, or
@@ -193,8 +222,8 @@ the one `--version` names, and says when the hub still refuses that one.
 
 A machine follows the hub's version. Once the hub refuses it for running
 another version, a downloaded Shoal installs exactly the hub's release, older
-or newer, as `shoal update --version` does. It first checks that the hub's key
-signed which release that is. A managed daemon then restarts on the release
+or newer, as `shoal update --version` does: the copy it staged, or else a
+download. It first checks that the hub's key signed which release that is. A managed daemon then restarts on the release
 once idle, with its agents running through the restart, and connects again. A
 foreground daemon tells you to restart it.
 

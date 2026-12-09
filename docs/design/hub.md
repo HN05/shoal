@@ -261,11 +261,12 @@ nothing they deliver: the time the hub last saw its link stays.
 A member follows the hub's version once that signature checks with the key it
 paired with. So nothing between them chooses the member's release. A
 downloaded installation installs exactly the hub's release, older or newer,
-through `shoal update`'s checks. The daemon's restart on the replaced binary
-carries its agents through. The signature also covers the version of the
-state the hub's release writes, the sum of its schemas' versions, which any
-migration raises. So a member never installs a release too old to read its
-state. `[machine] auto_update` turns following off, as it turns off
+through `shoal update`'s checks: the copy a [rollout](#rollouts) staged, or
+else a download. The daemon's restart on the replaced binary carries its
+agents through. The signature also covers the version of the state the hub's
+release writes, the sum of its schemas' versions, which any migration raises.
+So a member never installs a release too old to read its state.
+`[machine] auto_update` turns following off, as it turns off
 [automatic updates](distribution.md#automatic-updates).
 
 A daemon whose binary an update replaced refuses to join a hub until it
@@ -273,7 +274,7 @@ runs the update, since the hub would take it at the release it is about to
 leave. An automatic update holds joins off while it replaces the binary, so
 a join waiting on it ends with that refusal.
 
-A member that follows the hub downloads its release first, then holds joins
+A member that follows the hub stages its release first, then holds joins
 and leaves off while it installs it. It installs the release only while it is
 still the member the hub refused. So a machine that left meanwhile, or joined
 again at another release, never takes it.
@@ -281,16 +282,15 @@ again at another release, never takes it.
 A Homebrew installation is only told to upgrade, since one package manager
 owns each installation.
 
-`shoal update` is the one update command. On a member, it asks the hub,
-through the member's daemon, to install the latest release or the one
-`--version` names, and the members follow it. A member installing a release
-on its own would only be refused, so `shoal update` never does that while the
-member reaches the hub. A member the hub refuses cannot reach it, so there
-`shoal update` installs the release on the member: the hub's, which the
-refusal signed, as following does, or the one `--version` names. That lets a
-member that does not follow on its own, such as one with `auto_update` off,
-take the hub's release. It refuses the hub's release when that release cannot
-read the member's state.
+`shoal update` is the one update command. On the hub or a member, it has the
+hub roll the latest release out, or the one `--version` names. A member
+installing a release on its own would only be refused, so `shoal update`
+never does that while the member reaches the hub. A member the hub refuses
+cannot reach it, so there `shoal update` installs the release on the member:
+the hub's, which the refusal signed, as following does, or the one
+`--version` names. That lets a member that does not follow on its own, such
+as one with `auto_update` off, take the hub's release. It refuses the hub's
+release when that release cannot read the member's state.
 
 A member that the hub has not refused, but cannot reach now, such as a laptop
 away from home, refuses `shoal update`. There the command updates the hub,
@@ -298,6 +298,51 @@ which cannot be done until the link opens again. Installing a release on the
 member instead would leave it on one the hub refuses, unless the user names
 the hub's release, which the member does not know. So it waits for the link,
 and `shoal update` tells the user why.
+
+### Rollouts
+
+The hub starts every rollout of a new release: its hourly automatic update,
+`shoal update` on any machine, or the binary `brew upgrade` put in place of a
+Homebrew hub's. Members never start one. A rollout has two phases. In the
+stage, every machine that follows readies the release without switching to
+it. The switch then brings them to it. So a member is cut off for its own
+restart, not for a download that only starts once the hub refuses it.
+
+The hub records the rollout with its target and each machine's stage, so its
+restart keeps it. A request for the release the hub runs ends a stage under
+way. A request for another release before the switch replaces the target,
+and the stage starts again.
+
+The hub stages the release first, as its members do, since only the release
+itself tells the version of the state it writes. A Homebrew hub's replaced
+binary is staged already. The hub then sends each connected machine a stage
+notice that names the release and that state version, signed for that machine
+as its refusals are. A machine whose link opens during the stage receives it
+then.
+
+A machine that follows downloads and checks the release into its state
+directory, without replacing its binary, and reports its stage: staged,
+failed with the error, or won't follow, for `auto_update` off or a
+development build. A Homebrew machine tells its user to run `brew upgrade`,
+and counts as staged once its binary runs the release. It holds its restart
+onto that binary while it holds the notice, so it switches with the hub
+rather than ahead of it. A machine whose state the release is too old to read
+reports so, which cancels the rollout before the switch. The hub then tells
+the user which machine refused and why, and each notified machine lets the
+notice go.
+
+The stage ends once every connected machine that follows has reported, or
+after a fixed 30 minutes. A Homebrew machine still waiting for its upgrade has
+not reported yet. A machine that misses the stage, being offline or slow,
+follows once the hub refuses it, as before.
+
+The switch has the hub install its staged release and restart on it once idle.
+Each member it then refuses installs the copy it staged at once.
+
+`crates/shoal-hub/specs/rollouts.qnt` models the stage: requests, the hub's
+own stage, notices, reports, Homebrew upgrades, link drops and the time
+limit. Its invariants keep the hub from switching to a release it has not
+staged or that a machine it counts cannot read.
 
 ### What the hub keeps as sent
 

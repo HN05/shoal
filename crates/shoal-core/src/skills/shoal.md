@@ -1361,9 +1361,11 @@ shells. `shoal setup` reruns the configured setup command and post-setup hook.
 ## Daemon
 
 Installing, starting, stopping and restarting the daemon, and `shoal update`,
-follow the space's `daemon` [permission](#permitted-actions). On a machine
-joined to a hub, `shoal update` installs the release on the hub, which its
-machines then follow. Stopping the daemon stops every agent.
+follow the space's `daemon` [permission](#permitted-actions). On the hub or a
+machine joined to one, `shoal update` has the hub roll the release out: every
+connected machine stages it before the hub switches. It returns once the
+rollout is recorded, with each machine's stage, which `shoal network ls` also
+shows. Stopping the daemon stops every agent.
 
 While a stop or restart waits for the daemon's own work, commands that start
 more work, such as `shoal rm`, wait. They run on the next daemon after a

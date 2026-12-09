@@ -111,8 +111,9 @@ registrations; [`repo move`](../../../../../../docs/reference/repo.md#move-repos
 moves existing ones.
 
 `auto_update` has a downloaded Shoal install releases on its own. Its daemon
-installs the latest release once it is newer, and a machine joined to a hub
-installs the hub's release instead. Off, the installed release stays until
+installs the latest release once it is newer, the hub rolls it out to the
+network, and a machine joined to a hub stages and installs the hub's release
+instead. Off, the installed release stays until
 `shoal update`. See
 [automatic updates](../../../../../../docs/reference/install.md#automatic-updates).
 

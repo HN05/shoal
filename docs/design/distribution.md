@@ -48,20 +48,23 @@ the binary directly, without a shell.
 
 `shoal update` replaces a downloaded binary or bundle with a GitHub release. It
 leaves a Homebrew installation to Homebrew, so one package manager owns each
-installation. On a machine joined to a hub, it updates the hub instead, as
-[the hub](hub.md#versions) describes, since the hub refuses a member of
-another release.
+installation. On the hub or a machine joined to it, the hub rolls the release
+out to the network instead, as [the hub](hub.md#rollouts) describes, since
+the hub refuses a member of another release.
 
 ## Automatic updates
 
 A downloaded installation updates itself, unless `[machine] auto_update` is
 off. The machine's role decides the release it installs:
 
-- A machine on its own, or the hub, installs the latest release. Its managed
-  daemon looks for one when it starts and every hour after, and installs a
-  newer one at once, through `shoal update`'s checks. The daemon's restart on
-  the replaced binary carries its agents through.
-- A joined machine installs the hub's release, as
+- A machine on its own installs the latest release. Its managed daemon looks
+  for one when it starts and every hour after, and installs a newer one at
+  once, through `shoal update`'s checks. The daemon's restart on the replaced
+  binary carries its agents through.
+- The hub looks for the latest release the same way, and rolls a newer one
+  out to the network, as [the hub](hub.md#rollouts) describes, which stages
+  it on each of them before it installs it.
+- A joined machine stages and installs the hub's release, as
   [the hub](hub.md#versions) describes. It never installs the latest release
   on its own, which would keep it off the hub.
 
@@ -69,7 +72,8 @@ Only a managed daemon looks for the latest release, since only a managed
 daemon restarts on it. A foreground daemon would leave the new release's
 commands failing until someone restarts it. A daemon that waits to restart
 on a replaced binary looks no further, since it still reports the release it
-runs.
+runs. A rollout's stage holds that restart while it runs, so a machine whose
+binary `brew upgrade` replaced switches with the rest of its hub.
 
 The daemon holds back new work while it waits to restart on the replaced
 binary, as [Updates](daemon.md#updates) describes, so a busy machine still

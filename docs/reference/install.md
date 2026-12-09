@@ -36,8 +36,8 @@ macOS, when that file sits in a `Shoal.app` bundle, it replaces the bundle
 from the release's archive ending in `-app`. It refuses a Homebrew
 installation, which Homebrew updates.
 
-On a machine joined to a hub, `shoal update` installs the release on the hub
-instead, and the machine follows it, as
+On the hub, or a machine joined to one, `shoal update` has the hub roll the
+release out to the network instead, as
 [Update the hub](network.md#update-the-hub) says. A machine whose daemon does not
 run, or runs another release, installs the release on itself.
 
@@ -49,8 +49,10 @@ release when it starts and every hour after. It installs a newer one as
 (`shoal log`) records each update. A failed check, download or install raises
 one alert per release.
 
-A machine joined to a hub installs the hub's release instead, and never the
-latest on its own. See [following the hub's version](network.md#follow-the-hubs-version).
+The hub rolls the latest release out to the network instead of installing it
+at once, as [Update the hub](network.md#update-the-hub) says. A machine joined to
+the network stages and installs the hub's release, and never the latest on its
+own. See [following the hub's version](network.md#follow-the-hubs-version).
 
 [`[machine] auto_update = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
 keeps the installed release until `shoal update`. Homebrew installations,
