@@ -146,6 +146,12 @@ module spaces {
     // one state in which `shoal setup` starts it (`admit_explicit_preparation`)
     // and the queue no longer claims it (`claim_waiting`).
     prepStopped: str -> bool,
+    // Whether a workspace's waiting preparation waits for the branch of the
+    // space its `--base` names (`unready_base_space`), which neither the
+    // queue nor `shoal setup` starts it before. The base space may lose its
+    // branch, as a workspace that becomes a chat does, and getting one, or
+    // going, ends the wait.
+    baseWaits: str -> bool,
     // Whether the space's queued restore follows a load stop's recovery
     // readings, which a daemon crash sends back to the queue while it
     // starts (`return_recovery_starts`, `restores_on_recovery`); any other
@@ -333,6 +339,7 @@ module spaces {
     parent: SPACES.mapBy(s => if (INITIAL_PARENT.keys().contains(s)) INITIAL_PARENT.get(s) else ""),
     prepForAgent: SPACES.mapBy(s => false),
     prepStopped: SPACES.mapBy(s => false),
+    baseWaits: SPACES.mapBy(s => false),
     recoveryRestore: SPACES.mapBy(s => false),
     blockedRestore: SPACES.mapBy(s => false),
     wakingAlert: SPACES.mapBy(s => false),
@@ -367,6 +374,7 @@ module spaces {
     agentAt: st.agentAt.set(s, m),
     prepForAgent: st.prepForAgent.set(s, withAgent),
     prepStopped: st.prepStopped.set(s, false),
+    baseWaits: st.baseWaits.set(s, false),
   }
 
   action create(m: str, s: str, withAgent: bool, waits: bool): bool = all {
@@ -378,12 +386,27 @@ module spaces {
     isHome(m, s),
     at(m, s) == Preparing(AwaitingBlockers),
     not(st.prepStopped.get(s)),
+    not(st.baseWaits.get(s)),
     not(st.prepForAgent.get(s)) or agentOf(s) == LaunchQueued,
   }
 
   action blockersLetPreparationGo(m: str, s: str): bool = all {
     mayClaimPreparation(m, s),
     st' = { ...st, presence: setPresence(m, s, Preparing(SettingUp)) },
+  }
+
+  // A waiting preparation's base space has no branch, as a chat or a
+  // workspace still preparing has none.
+  action baseBranchMissing(m: str, s: str): bool = all {
+    at(m, s) == Preparing(AwaitingBlockers),
+    not(st.baseWaits.get(s)),
+    st' = { ...st, baseWaits: st.baseWaits.set(s, true) },
+  }
+
+  // The base space gets a branch, or goes, which fails the creation.
+  action baseBranchSettles(s: str): bool = all {
+    st.baseWaits.get(s),
+    st' = { ...st, baseWaits: st.baseWaits.set(s, false) },
   }
 
   action setupEnds(m: str, s: str): bool = all {
@@ -415,7 +438,8 @@ module spaces {
   def maySetUp(m: str, s: str): bool = and {
     not(isChat(s)),
     at(m, s) == Ready or at(m, s) == Failed
-      or at(m, s) == Preparing(AwaitingBlockers) and st.prepStopped.get(s),
+      or at(m, s) == Preparing(AwaitingBlockers) and st.prepStopped.get(s)
+        and not(st.baseWaits.get(s)),
     not(hasExecution(s)),
   }
 
@@ -1474,6 +1498,8 @@ module spaces {
       create(m, s, flag, other),
       reparent(m, s, p),
       blockersLetPreparationGo(m, s),
+      baseBranchMissing(m, s),
+      baseBranchSettles(s),
       setupEnds(m, s),
       setupFails(m, s),
       runSetup(m, s),
@@ -2688,6 +2714,18 @@ module spaces {
       .then(userStops("solo"))
       .expect(agentOf("solo") == NoAgent and not(mayClaimPreparation("m1", "solo"))
         and maySetUp("m1", "solo"))
+
+  // A stopped preparation whose base space has no branch waits for it
+  // through `shoal setup`.
+  run setupWaitsForTheBaseBranchTest =
+    init
+      .then(create("m1", "solo", false, true))
+      .then(userStops("solo"))
+      .then(baseBranchMissing("m1", "solo"))
+      .expect(not(maySetUp("m1", "solo")))
+      .then(baseBranchSettles("solo"))
+      .then(runSetup("m1", "solo"))
+      .expect(at("m1", "solo") == Preparing(SettingUp))
 
   // A waiting wrapper reattaching to an admitted restore queues it again,
   // keeping the wrapper.
