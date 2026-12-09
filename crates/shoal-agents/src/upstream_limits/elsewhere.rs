@@ -4,7 +4,7 @@
 use std::{fmt::Display, sync::Arc};
 
 use shoal_daemon_base::shared_limits::Elsewhere;
-use shoal_protocol::hub::upstream_limits::{LiftedBy, ReportedLimit};
+use shoal_protocol::hub::upstream_limits::{LiftedBy, ReportedLift, ReportedLimit};
 
 use super::sharing::{self, merge::Heard};
 use super::standing::Key;
@@ -38,13 +38,8 @@ impl Agents {
         for (key, heard) in &taken.limits {
             log!("{}", Reported(key, heard));
         }
-        for (key, Heard { machine, value }) in taken.lifts {
-            let by = match value.by {
-                LiftedBy::Probe => "a probe",
-                LiftedBy::Answer => "an agent's request",
-            };
-            let why = format!("{by} got an answer on machine {machine}");
-            self.lift_upstream_limit(&key, why, None).await;
+        for (key, lift) in taken.lifts {
+            self.lift_upstream_limit(&key, Lifted(&lift), None).await;
         }
         self.follow_up(FollowUps::wake_queue());
     }
@@ -65,5 +60,20 @@ impl Display for Reported<'_> {
             value.limit,
             value.until.local_seconds(),
         )
+    }
+}
+
+/// A lift another machine of the hub found, as the daemon log gives it as
+/// the reason a limit lifted.
+struct Lifted<'a>(&'a Heard<ReportedLift>);
+
+impl Display for Lifted<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Heard { machine, value } = self.0;
+        let by = match value.by {
+            LiftedBy::Probe => "a probe",
+            LiftedBy::Answer => "an agent's request",
+        };
+        write!(f, "{by} got an answer on machine {machine}")
     }
 }
