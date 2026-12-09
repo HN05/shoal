@@ -1,6 +1,3 @@
-//! A session's events as the daemon parses them from its files: the events
-//! a follow sends as the tool appends records, and a page of a file's
-//! earlier ones.
 use std::{collections::BTreeMap, ops::Range, path::PathBuf};
 
 use agent_sessions::{Event, Page};
@@ -24,11 +21,9 @@ pub struct FileIdentity {
     pub head: u64,
 }
 
-/// Where a client read a followed file's events to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EventsRead {
     pub identity: FileIdentity,
-    /// Where the records it read the events of end.
     pub to: u64,
 }
 
@@ -48,27 +43,22 @@ pub struct EventsStart {
 /// earlier pages.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionEvents {
-    /// The file, relative to its tool's session directory.
     pub file: PathBuf,
     pub identity: FileIdentity,
     pub from: u64,
     pub to: u64,
-    /// Its tool wrote the file anew, so the events that came of it before
-    /// no longer hold.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reset: bool,
     #[schemars(with = "Vec<serde_json::Value>")]
     pub events: Vec<Event>,
 }
 
-/// The events of a page of a session's file, newest first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionPage {
     pub file: PathBuf,
     pub identity: FileIdentity,
     #[schemars(with = "u64")]
     pub page: Page,
-    /// Where the page's records lie in the file.
     pub records: Range<u64>,
     #[schemars(with = "Vec<serde_json::Value>")]
     pub events: Vec<Event>,

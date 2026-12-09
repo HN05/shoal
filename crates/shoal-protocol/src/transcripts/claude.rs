@@ -1,4 +1,3 @@
-//! Claude Code keeps each session in the directory of the project it ran in.
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;

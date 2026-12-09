@@ -1,5 +1,3 @@
-//! Where agent tools keep their sessions' files on this machine, such as a
-//! session's transcript, and what a follow of them carries.
 mod claude;
 mod codex;
 pub mod events;
@@ -18,15 +16,11 @@ use serde::{Deserialize, Serialize};
 use crate::{env::Environment, integrations::IntegrationKind};
 use shoal_ids::agent_session_ids::AgentSessionId;
 
-/// A file of an agent's session, copied unread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionFile {
-    /// The agent whose session it belongs to.
     pub agent: crate::agent::Agent,
     pub session: AgentSessionId,
-    /// Its path in the directory the agent keeps its sessions in.
     pub path: PathBuf,
-    /// The length of its contents in the export.
     pub size: u64,
 }
 
@@ -41,7 +35,6 @@ impl SessionFile {
     }
 }
 
-/// A session file with its contents at `contents`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CarriedSessionFile {
     pub file: SessionFile,
@@ -54,20 +47,13 @@ pub struct CarriedSessionFile {
 pub struct ReportedSession {
     pub agent: crate::agent::Agent,
     pub session: AgentSessionId,
-    /// The execution the agent ran as, in a workspace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution: Option<ExecutionId>,
-    /// Whether the agent runs in this session now.
     pub current: bool,
-    /// The session of another tool whose work this one took over by a
-    /// handoff, as `shoal convert agent` makes one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continued_from: Option<HandedOverSession>,
 }
 
-/// A session on one side of a handoff of a space's work from one agent tool
-/// to another: the agent, the session it reported, if it reported one, and
-/// the tool whose format its files are in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HandedOverSession {
     pub agent: crate::agent::Agent,
@@ -76,32 +62,21 @@ pub struct HandedOverSession {
     pub integration: IntegrationKind,
 }
 
-/// The sessions a space's agents reported, with what says where their
-/// files are.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceSessions {
     pub sessions: Vec<ReportedSession>,
-    /// The tool of each agent with a session, by agent name, as the space's
-    /// settings describe it.
     pub integrations: BTreeMap<crate::agent::Agent, IntegrationKind>,
-    /// The `[env]` values the repository's tracked agents ran with.
     pub environments: Vec<BTreeMap<String, String>>,
 }
 
-/// A session a space's agent reported, with its files on this machine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Transcript {
     #[serde(flatten)]
     pub session: ReportedSession,
-    /// The conversation's file, when this machine has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<PathBuf>,
-    /// Every file of the session, the transcript included; none for a
-    /// session whose files are elsewhere, or of an agent whose tool Shoal
-    /// does not know.
     #[serde(default)]
     pub files: Vec<PathBuf>,
-    /// Why its files could not be looked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -117,9 +92,6 @@ pub struct FollowedSession {
 }
 
 impl FollowedSession {
-    /// A reader that makes events of its files' bytes; `None` for a tool
-    /// whose format Shoal does not read, whose bytes an app shows as they
-    /// come.
     pub fn parser(&self) -> Option<agent_sessions::Session> {
         store(self.integration).map(Store::parser)
     }
@@ -133,7 +105,6 @@ pub struct ReadTo {
     pub size: u64,
 }
 
-/// Where a follow starts each of the session's files.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FollowStart {
     /// Where the client already read each file to. The follow sends each
@@ -156,12 +127,7 @@ pub struct SessionBytes {
     /// transcript or another file of the session.
     pub file: PathBuf,
     pub offset: u64,
-    /// The file's length when they were read, which tells a file its tool
-    /// wrote again, shorter, from one sent again from its start.
     pub size: u64,
-    /// The file got shorter since the follow last read it, as one its tool
-    /// wrote again, so it comes again from 0 and what came of it before is
-    /// gone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reset: bool,
     /// The bytes, in standard base64.
@@ -169,7 +135,6 @@ pub struct SessionBytes {
 }
 
 impl SessionBytes {
-    /// `bytes` of `file` from `offset`, the file then `size` long.
     pub fn new(file: PathBuf, offset: u64, size: u64, bytes: &[u8]) -> Self {
         use base64::Engine as _;
         Self {
@@ -181,21 +146,17 @@ impl SessionBytes {
         }
     }
 
-    /// The bytes it carries.
     pub fn bytes(&self) -> Result<Vec<u8>> {
         use base64::Engine as _;
         Ok(base64::engine::general_purpose::STANDARD.decode(&self.data)?)
     }
 }
 
-/// `sessions` with their files, wherever `inherited`, this process's
-/// environment, under `home` or one their agents ran with put them.
 pub fn locate(home: &Path, sessions: &SpaceSessions, inherited: &Environment) -> Vec<Transcript> {
     let environments = Environments::new(home, &sessions.environments, inherited);
     locate_in(&environments, sessions)
 }
 
-/// `sessions` with their files, wherever one of `environments` put them.
 fn locate_in(environments: &Environments, sessions: &SpaceSessions) -> Vec<Transcript> {
     let environments = environments.each();
     sessions
@@ -230,7 +191,6 @@ pub fn has_transcript(
     has_transcript_in(&each, sessions, agent, session)
 }
 
-/// [`has_transcript`] in `environments`.
 fn has_transcript_in(
     environments: &[AgentEnvironment],
     sessions: &SpaceSessions,
@@ -246,8 +206,6 @@ fn has_transcript_in(
     Some(found.is_some_and(|found| found.files.transcript.is_some()))
 }
 
-/// `session` with its files, kept as `store` keeps them, in the first of
-/// `environments` that has them.
 fn transcript(
     session: ReportedSession,
     store: Option<&dyn Store>,
@@ -272,21 +230,14 @@ fn transcript(
     }
 }
 
-/// What an agent runs with, which says where its tool keeps its files: the
-/// environment it inherits with `configured`, the workspace's `[env]` for
-/// a tracked agent.
 pub struct AgentEnvironment<'a> {
     pub home: &'a Path,
     pub configured: &'a BTreeMap<String, OsString>,
-    /// What it inherits from the process that starts it.
     pub inherited: &'a Environment,
-    /// The inherited variables its own environment removes.
     pub removed: &'a BTreeSet<String>,
 }
 
 impl<'a> AgentEnvironment<'a> {
-    /// `inherited`, the environment of the process that starts it, with
-    /// `configured`.
     pub fn new(
         home: &'a Path,
         configured: &'a BTreeMap<String, OsString>,
@@ -309,8 +260,6 @@ impl<'a> AgentEnvironment<'a> {
         Self::new(home, &NONE, inherited)
     }
 
-    /// Variable `name` as `configured` sets it, else as it is inherited
-    /// unless removed.
     pub fn variable(&self, name: &str) -> Option<OsString> {
         let configured = self.configured.get(name).cloned();
         let inherited = || {
@@ -341,16 +290,11 @@ impl<'a> AgentEnvironment<'a> {
 pub struct Environments {
     home: PathBuf,
     configured: Vec<BTreeMap<String, OsString>>,
-    /// What the first, this process's, inherits.
     inherited: Environment,
-    /// What the rest inherit: nothing.
     nothing: Environment,
 }
 
 impl Environments {
-    /// The environments under `home` with `agent_environments`, the
-    /// variables the daemon kept, the first inheriting `inherited`, this
-    /// process's environment.
     pub fn new(
         home: &Path,
         agent_environments: &[BTreeMap<String, String>],
@@ -379,7 +323,6 @@ impl Environments {
         Self::new(home, agent_environments, &Environment::default())
     }
 
-    /// Each environment, this process's first.
     pub fn each(&self) -> Vec<AgentEnvironment<'_>> {
         static NOTHING: BTreeMap<String, OsString> = BTreeMap::new();
         let own = AgentEnvironment::new(&self.home, &NOTHING, &self.inherited);
@@ -389,31 +332,22 @@ impl Environments {
     }
 }
 
-/// How an agent tool keeps its sessions' files.
 pub trait Store: Sync {
-    /// The directory the tool keeps its sessions' files in, running in
-    /// `environment`.
     fn session_dir(&self, environment: &AgentEnvironment) -> Result<PathBuf>;
 
     /// The files of session `id` in `directory`, which
     /// [`Self::session_dir`] gave, relative to it.
     fn session_files(&self, directory: &Path, id: &str) -> std::io::Result<SessionFiles>;
 
-    /// A reader of a session's files, which makes events of their bytes.
     fn parser(&self) -> agent_sessions::Session;
 }
 
-/// A session's files in its tool's session directory, relative to it.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct SessionFiles {
-    /// The conversation itself, when the session has one.
     pub transcript: Option<PathBuf>,
-    /// Every file of the session, the transcript included.
     pub files: Vec<PathBuf>,
 }
 
-/// How the tool of an agent with integration `kind` keeps its sessions'
-/// files; `None` for one whose files Shoal cannot find.
 pub fn store(kind: IntegrationKind) -> Option<&'static dyn Store> {
     match kind {
         IntegrationKind::Claude => Some(&claude::Claude),
@@ -422,8 +356,6 @@ pub fn store(kind: IntegrationKind) -> Option<&'static dyn Store> {
     }
 }
 
-/// Where a session's files are: its tool's session directory, and its
-/// files there.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Found {
     pub directory: PathBuf,
@@ -431,16 +363,12 @@ pub struct Found {
 }
 
 impl Found {
-    /// Each file of the session, where it is and by the name it is listed
-    /// under.
     pub fn paths(&self) -> impl Iterator<Item = (PathBuf, PathBuf)> + '_ {
         let files = self.files.files.iter();
         files.map(|file| (self.directory.join(file), file.clone()))
     }
 }
 
-/// The files of session `id`, kept as `store` keeps them, in the first of
-/// `environments` whose session directory has any; `None` when none has.
 pub fn find(
     store: &dyn Store,
     environments: &[AgentEnvironment],

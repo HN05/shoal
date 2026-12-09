@@ -18,8 +18,6 @@ fn isolated(home: &Path) -> AgentEnvironment<'_> {
     AgentEnvironment::inherited(home, Box::leak(Box::default()))
 }
 
-/// [`super::locate`] in environments that inherit none of the user's
-/// variables.
 fn locate(home: &Path, sessions: &SpaceSessions) -> Vec<Transcript> {
     let environments = Environments::recorded(home, &sessions.environments);
     locate_in(&environments, sessions)
@@ -196,11 +194,8 @@ fn each_session_comes_with_the_files_this_machine_has() {
         sessions: vec![
             reported("claude", "s1", Some("e1")),
             reported("codex", "s2", Some("e2")),
-            // Moved here from another machine, or deleted.
             reported("claude", "gone", Some("e3")),
-            // An agent whose tool Shoal does not know.
             reported("custom", "s4", Some("e4")),
-            // A chat's session, which no execution runs.
             reported("claude", "s1", None),
         ],
         integrations: BTreeMap::from([
@@ -255,8 +250,6 @@ fn a_transcript_is_had_only_where_its_tool_kept_it() {
     };
     assert_eq!(has("claude", "s1"), Some(true));
     assert_eq!(has("claude", "gone"), Some(false));
-    // Shoal cannot find the files of a tool it does not know, nor of an
-    // agent with no reported session.
     assert_eq!(has("custom", "s1"), None);
     assert_eq!(has("codex", "s1"), None);
 }
@@ -269,8 +262,6 @@ fn a_transcript_is_not_missing_where_its_tool_keeps_no_sessions() {
         integrations: BTreeMap::from([("claude".into(), IntegrationKind::Claude)]),
         environments: Vec::new(),
     };
-    // No session directory means Shoal looked in the wrong place, not that
-    // the session is gone.
     let environments = [isolated(home.path())];
     let had = has_transcript_in(&environments, &sessions, &"claude".into(), &"s1".into());
     assert_eq!(had, None);
@@ -279,8 +270,6 @@ fn a_transcript_is_not_missing_where_its_tool_keeps_no_sessions() {
 #[test]
 fn a_transcript_is_had_where_the_agents_own_environment_keeps_it() {
     let home = tempfile::tempdir().unwrap();
-    // A chat without a repository records no environment, but its agent's
-    // profile moves the tool's files.
     write(&home.path().join("profile/projects/-work/s1.jsonl"));
     let sessions = SpaceSessions {
         sessions: Vec::new(),
@@ -319,8 +308,6 @@ fn a_session_whose_directory_cannot_be_named_says_why() {
     assert!(transcript.files.is_empty());
 }
 
-/// The events the parser of `kind`'s tool makes of `line`, or `None` when
-/// Shoal reads none of its files.
 fn parsed(kind: IntegrationKind, line: &str) -> Option<Vec<agent_sessions::EventKind>> {
     let mut parser = store(kind).map(Store::parser)?;
     let events = parser.read(Path::new("s.jsonl"), 0, format!("{line}\n").as_bytes());

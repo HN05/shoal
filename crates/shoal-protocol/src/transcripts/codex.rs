@@ -1,4 +1,3 @@
-//! Codex keeps each session in the directory of the day it started.
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
