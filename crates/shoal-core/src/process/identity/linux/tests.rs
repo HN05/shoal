@@ -36,6 +36,15 @@ fn the_listing_holds_this_users_processes_and_no_other_users() {
 }
 
 #[test]
+fn a_proc_directory_s_owner_settles_only_a_user_other_than_root() {
+    assert!(owner_runs_as(1000, 1000));
+    assert!(!owner_runs_as(0, 1000));
+    assert!(!owner_runs_as(1001, 1000));
+    // Root owns the directories of other users' undumpable processes too.
+    assert!(!owner_runs_as(0, 0));
+}
+
+#[test]
 fn a_status_record_gives_the_effective_and_the_real_user() {
     let status = "Name:\tlogin\nUmask:\t0022\nUid:\t1000\t0\t0\t0\nGid:\t1000\t1000\t1000\t1000\n";
 

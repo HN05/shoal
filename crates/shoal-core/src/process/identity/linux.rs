@@ -209,7 +209,9 @@ pub(super) fn listed() -> Result<Vec<Listed>> {
 /// `docs/design/daemon.md` says.
 fn runs(pid: u32, user: u32) -> Result<Option<Runs>> {
     match rustix::fs::stat(format!("/proc/{pid}")) {
-        Ok(directory) if directory.st_uid == user => return Ok(Some(Runs::AsUser)),
+        Ok(directory) if owner_runs_as(directory.st_uid, user) => {
+            return Ok(Some(Runs::AsUser));
+        }
         Ok(_) => {}
         Err(errno) if record_unavailable(errno) => return Ok(None),
         Err(errno) => return Err(errno.into()),
@@ -219,6 +221,13 @@ fn runs(pid: u32, user: u32) -> Result<Option<Runs>> {
     };
     let (uid, real_uid) = status_users(&status)?;
     Ok(Runs::of(user, uid, real_uid))
+}
+
+/// Whether a process whose `/proc` directory `owner` owns runs as `user`.
+/// Root owns the directory of every process that is not dumpable, whoever
+/// runs it, so for root the owner settles nothing.
+fn owner_runs_as(owner: u32, user: u32) -> bool {
+    owner == user && !rustix::process::Uid::from_raw(user).is_root()
 }
 
 /// The effective and real user of the process whose `status` record this is.
