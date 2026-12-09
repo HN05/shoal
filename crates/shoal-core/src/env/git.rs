@@ -12,6 +12,8 @@ use std::{
 
 use super::Environment;
 
+pub mod gate;
+
 /// Git's program, which this module asks for its system config file.
 const PROGRAM: &str = "git";
 

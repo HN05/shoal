@@ -616,17 +616,17 @@ pub unsafe fn forget_inherited_repository() {
     }
 }
 
-/// Forget the push gate this test process inherited, as
-/// [`crate::git::push_gate::strip`] removes it for a push: a test run from a
-/// Shoal agent or a runner's job would otherwise have its fixtures' Git read
-/// the gate's URL rewrites.
+/// Forget the push gate this test process inherited, as a push Shoal
+/// authorized removes it: a test run from a Shoal agent or a runner's job
+/// would otherwise have its fixtures' Git read the gate's URL rewrites.
 ///
 /// # Safety
 /// Call before any other thread exists.
 pub unsafe fn forget_inherited_push_gate() {
-    let mut ungated = tokio::process::Command::new("git");
-    crate::git::push_gate::strip(&mut ungated, &crate::env::Environment::inherited());
-    for (name, value) in ungated.as_std().get_envs() {
+    let env = crate::env::Environment::inherited();
+    let changes =
+        crate::env::git::gate::ungating(|_| None, |name| env.var_os(name).map(ToOwned::to_owned));
+    for (name, value) in changes {
         // SAFETY: the caller guarantees no other thread reads the environment.
         match value {
             Some(value) => unsafe { std::env::set_var(name, value) },
