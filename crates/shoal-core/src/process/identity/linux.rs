@@ -67,12 +67,12 @@ fn proc_lineage(pid: u32, owned: impl Fn(u32) -> bool) -> Result<Option<Lineage>
     if fields[0] == "Z" || fields[0] == "X" {
         return Ok(None);
     }
-    let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
+    let boot = current_boot().context("read the boot ID")?;
     // Linux keeps no record of an exited parent, so lineage ends with it.
     Ok(Some(Lineage {
         identity: Identity {
             pid,
-            birth: format!("{}:{}", boot.trim(), fields[19]),
+            birth: format!("{boot}:{}", fields[19]),
             unique: None,
         },
         unique: None,
@@ -90,8 +90,8 @@ pub(super) fn unreaped(identity: &Identity) -> Result<bool> {
     };
     let fields = stat_fields(&stat)?;
     ensure!(fields.len() > 19, "incomplete process stat");
-    let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
-    Ok(fields[0] == "Z" && format!("{}:{}", boot.trim(), fields[19]) == identity.birth)
+    let boot = current_boot().context("read the boot ID")?;
+    Ok(fields[0] == "Z" && format!("{boot}:{}", fields[19]) == identity.birth)
 }
 
 pub(super) fn working_directory(pid: u32) -> Option<PathBuf> {
