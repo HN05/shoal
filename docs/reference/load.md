@@ -785,7 +785,9 @@ interrupted turn has nothing to restore.
 A workspace whose setup failed, or never started, is refused. The refusal names
 `shoal setup <space>`, which retries the setup, creating the worktree first
 when that failed too. The agent waiting for it in the queue then starts as the
-queue admits it.
+queue admits it. A workspace whose preparation
+[waits](queue.md#preparations-that-wait) for blockers or disk space is refused
+too, naming what it waits for.
 
 A named space whose agent's launch [failed to start](queue.md#failed-starts) queues that
 launch again exactly as it was, with its task, prompt and permissions. It

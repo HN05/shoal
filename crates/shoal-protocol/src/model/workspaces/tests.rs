@@ -54,3 +54,72 @@ fn the_pr_a_branch_builds_on_counts_while_it_is_assigned() {
     workspace.links.prs.push(pull(7));
     assert_eq!(workspace.assigned_base_pull(), workspace.builds_on);
 }
+
+fn preparing() -> Workspace {
+    Workspace::new_record(
+        "repo".into(),
+        "work".into(),
+        "/work".into(),
+        Head::Branch("work".into()),
+        WorkspaceState::Preparing,
+    )
+}
+
+#[test]
+fn a_preparation_holds_the_agent_while_it_failed_waits_or_never_started() {
+    let mut workspace = preparing();
+    assert_eq!(workspace.preparation_hold(true), None);
+    assert_eq!(
+        workspace.preparation_hold(false),
+        Some(PreparationHold::Failed)
+    );
+    let blockers = PreparationWait::Blockers {
+        blocked_by: vec!["api".into()],
+    };
+    workspace.preparation_waits = Some(blockers.clone());
+    assert_eq!(
+        workspace.preparation_hold(false),
+        Some(PreparationHold::Waits(&blockers))
+    );
+    workspace.preparation_waits = None;
+    workspace.state = WorkspaceState::Failed;
+    assert_eq!(
+        workspace.preparation_hold(true),
+        Some(PreparationHold::Failed)
+    );
+    workspace.state = WorkspaceState::Ready;
+    assert_eq!(workspace.preparation_hold(false), None);
+}
+
+/// A preparation that waits for blockers says it is blocked, not that its
+/// setup failed.
+#[test]
+fn a_refusal_names_what_the_preparation_waits_for() {
+    let name = SpaceName::from("work");
+    let number = SpaceNumber::new(60);
+    let blockers = PreparationWait::Blockers {
+        blocked_by: vec!["api".into(), "#12".into()],
+    };
+    let cases = [
+        (
+            PreparationHold::Failed,
+            "failed; retry it with `shoal setup 60`",
+        ),
+        (
+            PreparationHold::Waits(&blockers),
+            "work is blocked by api, #12,",
+        ),
+        (
+            PreparationHold::Waits(&PreparationWait::Disk),
+            "waits for disk space",
+        ),
+        (
+            PreparationHold::Waits(&PreparationWait::Stopped),
+            "stopped; start it with `shoal setup 60`",
+        ),
+    ];
+    for (hold, said) in cases {
+        let refusal = hold.refusal(&name, number);
+        assert!(refusal.contains(said), "{refusal}");
+    }
+}

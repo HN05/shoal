@@ -22,7 +22,7 @@ pub(super) async fn here<C: Resumes>(
         reports::queued(ctx, &reopened)?;
     }
     let present = super::space::present_space(ctx, &space.selector).await?;
-    shoal_workers::resume::space::refuse_failed_setup(&ctx.paths, &present).await?;
+    shoal_workers::resume::space::refuse_held_preparation(&ctx.paths, &present).await?;
     let change = options.change.as_ref();
     if options.execution.is_none()
         && let Some(failed) = failed_starts::of(ctx, &space.selector).await?

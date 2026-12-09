@@ -18,7 +18,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::records::Json;
 
 use crate::{
-    model::{PreparationWait, Workspace},
+    model::{PreparationHold, PreparationWait, Workspace},
     protocol::operations::{Failure, OperationSpec, Preparation},
     {blockers::Readiness, log, scope::Caller},
 };
@@ -98,8 +98,8 @@ impl Spaces {
             None => Ok(()),
             Some(PreparationWait::Stopped) => self.end_stopped_wait(&workspace).await,
             Some(waits) => bail!(
-                "the preparation of {} waits for {waits} and starts once that clears; `shoal rm {}` removes the workspace",
-                workspace.name,
+                "{}; `shoal rm {}` removes the workspace",
+                PreparationHold::Waits(waits).refusal(&workspace.name, workspace.number),
                 workspace.number
             ),
         }

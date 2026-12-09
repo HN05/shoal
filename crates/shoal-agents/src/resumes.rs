@@ -7,12 +7,11 @@ mod turns;
 
 pub use turns::CONTINUE_MESSAGE;
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::model::{AgentResume, ResumeOutcome, Space};
-use crate::state::WorkspaceState;
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -29,7 +28,7 @@ impl Agents {
         resume: AgentResume,
     ) -> Result<ResumeOutcome> {
         let space = daemon.spaces().space(selector).await?;
-        self.refuse_failed_setup(&space).await?;
+        self.refuse_held_preparation(&space).await?;
         if resume.executions.is_empty() {
             if let Some(agent) = self.interrupted_agent(daemon, &space).await? {
                 ensure!(
@@ -46,25 +45,16 @@ impl Agents {
         self.restore_saved(daemon, caller, &space, resume).await
     }
 
-    /// Refuse `space` when it is a workspace whose setup failed, or never
-    /// started and runs in no execution, as when the daemon refused it,
-    /// naming `shoal setup`, which retries it before the agent waiting for
-    /// it starts; a chat has no setup.
-    async fn refuse_failed_setup(&self, space: &Space) -> Result<()> {
+    /// Refuse `space` when it is a workspace whose agent waits for its
+    /// preparation, naming what moves that on; a chat has no setup.
+    async fn refuse_held_preparation(&self, space: &Space) -> Result<()> {
         let Some(worktree) = space.worktree() else {
             return Ok(());
         };
-        let awaits_setup = match worktree.state {
-            WorkspaceState::Failed => true,
-            WorkspaceState::Preparing => self.space_executions(&space.id).await?.is_empty(),
-            _ => false,
-        };
-        ensure!(
-            !awaits_setup,
-            "the setup of {} failed; retry it with `shoal setup {}`",
-            space.name,
-            space.number
-        );
+        let runs = !self.space_executions(&space.id).await?.is_empty();
+        if let Some(hold) = worktree.preparation_hold(runs) {
+            bail!(hold.refusal(&space.name, space.number));
+        }
         Ok(())
     }
 }

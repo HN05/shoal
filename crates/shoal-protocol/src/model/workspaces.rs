@@ -80,6 +80,48 @@ impl Worktree {
             Some(PreparationWait::Blockers { .. })
         )
     }
+
+    /// What keeps its agent from starting until its preparation goes on,
+    /// given whether an execution `runs` in it, as when its setup runs.
+    pub fn preparation_hold(&self, runs: bool) -> Option<PreparationHold<'_>> {
+        match (self.state, &self.preparation_waits) {
+            (WorkspaceState::Failed, _) => Some(PreparationHold::Failed),
+            (WorkspaceState::Preparing, Some(waits)) => Some(PreparationHold::Waits(waits)),
+            // A setup the daemon refused never started.
+            (WorkspaceState::Preparing, None) if !runs => Some(PreparationHold::Failed),
+            _ => None,
+        }
+    }
+}
+
+/// What keeps a workspace's agent from starting until its preparation goes
+/// on, which a resume or attach of it refuses with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreparationHold<'a> {
+    /// Its setup failed or never started, and `shoal setup` retries it.
+    Failed,
+    Waits(&'a PreparationWait),
+}
+
+impl PreparationHold<'_> {
+    /// Why the agent of the workspace `name`, numbered `number`, cannot
+    /// start yet, naming what moves it on.
+    pub fn refusal(self, name: &SpaceName, number: SpaceNumber) -> String {
+        match self {
+            Self::Failed => {
+                format!("the setup of {name} failed; retry it with `shoal setup {number}`")
+            }
+            Self::Waits(PreparationWait::Stopped) => {
+                format!("the setup of {name} was stopped; start it with `shoal setup {number}`")
+            }
+            Self::Waits(waits @ PreparationWait::Blockers { .. }) => {
+                format!("{name} is blocked by {waits}, and its preparation starts once that clears")
+            }
+            Self::Waits(waits) => {
+                format!("the preparation of {name} waits for {waits} and starts once that clears")
+            }
+        }
+    }
 }
 
 /// Whether Git created a workspace's worktree, with what its creation

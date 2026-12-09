@@ -258,7 +258,8 @@ These commands act on the agent of a workspace or a chat alike:
   `--wait` restarts it once its turn ends, and `restart --cancel` drops that.
 - `resume` continues a turn that an interrupt ended. It queues stopped agents,
   whoever stopped them, and launches that failed. It refuses a workspace whose
-  setup failed and names `shoal setup`, which retries setup first.
+  setup failed and names `shoal setup`, which retries setup first, and one
+  whose preparation waits, naming what it waits for.
 - `restore --discard-agent` discards a stopped agent with its last sessions,
   stopped commands and failed launch. The files stay.
 

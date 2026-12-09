@@ -69,6 +69,7 @@ pub use spaces::{
 };
 pub use sync::{CheckoutSync, SyncedRepository};
 pub use workspaces::{
-    Base, Branch, Checkout, CopiedFrom, Head, MadeFor, OpenedWorkspace, PreparationWait, Refreshed,
-    StartingCommit, Workspace, WorkspaceRef, WorkspaceUsage, Worktree, no_branch,
+    Base, Branch, Checkout, CopiedFrom, Head, MadeFor, OpenedWorkspace, PreparationHold,
+    PreparationWait, Refreshed, StartingCommit, Workspace, WorkspaceRef, WorkspaceUsage, Worktree,
+    no_branch,
 };

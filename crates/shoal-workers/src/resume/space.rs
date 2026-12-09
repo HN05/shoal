@@ -1,6 +1,6 @@
 //! Choosing the stopped agent or last session of one space a resume
 //! restores.
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use shoal_core::execution::recovery::{Saved, SavedSession};
 use shoal_ids::execution_ids::ExecutionId;
 use std::collections::BTreeSet;
@@ -14,11 +14,9 @@ use crate::{
     },
     config::permissions::PermissionChange,
     model::Space,
-    state::WorkspaceState,
 };
 use shoal_protocol::model::AgentResume;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::status::Inspection;
 
 /// What one space's stopped work comes to for a resume of it.
 pub enum Choice {
@@ -120,34 +118,21 @@ impl Restore {
     }
 }
 
-/// Refuse `space` when it has a worktree whose setup failed or never
-/// started, naming `shoal setup`, which retries it before the agent waiting
-/// for it starts; a space without a worktree has no setup.
-pub async fn refuse_failed_setup(paths: &CommandPaths, space: &Space) -> Result<()> {
+/// Refuse `space` when it has a worktree whose agent waits for its
+/// preparation, naming what moves that on; a space without a worktree has
+/// no setup.
+pub async fn refuse_held_preparation(paths: &CommandPaths, space: &Space) -> Result<()> {
     if space.worktree().is_none() {
         return Ok(());
     }
     let inspection = crate::client::workspaces::inspect(SpaceSelector::id(&space.id))
         .send(paths)
         .await?;
-    ensure!(
-        !awaits_setup(&inspection),
-        "the setup of {} failed; retry it with `shoal setup {}`",
-        space.name,
-        space.number
-    );
-    Ok(())
-}
-
-/// Whether the inspected workspace waits for a retried setup: its setup
-/// failed, or never started and runs in no execution, as when the daemon
-/// refused it.
-fn awaits_setup(inspection: &Inspection) -> bool {
-    match inspection.workspace.state {
-        WorkspaceState::Failed => true,
-        WorkspaceState::Preparing => inspection.executions.is_empty(),
-        _ => false,
+    let worktree = &inspection.workspace.repository.worktree;
+    if let Some(hold) = worktree.preparation_hold(!inspection.executions.is_empty()) {
+        bail!(hold.refusal(&space.name, space.number));
     }
+    Ok(())
 }
 
 pub async fn present_space(paths: &CommandPaths, selector: &SpaceSelector) -> Result<Space> {
