@@ -6,7 +6,9 @@
 # package's build reads, and runs only the tests of the packages it can affect:
 # the ones it changes and those that depend on them
 # (scripts/affected_packages.py). Its jobs' steps skip themselves otherwise,
-# which still reports a status for the required checks.
+# which still reports a status for the required checks. The crates job checks
+# alone only the packages whose own build a PR changes, and runs a musl test
+# only when the PR changes the code it tests (scripts/crates_checks.py).
 # On pushes to main, the crates job checks every package, since it guards the
 # shipped binary, and compares the push with the previous main head only to
 # choose its musl tests; the rust job runs everything there. Dispatches, and a
@@ -326,8 +328,8 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
-      # The checkout is shallow; the affected packages and the tests' path
-      # filters read the base, which it fetches too.
+      # The checkout is shallow; the choice of steps reads the base, which it
+      # fetches too.
       - name: Checkout
         id: checkout
         env:
@@ -346,7 +348,7 @@ jobs:
       # shell. The slot keeps its build, unlike a release build's: Cargo
       # fingerprints its units by content there (lock-target-dir.sh), so it
       # rebuilds only what this change's files alter.
-      - name: cargo check of each crate alone for musl and wasm32, and the musl tests (holding a /ci-target slot)
+      - name: cargo check of each crate alone for musl and wasm32, and the musl tests, as the change needs (holding a /ci-target slot)
         shell: bash
         env:
           # Empty without a base the checkout could fetch.
@@ -354,65 +356,46 @@ jobs:
           PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
         run: |
           set -euo pipefail
-          # A PR with a base checks the packages it can affect; anything else
-          # checks them all.
-          packages=all
-          if [ "$PULL_REQUEST" = true ] && [ -n "$BASE" ]; then
-            packages=$(python3 scripts/affected_packages.py "$BASE")
-            if [ -z "$packages" ]; then
-              echo "the PR changes no package: skipping the checks"
-              exit 0
-            fi
+          mode=
+          if [ "$PULL_REQUEST" = true ]; then
+            mode=--pull-request
+          fi
+          steps=$(python3 scripts/crates_checks.py $mode ${BASE:+"$BASE"})
+          if [ -z "$steps" ]; then
+            echo "the change reaches no crate's build: skipping the checks"
+            exit 0
+          fi
+          printf 'steps:\n%s\n' "$steps"
+          # The image carries the wasm32 target: rustup would download it
+          # from the network, which a runner cannot always reach, and rustc's
+          # error suggests just that.
+          if grep -q '^wasm ' <<< "$steps" &&
+              ! rustup target list --installed | grep -x wasm32-unknown-unknown >/dev/null; then
+            echo "the CI image lacks the wasm32-unknown-unknown target: rebuild it with .forgejo/ci-image/build.sh" >&2
+            exit 1
           fi
           . .forgejo/scripts/lock-target-dir.sh
           musl_target="$(uname -m)-unknown-linux-musl"
-          if [ "$packages" = all ]; then
-            packages=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[].name')
-          fi
-          # Cargo checks the libraries and binaries by default; `--lib` would
-          # refuse a package without a library, such as the root package.
-          for package in $packages; do
-            cargo-zigbuild check --locked --target "$musl_target" -p "$package"
-          done
-          # The crates a browser runs, such as agent-sessions and Quay's core.
-          # The image carries their target: rustup would download it from the
-          # network, which a runner cannot always reach, and rustc's error
-          # suggests just that.
-          wasm=$(python3 scripts/wasm_packages.py $packages)
-          if [ -n "$wasm" ]; then
-            if ! rustup target list --installed | grep -x wasm32-unknown-unknown >/dev/null; then
-              echo "the CI image lacks the wasm32-unknown-unknown target: rebuild it with .forgejo/ci-image/build.sh" >&2
-              exit 1
-            fi
-            for package in $wasm; do
-              RUSTFLAGS= cargo check --locked --target wasm32-unknown-unknown -p "$package"
-            done
-          fi
-          # Whether the change since the base touches the paths given; true
-          # without a base.
-          changes() {
-            [ -z "$BASE" ] || ! git diff --quiet "$BASE...HEAD" -- "$@"
-          }
-          # GNU-only tests cannot catch musl's unsupported Metadata::created().
-          # Testing rebuilds shoal-daemon-base with codegen for the ownership
-          # module's tests, so they run only when the change touches that
-          # module, the dependencies or this workflow.
-          if changes crates/shoal-daemon-base/src/ownership.rs \
-              crates/shoal-daemon-base/src/ownership \
-              Cargo.toml Cargo.lock .forgejo/workflows/ci.yml; then
-            cargo-zigbuild test --locked --target "$musl_target" -p shoal-daemon-base --lib ownership
-          else
-            echo "the change leaves the ownership module and the dependencies alone: skipping the musl test"
-          fi
-          # Only on musl does the binary's allocator decide whether a place
-          # watcher's memory stays bounded (docs/design/distribution.md). The
-          # test links every crate, so it runs only when the change touches the
-          # binary's own sources, the dependencies or this workflow.
-          if changes src Cargo.toml Cargo.lock .forgejo/workflows/ci.yml; then
-            cargo-zigbuild test --locked --target "$musl_target" -p shoal --bin shoal
-          else
-            echo "the change leaves the binary and the dependencies alone: skipping the allocator test"
-          fi
+          # The steps come in on fd 3, so a tool that reads stdin cannot eat them.
+          while read -r step package <&3; do
+            case "$step" in
+              # Cargo checks the libraries and binaries by default; `--lib`
+              # would refuse a package without a library, such as the root
+              # package.
+              check) cargo-zigbuild check --locked --target "$musl_target" -p "$package" ;;
+              # The crates a browser runs, such as agent-sessions and Quay's
+              # core.
+              wasm) RUSTFLAGS= cargo check --locked --target wasm32-unknown-unknown -p "$package" ;;
+              # GNU-only tests cannot catch musl's unsupported
+              # Metadata::created().
+              ownership) cargo-zigbuild test --locked --target "$musl_target" -p shoal-daemon-base --lib ownership ;;
+              # Only on musl does the binary's allocator decide whether a
+              # place watcher's memory stays bounded
+              # (docs/design/distribution.md).
+              allocator) cargo-zigbuild test --locked --target "$musl_target" -p shoal --bin shoal ;;
+              *) echo "unknown step: $step" >&2; exit 1 ;;
+            esac
+          done 3<<< "$steps"
 
   # Named `macos (build, tests of macOS code)` by its matrix, which waits on
   # the gate (see the top of the file). A skipped gate skips this job without

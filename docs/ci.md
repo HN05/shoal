@@ -12,14 +12,22 @@ these jobs:
   profile and `cargo test --doc`.
 - `scripts` runs the Python scripts' tests and the checks below that read only
   the manifests and sources, whatever the change affects.
-- `crates` checks that each package a change can affect builds alone for the
-  host's musl target, with cargo-zigbuild, which also checks the shipped code
-  against musl's libc types. It checks that each crate whose manifest sets
-  `wasm32 = true` under `[package.metadata.shoal]` builds for
-  `wasm32-unknown-unknown`, as a browser runs it. It runs the ownership
-  module's tests on musl when a change touches them, the dependencies or the
-  workflow, and the binary's tests when it touches the binary, the
-  dependencies or the workflow.
+- `crates` checks that each package builds alone for the host's musl target,
+  with cargo-zigbuild, which also checks the shipped code against musl's libc
+  types. It checks that each crate whose manifest sets `wasm32 = true` under
+  `[package.metadata.shoal]` builds for `wasm32-unknown-unknown`, as a browser
+  runs it. It runs the ownership module's tests and the binary's allocator
+  tests on musl.
+
+`crates` runs only what a change needs, which `scripts/crates_checks.py`
+decides. A PR checks alone only the packages whose own build it changes: those
+whose files outside their tests it changes. A dependent's build alone, which a
+dependency's change can break through the features it enables, is checked on
+`main`. A change to the dependencies checks every package. A change to
+`Cargo.lock` counts only when its external packages change, since an edit that
+only records a member's path dependencies comes with that member's manifest.
+A musl test runs when a change touches the code it tests, and on `main` also
+when it changes the dependencies. A change to the job itself runs everything.
 
 `ci.yml`'s `macos` job checks macOS code on a [Shoal runner](#shoal-runners)
 on a Mac, through its `shoal-macos-arm64` label. It runs on pushes to `main`
@@ -99,8 +107,8 @@ It also runs `scripts/check_spec_imports.py`. It refuses a Quint file or an
 import that [space states](design/states.md#the-spec) rules out, and names each
 file.
 
-A PR's cargo jobs build, lint and test only when it changes a package or a file
-every package's build reads. They run the tests of the packages
+A PR's `rust` job builds, lints and tests only when it changes a package or a
+file every package's build reads. It runs the tests of the packages
 `scripts/affected_packages.py` names: those the PR changes and the packages
 that depend on them.
 
