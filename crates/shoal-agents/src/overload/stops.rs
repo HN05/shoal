@@ -97,30 +97,16 @@ impl Agents {
         stopped
     }
 
-    /// Whether stopping `stop` for its own sake frees memory worth freeing.
+    /// Whether stopping `stop` for its own sake frees memory worth freeing,
+    /// by what the queue and the spaces' usage samples say.
     pub fn frees(&self, daemon: &dyn Daemon, stop: &Stop) -> bool {
-        let worth = || {
-            let space = stop.space.as_ref();
-            space.is_none_or(|space| self.holds_memory(daemon, space))
-        };
-        match &stop.work {
-            Work::Job => true,
-            Work::Run(id) => {
-                let using = self.agent_queue.measured_using(id);
-                using.is_some_and(|using| using >= NEGLIGIBLE_MEMORY)
-            }
-            Work::Demo(execution) => !self.overload_recovery.restarted_demo(execution) && worth(),
-            Work::Agent { light, .. } => !light && worth(),
-        }
-    }
-
-    /// Whether the processes of `space` hold memory worth freeing, as its
-    /// latest usage sample shows; one without a sample may.
-    fn holds_memory(&self, daemon: &dyn Daemon, space: &SpaceId) -> bool {
-        daemon
-            .spaces()
-            .workspace_usage(space)
-            .is_none_or(|usage| usage.memory_bytes >= NEGLIGIBLE_MEMORY)
+        frees(
+            stop,
+            &Sampled {
+                agents: self,
+                daemon,
+            },
+        )
     }
 
     /// End the CI job `stop` names for `pressure`, to rerun once readings
@@ -171,6 +157,58 @@ impl Agents {
                 false
             }
         }
+    }
+}
+
+/// What protection reads of running work to tell whether stopping it
+/// frees memory worth freeing.
+pub trait Holdings {
+    /// The bytes the command or seed build that waited under `id` holds,
+    /// none once it runs no more.
+    fn run_using(&self, id: &QueueEntryId) -> Option<u64>;
+
+    /// The bytes the processes of `space` hold, none without a sample of
+    /// them.
+    fn space_using(&self, space: &SpaceId) -> Option<u64>;
+
+    /// Whether protection restarted the demo `execution` since the machine
+    /// last recovered.
+    fn demo_restarted(&self, execution: &ExecutionId) -> bool;
+}
+
+/// Whether stopping `stop` for its own sake frees memory worth freeing, as
+/// `holdings` tell: never a light agent's stop, nor that of a command or a
+/// space whose processes use negligible memory.
+pub fn frees(stop: &Stop, holdings: &impl Holdings) -> bool {
+    let worth = |using: Option<u64>| using.is_none_or(|using| using >= NEGLIGIBLE_MEMORY);
+    let space_worth =
+        || (stop.space.as_ref()).is_none_or(|space| worth(holdings.space_using(space)));
+    match &stop.work {
+        Work::Job => true,
+        Work::Run(id) => (holdings.run_using(id)).is_some_and(|using| using >= NEGLIGIBLE_MEMORY),
+        Work::Demo(execution) => !holdings.demo_restarted(execution) && space_worth(),
+        Work::Agent { light, .. } => !light && space_worth(),
+    }
+}
+
+/// What the daemon samples of running work.
+struct Sampled<'a> {
+    agents: &'a Agents,
+    daemon: &'a dyn Daemon,
+}
+
+impl Holdings for Sampled<'_> {
+    fn run_using(&self, id: &QueueEntryId) -> Option<u64> {
+        self.agents.agent_queue.measured_using(id)
+    }
+
+    fn space_using(&self, space: &SpaceId) -> Option<u64> {
+        let usage = self.daemon.spaces().workspace_usage(space)?;
+        Some(usage.memory_bytes)
+    }
+
+    fn demo_restarted(&self, execution: &ExecutionId) -> bool {
+        self.agents.overload_recovery.restarted_demo(execution)
     }
 }
 

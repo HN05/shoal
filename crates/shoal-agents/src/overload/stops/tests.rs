@@ -346,3 +346,50 @@ async fn load_stops_the_agent_the_walk_reached() {
     assert!(*started(reached).stop.borrow());
     assert!(!*started(ahead).stop.borrow());
 }
+
+/// Holdings of one run, one sampled space and one restarted demo.
+struct Held;
+
+impl super::Holdings for Held {
+    fn run_using(&self, id: &shoal_ids::queue_entry_ids::QueueEntryId) -> Option<u64> {
+        match id.as_str() {
+            "building" => Some(4 << 30),
+            "idle" => Some(1 << 20),
+            _ => None,
+        }
+    }
+
+    fn space_using(&self, space: &shoal_ids::space_ids::SpaceId) -> Option<u64> {
+        (space.as_str() == "quiet").then_some(1 << 20)
+    }
+
+    fn demo_restarted(&self, execution: &ExecutionId) -> bool {
+        execution.as_str() == "restarted"
+    }
+}
+
+/// Protection frees memory by stopping a job, a command holding memory, or
+/// a heavy agent or a demo of a space not known to hold next to nothing.
+#[test]
+fn a_stop_frees_memory_only_where_its_work_holds_some() {
+    let stop = |space: &str, work: Work| Stop {
+        space: Some(space.into()),
+        work,
+        band: None,
+    };
+    let agent = |light| Work::Agent {
+        execution: "agent".into(),
+        light,
+    };
+    let frees = |stop: Stop| super::frees(&stop, &Held);
+
+    assert!(frees(stop("quiet", Work::Job)));
+    assert!(frees(stop("space", Work::Run("building".into()))));
+    assert!(!frees(stop("space", Work::Run("idle".into()))));
+    assert!(!frees(stop("space", Work::Run("ended".into()))));
+    assert!(frees(stop("space", agent(false))));
+    assert!(!frees(stop("space", agent(true))));
+    assert!(!frees(stop("quiet", agent(false))));
+    assert!(frees(stop("space", Work::Demo("demo".into()))));
+    assert!(!frees(stop("space", Work::Demo("restarted".into()))));
+}
