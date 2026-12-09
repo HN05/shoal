@@ -10,7 +10,7 @@ use shoal_protocol::profile::{self, Kind, Source};
 
 use crate::{Read, Schemas, Write, log::Sequence, state::State};
 use tokio::sync::watch;
-use worker::Announce;
+use worker::{Access, Announce};
 
 #[cfg(test)]
 mod benchmark;
@@ -58,7 +58,7 @@ impl Store {
         // The migration opens its own transaction: tests migrate plain
         // connections.
         let open = move |db: &mut Connection| opening::open(db, &all);
-        let (opened, _) = worker.run(Announce::Changes, open).await?;
+        let (opened, _) = worker.run(Access::Write(Announce::Changes), open).await?;
         let live = Arc::new(opened.context("open Shoal state database")?);
         let snapshots = Arc::new(snapshotting::Snapshots::start(&worker, &live));
         let store = Self {
@@ -109,7 +109,11 @@ impl Store {
         &self,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
-        self.timed(Location::caller(), Announce::Changes, operation)
+        self.timed(
+            Location::caller(),
+            Access::Write(Announce::Changes),
+            operation,
+        )
     }
 
     /// Run once in an immediate transaction that commits when the operation
@@ -121,7 +125,7 @@ impl Store {
     ) -> impl Future<Output = Result<T>> + Send + '_ {
         let live = self.live.clone();
         let write = |db: &mut Connection| write_transaction(db, live, operation);
-        self.timed(Location::caller(), Announce::Changes, write)
+        self.timed(Location::caller(), Access::Write(Announce::Changes), write)
     }
 
     /// [`Self::write`] for a transaction that only takes or releases
@@ -134,7 +138,7 @@ impl Store {
     ) -> impl Future<Output = Result<T>> + Send + '_ {
         let live = self.live.clone();
         let write = |db: &mut Connection| write_transaction(db, live, operation);
-        self.timed(Location::caller(), Announce::Nothing, write)
+        self.timed(Location::caller(), Access::Write(Announce::Nothing), write)
     }
 
     /// [`Self::write`], queued before this returns, so it runs after every
@@ -183,7 +187,7 @@ impl Store {
     {
         let live = self.live.clone();
         let write = |db: &mut Connection| write_transaction(db, live, operation);
-        let receive = (self.worker).try_run(announce, write)?;
+        let receive = (self.worker).try_run(Access::Write(announce), write)?;
         Some(async move {
             let (result, timing) = receive.await.context("database worker failed")?;
             count(caller, timing);
@@ -201,12 +205,12 @@ impl Store {
     ) -> impl Future<Output = Result<T>> + Send + '_ {
         let live = self.live.clone();
         let write = |db: &mut Connection| operation(Write::begin_live(db, live)?);
-        self.timed(Location::caller(), Announce::Changes, write)
+        self.timed(Location::caller(), Access::Write(Announce::Changes), write)
     }
 
     /// Run once in a deferred transaction, so every query reads one snapshot,
-    /// whose records [`Read::state`] holds. The connection is query-only
-    /// meanwhile, so a write fails instead of turning the read into a write.
+    /// whose records [`Read::state`] holds. The connection is query-only,
+    /// so a write fails instead of turning the read into a write.
     /// A read of records alone takes [`Self::state`] instead, without
     /// waiting for the store's thread.
     #[track_caller]
@@ -215,11 +219,8 @@ impl Store {
         operation: impl FnOnce(&Read<'_>) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
         let live = self.live.clone();
-        self.timed(Location::caller(), Announce::Changes, move |db| {
-            db.pragma_update(None, "query_only", true)?;
-            let value = read_with_state(db, &live, operation);
-            db.pragma_update(None, "query_only", false)?;
-            value
+        self.timed(Location::caller(), Access::Read, move |db| {
+            read_with_state(db, &live, operation)
         })
     }
 
@@ -256,10 +257,10 @@ impl Store {
     async fn timed<T: Send + 'static>(
         &self,
         caller: &'static Location<'static>,
-        announce: Announce,
+        access: Access,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        let (result, timing) = self.worker.run(announce, operation).await?;
+        let (result, timing) = self.worker.run(access, operation).await?;
         count(caller, timing);
         result
     }

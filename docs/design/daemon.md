@@ -233,14 +233,21 @@ The daemon owns the SQLite state, allocation, lifecycle transitions and
 recovery.
 
 SQLite runs in WAL mode. One dedicated blocking thread holds the one reusable
-connection that writes. Its queue holds 128 operations, and callers wait for
-space in it. An admitted operation runs once, even when its caller disconnects.
-Shutdown drains the queue before it releases daemon ownership. Reads of the
+connection that writes, and a query-only connection for reads. Its queue holds
+128 operations, and callers wait for space in it. A read runs after every
+write queued before it, so it reads what they committed. An admitted
+operation runs once, even when its caller disconnects. Shutdown drains the
+queue before it releases daemon ownership. Reads of the
 [change log](#change-log) take one of a small pool of read-only connections
 instead, so they run beside the writer rather than wait in its queue.
 
-The connection keeps foreign keys on and a five-second busy timeout. A panic or
-an unfinished transaction discards the connection before the next operation.
+Reads keep a connection of their own because switching `query_only` on a
+connection expires every statement it keeps parsed: a read on the writer
+would make the next query of each statement parse it again.
+
+The writer keeps foreign keys on, and every connection a five-second busy
+timeout. A panic discards the thread's connections before the next operation,
+and an unfinished transaction the connection it ran on.
 The first commit after a checkpoint has copied the whole WAL into the database
 truncates it to 16 MiB. A WAL that grew while reads held checkpoints off thus
 shrinks once they end.

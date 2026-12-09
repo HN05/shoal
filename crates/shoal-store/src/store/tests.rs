@@ -133,6 +133,31 @@ async fn a_read_refuses_writes_and_leaves_the_connection_writable() {
 }
 
 #[tokio::test]
+async fn reads_and_writes_leave_the_statements_reads_keep_parsed() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path().join("state.db"), &[])
+        .await
+        .unwrap();
+    // How many times SQLite parsed the read's cached statement again.
+    let reparsed = || {
+        store.read(|db| {
+            let mut statement = db.prepare_cached("SELECT count(*) FROM repositories")?;
+            let _: i64 = statement.query_row([], |row| row.get(0))?;
+            Ok(statement.get_status(rusqlite::StatementStatus::RePrepare))
+        })
+    };
+
+    reparsed().await.unwrap();
+    store
+        .write(|db| Ok(insert_repository(db, "written")?))
+        .await
+        .unwrap();
+    reparsed().await.unwrap();
+
+    assert_eq!(reparsed().await.unwrap(), 0);
+}
+
+#[tokio::test]
 async fn a_queued_write_runs_before_what_is_queued_after_it() {
     let root = tempfile::tempdir().unwrap();
     let store = Store::open(root.path().join("state.db"), &[])

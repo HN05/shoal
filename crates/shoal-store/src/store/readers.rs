@@ -82,9 +82,10 @@ fn read_on<T>(
 }
 
 /// A connection that only reads, so a write through it fails.
-fn connect(path: &Path) -> Result<Connection> {
+pub(super) fn connect(path: &Path) -> Result<Connection> {
     let db = Connection::open(path).context("open Shoal state database for reading")?;
     db.busy_timeout(Duration::from_secs(5))?;
+    db.set_prepared_statement_cache_capacity(super::worker::STATEMENT_CACHE_CAPACITY);
     db.pragma_update(None, "query_only", true)?;
     Ok(db)
 }

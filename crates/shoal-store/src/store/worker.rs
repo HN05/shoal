@@ -1,4 +1,4 @@
-//! One connection owned by a blocking thread, behind a bounded queue.
+//! The connections a blocking thread owns, behind a bounded queue.
 use super::*;
 use crate::log::Sequence;
 use std::{
@@ -9,15 +9,45 @@ use std::{
 use tokio::sync::{mpsc, oneshot, watch};
 
 const QUEUE_CAPACITY: usize = 128;
-/// Parsed statements the connection keeps, the most recently used first:
+/// Parsed statements each connection keeps, the most recently used first:
 /// enough for every statement that fills in a listed space, which a listing
 /// runs once per space.
-const STATEMENT_CACHE_CAPACITY: usize = 128;
+pub(super) const STATEMENT_CACHE_CAPACITY: usize = 128;
 /// The size SQLite truncates the write-ahead log to once a checkpoint has
 /// copied all of it into the database. Without a limit, the file keeps the
 /// largest size it ever reached, as while a long read held checkpoints off.
 pub(super) const WAL_SIZE_LIMIT: i64 = 16 << 20;
-type Job = Box<dyn FnOnce(&mut Option<Connection>, &Path, Syncs) + Send>;
+type Job = Box<dyn FnOnce(&mut Connections, &Path, Syncs) + Send>;
+
+/// The thread's connections, each opened when an operation first needs it.
+#[derive(Default)]
+struct Connections {
+    writer: Option<Connection>,
+    /// Query-only for its whole life, since switching `query_only` on the
+    /// writer would expire every statement the writer keeps parsed.
+    reader: Option<Connection>,
+}
+
+impl Connections {
+    /// Close each connection an operation may have left unsettled: every
+    /// one after a panic, else one left inside a transaction.
+    fn discard_unsettled(&mut self, panicked: bool) {
+        for connection in [&mut self.writer, &mut self.reader] {
+            if panicked || connection.as_ref().is_some_and(|db| !db.is_autocommit()) {
+                *connection = None;
+            }
+        }
+    }
+}
+
+/// Which connection an operation runs on.
+#[derive(Clone, Copy)]
+pub(super) enum Access {
+    /// The writer, whose committed changes publish as `Announce` says.
+    Write(Announce),
+    /// The reader, through which no write succeeds.
+    Read,
+}
 
 /// Whether an operation's committed changes wake the waits on
 /// [`Store::watch_changes`](super::Store::watch_changes).
@@ -56,17 +86,14 @@ impl Worker {
             .spawn(move || {
                 // Drop the completion sender only after SQLite has closed.
                 let _finished = finished;
-                let mut connection = None;
+                let mut connections = Connections::default();
                 while let Some(job) = receiver.blocking_recv() {
                     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        job(&mut connection, &path, syncs);
+                        job(&mut connections, &path, syncs);
                     }));
                     // A panic or an unfinished raw transaction must not leak state
                     // into the next operation. Never replay the failed operation.
-                    if outcome.is_err() || connection.as_ref().is_some_and(|db| !db.is_autocommit())
-                    {
-                        connection = None;
-                    }
+                    connections.discard_unsettled(outcome.is_err());
                 }
             })
             .context("start database worker")?;
@@ -84,10 +111,10 @@ impl Worker {
     /// there and how long it ran.
     pub(super) async fn run<T: Send + 'static>(
         &self,
-        announce: Announce,
+        access: Access,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> Result<(Result<T>, Timing)> {
-        let (job, receive) = self.job(announce, operation);
+        let (job, receive) = self.job(access, operation);
         // Callers are bounded by the daemon's client limit, so waiting for queue
         // space applies backpressure instead of failing ordinary requests.
         let sender = self
@@ -108,10 +135,10 @@ impl Worker {
     /// the queue is full or shut down.
     pub(super) fn try_run<T: Send + 'static>(
         &self,
-        announce: Announce,
+        access: Access,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> Option<oneshot::Receiver<(Result<T>, Timing)>> {
-        let (job, receive) = self.job(announce, operation);
+        let (job, receive) = self.job(access, operation);
         let sender = self.sender.lock().unwrap().clone()?;
         sender.try_send(job).ok()?;
         Some(receive)
@@ -121,7 +148,7 @@ impl Worker {
     /// arrives with how long it waited and ran.
     fn job<T: Send + 'static>(
         &self,
-        announce: Announce,
+        access: Access,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> (Job, oneshot::Receiver<(Result<T>, Timing)>) {
         let (send, receive) = oneshot::channel();
@@ -130,11 +157,11 @@ impl Worker {
         #[cfg(test)]
         let opens = self.opens.clone();
         let queued = Instant::now();
-        let job = Box::new(
-            move |connection: &mut Option<Connection>, path: &Path, syncs| {
-                let started = Instant::now();
-                let result = execute_operation(
-                    connection,
+        let job = Box::new(move |connections: &mut Connections, path: &Path, syncs| {
+            let started = Instant::now();
+            let result = match access {
+                Access::Write(announce) => execute_operation(
+                    &mut connections.writer,
                     path,
                     syncs,
                     Watches {
@@ -145,14 +172,15 @@ impl Worker {
                     #[cfg(test)]
                     &opens,
                     operation,
-                );
-                let timing = Timing {
-                    queue: started - queued,
-                    run: started.elapsed(),
-                };
-                let _ = send.send((result, timing));
-            },
-        );
+                ),
+                Access::Read => execute_read(&mut connections.reader, path, operation),
+            };
+            let timing = Timing {
+                queue: started - queued,
+                run: started.elapsed(),
+            };
+            let _ = send.send((result, timing));
+        });
         (job, receive)
     }
 
@@ -205,6 +233,21 @@ fn execute_operation<T>(
         }
     }
     result
+}
+
+/// Run one admitted read on the worker thread, on its reader, opening the
+/// reader when needed. It runs after every write queued before it, so it
+/// reads what each of them committed.
+fn execute_read<T>(
+    reader: &mut Option<Connection>,
+    path: &Path,
+    operation: impl FnOnce(&mut Connection) -> Result<T>,
+) -> Result<T> {
+    let db = match reader {
+        Some(db) => db,
+        None => reader.insert(super::readers::connect(path)?),
+    };
+    operation(db)
 }
 
 /// Publish the sequence number of the log's last committed entry when it
