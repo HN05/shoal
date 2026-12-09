@@ -20,6 +20,11 @@ module updates {
   // Where the daemon's automatic update stands.
   type Update = UpdateIdle | Staged | Holding
 
+  // Whether the daemon holds new operations back for its restart onto the
+  // replaced binary, or held them back until requests and background passes
+  // alone ran so long that they may have hung.
+  type OperationHold = OperationsOpen | OperationsHeld | HoldLapsed
+
   // The release the hub runs.
   var hub: int
   // The release the daemon runs, and the one its binary's path holds.
@@ -35,9 +40,7 @@ module updates {
   // next daemon takes them.
   var operations: int
   var waiting: int
-  // Whether the daemon holds new operations back for its restart onto the
-  // replaced binary.
-  var holding: bool
+  var operationHold: OperationHold
 
   action init = all {
     hub' = OLD,
@@ -49,12 +52,12 @@ module updates {
     update' = UpdateIdle,
     operations' = 0,
     waiting' = 0,
-    holding' = false,
+    operationHold' = OperationsOpen,
   }
 
   // What the actions of updates, joins and the hub leave as it was.
   action keepOperations = all {
-    operations' = operations, waiting' = waiting, holding' = holding,
+    operations' = operations, waiting' = waiting, operationHold' = operationHold,
   }
 
   // `latest_release::target`: a machine on its own whose binary is the one
@@ -170,14 +173,14 @@ module updates {
   // daemon.
   action startOperation = all {
     operations + waiting < MAX_OPERATIONS,
-    if (holding) all {
+    if (operationHold == OperationsHeld) all {
       waiting' = waiting + 1,
       operations' = operations,
     } else all {
       operations' = operations + 1,
       waiting' = waiting,
     },
-    holding' = holding,
+    operationHold' = operationHold,
     hub' = hub, running' = running, installed' = installed, joined' = joined,
     claim' = claim, join' = join, update' = update,
   }
@@ -185,7 +188,7 @@ module updates {
   action endOperation = all {
     operations > 0,
     operations' = operations - 1,
-    waiting' = waiting, holding' = holding,
+    waiting' = waiting, operationHold' = operationHold,
     hub' = hub, running' = running, installed' = installed, joined' = joined,
     claim' = claim, join' = join, update' = update,
   }
@@ -194,19 +197,34 @@ module updates {
   // operations back from then on.
   action holdOperations = all {
     installed != running,
-    not(holding),
-    holding' = true,
+    operationHold == OperationsOpen,
+    operationHold' = OperationsHeld,
     operations' = operations, waiting' = waiting,
+    hub' = hub, running' = running, installed' = installed, joined' = joined,
+    claim' = claim, join' = join, update' = update,
+  }
+
+  // `auto_update::Pending::release_hung`: once requests and background
+  // passes alone, which the spec leaves out, have run for five minutes,
+  // they may have hung, and new operations start again until the restart.
+  // The clients that waited send theirs again, and this daemon takes them.
+  action lapseHold = all {
+    operationHold == OperationsHeld,
+    operations == 0,
+    operationHold' = HoldLapsed,
+    operations' = waiting,
+    waiting' = 0,
     hub' = hub, running' = running, installed' = installed, joined' = joined,
     claim' = claim, join' = join, update' = update,
   }
 
   // `auto_update::Update::quiesce`: the daemon restarts onto a replaced
   // binary once no operation, request or claim of its own runs, which drops
-  // a staged release. The operations it held back run on the next daemon.
+  // a staged release. It took the hold before its first attempt. The
+  // operations it held back run on the next daemon.
   action restart = all {
     installed != running,
-    holding,
+    operationHold != OperationsOpen,
     operations == 0,
     claim == Free,
     join == JoinIdle,
@@ -214,7 +232,7 @@ module updates {
     update' = UpdateIdle,
     operations' = waiting,
     waiting' = 0,
-    holding' = false,
+    operationHold' = OperationsOpen,
     hub' = hub, installed' = installed, joined' = joined, claim' = claim,
     join' = join,
   }
@@ -232,6 +250,7 @@ module updates {
     startOperation,
     endOperation,
     holdOperations,
+    lapseHold,
     restart,
   }
 
@@ -241,8 +260,8 @@ module updates {
 
   // Only a daemon that waits to restart onto a replaced binary holds
   // operations back, and an operation waits only while one does.
-  val holdsOnlyForARestart = (holding implies installed != running)
-    and (waiting > 0 implies holding)
+  val holdsOnlyForARestart = (operationHold != OperationsOpen implies installed != running)
+    and (waiting > 0 implies operationHold == OperationsHeld)
 
   val invariants = joinedNeverPastTheHub and holdsOnlyForARestart
 
@@ -303,7 +322,7 @@ module updates {
       .then(startOperation)
       .expect(operations == 0 and waiting == 2)
       .then(restart)
-      .expect(running == LATEST and operations == 2 and not(holding))
+      .expect(running == LATEST and operations == 2 and operationHold == OperationsOpen)
 
   // The restart waits for an operation that ran when the binary was
   // replaced.
@@ -316,4 +335,22 @@ module updates {
       .then(holdOperations)
       .then(restart)
       .fail()
+
+  // A hold that lapsed lets new operations run on this daemon, which then
+  // restarts once none runs.
+  run aLapsedHoldStillRestartsTest =
+    init
+      .then(check)
+      .then(hold)
+      .then(install)
+      .then(holdOperations)
+      .then(startOperation)
+      .then(lapseHold)
+      .expect(operations == 1 and waiting == 0)
+      .then(startOperation)
+      .expect(operations == 2)
+      .then(endOperation)
+      .then(endOperation)
+      .then(restart)
+      .expect(running == LATEST and operationHold == OperationsOpen)
 }
