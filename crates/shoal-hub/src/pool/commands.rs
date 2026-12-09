@@ -167,9 +167,6 @@ pub(super) fn answer(
     if entry.task.job().is_some() {
         ensure_takes_a_job(&command, entry.task.number)?;
     }
-    if let Command::Remove { answer, alone } = command {
-        return remove(tx, links, &entry, (answer, alone));
-    }
     let listed =
         |task: &shoal_protocol::hub::pool::PooledTask| task.listed(&hub.id, entry.pooled_at);
     let body = match command {
@@ -208,7 +205,7 @@ pub(super) fn answer(
         Command::StartNow { .. } => {
             anyhow::bail!("a start of space {space} now is no change of its pool's record")
         }
-        Command::Remove { .. } => anyhow::bail!("a removal of space {space} answers apart"),
+        Command::Remove { answer, alone } => return remove(tx, links, &entry, (answer, alone)),
     };
     Ok((body, None))
 }
