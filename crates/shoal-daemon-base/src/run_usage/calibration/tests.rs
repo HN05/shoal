@@ -171,3 +171,23 @@ proptest::proptest! {
         proptest::prop_assert!(past <= errors.len().div_ceil(10), "{past} of {errors:?} past {share}");
     }
 }
+
+#[test]
+fn errors_read_only_the_latest_observed_runs() {
+    let mut runs: Vec<Observation> = (0..20)
+        .map(|n| Observation::Exact(if n % 2 == 0 { GIB } else { 30 * GIB }))
+        .collect();
+    runs.extend(std::iter::repeat_n(
+        Observation::Exact(8 * GIB),
+        OBSERVED_RUNS,
+    ));
+
+    let history = History::latest(runs);
+
+    assert_eq!(history.0.len(), OBSERVED_RUNS);
+    assert!(
+        history.errors().iter().all(|error| *error == 0.0),
+        "{:?}",
+        history.errors()
+    );
+}

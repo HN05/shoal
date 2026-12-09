@@ -56,6 +56,14 @@ impl Observation {
 pub(super) struct History(pub(super) Vec<Observation>);
 
 impl History {
+    /// What the latest [`OBSERVED_RUNS`] of `runs`, the earliest first,
+    /// tell, which its errors read whatever else the table keeps.
+    pub(super) fn latest(mut runs: Vec<Observation>) -> Self {
+        let older = runs.len().saturating_sub(OBSERVED_RUNS);
+        runs.drain(..older);
+        Self(runs)
+    }
+
     /// What a run of the key is predicted to use before its margin: the
     /// median of its latest whole runs, raised to the highest peak of the
     /// runs since the latest that needed more than they reached. None

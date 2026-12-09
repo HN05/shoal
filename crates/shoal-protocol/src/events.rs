@@ -679,8 +679,7 @@ pub struct CommandRanEvent {
     /// Whether the kernel's OOM killer killed a process of it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub oom_killed: bool,
-    /// What it was admitted at, none before its repository had run a
-    /// command.
+    /// What it was admitted at, none while its estimate was unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub estimate: Option<crate::runs::Estimate>,
 }

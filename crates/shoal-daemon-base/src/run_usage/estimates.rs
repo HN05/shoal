@@ -142,7 +142,7 @@ pub(super) fn key_history(
     key: &RunKey,
 ) -> Result<History> {
     let runs = observed(db, repository, Scope::Key(key))?;
-    Ok(History(
+    Ok(History::latest(
         runs.into_iter().map(|run| run.observation).collect(),
     ))
 }
@@ -157,7 +157,9 @@ pub(super) fn histories(runs: &[Observed]) -> Vec<History> {
             .0
             .push(run.observation);
     }
-    histories.into_values().collect()
+    (histories.into_values())
+        .map(|history| History::latest(history.0))
+        .collect()
 }
 
 /// The prediction errors of every key of `runs`, each against its own
