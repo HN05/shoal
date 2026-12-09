@@ -32,7 +32,7 @@ impl Spaces {
             .repositories()
             .lock_repository(crate::repository::Selector::from(&repo.id))
             .await?;
-        crate::git::check_branch_name(&name)?;
+        shoal_refs::check_branch_name(&name)?;
         let branch = self.available_branch(&repo, &name).await?;
         self.create_branch_workspace(
             daemon,

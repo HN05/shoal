@@ -1,4 +1,5 @@
-use super::{check_branch_name, switch_selectors};
+use super::switch_selectors;
+use shoal_refs::check_branch_name;
 use crate::{git::PROGRAM, test_support::isolate};
 
 #[test]

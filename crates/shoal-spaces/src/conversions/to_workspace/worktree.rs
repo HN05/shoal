@@ -63,7 +63,7 @@ impl Spaces {
             .repositories()
             .lock_repository(crate::repository::Selector::from(repository))
             .await?;
-        git::check_branch_name(&branch)?;
+        shoal_refs::check_branch_name(&branch)?;
         let source = self.converted_source(daemon, &repo, &branch, base).await?;
         // An existing branch goes under its local name, without its remote.
         // A new one takes the name every new branch is allocated, its

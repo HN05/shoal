@@ -560,7 +560,7 @@ impl Spaces {
             !git::branch::is_reserved_name(name.as_str()),
             "branch name is ambiguous as a Git revision: {name}"
         );
-        git::check_branch_name(name.as_str())?;
+        shoal_refs::check_branch_name(name.as_str())?;
         if let Some(remote) = &branch.remote {
             let local = name.clone();
             let local_exists = git::ref_exists(&repo.path, &git::local_ref(&local)).await?;

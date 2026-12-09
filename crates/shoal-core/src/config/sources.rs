@@ -171,7 +171,7 @@ fn url_value(url: &str) -> Result<String> {
 
 fn branch_value(branch: &str) -> Result<BranchName> {
     ensure!(branch != "HEAD", "branch must name a branch, not HEAD");
-    crate::git::check_branch_name(branch)?;
+    shoal_refs::check_branch_name(branch)?;
     Ok(BranchName::from(branch))
 }
 

@@ -110,7 +110,7 @@ impl Spaces {
             .repositories()
             .lock_repository(repository.into())
             .await?;
-        git::check_branch_name(&name)?;
+        shoal_refs::check_branch_name(&name)?;
         let branch = self.available_branch(&repo, &name).await?;
         ensure!(
             !new.exact_branch || branch == name,
@@ -143,7 +143,7 @@ impl Spaces {
         ensure_disposable_new(options.disposable, existing)?;
         let (name, opened) = match (branch, existing) {
             (Some(name), _) => {
-                git::check_branch_name(name)?;
+                shoal_refs::check_branch_name(name)?;
                 (Some(name.to_owned()), None)
             }
             (None, Some(selector)) => {

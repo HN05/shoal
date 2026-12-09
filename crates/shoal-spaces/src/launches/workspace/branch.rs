@@ -14,7 +14,7 @@ use crate::{
 use shoal_core::launches::workspace;
 
 pub(super) async fn branch_creation(branch: &str, creation: &mut Creation) -> Result<()> {
-    git::check_branch_name(branch)?;
+    shoal_refs::check_branch_name(branch)?;
     creation.existing = Some(git::remote_ref("origin", branch));
     Ok(())
 }

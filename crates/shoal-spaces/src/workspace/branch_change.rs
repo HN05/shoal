@@ -262,7 +262,7 @@ fn recorded_head(head: &Head) -> String {
 /// `branch` as a branch name, refusing one Git would read as something
 /// else.
 fn branch_name(branch: &str) -> Result<BranchName> {
-    git::check_branch_name(branch)?;
+    shoal_refs::check_branch_name(branch)?;
     ensure!(
         !git::branch::is_reserved_name(branch),
         "branch name is ambiguous as a Git revision: {branch}"

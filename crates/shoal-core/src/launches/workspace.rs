@@ -158,7 +158,7 @@ pub async fn fetch_pull_branch(
     role: &str,
     branch: &BranchName,
 ) -> Result<String> {
-    git::check_branch_name(branch.as_str())
+    shoal_refs::check_branch_name(branch.as_str())
         .with_context(|| format!("PR {role} {branch:?} is not a branch name"))?;
     git::fetch::review_branch(path, branch)
         .await

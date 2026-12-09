@@ -182,7 +182,7 @@ pub fn ensure_arguments_fit(launch: &Launch) -> Result<()> {
     ensure_copy_fits(launch)?;
     run::ensure_run_fits(launch)?;
     if let Some(branch) = &launch.branch {
-        crate::git::check_branch_name(branch)?;
+        shoal_refs::check_branch_name(branch)?;
     }
     ensure_in_fits(launch)?;
     match &launch.mode {

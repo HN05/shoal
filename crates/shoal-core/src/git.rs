@@ -2,7 +2,6 @@
 //! makes in process with `gix`. See `docs/design/git.md`.
 pub mod branch;
 pub mod changes;
-pub use branch::check_branch_name;
 pub mod bundle;
 pub mod clone_base;
 pub mod code_versions;

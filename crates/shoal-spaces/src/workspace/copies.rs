@@ -449,7 +449,7 @@ impl Spaces {
         };
         let head = match place {
             CopyPlace::Branch(_) => {
-                git::check_branch_name(&requested)?;
+                shoal_refs::check_branch_name(&requested)?;
                 let branch = self.available_branch(repo, &requested).await?;
                 ensure!(
                     !new.exact_branch || branch == requested,

@@ -66,12 +66,6 @@ pub fn is_reserved_name(name: &str) -> bool {
         || (matches!(name.len(), 40 | 64) && name.bytes().all(|c| c.is_ascii_hexdigit()))
 }
 
-/// Refuse `name` unless it is a literal Git branch name, as
-/// [`shoal_refs::check_branch_name`] checks it.
-pub fn check_branch_name(name: &str) -> Result<()> {
-    Ok(shoal_refs::check_branch_name(name)?)
-}
-
 /// Create a local branch at `rev`; an existing branch is an error.
 pub async fn create(repo: &Path, name: &BranchName, rev: &str) -> Result<String> {
     let args = ["branch", "--no-track", "--", name.as_str(), rev];
