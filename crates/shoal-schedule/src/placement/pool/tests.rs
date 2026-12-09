@@ -1,10 +1,11 @@
 use std::time::Duration;
 
 use super::{
-    Arbitration, Bid, CLAIM_STEP, arbitrate, claim_delay, job_claim_delay, pools, scarcity,
+    Arbitration, Bid, CLAIM_STEP, arbitrate, arbitrate_job, claim_delay, job_claim_delay, pools,
+    scarcity,
 };
 use shoal_protocol::placement::{
-    Placed, Placement, Reason,
+    Placed, Placement, Policy, Reason,
     snapshot::{
         AgentStart, Capacity, Launches, Lifetime, Machine, Mode, Registered, Request, Snapshot,
         Weight,
@@ -133,6 +134,7 @@ fn bid(machine: &Machine) -> Bid {
         machine: machine.id.clone(),
         capacity: machine.capacity.clone().unwrap(),
         displaces: false,
+        now: false,
     }
 }
 
@@ -261,6 +263,112 @@ fn of_bids_that_must_displace_the_best_ranked_is_granted() {
 fn no_bid_grants_nothing() {
     let snapshot = snapshot(true, Lifetime::Lasting, vec![machine("server", 1, 0)]);
     assert_eq!(arbitrate(&snapshot, &[], 1, true), Arbitration::Wait);
+    let job = (1, true);
+    assert_eq!(
+        arbitrate_job(&snapshot, &[], job, Policy::Balanced),
+        Arbitration::Wait
+    );
+}
+
+/// The snapshot of a CI job among `machines`: disposable work that names
+/// no agent.
+fn job(machines: Vec<Machine>) -> Snapshot {
+    let mut snapshot = snapshot(true, Lifetime::Disposable, machines);
+    snapshot.request.agent = None;
+    snapshot
+}
+
+#[test]
+fn a_job_the_only_fitting_machine_bids_for_is_granted_at_once() {
+    let mac = machine("mac", 0, 2);
+    let snapshot = job(vec![mac.clone(), machine("server", 2, 0)]);
+    let open = (1, false);
+    assert_eq!(
+        arbitrate_job(&snapshot, &[displacing(&mac)], open, Policy::Balanced),
+        granted("mac")
+    );
+}
+
+#[test]
+fn a_job_several_machines_fit_is_granted_once_the_window_closes() {
+    // The server ranks first for a start, but the hub judges no job room
+    // of a machine that has yet to bid.
+    let server = with_memory(machine("server", 3, 0), 16);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let snapshot = job(vec![server.clone(), desk.clone()]);
+    let bids = [bid(&server)];
+    let policy = Policy::Balanced;
+    assert_eq!(
+        arbitrate_job(&snapshot, &bids, (2, false), policy),
+        Arbitration::Wait
+    );
+    assert_eq!(
+        arbitrate_job(&snapshot, &bids, (2, true), policy),
+        granted("server")
+    );
+}
+
+#[test]
+fn a_job_is_granted_at_once_when_every_machine_that_fits_has_bid() {
+    let server = with_memory(machine("server", 3, 0), 16);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let snapshot = job(vec![server.clone(), desk.clone()]);
+    let bids = [bid(&desk), bid(&server)];
+    let open = (2, false);
+    assert_eq!(
+        arbitrate_job(&snapshot, &bids, open, Policy::Balanced),
+        granted("server")
+    );
+}
+
+#[test]
+fn a_job_goes_to_a_bidder_in_free_room_then_to_an_intermittent_one() {
+    let server = with_memory(machine("server", 3, 0), 16);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let mut laptop = with_memory(machine("laptop", 1, 0), 2);
+    laptop.always_on = false;
+    let snapshot = job(vec![server.clone(), desk.clone(), laptop.clone()]);
+    let closed = (3, true);
+    let policy = Policy::Balanced;
+    let free_room = [displacing(&server), bid(&desk)];
+    assert_eq!(
+        arbitrate_job(&snapshot, &free_room, closed, policy),
+        granted("desk")
+    );
+    let intermittent = [bid(&server), bid(&laptop)];
+    assert_eq!(
+        arbitrate_job(&snapshot, &intermittent, closed, policy),
+        granted("laptop")
+    );
+}
+
+#[test]
+fn under_local_placement_the_first_bid_for_a_job_wins_at_once() {
+    let server = with_memory(machine("server", 3, 0), 16);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let snapshot = job(vec![server.clone(), desk.clone()]);
+    let bids = [bid(&desk), bid(&server)];
+    assert_eq!(
+        arbitrate_job(&snapshot, &bids, (2, false), Policy::Local),
+        granted("desk")
+    );
+}
+
+#[test]
+fn a_bid_queue_start_makes_is_granted_at_once() {
+    let server = with_memory(machine("server", 3, 0), 16);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let snapshot = job(vec![server.clone(), desk.clone()]);
+    let now = Bid {
+        now: true,
+        ..displacing(&desk)
+    };
+    let bids = [bid(&server), now];
+    let open = (3, false);
+    assert_eq!(
+        arbitrate_job(&snapshot, &bids, open, Policy::Balanced),
+        granted("desk")
+    );
 }
 
 fn ranked(machines: &[&str]) -> Placement {

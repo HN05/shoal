@@ -1,11 +1,11 @@
 //! Which tasks wait unplaced in the hub's pool, how scarce the machines
-//! that could start one are, which bidding machine the hub grants a start,
-//! and when a machine may claim a CI job; `docs/design/hub.md#the-pool`
-//! says why.
+//! that could start one are, which bidding machine the hub grants a start
+//! or a CI job, and when a machine may claim a CI job;
+//! `docs/design/hub.md#the-pool` says why.
 use std::time::Duration;
 
 use shoal_protocol::placement::{
-    Placement,
+    Placement, Policy,
     snapshot::{Capacity, Machine, Request, Snapshot, Weight},
 };
 
@@ -46,6 +46,10 @@ pub struct Bid {
     /// Whether the machine starts the task only by displacing running
     /// work, rather than in free room.
     pub displaces: bool,
+    /// Whether `shoal queue start` asks for the task on the machine now,
+    /// which the hub grants at once, as it grants a start the command
+    /// names.
+    pub now: bool,
 }
 
 /// What the hub does with the bids for a pooled task.
@@ -58,28 +62,68 @@ pub enum Arbitration {
     Wait,
 }
 
-/// Which of `bids`, in the order they came, the hub grants the task of
+/// Which of `bids`, in the order they came, the hub grants the start of
 /// `snapshot`, whose machines are the connected ones as they last
 /// reported, where `scarcity` joined machines fit it and the bids' window
-/// has `closed` or not. A bidder that starts the task in free room goes
-/// ahead of one that must displace running work, then `balanced` ranks
-/// them over the bids' capacities. It grants at once the only machine
-/// that fits the task, or the best bid where no ranked machine yet to bid
-/// could beat it; once the window closes, the best bid.
+/// has `closed` or not. It grants at once a bid `shoal queue start` made,
+/// the only machine that fits the start, or the best bid where no ranked
+/// machine yet to bid could beat it; once the window closes, the best bid.
 pub fn arbitrate(snapshot: &Snapshot, bids: &[Bid], scarcity: u32, closed: bool) -> Arbitration {
-    let Some(first) = bids.first() else {
-        return Arbitration::Wait;
-    };
-    if scarcity <= 1 {
-        return Arbitration::Grant(first.machine.clone());
+    if let Some(bid) = granted_at_once(bids, scarcity) {
+        return Arbitration::Grant(bid.machine.clone());
     }
     let placement = Balanced.place(&with_bids(snapshot, bids));
-    let rank = |bid: &Bid| (bid.displaces, placement.rank_of(&bid.machine));
-    let best = bids.iter().min_by_key(|bid| rank(bid)).unwrap_or(first);
+    let Some(best) = best_bid(&placement, bids) else {
+        return Arbitration::Wait;
+    };
     if !closed && beatable(&placement, bids, best) {
         return Arbitration::Wait;
     }
     Arbitration::Grant(best.machine.clone())
+}
+
+/// Which of `bids`, in the order they came, the hub grants the CI job of
+/// `snapshot`, as [`arbitrate`] reads its inputs, under the hub's placement
+/// `policy`. A job's room is its runner's, which no capacity report
+/// carries, so the hub judges no machine that has yet to bid. It grants at
+/// once a bid `shoal queue start` made, the only machine that fits the job,
+/// or the best bid once every machine that fits it has bid; else the best
+/// bid once the window closes. Under `local`, which keeps work where it is
+/// found, the first bid wins at once.
+pub fn arbitrate_job(
+    snapshot: &Snapshot,
+    bids: &[Bid],
+    (scarcity, closed): (u32, bool),
+    policy: Policy,
+) -> Arbitration {
+    let first = (policy == Policy::Local).then(|| bids.first()).flatten();
+    if let Some(bid) = granted_at_once(bids, scarcity).or(first) {
+        return Arbitration::Grant(bid.machine.clone());
+    }
+    let every_one_bid = bids.len() >= usize::try_from(scarcity).unwrap_or(usize::MAX);
+    if !closed && !every_one_bid {
+        return Arbitration::Wait;
+    }
+    let placement = Balanced.place(&with_bids(snapshot, bids));
+    match best_bid(&placement, bids) {
+        Some(best) => Arbitration::Grant(best.machine.clone()),
+        None => Arbitration::Wait,
+    }
+}
+
+/// The bid of `bids` the hub grants at once, whatever the others: one
+/// `shoal queue start` made, else the first where at most one joined
+/// machine fits the task.
+fn granted_at_once(bids: &[Bid], scarcity: u32) -> Option<&Bid> {
+    let only = (scarcity <= 1).then(|| bids.first()).flatten();
+    bids.iter().find(|bid| bid.now).or(only)
+}
+
+/// The best of `bids` as `placement` ranks their machines: a bidder that
+/// starts the task in free room goes ahead of one that must displace
+/// running work, then the better ranked.
+fn best_bid<'a>(placement: &Placement, bids: &'a [Bid]) -> Option<&'a Bid> {
+    (bids.iter()).min_by_key(|bid| (bid.displaces, placement.rank_of(&bid.machine)))
 }
 
 /// Whether a machine `placement` ranks that has yet to bid could beat

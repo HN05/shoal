@@ -202,6 +202,7 @@ impl Hub {
                 machine: self.own_member().await?,
                 capacity,
                 displaces,
+                now: false,
             };
             return self.record_bid(daemon, space, bid).await;
         }

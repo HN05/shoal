@@ -221,6 +221,7 @@ impl Hub {
                     machine: member.id.clone(),
                     capacity,
                     displaces,
+                    now: false,
                 };
                 let bid = self.record_bid(&**daemon, &space, bid);
                 Reply::Bid(bid.await?)
