@@ -48,8 +48,8 @@ impl Spaces {
             .await
     }
 
-    /// Refuses before a start records anything unless `caller`'s scope
-    /// reaches each of `targets` and each has a worktree here to read.
+    /// Refuses before a start records anything unless `caller` reads each
+    /// of `targets` and each has a worktree here to read.
     /// Returns them by ID, which the start grants, so a number another
     /// space takes meanwhile grants nothing the check did not reach.
     pub async fn check_reads(
@@ -63,7 +63,7 @@ impl Spaces {
         for target in targets {
             let coordination_daemon = daemon.coordination_daemon();
             let reached =
-                coordination.reached_space(coordination_daemon, caller, target, Question::Control);
+                coordination.reached_space(coordination_daemon, caller, target, Question::Read);
             let id = SpaceSelector::id(&reached.await?);
             self.readable_worktree(daemon, &id).await?;
             checked.push(id);

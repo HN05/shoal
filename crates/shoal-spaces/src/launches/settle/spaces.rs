@@ -37,10 +37,10 @@ impl Spaces {
             named_parent_reached(daemon, launch, caller).await,
             named_space_reached(daemon, fork_from, caller, Question::Control).await,
         ];
-        // The new space reads only spaces the caller reaches.
+        // The new space reads only spaces the caller reads.
         for read in &launch.reads {
             let read = SpaceChoice::Space(read.clone());
-            checks.push(named_space_reached(daemon, Some(&read), caller, Question::Control).await);
+            checks.push(named_space_reached(daemon, Some(&read), caller, Question::Read).await);
         }
         OutsideReach::together(checks.into_iter().map(outside_only))
     }

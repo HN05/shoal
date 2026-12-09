@@ -1156,7 +1156,8 @@ A reader changes nothing in a space it reads. Its scope reads that space, so
 its Shoal commands read it with `--space`, and refuses every request that
 would change it. A post's code reference may point into a worktree it reads.
 
-A caller makes a space read only spaces its scope reaches. A reader keeps
+A caller makes a space read only spaces it reads itself, as
+[`read_any_space`](permissions.md#reaching-any-space) decides. A reader keeps
 reading them, and stops with `shoal unread`.
 
 A start checks each worktree it reads before it records the space. One that

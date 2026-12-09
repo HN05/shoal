@@ -622,7 +622,8 @@ async fn a_grant_of_space_zero_reaches_every_space() {
 }
 
 /// Under `control_any_space = "propose"`, a reader that changes the
-/// workspace it reads is refused as one to ask to reach.
+/// workspace it reads is refused as one to ask to reach; under
+/// `read_any_space = "propose"`, so is one that lets a space read it.
 #[tokio::test]
 async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
     let (temp, manager) = manager().await;
@@ -642,7 +643,7 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
         name: "reader".into(),
         agent: "claude".into(),
         mode: "chat".into(),
-        narrowing: control_any_space(Acting::Propose),
+        narrowing: proposing_both(),
         origin: None,
         parent: None,
     };
@@ -667,7 +668,8 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
     let refused = scope::authorize(&manager, Some(&token), &mut rename).await;
     assert_eq!(outside(refused.map(drop)), Some(vec![workspace.id.clone()]));
     // Reading the workspace gives the reader no right to let a space read
-    // it, which a reach of the workspace would; it may stop reading it.
+    // it, which its read_any_space permission decides; it may stop reading
+    // it.
     let reads = || vec![SpaceSelector::id(&workspace.id)];
     let mut granting = crate::protocol::SpaceMethod::ReadWorktrees {
         space: SpaceSelector::id(&chat.id),
@@ -684,8 +686,9 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
         .unwrap();
 }
 
-/// A coordinator ends a reading by a space below it of a workspace its
-/// scope does not reach, which it could not grant.
+/// A coordinator ends a reading by a space below it of a workspace outside
+/// its subtree, which its `read_any_space` of `propose` keeps it from
+/// granting.
 #[tokio::test]
 async fn a_coordinator_ends_a_child_s_reading_of_a_workspace_outside_its_scope() {
     let (temp, manager) = manager().await;
@@ -705,7 +708,7 @@ async fn a_coordinator_ends_a_child_s_reading_of_a_workspace_outside_its_scope()
         name: name.into(),
         agent: "claude".into(),
         mode: "chat".into(),
-        narrowing: control_any_space(Acting::Propose),
+        narrowing: proposing_both(),
         origin: None,
         parent,
     };

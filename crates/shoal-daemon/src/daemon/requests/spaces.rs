@@ -8,7 +8,7 @@ use tokio::net::UnixStream;
 use super::super::{
     Manager,
     answer::{Answer, OperationGuard},
-    scope::{Caller, Scoped, confine_target, denied},
+    scope::{Caller, Scoped, confine_read, confine_target, denied},
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{self, Body, ErrorCode, Response, SpaceMethod};
@@ -306,10 +306,10 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::FindSpaces { .. }
             | SpaceMethod::LocateSpace { .. }
             | SpaceMethod::SelectSpaces { .. } => None,
-            // A space comes to read only spaces the caller reaches.
+            // A space comes to read only spaces the caller reads.
             SpaceMethod::ReadWorktrees { space, reads } => {
                 for read in reads {
-                    confine_target(manager, caller, read, false).await?;
+                    confine_read(manager, caller, read).await?;
                 }
                 Some(space)
             }

@@ -115,6 +115,24 @@ pub(in crate::daemon) async fn confine_target(
     Ok(())
 }
 
+/// Refuse a `target` that `caller` does not read, which a space comes to
+/// read the worktree of, and name it by ID.
+pub(in crate::daemon) async fn confine_read(
+    manager: &Manager,
+    caller: &Caller,
+    target: &mut SpaceSelector,
+) -> Result<()> {
+    if caller.names_vouched_own(target) {
+        return Ok(());
+    }
+    let space = manager.spaces.space(target).await?;
+    (manager.coordination)
+        .ensure_reaches(manager, caller, &space, Question::Read)
+        .await?;
+    *target = SpaceSelector::id(&space.id);
+    Ok(())
+}
+
 /// A request whose access a scoped caller's scope decides.
 pub(crate) trait Scoped {
     /// Refuse what `caller`'s scope does not allow and narrow the rest to

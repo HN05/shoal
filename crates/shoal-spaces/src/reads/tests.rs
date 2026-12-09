@@ -1,3 +1,4 @@
+use crate::config::permissions::{Acting, PermissionsConfig};
 use crate::lifecycle::Removal;
 use crate::model::{Space, Workspace};
 use crate::notifications::AlertKind;
@@ -6,6 +7,8 @@ use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::approvals::OutsideReach;
+use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A registered repository with the ready workspaces `fix` and `docs`, and
@@ -161,4 +164,46 @@ async fn a_start_s_checked_reads_name_each_worktree_by_its_id() {
     .await
     .unwrap();
     assert_eq!(checked, [selector(&fix)]);
+}
+
+/// What `check_reads` answers a chat whose `read_any_space` is `value`,
+/// and that controls no space outside its subtree, when it asks to read a
+/// workspace outside it.
+async fn outside_read(value: Acting) -> anyhow::Result<Vec<SpaceSelector>> {
+    let manager = Fixture::new().await;
+    let (fix, ..) = spaces(&manager).await;
+    let repo = manager.find_repository("repo").await.unwrap();
+    let given = PermissionsConfig {
+        read_any_space: Some(value),
+        control_any_space: Some(Acting::Deny),
+        ..Default::default()
+    };
+    let reader = manager.given_chat("reader", Some(&repo), given).await;
+    let caller = Caller::of_space(reader.id);
+    (manager
+        .spaces
+        .check_reads(&*manager, &caller, &[selector(&fix)]))
+    .await
+}
+
+#[tokio::test]
+async fn a_space_reads_a_worktree_outside_its_subtree_where_read_any_space_is_direct() {
+    assert!(outside_read(Acting::Direct).await.is_ok());
+}
+
+#[tokio::test]
+async fn read_any_space_of_deny_keeps_a_space_s_reads_to_its_subtree() {
+    let refused = outside_read(Acting::Deny).await.unwrap_err();
+    assert!(
+        refused.downcast_ref::<OutsideReach>().is_none(),
+        "{refused:#}"
+    );
+}
+
+#[tokio::test]
+async fn read_any_space_of_propose_asks_to_read_a_worktree_outside_the_subtree() {
+    let refused = outside_read(Acting::Propose).await.unwrap_err();
+    let outside = refused.downcast_ref::<OutsideReach>();
+    let questions = outside.map(|outside| (outside.asking.iter()).map(|asking| asking.question));
+    assert_eq!(questions.map(Vec::from_iter), Some(vec![Question::Read]));
 }

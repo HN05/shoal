@@ -261,8 +261,10 @@ reader from its start. Each command prints the worktrees the reader reads
 then, with their paths.
 
 Any space reads the worktree of a ready workspace on its machine, but its
-own. A scoped caller names only spaces its scope reaches. `unread` refuses a
-space the reader does not read, before it ends any.
+own. A scoped caller names only spaces it reads itself, as its
+[`read_any_space`](../design/permissions.md#reaching-any-space) permission
+decides. `unread` refuses a space the reader does not read, before it ends
+any.
 
 A reader keeps its own working directory. Its agent tool gets each worktree
 it reads as a readable directory, and its rules list them; an agent that is

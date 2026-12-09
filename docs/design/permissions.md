@@ -306,7 +306,8 @@ spaces below them, on any machine, while the key still proposes, and the
 refused request goes again under it. Lists show only the subtree, since a list
 names no space to ask about.
 
-Every check of an existing request asks the control question.
+Every check of an existing request asks the control question. `shoal read`
+and `start --read` ask the read question of the spaces they read.
 
 A parent caps each key as it caps every key, so a child of a space that
 reaches only its subtree never reaches further. Space 0's `root` mode holds
