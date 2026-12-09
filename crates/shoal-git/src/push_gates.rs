@@ -1,7 +1,3 @@
-//! Holding the `git push` of a process that acts as a space, such as a
-//! tracked agent or a seed build's step, for approval, or refusing it, as
-//! the space's `push` permission says. Fetches keep their URLs. See
-//! `docs/design/permissions.md`.
 use std::{os::unix::fs::PermissionsExt, path::Path};
 
 use anyhow::{Context, Result};
@@ -13,20 +9,15 @@ use crate::{
     workers::{Worker, internal_command},
 };
 
-/// The remote helper the rewritten URLs reach.
 const HELPER: &str = "git-remote-shoal";
 
-/// The gate's system config file, beside the helper.
 const SYSTEM_CONFIG: &str = "gitconfig";
 
-/// The push gate a launch gives its process's Git, if any.
 #[derive(Debug, Default)]
 pub struct Launch {
     gate: Option<Gate>,
 }
 
-/// The system config file with the push URL rewrites, and the directory
-/// that holds it and the remote helper they reach.
 #[derive(Debug)]
 struct Gate {
     config: crate::push_gate::SystemConfig,
@@ -34,7 +25,6 @@ struct Gate {
 }
 
 impl Launch {
-    /// The gate for the remotes of the repository at `worktree`.
     pub async fn prepare(paths: &Paths, worktree: &Path) -> Result<Self> {
         let Some(config) = crate::push_gate::SystemConfig::of(worktree).await? else {
             return Ok(Self::default());
@@ -47,9 +37,8 @@ impl Launch {
         })
     }
 
-    /// Put the helper first on the child's PATH, and have its Git read the
-    /// gate's system config file, which includes the one its environment,
-    /// over `env`, which the wrapper inherited, names so far.
+    /// The gate's system config file includes the one the child's
+    /// environment named so far.
     pub fn apply(
         &self,
         command: &mut tokio::process::Command,
@@ -64,7 +53,6 @@ impl Launch {
     }
 }
 
-/// The helper: a launcher that hands Git's arguments to this binary.
 fn write_helper(paths: &Paths) -> Result<tempfile::TempDir> {
     let directory = paths.push_gate_directory()?;
     std::env::join_paths([directory.path()]).with_context(|| {

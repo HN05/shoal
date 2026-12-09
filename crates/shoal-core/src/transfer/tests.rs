@@ -18,7 +18,6 @@ fn import_refuses_other_files_and_versions() {
         format!("{refused:#}").contains("Shoal 0.0.1"),
         "{refused:#}"
     );
-    // A format number of an earlier package names no release.
     let bytes = format!("{FORMAT} 9\n{{}}\n");
     let refused = read_package(bytes.as_bytes()).err().expect("refused");
     assert!(
@@ -27,14 +26,12 @@ fn import_refuses_other_files_and_versions() {
     );
 }
 
-/// A package read back whole, with the directory its parts are in.
 struct Read {
     manifest: Manifest,
     parts: Parts,
     _directory: tempfile::TempDir,
 }
 
-/// Read the package `bytes` as an import does.
 fn read_package(mut bytes: &[u8]) -> Result<Read> {
     let directory = tempfile::tempdir()?;
     let manifest = read_manifest(&mut bytes)?;
@@ -46,7 +43,6 @@ fn read_package(mut bytes: &[u8]) -> Result<Read> {
     })
 }
 
-/// The header of a package this Shoal writes.
 fn header() -> String {
     format!("{FORMAT} {VERSION}")
 }
@@ -110,8 +106,6 @@ fn a_chat_package_holds_its_removal_record_and_continues_its_session() {
     let bytes = export_bytes(&header(), &manifest, &["abc"]);
     let import = read_package(&bytes).unwrap();
     assert!(import.parts.bundles.is_empty());
-    // The record comes back whole, under its ID and below its parent, with
-    // its links' relations, for the import to restore.
     let packaged = &import.manifest.space.record;
     assert_eq!(
         (packaged.space_id.as_str(), packaged.name.as_str()),
@@ -121,20 +115,15 @@ fn a_chat_package_holds_its_removal_record_and_continues_its_session() {
     assert_eq!(packaged.links, record.links);
     let kept = packaged.chat().unwrap();
     assert_eq!(kept.mode.as_str(), "plan");
-    // Another machine continues the session its files carry, in the
-    // record it imports.
     let sessions = import.manifest.sessions_on(Some("m2"), None);
     let imported = import.manifest.space.record_with(sessions);
     let session = (imported.last_sessions.first()).and_then(|last| last.session.as_ref());
     assert_eq!(session.map(AgentSessionId::as_str), Some("s1"));
-    // Without its files, another machine starts a new session.
     manifest.session_files.clear();
     assert_eq!(manifest.sessions_on(Some("m2"), None).reported().count(), 0);
     assert_eq!(manifest.sessions_on(Some("m1"), None).reported().count(), 1);
 }
 
-/// The bytes of an export of `manifest`'s format carrying `contents` for its
-/// session files.
 fn export_bytes(header: &str, manifest: &Manifest, contents: &[&str]) -> Vec<u8> {
     let mut bytes = format!("{header}\n{}\n", manifest_json(manifest));
     for content in contents {
@@ -217,8 +206,6 @@ fn import_reads_the_bundle_of_each_packaged_workspace_after_the_session_files() 
     assert!(read_package(&trailing).is_err());
 }
 
-/// An export's manifest with one stopped agent and a last session, both with
-/// sessions, made on machine `m1`.
 fn manifest_with_sessions() -> Manifest {
     let record: Record = serde_json::from_value(serde_json::json!({
         "agent": "claude",
@@ -329,8 +316,6 @@ fn an_import_keeps_sessions_on_the_exporting_machine_or_when_asked() {
         assert!(new.last_sessions[0].moved);
     }
 
-    // Another machine told to keep the sessions keeps no terminal place of
-    // the exporting machine's.
     let kept = manifest.sessions_on(Some("m2"), Some(true));
     assert!(!kept.agents[0].record.moved);
     assert_eq!(kept.agents[0].record.session, Some("s1".into()));
@@ -338,14 +323,12 @@ fn an_import_keeps_sessions_on_the_exporting_machine_or_when_asked() {
     assert!(!kept.last_sessions[0].moved);
     assert_eq!(kept.last_sessions[0].origin, None);
 
-    // So does an export from a machine without an ID.
     manifest.sessions.as_mut().unwrap().machine = None;
     assert!(manifest.sessions_on(None, None).agents[0].record.moved);
     let kept = manifest.sessions_on(None, Some(true));
     assert_eq!(kept.agents[0].record.session, Some("s1".into()));
     assert_eq!(kept.agents[0].record.origin, None);
 
-    // Another machine keeps a session whose files the export carries.
     manifest.session_files = vec![session_file("p/s1.jsonl", 1)];
     let carried = manifest.sessions_on(Some("m2"), None);
     assert_eq!(carried.agents[0].record.session, Some("s1".into()));
@@ -355,7 +338,6 @@ fn an_import_keeps_sessions_on_the_exporting_machine_or_when_asked() {
     assert!(new.agents[0].record.moved);
     manifest.session_files.clear();
 
-    // An agent that never reported a session starts a new one either way.
     let sessions = manifest.sessions.as_mut().unwrap();
     sessions.last_sessions[0].session = None;
     let kept = manifest.sessions_on(None, Some(true));
@@ -426,14 +408,10 @@ fn a_copy_forks_its_agents_sessions_in_no_place_of_the_original() {
     let last = &here.last_sessions[0];
     assert_eq!(last.session, Some("s2".into()));
     assert_eq!((last.origin.as_ref(), last.copied), (None, Some(copied)));
-    // Without the session, the copy's agents start anew, still told it is
-    // a copy.
     let new = manifest.sessions_on(Some("m2"), None);
     assert_eq!(new.agents[0].record.session, None);
     assert_eq!(new.agents[0].record.copied, Some(copied));
     assert_eq!(new.last_sessions[0].copied, Some(copied));
-    // Each import runs them as executions of their own, apart from the
-    // original's, which may still run.
     let original = manifest.sessions.as_ref().unwrap();
     for (sessions, other) in [(&here, &new), (&new, &here)] {
         assert_ne!(sessions.agents[0].execution, original.agents[0].execution);

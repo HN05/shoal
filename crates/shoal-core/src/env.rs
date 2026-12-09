@@ -1,5 +1,3 @@
-//! The environment Shoal gives the processes it starts, and what it reads of
-//! its own; [`shoal_protocol::env`] names every variable.
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -29,25 +27,16 @@ pub mod git;
 mod inherited;
 mod launch;
 
-/// Private socket and lock descriptors transferred across a managed update.
 pub(crate) const DAEMON_HANDOFF: &str = "SHOAL_DAEMON_HANDOFF";
 
-/// The placeholders only a workspace's worktree fills; `{port.` stands for
-/// every port's.
+/// `{port.` stands for every port's.
 const WORKTREE_FIELDS: [&str; 4] = ["{workspace}", "{workspace_path}", "{branch}", "{port."];
 
-/// The placeholders only a space of a repository fills; `{cache.` stands
-/// for every cache's.
+/// `{cache.` stands for every cache's.
 const REPOSITORY_FIELDS: [&str; 2] = ["{repo}", "{cache."];
 
-/// Render configured values once for `space`, of the repository named
-/// `repository_name` or of none, after `tmp_dir`, its temporary directory,
-/// as [`TMPDIR`], which `[env]` may override: a workspace's placeholders
-/// where it owns a worktree, else `{path}`, the directory it works in, and
-/// with a repository `{repo}` and its caches. A variable naming a
-/// placeholder the space lacks stays unset, so no value keeps one, such as
-/// a session every chat would share. Inserted values are never scanned
-/// again, matching the prompt template substitution rules.
+/// A variable naming a placeholder the space lacks stays unset, so no value
+/// keeps one, such as a session every chat would share.
 pub fn render_configured_environment<P: RepositoryPart>(
     values: &BTreeMap<String, String>,
     space: &Space<P>,
@@ -69,8 +58,6 @@ pub fn render_configured_environment<P: RepositoryPart>(
     render_environment(&without(values, &lacking), fields, caches, tmp_dir)
 }
 
-/// The placeholders `space` fills, and those it lacks: a worktree's, or
-/// `{path}`, with `{repo}` when it has a repository.
 fn space_fields<'a, P: RepositoryPart>(
     space: &'a Space<P>,
     repository_name: Option<&'a str>,
@@ -97,7 +84,6 @@ fn space_fields<'a, P: RepositoryPart>(
     }
 }
 
-/// `values` without the variables whose value names one of `fields`.
 fn without(values: &BTreeMap<String, String>, fields: &[&str]) -> BTreeMap<String, String> {
     (values.iter())
         .filter(|(_, value)| !fields.iter().any(|field| value.contains(field)))
@@ -105,10 +91,8 @@ fn without(values: &BTreeMap<String, String>, fields: &[&str]) -> BTreeMap<Strin
         .collect()
 }
 
-/// [`render_configured_environment`] for the seed build of `branch` in
-/// `worktree`, whose `{workspace}` is `.seed`, a name no workspace's
-/// directory has, so what `[env]` derives from it never clashes with a
-/// workspace's.
+/// `{workspace}` is `.seed`, a name no workspace's directory has, so what
+/// `[env]` derives from it never clashes with a workspace's.
 pub fn render_seed_environment(
     values: &BTreeMap<String, String>,
     worktree: &Path,
@@ -120,7 +104,6 @@ pub fn render_seed_environment(
     render_environment(values, fields, caches, None)
 }
 
-/// The placeholders of a workspace whose directory is named `directory`.
 fn workspace_fields<'a>(
     directory: &'a str,
     path: &'a Path,
@@ -136,8 +119,6 @@ fn workspace_fields<'a>(
     ]
 }
 
-/// `values` with `fields` and each cache's `{cache.<name>}` filled in, after
-/// `TMPDIR` when there is a temporary directory.
 fn render_environment(
     values: &BTreeMap<String, String>,
     fields: Vec<(&str, &std::ffi::OsStr)>,
@@ -166,8 +147,6 @@ fn render_environment(
     rendered
 }
 
-/// Set rendered `[env]` values on `command`, putting a preset's directories
-/// first on the PATH it would otherwise get.
 pub fn apply_configured(command: &mut Command, values: &BTreeMap<String, OsString>) {
     for (name, value) in values {
         if name == PATH_PREFIX {
@@ -178,9 +157,6 @@ pub fn apply_configured(command: &mut Command, values: &BTreeMap<String, OsStrin
     }
 }
 
-/// Put the colon-separated `directories` first on the PATH `command` would
-/// get, ahead of any directories an earlier step put there. Directories that
-/// cannot join a PATH leave it unchanged.
 pub fn prepend_path(command: &mut Command, directories: &OsStr) {
     let current = command
         .as_std()
@@ -193,10 +169,6 @@ pub fn prepend_path(command: &mut Command, directories: &OsStr) {
     }
 }
 
-/// The identity of `space` its hooks, tracked executions and external
-/// processes share: the space, the state directory whose daemon recorded
-/// it, which their Shoal commands must reach, and a worktree's directory
-/// name.
 fn space_identity(space: &ExecutionSpace, paths: &Paths) -> BTreeMap<String, OsString> {
     let mut values = BTreeMap::from([
         (SPACE.into(), space.id.clone().into()),
@@ -208,10 +180,6 @@ fn space_identity(space: &ExecutionSpace, paths: &Paths) -> BTreeMap<String, OsS
     values
 }
 
-/// Give `command`, which [inherits](hand_down) what this process hands
-/// down, the identity of the space an execution runs in, without the
-/// shell's directive and the port exports this process inherited in `env`,
-/// nor, for a space without a worktree, the worktree variables.
 pub fn apply_space_identity(
     command: &mut Command,
     space: &ExecutionSpace,
@@ -231,9 +199,7 @@ pub fn apply_space_identity(
         .env_remove(SHELL_DIRECTIVE);
 }
 
-/// What an execution's processes get last, so no configured variable
-/// replaces or removes it: the scope `token` of its space, and a
-/// workspace's path and `ports`.
+/// Applied last, so no configured variable replaces or removes it.
 pub fn execution_environment(
     space: &ExecutionSpace,
     paths: &Paths,
@@ -248,10 +214,6 @@ pub fn execution_environment(
     values
 }
 
-/// What the processes of a space without a worktree leave out of `env`,
-/// this process's environment: a worktree's variables and port exports,
-/// and the execution marker, which a shell Shoal opened in a workspace
-/// carries.
 fn not_worktree_identity(env: &Environment) -> Vec<OsString> {
     let mut names = inherited_port_exports(env);
     names.extend(
@@ -266,9 +228,6 @@ fn not_worktree_identity(env: &Environment) -> Vec<OsString> {
     names
 }
 
-/// The identity of the chat `chat` for a process Shoal does not track: the
-/// chat and the state directory whose daemon recorded it, which the
-/// process's Shoal commands must reach.
 pub fn chat_environment(chat: &SpaceId, paths: &Paths) -> BTreeMap<String, OsString> {
     BTreeMap::from([
         (SPACE.into(), chat.clone().into()),
@@ -276,8 +235,6 @@ pub fn chat_environment(chat: &SpaceId, paths: &Paths) -> BTreeMap<String, OsStr
     ])
 }
 
-/// The workspace environment, without a scope token or a tracked execution
-/// marker.
 pub fn workspace_environment(
     space: &ExecutionSpace,
     paths: &Paths,
@@ -302,7 +259,6 @@ pub fn workspace_environment(
     values
 }
 
-/// Whether an [`OUTPUT`] setting selects JSON; unset or empty selects text.
 pub fn selects_json(setting: Option<&OsStr>) -> Result<bool> {
     match setting.map(OsStr::to_str) {
         None | Some(Some("" | "text")) => Ok(false),

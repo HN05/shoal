@@ -2,15 +2,12 @@ use super::*;
 use crate::transfer::{ManifestExt, PackagedSpaceExt};
 use shoal_ids::agent_session_ids::AgentSessionId;
 
-/// A space's ID with that of its parent.
 type Ids = (SpaceId, Option<SpaceId>);
 
-/// Where the space `id` sits: below `parent`.
 fn placed(id: &str, parent: Option<&str>) -> Ids {
     (id.into(), parent.map(SpaceId::from))
 }
 
-/// The IDs [`carried_spaces`] carries with `w1` among `spaces`.
 fn carried_with_w1(spaces: &[Ids], carrying: &Carrying) -> Vec<String> {
     let placed: Vec<Placed<'_>> = (spaces.iter())
         .map(|(id, parent)| Placed {
@@ -43,7 +40,6 @@ fn a_space_carries_every_space_below_it_parents_first() {
 fn a_selection_carries_only_its_spaces() {
     let selected = Carrying::Selected(vec!["w2".into(), "w3".into()]);
     assert_eq!(carried_with_w1(&tree(), &selected), ["w2", "w3"]);
-    // A selected space below one that stays stays with it.
     let below_staying = Carrying::Selected(vec!["w3".into()]);
     assert!(carried_with_w1(&tree(), &below_staying).is_empty());
 }
@@ -60,7 +56,6 @@ fn a_carried_space_keeps_its_session_only_where_its_agent_continues_it() {
     }))
     .unwrap();
     let carried = CarriedSpace::of(None, Some("m1".into()), removed);
-    // The record carries no place its agent ran in.
     assert_eq!(carried.space.record.last_sessions[0].origin, None);
     let manifest = crate::transfer::Manifest {
         remote_url: None,

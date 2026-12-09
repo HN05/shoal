@@ -1,5 +1,3 @@
-//! What the process that started this one handed it for its own launch, and
-//! what this process hands down to the processes it starts.
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
 use super::{
@@ -20,21 +18,14 @@ const OWN: [&str; 8] = [
     RELEASE_LOCKS,
 ];
 
-/// What the process that started this one handed it for the agent or shell
-/// it launches.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Launch {
-    /// The queue entry whose slot the agent this process launches takes.
     pub queue_entry: Option<QueueEntryId>,
-    /// Whether this process ends the session it runs in.
     pub ends_session: bool,
-    /// Whether the chat this process starts runs in a place Shoal opened
-    /// for it, which it records as its own so its removal closes the place.
     pub opened_chat_place: bool,
 }
 
 impl Launch {
-    /// What `env`, the environment this process inherited, hands it.
     pub fn handed(env: &Environment) -> Self {
         Self {
             queue_entry: (env.nonempty(QUEUE_ENTRY)).map(|entry| entry.to_owned().into()),
@@ -43,8 +34,6 @@ impl Launch {
         }
     }
 
-    /// This launch taking the slot of `entry`, the queue entry whose agent
-    /// it starts.
     pub fn in_slot_of(self, entry: QueueEntryId) -> Self {
         Self {
             queue_entry: Some(entry),
@@ -52,18 +41,14 @@ impl Launch {
         }
     }
 
-    /// The exit status to report for `code`, the exit of the agent or shell
-    /// this process ran: success when that ends its session, which reads
-    /// only success.
+    /// A session that this process ends reads only success.
     pub fn session_exit_code(&self, code: i32) -> i32 {
         if self.ends_session { 0 } else { code }
     }
 }
 
-/// Give `command` the environment this process hands down: without what it
-/// received for itself alone, or the repository of a Git hook that started
-/// it, which what it starts never works in, and with the system config file
-/// of its Git where it hands that down.
+/// What this process starts never works in the repository of a Git hook that
+/// started it.
 pub fn hand_down(command: &mut std::process::Command) {
     without_own(command);
     for name in super::git::REPOSITORY_ENV {
@@ -72,9 +57,6 @@ pub fn hand_down(command: &mut std::process::Command) {
     command.envs(super::git::system_config_variable());
 }
 
-/// Whether a process this one starts may inherit variable `name`: none of
-/// what this process received for itself alone, or a Git hook's
-/// repository, as [`hand_down`] leaves them out.
 pub fn hands_down(name: &str) -> bool {
     #[cfg(target_os = "macos")]
     if name == super::RESPONSIBILITY_CLAIMED {
@@ -83,10 +65,8 @@ pub fn hands_down(name: &str) -> bool {
     !OWN.contains(&name) && !super::git::REPOSITORY_ENV.contains(&name)
 }
 
-/// Keep out of `command` what this process received for itself alone, and
-/// nothing else: for a command that must still work in the repository Git
-/// names, such as a remote helper's Git, or one that finds the system
-/// config [`hand_down`] passes on.
+/// For a command that must still work in the repository Git names, such as a
+/// remote helper's Git.
 pub fn without_own(command: &mut std::process::Command) {
     for name in OWN {
         command.env_remove(name);

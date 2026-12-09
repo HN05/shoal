@@ -5,10 +5,8 @@
 
 use std::io::{self, StdoutLock, Write};
 
-/// 128 plus SIGPIPE's number, 13.
 pub const CLOSED_STATUS: i32 = 141;
 
-/// Print to stdout like `print!`, ending the process when its reader has gone.
 #[macro_export]
 macro_rules! out {
     ($($arg:tt)*) => {
@@ -16,8 +14,6 @@ macro_rules! out {
     };
 }
 
-/// Print a line to stdout like `println!`, ending the process when its reader
-/// has gone.
 #[macro_export]
 macro_rules! outln {
     () => {
@@ -53,7 +49,6 @@ pub fn print(arguments: std::fmt::Arguments<'_>) {
     }
 }
 
-/// Write to the locked stdout; a closed reader fails with [`StdoutClosed`].
 pub fn write<T>(
     write: impl FnOnce(&mut StdoutLock<'static>) -> io::Result<T>,
 ) -> anyhow::Result<T> {
@@ -63,7 +58,6 @@ pub fn write<T>(
     })
 }
 
-/// Flush stdout; a closed reader fails with [`StdoutClosed`].
 pub fn flush() -> anyhow::Result<()> {
     write(|stdout| stdout.flush())
 }

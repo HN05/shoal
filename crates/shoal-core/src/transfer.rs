@@ -1,7 +1,3 @@
-//! Moving a space to another Shoal: a package with what continues the space
-//! there, which `shoal restore --from` opens. Every package holds the space's
-//! removal record, its agents with their sessions and the sessions' files;
-//! a workspace's also holds a Git bundle of its checkpoint.
 use crate::execution::recovery::LastSessionExt;
 use crate::execution::recovery::RecordExt;
 use shoal_ids::agent_session_ids::AgentSessionId;
@@ -38,15 +34,11 @@ use crate::{
 use shoal_protocol::transcripts;
 use shoal_protocol::transcripts::Environments;
 
-/// The first line of a package names its format and the Shoal version that
-/// wrote it; another version refuses the package, since the shapes it holds
-/// change freely between versions.
+/// Another version refuses the package, since the shapes it holds change
+/// freely between versions.
 pub(crate) const FORMAT: &str = "shoal workspace";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Why a package of `version`, another than this Shoal's, is refused: a
-/// release names the Shoal that imports it, and a format number of an
-/// earlier package none that still does.
 fn other_version(version: &str) -> String {
     match version.contains('.') {
         true => format!(
@@ -60,8 +52,6 @@ fn other_version(version: &str) -> String {
     }
 }
 
-/// A session file to export: where it is, and the path it keeps in the
-/// agent's session directory.
 #[derive(Debug, Clone)]
 pub struct SessionSource {
     pub agent: crate::agent::Agent,
@@ -70,10 +60,6 @@ pub struct SessionSource {
     pub source: PathBuf,
 }
 
-/// The files of the sessions the agents of `sessions` reported, as
-/// `settings` describes the agents, wherever one of `environments` put
-/// them, with a warning for each session whose files cannot be read, which
-/// then starts over.
 pub fn session_sources(
     settings: &Effective,
     environments: &Environments,
@@ -135,8 +121,7 @@ pub async fn export(
     Ok((manifest, warnings))
 }
 
-/// Every space `manifest` packages, its own first, then those it carries in
-/// order: the order their bundles follow in.
+/// The order the package's bundles follow in.
 pub fn packaged_mut(manifest: &mut Manifest) -> impl Iterator<Item = &mut PackagedSpace> {
     let carried = manifest
         .carried
@@ -145,13 +130,11 @@ pub fn packaged_mut(manifest: &mut Manifest) -> impl Iterator<Item = &mut Packag
     std::iter::once(&mut manifest.space).chain(carried)
 }
 
-/// A session file opened for the export, with its size now; its agent has
-/// stopped, so it no longer grows.
+/// The agent has stopped, so the file no longer grows.
 type OpenedSessionFile = (SessionFile, std::fs::File);
 
-/// Open the files of `sessions`, leaving out every file of a session one of
-/// whose files cannot be opened, with a warning, so that session starts over
-/// rather than the export failing after its workspace's removal.
+/// A session with a file that cannot be opened starts over, rather than the
+/// export failing after its workspace's removal.
 fn open_sessions(sessions: Vec<SessionSource>) -> (Vec<OpenedSessionFile>, Vec<String>) {
     let mut opened: Vec<OpenedSessionFile> = Vec::new();
     let mut failed: Vec<AgentSessionId> = Vec::new();
@@ -183,7 +166,6 @@ fn open_sessions(sessions: Vec<SessionSource>) -> (Vec<OpenedSessionFile>, Vec<S
     (opened, warnings)
 }
 
-/// The file `source` names, opened, with its size.
 fn open_session_file(source: &SessionSource) -> Result<(std::fs::File, u64)> {
     let file = std::fs::File::open(&source.source)
         .with_context(|| format!("read {}", source.source.display()))?;
@@ -191,7 +173,6 @@ fn open_session_file(source: &SessionSource) -> Result<(std::fs::File, u64)> {
     Ok((file, size))
 }
 
-/// Operations on the client type [`Manifest`] that only the `shoal` command uses.
 pub trait ManifestExt: Sized {
     /// The package of the space `removed` records, of the repository whose
     /// origin is `remote_url` or of none, without its session files.
@@ -199,16 +180,8 @@ pub trait ManifestExt: Sized {
 
     fn name(&self) -> &SpaceName;
 
-    /// The agents to import on `machine`, without their sessions on
-    /// another. Each agent with a session keeps it as `keep_sessions` says,
-    /// otherwise on the exporting machine or when the package carries its
-    /// files; on another machine, it keeps no place or waiting wrapper there.
-    /// Every other agent starts a new session. A copy's agents start from
-    /// forks of their sessions, in no place of the original's.
     fn sessions_on(&self, machine: Option<&str>, keep_sessions: Option<bool>) -> Sessions;
 
-    /// The agents of the `carried` space to import on `machine`, which
-    /// keep their sessions as [`Self::sessions_on`] says.
     fn carried_sessions_on(
         &self,
         carried: &CarriedSpace,
@@ -216,19 +189,12 @@ pub trait ManifestExt: Sized {
         keep_sessions: Option<bool>,
     ) -> Sessions;
 
-    /// The agents of the space, then those of each space it carries, with
-    /// their sessions, whose files go in the package.
     fn each_space_sessions(&self) -> impl Iterator<Item = Sessions>;
 
-    /// Every space it packages, its own first, then those it carries in
-    /// order.
     fn packaged(&self) -> impl Iterator<Item = &PackagedSpace>;
 
-    /// The checkpoint it holds of each workspace it packages, by the
-    /// workspace's ID.
     fn checkpoints(&self) -> BTreeMap<SpaceId, CheckpointNumber>;
 
-    /// Whether the export carries the files of `session`.
     fn carries(&self, session: &AgentSessionId) -> bool;
 }
 
@@ -292,13 +258,9 @@ impl ManifestExt for Manifest {
     }
 }
 
-/// Operations on the client type [`PackagedSpace`] that only the `shoal` command uses.
 pub trait PackagedSpaceExt: Sized {
-    /// The package of the space `removed` records for another machine,
-    /// before the export decides how a workspace's checkpoint reaches it.
     fn of(removed: RemovedSpace) -> Self;
 
-    /// The removal record to import, whose agents have `sessions`.
     fn record_with(&self, sessions: Sessions) -> RemovedSpace;
 }
 
@@ -316,7 +278,6 @@ impl PackagedSpaceExt for PackagedSpace {
     }
 }
 
-/// `record` with agents that have `sessions`.
 fn with_sessions(record: &RemovedSpace, sessions: Sessions) -> RemovedSpace {
     RemovedSpace {
         agents: sessions.agents,
@@ -325,8 +286,6 @@ fn with_sessions(record: &RemovedSpace, sessions: Sessions) -> RemovedSpace {
     }
 }
 
-/// The agents of the space `removed` records, with their sessions, as
-/// `machine` recorded them.
 fn recorded_sessions(machine: Option<String>, removed: &RemovedSpace) -> Sessions {
     Sessions {
         machine,
@@ -335,8 +294,6 @@ fn recorded_sessions(machine: Option<String>, removed: &RemovedSpace) -> Session
     }
 }
 
-/// Write the header, `manifest`, the contents of `sessions` and `bundles` to
-/// a temporary file beside `path`, then move it there unless a file exists.
 fn write_new(
     path: &Path,
     manifest: &Manifest,
@@ -375,8 +332,6 @@ pub fn directory(path: &Path) -> &Path {
     }
 }
 
-/// The header and manifest that begin a package, refusing one another
-/// version of Shoal wrote.
 pub fn read_manifest(input: &mut impl BufRead) -> Result<Manifest> {
     let mut header = String::new();
     input.read_line(&mut header)?;
@@ -391,22 +346,17 @@ pub fn read_manifest(input: &mut impl BufRead) -> Result<Manifest> {
     serde_json::from_str(&line).context("read the export's manifest")
 }
 
-/// The parts that follow a package's manifest: its session files and the
-/// bundle of each workspace's checkpoint, by the workspace's ID, in
-/// temporary files.
 pub struct Parts {
     pub sessions: Vec<ImportedSessionFile>,
     pub bundles: BTreeMap<SpaceId, tempfile::NamedTempFile>,
 }
 
-/// A session file read back from an export.
 pub struct ImportedSessionFile {
     pub file: SessionFile,
     pub contents: tempfile::NamedTempFile,
 }
 
 impl ImportedSessionFile {
-    /// The file with its contents where they are now, while it lives.
     pub fn carried(&self) -> CarriedSessionFile {
         CarriedSessionFile {
             file: self.file.clone(),
@@ -416,8 +366,6 @@ impl ImportedSessionFile {
 }
 
 impl Parts {
-    /// Read the parts `manifest` lists from `input` into new files in
-    /// `directory`, refusing a package with data after its last part.
     pub fn read(input: &mut impl BufRead, manifest: &Manifest, directory: &Path) -> Result<Self> {
         let sessions = manifest
             .session_files
@@ -441,8 +389,6 @@ impl Parts {
 }
 
 impl ImportedSessionFile {
-    /// Read the contents of `file` from `input` into `directory`, refusing
-    /// a path that would leave the agent's session directory.
     fn read(input: &mut impl BufRead, file: SessionFile, directory: &Path) -> Result<Self> {
         ensure!(
             file.stays_in_session_directory(),
@@ -454,8 +400,6 @@ impl ImportedSessionFile {
     }
 }
 
-/// The next `size` bytes of `input`, the contents of `part`, in a
-/// temporary file in `directory`.
 fn read_part(
     input: &mut impl BufRead,
     size: u64,
@@ -469,8 +413,6 @@ fn read_part(
     Ok(contents)
 }
 
-/// `sessions` of the package `manifest` on `machine`, as [`kept_on`] keeps
-/// them, a copy's as [`copied_sessions`] starts them.
 fn continued_on(
     manifest: &Manifest,
     sessions: &Sessions,
@@ -484,10 +426,6 @@ fn continued_on(
     }
 }
 
-/// `sessions` of the package `manifest` on `machine`: each agent with a
-/// session keeps it as `keep_sessions` says, otherwise on the exporting
-/// machine or when the package carries its files; on another machine, it
-/// keeps no place or waiting wrapper there.
 fn kept_on(
     manifest: &Manifest,
     sessions: &Sessions,
@@ -531,8 +469,6 @@ fn kept_on(
     }
 }
 
-/// The record for another machine, where its agents' sessions and places do
-/// not exist and the package carries the session files it kept.
 fn moved(removed: RemovedSpace) -> RemovedSpace {
     RemovedSpace {
         agents: removed.agents.into_iter().map(moved_agent).collect(),
@@ -546,9 +482,8 @@ fn moved(removed: RemovedSpace) -> RemovedSpace {
     }
 }
 
-/// `sessions` of a copy, whose agents start from forks of their sessions
-/// in a place of their own, marked as `copied` says, as executions of their
-/// own, since the original's may still run and each import is another copy.
+/// Executions of their own, since the original's may still run and each
+/// import is another copy.
 fn copied_sessions(sessions: Sessions, copied: Copied) -> Sessions {
     let execution = ExecutionId::generate;
     let agents = sessions.agents.into_iter().map(|agent| {

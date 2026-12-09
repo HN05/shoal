@@ -26,7 +26,6 @@ fn preset_directories_go_first_on_the_path_a_process_gets() {
             .get_envs()
             .all(|(name, _)| name != PATH_PREFIX)
     );
-    // A later step, such as the agent account's wrappers, goes before it.
     prepend_path(&mut command, OsStr::new("/wrappers"));
     assert_eq!(
         path_of(&command).unwrap(),
@@ -140,8 +139,6 @@ fn configured_paths_preserve_non_utf8_bytes() {
     );
 }
 
-/// A chat of the repository `repository_id`, or of none, that works in
-/// `/repo`.
 fn chat(repository_id: Option<&str>) -> crate::model::Space {
     serde_json::from_value(serde_json::json!({
         "id": "chat", "number": 1, "repository_id": repository_id, "name": "talk",
@@ -152,7 +149,6 @@ fn chat(repository_id: Option<&str>) -> crate::model::Space {
     .unwrap()
 }
 
-/// A configured value for each placeholder a chat may or may not fill.
 fn chat_values() -> BTreeMap<String, String> {
     BTreeMap::from([
         ("PROFILE".into(), "{path}/profile".into()),
@@ -204,7 +200,6 @@ fn a_chat_without_a_repository_leaves_its_fields_unset_too() {
     assert_eq!(rendered, expected);
 }
 
-/// The variables `command` sets, with `None` for those it removes.
 fn applied(command: &Command) -> BTreeMap<String, Option<String>> {
     (command.as_std().get_envs())
         .map(|(name, value)| {

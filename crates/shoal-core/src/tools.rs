@@ -1,6 +1,3 @@
-//! Executable names, whether they are installed, and the dependencies
-//! checked by doctor on every installation. Git's program is the `git`
-//! module's, so Git runs only through it.
 use std::{ffi::OsStr, path::Path};
 
 use anyhow::{Result, ensure};
@@ -52,7 +49,6 @@ tools! {
 }
 
 impl Tool {
-    /// Whether the program is executable on this process's `PATH`.
     pub fn installed(self) -> bool {
         let path = crate::env::inherited_path();
         crate::fsutil::executables::find_executable(OsStr::new(self.program()), path).is_some()
@@ -66,7 +62,6 @@ impl Tool {
     }
 }
 
-/// Refuse a launcher whose executable is not installed.
 pub fn ensure_program(name: &str, program: &str) -> Result<()> {
     ensure!(
         program_available(program, crate::env::inherited_path()),

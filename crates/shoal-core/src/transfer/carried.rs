@@ -1,13 +1,8 @@
-//! The spaces a package carries with its space: those below it that its
-//! export carries, which go where it goes and open again after it, parents
-//! first.
 use crate::model::{RemovedSpace, Space};
 use shoal_ids::space_ids::SpaceId;
 
 use super::{CarriedSpace, Carrying, PackagedSpace};
 
-/// Where a space sits, as the walk down from a package's space reads it:
-/// below its parent.
 #[derive(Debug, Clone, Copy)]
 pub struct Placed<'a> {
     pub(crate) id: &'a SpaceId,
@@ -15,7 +10,6 @@ pub struct Placed<'a> {
 }
 
 impl<'a> Placed<'a> {
-    /// Where the existing `space` sits.
     pub fn space(space: &'a Space) -> Self {
         Self {
             id: &space.id,
@@ -23,7 +17,6 @@ impl<'a> Placed<'a> {
         }
     }
 
-    /// Where the space `removed` records sat when it was removed.
     pub fn removed(removed: &'a RemovedSpace) -> Self {
         Self {
             id: &removed.space_id,
@@ -32,9 +25,6 @@ impl<'a> Placed<'a> {
     }
 }
 
-/// The IDs of the `spaces` that go with the space `id`, each after its
-/// parent among them: those below it that `carrying` carries, where their
-/// parent goes too.
 pub fn carried_spaces(spaces: &[Placed<'_>], id: &SpaceId, carrying: &Carrying) -> Vec<SpaceId> {
     let selected = |space: &Placed<'_>| match carrying {
         Carrying::Subtree => true,
@@ -54,12 +44,7 @@ pub fn carried_spaces(spaces: &[Placed<'_>], id: &SpaceId, carrying: &Carrying) 
     carried
 }
 
-/// Operations on the client type [`CarriedSpace`] that only the `shoal`
-/// command uses.
 pub trait CarriedSpaceExt: Sized {
-    /// The space `removed` records, of the repository with the origin
-    /// `remote_url`, whose agents' sessions `machine` recorded, carried to
-    /// another machine.
     fn of(remote_url: Option<String>, machine: Option<String>, removed: RemovedSpace) -> Self;
 }
 
