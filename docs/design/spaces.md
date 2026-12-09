@@ -743,7 +743,8 @@ starts.
 
 The queue's dispatcher starts the preparation once that allows, in the scope of
 the space that started it. A stopped agent leaves it waiting for an explicit
-preparation.
+preparation. `shoal setup` refuses to start it while its base space has no
+branch yet, and the preparation keeps waiting.
 
 ### Opening for an admitted agent
 

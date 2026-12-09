@@ -665,3 +665,29 @@ async fn a_start_whose_base_space_is_removed_first_fails_its_creation() {
     assert!(format!("{failed:#}").contains("was removed"), "{failed:#}");
     assert_eq!(read(&manager, &ui).await.state, WorkspaceState::Failed);
 }
+
+#[tokio::test]
+async fn a_stopped_start_on_a_base_space_without_a_branch_keeps_waiting_through_setup() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    let (_, ui, _) = waiting_on_a_pending_base(&manager, &repo).await;
+    let selector = SpaceSelector::id(&ui.id);
+    manager
+        .agents
+        .stop_space_manually(&*manager, &selector, false, QueuedLaunches::Cancel)
+        .await
+        .unwrap();
+    assert_eq!(
+        read(&manager, &ui).await.preparation_waits,
+        Some(PreparationWait::Stopped)
+    );
+    let prepare = crate::protocol::operations::OperationSpec::Prepare {
+        workspace: selector,
+        steps: Default::default(),
+    };
+    let refused = manager.spaces.admit_explicit_preparation(&prepare).await;
+    assert!(refused.is_err(), "{refused:?}");
+    let ui = read(&manager, &ui).await;
+    assert_eq!(ui.preparation_waits, Some(PreparationWait::Stopped));
+    assert_ne!(ui.state, WorkspaceState::Failed);
+}

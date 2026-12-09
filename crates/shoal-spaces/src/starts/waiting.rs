@@ -88,7 +88,7 @@ impl Spaces {
     /// Refuses an explicit preparation, as `shoal setup` starts one, while
     /// the workspace's own preparation waits for work or disk space, which
     /// starts it once that clears. One that waits for its stopped agent
-    /// waits no longer.
+    /// waits no longer, once its base space has a branch.
     pub async fn admit_explicit_preparation(&self, spec: &OperationSpec) -> Result<()> {
         let OperationSpec::Prepare { workspace, .. } = spec else {
             return Ok(());
@@ -96,16 +96,26 @@ impl Spaces {
         let workspace = self.workspace(workspace).await?;
         match &workspace.preparation_waits {
             None => Ok(()),
-            Some(PreparationWait::Stopped) => {
-                let id = workspace.id.clone();
-                (self.store).write(move |db| end_wait(db, &id)).await
-            }
+            Some(PreparationWait::Stopped) => self.end_stopped_wait(&workspace).await,
             Some(waits) => bail!(
                 "the preparation of {} waits for {waits} and starts once that clears; `shoal rm {}` removes the workspace",
                 workspace.name,
                 workspace.number
             ),
         }
+    }
+
+    /// Refuses while its base space has no branch, which its worktree
+    /// needs: the wait stays for a `shoal setup` once the space has one.
+    async fn end_stopped_wait(&self, workspace: &Workspace) -> Result<()> {
+        if let Some(space) = self.unready_base_space(&workspace.id).await? {
+            bail!(
+                "the preparation of {} needs the branch of its base space {space}; run `shoal setup` again once {space} has one",
+                workspace.name
+            );
+        }
+        let id = workspace.id.clone();
+        (self.store).write(move |db| end_wait(db, &id)).await
     }
 
     /// Once the waiting launch's blockers are done, the base space it names
