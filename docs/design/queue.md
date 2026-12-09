@@ -920,9 +920,9 @@ A won claim makes room. From the grant until its launch starts, the claim
 counts as a start the target set takes first, in the band of its space's
 launch, so the next pass displaces the running work below it as for an entry
 of its own. Until its space records that launch, the claim has no band: it
-takes the room that is left and displaces nothing. The pass before the won launch starts does the same, whatever
-passes ran while it prepared, and the launch then starts in the slot its
-claim held.
+takes the room that is left and displaces nothing. The pass before the won
+launch starts makes that room too, whatever passes ran while it prepared, and
+the launch then starts in the slot its claim held.
 
 A pooled start passes the machine's waiting work only by its rank. A pooled
 start of a higher priority goes ahead of a pinned entry that waits, so the
