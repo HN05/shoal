@@ -3,7 +3,6 @@ use serde_json::json;
 
 #[test]
 fn branch_outcome_spellings_and_deletion_are_preserved() {
-    // Only `deleted` confirms deletion.
     let cases = [
         ("deleted", BranchOutcome::Deleted),
         ("not_attempted", BranchOutcome::NotAttempted),

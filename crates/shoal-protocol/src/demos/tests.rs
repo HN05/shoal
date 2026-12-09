@@ -114,8 +114,6 @@ fn a_listed_simulator_demo_keeps_its_viewer_and_its_command_apart() {
     assert_eq!(viewer.url.as_deref(), Some("http://localhost:49400"));
 }
 
-/// A running demo of `preset` that its machine serves on port 3000, with
-/// a simulator demo's viewer there on 49400.
 fn running_elsewhere(preset: Preset) -> Running {
     let launch = Launch {
         id: "launch".into(),

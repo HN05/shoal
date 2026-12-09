@@ -17,7 +17,6 @@ fn disk() -> EndCause {
     }
 }
 
-/// The causes records and events keep in the store, as they keep them.
 #[test]
 fn causes_keep_their_persisted_shape() {
     let unrecorded = EndCause::Unrecorded {
@@ -54,7 +53,6 @@ fn causes_keep_their_persisted_shape() {
     }
 }
 
-/// The text lists, status, the wrapper and `shoal log` show for each cause.
 #[test]
 fn each_cause_shows_its_text() {
     let unrecorded = EndCause::Unrecorded {
@@ -158,8 +156,6 @@ fn each_cause_shows_its_text() {
     }
 }
 
-/// What wakes an agent each cause put to sleep, mid-turn with healthy
-/// readings on.
 #[test]
 fn each_cause_names_what_wakes_its_agent() {
     for (cause, wakes) in [
@@ -185,8 +181,6 @@ fn each_cause_names_what_wakes_its_agent() {
     }
 }
 
-/// An agent stopped between turns has nothing to do until an update, unless
-/// its cause waits for something of its own.
 #[test]
 fn an_agent_stopped_between_turns_wakes_on_an_update() {
     for (cause, wakes) in [
@@ -200,14 +194,12 @@ fn an_agent_stopped_between_turns_wakes_on_an_update() {
     }
 }
 
-/// Load's stop waits for healthy readings only while recovery takes them.
 #[test]
 fn a_load_stop_waits_for_the_queue_without_readings() {
     let cause = EndCause::Pressure { load: Load::Memory };
     assert_eq!(cause.wakes(false, false), Wake::Queue);
 }
 
-/// A SIGKILL is the OOM killer's only once the agent's scope counted a kill.
 #[test]
 fn a_kill_is_the_oom_killers_once_its_scope_counted_one() {
     let end = |signal| SessionEnd {

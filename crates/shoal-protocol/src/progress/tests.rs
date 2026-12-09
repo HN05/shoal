@@ -35,9 +35,7 @@ fn a_blocker_is_an_issue_by_number_an_item_by_url_or_else_a_space() {
     let parsed = |input: &str| input.parse::<Blocker>().unwrap();
     assert_eq!(parsed("i12"), Blocker::Issue("12".parse().unwrap()));
     assert_eq!(parsed("s4"), Blocker::Space("s4".into()));
-    // Several kinds fit, so a bare number names none.
     assert!("12".parse::<Blocker>().is_err());
-    // A PR's number resolves to its URL before it blocks.
     assert!(matches!(
         NamedBlocker::parse("pr8").unwrap(),
         NamedBlocker::Resolve(_)

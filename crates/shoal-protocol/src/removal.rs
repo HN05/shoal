@@ -1,5 +1,3 @@
-//! What removing a space would discard, what the caller confirmed, and what
-//! the removal did.
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,9 +14,7 @@ mod tests;
 pub struct RemovalCheck {
     pub workspace: Workspace,
     pub running_commands: usize,
-    /// Processes using the directory, when requested by the inspection policy.
     pub processes: Vec<String>,
-    /// Uncommitted or untracked files of its own.
     pub dirty: bool,
     /// Uncommitted or untracked files that are those a copy started with,
     /// which its starting checkpoint keeps, so removal deletes them as it
@@ -30,12 +26,8 @@ pub struct RemovalCheck {
     pub changed_files: Vec<String>,
     #[serde(default)]
     pub changed_files_omitted: usize,
-    /// A checkpoint would keep the unsaved files, when requested with them.
     #[serde(default)]
     pub unsaved_files_archived: bool,
-    /// Git no longer knows the worktree: removal deletes what is left of
-    /// it, whose unsaved files are those that differ from its branch's
-    /// commit.
     #[serde(default)]
     pub disowned: bool,
     /// Commits reachable from neither a remote-tracking branch nor the local
@@ -43,15 +35,9 @@ pub struct RemovalCheck {
     /// default branch already has HEAD's changes.
     pub unpushed_commits: u64,
     pub branch: Option<BranchName>,
-    /// HEAD's commit.
     #[serde(default)]
     pub head: Option<CommitId>,
-    /// The local default branch or its remote-tracking branch records HEAD's
-    /// tree or has its changes, merged, squashed or rebased.
     pub matches_default_branch: bool,
-    /// The local branch the workspace builds on, other than the default
-    /// branch, has HEAD's changes that neither a remote nor the default
-    /// branch has: they are kept there under these or other commits.
     #[serde(default)]
     pub integrated: bool,
     /// Every commit no remote or default branch keeps is one a copy
@@ -61,26 +47,17 @@ pub struct RemovalCheck {
     pub starting_commits: bool,
 }
 
-/// What removing a space at a request would do.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceRemovalCheck {
     pub space: Space,
-    /// What removing its worktree would discard; none for a space without
-    /// one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<RemovalCheck>,
-    /// The spaces below it, which removal takes first, each after those
-    /// below it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<SpaceRef>,
-    /// The IDs of the `children` that are disposable, which removal takes
-    /// without asking.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub disposable_children: Vec<SpaceId>,
 }
 
-/// What a removal finds of a space: a machine's record, or a start that
-/// waits in the hub's pool, which goes with nothing to lose.
 #[derive(Debug)]
 pub enum RemovalChecked {
     Space(Box<SpaceRemovalCheck>),
@@ -119,8 +96,6 @@ impl SpaceRemovalCheck {
     }
 }
 
-/// What a manual removal may delete that neither a branch nor a remote
-/// keeps. The removal's checkpoint keeps it until it expires.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UnsavedWork {
@@ -138,11 +113,9 @@ pub enum UnsavedWork {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         children: Option<Vec<SpaceId>>,
     },
-    /// Everything, for removals that delete more than the workspace.
     All,
 }
 
-/// Consent to delete nothing.
 pub static NOTHING: UnsavedWork = UnsavedWork::Confirmed {
     files: false,
     detached_head: None,
@@ -157,7 +130,6 @@ impl Default for UnsavedWork {
 }
 
 impl UnsavedWork {
-    /// Consent to delete nothing but the spaces `children` below it.
     pub fn taking(children: Vec<SpaceId>) -> Self {
         Self::Confirmed {
             files: false,
@@ -167,8 +139,6 @@ impl UnsavedWork {
         }
     }
 
-    /// Consent to delete the unsaved work `check` shows, with the spaces
-    /// below it.
     pub fn confirming(check: &SpaceRemovalCheck) -> Self {
         let children = (check.children.iter()).map(|child| child.id.clone());
         Self::confirming_taking(check, children.collect())
@@ -188,8 +158,6 @@ impl UnsavedWork {
         }
     }
 
-    /// The IDs of the spaces below it the caller saw and lets removal
-    /// take, or `None` when it may take any.
     pub fn children(&self) -> Option<&[SpaceId]> {
         match self {
             Self::Confirmed { children, .. } => children.as_deref(),
@@ -197,8 +165,6 @@ impl UnsavedWork {
         }
     }
 
-    /// Whether it consents to deleting any unsaved work, which removal then
-    /// forces; the children it names are no unsaved work.
     pub fn deletes_unsaved(&self) -> bool {
         match self {
             Self::All => true,
@@ -210,7 +176,6 @@ impl UnsavedWork {
         }
     }
 
-    /// The caller was told the removal's checkpoint keeps the files.
     pub fn promises_restorable_files(&self) -> bool {
         matches!(
             self,
@@ -221,8 +186,6 @@ impl UnsavedWork {
         )
     }
 
-    /// The unsaved work in `check` this consent does not cover, as
-    /// [`RemovalCheck::unsaved_work`] describes it.
     pub fn uncovered(&self, check: &RemovalCheck) -> Vec<String> {
         match self {
             Self::All => Vec::new(),
@@ -247,13 +210,9 @@ shoal_states::open_enum! {
     /// `Unknown` without claiming confirmed deletion.
     BranchOutcome {
         Deleted => "deleted",
-        /// The removal kept the branch.
         NotAttempted => "not_attempted",
-        /// Another worktree has the branch checked out.
         RetainedCheckedOut => "retained_checked_out",
-        /// Git could not delete the branch for another reason.
         RetainedFailed => "retained_failed",
-        /// Git no longer listed the worktree, so the branch was not looked at.
         Retained => "retained",
     }
 }
@@ -264,17 +223,12 @@ impl BranchOutcome {
     }
 }
 
-/// What removing a space did; a space without a worktree has no branch, which
-/// the removal did not attempt to delete.
 #[derive(Debug, Clone, Deserialize)]
 pub struct RemovalResult {
     pub removed: bool,
     pub branch: Option<BranchName>,
     pub branch_outcome: BranchOutcome,
-    /// Removal succeeded, but its best-effort post hook failed.
     pub hook_error: Option<String>,
-    /// The spaces below it the removal took first, each after those below
-    /// it.
     #[serde(default)]
     pub children: Vec<crate::space_names::SpaceName>,
 }
@@ -322,13 +276,10 @@ impl JsonSchema for RemovalResult {
 }
 
 impl RemovalCheck {
-    /// What removing the worktree would delete that no branch or remote
-    /// keeps, one entry per kind; empty when removal loses nothing.
     pub fn unsaved_work(&self) -> Vec<String> {
         describe_unsaved(self.dirty, self.detached_commits())
     }
 
-    /// Commits on a detached HEAD that no branch or remote has.
     fn detached_commits(&self) -> u64 {
         if self.branch.is_none() {
             self.unpushed_commits
@@ -337,24 +288,18 @@ impl RemovalCheck {
         }
     }
 
-    /// The branch can go with the worktree: a remote or the default branch
-    /// has every one of its commits.
     pub fn branch_preserved(&self) -> bool {
         self.branch.is_some() && self.unpushed_commits == 0
     }
 
-    /// No command or process uses the worktree.
     pub fn unused(&self) -> bool {
         self.running_commands == 0 && self.processes.is_empty()
     }
 
-    /// Every commit is pushed or merged, or the branch the workspace builds
-    /// on has their changes, or a copy started with them.
     pub fn commits_kept(&self) -> bool {
         self.unpushed_commits == 0 || self.integrated || self.starting_commits
     }
 
-    /// Nothing would be lost: idle, clean, and every commit kept.
     pub fn safe(&self) -> bool {
         self.unused() && !self.dirty && self.commits_kept()
     }

@@ -1,109 +1,62 @@
-//! What ended an execution's run: why Shoal stopped an agent or a command,
-//! or what else ended its session. Every record and message of a stop
-//! carries it, and lists, status and `shoal log` show it.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 use std::fmt;
 use std::path::PathBuf;
 
-/// What ended an agent's or a command's run.
-/// `docs/design/agent-lifecycle.md` says which causes leave an agent asleep
-/// and which leave it stopped.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EndCause {
-    /// Shoal put it to sleep, idle while the user was away.
     IdleSleep,
-    /// Shoal put it to sleep, idle, to make room for queued work.
     MakingRoom,
-    /// Its turn ended while its space was blocked.
     Blocked,
-    /// A rate or usage limit ended its turn, which Shoal retries once the
-    /// limit resets.
     RateLimited,
-    /// Another API error ended its turn, which Shoal retries.
     TurnRetry,
-    /// Load protection.
     Pressure {
         load: Load,
     },
-    /// Free disk space fell below `stop_gib` at `path`, which had
-    /// `free_bytes` left; the agent restores once it reaches `resume_gib`.
     DiskSpace {
         path: PathBuf,
         free_bytes: u64,
         stop_gib: u64,
         resume_gib: u64,
     },
-    /// `shoal restart`, whose wrapper restores the agent once its processes
-    /// stop.
     Restart,
-    /// Protection stopped it for `cause`, which the store could not record,
-    /// so it waits for `shoal resume`.
     Unrecorded {
         cause: Box<EndCause>,
     },
     UserStop,
-    /// `shoal queue cancel` cancelled the restore its wrapper waited for.
     RestoreCancelled,
-    /// Its space moves to another machine.
     Moving,
-    /// Another machine took its space over.
     TakenOver,
-    /// Shoal repairs its workspace.
     Repair,
-    /// Its chat became a workspace.
     Conversion,
-    /// Another agent tool takes its space's work over.
     Handoff,
-    /// Its space was removed.
     Removal,
-    /// The system shut down.
     Shutdown,
-    /// The Shoal daemon stopped.
     DaemonStop,
-    /// The user walked away from the machine under `keep_awake = "handover"`.
     WalkedAway,
-    /// The machine went to sleep under `keep_awake = "handover"`.
     MachineSleep,
-    /// The user paused the machine.
     MachinePause,
-    /// Its machine crashed, lost power or never woke from a suspend.
     MachineDown,
-    /// Its wrapper ended without reporting how its agent stopped.
     Unreported,
-    /// A signal Shoal did not send ended its session.
     Signal(SessionEnd),
-    /// The kernel's OOM killer killed the agent.
     OomKill,
-    /// The daemon refused its wrapper, for `error`.
     Refused {
         error: String,
     },
-    /// `[machine.overload.recovery]` was turned off while its wrapper waited
-    /// to restore it.
     RecoveryDisabled,
-    /// Its restore failed, for `error`.
     RestoreFailed {
         error: String,
     },
-    /// Its space's work is done, which cancels the restore its wrapper
-    /// waited for.
     WorkDone,
-    /// `shoal restart` starts it again in a new wrapper.
     RestartsElsewhere,
-    /// `shoal demo stop`.
     DemoStop,
-    /// Another start of the demo `name` replaces it.
     DemoReplaced {
         name: String,
     },
-    /// The run of its CI job finished on the forge.
     JobRunFinished,
-    /// Another runner took its CI job, or none will.
     JobUntaken,
-    /// Shoal ended its CI job for `cause`, to rerun it.
     JobRerun {
         cause: Box<EndCause>,
     },
@@ -113,7 +66,6 @@ pub enum EndCause {
 }
 
 states!(
-    /// What load protection stopped an agent for.
     Load {
         Memory => "memory",
         /// Only an earlier release stops work for CPU; its stops stay
@@ -123,7 +75,6 @@ states!(
 );
 
 impl Load {
-    /// Why protection stops work for it.
     pub fn describe(self) -> &'static str {
         match self {
             Self::Memory => "critical memory pressure",
@@ -132,7 +83,6 @@ impl Load {
     }
 }
 
-/// A signal that ended an agent's session, and what received it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionEnd {
     pub signal: EndingSignal,
@@ -140,7 +90,6 @@ pub struct SessionEnd {
 }
 
 states!(
-    /// A signal that ends an agent's session.
     EndingSignal {
         Hangup => "SIGHUP",
         Terminate => "SIGTERM",
@@ -149,32 +98,21 @@ states!(
 );
 
 states!(
-    /// What a signal that ended an agent's session reached first: its
-    /// wrapper, which saved the agent before stopping it, or the agent alone.
     SignalTarget {
         Wrapper => "wrapper",
         Agent => "agent",
     }
 );
 
-/// What wakes an agent Shoal put to sleep.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wake {
-    /// Nothing blocks its space, or an alert arrives for it.
     Unblocked,
-    /// The limit resets and Shoal retries its turn.
     LimitReset,
     TurnRetry,
-    /// An update arrives for an agent stopped between turns, which has
-    /// nothing to do until then.
     Update,
-    /// The processes of a restarted agent stop.
     ProcessesStop,
-    /// Healthy readings of system load.
     HealthyLoad,
-    /// Free disk space reaches this many GiB.
     DiskSpace(u64),
-    /// Its turn in the agent queue, and nothing else.
     Queue,
 }
 
@@ -194,8 +132,6 @@ impl fmt::Display for Wake {
 }
 
 impl EndCause {
-    /// The cause of a stop the signal that `end`ed the agent's session made:
-    /// the OOM killer's for a SIGKILL while its scope counted `oom_kills`.
     pub fn ended(end: SessionEnd, oom_kills: u64) -> Self {
         match end.signal {
             EndingSignal::Kill if oom_kills > 0 => Self::OomKill,
