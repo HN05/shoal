@@ -262,9 +262,11 @@ through the member's daemon, to install the latest release or the one
 `--version` names, and the members follow it. A member installing a release
 on its own would only be refused, so `shoal update` never does that while the
 member reaches the hub. A member the hub refuses cannot reach it, so there
-`shoal update` installs the hub's release, which the refusal signed, as
-following does. That lets a member that does not follow on its own, such as
-one with `auto_update` off, take the hub's release.
+`shoal update` installs the release on the member: the hub's, which the
+refusal signed, as following does, or the one `--version` names. That lets a
+member that does not follow on its own, such as one with `auto_update` off,
+take the hub's release. It refuses the hub's release when that release cannot
+read the member's state.
 
 ### What the hub keeps as sent
 

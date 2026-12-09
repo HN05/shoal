@@ -41,43 +41,50 @@ enum Role {
 /// Where `shoal update` installs a release.
 #[derive(Debug, PartialEq, Eq)]
 enum Place {
-    /// This machine installs `version`, or the latest.
-    Here(Option<String>),
+    /// This machine installs `version`, or the latest, while its hub, if
+    /// it refuses this machine, runs `hub_release`.
+    Here {
+        version: Option<String>,
+        hub_release: Option<String>,
+    },
     /// The hub installs `version`, or the latest.
     Hub(Option<String>),
 }
 
 /// Where `shoal update` installs the release `asked` names, or the latest,
-/// on a machine in `role`, whose state is at version `state`.
+/// on a machine in `role`, whose state is at version `state`. A machine the
+/// hub refuses cannot reach the hub, so it installs the release here: the
+/// hub's, unless `asked` names another.
 fn place(role: Role, asked: Option<String>, state: i64) -> Result<Place, Refusal> {
     match role {
-        Role::OnItsOwn => Ok(Place::Here(asked)),
+        Role::OnItsOwn => Ok(Place::Here {
+            version: asked,
+            hub_release: None,
+        }),
         Role::Joined => Ok(Place::Hub(asked)),
-        Role::Refused(hub) if !reads_state(hub.schema, state) => Err(Refusal::new(
-            Reason::NotReady,
-            format!(
-                "the hub runs Shoal {}, which cannot read the state this machine keeps; run shoal update on the hub",
-                hub.version
-            ),
-        )),
-        Role::Refused(hub) => match asked {
-            Some(asked) if asked != hub.version => Err(Refusal::new(
-                Reason::NotReady,
-                format!(
-                    "the hub runs Shoal {} and refuses this machine's release, so this machine installs only {0}; run shoal update without --version, or shoal update --version {asked} on the hub",
-                    hub.version
-                ),
-            )),
-            _ => Ok(Place::Here(Some(hub.version))),
-        },
+        Role::Refused(hub) => {
+            let version = asked.unwrap_or_else(|| hub.version.clone());
+            if version == hub.version && !reads_state(hub.schema, state) {
+                return Err(Refusal::new(
+                    Reason::NotReady,
+                    format!(
+                        "the hub runs Shoal {version}, which cannot read the state this machine keeps; run shoal update on the hub"
+                    ),
+                ));
+            }
+            Ok(Place::Here {
+                version: Some(version),
+                hub_release: Some(hub.version),
+            })
+        }
     }
 }
 
 impl Hub {
     /// Have the hub this machine joined install the latest release, or
-    /// exactly `version`. The hub and a machine in no hub install it
-    /// themselves, and a machine the hub refuses for its release installs
-    /// the hub's.
+    /// exactly `version`. The hub, a machine in no hub and a machine the
+    /// hub refuses install it themselves; the last installs the hub's
+    /// release unless `version` names another.
     pub async fn update_through_hub(
         &self,
         daemon: &dyn Daemon,
@@ -85,7 +92,13 @@ impl Hub {
     ) -> Result<Updating> {
         let state = self.store.state_version();
         match place(self.update_role(daemon), version, state)? {
-            Place::Here(version) => Ok(Updating::Here { version }),
+            Place::Here {
+                version,
+                hub_release,
+            } => Ok(Updating::Here {
+                version,
+                hub_release,
+            }),
             Place::Hub(version) => self.update_hub(version).await.map(Updating::Hub),
         }
     }

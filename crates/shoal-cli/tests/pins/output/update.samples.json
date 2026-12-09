@@ -8,6 +8,7 @@
     "version": "0.22.0"
   },
   {
+    "hub_release": "0.22.0",
     "on": "this_machine",
     "path": "/home/user/src/repo-1/path",
     "updated": false,

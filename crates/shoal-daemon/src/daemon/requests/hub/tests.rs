@@ -53,7 +53,10 @@ async fn a_space_updates_as_its_daemon_permission_allows() {
     let allowed = update(&direct.id).await.unwrap();
     assert!(matches!(
         allowed,
-        Answer::Body(Body::Updating(Updating::Here { version: None }))
+        Answer::Body(Body::Updating(Updating::Here {
+            version: None,
+            hub_release: None
+        }))
     ));
 }
 

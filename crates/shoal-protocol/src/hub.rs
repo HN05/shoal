@@ -510,11 +510,13 @@ pub enum Updating {
     /// The hub this machine joined installed it.
     Hub(HubUpdate),
     /// This machine installs `version`, or the latest: it is the hub, in no
-    /// hub, or refused by its hub for running another release than the
-    /// hub's, which `version` then names.
+    /// hub, or refused by its hub, which runs `hub_release`, for running
+    /// another release.
     Here {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         version: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hub_release: Option<String>,
     },
 }
 

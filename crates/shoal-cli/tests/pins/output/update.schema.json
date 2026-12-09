@@ -2,6 +2,12 @@
   "$defs": {
     "Executable": {
       "properties": {
+        "hub_release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "latest": {
           "type": [
             "string",

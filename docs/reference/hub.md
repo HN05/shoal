@@ -181,8 +181,8 @@ A managed daemon restarts on the new release once idle. `shoal update` says
 when a foreground daemon needs a restart.
 
 A machine the hub refuses for running another release cannot reach the hub.
-There, `shoal update` installs the hub's release, as following it does, and
-refuses any other `--version`.
+There, `shoal update` installs the hub's release, as following it does, or
+the one `--version` names, and says when the hub still refuses that one.
 
 ## Follow the hub's version
 

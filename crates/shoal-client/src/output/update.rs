@@ -27,4 +27,8 @@ pub struct Executable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest: Option<String>,
     pub path: PathBuf,
+    /// The hub's release, when the hub refuses this machine for running
+    /// another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hub_release: Option<String>,
 }
