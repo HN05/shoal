@@ -123,6 +123,13 @@ fn a_keys_last_attempt_is_its_later_refusal_or_probe() {
         (attempts.last(), attempts.retry_at),
         (UnixTime::from_seconds(2_000), retry_at)
     );
+    // A later refusal without a Retry-After, or with a sooner one, leaves
+    // the time the earlier one named.
+    limits.refused(&on("opus"), UnixTime::from_seconds(2_100), None);
+    let sooner = Some(UnixTime::from_seconds(3_000));
+    limits.refused(&on("opus"), UnixTime::from_seconds(2_200), sooner);
+    let attempts = limits.attempts(&on("opus")).copied().unwrap();
+    assert_eq!(attempts.retry_at, retry_at);
 }
 
 #[test]

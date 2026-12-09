@@ -141,7 +141,8 @@ impl Limits {
     }
 
     /// Note that a proxy reported a refusal of `key` at `at`, whose
-    /// `Retry-After` said to try again at `retry_at`.
+    /// `Retry-After` said to try again at `retry_at`. A refusal without one,
+    /// or with an earlier one, leaves the latest time a refusal named.
     pub fn refused(&mut self, key: &Key, at: UnixTime, retry_at: Option<UnixTime>) {
         let attempts = (self.attempts.entry(key.clone())).or_insert(Attempts {
             refused: at,
@@ -149,7 +150,7 @@ impl Limits {
             probed: None,
         });
         attempts.refused = attempts.refused.max(at);
-        attempts.retry_at = retry_at;
+        attempts.retry_at = attempts.retry_at.max(retry_at);
     }
 
     /// Note that the daemon probed `key` at `at`.
