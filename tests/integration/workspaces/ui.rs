@@ -422,7 +422,6 @@ fn workspace_context_adapters_preserve_directory_scope_and_picker_policy() {
         );
     }
     for args in [
-        vec!["status", &fixture.id("context-other")],
         vec!["stop"],
         vec!["config", "show", &fixture.id("context-other")],
     ] {

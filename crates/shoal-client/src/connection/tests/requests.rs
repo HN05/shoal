@@ -53,14 +53,23 @@ async fn an_app_reads_repositories_and_workspaces_as_the_user() {
 }
 
 #[tokio::test]
-async fn a_scoped_app_reaches_only_its_workspace_tree() {
+async fn a_scoped_app_reads_any_workspace_and_controls_its_own_tree() {
     let daemon = TestDaemon::start().await;
     let own = daemon.workspace("own").await;
     let other = daemon.workspace("other").await;
     let agent = daemon.scoped(&own).await;
     assert_eq!(inspect(&agent, own.id.as_str()).await.unwrap().id, own.id);
     assert_eq!(
-        code(inspect(&agent, other.id.as_str()).await),
+        inspect(&agent, other.id.as_str()).await.unwrap().id,
+        other.id
+    );
+    let hold_other = HoldMethod::HoldAcquire {
+        space: SpaceSelector::id(&other.id),
+        name: "review".into(),
+        reason: None,
+    };
+    assert_eq!(
+        code(connection::call(&agent, hold_other).await),
         ErrorCode::ScopeDenied
     );
     // A workspace's agent asks to hold its own workspace.

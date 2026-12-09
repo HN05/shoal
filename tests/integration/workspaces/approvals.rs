@@ -107,7 +107,6 @@ fn execution_scope_limits_management_and_expires() {
     for args in [
         vec!["rm", "--wait", &fixture.id("worker"), "--yes"],
         vec!["stop", &fixture.id("worker")],
-        vec!["status", &fixture.id("other")],
         vec!["run", "--workspace", &fixture.id("other"), "--", "true"],
         vec!["setup", &fixture.id("other")],
         vec![
@@ -1376,7 +1375,6 @@ fn exported_environment_delivers_ports_and_confines_external_processes() {
         vec!["rm", "--wait", &fixture.id("external"), "--yes"],
         vec!["rm", "--wait", &fixture.id("other"), "--yes"],
         vec!["alert", "clear"],
-        vec!["status", &fixture.id("other")],
         vec!["internal", "env", &fixture.id("other")],
         vec![
             "internal",
