@@ -18,8 +18,6 @@
 
 mod daemon;
 
-#[cfg(any(test, feature = "test-support"))]
-use shoal_core::env;
 #[cfg(test)]
 use shoal_core::reviews;
 #[cfg(test)]
@@ -29,7 +27,7 @@ use shoal_core::test_support;
 #[cfg(test)]
 use shoal_core::{agents, launches, presets, tmp_dirs};
 use shoal_core::{
-    caches, config, config_file, daemon_handoff, executable_link, execution, fsutil, hooks,
+    caches, config, config_file, daemon_handoff, env, executable_link, execution, fsutil, hooks,
     installed, paths, process, profile, refusal, releases, removal, repository, service, sessions,
     shoal_dirs, terminal, tools, transfer, workers,
 };
