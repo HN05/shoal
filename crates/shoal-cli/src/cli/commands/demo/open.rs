@@ -14,7 +14,7 @@ use crate::cli::{
     output::Palette,
     ui,
 };
-use shoal_protocol::demos::{Kind, Running};
+use shoal_protocol::demos::{DemoUse, Kind, Running};
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) async fn open(
@@ -23,7 +23,7 @@ pub(super) async fn open(
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
     let workspace = scope(ctx, workspace).await?;
-    let demos = running(ctx, workspace.as_ref()).await?;
+    let demos = running(ctx, workspace.as_ref(), DemoUse::Operate).await?;
     let demo = match name {
         Some(name) => find(demos, &name, workspace.as_ref())?,
         None => pick(ctx, demos)?,

@@ -20,6 +20,7 @@ use crate::{
     model::{HiddenSpaces, QueueEntry, ReviewMark, Space, SpaceLinks, Workspace},
     state::QueueState,
 };
+use shoal_protocol::demos::DemoUse;
 use shoal_protocol::space_state::Presence;
 use shoal_protocol::{approvals::ApprovalRequest, hub::directory::HubView, threads::Thread};
 
@@ -91,7 +92,7 @@ impl Inbox {
                     .as_ref()
                     .is_some_and(|repository| filter.keeps_detached(repository))
         };
-        let demos = crate::client::demos::running(&ctx.paths, None).await?;
+        let demos = crate::client::demos::running(&ctx.paths, None, DemoUse::Watch).await?;
         let mut items = decision_items(threads, requests, &workspaces, &chats, detached);
         items.extend(workspace_items(&workspaces));
         items.extend(chat_items(&chats));

@@ -20,7 +20,7 @@ pub(super) async fn handle(
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
-        DemoMethod::ListDemos { workspace } => {
+        DemoMethod::ListDemos { workspace, .. } => {
             Body::Demos(listed(manager, workspace.as_ref(), scope).await?)
         }
         DemoMethod::StartDemo { workspace, start } => {
@@ -100,7 +100,7 @@ impl Checked for DemoMethod {
 impl Scoped for DemoMethod {
     async fn scope(&mut self, _: &Manager, caller: &Caller) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
-            DemoMethod::ListDemos { workspace } => Some(caller.own_by_default(workspace)),
+            DemoMethod::ListDemos { workspace, .. } => Some(caller.own_by_default(workspace)),
             DemoMethod::StartDemo { workspace, .. }
             | DemoMethod::RecordDemoPlace { workspace, .. }
             | DemoMethod::FailDemoStart { workspace, .. }

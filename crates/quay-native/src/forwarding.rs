@@ -7,6 +7,7 @@ use shoal_client::{
     demos::{self, Forward},
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::demos::DemoUse;
 use shoal_protocol::space_names::SpaceSelector;
 use tokio::sync::mpsc;
 
@@ -39,7 +40,12 @@ pub(crate) async fn run(
 }
 
 async fn start(connector: Connector, space: &SpaceId, name: &str) -> Result<Forward<Connector>> {
-    let listed = demos::running(&connector, Some(SpaceSelector::from(space))).await?;
+    let listed = demos::running(
+        &connector,
+        Some(SpaceSelector::from(space)),
+        DemoUse::Operate,
+    )
+    .await?;
     let demo = (listed.into_iter())
         .find(|demo| demo.launch.name == name)
         .with_context(|| format!("demo {name} no longer runs"))?;

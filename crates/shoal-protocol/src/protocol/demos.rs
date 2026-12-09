@@ -1,4 +1,4 @@
-use crate::{attaching::Terminal, space_names::SpaceSelector};
+use crate::{attaching::Terminal, demos::DemoUse, space_names::SpaceSelector};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -8,8 +8,12 @@ use super::{Forwarding, Lifetime, Target};
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DemoMethod {
-    /// Running demos, of one workspace or, unscoped, of every workspace.
-    ListDemos { workspace: Option<SpaceSelector> },
+    /// Running demos, of one workspace or, unscoped, of every workspace,
+    /// for the caller to do what `purpose` says with them.
+    ListDemos {
+        workspace: Option<SpaceSelector>,
+        purpose: DemoUse,
+    },
     /// Ask a workspace's demos to stop: the one named, or every one.
     StopDemos {
         workspace: SpaceSelector,
@@ -63,9 +67,10 @@ impl DemoMethod {
 }
 
 impl DemoMethod {
+    /// A listing to open a demo or type into it is the start of a change.
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ListDemos { .. } => true,
+            Self::ListDemos { purpose, .. } => *purpose == DemoUse::Watch,
             Self::StartDemo { .. }
             | Self::RecordDemoPlace { .. }
             | Self::FailDemoStart { .. }
@@ -106,13 +111,16 @@ impl DemoMethod {
         match self {
             Self::ListDemos {
                 workspace: Some(workspace),
+                ..
             }
             | Self::StartDemo { workspace, .. }
             | Self::RecordDemoPlace { workspace, .. }
             | Self::FailDemoStart { workspace, .. }
             | Self::StopDemos { workspace, .. }
             | Self::OpenDemoStream { workspace, .. } => Some(Target::Space(workspace)),
-            Self::ListDemos { workspace: None } => None,
+            Self::ListDemos {
+                workspace: None, ..
+            } => None,
         }
     }
 }

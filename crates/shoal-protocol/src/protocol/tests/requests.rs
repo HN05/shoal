@@ -210,7 +210,7 @@ const REQUESTS: &[&str] = &[
     r#"{"grant_pooled":{"space":"fix","machine":{"named":"desk"}}}"#,
     r#"{"admit_command":{"space":"fix","command":{"named":"test"},"now":true,"admit_as":"after_stop"}}"#,
     // Demos.
-    r#"{"list_demos":{"workspace":null}}"#,
+    r#"{"list_demos":{"workspace":null,"purpose":"watch"}}"#,
     r#"{"stop_demos":{"workspace":"fix","name":"web"}}"#,
     r#"{"start_demo":{"workspace":"fix","start":{"name":"site","command":["npm","run","dev"],"overrides":{"preset":"web","scheme":"https","open":"open $PORT","ports":["api"]},"queue":true,"launch":"l1","env":{"SHOAL_ORIGIN":"null"}}}}"#,
     r#"{"record_demo_place":{"workspace":"fix","launch":"l1","place":{"host":"zmx","place":"fix-site"}}}"#,

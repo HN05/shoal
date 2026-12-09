@@ -1,6 +1,6 @@
 use shoal_daemon::test_daemon::{HANG, TestDaemon};
 use shoal_protocol::{
-    demos::{Launch, PORT, Preset, Running},
+    demos::{DemoUse, Launch, PORT, Preset, Running},
     sessions::{HostName, Origin},
     space_names::SpaceSelector,
 };
@@ -32,7 +32,9 @@ async fn running(daemon: &TestDaemon, launch: Launch) -> Running {
     let workspace = daemon.workspace("tried").await;
     daemon.run_demo(&workspace, launch).await;
     let space = Some(SpaceSelector::id(&workspace.id));
-    let mut demos = demos::running(&daemon.connector(), space).await.unwrap();
+    let connector = daemon.connector();
+    let listed = demos::running(&connector, space, DemoUse::Operate);
+    let mut demos = listed.await.unwrap();
     demos.remove(0)
 }
 

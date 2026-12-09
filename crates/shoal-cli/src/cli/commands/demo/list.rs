@@ -12,7 +12,7 @@ use crate::cli::{
     ui,
 };
 use crate::client::output::demo::Listing;
-use shoal_protocol::demos::Preset;
+use shoal_protocol::demos::{DemoUse, Preset};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for DemoLsArgs {
@@ -33,7 +33,7 @@ pub(super) async fn list(
     };
     let listing = Listing {
         workspace: workspace.as_ref().map(|workspace| workspace.name.clone()),
-        running: running(ctx, workspace.as_ref()).await?,
+        running: running(ctx, workspace.as_ref(), DemoUse::Watch).await?,
         configured,
     };
     let rows = listing_rows(&listing, Palette::stdout(ctx.json));

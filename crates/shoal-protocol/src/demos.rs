@@ -31,6 +31,16 @@ states!(
     }
 );
 
+/// What a caller does with the running demos it lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DemoUse {
+    /// Lists them and reads what they show.
+    Watch,
+    /// Opens one or types into it.
+    Operate,
+}
+
 states!(
     /// How a web demo's URL begins.
     Scheme: ValueEnum {

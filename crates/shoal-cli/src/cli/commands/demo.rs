@@ -19,6 +19,7 @@ use crate::cli::{
     ui::{self, Acting},
 };
 use crate::client::output::demo::Forwarding;
+use shoal_protocol::demos::DemoUse;
 
 /// Opening a demo of another machine forwards it here; one of this machine
 /// opens in its place.
@@ -91,7 +92,8 @@ pub(super) fn acting(command: Option<&DemoCommand>) -> Option<Acting> {
     match command {
         Some(DemoCommand::Start(_)) => Some(start::starting()),
         Some(DemoCommand::Stop(_)) => Some(stop::stopping()),
-        Some(DemoCommand::Screen(_) | DemoCommand::Send(_)) => Some(lookup::looking()),
+        Some(DemoCommand::Screen(_)) => Some(lookup::looking(DemoUse::Watch)),
+        Some(DemoCommand::Send(_)) => Some(lookup::looking(DemoUse::Operate)),
         Some(DemoCommand::Ls(_)) | None => None,
     }
 }

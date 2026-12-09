@@ -17,6 +17,7 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::assignments::Done;
+use shoal_protocol::demos::DemoUse;
 use shoal_protocol::space_names::SpaceSelector;
 
 fn launch(name: &str) -> Launch {
@@ -279,12 +280,15 @@ async fn workspace_processes_list_and_stop_only_their_own_demos() {
             },
         )
         .await;
-    let mut list = DemoMethod::ListDemos { workspace: None };
+    let mut list = DemoMethod::ListDemos {
+        workspace: None,
+        purpose: DemoUse::Watch,
+    };
     scope::authorize(&manager, Some(&"scope".into()), &mut list)
         .await
         .unwrap();
     assert!(
-        matches!(list, DemoMethod::ListDemos { workspace: Some(own) } if own == SpaceSelector::id(&first.id))
+        matches!(list, DemoMethod::ListDemos { workspace: Some(own), .. } if own == SpaceSelector::id(&first.id))
     );
     let mut stop = DemoMethod::StopDemos {
         workspace: SpaceSelector::id(&first.id),
@@ -296,6 +300,7 @@ async fn workspace_processes_list_and_stop_only_their_own_demos() {
     for mut method in [
         DemoMethod::ListDemos {
             workspace: Some(SpaceSelector::id(&second.id)),
+            purpose: DemoUse::Watch,
         },
         DemoMethod::StopDemos {
             workspace: SpaceSelector::id(&second.id),

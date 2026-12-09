@@ -3,7 +3,7 @@ use anyhow::{Result, bail};
 use shoal_client::{connection::Connector, demos, diffs, files};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    demos::Running,
+    demos::{DemoUse, Running},
     diffs::{DiffDisplay, DiffOutput, decode},
     files::AttachedFile,
     space_names::SpaceSelector,
@@ -53,6 +53,6 @@ pub(crate) async fn files(
 }
 
 pub(crate) async fn demos(connector: &Connector, space: &SpaceId) -> Result<Vec<Running>, String> {
-    (demos::running(connector, Some(SpaceSelector::from(space))).await)
+    (demos::running(connector, Some(SpaceSelector::from(space)), DemoUse::Watch).await)
         .map_err(|error| reason(&error))
 }

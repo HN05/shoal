@@ -14,7 +14,7 @@ use crate::{
 };
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
-use shoal_protocol::demos::Running;
+use shoal_protocol::demos::{DemoUse, Running};
 use shoal_protocol::saved::{Saved, SavedSession};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -142,7 +142,7 @@ pub(super) async fn running_demos(
     paths: &CommandPaths,
     workspace: SpaceSelector,
 ) -> Result<Vec<CompletionCandidate>> {
-    let demos = crate::client::demos::running(paths, Some(workspace)).await?;
+    let demos = crate::client::demos::running(paths, Some(workspace), DemoUse::Watch).await?;
     Ok(demo_candidates(&demos))
 }
 

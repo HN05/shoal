@@ -9,21 +9,25 @@ use crate::{
     demos,
     model::Workspace,
 };
-use shoal_protocol::demos::Running;
+use shoal_protocol::demos::{DemoUse, Running};
 use shoal_protocol::space_names::SpaceSelector;
 
+/// The running demo `name` of `workspace`, which the caller looks up to do
+/// what `purpose` says with it.
 pub(super) async fn named(
     ctx: &Context,
     workspace: Option<SpaceSelector>,
     name: &str,
+    purpose: DemoUse,
 ) -> Result<Running> {
-    let id = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&looking())).await?;
+    let acting = looking(purpose);
+    let id = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&acting)).await?;
     let workspace = crate::client::workspaces::inspect(id.clone())
         .send(&ctx.paths)
         .await?
         .workspace;
     find(
-        running(ctx, Some(&workspace)).await?,
+        running(ctx, Some(&workspace), purpose).await?,
         name,
         Some(&workspace),
     )
@@ -76,16 +80,17 @@ pub(super) async fn scope(
     }
 }
 
-pub(super) async fn running(ctx: &Context, workspace: Option<&Workspace>) -> Result<Vec<Running>> {
-    demos::running(
-        &ctx.paths,
-        workspace.map(|workspace| SpaceSelector::id(&workspace.id)),
-    )
-    .await
+pub(super) async fn running(
+    ctx: &Context,
+    workspace: Option<&Workspace>,
+    purpose: DemoUse,
+) -> Result<Vec<Running>> {
+    let workspace = workspace.map(|workspace| SpaceSelector::id(&workspace.id));
+    demos::running(&ctx.paths, workspace, purpose).await
 }
 
 /// A demo's screen is read, and its keys typed, through this machine's terminal
-/// host.
-pub(super) fn looking() -> Acting {
-    Acting::here(crate::client::workspaces::inspect)
+/// host, for the caller to do what `purpose` says with it.
+pub(super) fn looking(purpose: DemoUse) -> Acting {
+    Acting::here(move |workspace| crate::client::demos::listed(workspace, purpose))
 }

@@ -9,7 +9,7 @@ use crate::cli::{
     leaf::LeafCommand,
 };
 use crate::client::output::demo::{Screen, Sent};
-use shoal_protocol::demos::last_lines;
+use shoal_protocol::demos::{DemoUse, last_lines};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for DemoScreenArgs {
@@ -28,7 +28,7 @@ pub(super) async fn screen(
     name: &str,
     lines: usize,
 ) -> Result<i32> {
-    let demo = named(ctx, workspace, name).await?;
+    let demo = named(ctx, workspace, name, DemoUse::Watch).await?;
     let screen = hosting::demo_screen(&demo.launch).await?;
     let text = last_lines(&screen, lines).unwrap_or_default();
     let shown = Screen {
@@ -45,7 +45,7 @@ pub(super) async fn send(
     name: &str,
     keys: &str,
 ) -> Result<i32> {
-    let demo = named(ctx, workspace, name).await?;
+    let demo = named(ctx, workspace, name, DemoUse::Operate).await?;
     hosting::send_demo_keys(&demo.launch, keys).await?;
     ctx.emit(&format!("Sent to demo {name}"), Sent { sent: true })?;
     Ok(0)

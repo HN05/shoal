@@ -3,24 +3,36 @@ mod forwarding;
 
 pub use forwarding::{Forward, forward, start_viewer};
 use shoal_protocol::attaching::Terminal;
-use shoal_protocol::demos::{Kind, Running, Start};
+use shoal_protocol::demos::{DemoUse, Kind, Running, Start};
 use shoal_protocol::sessions::Origin;
 
 use anyhow::{Result, bail};
 use tokio::{io::BufReader, net::UnixStream};
 
 use crate::attaching::{Keys, Screen, split};
-use crate::connection::{Daemon, await_reply, open_buffered, request};
+use crate::connection::{Daemon, Prepared, await_reply, open_buffered, request};
 use crate::leases::Acquisition;
 use shoal_protocol::protocol::DemoMethod;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The demos running in `workspace`, or in every workspace.
+/// The demos running in `workspace`, or in every workspace, for the caller
+/// to do what `purpose` says with them.
 pub async fn running(
     daemon: &impl Daemon,
     workspace: Option<SpaceSelector>,
+    purpose: DemoUse,
 ) -> Result<Vec<Running>> {
-    request(daemon, DemoMethod::ListDemos { workspace }).await
+    request(daemon, listing(workspace, purpose)).await
+}
+
+/// The listing of the demos running in `workspace` that [`running`] sends,
+/// which a picker offers the workspaces of.
+pub fn listed(workspace: SpaceSelector, purpose: DemoUse) -> Prepared<Vec<Running>> {
+    Prepared::new(listing(Some(workspace), purpose))
+}
+
+fn listing(workspace: Option<SpaceSelector>, purpose: DemoUse) -> DemoMethod {
+    DemoMethod::ListDemos { workspace, purpose }
 }
 
 /// Start the demo `start` asks for in `workspace`, in place of the running
