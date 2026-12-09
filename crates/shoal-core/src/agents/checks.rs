@@ -1,6 +1,3 @@
-//! The checks that refuse an agent launch before anything starts: an agent
-//! that is off or missing, a fork it cannot start from, or a model its
-//! launch cannot pass on.
 use std::ffi::OsStr;
 
 use anyhow::{Context as _, Result, ensure};
@@ -16,8 +13,6 @@ use crate::{
     tools::ensure_program,
 };
 
-/// Refuse an agent that cannot run under `settings` before anything starts,
-/// from the process that inherited `env`.
 pub fn ensure_available(name: &Agent, settings: &Effective, env: &Environment) -> Result<()> {
     ensure_known(name, settings)?;
     ensure_installed(name, settings, env)
@@ -58,9 +53,6 @@ fn unknown(name: &Agent) -> String {
     format!("unknown agent {name:?}; set [agents.{name}] command in Shoal config")
 }
 
-/// Refuse an agent whose executables are missing, the session host a launch
-/// here, by the process that inherited `env`, under `settings` starts it in
-/// among them.
 fn ensure_installed(name: &Agent, settings: &Effective, env: &Environment) -> Result<()> {
     let launcher = crate::terminal::launcher_program(settings, env);
     let programs = programs(name, &settings.launchers, launcher).with_context(|| unknown(name))?;
@@ -130,10 +122,6 @@ pub fn check_model(settings: &Effective, name: &Agent, model: &ModelChoice) -> R
     }
 }
 
-/// Refuse `launch` when it cannot run under `settings` in the space `space`
-/// describes: a mode that does not start there, an agent that is off or
-/// missing, a fork it cannot start from, or a model its launch cannot pass
-/// on, from the process that inherited `env`.
 pub fn check_queued_launch(
     launch: &QueuedLaunch,
     (settings, env): (&Effective, &Environment),
@@ -150,17 +138,12 @@ pub fn check_queued_launch(
     check_model(settings, agent, &model)
 }
 
-/// Why a start that names no agent is refused when no `agent.default`
-/// names one and no terminal picks one.
 pub const NO_AGENT: &str = "no agent selected; pass --agent or set agent.default in the repository or global config, or make a workspace without an agent with shoal create";
 
 fn named_or_default(settings: &Effective, agent: Option<Agent>) -> Option<Agent> {
     agent.or_else(|| settings.agent.default.clone())
 }
 
-/// The agent `agent` names, else `agent.default`, refused when it cannot
-/// run under `settings` from the process that inherited `env`; `None` when
-/// neither names one.
 pub(crate) fn named_agent(
     settings: &Effective,
     agent: Option<Agent>,
@@ -173,8 +156,6 @@ pub(crate) fn named_agent(
     Ok(Some(agent))
 }
 
-/// [`named_agent`], refused with a requested `model` its launch cannot
-/// pass on.
 pub fn checked_agent(
     (settings, env): (&Effective, &Environment),
     agent: Option<Agent>,
@@ -191,9 +172,6 @@ pub fn checked_agent(
     Ok(agent)
 }
 
-/// The launch `request` asks for under `settings` in the space `space`
-/// describes: run by the agent it names, else `agent.default`, refused as
-/// [`check_queued_launch`] refuses it.
 pub fn resolve_launch(
     request: LaunchRequest,
     (settings, env): (&Effective, &Environment),

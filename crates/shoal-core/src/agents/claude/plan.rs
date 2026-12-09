@@ -6,10 +6,8 @@ use serde_json::Value;
 
 use shoal_protocol::progress::{PlanStep, ProgressChange, StepState};
 
-/// The plan tools, as a hook matcher.
 pub(super) const TOOLS: &str = "TodoWrite|TaskCreate|TaskUpdate";
 
-/// The change the `PostToolUse` `event` of a plan tool call reports.
 pub(super) fn change(event: &Value) -> Option<ProgressChange> {
     if event.get("agent_id").is_some_and(|agent| !agent.is_null()) {
         return None;
@@ -23,7 +21,6 @@ pub(super) fn change(event: &Value) -> Option<ProgressChange> {
     }
 }
 
-/// Every todo `TodoWrite` sends, which replace the plan.
 fn todos(input: &Value) -> Option<ProgressChange> {
     let steps = (input["todos"].as_array()?.iter())
         .filter_map(|todo| {
@@ -37,7 +34,6 @@ fn todos(input: &Value) -> Option<ProgressChange> {
     Some(ProgressChange::Steps(steps))
 }
 
-/// The task `TaskCreate` created, under the ID its result gives it.
 fn created(input: &Value, response: &Value) -> Option<ProgressChange> {
     let task = &response["task"];
     let name = task["subject"].as_str().or(input["subject"].as_str())?;

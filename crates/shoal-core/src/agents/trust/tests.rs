@@ -140,7 +140,6 @@ fn codex_trust_preserves_settings_comments_and_config_symlinks() {
     fs::create_dir(&workspace).unwrap();
     let key = fs::canonicalize(&workspace).unwrap();
     let key = key.to_str().unwrap();
-    // An existing inline entry exercises table-like access and quoted keys.
     let original = format!(
         "# Keep my settings\nmodel = 'custom'\n[projects]\n'/other' = {{ trust_level = 'untrusted' }}\n{} = {{ trust_level = 'untrusted', custom = 42 }}\n",
         toml_edit::Key::new(key)
@@ -227,7 +226,6 @@ fn a_move_trusts_the_new_path_only_where_the_old_one_was_trusted() {
         root["projects"],
         json!({new.to_str().unwrap(): {"hasTrustDialogAccepted": true}})
     );
-    // Codex trusted nothing there, so its config stays absent.
     assert!(!home.join(".codex/config.toml").exists());
 }
 
@@ -249,8 +247,6 @@ fn a_launch_trusts_each_added_directory_its_repository_does_not_cover() {
     let placed = root.join("placed");
     let added = [elsewhere.clone(), chat_tmp, workspaces.clone()];
 
-    // The workspaces directory covers the worktrees and temporary
-    // directories in it; an added directory elsewhere gets its own entry.
     let worktree = workspaces.join("fix");
     assert_eq!(
         CLAUDE_CODE.launch_paths(Some(&repository), &worktree, &added),
@@ -265,13 +261,11 @@ fn a_launch_trusts_each_added_directory_its_repository_does_not_cover() {
             elsewhere.clone()
         ]
     );
-    // Without a repository the directory covers what lies below it.
     let below = root.join("chats/.tmp/chat");
     assert_eq!(
         CLAUDE_CODE.launch_paths(None, &root.join("chats"), &[below, elsewhere.clone()]),
         [root.join("chats"), elsewhere.clone()]
     );
-    // Codex never asks about the directories a launch adds.
     assert_eq!(
         CODEX.launch_paths(Some(&repository), &placed, &added),
         [checkout, workspaces, placed]

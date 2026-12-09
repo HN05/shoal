@@ -13,8 +13,6 @@ fn a_chat_agent_runs_a_workspace_agents_hooks_without_the_subagent_brief() {
             .unwrap()
     };
     let (in_chat, in_workspace) = (starts(&chat), starts(&workspace));
-    // Every agent reports its subagents' starts; a workspace's also briefs
-    // them.
     let (chat_starts, workspace_starts) = (
         chat.remove(in_chat).into_string().unwrap(),
         workspace.remove(in_workspace).into_string().unwrap(),
@@ -28,7 +26,6 @@ fn a_chat_agent_runs_a_workspace_agents_hooks_without_the_subagent_brief() {
         workspace_starts.contains("subagent-start"),
         "{workspace_starts}"
     );
-    // A chat changes no files of its own.
     assert_eq!(
         hook_groups(&chat),
         without_change_reports(hook_groups(&workspace))
@@ -36,7 +33,6 @@ fn a_chat_agent_runs_a_workspace_agents_hooks_without_the_subagent_brief() {
     assert_eq!(other_args(&chat), other_args(&workspace));
 }
 
-/// `args` without the `-c hooks.<event>=` overrides.
 fn other_args(args: &[OsString]) -> Vec<&OsString> {
     let hooks =
         |arg: Option<&OsString>| arg.is_some_and(|arg| arg.to_string_lossy().starts_with("hooks."));
@@ -46,7 +42,6 @@ fn other_args(args: &[OsString]) -> Vec<&OsString> {
         .collect()
 }
 
-/// Each `-c hooks.<event>=` override's groups, by event.
 fn hook_groups(args: &[OsString]) -> BTreeMap<String, Vec<toml::Value>> {
     (args.iter())
         .filter_map(|arg| arg.to_str()?.strip_prefix("hooks.")?.split_once('='))
@@ -60,8 +55,6 @@ fn hook_groups(args: &[OsString]) -> BTreeMap<String, Vec<toml::Value>> {
         .collect()
 }
 
-/// `groups` without the groups that report what tool calls change, and
-/// events left without any.
 fn without_change_reports(
     groups: BTreeMap<String, Vec<toml::Value>>,
 ) -> BTreeMap<String, Vec<toml::Value>> {
@@ -107,7 +100,6 @@ fn proxied_codex_sends_the_provider_its_config_uses_to_the_proxy() {
             .route_through_proxy(&mut args, &routing, &environment)
             .map(|()| args.split_off(placeholder))
     };
-    // A provider of the user's keeps its token and only moves.
     let custom = routed(Some("model_provider = 'cliproxy'\n")).unwrap();
     assert!(
         custom
@@ -115,7 +107,6 @@ fn proxied_codex_sends_the_provider_its_config_uses_to_the_proxy() {
             .any(|arg| arg == "model_providers.cliproxy.base_url=\"http://127.0.0.1:4000\""),
         "{custom:?}"
     );
-    // The built-in one gives way to Shoal's provider with its login.
     for config in [None, Some("model_provider = 'openai'\n")] {
         let builtin = routed(config).unwrap();
         assert_eq!(builtin[1], "model_provider=\"shoal-proxy\"");
@@ -126,7 +117,6 @@ fn proxied_codex_sends_the_provider_its_config_uses_to_the_proxy() {
         );
     }
     assert!(routed(Some("model_provider = 'oss'\n")).is_err());
-    // Without a proxy the hooks name no provider.
     assert!(
         !Codex
             .hook_args(WORKSPACE.into(), false)

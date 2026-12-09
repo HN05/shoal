@@ -1,5 +1,3 @@
-//! The provider a Codex launch uses, from its config and the arguments it
-//! runs with, and the overrides that send that provider to Shoal's proxy.
 use std::{ffi::OsString, ops::Range, path::Path};
 
 use anyhow::{Result, bail};
@@ -16,10 +14,8 @@ const BUILT_IN_PROVIDERS: [&str; 4] = ["openai", "oss", "ollama", "lmstudio"];
 /// which uses the same login.
 const PROXY_PROVIDER: &str = "shoal-proxy";
 
-/// The variable that moves the built-in OpenAI provider's base URL.
 const OPENAI_BASE_URL: &str = "OPENAI_BASE_URL";
 
-/// Where Codex sends a ChatGPT login's requests, and an API key's.
 const CHATGPT_API: &str = "https://chatgpt.com/backend-api/codex";
 const OPENAI_API: &str = "https://api.openai.com/v1";
 
@@ -75,7 +71,6 @@ pub(super) fn base_url(
     }
 }
 
-/// How a launch on `provider` names the URL its requests go to.
 fn naming_the_url(provider: &str) -> String {
     match provider {
         "openai" => format!("set {OPENAI_BASE_URL} in the tool's env to the URL it uses"),
@@ -107,9 +102,6 @@ fn login_base_url(codex_home: &Path, store: Option<&str>) -> Option<&'static str
     Some(if api_key { OPENAI_API } else { CHATGPT_API })
 }
 
-/// The provider a launch with `flags` uses, by the Codex config in
-/// `codex_home` and the projects of its working directory, `directory` or
-/// the one `-C` names from it.
 fn selected(flags: &Flags, codex_home: &Path, directory: &Path) -> Result<Selected> {
     let directory = match &flags.cd {
         Some(cd) => directory.join(cd),
@@ -143,7 +135,6 @@ fn place_last(args: &mut Vec<OsString>, at: usize, flags: &Flags, overrides: Vec
     args.remove(at);
 }
 
-/// The provider a launch uses, and the config key that names it.
 #[derive(Debug, PartialEq)]
 struct Selected {
     provider: String,
@@ -151,10 +142,7 @@ struct Selected {
     /// The headers its config fills from the environment, which Shoal's
     /// key joins.
     headers: toml::Table,
-    /// The base URL its config gives it.
     base_url: Option<String>,
-    /// Where Codex keeps the login it uses, by its config's
-    /// `cli_auth_credentials_store`.
     credentials_store: Option<String>,
 }
 
@@ -263,20 +251,15 @@ fn overrides(selected: &Selected, url: &str) -> Result<Vec<OsString>> {
         .collect())
 }
 
-/// What Codex's arguments, before a `--`, say about its config.
 #[derive(Debug, Default)]
 struct Flags {
     /// Each `-c`/`--config` override, in order, so a later one wins.
     overrides: Vec<Override>,
-    /// The profile `--profile`/`-p` selects.
     profile: Option<String>,
-    /// The working directory `--cd`/`-C` names.
     cd: Option<String>,
-    /// Whether `--oss` selects the local open-source provider.
     oss: bool,
 }
 
-/// A `-c key=value` override, at the arguments it takes up.
 #[derive(Debug)]
 struct Override {
     at: Range<usize>,
@@ -285,8 +268,6 @@ struct Override {
 }
 
 impl Flags {
-    /// The profile the launch selects: `--profile`, else the last `-c
-    /// profile=` override.
     fn profile(&self) -> Option<String> {
         self.profile.clone().or_else(|| {
             let profile = self
@@ -375,7 +356,6 @@ fn parse_override(text: &str) -> Option<(Vec<String>, toml::Value)> {
     Some((key, value))
 }
 
-/// Set dotted `key` of `table` to `value`, as an override does.
 fn set(table: &mut toml::Table, key: &[String], value: toml::Value) {
     let Some((last, parents)) = key.split_last() else {
         return;

@@ -1,7 +1,3 @@
-//! The arguments an agent's command gets from Shoal besides its
-//! instructions and prompt: its model, Shoal's hooks and MCP servers, its
-//! rules again when it is restored, and the other working directories it
-//! may use.
 use std::{
     collections::BTreeSet,
     ffi::OsString,
@@ -80,8 +76,6 @@ pub fn insert_options(command: &mut Vec<OsString>, options: Vec<OsString>) {
     command.splice(at..at, options);
 }
 
-/// What agent `name` of `space` runs with in a workspace or a chat alike:
-/// Shoal's hooks and the MCP servers `settings` give it.
 pub(super) fn space_args(
     settings: &Effective,
     name: &Agent,
@@ -113,8 +107,6 @@ pub(super) fn dirs(
         .collect()
 }
 
-/// The arguments that give agent `name` each of `directories` as another
-/// working directory.
 pub fn add_dir_args(settings: &Effective, name: &Agent, directories: &[PathBuf]) -> Vec<OsString> {
     let arguments = &settings.launch(name).arguments;
     directories
@@ -145,8 +137,6 @@ pub(super) fn chat_dirs(
     dirs(settings, name, &paths.home, &extra)
 }
 
-/// The directory of the global config in `config_home` when `chat` sets it
-/// up, as a setup chat without a repository does.
 fn global_config_dir(chat: &Space, config_home: &Path) -> Option<PathBuf> {
     let sets_up_global =
         chat.mode.as_ref() == Some(&modes::ModeName::SETUP) && chat.repository_id().is_none();

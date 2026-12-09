@@ -1,5 +1,3 @@
-//! How an agent's API requests reach Shoal's proxy: whether an integration
-//! can be pointed there, and the arguments and environment that point it.
 use crate::agent::Agent;
 use std::{ffi::OsString, path::Path};
 
@@ -8,15 +6,10 @@ use anyhow::{Context, Result, ensure};
 use super::{AgentEnvironment, args::insert_options, integration};
 use crate::{ai::IntegrationKind, config::Effective};
 
-/// Whether a failure stream from the proxy of an agent with integration
-/// `kind` ends its turn.
 pub fn proxy_ends_turns(kind: IntegrationKind) -> bool {
     integration(kind).proxy_ends_turns()
 }
 
-/// What the environment of an agent with integration `kind` gets so its
-/// requests name its proxy's `key`, reading the environment it runs with
-/// otherwise from `variable`.
 pub fn proxy_environment(
     kind: IntegrationKind,
     key: &str,
@@ -25,8 +18,6 @@ pub fn proxy_environment(
     integration(kind).proxy_environment(key, variable)
 }
 
-/// The variables an agent with integration `kind` gets through its proxy
-/// that `variable`, the environment it runs with otherwise, leaves unset.
 pub fn proxy_defaults(
     kind: IntegrationKind,
     variable: &dyn Fn(&str) -> Option<OsString>,
@@ -86,8 +77,6 @@ pub struct Routing<'a> {
     pub replaces_credentials: bool,
 }
 
-/// `command` of an agent with integration `kind`, running in `environment`,
-/// sent to its proxy by `routing`.
 pub fn route_through_proxy(
     kind: IntegrationKind,
     mut command: Vec<OsString>,

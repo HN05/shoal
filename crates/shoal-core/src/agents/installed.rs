@@ -1,13 +1,8 @@
-//! The agents a machine can launch: those Shoal knows or the settings name,
-//! less those the settings turn off, and among them the ones whose every
-//! program is installed.
 use std::ffi::OsStr;
 
 use super::{ADDED, Added, agent_off, programs};
 use crate::{agent::Agent, config::Effective, named_commands::Commands, tools::program_available};
 
-/// The agents pickers and completion offer under `settings`, built-in
-/// providers first, leaving out those `settings` turn off.
 pub fn names(settings: &Effective) -> Vec<Agent> {
     let mut names: Vec<String> = crate::ai::PROVIDERS
         .iter()
@@ -39,8 +34,6 @@ pub fn installed(name: &Agent, commands: &Commands, search_path: &OsStr) -> bool
     })
 }
 
-/// The agents of [`names`] under `settings` that are [`installed`] on
-/// `search_path`.
 pub fn installed_agents(settings: &Effective, search_path: &OsStr) -> Vec<Agent> {
     let commands = &settings.launchers;
     (names(settings).into_iter())

@@ -1,6 +1,3 @@
-//! Where an agent runs, a workspace or a chat in its home, and what its
-//! command takes from there: the placeholders its configured command fills
-//! in, the place its mode's rules describe, and Shoal's arguments.
 use std::{
     ffi::{OsStr, OsString},
     path::{Path, PathBuf},
@@ -21,12 +18,9 @@ use crate::{
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_refs::CommitId;
 
-/// The space an agent runs in.
 #[derive(Clone, Copy)]
 pub enum AgentHome<'a> {
     Workspace(&'a Workspace),
-    /// A chat running in `home`, about the repository named `repo`, or
-    /// without one.
     Chat {
         chat: &'a Space,
         home: ChatHome<'a>,
@@ -62,9 +56,6 @@ impl<'a> AgentHome<'a> {
         }
     }
 
-    /// The place agent `name`'s rules describe, which receives its updates
-    /// as its integration and `settings` allow when the process that
-    /// inherited `env` launches it.
     pub fn place(
         self,
         settings: &Effective,
@@ -86,9 +77,6 @@ impl<'a> AgentHome<'a> {
         }
     }
 
-    /// The system text of `mode` for agent `name` here, launched by the
-    /// process that inherited `env`, with the fields of the issue the space
-    /// links.
     pub fn system(
         self,
         (settings, env): (&Effective, &Environment),
@@ -107,8 +95,6 @@ impl<'a> AgentHome<'a> {
         }
     }
 
-    /// The repository the space belongs to; none for a chat without a
-    /// repository.
     fn repository_id(self) -> Option<&'a RepositoryId> {
         match self {
             Self::Workspace(workspace) => Some(workspace.repository_id()),
@@ -138,9 +124,6 @@ impl<'a> AgentHome<'a> {
             .collect())
     }
 
-    /// What agent `name` runs with here besides its instructions, prompt and
-    /// forwarded arguments: Shoal's hooks, its MCP servers and the other
-    /// working directories [`Self::dirs`] gives it.
     pub fn args(
         self,
         settings: &Effective,
@@ -175,7 +158,6 @@ impl<'a> AgentHome<'a> {
         }
     }
 
-    /// The worktrees the space reads, each resolved as agents compare paths.
     fn read_dirs(self) -> impl Iterator<Item = PathBuf> + 'a {
         let reads = match self {
             Self::Workspace(workspace) => &workspace.reads,
@@ -211,9 +193,6 @@ impl<'a> AgentHome<'a> {
     }
 }
 
-/// The records of a space an agent runs in as the daemon has them now,
-/// which an [`AgentHome`] borrows: a workspace's, or a chat's with its
-/// repository.
 pub enum HomeRecords {
     Workspace(Workspace),
     Chat {
@@ -223,7 +202,6 @@ pub enum HomeRecords {
 }
 
 impl HomeRecords {
-    /// The space as an agent there sees it.
     pub fn home(&self) -> Result<AgentHome<'_>> {
         Ok(match self {
             Self::Workspace(workspace) => AgentHome::Workspace(workspace),

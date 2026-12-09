@@ -4,10 +4,8 @@ use serde_json::Value;
 
 use shoal_protocol::progress::{PlanStep, ProgressChange, StepState};
 
-/// The plan tool, as a hook matcher.
 pub(super) const TOOLS: &str = "update_plan";
 
-/// The change the `PostToolUse` `event` of an `update_plan` call reports.
 pub(super) fn change(event: &Value) -> Option<ProgressChange> {
     if event["tool_name"].as_str()? != "update_plan" {
         return None;

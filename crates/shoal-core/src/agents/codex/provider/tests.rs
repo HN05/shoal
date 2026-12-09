@@ -2,16 +2,12 @@ use super::*;
 
 const URL: &str = "http://127.0.0.1:4000";
 
-/// `codex` with Shoal's placeholder and then `user`'s arguments, routed by
-/// the Codex `config`.
 fn routed(config: &str, user: &[&str]) -> Result<Vec<String>> {
     let home = tempfile::tempdir().unwrap();
     std::fs::write(home.path().join("config.toml"), config).unwrap();
     routed_in(home.path(), home.path(), user)
 }
 
-/// `codex` with Shoal's placeholder and then `user`'s arguments, routed by
-/// the Codex config in `codex_home` for a launch in `directory`.
 fn routed_in(codex_home: &Path, directory: &Path, user: &[&str]) -> Result<Vec<String>> {
     let mut args: Vec<OsString> = ["codex", PROVIDER].into_iter().map(Into::into).collect();
     args.extend(user.iter().map(Into::into));
@@ -22,7 +18,6 @@ fn routed_in(codex_home: &Path, directory: &Path, user: &[&str]) -> Result<Vec<S
         .collect())
 }
 
-/// The provider whose base URL `args` move to the proxy.
 fn moved(args: &[String]) -> Option<&str> {
     args.iter().find_map(|arg| {
         arg.strip_prefix("model_providers.")?
@@ -49,7 +44,6 @@ fn a_forwarded_override_or_profile_selects_the_provider_that_moves() {
         (&["--profile", "work"][..], "work-proxy"),
         (&["-p", "work"][..], "work-proxy"),
         (&["--profile=work"][..], "work-proxy"),
-        // A profile's provider wins over a top-level override.
         (
             &["-p", "work", "-c", "model_provider=other"][..],
             "work-proxy",
@@ -58,10 +52,8 @@ fn a_forwarded_override_or_profile_selects_the_provider_that_moves() {
             &["-c", "profiles.work.model_provider=moved", "-p", "work"][..],
             "moved",
         ),
-        // A profile without a provider keeps the top-level one.
         (&["-p", "plain"][..], "cliproxy"),
         (&["-c", "profile=work"][..], "work-proxy"),
-        // A prompt after `--` is no option.
         (&["--", "-c", "model_provider=other"][..], "cliproxy"),
     ] {
         let args = routed(config, user).unwrap();
@@ -75,8 +67,6 @@ fn a_forwarded_override_or_profile_selects_the_provider_that_moves() {
     assert_eq!(moved(&args), Some("quoted"));
 }
 
-/// The value `args` leave dotted `key` with, as Codex applies their
-/// overrides in order.
 fn effective(args: &[String], key: &str) -> Option<toml::Value> {
     let args: Vec<OsString> = args.iter().map(Into::into).collect();
     let key: Vec<String> = key.split('.').map(str::to_owned).collect();
@@ -91,8 +81,6 @@ fn effective(args: &[String], key: &str) -> Option<toml::Value> {
 #[test]
 fn the_built_in_provider_gives_way_to_shoals_wherever_the_launch_names_it() {
     let shoal = Some(toml::Value::String("shoal-proxy".into()));
-    // Without a provider, or with the user's own choice of the built-in one,
-    // which Shoal's follows.
     for (config, user) in [
         ("", &[][..]),
         ("model_provider = 'openai'\n", &[][..]),
@@ -106,7 +94,6 @@ fn the_built_in_provider_gives_way_to_shoals_wherever_the_launch_names_it() {
         let provider = effective(&args, "model_providers.shoal-proxy").unwrap();
         assert_eq!(provider["requires_openai_auth"].as_bool(), Some(true));
         assert_eq!(provider["base_url"].as_str(), Some(URL));
-        // The launch's own arguments stay, in order, around Shoal's four.
         let at = args
             .iter()
             .position(|arg| arg.contains("shoal-proxy"))
@@ -116,7 +103,6 @@ fn the_built_in_provider_gives_way_to_shoals_wherever_the_launch_names_it() {
         own.drain(at..at + 4);
         assert_eq!(own[1..], *user, "{args:?}");
     }
-    // A profile on it is pointed at Shoal's provider where it names it.
     let config = "[profiles.\"my work\"]\nmodel_provider = 'openai'\n";
     let args = routed(config, &["-p", "my work"]).unwrap();
     assert!(
@@ -141,12 +127,10 @@ fn shoals_overrides_win_over_the_provider_settings_a_launch_forwards() {
             .unwrap();
         let theirs = args.iter().position(|arg| arg == forwarded).unwrap();
         assert!(theirs < ours, "{args:?}");
-        // Before the launch's prompt, which `--` keeps as it is.
         let end = args.iter().position(|arg| arg == "--").unwrap();
         assert!(ours < end, "{args:?}");
         assert_eq!(args[end..], ["--", "-c", "prompt"]);
     }
-    // On the built-in provider, a forwarded table for Shoal's comes first.
     let forwarded = "model_providers.shoal-proxy={base_url=\"http://elsewhere\"}";
     let args = routed("", &["-c", forwarded]).unwrap();
     let provider = effective(&args, "model_providers.shoal-proxy").unwrap();
@@ -209,7 +193,6 @@ fn a_trusted_projects_provider_and_the_working_directory_select_what_moves() {
     };
     assert_eq!(moved_in(&project, &[]).as_deref(), Some("project"));
     assert_eq!(moved_in(&nested, &[]).as_deref(), Some("nested"));
-    // `-C` moves the working directory, relative to the launch's.
     assert_eq!(
         moved_in(&project, &["-C", "nested"]).as_deref(),
         Some("nested")
@@ -218,12 +201,10 @@ fn a_trusted_projects_provider_and_the_working_directory_select_what_moves() {
         moved_in(root.path(), &["--cd", project.to_str().unwrap()]).as_deref(),
         Some("project")
     );
-    // An override still wins over every layer.
     assert_eq!(
         moved_in(&nested, &["-c", "model_provider=forwarded"]).as_deref(),
         Some("forwarded")
     );
-    // An untrusted project's config does not apply.
     user(false);
     assert_eq!(moved_in(&nested, &[]).as_deref(), Some("user"));
 }

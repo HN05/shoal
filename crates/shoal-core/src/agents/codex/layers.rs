@@ -7,9 +7,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-/// The config Codex in `directory` reads from `codex_home` before the
-/// launch's overrides, with `profile`, else the one the user's config
-/// selects, layered over the user's.
 pub(super) fn effective(
     codex_home: &Path,
     profile: Option<&str>,
@@ -83,7 +80,6 @@ fn project_directories(config: &toml::Table, directory: &Path) -> Vec<PathBuf> {
     directories
 }
 
-/// Merge `layer` over `config`: tables key by key, anything else replaced.
 fn merge(config: &mut toml::Table, layer: toml::Table) {
     for (key, value) in layer {
         match (config.get_mut(&key), value) {
@@ -95,7 +91,6 @@ fn merge(config: &mut toml::Table, layer: toml::Table) {
     }
 }
 
-/// The Codex config at `path`, empty when there is none.
 fn read(path: &Path) -> Result<toml::Table> {
     let Some(text) = crate::fsutil::read_optional(path)? else {
         return Ok(toml::Table::new());

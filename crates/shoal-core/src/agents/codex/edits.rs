@@ -4,8 +4,6 @@
 use serde_json::Value;
 use shoal_protocol::edits::ToolEdit;
 
-/// The tools whose calls edit files, by the names Codex's hook events
-/// give them.
 const CHANGING: [&str; 6] = [
     "Bash",
     "apply_patch",
@@ -15,7 +13,6 @@ const CHANGING: [&str; 6] = [
     "unified_exec",
 ];
 
-/// What the hook `event` of a tool call reports it edits.
 pub(super) fn edit(event: &Value) -> Option<ToolEdit> {
     if !CHANGING.contains(&event["tool_name"].as_str()?) {
         return None;

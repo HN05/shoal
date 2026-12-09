@@ -4,8 +4,6 @@ use super::*;
 use crate::paths::Paths;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
-/// The arguments that give a workspace's agent `name` its other working
-/// directories.
 fn workspace_dir_args(
     settings: &Effective,
     name: &str,
@@ -17,8 +15,6 @@ fn workspace_dir_args(
     add_dir_args(settings, &name, &directories)
 }
 
-/// The arguments that give agent `name` of `chat` its other working
-/// directories.
 fn chat_dir_args(
     settings: &Effective,
     name: &str,
@@ -56,10 +52,7 @@ fn agents_get_each_configured_directory_as_they_resolve_it() {
         workspace_dir_args(&defaults, "codex", home.path(), &[]),
         [OsString::from("--add-dir"), tmp.clone().into()]
     );
-    // A tool that takes no other working directory gets none.
     assert!(workspace_dir_args(&defaults, "pi", home.path(), &[]).is_empty());
-    // `~/` names a path under the home directory; one reached again through
-    // a symlink counts once.
     let configured = settings("agent.dirs = ['/tmp', '~/cache', '~/link']\n");
     let cache = home.path().join("cache");
     fs::create_dir(&cache).unwrap();
@@ -69,7 +62,6 @@ fn agents_get_each_configured_directory_as_they_resolve_it() {
         BTreeSet::from([tmp.clone(), fs::canonicalize(&cache).unwrap()])
     );
     assert!(agent_dirs(&settings("agent.dirs = []\n"), home.path()).is_empty());
-    // A workspace's or chat's own directory follows the configured ones.
     assert_eq!(
         workspace_dir_args(&defaults, "codex", home.path(), &["/root/repo".into()]),
         [
@@ -194,7 +186,6 @@ fn a_chat_without_a_repository_gets_every_registered_workspaces_directory() {
     let root = fs::canonicalize(home.path()).unwrap();
     let (shoal, other) = (root.join("shoal"), root.join("other"));
     fs::create_dir(&shoal).unwrap();
-    // One reached through a symlink is given as agents compare paths.
     std::os::unix::fs::symlink(&shoal, root.join("link")).unwrap();
     let registered = [
         repository("shoal", &root.join("link")),
@@ -217,7 +208,6 @@ fn a_chat_without_a_repository_gets_every_registered_workspaces_directory() {
     let tmp = fs::canonicalize("/tmp").unwrap();
     let master = chat(crate::config::modes::ModeName::ORCHESTRATE, None, None);
     assert_eq!(given(&master), [tmp.clone(), shoal.clone(), other.clone()]);
-    // A chat of a repository gets that repository's alone.
     let of_other = chat("chat", Some("other"), None);
     assert_eq!(given(&of_other), [tmp, other]);
     let gone = chat("chat", Some("gone"), None);
@@ -275,7 +265,6 @@ fn workspace_and_chat_agents_start_the_mcp_servers_of_their_settings() {
             repo: Some("repo"),
         },
     ];
-    // What each agent receives that names an MCP server.
     let mcp = |settings: &Effective, name: &str, space: AgentHome| -> Vec<String> {
         let args = space.args(
             settings,

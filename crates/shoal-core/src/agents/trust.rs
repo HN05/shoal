@@ -1,4 +1,3 @@
-//! Best-effort trust entries in the config files of the tools Shoal launches.
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -20,9 +19,7 @@ use shoal_protocol::transcripts::Environments;
 /// launch never stops at the tool's trust dialog. Updates are best effort and
 /// only warn.
 pub struct TrustFile {
-    /// The tool's name in warnings.
     tool: &'static str,
-    /// The config file the tool reads when it runs with the environment.
     config: fn(&AgentEnvironment) -> Result<std::path::PathBuf>,
     add: fn(&std::path::Path, &std::path::Path) -> Result<bool>,
     remove: fn(&std::path::Path, &[std::path::PathBuf]) -> Result<bool>,
@@ -52,10 +49,6 @@ impl TrustFile {
         self.tool
     }
 
-    /// The directories a launch in `directory` of `repository` trusts for
-    /// the tool, as [`launch_trust_paths`] gives them, with `added`, the
-    /// other working directories it gives the agent, where the tool asks
-    /// about them.
     pub fn launch_paths(
         &self,
         repository: Option<&Repository>,
@@ -70,8 +63,6 @@ impl TrustFile {
         launch_trust_paths(repository, directory, added)
     }
 
-    /// Trust `paths` in the config file the tool reads when it runs with
-    /// `environment`; each failure comes back as a warning.
     pub fn trust(
         &self,
         environment: &AgentEnvironment,
@@ -100,8 +91,6 @@ impl TrustFile {
             .collect()
     }
 
-    /// Remove the entries for `paths` from the config file of each of
-    /// `environments`, while preserving other project settings.
     fn forget(
         &self,
         environments: &[AgentEnvironment],
@@ -120,9 +109,6 @@ impl TrustFile {
         warnings
     }
 
-    /// In each config file of `environments` that trusts a path of
-    /// `moves`, each a path and the one it moved to, trust the new path
-    /// instead, while preserving other project settings.
     fn rebase(
         &self,
         environments: &[AgentEnvironment],
@@ -150,8 +136,6 @@ impl TrustFile {
         warnings
     }
 
-    /// The distinct config files the tool reads with `environments`, and a
-    /// warning for each environment that names none.
     fn configs(&self, environments: &[AgentEnvironment]) -> (Vec<std::path::PathBuf>, Vec<String>) {
         let mut configs = Vec::new();
         let mut warnings = Vec::new();
@@ -169,9 +153,6 @@ impl TrustFile {
     }
 }
 
-/// Remove a deleted repository's trust entries from the configs of the
-/// tools' default locations under `home` and of `agent_environments`, the
-/// locations its agents ran with; each failure comes back as a warning.
 pub fn forget_repository_trust(
     home: &Path,
     repository: &Repository,
@@ -187,10 +168,6 @@ pub fn forget_repository_trust(
         .collect()
 }
 
-/// Carry a moved repository's trust entries to its new paths: `moves`
-/// pairs each path it had with the one it has now, in the configs
-/// [`forget_repository_trust`] cleans; each failure comes back as a
-/// warning.
 pub fn move_repository_trust(
     home: &Path,
     moves: &[(PathBuf, PathBuf)],
@@ -204,7 +181,6 @@ pub fn move_repository_trust(
         .collect()
 }
 
-/// Each distinct trust file of the integrations Shoal knows.
 fn trust_files() -> Vec<&'static TrustFile> {
     let integrations = IntegrationKind::ALL
         .iter()
@@ -219,8 +195,6 @@ fn trust_files() -> Vec<&'static TrustFile> {
     files
 }
 
-/// The directories a repository's removal stops trusting: its checkout, its
-/// workspaces directory and its workspaces.
 fn repository_paths(
     repository: &Repository,
     workspace_paths: &[std::path::PathBuf],
@@ -264,8 +238,6 @@ pub(super) fn codex_config(environment: &AgentEnvironment) -> Result<std::path::
     Ok(codex_home(&variable, environment.home)?.join("config.toml"))
 }
 
-/// The directory Codex keeps its config and login in: `.codex` under `home`
-/// unless `CODEX_HOME`, which `variable` reads, moves it.
 pub(super) fn codex_home(
     variable: &dyn Fn(&str) -> Option<std::ffi::OsString>,
     home: &std::path::Path,
@@ -313,15 +285,10 @@ pub fn repositories_trusted<'r>(
         .collect()
 }
 
-/// Whether trusting `trusted` trusts `path`: as trust entries spell both,
-/// `path` is `trusted` or lies below it.
 fn covers(trusted: &Path, path: &Path) -> bool {
     trust_key(path).starts_with(trust_key(trusted))
 }
 
-/// Record the workspace as trusted in Claude Code's `.claude.json` so
-/// `claude` starts without its workspace trust dialog. Returns whether the
-/// file changed, creating it when needed.
 fn trust_claude_workspace(config: &std::path::Path, workspace: &std::path::Path) -> Result<bool> {
     use serde_json::Value;
     let workspace = std::fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_owned());

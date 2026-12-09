@@ -21,7 +21,6 @@ fn a_shoal_command_in_a_pipe_a_list_or_a_loop_combines_shoal() {
         "<<<\"$body\" shoal issue open --title T --body-file - | jq .",
         "<<< \"$body\" shoal issue open --title T --body-file - | jq .",
         "0<<'EOF' shoal issue open --title T --body-file - | jq .\nbody\nEOF",
-        // A word that names Shoal counts wherever it stands.
         "rg shoal crates | head",
     ] {
         assert!(combines_shoal(command), "{command}");

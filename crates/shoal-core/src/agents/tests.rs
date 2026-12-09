@@ -1,6 +1,5 @@
 use super::*;
 
-/// A workspace on its own branch, whose agent the integrations' tests launch.
 pub(super) const WORKSPACE: AgentWorkspace = AgentWorkspace {
     name: "fix-login",
     branch: Some("fix-login-redirect"),

@@ -5,13 +5,10 @@
 use serde_json::Value;
 use shoal_protocol::edits::{Hunk, ToolEdit, header_start, split};
 
-/// The tools whose calls are snapshotted, as a hook matcher.
 pub(super) const SNAPSHOTTED: &str = "Bash|NotebookEdit";
 
-/// Every tool whose calls edit files, as a hook matcher.
 pub(super) const CHANGING: &str = "Bash|NotebookEdit|Edit|Write|MultiEdit";
 
-/// What the hook `event` of a tool call reports it edits.
 pub(super) fn edit(event: &Value) -> Option<ToolEdit> {
     let call = || event["tool_use_id"].as_str().map(str::to_owned);
     let tool = event["tool_name"].as_str()?;

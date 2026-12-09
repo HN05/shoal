@@ -1,6 +1,3 @@
-//! Apps that run agent sessions detached from any terminal, such as Happy,
-//! in which the user continues them: what Shoal asks of such an [`App`] to
-//! start a session and deliver its first message.
 use crate::agent::Agent;
 use std::{ffi::OsString, path::Path};
 
@@ -10,12 +7,9 @@ use futures_util::future::BoxFuture;
 use crate::{agent::ModelChoice, config::Effective, paths::Paths};
 use shoal_protocol::agents::Delivery;
 
-/// An app that runs agent sessions apart from any terminal.
 pub trait App: Sync {
-    /// The app's name in output.
     fn name(&self) -> &'static str;
 
-    /// The agent the app runs.
     fn agent(&self) -> Agent;
 
     /// What a workspace session's execution records as its agent.
@@ -29,34 +23,24 @@ pub trait App: Sync {
     /// directories.
     fn takes_agent_args(&self) -> bool;
 
-    /// Variables a session must not inherit from this process.
     fn not_inherited(&self) -> &'static [&'static str];
 
-    /// What `session` runs and how its first message reaches it.
     fn prepare<'a>(&'a self, session: Session<'a>) -> BoxFuture<'a, Result<Box<dyn Prepared>>>;
 }
 
-/// A session an [`App`] is to run, as Shoal sets it up, which
-/// integrations read.
 pub struct Session<'a> {
     pub paths: &'a Paths,
-    /// The environment the launching process inherited.
     pub inherited: &'a crate::env::Environment,
-    /// The launching process's HTTP client.
     pub http: &'a shoal_http::LazyClient,
     pub directory: &'a Path,
-    /// The branch checked out there, for a workspace's session.
     pub branch: Option<&'a str>,
     pub prompt: Option<String>,
     pub args: Vec<OsString>,
 }
 
-/// A session an [`App`] prepared.
 pub trait Prepared: Send + Sync {
-    /// The command the session runs.
     fn command(&self) -> Vec<OsString>;
 
-    /// Variables the session runs with.
     fn env(&self) -> Vec<(&'static str, String)>;
 
     /// Undo the preparation of a session that never started.
@@ -67,11 +51,8 @@ pub trait Prepared: Send + Sync {
     fn deliver(&self) -> BoxFuture<'_, Result<Delivered>>;
 }
 
-/// What output says of a first message once the session started.
 pub struct Delivered {
-    /// The line the text ends with, if any.
     pub note: &'static str,
-    /// What the JSON adds.
     pub fields: Delivery,
 }
 

@@ -39,9 +39,6 @@ pub(super) fn merge(
 /// credentials, so that Claude Code sends requests without a login.
 const PLACEHOLDER_TOKEN: &str = "shoal-proxy";
 
-/// Whether the launch with `args` in `directory` has a credential of its
-/// own, as the highest of its settings sources that sets it, else
-/// `environment`, gives it.
 fn has_credential(
     args: &[OsString],
     directory: &Path,
@@ -93,8 +90,6 @@ pub(super) fn ranked(
     Ok(ranked)
 }
 
-/// The sources the last `--setting-sources` before a `--` in `args` names,
-/// such as `user` and `project`; `None` without one.
 fn sources(args: &[OsString]) -> Option<Vec<String>> {
     let mut sources = None;
     for (at, arg) in args.iter().enumerate() {
@@ -121,8 +116,6 @@ fn sources(args: &[OsString]) -> Option<Vec<String>> {
     sources
 }
 
-/// The settings of each of `found` merged in order, with files relative to
-/// `directory`.
 fn join(found: &[Occurrence], directory: &Path) -> Result<Value> {
     let mut merged = Value::Object(Map::new());
     for found in found {
@@ -155,7 +148,6 @@ fn read_file(path: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// Write `settings` to a file in `private` that only the user can read.
 fn write_private(private: &Path, settings: &Value) -> Result<std::path::PathBuf> {
     use crate::fsutil::atomic::{Permissions, ReplaceOptions};
     let path = private.join("claude-settings.json");
@@ -168,8 +160,6 @@ fn write_private(private: &Path, settings: &Value) -> Result<std::path::PathBuf>
     Ok(path)
 }
 
-/// Set `name` in `settings`' `env` to `value`; an error when that `env` is
-/// not an object.
 fn set_env(settings: &mut Value, name: &str, value: &str) -> Result<()> {
     let env = settings
         .as_object_mut()
@@ -183,8 +173,6 @@ fn set_env(settings: &mut Value, name: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-/// Put `merged`, the path of the merged settings, as one `--settings` in
-/// the place of the first of `found`, and drop the rest.
 fn replace(args: &mut Vec<OsString>, found: &[Occurrence], merged: &std::ffi::OsStr) {
     let Some(first) = found.first().map(|found| found.at.start) else {
         return;
@@ -195,13 +183,11 @@ fn replace(args: &mut Vec<OsString>, found: &[Occurrence], merged: &std::ffi::Os
     args.splice(first..first, ["--settings".into(), merged.to_owned()]);
 }
 
-/// A `--settings` among the arguments, at the ones it takes up.
 struct Occurrence {
     at: std::ops::Range<usize>,
     value: String,
 }
 
-/// Each `--settings VALUE` or `--settings=VALUE` before a `--`, in order.
 fn occurrences(args: &[OsString]) -> Vec<Occurrence> {
     let mut found = Vec::new();
     let mut at = 0;

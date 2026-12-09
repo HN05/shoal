@@ -2,7 +2,6 @@ use serde_json::json;
 
 use super::*;
 
-/// A `PostToolUse` event of a plan tool call, as Claude Code sends it.
 fn event(tool: &str, input: Value, response: Value) -> Value {
     json!({
         "session_id": "5d0c6f0e-6a64-4c39-9a8a-2f4f5b7e1c11",

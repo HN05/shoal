@@ -3,10 +3,8 @@
 //! names `shoal sleep`'s timer, which Shoal keeps.
 use serde_json::{Value, json};
 
-/// The timer tools, as a hook matcher.
 const TOOLS: &str = "ScheduleWakeup|CronCreate|CronDelete";
 
-/// Why a timer tool is refused, and what to use instead.
 const REASON: &str = "Shoal stops idle agents, which ends the timers this tool \
     keeps. Run `shoal sleep --for <duration> -- <prompt>` (or `--until HH:MM`) \
     instead: Shoal sends the prompt when it is due, waking the agent if it \

@@ -1,6 +1,3 @@
-//! Agents Shoal launches by name, and the [`Integration`] that adds what
-//! configuration cannot say for a tool Shoal knows, such as hooks, trust
-//! entries or a launch of its own. See `docs/design/agents.md`.
 mod args;
 mod checks;
 mod claude;
@@ -61,8 +58,6 @@ pub trait Integration: Sync {
         Vec::new()
     }
 
-    /// Whether its launches can send their API requests to Shoal's proxy:
-    /// those of an integration with arguments that point it there.
     fn routes_through_proxy(&self) -> bool {
         !self.proxy_args().is_empty()
     }
@@ -86,8 +81,6 @@ pub trait Integration: Sync {
         vec![(crate::proxy::KEY_VARIABLE, key.into())]
     }
 
-    /// Variables a launch through its proxy gets when the environment it
-    /// runs with leaves them unset.
     fn proxy_defaults(&self) -> &'static [(&'static str, &'static str)] {
         &[]
     }
@@ -121,8 +114,6 @@ pub trait Integration: Sync {
         Vec::new()
     }
 
-    /// Point `args` at the proxy by `routing`, for the agent running with
-    /// `environment`; nothing for an integration that does not route.
     fn route_through_proxy(
         &self,
         _args: &mut Vec<OsString>,
@@ -132,12 +123,10 @@ pub trait Integration: Sync {
         Ok(())
     }
 
-    /// The config file in which the agent records trusted directories.
     fn trust_file(&self) -> Option<&'static trust::TrustFile> {
         None
     }
 
-    /// How the idle agent wakes for an update.
     fn wakes(&self) -> Wake {
         Wake::Never
     }
@@ -154,13 +143,10 @@ pub trait Integration: Sync {
         None
     }
 
-    /// The programs a launch starts, when not its configured command's.
     fn programs(&self) -> Option<Vec<&'static str>> {
         None
     }
 
-    /// How long the agent's prompt cache lives after a turn, as its own
-    /// settings give it; `variable` reads the environment it runs with.
     fn prompt_cache(
         &self,
         _variable: &dyn Fn(&str) -> Option<OsString>,
@@ -169,15 +155,10 @@ pub trait Integration: Sync {
         None
     }
 
-    /// The failure that `event`, from its hook for a turn an API error ended,
-    /// reports; `None` for an agent without one.
     fn turn_failure(&self, _event: &serde_json::Value) -> Option<crate::state::TurnFailure> {
         None
     }
 
-    /// When the upstream that refused the request of the turn `event`
-    /// reports failed says it accepts requests again, read at `now`; `None`
-    /// when the event states no reset.
     fn stated_reset(
         &self,
         _event: &serde_json::Value,
@@ -186,10 +167,6 @@ pub trait Integration: Sync {
         None
     }
 
-    /// The change to the agent's running subagents that `event`, from its
-    /// hook for a subagent's start or stop or its session's start, reports;
-    /// `None` for an agent without subagent hooks or an event that changes
-    /// none.
     fn subagent_change(
         &self,
         _event: &serde_json::Value,
@@ -197,9 +174,6 @@ pub trait Integration: Sync {
         None
     }
 
-    /// The change to the agent's plan that `event`, from its hook after a
-    /// plan tool call, reports; `None` for an agent without plan hooks or
-    /// an event that changes no plan.
     fn plan_change(
         &self,
         _event: &serde_json::Value,
@@ -207,16 +181,10 @@ pub trait Integration: Sync {
         None
     }
 
-    /// What `event`, from its hook before or after a tool call, reports
-    /// the call changes in its worktree; `None` for an agent without
-    /// edit hooks or a call that changes no files.
     fn tool_edit(&self, _event: &serde_json::Value) -> Option<shoal_protocol::edits::ToolEdit> {
         None
     }
 
-    /// What `event`, from its hook after its permission check refuses a
-    /// call or after a batch of calls, says about refused calls; `None` for
-    /// an agent without such hooks or another event.
     fn refusal_event(&self, _event: &serde_json::Value) -> Option<refused_calls::RefusalEvent> {
         None
     }
@@ -233,9 +201,7 @@ pub trait Integration: Sync {
 /// pushed to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wake {
-    /// It does not; it finds updates by watching for them.
     Never,
-    /// A hook of its own waits for the update and starts its next turn.
     Hook,
     /// Its wrapper types a prompt into its session, for an agent without a
     /// hook that can start its turn; only a session the wrapper can type
@@ -243,7 +209,6 @@ pub enum Wake {
     Prompt,
 }
 
-/// An agent without an integration: its configuration says everything.
 struct Configured;
 
 impl Integration for Configured {}
@@ -282,15 +247,11 @@ pub(crate) fn added(name: &Agent) -> Option<&'static Added> {
     ADDED.iter().find(|added| *name == added.name)
 }
 
-/// Where a chat of agent `name` runs when an integration it adds starts it
-/// outside any terminal, such as an app.
 pub fn chat_place(name: &Agent) -> Option<&'static str> {
     let app = added(name).and_then(|added| added.integration.detached());
     app.map(detached::App::place)
 }
 
-/// The integration agent `name` runs with under `settings`: its AI tool's,
-/// else that of the integration adding it.
 pub fn agent_integration(settings: &Effective, name: &Agent) -> &'static dyn Integration {
     match settings.integration(name) {
         IntegrationKind::None => added(name).map_or(&Configured, |added| added.integration),
@@ -298,8 +259,6 @@ pub fn agent_integration(settings: &Effective, name: &Agent) -> &'static dyn Int
     }
 }
 
-/// Why `settings` turn agent `name` off, if they do: its own `enabled =
-/// false`, or what turns off the integration that adds it.
 pub fn agent_off(settings: &Effective, name: &Agent) -> Option<&'static str> {
     if settings.turned_off(name) {
         return Some("its [agents] entry sets enabled = false");
@@ -326,12 +285,9 @@ pub(crate) fn delivery(
     }
 }
 
-/// What a workspace's agent learns from its hooks about the workspace it
-/// works in.
 #[derive(Clone, Copy)]
 pub struct AgentWorkspace<'a> {
     pub(crate) name: &'a str,
-    /// `None` for a workspace at a commit.
     pub(crate) branch: Option<&'a str>,
 }
 
@@ -353,7 +309,6 @@ pub enum AgentSpace<'a> {
 }
 
 impl<'a> AgentSpace<'a> {
-    /// The workspace, unless the space is a chat.
     pub(crate) fn workspace(self) -> Option<AgentWorkspace<'a>> {
         match self {
             Self::Workspace(workspace) => Some(workspace),
@@ -374,9 +329,6 @@ impl<'a> From<&'a Workspace> for AgentSpace<'a> {
     }
 }
 
-/// Arguments that register Shoal's hooks for the session of `space`'s agent
-/// with integration `kind`, and when `proxied` route its API requests
-/// through Shoal's proxy.
 pub fn hook_args(
     kind: IntegrationKind,
     space: AgentSpace,
@@ -385,8 +337,6 @@ pub fn hook_args(
     integration(kind).hook_args(space, proxied)
 }
 
-/// Arguments that start the enabled ones of `servers` for an agent with
-/// integration `kind`; none when no server is enabled.
 fn mcp_args(kind: IntegrationKind, servers: &mcp::Servers) -> Vec<OsString> {
     let enabled: Vec<_> = servers.enabled().collect();
     if enabled.is_empty() {
@@ -395,8 +345,6 @@ fn mcp_args(kind: IntegrationKind, servers: &mcp::Servers) -> Vec<OsString> {
     integration(kind).mcp_args(&enabled)
 }
 
-/// How long the prompt cache of an agent with integration `kind` lives after
-/// a turn, as its own settings in the environment `variable` reads give it.
 pub fn prompt_cache(
     kind: IntegrationKind,
     variable: &dyn Fn(&str) -> Option<OsString>,
@@ -405,10 +353,8 @@ pub fn prompt_cache(
     integration(kind).prompt_cache(variable, home)
 }
 
-/// When the wrapper of an agent wakes it by typing a prompt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptWake {
-    /// Whenever it idles: no hook of its own starts its turn.
     Always,
     /// While it idles where the hook that wakes it otherwise cannot: after
     /// an interrupted turn, which the hook does not follow, or once no hook
@@ -416,8 +362,6 @@ pub enum PromptWake {
     WhenHookCannot,
 }
 
-/// When the wrapper of an agent with integration `kind` wakes it by typing
-/// a prompt, unless it never does.
 pub fn prompt_wake(kind: IntegrationKind) -> Option<PromptWake> {
     let integration = integration(kind);
     match integration.wakes() {

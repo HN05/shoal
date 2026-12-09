@@ -12,7 +12,6 @@ fn space() -> SpaceId {
     SpaceId::from("space-1".to_owned())
 }
 
-/// What `left` finds, each report handled.
 fn handle_left(paths: &Paths) -> Vec<Option<Kept>> {
     let left = find(paths, &space()).unwrap().left;
     left.into_iter()
@@ -33,7 +32,6 @@ fn a_delivered_report_leaves_only_its_mark() {
     let second = Sending::keep(&paths, &space(), idle(), None).unwrap();
     let made = second.kept.at;
     second.delivered();
-    // The earlier report delivered later leaves the later mark.
     first.delivered();
 
     assert_eq!(handle_left(&paths), Vec::new());
@@ -53,7 +51,6 @@ fn a_report_in_flight_stays_until_its_hook_ends() {
         Some(sending.made())
     );
     assert_eq!(spaces(&paths).unwrap(), vec![space()]);
-    // A hook its time limit kills ends without a word.
     drop(sending);
 
     let left = handle_left(&paths);
@@ -76,7 +73,6 @@ fn a_report_left_unhandled_stays() {
 
     let held = find(&paths, &space()).unwrap().left;
     assert_eq!(held.len(), 1);
-    // Another look finds nothing while the daemon holds it.
     assert!(find(&paths, &space()).unwrap().left.is_empty());
     drop(held);
 

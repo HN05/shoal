@@ -9,7 +9,6 @@ use crate::state::AgentState;
 /// after each tool call, and when the user submits a prompt.
 pub(crate) const MESSAGE_EVENTS: [&str; 2] = ["PostToolUse", "UserPromptSubmit"];
 
-/// How long agents run a message hook before discarding its output.
 const MESSAGE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// How long a message hook waits for the daemon, leaving the rest of
@@ -40,7 +39,6 @@ fn executable(started: &crate::installed::Executable) -> std::io::Result<std::pa
     }
 }
 
-/// The groups that deliver messages, one per [`MESSAGE_EVENTS`] event.
 pub(crate) fn messages(shoal: &str) -> impl Iterator<Item = (&'static str, Value)> {
     let handler = json!({
         "type": "command",
@@ -110,8 +108,6 @@ pub(crate) fn subagent_change(event: &Value) -> Option<crate::protocol::Subagent
     }
 }
 
-/// The group that reports the session an agent starts, resumes or clears,
-/// which waits for its first turn.
 pub(crate) fn session_start(shoal: &str) -> (&'static str, Value) {
     (
         "SessionStart",
@@ -119,7 +115,6 @@ pub(crate) fn session_start(shoal: &str) -> (&'static str, Value) {
     )
 }
 
-/// The group that reports `state`, for events `matcher` selects.
 pub(crate) fn state(shoal: &str, matcher: Option<&str>, state: AgentState) -> Value {
     let mut group = json!({ "hooks": [{
         "type": "command",
@@ -214,7 +209,6 @@ pub(crate) fn edits(
 /// How long an edit hook may take: it snapshots the worktree.
 const EDIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// Hook groups collected under their events, in order.
 pub(crate) fn by_event(
     groups: impl IntoIterator<Item = (&'static str, Value)>,
 ) -> Map<String, Value> {

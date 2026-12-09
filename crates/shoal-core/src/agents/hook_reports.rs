@@ -28,8 +28,6 @@ use shoal_ids::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Report {
-    /// The agent's turn state, ending its turn as `turn_end` says when it
-    /// has one.
     State {
         state: AgentState,
         session: Option<AgentSessionId>,
@@ -46,11 +44,9 @@ pub enum Report {
     },
 }
 
-/// A report as its file keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kept {
     pub report: Report,
-    /// The execution the agent runs in, as the hook's environment names it.
     pub execution: Option<ExecutionId>,
     /// The processes the hook ran under, nearest first, for an agent that
     /// runs in no execution, such as a chat's: one of them is the agent
@@ -144,13 +140,10 @@ impl Sending {
 /// latest report delivered.
 const HIDDEN: &str = ".";
 
-/// The file naming when the latest report the daemon received was made.
 const DELIVERED: &str = ".delivered";
 
-/// The lock held while the mark of the latest report delivered changes.
 const DELIVERED_LOCK: &str = ".delivered.lock";
 
-/// The lock at `path` on the mark of the latest report delivered, held.
 fn lock_mark(path: &Path) -> io::Result<Lock> {
     let lock = File::create(path)?;
     lock.lock()?;
@@ -213,7 +206,6 @@ fn locked_copy(directory: &Path, kept: &Kept) -> io::Result<tempfile::NamedTempF
     Ok(copy)
 }
 
-/// The spaces whose hooks left reports, or have one in flight.
 pub fn spaces(paths: &Paths) -> io::Result<Vec<SpaceId>> {
     let entries = match fs::read_dir(paths.hook_reports()) {
         Ok(entries) => entries,
@@ -234,18 +226,15 @@ pub fn spaces(paths: &Paths) -> io::Result<Vec<SpaceId>> {
 pub struct Left {
     _lock: Lock,
     path: PathBuf,
-    /// The report, or `None` when its file does not read as one.
     pub kept: Option<Kept>,
 }
 
 impl Left {
-    /// The daemon handled the report, which needs its file no more.
     pub fn handled(self) -> io::Result<()> {
         fs::remove_file(&self.path)
     }
 }
 
-/// The reports of a space's hooks the daemon finds.
 pub struct Found {
     /// Those whose hook ended without the daemon receiving them.
     pub left: Vec<Left>,
@@ -302,7 +291,6 @@ pub fn sending(paths: &Paths, space: &SpaceId) -> io::Result<Option<SystemTime>>
     Ok(find(paths, space)?.sending)
 }
 
-/// Forget the reports of `space`, which is gone.
 pub fn forget(paths: &Paths, space: &SpaceId) -> io::Result<()> {
     match fs::remove_dir_all(paths.hook_reports().join(space)) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
@@ -310,18 +298,14 @@ pub fn forget(paths: &Paths, space: &SpaceId) -> io::Result<()> {
     }
 }
 
-/// Who holds the report file at `path`.
 enum Held {
-    /// The daemon now, its hook having ended.
     Left(Lock),
-    /// Its hook, which still sends it.
     Sending(File),
     /// Nobody: it went meanwhile, as a delivered report's file does before
     /// its hook lets go of the lock.
     Gone,
 }
 
-/// The report at `path`, locked unless its hook still holds it.
 fn lock_left(path: &Path) -> io::Result<Held> {
     let file = match File::open(path) {
         Ok(file) => file,

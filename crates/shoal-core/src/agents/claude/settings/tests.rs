@@ -8,8 +8,6 @@ fn args(args: &[&str]) -> Vec<OsString> {
     args.iter().map(Into::into).collect()
 }
 
-/// The settings of the one `--settings` `merged` leaves, a private file,
-/// parsed.
 fn settings(merged: &[OsString]) -> Value {
     use std::os::unix::fs::PermissionsExt;
     let at = merged.iter().position(|arg| arg == "--settings").unwrap();
@@ -24,14 +22,10 @@ fn settings(merged: &[OsString]) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-/// `merge` for an agent in `directory`, with its private files in `private`.
 fn merge_in(args: &mut Vec<OsString>, directory: &Path, private: &Path) -> Result<()> {
     merge_with(args, directory, private, (false, &Default::default()))
 }
 
-/// `merge` for an agent in `directory`, with its private files in `private`,
-/// behind a proxy that `replaces_credentials` or not, running with
-/// `configured` alone.
 fn merge_with(
     args: &mut Vec<OsString>,
     directory: &Path,
@@ -71,7 +65,6 @@ fn a_users_settings_join_shoals_and_the_proxy_url_wins() {
         "permissions": {"allow": ["Bash(ls)"]},
     })
     .to_string();
-    // A forwarded `--settings` after Shoal's, in either form, and a file.
     for (forwarded, file) in [(vec!["--settings", user.as_str()], false), (vec![], true)] {
         let mut given = args(&["claude", "--settings", &shoal, "--continue"]);
         given.extend(forwarded.iter().map(Into::into));
@@ -89,13 +82,11 @@ fn a_users_settings_join_shoals_and_the_proxy_url_wins() {
             assert_eq!(settings["env"]["FOO"], "bar");
             assert_eq!(settings["model"], "opus");
         } else {
-            // Both hooks of the event run, Shoal's first.
             let stop = &settings["hooks"]["Stop"];
             assert_eq!(stop[0]["hooks"][0]["command"], "shoal");
             assert_eq!(stop[1]["hooks"][0]["command"], "mine");
             assert_eq!(settings["permissions"]["allow"][0], "Bash(ls)");
         }
-        // The prompt after `--` is left alone.
         let end = given.iter().position(|arg| arg == "--").unwrap();
         assert_eq!(given[end..], args(&["--", "--settings", "prompt"])[..]);
     }
@@ -160,12 +151,10 @@ fn a_proxy_that_replaces_credentials_gives_a_placeholder_token() {
         token(&["claude", "--settings", "{}"], &[]),
         PLACEHOLDER_TOKEN
     );
-    // A credential of the launch's own, in its environment or settings.
     let key = [("ANTHROPIC_API_KEY", "sk-mine")];
     assert_eq!(token(&["claude", "--settings", "{}"], &key), Value::Null);
     let own = r#"{"env":{"ANTHROPIC_AUTH_TOKEN":"mine"}}"#;
     assert_eq!(token(&["claude", "--settings", own], &[]), "mine");
-    // Settings that clear the environment's key leave the launch without one.
     let cleared = r#"{"env":{"ANTHROPIC_API_KEY":""}}"#;
     let placed = token(&["claude", "--settings", cleared], &key);
     assert_eq!(placed, PLACEHOLDER_TOKEN);

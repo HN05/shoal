@@ -16,10 +16,8 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
         with_proxy_args(&settings, &name.into(), &mut command);
         command
     };
-    // Claude gets settings of its own for the wrapper's merge to fill in.
     let claude = with("claude", &["claude", "--continue"]);
     assert_eq!(claude, ["claude", "--continue", "--settings", "{}"]);
-    // Codex's provider placeholder comes before a prompt after `--`.
     assert_eq!(
         with("codex", &["saved-session", "--", "prompt"]),
         [
@@ -29,7 +27,6 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
             "prompt"
         ]
     );
-    // Then the wrapper routes them as it does a launch's own.
     let home = tempfile::tempdir().unwrap();
     let routing = Routing {
         url: "http://127.0.0.1:4000",
@@ -51,7 +48,6 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
         read(&routed[3])["env"]["ANTHROPIC_BASE_URL"],
         "http://127.0.0.1:4000"
     );
-    // A resume command's own settings stay, joined with the proxy's.
     let own = with(
         "claude",
         &["claude", "--settings", r#"{"model":"opus"}"#, "--continue"],
@@ -67,7 +63,6 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
     let joined = read(&routed[2]);
     assert_eq!(joined["model"], "opus", "{joined}");
     assert_eq!(joined["env"]["ANTHROPIC_BASE_URL"], "http://127.0.0.1:4000");
-    // An agent without a proxy runs its command as configured.
     let plain = crate::config::Config::from_toml("").unwrap();
     let plain = plain.resolve(&Default::default()).unwrap();
     let mut command: Vec<OsString> = vec!["claude".into(), "--continue".into()];
@@ -84,7 +79,6 @@ fn a_proxy_is_refused_for_an_agent_shoal_cannot_point_at_it() {
     .unwrap();
     let settings = config.resolve(&Default::default()).unwrap();
     assert!(ensure_available(&"pi".into(), &settings, &Default::default()).is_err());
-    // Every launch, a resumed one included, prepares its proxy this way.
     assert!(launch_proxy(&settings, &"pi".into()).is_err());
     let claude = launch_proxy(&settings, &"claude".into()).unwrap().unwrap();
     assert_eq!(claude.upstream.as_deref(), Some("http://127.0.0.1:8317"));
@@ -95,8 +89,6 @@ fn a_proxy_is_refused_for_an_agent_shoal_cannot_point_at_it() {
     }
 }
 
-/// Where an agent with integration `kind` launched as `args` in `home`
-/// sends its requests without a proxy, with only `variables` set.
 fn default_upstream(
     kind: IntegrationKind,
     args: &[&str],
@@ -106,7 +98,6 @@ fn default_upstream(
     try_default_upstream(kind, args, home, variables).unwrap()
 }
 
-/// [`default_upstream`], or why Shoal cannot find it.
 fn try_default_upstream(
     kind: IntegrationKind,
     args: &[&str],
@@ -134,8 +125,6 @@ fn claude_goes_to_the_base_url_its_settings_or_environment_name_else_anthropics(
         ("CLAUDE_CONFIG_DIR", user_dir),
     ];
     assert_eq!(url(&["claude"], &set), "http://environment");
-    // Each settings file wins over the environment and those before it: the
-    // user's, the project's shared, its local, then the launch's own.
     let base_url = |url: &str| format!(r#"{{"env":{{"ANTHROPIC_BASE_URL":"{url}"}}}}"#);
     fs::write(user.path().join("settings.json"), base_url("http://user")).unwrap();
     assert_eq!(url(&["claude"], &set), "http://user");
@@ -147,7 +136,6 @@ fn claude_goes_to_the_base_url_its_settings_or_environment_name_else_anthropics(
     assert_eq!(url(&["claude"], &set), "http://local");
     let given = base_url("http://given");
     assert_eq!(url(&["claude", "--settings", &given], &set), "http://given");
-    // Only the sources the launch enables count, the last choice winning.
     fn only<'a>(sources: &[&'a str]) -> Vec<&'a str> {
         [&["claude"], sources].concat()
     }
@@ -183,14 +171,12 @@ fn codex_goes_to_its_providers_base_url_else_the_one_its_login_uses() {
     assert_eq!(url(&["codex"], &[]), chatgpt);
     login(r#"{"auth_mode":"apikey","OPENAI_API_KEY":"sk-test"}"#);
     assert_eq!(url(&["codex"], &[]), api);
-    // A file from before Codex recorded the mode.
     login(r#"{"OPENAI_API_KEY":"sk-test"}"#);
     assert_eq!(url(&["codex"], &[]), api);
     login(r#"{"OPENAI_API_KEY":null,"tokens":{}}"#);
     assert_eq!(url(&["codex"], &[]), chatgpt);
     let moved = [("OPENAI_BASE_URL", "http://moved/v1")];
     assert_eq!(url(&["codex"], &moved), "http://moved/v1");
-    // A provider of the user's goes to its own base URL, else the login's.
     fs::write(
         codex_home.join("config.toml"),
         "[model_providers.gateway]\nname = 'Gateway'\nbase_url = 'http://gateway/v1'\n\
@@ -208,7 +194,6 @@ fn codex_goes_to_its_providers_base_url_else_the_one_its_login_uses() {
             .unwrap_err()
             .to_string()
     };
-    // The error names the setting that would say, for the provider in use.
     let error = refused(&keyring);
     assert!(error.contains("OPENAI_BASE_URL"), "{error}");
     let bare_keyring = [&keyring[..], &["-c", "model_provider=bare"]].concat();

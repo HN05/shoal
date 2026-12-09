@@ -1,6 +1,3 @@
-//! The reset a failed turn's error text states: when the upstream that
-//! refused its request accepts requests again, as a duration after a phrase
-//! such as `reset after 14m40s`, or as a JSON error object's field.
 use std::time::Duration;
 
 use serde_json::Value;
@@ -10,13 +7,10 @@ use crate::time::UnixTime;
 /// The phrases a duration until the reset follows, in lowercase.
 const PHRASES: [&str; 4] = ["reset after", "resets in", "try again in", "retry after"];
 
-/// The JSON fields that give the seconds until the reset.
 const SECONDS_FIELDS: [&str; 2] = ["resets_in_seconds", "reset_seconds"];
 
-/// The JSON field that gives the reset in Unix seconds.
 const AT_FIELD: &str = "resets_at";
 
-/// The reset `text` states, read at `now`; `None` when it states none.
 pub(super) fn stated(text: &str, now: UnixTime) -> Option<UnixTime> {
     let lowercase = text.to_ascii_lowercase();
     after_phrase(&lowercase)
@@ -24,7 +18,6 @@ pub(super) fn stated(text: &str, now: UnixTime) -> Option<UnixTime> {
         .or_else(|| in_json(text, now))
 }
 
-/// The first duration that follows one of [`PHRASES`] in `text`.
 fn after_phrase(text: &str) -> Option<Duration> {
     PHRASES.iter().find_map(|phrase| {
         text.match_indices(phrase)
@@ -66,8 +59,6 @@ fn unit(text: &str) -> Option<(Duration, usize)> {
     .map(|(name, unit)| (unit, name.len()))
 }
 
-/// The reset the first JSON object in `text` that states one gives, in
-/// any of its nested objects.
 fn in_json(text: &str, now: UnixTime) -> Option<UnixTime> {
     text.match_indices('{').find_map(|(at, _)| {
         let object = serde_json::Deserializer::from_str(&text[at..])
@@ -78,7 +69,6 @@ fn in_json(text: &str, now: UnixTime) -> Option<UnixTime> {
     })
 }
 
-/// The reset one of `value`'s fields, or a nested object's, gives.
 fn field_reset(value: &Value, now: UnixTime) -> Option<UnixTime> {
     let Value::Object(fields) = value else {
         return None;

@@ -1,7 +1,6 @@
 use super::*;
 use crate::agents::tests::WORKSPACE;
 
-/// The settings `args` pass, given as JSON.
 fn settings_of(args: &[OsString]) -> Value {
     assert_eq!(args[0], "--settings");
     serde_json::from_str(args[1].to_str().unwrap()).unwrap()
@@ -32,7 +31,6 @@ fn auto_mode_learns_that_the_workspace_branch_is_the_agents_own() {
     for named in ["`fix-login`", "`fix-login-redirect`"] {
         assert!(own.contains(named), "{named}: {own}");
     }
-    // A workspace at a commit has no branch to call its own.
     let detached = AgentWorkspace {
         branch: None,
         ..WORKSPACE
@@ -78,26 +76,20 @@ fn a_stop_failure_states_the_reset_its_upstream_error_names() {
 fn a_chat_agent_runs_a_workspace_agents_hooks_without_what_needs_a_worktree() {
     let chat = settings_of(&Claude.hook_args(AgentSpace::Chat, false).unwrap());
     let workspace = settings_of(&Claude.hook_args(WORKSPACE.into(), false).unwrap());
-    // It delivers messages, reports its turn's state and wakes as a
-    // workspace's agent does.
     let mut shared = workspace["hooks"].as_object().unwrap().clone();
     for event in ["WorktreeCreate", "WorktreeRemove"] {
         assert!(shared.remove(event).is_some(), "{event}");
     }
-    // A chat changes no files of its own.
     for event in ["PreToolUse", "PostToolUse", "PostToolUseFailure"] {
         let groups = shared[event].as_array_mut().unwrap();
         let reports = |group: &Value| group.to_string().contains("internal edit");
         assert!(groups.iter().any(reports), "{event}");
         groups.retain(|group| !reports(group));
     }
-    // Every agent reports its subagents' starts; a workspace's also briefs
-    // them.
     let brief = shared["SubagentStart"].as_array_mut().unwrap().pop();
     let brief = brief.unwrap().to_string();
     assert!(brief.contains("subagent-start"), "{brief}");
     assert_eq!(chat["hooks"], Value::Object(shared));
-    // It may run the commands that finish its assignment, but has no branch.
     assert_eq!(chat["permissions"], workspace["permissions"]);
     assert!(chat.get("autoMode").is_none(), "{chat}");
 }
@@ -154,7 +146,6 @@ fn a_refused_shell_call_is_recorded_and_its_batch_given_the_note() {
         else {
             panic!("{settings}");
         };
-        // Without a recorded refusal, the batch hook runs no Shoal.
         let command = batch["hooks"][0]["command"].as_str().unwrap();
         let temp = tempfile::tempdir().unwrap();
         let output = std::process::Command::new("sh")
@@ -204,13 +195,11 @@ fn refusal_events_name_the_refused_shell_call_and_the_batchs_calls() {
 
 #[test]
 fn proxied_settings_send_api_requests_to_the_proxy() {
-    // The hooks are the same; the wrapper's merge adds the proxy's URL.
     assert_eq!(
         Claude.hook_args(WORKSPACE.into(), true).unwrap(),
         Claude.hook_args(WORKSPACE.into(), false).unwrap()
     );
     let mut args = Claude.hook_args(WORKSPACE.into(), true).unwrap();
-    // The user's own auto-mode entries stay beside Shoal's.
     args.extend([
         "--settings".into(),
         json!({"autoMode": {"environment": ["$defaults", "mine"]}})

@@ -2,8 +2,6 @@ use std::collections::BTreeMap;
 
 use super::*;
 
-/// The lifetime with `variables` set and `settings` as the user's Claude
-/// settings, if any.
 fn lifetime_with(variables: &[(&str, &str)], settings: Option<&str>) -> Duration {
     let home = tempfile::tempdir().unwrap();
     if let Some(settings) = settings {
@@ -74,7 +72,6 @@ fn a_chosen_lifetime_wins_as_claude_code_ranks_it() {
         ),
         FIVE_MINUTES
     );
-    // Unreadable settings and unknown values decide nothing.
     assert_eq!(lifetime_with(&[token], Some("{")), FIVE_MINUTES);
     assert_eq!(
         lifetime_with(&[token, ("CLAUDE_CODE_PROMPT_CACHE_TTL", "2h")], None),

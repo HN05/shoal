@@ -1,6 +1,3 @@
-//! Codex: its hooks deliver updates and report its turn state, its wrapper
-//! wakes it by typing a prompt into its session, and `config.toml` records
-//! the directories it trusts.
 use std::ffi::OsString;
 
 use anyhow::Result;
@@ -43,8 +40,6 @@ impl Integration for Codex {
             .collect()
     }
 
-    /// The provider placeholder becomes the overrides that send the
-    /// provider the launch uses to the proxy.
     fn route_through_proxy(
         &self,
         args: &mut Vec<OsString>,
@@ -59,7 +54,6 @@ impl Integration for Codex {
         provider::route(args, routing.url, codex_home, routing.directory)
     }
 
-    /// The base URL of the provider the launch uses.
     fn default_upstream(
         &self,
         args: &[OsString],
@@ -118,8 +112,6 @@ impl Integration for Codex {
 /// along with the whole network. Git pushes need the network too.
 const DAEMON_ACCESS: [&str; 2] = ["-c", "sandbox_workspace_write.network_access=true"];
 
-/// What every Codex launch takes from Shoal: its hooks, see
-/// [`config_overrides`], and access to the daemon from Codex's sandbox.
 fn shoal_overrides(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
     let mut args = config_overrides(space)?;
     args.extend(DAEMON_ACCESS.map(OsString::from));

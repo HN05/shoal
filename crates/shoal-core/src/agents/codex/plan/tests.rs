@@ -2,7 +2,6 @@ use serde_json::json;
 
 use super::*;
 
-/// A `PostToolUse` event of an `update_plan` call, as Codex sends it.
 fn event(input: Value) -> Value {
     json!({
         "session_id": "019a5c0e-7d1f-7b52-9c0b-3e4f5a6b7c8d",

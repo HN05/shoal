@@ -1,6 +1,3 @@
-//! Claude Code: its hooks deliver updates, report its turn state, wake it
-//! when idle and make the worktrees a workspace's agent creates child
-//! workspaces, and `.claude.json` records the directories it trusts.
 use std::{ffi::OsString, path::Path};
 
 use serde_json::{Value, json};
@@ -106,7 +103,6 @@ impl Integration for Claude {
         vec!["--settings".into(), "{}".into()]
     }
 
-    /// Its hooks deliver updates and start its next turn with them.
     fn wakes(&self) -> Wake {
         Wake::Hook
     }
@@ -115,7 +111,6 @@ impl Integration for Claude {
         true
     }
 
-    /// Esc.
     fn interrupt_key(&self) -> Option<&'static str> {
         Some("\x1b")
     }
@@ -230,8 +225,6 @@ const LIFECYCLE_COMMANDS: [&str; 8] = [
     "stop --leftovers",
 ];
 
-/// Rules allowing each lifecycle command, with or without arguments and
-/// `--json`, as the agent's guidance spells them.
 fn lifecycle_rules() -> Vec<String> {
     LIFECYCLE_COMMANDS
         .into_iter()
@@ -290,9 +283,6 @@ fn state_hooks(shoal: &str) -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// The groups that report what a workspace's agent's tool calls change:
-/// a snapshotted tool before it runs and after it ends, failed or not,
-/// and an edit tool after it ends.
 fn edit_hooks(shoal: &str) -> [(&'static str, Value); 3] {
     let group = |matcher| hooks::edits(shoal, IntegrationKind::Claude, Some(matcher));
     [
@@ -357,13 +347,10 @@ const BASE_URL: &str = "ANTHROPIC_BASE_URL";
 /// Code uses in place of a claude.ai login.
 const CREDENTIALS: [&str; 2] = ["ANTHROPIC_API_KEY", AUTH_TOKEN];
 
-/// The variable, or setting, that gives Claude Code a bearer token.
 const AUTH_TOKEN: &str = "ANTHROPIC_AUTH_TOKEN";
 
-/// Where Claude Code sends its API requests without [`BASE_URL`].
 const ANTHROPIC_API: &str = "https://api.anthropic.com";
 
-/// The variable whose lines Claude Code adds to each request as headers.
 const CUSTOM_HEADERS: &str = "ANTHROPIC_CUSTOM_HEADERS";
 
 /// The variable that gives Claude Code the 1-hour prompt cache unless a

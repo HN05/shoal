@@ -6,7 +6,6 @@ use crate::test_support::{install_test_script, printed};
 #[test]
 fn state_hooks_report_each_state_and_never_fail() {
     let directory = tempfile::tempdir().unwrap();
-    // A stand-in Shoal that records its arguments, then fails.
     let log = directory.path().join("calls");
     let shoal = directory.path().join("shoal it's");
     install_test_script(

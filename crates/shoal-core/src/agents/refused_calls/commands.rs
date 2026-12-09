@@ -3,7 +3,6 @@
 //! It expands nothing.
 use std::{iter::Peekable, str::Chars};
 
-/// What shell text runs.
 #[derive(Debug, Default)]
 pub(super) struct Commands {
     /// Each simple command's words, unquoted, in order, keywords such as
@@ -14,7 +13,6 @@ pub(super) struct Commands {
     pub(super) substitutes: bool,
 }
 
-/// The commands `text` runs.
 pub(super) fn parse(text: &str) -> Commands {
     let mut reader = Reader::new(text);
     reader.read();
@@ -35,12 +33,10 @@ struct Reader<'a> {
     command: Vec<String>,
     /// The word being read; `Some("")` for an empty quoted word.
     word: Option<String>,
-    /// Whether the word being read quotes or escapes any of its text.
     quoted: bool,
     /// Whether the next word ends a here-document's operator, and whether
     /// that operator strips the body's leading tabs.
     delimiter_next: Option<bool>,
-    /// The here-documents whose bodies follow the current line.
     heredocs: Vec<Heredoc>,
 }
 
@@ -239,7 +235,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// A here-document's body up to its delimiter's line.
     fn heredoc_body(&mut self, heredoc: &Heredoc) -> String {
         let mut body = String::new();
         loop {

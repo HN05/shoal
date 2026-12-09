@@ -1,29 +1,22 @@
-//! The note an agent receives after its tool's permission check refuses a
-//! shell call that runs a `shoal` command alongside other commands: the
-//! check judged the combination, and the `shoal` command alone may pass.
-//! See `docs/design/agents.md`.
 mod commands;
 
-/// What an agent's hook event says about refused calls, in the terms its
-/// integration reads from the event.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RefusalEvent {
-    /// The permission check refused the shell call `call`, which would have
-    /// run `command`.
-    Refused { call: String, command: String },
+    Refused {
+        call: String,
+        command: String,
+    },
     /// Every call of a batch has resolved, before the agent's next request.
-    Batch { calls: Vec<String> },
+    Batch {
+        calls: Vec<String>,
+    },
 }
 
-/// What the agent is told after the check refused a call
-/// [`combines_shoal`] holds for.
 pub const NOTE: &str = "The permission check refused that Bash call as a whole, \
     not the `shoal` command in it: on its own, that command may well pass. Before \
     you report the refusal or ask the user, run each `shoal` command the call held \
     as a Bash call of its own, with any loop variables and substitutions filled in.";
 
-/// The directory below the agent's temporary directory where its hooks keep
-/// the refused calls that await their note.
 pub const RECORDS: &str = "shoal-refused-calls";
 
 /// Whether the shell `command` runs a `shoal` command along with other
@@ -43,7 +36,6 @@ pub fn combines_shoal(command: &str) -> bool {
     programs.iter().any(|words| runs_shoal(words)) && (compound || programs.len() > 1)
 }
 
-/// What a simple command runs.
 struct Program<'a> {
     /// Its words from the program on, without the keywords and assignments
     /// before it; `None` for keywords alone, such as `done`, or the head of
@@ -54,15 +46,12 @@ struct Program<'a> {
     loops: bool,
 }
 
-/// Shell keywords before a command that run it once.
 const PREFIXES: [&str; 12] = [
     "!", "{", "}", "do", "done", "then", "else", "elif", "fi", "esac", "time", "if",
 ];
 
-/// Shell keywords before a command that run it each round of a loop.
 const CONDITIONS: [&str; 2] = ["while", "until"];
 
-/// Shell keywords that open a loop or a `case` with words that run nothing.
 const HEADS: [&str; 3] = ["for", "select", "case"];
 
 fn program(words: &[String]) -> Program<'_> {
@@ -85,12 +74,10 @@ fn program(words: &[String]) -> Program<'_> {
     Program { words: None, loops }
 }
 
-/// Whether any of `words` names Shoal's executable.
 fn runs_shoal(words: &[String]) -> bool {
     (words.iter()).any(|word| word == "shoal" || word.ends_with("/shoal"))
 }
 
-/// Whether `word` assigns a variable, as `NAME=value` before a command does.
 fn assigns(word: &str) -> bool {
     let Some((name, _)) = word.split_once('=') else {
         return false;

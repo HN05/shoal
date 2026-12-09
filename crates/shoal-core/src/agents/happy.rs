@@ -1,6 +1,3 @@
-//! Happy runs an agent in a detached session the Happy app shows, started
-//! as Happy's own daemon starts them, and delivers a first message the agent
-//! cannot take as an argument through Happy's server.
 use std::{ffi::OsString, path::Path};
 
 use anyhow::{Context as _, Result};
@@ -18,7 +15,6 @@ use crate::{
 };
 use shoal_protocol::agents::Delivery;
 
-/// `happy-<agent>`: the agent in a detached Happy session.
 pub(super) struct Happy(Agent);
 
 pub(super) const CLAUDE: Happy = Happy(Agent::Claude);
@@ -92,8 +88,6 @@ impl App for Happy {
     }
 }
 
-/// Why Happy sessions are off under `settings`: they are until
-/// `agents.happy.enabled` turns them on.
 pub(super) fn off(settings: &config::Effective) -> Option<&'static str> {
     let enabled = settings.agents.get("happy").and_then(|agent| agent.enabled);
     (enabled != Some(true)).then_some(
@@ -101,12 +95,10 @@ pub(super) fn off(settings: &config::Effective) -> Option<&'static str> {
     )
 }
 
-/// A Happy session ready to start.
 struct HappySession {
     command: Vec<OsString>,
     prompt: Option<String>,
     opening: Opening,
-    /// Whether Happy's daemon had recorded itself.
     daemon_recorded: bool,
 }
 
@@ -196,7 +188,6 @@ impl Opening {
         })
     }
 
-    /// The variables that attach the session to the seeded one.
     fn env(&self) -> Vec<(&'static str, String)> {
         self.seeded
             .as_ref()

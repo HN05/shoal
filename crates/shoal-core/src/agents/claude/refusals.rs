@@ -5,8 +5,6 @@ use serde_json::{Value, json};
 
 use crate::agents::refused_calls::{RECORDS, RefusalEvent};
 
-/// The tool whose refused calls may run a `shoal` command, as a hook
-/// matcher.
 const SHELL: &str = "Bash";
 
 /// The groups that record a refused shell call and give the agent the
@@ -28,8 +26,6 @@ pub(super) fn hooks(shoal: &str) -> [(&'static str, Value); 2] {
     ]
 }
 
-/// What a `PermissionDenied` event for a shell call, or a `PostToolBatch`
-/// event, says.
 pub(super) fn event(event: &Value) -> Option<RefusalEvent> {
     match event["hook_event_name"].as_str()? {
         "PermissionDenied" if event["tool_name"] == SHELL => Some(RefusalEvent::Refused {
