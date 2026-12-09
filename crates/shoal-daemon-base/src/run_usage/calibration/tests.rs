@@ -19,7 +19,8 @@ fn own_estimate(history: &History) -> Option<Estimate> {
         source: EstimateSource::Own,
     };
     let stopped = history.stopped_share();
-    estimate(history.central()?, EstimateSource::Own, &errors, stopped)
+    let memory = part(history.central()?, EstimateSource::Own, &errors, stopped)?;
+    Some(estimate(memory, None))
 }
 
 fn margin(estimate: Option<Estimate>) -> u64 {
@@ -118,15 +119,48 @@ fn a_run_tells_by_how_it_ended() {
 }
 
 #[test]
+fn a_run_tells_how_long_its_key_takes_only_when_whole() {
+    assert_eq!(
+        Observation::of_duration(60, true, false),
+        Some(Observation::Exact(60))
+    );
+    assert_eq!(Observation::of_duration(60, false, false), None);
+    assert_eq!(Observation::of_duration(60, true, true), None);
+}
+
+#[test]
+fn a_duration_rounds_up_to_whole_seconds_with_its_margin() {
+    let memory = Part {
+        central: GIB as f64,
+        source: EstimateSource::Own,
+        margin: 0.0,
+        errors: EstimateSource::Own,
+    };
+    let duration = Part {
+        central: 59.2,
+        source: EstimateSource::Family,
+        margin: 5.5,
+        errors: EstimateSource::Repository,
+    };
+
+    let estimate = estimate(memory, Some(duration));
+
+    let expected = ExpectedDuration {
+        seconds: 66,
+        margin: 6,
+        source: EstimateSource::Family,
+        errors: EstimateSource::Repository,
+    };
+    assert_eq!(estimate.duration, Some(expected));
+}
+
+#[test]
 fn a_key_without_errors_is_unknown() {
     let errors = Errors {
         errors: Vec::new(),
         source: EstimateSource::Repository,
     };
-    assert_eq!(
-        estimate(GIB as f64, EstimateSource::Own, &errors, 0.0),
-        None
-    );
+    assert_eq!(part(GIB as f64, EstimateSource::Own, &errors, 0.0), None);
 }
 
 /// Histories of a few runs, whole or stopped, of up to 32 GiB.

@@ -1,6 +1,6 @@
 use super::*;
 use rusqlite::Connection;
-use shoal_protocol::runs::{Estimate, EstimateSource, Margin};
+use shoal_protocol::runs::{Estimate, EstimateSource, ExpectedDuration, Margin};
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
 use std::path::Path;
@@ -89,13 +89,62 @@ fn a_key_is_unknown_until_its_runs_make_a_prediction_error() {
         memory: 0,
         errors: EstimateSource::Repository,
     });
+    let duration = Some(ExpectedDuration {
+        seconds: 600,
+        margin: 0,
+        source: EstimateSource::Own,
+        errors: EstimateSource::Repository,
+    });
     let expected = Estimate {
         memory: 10 * GIB,
         source: EstimateSource::Own,
         margin,
-        duration: None,
+        duration,
     };
     assert_eq!(estimate(db), Some(expected));
+}
+
+#[test]
+fn a_key_s_duration_reads_its_whole_runs_less_their_pauses() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let paused = RunUsage {
+        duration: Duration::from_secs(900),
+        pauses: vec![Duration::from_secs(200), Duration::from_secs(100)],
+        ..run(2, 10 * GIB)
+    };
+    let cut_short = RunUsage {
+        duration: Duration::from_secs(30),
+        ..stopped(3, 12 * GIB)
+    };
+    record(db, [run(1, 10 * GIB), paused, cut_short]);
+
+    let duration = estimate(db).and_then(|estimate| estimate.duration);
+
+    let seconds = duration.map(|duration| (duration.seconds, duration.margin));
+    assert_eq!(seconds, Some((600, 0)), "{duration:?}");
+}
+
+#[test]
+fn a_key_s_duration_takes_its_margin_from_how_far_its_durations_missed() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let lasting = |at: i64, seconds| RunUsage {
+        duration: Duration::from_secs(seconds),
+        ..run(at, 8 * GIB)
+    };
+    let seconds = [600, 900, 600, 900, 600, 900, 600, 900, 600, 900, 600, 900];
+    record(
+        db,
+        (0..).zip(seconds).map(|(at, seconds)| lasting(at, seconds)),
+    );
+
+    let estimate = estimate(db).unwrap();
+
+    let duration = estimate.duration.unwrap();
+    assert_eq!(duration.errors, EstimateSource::Own);
+    assert!(duration.margin > 0, "{estimate:?}");
+    assert_eq!(estimate.margin.map(|margin| margin.memory), Some(0));
 }
 
 #[test]

@@ -194,11 +194,18 @@ async fn new_arguments_are_admitted_at_their_family_s_median() {
         memory: 0,
         errors: EstimateSource::Repository,
     };
+    // Every run took as long, so the family's duration misses by nothing.
+    let duration = shoal_protocol::runs::ExpectedDuration {
+        seconds: 60,
+        margin: 0,
+        source: EstimateSource::Family,
+        errors: EstimateSource::Repository,
+    };
     let family = Estimate {
         memory: 6 * GIB,
         source: EstimateSource::Family,
         margin: Some(margin),
-        duration: None,
+        duration: Some(duration),
     };
     assert_eq!(
         estimates.first(),

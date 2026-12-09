@@ -6,20 +6,21 @@ use shoal_store::State;
 
 use super::{
     RunKey,
-    calibration::{self, ENOUGH_ERRORS, Errors, History, Observation},
+    calibration::{self, ENOUGH_ERRORS, Errors, History, Measure, Observation, Part},
     commands,
 };
 
 mod stored;
 
-/// What a run of `key` in `repository` is expected to use, as [`estimate`]
-/// says from the runs the store keeps.
+/// What a run of `key` in `repository` is expected to use and how long it
+/// is expected to take, as [`estimate`] says from the runs the store keeps.
 pub fn expected_memory(state: &State, repository: &RepositoryId, key: &RunKey) -> Option<Estimate> {
     estimate(&stored::Stored { state, repository }, key)
 }
 
-/// What a run of `command` in `repository` is expected to use, as
-/// [`estimate`] says from the runs the store keeps.
+/// What a run of `command` in `repository` is expected to use and how long
+/// it is expected to take, as [`estimate`] says from the runs the store
+/// keeps.
 pub fn expected_command_memory(
     state: &State,
     repository: &RepositoryId,
@@ -30,8 +31,8 @@ pub fn expected_command_memory(
 
 /// The runs of one repository an estimate reads.
 pub(super) trait Runs {
-    /// What the runs within `scope` tell, the earliest first.
-    fn observed(&self, scope: Scope<'_>) -> Vec<Observed>;
+    /// What the runs within `scope` tell of `measure`, the earliest first.
+    fn observed(&self, scope: Scope<'_>, measure: Measure) -> Vec<Observed>;
 }
 
 /// Which runs of a repository an estimate reads.
@@ -65,27 +66,41 @@ pub(super) struct Observed {
     pub(super) observation: Observation,
 }
 
-/// What a run of `key` is expected to use, from the repository's `runs`.
-/// The central prediction comes from its own runs, or for a command
-/// without any from its family's or its repository's. The margin comes
-/// from its prediction errors, else its family's, else its repository's.
-/// None while it is unknown: before it has run, or while no run of its
-/// repository has a prediction error.
+/// What a run of `key` is expected to use and how long it is expected to
+/// take, from the repository's `runs`, as [`calibrated`] predicts each.
+/// None while its memory is unknown.
 pub(super) fn estimate<R: Runs + ?Sized>(runs: &R, key: &RunKey) -> Option<Estimate> {
-    let own = key_history(runs, key);
-    let (central, source) = match (own.central(), key) {
-        (Some(own), _) => (own, EstimateSource::Own),
-        (None, RunKey::Command(_)) => commands::central(runs, key)?,
-        (None, RunKey::CiJob { .. } | RunKey::SeedBuild) => return None,
-    };
-    let errors = errors(runs, key, &own)?;
-    calibration::estimate(central, source, &errors, own.stopped_share())
+    let memory = calibrated(runs, key, Measure::Memory)?;
+    let duration = calibrated(runs, key, Measure::Duration);
+    Some(calibration::estimate(memory, duration))
 }
 
-/// The prediction errors that set the margin of `key`, whose own runs tell
-/// `own`: its own once it has [`ENOUGH_ERRORS`], else its family's, else
-/// its repository's; none while its repository has none.
-fn errors<R: Runs + ?Sized>(runs: &R, key: &RunKey, own: &History) -> Option<Errors> {
+/// The `measure` of a run of `key`, from the repository's `runs`. The
+/// central prediction comes from its own runs, or for a command without
+/// any from its family's or its repository's. The margin comes from its
+/// prediction errors, else its family's, else its repository's. None while
+/// it is unknown: before it has run, or while no run of its repository has
+/// a prediction error.
+fn calibrated<R: Runs + ?Sized>(runs: &R, key: &RunKey, measure: Measure) -> Option<Part> {
+    let own = key_history(runs, key, measure);
+    let (central, source) = match (own.central(), key) {
+        (Some(own), _) => (own, EstimateSource::Own),
+        (None, RunKey::Command(_)) => commands::central(runs, key, measure)?,
+        (None, RunKey::CiJob { .. } | RunKey::SeedBuild) => return None,
+    };
+    let errors = errors(runs, key, &own, measure)?;
+    calibration::part(central, source, &errors, own.stopped_share())
+}
+
+/// The prediction errors that set the margin of `key`'s `measure`, whose
+/// own runs tell `own`: its own once it has [`ENOUGH_ERRORS`], else its
+/// family's, else its repository's; none while its repository has none.
+fn errors<R: Runs + ?Sized>(
+    runs: &R,
+    key: &RunKey,
+    own: &History,
+    measure: Measure,
+) -> Option<Errors> {
     let errors = own.errors();
     if errors.len() >= ENOUGH_ERRORS {
         return Some(Errors {
@@ -94,7 +109,7 @@ fn errors<R: Runs + ?Sized>(runs: &R, key: &RunKey, own: &History) -> Option<Err
         });
     }
     if let Some(family) = key.family() {
-        let errors = pooled_errors(&runs.observed(Scope::Family(family)));
+        let errors = pooled_errors(&runs.observed(Scope::Family(family), measure));
         if errors.len() >= ENOUGH_ERRORS {
             return Some(Errors {
                 errors,
@@ -102,16 +117,16 @@ fn errors<R: Runs + ?Sized>(runs: &R, key: &RunKey, own: &History) -> Option<Err
             });
         }
     }
-    let errors = pooled_errors(&runs.observed(Scope::Repository));
+    let errors = pooled_errors(&runs.observed(Scope::Repository, measure));
     (!errors.is_empty()).then_some(Errors {
         errors,
         source: EstimateSource::Repository,
     })
 }
 
-/// What the runs of `key` tell.
-fn key_history<R: Runs + ?Sized>(runs: &R, key: &RunKey) -> History {
-    let runs = runs.observed(Scope::Key(key));
+/// What the runs of `key` tell of `measure`.
+fn key_history<R: Runs + ?Sized>(runs: &R, key: &RunKey, measure: Measure) -> History {
+    let runs = runs.observed(Scope::Key(key), measure);
     History::latest(runs.into_iter().map(|run| run.observation).collect())
 }
 

@@ -459,6 +459,18 @@ beyond those, for the medians the hub compares machines'
 week too, which [placement](hub.md#policies) reads as each repository's
 demand.
 
+### Expected duration
+
+A run's expected duration follows the rule of its expected memory: the median
+of its key's latest whole runs, plus the error that nine in ten of its
+prediction errors reach no higher than, borrowed from its family or its
+repository while it has fewer than 10. A run's duration leaves out its pauses,
+and only a whole run that the OOM killer did not hit says how long its key
+takes. A key without errors has no expected duration.
+
+A run that admission counts at an agent's start has no expected duration
+either.
+
 ### Reservation
 
 A job reaches its peak late, while it builds and runs tests. Until it ends, it

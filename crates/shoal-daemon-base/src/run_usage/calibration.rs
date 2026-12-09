@@ -1,4 +1,4 @@
-use shoal_protocol::runs::{Estimate, EstimateSource, Margin};
+use shoal_protocol::runs::{Estimate, EstimateSource, ExpectedDuration, Margin};
 
 use super::RunStop;
 
@@ -41,6 +41,13 @@ impl Observation {
             return Some(Self::AtLeast(peak));
         }
         whole.then_some(Self::Exact(peak))
+    }
+
+    /// What a run that took `seconds` of its own time tells of how long
+    /// its key's runs take: only a whole run, which the OOM killer did not
+    /// hit, took what its key needs.
+    pub(super) fn of_duration(seconds: u64, whole: bool, oom_killed: bool) -> Option<Self> {
+        (whole && !oom_killed).then_some(Self::Exact(seconds))
     }
 
     fn exact(self) -> Option<f64> {
@@ -151,26 +158,85 @@ pub(super) struct Errors {
     pub(super) source: EstimateSource,
 }
 
-/// The estimate of a run predicted at `central` from `source`'s runs, with
-/// the margin `errors` set, at least `stopped`'s share of it; none without
+/// What a run of a key measures, which its estimate predicts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Measure {
+    /// The most memory it held, in bytes.
+    Memory,
+    /// How long it ran, in seconds, less its pauses.
+    Duration,
+}
+
+/// What a run measured and how it ended, which each measure reads.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Ran {
+    pub(super) peak: u64,
+    /// The seconds it ran less its pauses, none where it recorded none.
+    pub(super) active: Option<u64>,
+    pub(super) whole: bool,
+    pub(super) oom_killed: bool,
+    pub(super) stop: Option<RunStop>,
+}
+
+impl Measure {
+    /// What `ran` tells of this measure, none where it tells nothing.
+    pub(super) fn observe(self, ran: Ran) -> Option<Observation> {
+        match self {
+            Self::Memory => Observation::of(ran.peak, ran.whole, ran.oom_killed, ran.stop),
+            Self::Duration => Observation::of_duration(ran.active?, ran.whole, ran.oom_killed),
+        }
+    }
+}
+
+/// One measure of an estimate: its central prediction from `source`'s runs
+/// and the margin its prediction errors set.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Part {
+    pub(super) central: f64,
+    pub(super) source: EstimateSource,
+    pub(super) margin: f64,
+    pub(super) errors: EstimateSource,
+}
+
+/// The part of a run predicted at `central` from `source`'s runs, with the
+/// margin `errors` set, at least `stopped`'s share of it; none without
 /// errors, which leave it unknown.
-pub(super) fn estimate(
+pub(super) fn part(
     central: f64,
     source: EstimateSource,
     errors: &Errors,
     stopped: f64,
-) -> Option<Estimate> {
+) -> Option<Part> {
     let share = margin_share(&errors.errors)?.max(stopped);
-    let margin = (central * share) as u64;
-    Some(Estimate {
-        memory: central as u64 + margin,
+    Some(Part {
+        central,
         source,
+        margin: central * share,
+        errors: errors.source,
+    })
+}
+
+/// The estimate whose memory `memory` predicts and whose duration
+/// `duration` does, none while that is unknown.
+pub(super) fn estimate(memory: Part, duration: Option<Part>) -> Estimate {
+    let margin = memory.margin as u64;
+    Estimate {
+        memory: memory.central as u64 + margin,
+        source: memory.source,
         margin: Some(Margin {
             memory: margin,
-            errors: errors.source,
+            errors: memory.errors,
         }),
-        duration: None,
-    })
+        duration: duration.map(|duration| {
+            let margin = duration.margin.ceil() as u64;
+            ExpectedDuration {
+                seconds: duration.central.ceil() as u64 + margin,
+                margin,
+                source: duration.source,
+                errors: duration.errors,
+            }
+        }),
+    }
 }
 
 /// The share of the central prediction its margin adds: the error that

@@ -1,8 +1,8 @@
 use shoal_protocol::runs::Estimate;
 
 use super::{
-    RunKey, RunUsage,
-    calibration::Observation,
+    RunKey, RunUsage, active,
+    calibration::{Measure, Ran},
     estimates::{self, Observed, Runs, Scope},
 };
 
@@ -10,15 +10,22 @@ use super::{
 /// replay extends with the runs it simulates. Its estimates are those the
 /// same runs in the store give.
 #[derive(Debug, Clone, Default)]
-pub struct RunHistory(Vec<(RunKey, Observation)>);
+pub struct RunHistory(Vec<(RunKey, Ran)>);
 
 impl RunHistory {
     /// Add `run` of `key` as the latest run, unless it tells an estimate
     /// nothing.
     pub fn record(&mut self, key: &RunKey, run: &RunUsage) {
-        let observation = Observation::of(run.peak_memory, run.whole, run.oom_killed, run.stop);
-        if let Some(observation) = observation {
-            self.0.push((key.clone(), observation));
+        let pauses: Vec<u64> = run.pauses.iter().map(|pause| pause.as_secs()).collect();
+        let ran = Ran {
+            peak: run.peak_memory,
+            active: Some(active(run.duration.as_secs(), &pauses)),
+            whole: run.whole,
+            oom_killed: run.oom_killed,
+            stop: run.stop,
+        };
+        if Measure::Memory.observe(ran).is_some() {
+            self.0.push((key.clone(), ran));
         }
     }
 
@@ -29,12 +36,14 @@ impl RunHistory {
 }
 
 impl Runs for RunHistory {
-    fn observed(&self, scope: Scope<'_>) -> Vec<Observed> {
+    fn observed(&self, scope: Scope<'_>, measure: Measure) -> Vec<Observed> {
         (self.0.iter())
             .filter(|(key, _)| scope.holds(key))
-            .map(|(key, observation)| Observed {
-                key: (key.kind().as_str().to_owned(), key.stored().text()),
-                observation: *observation,
+            .filter_map(|(key, ran)| {
+                Some(Observed {
+                    key: (key.kind().as_str().to_owned(), key.stored().text()),
+                    observation: measure.observe(*ran)?,
+                })
             })
             .collect()
     }

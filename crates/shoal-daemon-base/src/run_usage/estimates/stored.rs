@@ -2,6 +2,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::{Key, State};
 
 use super::{Observed, Runs, Scope};
+use crate::run_usage::calibration::Measure;
 use crate::run_usage::{
     BY_FAMILY, BY_REPOSITORY, RunKind, RunsKind, StoredRuns, UnixTime, family_key,
 };
@@ -13,7 +14,7 @@ pub(in crate::run_usage) struct Stored<'a> {
 }
 
 impl Runs for Stored<'_> {
-    fn observed(&self, scope: Scope<'_>) -> Vec<Observed> {
+    fn observed(&self, scope: Scope<'_>, measure: Measure) -> Vec<Observed> {
         let (state, repository) = (self.state, self.repository);
         let of_repository =
             || state.find::<RunsKind>(&BY_REPOSITORY, &Key::new(repository.as_str()));
@@ -32,7 +33,7 @@ impl Runs for Stored<'_> {
             let key = (runs.kind.as_str().to_owned(), runs.key.text());
             let earliest_first = runs.runs.iter().rev();
             observed.extend(earliest_first.filter_map(|run| {
-                let observation = run.observation()?;
+                let observation = run.observation(measure)?;
                 Some((
                     run.ended_at,
                     Observed {

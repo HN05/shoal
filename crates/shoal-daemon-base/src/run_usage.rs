@@ -1,6 +1,7 @@
 //! What the runs Shoal measures used, kept by repository, kind and key, and
-//! the memory a run of a key is expected to use, which admission counts it
-//! at: a central prediction and a margin its prediction errors set.
+//! what a run of a key is expected to use and how long it is expected to
+//! take, which admission plans it by: each a central prediction and a margin
+//! its prediction errors set.
 //! docs/design/queue.md says why the estimate reads what it does.
 use shoal_store::Write;
 use std::{collections::HashMap, time::Duration};
@@ -23,7 +24,7 @@ mod calibration;
 mod commands;
 mod estimates;
 mod history;
-use calibration::{OBSERVED_RUNS, Observation};
+use calibration::{Measure, OBSERVED_RUNS, Observation, Ran};
 pub use estimates::{expected_command_memory, expected_memory};
 pub use history::RunHistory;
 
@@ -112,11 +113,23 @@ struct StoredRun {
     stop: Option<RunStop>,
 }
 
+/// The seconds of a run that took `seconds` with `pauses`, its pauses left
+/// out.
+fn active(seconds: u64, pauses: &[u64]) -> u64 {
+    seconds.saturating_sub(pauses.iter().copied().fold(0, u64::saturating_add))
+}
+
 impl StoredRun {
-    /// What it tells its key's estimate, none where an estimate reads it
-    /// not.
-    fn observation(&self) -> Option<Observation> {
-        Observation::of(self.peak_memory, self.whole, self.oom_killed, self.stop)
+    /// What it tells its key's estimate of `measure`, none where that
+    /// estimate reads it not.
+    fn observation(&self, measure: Measure) -> Option<Observation> {
+        measure.observe(Ran {
+            peak: self.peak_memory,
+            active: (self.duration).map(|duration| active(duration, &self.pauses)),
+            whole: self.whole,
+            oom_killed: self.oom_killed,
+            stop: self.stop,
+        })
     }
 
     /// The duration a median reads of it, of those in its window: none
@@ -424,7 +437,7 @@ fn median(sorted: &[u64]) -> u64 {
 /// [`OBSERVED_RUNS`], and the others once the key has one it reads.
 fn unread(runs: &[StoredRun], median_since: UnixTime, demand_since: UnixTime) -> Vec<usize> {
     let estimated: Vec<usize> = (runs.iter().enumerate())
-        .filter(|(_, run)| run.observation().is_some())
+        .filter(|(_, run)| run.observation(Measure::Memory).is_some())
         .take(OBSERVED_RUNS)
         .map(|(at, _)| at)
         .collect();
@@ -434,7 +447,7 @@ fn unread(runs: &[StoredRun], median_since: UnixTime, demand_since: UnixTime) ->
         .filter(|(_, run)| run.ended_at < demand_since)
         .filter(|(at, _)| !estimated.contains(at))
         .filter(|(_, run)| !read_by_median(run))
-        .filter(|(_, run)| run.observation().is_some() || has_observed)
+        .filter(|(_, run)| run.observation(Measure::Memory).is_some() || has_observed)
         .map(|(at, _)| at)
         .collect()
 }
