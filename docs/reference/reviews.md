@@ -126,8 +126,9 @@ its latest review, and `shoal list` and `shoal status` show each workspace's
 latest review state with its reviewer's space.
 Every command takes `--json`.
 
-A workspace process requests and cancels the reviews of its own workspace and
-of the workspaces below it. It resolves the threads its workspace holds.
+A workspace process lists, views and watches the reviews and findings of
+every space it reads. It requests and cancels the reviews of its own workspace
+and of the workspaces below it, and resolves the threads its workspace holds.
 Removing a workspace removes its reviewers, cancels their pending reviews and
 deletes its reviews. `shoal move` refuses a workspace while its reviewer
 writes a pending review; wait for it, or cancel it.

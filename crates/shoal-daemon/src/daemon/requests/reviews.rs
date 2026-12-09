@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use shoal_daemon_base::callers::reach::Question;
 
 use super::super::{
     Manager,
@@ -202,11 +203,27 @@ impl Scoped for ReviewMethod {
             } => {
                 if repository.is_some() && workspace.is_none() {
                     anyhow::bail!(
-                        "workspace processes list only the reviews of their workspace tree; name a workspace"
+                        "a repository's listing names no space to check; name a workspace to list its reviews"
                     );
                 }
                 Some(caller.own_by_default(workspace))
             }
         })
     }
+
+    fn question(&self) -> Question {
+        match self {
+            ReviewMethod::ListReviews { .. }
+            | ReviewMethod::ShowReview { .. }
+            | ReviewMethod::AwaitReview { .. } => Question::Read,
+            ReviewMethod::RequestReview { .. }
+            | ReviewMethod::PendingReviews
+            | ReviewMethod::SubmitReview { .. }
+            | ReviewMethod::CancelReview { .. }
+            | ReviewMethod::CheckPrGate { .. } => Question::Control,
+        }
+    }
 }
+
+#[cfg(test)]
+mod tests;

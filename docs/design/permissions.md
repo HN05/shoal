@@ -103,8 +103,9 @@ goes out as the host's `review_token`.
 
 ### Reviews
 
-A scoped caller runs, views, cancels and answers the reviews of its own
-workspace and those below it. It writes its own reviews of those below it.
+A scoped caller views and watches the reviews and findings of every space it
+reads. It runs, cancels and answers the reviews of its own workspace and those
+below it, and writes its own reviews of those below it.
 Where `[review]` requires it, opening a new PR, a ready mark and a merge wait
 until a review covers the commit they act on.
 [Review gates](reviews.md#review-gates) says when a review covers it.
