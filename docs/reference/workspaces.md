@@ -317,8 +317,9 @@ allows. It controls its own space and the spaces below it, such as
 [child workspaces](create.md) and those a chat below opened, and beyond them
 what `control_any_space` allows. Without a target, a scoped command acts on
 the workspace below whose directory it runs in, else on the caller's own
-space. Agent hooks always report for the caller's own space. `--all` and the
-listings of every workspace keep to the spaces it controls.
+space. Agent hooks always report for the caller's own space. `--all`, the
+inbox and the lease listings of every workspace keep to the spaces it
+controls.
 
 ### By its issue or PR
 

@@ -173,3 +173,38 @@ async fn a_listing_of_hidden_spaces_adds_the_built_in_spaces_where_the_scope_rea
     let shown = listed_here(manager, &scoped, HiddenSpaces::Shown).await;
     assert_eq!(shown, [own.id]);
 }
+
+/// Another machine's space, with a thread waiting for its holder.
+fn listed_asking(id: &str) -> serde_json::Value {
+    serde_json::json!({
+        "machine": "laptop", "id": id, "number": 1, "name": id,
+        "status": "needs-input", "parent": null, "reported_at": 0,
+        "threads": [{
+            "id": 1, "space_number": 1, "item": 1, "space_id": id, "space": id,
+            "kind": "question", "name": "Which database?", "opener": "space",
+            "holder": {"kind": "user"}, "created_at": 0,
+        }],
+    })
+}
+
+/// A listing keeps what waits to be answered or decided only in the other
+/// machines' spaces the caller controls, which it reads in the rest.
+#[test]
+fn a_listing_keeps_the_threads_of_only_the_spaces_the_caller_controls() {
+    let mut view: shoal_protocol::hub::directory::HubView =
+        serde_json::from_value(serde_json::json!({
+            "machine": "desk",
+            "machines": [],
+            "spaces": [listed_asking("controlled"), listed_asking("read")],
+        }))
+        .unwrap();
+    let controlled = [SpaceId::from("controlled".to_owned())].into();
+    super::asking_only_where_controlled(&mut view, &controlled);
+    let threads: Vec<(String, usize)> = (view.directory.spaces.iter())
+        .map(|listed| (listed.space.id.to_string(), listed.space.threads.len()))
+        .collect();
+    assert_eq!(
+        threads,
+        [("controlled".to_owned(), 1), ("read".to_owned(), 0)]
+    );
+}

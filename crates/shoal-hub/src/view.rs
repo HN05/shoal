@@ -57,15 +57,8 @@ impl Hub {
         view: &HubView,
         question: Question,
     ) -> Result<HashSet<SpaceId>> {
-        let listed = (view.directory.spaces.iter()).chain(&view.directory.pooled);
         let reached = self.reached_here(daemon, caller, question).await?;
-        let below = reached
-            .as_ref()
-            .map(|reached| Below::of(&view.directory, reached));
-        Ok(listed
-            .filter(|listed| below.as_ref().is_none_or(|below| below.reaches(listed)))
-            .map(|listed| listed.space.id.clone())
-            .collect())
+        Ok(reached_in(&view.directory, reached.as_ref()))
     }
 
     /// This machine's spaces through which `caller` answers yes to
@@ -198,6 +191,18 @@ fn within_reach(directory: &mut Directory, reached: &HashSet<SpaceId>) {
         .chain(reached)
         .collect();
     (directory.conflicts).retain(|conflict| kept.contains(&conflict.space));
+}
+
+/// The spaces of `directory`, on machines or in the hub's pool, that are one
+/// of `reached` or lie below one; every one where `reached` is none, for a
+/// caller that takes every space.
+fn reached_in(directory: &Directory, reached: Option<&HashSet<SpaceId>>) -> HashSet<SpaceId> {
+    let below = reached.map(|reached| Below::of(directory, reached));
+    (directory.spaces.iter())
+        .chain(&directory.pooled)
+        .filter(|listed| below.as_ref().is_none_or(|below| below.reaches(listed)))
+        .map(|listed| listed.space.id.clone())
+        .collect()
 }
 
 /// Keep the entries of `listed` whose flag in `kept` is set.

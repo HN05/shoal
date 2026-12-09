@@ -120,3 +120,29 @@ fn a_scope_sees_only_the_conflicts_over_the_spaces_it_reaches() {
         "a pooled space is reached through its parent"
     );
 }
+
+/// The spaces another machine lists that a caller answers yes for: those
+/// below its own space or a space its command was granted, that granted
+/// space among them, and every one where it takes every space.
+#[test]
+fn a_caller_answers_for_the_spaces_below_its_own_and_its_granted_ones() {
+    let directory = Directory {
+        spaces: vec![
+            listed("child", Some("mine")),
+            listed("granted", None),
+            listed("below-granted", Some("granted")),
+            listed("aside", None),
+        ],
+        ..Directory::default()
+    };
+    let reached: HashSet<SpaceId> = ["mine", "granted"]
+        .into_iter()
+        .map(|id| SpaceId::from(id.to_owned()))
+        .collect();
+    let mut answered: Vec<String> = (reached_in(&directory, Some(&reached)).iter())
+        .map(SpaceId::to_string)
+        .collect();
+    answered.sort();
+    assert_eq!(answered, ["below-granted", "child", "granted"]);
+    assert_eq!(reached_in(&directory, None).len(), 4);
+}
