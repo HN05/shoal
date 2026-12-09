@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use shoal_protocol::keep_awake::KeepAwake;
+use shoal_protocol::{apps::store::Entry, keep_awake::KeepAwake};
 
 use super::{
     forges,
@@ -294,9 +294,6 @@ pub struct AppStore {
 }
 
 impl AppStore {
-    /// The largest entry the hub's link carries whole.
-    pub const MOST_ENTRY_MIB: u64 = 128;
-
     pub fn max_entry_bytes(&self) -> u64 {
         self.max_entry_mib << 20
     }
@@ -307,9 +304,9 @@ impl AppStore {
 
     pub(crate) fn validate(&self) -> Result<()> {
         anyhow::ensure!(
-            (1..=Self::MOST_ENTRY_MIB).contains(&self.max_entry_mib),
+            (1..=Entry::MOST_MIB).contains(&self.max_entry_mib),
             "machine.app_store.max_entry_mib must be between 1 and {}",
-            Self::MOST_ENTRY_MIB
+            Entry::MOST_MIB
         );
         anyhow::ensure!(
             self.max_app_mib >= self.max_entry_mib,

@@ -361,7 +361,7 @@ fn a_write_refuses_a_body_larger_than_a_read_accepts() {
 
 #[test]
 fn a_body_holds_an_app_entry_of_the_largest_size_the_app_store_allows() {
-    let entry = (shoal_core::config::machine::AppStore::MOST_ENTRY_MIB << 20) as usize;
+    let entry = (shoal_protocol::apps::store::Entry::MOST_MIB << 20) as usize;
     let fields = 64 << 10;
     let stored = bodies::ensure_storable(entry + fields);
     assert!(stored.is_ok(), "{stored:?}");

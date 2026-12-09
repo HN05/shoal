@@ -171,6 +171,12 @@ pub struct Entry {
     pub updated_at: UnixTime,
 }
 
+impl Entry {
+    /// The largest entry the hub's link carries whole, in MiB, which bounds
+    /// the `max_entry_mib` a machine sets.
+    pub const MOST_MIB: u64 = 128;
+}
+
 /// An entry with its bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stored {
