@@ -115,7 +115,8 @@ Free disk is the least free space across the state directory, every
 workspace, and each repository's directory of workspaces, which holds its
 seed. With free disk below `[machine.overload.warning] disk_free_gib`, no agent
 starts beside running work. Turning memory or disk protection off ignores its
-readings here.
+readings here. With memory protection off, starts are not spaced 10 seconds
+apart, and an idle machine gets no exception of its own.
 
 ## Reviews
 

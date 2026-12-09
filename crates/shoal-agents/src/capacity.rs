@@ -202,13 +202,16 @@ impl Room {
         self.fits(Some(expected))
     }
 
-    /// What is left once a command or seed build expected to use
-    /// `expected` starts in this room within one admission pass: less
+    /// What is left once a start expected to use `memory`, or an agent's
+    /// without it, starts in this room within one admission pass: less
     /// memory, and nothing more beside one an idle machine started.
-    pub fn after_measured(self, expected: u64) -> Self {
+    pub fn after_start(self, memory: Option<u64>) -> Self {
         match self {
-            Self::Free { memory, agent } => Self::Free {
-                memory: memory.saturating_sub(expected),
+            Self::Free {
+                memory: left,
+                agent,
+            } => Self::Free {
+                memory: left.saturating_sub(memory.unwrap_or(agent)),
                 agent,
             },
             Self::Idle => Self::Staggered,
@@ -500,10 +503,14 @@ fn sample_disk(
 /// threshold once every warming agent uses what it is expected to and every job
 /// what it has yet to use. Critical or unavailable memory and disk readings
 /// leave none, and unhealthy memory leaves no memory. An idle machine, where
-/// nothing runs or starts, starts one while memory is healthy.
+/// nothing runs or starts, starts one while memory is healthy. With memory
+/// protection off, neither that exception nor the stagger applies.
 pub fn room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
     if blocked(sample, settings) {
         return Room::Held(HeldBy::Reading);
+    }
+    if !settings.memory.enabled {
+        return free_room(sample, agents, settings);
     }
     let idle = agents.warming + agents.settled + agents.jobs + agents.commands == 0;
     if idle && sample.memory == MemoryState::Healthy {

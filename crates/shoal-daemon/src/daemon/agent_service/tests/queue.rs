@@ -36,10 +36,13 @@ pub(crate) async fn register(
         .unwrap()
 }
 
-/// Limit the machine to `limit` agents; host disk must not decide the test.
+/// Limit the machine to `limit` agents, admitted by the count alone: host
+/// disk must not decide the test, and without memory readings no start
+/// waits out the stagger.
 pub(crate) fn limit_globally(manager: &Manager, limit: u32) {
     manager.publish_config(global_config(&format!(
-        "[machine]\nmax_heavy_agents = {limit}\n[machine.overload.disk]\nenabled = false"
+        "[machine]\nmax_heavy_agents = {limit}\n[machine.overload.disk]\nenabled = false\n\
+         [machine.overload.memory]\nenabled = false"
     )));
 }
 

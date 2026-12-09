@@ -232,6 +232,31 @@ fn counts_start_one_entry_a_pass_as_memory_does() {
 }
 
 #[test]
+fn an_unpaced_pass_starts_each_entry_whose_memory_is_left() {
+    let unpaced = |room| Limits {
+        global: Some(5),
+        paced: false,
+        ..dynamic(room)
+    };
+    let queue = [
+        waiting(&[("a1", "a")]).remove(0),
+        job("j1", 4 * GIB),
+        command("build", 2 * GIB),
+        waiting(&[("a2", "a")]).remove(0),
+    ];
+    // Each start takes its memory from what is left: 2 + 4 + 2 of 9 GiB
+    // leaves too little for the second agent.
+    assert_eq!(
+        admit(&[], &queue, &unpaced(free(9 * GIB)), false),
+        ["a1", "j1", "build"]
+    );
+    assert_eq!(
+        admit(&[], &queue, &unpaced(free(20 * GIB)), false),
+        ["a1", "j1", "build", "a2"]
+    );
+}
+
+#[test]
 fn the_forge_is_read_while_any_room_is_left_for_a_job() {
     // Agents have no room; a job's room is that of commands.
     let room = |room| Limits::new(capacity::Room::Staggered, room);

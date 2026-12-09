@@ -437,6 +437,23 @@ fn unread_work_admits_nothing() {
 }
 
 #[test]
+fn without_memory_readings_no_start_waits_for_the_stagger() {
+    let mut settings = Overload::default();
+    settings.memory.enabled = false;
+    let recent = Agents::count([Activity::Starting(Duration::from_secs(1))]);
+    assert!(
+        matches!(room(sample(20 * GIB), recent, &settings), Room::Free { .. }),
+        "a recent start staggers nothing"
+    );
+    // Disk still holds a start beside running work.
+    let low_disk = HostSample {
+        disk_free: Some(settings.warning.disk_free_bytes() - 1),
+        ..sample(20 * GIB)
+    };
+    assert_eq!(room(low_disk, recent, &settings), Room::Held(HeldBy::Disk));
+}
+
+#[test]
 fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
     let settings = Overload::default();
     let room = |activities: &[Activity]| {

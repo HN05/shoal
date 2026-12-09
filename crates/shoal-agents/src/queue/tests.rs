@@ -29,10 +29,13 @@ use crate::{
     stopped_work::PermissionTargets,
 };
 
-/// Limit the machine to `limit` agents; host disk must not decide the test.
+/// Limit the machine to `limit` agents, admitted by the count alone: host
+/// disk must not decide the test, and without memory readings no start
+/// waits out the stagger.
 pub(crate) fn limit_globally(fixture: &Fixture, limit: u32) {
     fixture.configure(&format!(
-        "[machine]\nmax_heavy_agents = {limit}\n[machine.overload.disk]\nenabled = false"
+        "[machine]\nmax_heavy_agents = {limit}\n[machine.overload.disk]\nenabled = false\n\
+         [machine.overload.memory]\nenabled = false"
     ));
 }
 
@@ -1151,6 +1154,7 @@ async fn limit_claude(fixture: &Fixture) -> (SpaceSelector, crate::time::UnixTim
     use shoal_protocol::executions::{ServiceLimit, UpstreamLimit};
     fixture.configure(&format!(
         "[machine]\nmax_heavy_agents = 3\n[machine.overload.disk]\nenabled = false\n\
+         [machine.overload.memory]\nenabled = false\n\
          [machine.proxies.gateway]\nupstream = '{GATEWAY}'\nkey = 'sk-test'\n\
          [machine.agents.claude]\nproxy = 'gateway'\n[agents.claude]\nmodel = 'opus'\n"
     ));

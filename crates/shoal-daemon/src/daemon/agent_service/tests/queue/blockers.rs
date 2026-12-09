@@ -55,7 +55,8 @@ async fn launches_start_once_a_blocker_is_done_at_its_head() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     manager.publish_config(global_config(
-        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false",
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [machine.overload.memory]\nenabled = false",
     ));
     let api = create(&manager, &repo, "api").await;
     // Without a limit a launch that waits for other work still queues.
@@ -99,7 +100,8 @@ async fn launches_blocked_by_a_chat_start_once_it_is_done_or_removed() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     manager.publish_config(global_config(
-        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false",
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [machine.overload.memory]\nenabled = false",
     ));
     let notes =
         crate::daemon::test_support::chat(&manager, "notes", "chat", Some(&repo), None).await;
@@ -144,7 +146,8 @@ async fn issue_blockers_wait_for_closure_or_a_done_workspace_linking_them() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     manager.publish_config(global_config(
-        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false",
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [machine.overload.memory]\nenabled = false",
     ));
     let (closed, linked) = (
         "https://forge.example/team/repo/issues/1",
@@ -201,7 +204,8 @@ async fn done_blockers_on_separate_branches_let_a_launch_start() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     manager.publish_config(global_config(
-        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false",
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [machine.overload.memory]\nenabled = false",
     ));
     let (lower, separate) = (
         create(&manager, &repo, "lower").await,

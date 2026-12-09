@@ -113,6 +113,10 @@ start therefore reserves what a settled agent uses, outside the commands its
 space runs, until its own memory is measured. Admission learns that as the settled agents' average, with
 a floor.
 
+With memory protection off, admission reads no memory, so no start waits for
+its memory to show. A pass then starts every entry that the counts and disk
+allow, each taking its reservation from what is left.
+
 ### The target
 
 Admission aims at the warning thresholds that `load` sets. The user thus picks

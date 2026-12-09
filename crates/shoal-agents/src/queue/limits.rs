@@ -24,6 +24,7 @@ use crate::config::RunLimit;
 use crate::config::overload::Overload;
 use crate::daemon::Daemon;
 use crate::model::HeldBy;
+use rooms::{Rooms, light_hold};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::rank::Band;
 
@@ -53,6 +54,10 @@ pub struct Limits {
     /// their band makes room for them. One whose launch waits among the
     /// entries goes by that launch's ID, which then claims nothing more.
     pub won: Vec<(QueueEntryId, Band)>,
+    /// Whether a pass waits for the next reading after a start, as it does
+    /// while memory protection reads memory. Otherwise each start takes its
+    /// share of the rooms, and the rest of the pass fills what is left.
+    pub paced: bool,
 }
 
 /// The machine's limits on CI jobs, which agents' limits do not count.
@@ -81,6 +86,7 @@ impl Limits {
             givers: Vec::new(),
             budget: None,
             won: Vec::new(),
+            paced: true,
         }
     }
 
@@ -248,18 +254,12 @@ pub fn admit(
     mut recovered: bool,
 ) -> Admission {
     let mut total = occupied.len();
-    // Whether this pass admitted an agent or a job. Measured memory admits
-    // nothing beside it, since the sample predates it.
-    let mut started = false;
-    // Whether this pass admitted an agent or a job, whose memory the
-    // commands' room does not count until the next pass measures it.
-    let mut unmeasured = false;
     let mut used: HashMap<&str, usize> = HashMap::new();
     for repository in occupied.iter().flatten() {
         *used.entry(repository.as_str()).or_default() += 1;
     }
     let mut jobs = limits.jobs.running;
-    let mut measured = limits.measured.clone();
+    let mut rooms = Rooms::new(limits.room.clone(), limits.measured.clone(), limits.paced);
     let mut target = Target::new(limits);
     let mut admission = Admission::default();
     for (id, band) in &limits.won {
@@ -279,15 +279,11 @@ pub fn admit(
                 admission.hold(entry, Some(held));
                 continue;
             }
-            if unmeasured {
-                continue;
-            }
-            if let Err(held) = measured.fits_measured(expected) {
+            if let Err(held) = rooms.fits_command(expected) {
                 admission.hold(entry, held);
                 continue;
             }
-            measured = measured.after_measured(expected);
-            started = true;
+            rooms.start(Some(expected), false);
             recovered &= !after_stop;
             admission.admitted.push(entry.id.clone());
             continue;
@@ -301,11 +297,11 @@ pub fn admit(
                 admission.hold(entry, Some(held));
                 continue;
             }
-            if let Err(held) = measured_fit(&measured, started, |room| room.fits_job(cost)) {
+            if let Err(held) = rooms.fits_job(cost) {
                 admission.hold(entry, held);
                 continue;
             }
-            (started, unmeasured) = (true, true);
+            rooms.start(cost.memory, true);
             jobs += 1;
             admission.admitted.push(entry.id.clone());
             continue;
@@ -361,7 +357,7 @@ pub fn admit(
                 continue;
             }
         };
-        if let Err(held) = measured_fit(&limits.room, started, capacity::Room::fits_agent) {
+        if let Err(held) = rooms.fits_agent() {
             admission.hold(entry, held);
             continue;
         }
@@ -371,7 +367,7 @@ pub fn admit(
             }
             total += 1 - own;
         }
-        (started, unmeasured) = (true, true);
+        rooms.start(None, true);
         // Each healthy interval restarts one stopped agent or one-shot run.
         recovered &= !entry.work.waits_for_recovery();
         if displaces {
@@ -497,28 +493,6 @@ fn never_admits(limits: &Limits, work: Work) -> Option<Unadmittable> {
     none.then_some(Unadmittable::NoHeavyAgents)
 }
 
-/// What holds back a light agent in `room`: only a critical or missing
-/// reading, or low disk beside running work.
-fn light_hold(room: &capacity::Room) -> Option<HeldBy> {
-    match room {
-        capacity::Room::Held(held) => Some(held.clone()),
-        _ => None,
-    }
-}
-
-/// Whether a start fits what measured memory and disk leave in `room`. None
-/// fits beside one this pass `started` already.
-fn measured_fit(
-    room: &capacity::Room,
-    started: bool,
-    fits: impl FnOnce(&capacity::Room) -> Result<(), Unfit>,
-) -> Result<(), Unfit> {
-    match started {
-        true => Err(None),
-        false => fits(room),
-    }
-}
-
 /// What holds back a job's start beside `running` jobs before memory: the
 /// count of `machine.max_jobs`, or else under `dynamic` the busy CPU.
 fn job_hold(limits: &JobLimits, running: u32) -> Option<HeldBy> {
@@ -632,6 +606,7 @@ impl Agents {
                 cpu: (max_jobs == MachineLimit::Dynamic).then(|| self.job_cpu(overload)),
             },
             budget: capacity::budget(sample, counted(), overload),
+            paced: overload.memory.enabled,
             ..Limits::new(room, capacity::measured_room(sample, counted(), overload))
         };
         for id in repositories {
@@ -735,5 +710,6 @@ impl Agents {
     }
 }
 
+mod rooms;
 #[cfg(test)]
 mod tests;

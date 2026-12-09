@@ -1,0 +1,75 @@
+use crate::capacity::{self, JobCost, Room, Unfit};
+
+/// What measured memory and disk leave for the starts of one admission
+/// pass, as each start it admits takes its share.
+pub(super) struct Rooms {
+    agent: Room,
+    /// What is left for a job's, a command's or a seed build's start.
+    measured: Room,
+    /// Whether the pass waits for the next reading after a start, as it does
+    /// while it reads memory.
+    paced: bool,
+    /// Whether the pass admitted a start. Paced, no agent or job starts
+    /// beside it, since the reading predates it.
+    started: bool,
+    /// Whether the pass admitted an agent or a job. Paced, no command starts
+    /// beside it, since commands' room counts its memory only once the next
+    /// pass reads it.
+    unmeasured: bool,
+}
+
+impl Rooms {
+    /// Rooms filled one start a pass where `paced`, or else start by start.
+    pub(super) fn new(agent: Room, measured: Room, paced: bool) -> Self {
+        Self {
+            agent,
+            measured,
+            paced,
+            started: false,
+            unmeasured: false,
+        }
+    }
+
+    pub(super) fn fits_agent(&self) -> Result<(), Unfit> {
+        self.beside_starts()?;
+        self.agent.fits_agent()
+    }
+
+    pub(super) fn fits_job(&self, cost: JobCost) -> Result<(), Unfit> {
+        self.beside_starts()?;
+        self.measured.fits_job(cost)
+    }
+
+    pub(super) fn fits_command(&self, expected: u64) -> Result<(), Unfit> {
+        if self.paced && self.unmeasured {
+            return Err(None);
+        }
+        self.measured.fits_measured(expected)
+    }
+
+    /// Take a start expected to use `memory`, or an agent's start without
+    /// it, from both rooms. `slotted` says it is an agent or a job.
+    pub(super) fn start(&mut self, memory: Option<u64>, slotted: bool) {
+        self.agent = self.agent.clone().after_start(memory);
+        self.measured = self.measured.clone().after_start(memory);
+        self.started = true;
+        self.unmeasured |= slotted;
+    }
+
+    /// What holds back an agent or a job beside the pass's starts.
+    fn beside_starts(&self) -> Result<(), Unfit> {
+        match self.paced && self.started {
+            true => Err(None),
+            false => Ok(()),
+        }
+    }
+}
+
+/// What holds back a light agent in `room`: only a critical or missing
+/// reading, or low disk beside running work.
+pub(super) fn light_hold(room: &Room) -> Unfit {
+    match room {
+        capacity::Room::Held(held) => Some(held.clone()),
+        _ => None,
+    }
+}
