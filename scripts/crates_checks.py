@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 import tomllib
 
-from affected_packages import Workspace, cargo_metadata, changed_paths, under
+from affected_packages import ALL, Workspace, cargo_metadata, changed_paths, under
 
 LOCKFILE = "Cargo.lock"
 # Paths every package's build reads; one ending in `/` is a directory.
@@ -59,16 +59,26 @@ def test_only(workspace, owner, path):
     return TEST_DIRECTORY in parts[:-1] or parts[-1] == TEST_MODULE
 
 
+def build_paths(workspace, paths):
+    """The paths of *paths* that a package's own build reads."""
+    return [path for path in paths
+            if (owner := workspace.owner(path)) is not None and not test_only(workspace, owner, path)]
+
+
 def built(workspace, paths):
     """The sorted packages whose own build changes with *paths*."""
-    return sorted({owner for path in paths
-                   if (owner := workspace.owner(path)) is not None
-                   and not test_only(workspace, owner, path)})
+    return sorted({workspace.owner(path) for path in build_paths(workspace, paths)})
 
 
-def checks(packages, wasm):
-    return [f"check {package}" for package in packages] + [
-        f"wasm {package}" for package in packages if package in wasm]
+def reached(workspace, paths):
+    """The sorted packages whose own build changes with *paths*, and those
+    that depend on them."""
+    affected = workspace.affected(build_paths(workspace, paths))
+    return sorted(workspace.directories) if affected == ALL else affected
+
+
+def checks(musl, wasm):
+    return [f"check {package}" for package in musl] + [f"wasm {package}" for package in wasm]
 
 
 def steps(workspace, wasm, paths, pull_request):
@@ -78,10 +88,15 @@ def steps(workspace, wasm, paths, pull_request):
     if paths is None or touches(paths, JOB):
         return checks(every_package, wasm) + list(MUSL_TESTS)
     dependencies = touches(paths, DEPENDENCIES)
-    packages = built(workspace, paths) if pull_request and not dependencies else every_package
     tests = [test for test, code in MUSL_TESTS.items()
              if touches(paths, code) or (dependencies and not pull_request)]
-    return checks(packages, wasm) + tests
+    if dependencies or not pull_request:
+        return checks(every_package, wasm) + tests
+    # A dependency's change can break a wasm build, such as with code only
+    # Unix builds, that no musl check sees: a PR checks every wasm package
+    # it reaches.
+    return checks(built(workspace, paths),
+                  [package for package in reached(workspace, paths) if package in wasm]) + tests
 
 
 def external_packages(lockfile):

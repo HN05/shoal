@@ -22,8 +22,10 @@ these jobs:
 `crates` runs only what a change needs, which `scripts/crates_checks.py`
 decides. A PR checks alone only the packages whose own build it changes: those
 whose files outside their tests it changes. It leaves out the dependents'
-builds alone, which a dependency's change can break through the features they
-enable. A change to the dependencies checks every package. A change to
+musl builds alone, which a dependency's change can break through the features
+they enable. A dependency's change can also break a wasm build, such as with
+code only Unix builds, which no musl check sees, so a PR checks for wasm every
+marked package whose build it changes or that depends on one. A change to the dependencies checks every package. A change to
 `Cargo.lock` counts only when its external packages change, since an edit that
 only records a member's path dependencies comes with that member's manifest.
 A musl test runs when a change touches the code it tests, and on `main` also

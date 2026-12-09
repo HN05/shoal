@@ -53,6 +53,9 @@ class StepsTests(unittest.TestCase):
         self.assertEqual(pull_request("crates/ids/src/lib.rs", "crates/web/Cargo.toml", "docs/ci.md"),
                          ["check ids", "check web", "wasm web"])
 
+    def test_a_pull_request_checks_the_wasm_packages_it_reaches(self):
+        self.assertEqual(pull_request("crates/ids/src/lib.rs"), ["check ids", "wasm web"])
+
     def test_a_pull_request_leaves_test_files_out(self):
         self.assertEqual(pull_request("crates/ids/src/a/tests.rs", "crates/ids/src/a/tests/b.rs",
                                       "crates/web/tests/web.rs", "tests/integration/hub.rs"), [])
