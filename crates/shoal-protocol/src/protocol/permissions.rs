@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize};
 use super::{Forwarding, Target};
 use crate::space_names::SpaceSelector;
 
-/// Requests for the effective permissions of a space or of an agent's
-/// launch in one.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionMethod {

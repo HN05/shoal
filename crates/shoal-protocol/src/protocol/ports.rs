@@ -4,7 +4,6 @@ use crate::space_names::SpaceSelector;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Requests about a workspace's TCP port reservations.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PortMethod {

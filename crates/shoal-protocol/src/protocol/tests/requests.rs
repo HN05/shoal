@@ -1,5 +1,3 @@
-//! Every request's JSON, as clients and daemons of this protocol version
-//! write it.
 use std::collections::BTreeSet;
 
 use serde::Deserialize;
@@ -7,15 +5,12 @@ use serde::de::{self, Deserializer, Visitor};
 
 use super::*;
 
-/// One request of every variant, spelled as the daemon reads and writes it.
 const REQUESTS: &[&str] = &[
-    // Daemon administration.
     r#""status""#,
     r#""reload_config""#,
     r#"{"slow_units":{"since":1795900000,"machine":"desk"}}"#,
     r#"{"change_log":{"after":81234,"space":"3","class":"journal","limit":500}}"#,
     r#""change_log_records""#,
-    // Repositories.
     r#""list_repositories""#,
     r#""repositories_elsewhere""#,
     r#""repository_listing""#,
@@ -38,7 +33,6 @@ const REQUESTS: &[&str] = &[
     r#"{"kept_branches":{"repository":"app"}}"#,
     r#"{"delete_kept_branches":{"branches":[{"repository_id":"r1","branch":"fix","head":"abc"}]}}"#,
     r#"{"keep_repository_agent_environment":{"repository":"app","environment":{"CODEX_HOME":"/codex"}}}"#,
-    // Workspaces.
     r#"{"open_branch":{"path":null,"repository":"app","branch":"fix","git_profile":null,"base":"main","parent":null}}"#,
     r#"{"create_workspace":{"path":"/work/fix","repository":"app","name":"fix","base":null,"git_profile":"work","parent":"c1"}}"#,
     r#"{"reopen_workspace":{"workspace":"fix"}}"#,
@@ -110,7 +104,6 @@ const REQUESTS: &[&str] = &[
     r#"{"hold_list":{"space":"fix"}}"#,
     r#"{"watch_space_events":{"since":4,"follow":true}}"#,
     r#"{"space_log":{"space":"fix","filter":"entries","limit":50}}"#,
-    // Removal and restore.
     r#""stop_targets""#,
     r#"{"stop_space":{"space":"fix","acknowledge_unproven":false,"launches":"cancel","processes":{"stop":{"requester":42}}}}"#,
     r#"{"check_stop":{"space":"fix"}}"#,
@@ -147,7 +140,6 @@ const REQUESTS: &[&str] = &[
     r#"{"take_commands":{"space":"fix","executions":["e1"]}}"#,
     r#""saved_summaries""#,
     r#"{"restore_checkpoint":{"workspace":"fix","checkpoint":2}}"#,
-    // Assignments and agents.
     r#"{"mark_done":{"space":"fix","cleanup":true,"summary":"No leak"}}"#,
     r#"{"undo_done":{"space":"fix"}}"#,
     r#"{"discard_stopped_agent":{"space":"part","execution":null}}"#,
@@ -178,20 +170,17 @@ const REQUESTS: &[&str] = &[
     r#"{"restart_agent":{"space":"3","restart":{"wait":true,"change":{"set":{"push":"direct"}}}}}"#,
     r#"{"cancel_restart":{"space":"3"}}"#,
     r#"{"resume_agent":{"space":"3","resume":{"executions":["e1","e2"],"now":true,"alone":true,"change":{"set":{"push":"direct"}},"env":{"SHOAL_OUTPUT":"json"}}}}"#,
-    // Executions.
     r#"{"execute":{"space":"fix","wrapper":{"pid":2,"birth":"b"},"kind":"command","agent":null,"recover":false,"reattach":false,"queue_entry":null}}"#,
     r#"{"reattach":{"execution":"e1","wrapper":{"pid":2,"birth":"b"},"child":null,"group_id":2,"scope_token":"t1","agent":null,"recover":false,"running_ms":0}}"#,
     r#""check_merge""#,
     r#""check_unmerge""#,
     r#"{"session_signalled":{"signal":"terminate"}}"#,
-    // Chats.
     r#"{"launch":{"launch":{"target":"app","in":{"space":"3"},"mode":"chat","agent":"claude","task":["Read the build"]}}}"#,
     r#"{"settle":{"launch":{"target":"app","issue":"pick"},"dialogue":{"answers":"picks","starts":"agent","source":"new_branch","terminal":{"focus":true,"attended":true,"shows":true,"hosts":["tmux"],"attaching":["zmx"]}}}}"#,
     r#"{"launch_modes":{"launch":{"target":"app","machine":"laptop"}}}"#,
     r#"{"entering":{"workspace":"fix","reused":true,"launch":{"target":"app"},"terminal":{"here":true}}}"#,
     r#"{"receive_session":{"origin":"https://forge.example/team/app","files":[{"agent":"claude","session":"s1","path":"p/s1.jsonl","size":12}]}}"#,
     r#""chat_root""#,
-    // The agent queue.
     r#"{"queue_agent":{"workspace":"fix","launch":{"agent":null,"prompt":"Fix the build"}}}"#,
     r#""list_queue""#,
     r#""list_queue_everywhere""#,
@@ -210,14 +199,12 @@ const REQUESTS: &[&str] = &[
     r#"{"start_pooled":{"space":"fix"}}"#,
     r#"{"grant_pooled":{"space":"fix","machine":{"named":"desk"}}}"#,
     r#"{"admit_command":{"space":"fix","command":{"named":"test"},"now":true,"admit_as":"after_stop"}}"#,
-    // Demos.
     r#"{"list_demos":{"workspace":null,"purpose":"watch"}}"#,
     r#"{"stop_demos":{"workspace":"fix","name":"web"}}"#,
     r#"{"start_demo":{"workspace":"fix","start":{"name":"site","command":["npm","run","dev"],"overrides":{"preset":"web","scheme":"https","open":"open $PORT","ports":["api"]},"queue":true,"launch":"l1","env":{"SHOAL_ORIGIN":"null"}}}}"#,
     r#"{"record_demo_place":{"workspace":"fix","launch":"l1","place":{"host":"zmx","place":"fix-site"}}}"#,
     r#"{"fail_demo_start":{"workspace":"fix","launch":"l1","error":"no terminal host can start demos"}}"#,
     r#"{"open_demo_stream":{"workspace":"fix","name":"tui","terminal":{"size":{"rows":24,"columns":80},"term":"xterm-256color"}}}"#,
-    // Triggers.
     r#"{"list_triggers":{"context":{"checkout":"r1"}}}"#,
     r#"{"pause_trigger":{"context":null,"name":"triage","paused":true}}"#,
     r#"{"run_trigger":{"context":null,"name":"labelled","request":{"headers":[["X-Forgejo-Event","issues"]],"body":"{}"}}}"#,
@@ -230,7 +217,6 @@ const REQUESTS: &[&str] = &[
     r#"{"rename_hub_member":{"member":"2","name":"desk"}}"#,
     r#""serve_placement""#,
     r#"{"answer_placement":{"number":3,"placement":{"ranked":[{"machine":"m1","reason":"heavy_slot","memory_free":1024}]}}}"#,
-    // Issues and PRs.
     r#"{"link_item":{"space":"fix","kind":"issue","item":"1","relation":"related"}}"#,
     r#"{"relink_space":{"space":"fix","links":{"issues":[{"kind":"issue","url":"https://github.com/o/r/issues/1"}],"prs":[],"opened":[],"related":[],"assignees":[{"url":"https://github.com/o/r/issues/1","account":"agent","added":true}]}}}"#,
     r#"{"unlink_items":{"space":"fix","relation":"assigned","kind":null,"item":null}}"#,
@@ -259,7 +245,6 @@ const REQUESTS: &[&str] = &[
     r#"{"forge_api":{"space":{"space":"fix"},"request":{"method":"GET","path":"repos/{owner}/{repo}","body":null}}}"#,
     r#"{"forge_download":{"space":{"space":"fix"},"url":"https://forge.example/attachments/a1"}}"#,
     r#"{"select_items":{"checkout":"repo","selection":{"kind":null,"input":"12"},"elsewhere":true}}"#,
-    // CI.
     r#"{"check_log":{"space":{"space":"fix"},"selection":{"kind":"pr","input":null},"check":"rust"}}"#,
     r#"{"ci_action":{"space":{"space":"fix"},"item":null,"action":"rerun","checks":["rust"]}}"#,
     r#"{"ci_run_action":{"space":{"space":"fix"},"run":"12","action":"cancel","failed":false}}"#,
@@ -269,12 +254,9 @@ const REQUESTS: &[&str] = &[
     r#"{"list_ci_runs":{"repository":"https://forge.example/team/tool","filter":{"branch":null,"workflow":"ci.yml","limit":10}}}"#,
     r#"{"start_ci_run":{"space":{"space":"fix"},"workflow":null,"branch":null,"inputs":{"level":"high"}}}"#,
     r#"{"approve_ci_runs":{"space":{"space":"fix"},"run":null,"pr":"7"}}"#,
-    // Branches on the forge.
     r#"{"list_forge_branches":{"space":{"space":"fix"},"merged":false}}"#,
     r#"{"delete_forge_branches":{"checkout":"repo","repository":"team/tool","branches":["old-fix"],"force":true}}"#,
-    // Reconciliation.
     r#"{"reconcile":{"workspace":null,"options":{"repair":true,"stop":false,"acknowledge_stopped":false,"reclaim":false}}}"#,
-    // Alerts.
     r#"{"list_alerts":{"to":{"space":{"space":"fix"}},"unread_only":false,"limit":50}}"#,
     r#"{"mark_alerts_read":{"alerts":[{"id":1,"seq":5},{"id":2,"seq":6}],"elsewhere":{"desk":[{"id":3,"seq":9}]}}}"#,
     r#""clear_alerts""#,
@@ -286,7 +268,6 @@ const REQUESTS: &[&str] = &[
     r#"{"wait_agent_updates":{"space":"app-chat"}}"#,
     r#"{"updates_waiting":{"space":"fix"}}"#,
     r#"{"agent_session":{"space":"app-chat"}}"#,
-    // Threads.
     r#"{"open_thread":{"name":"Which database?","kind":"question","to":"part","from":"planning"}}"#,
     r#"{"open_comment":{"workspace":"part","name":"Unclear name","body":"Call it retries","severity":"should-fix"}}"#,
     r#"{"close_opened":{"opener":"s1","cause":"removal"}}"#,
@@ -307,14 +288,12 @@ const REQUESTS: &[&str] = &[
     r#"{"current_thread":{"space":"fix"}}"#,
     r#"{"add_edits":{"thread":4,"edits":[12,{"space_number":3,"item":2,"number":"3.2"}]}}"#,
     r#"{"remove_edits":{"thread":4,"space":"fix","edits":[12]}}"#,
-    // Edits.
     r#"{"record_edit":{"edit":{"kind":"edited","path":"/work/fix/lib.rs","hunks":[{"before":3,"lines":{"start":3,"end":4},"removed":["a"],"added":["b"]}]}}}"#,
     r#"{"list_edits":{"filter":{"thread":4,"since":2}}}"#,
     r#"{"edit_diffs":{"filter":{"space":"fix"}}}"#,
     r#"{"claim_edits":{"edits":[12],"thread":4}}"#,
     r#"{"unclaim_edits":{"space":"fix","edits":[12]}}"#,
     r#"{"report_edits":{"paths":["/work/fix/lib.rs"]}}"#,
-    // Approvals.
     r#"{"list_approvals":{"space":null}}"#,
     r#"{"show_approval":{"number":{"space_number":2,"item":7,"number":"2.7"}}}"#,
     r#"{"decide_approval":{"number":{"space_number":2,"item":7,"number":"2.7"},"approve":true,"details":{"reason":"later"}}}"#,
@@ -325,21 +304,17 @@ const REQUESTS: &[&str] = &[
     r#"{"finish_push":{"key":"key","operation":"push","failure":"rejected"}}"#,
     r#"{"authorize_action":{"key":"daemon","action":"shoal daemon restart"}}"#,
     r#"{"authorize_reach":{"action":"shoal stop 3","asking":[{"question":"control","space":"6f1c2c51-0d1e-4c42-9c55-6a4f3c1e2b10"}]}}"#,
-    // Ports.
     r#"{"port_acquire":{"workspace":"fix","name":"web","request":{"port":8080,"env_var":null,"reason":null,"on_conflict":null}}}"#,
     r#"{"port_release":{"workspace":"fix","name":"web"}}"#,
     r#"{"port_overview":{"workspace":"fix"}}"#,
     r#"{"port_catalog":{"workspace":"fix"}}"#,
-    // Secrets.
     r#"{"secret_acquire":{"workspace":"fix","name":"TOKEN","request":{"reason":"deploy","source":null}}}"#,
     r#"{"secret_release":{"workspace":"fix","name":"TOKEN"}}"#,
     r#"{"secret_catalog":{"workspace":"fix"}}"#,
-    // Cooperative resources.
     r#"{"resource_acquire":{"workspace":"fix","request":{"mode":"read","kind":null,"pool":"devices","name":"default","resource":null,"reason":null,"queue":true}}}"#,
     r#"{"resource_release":{"workspace":"fix","pool":"devices","name":"default"}}"#,
     r#"{"resource_overview":{"workspace":"fix"}}"#,
     r#"{"resource_catalog":{"workspace":"fix"}}"#,
-    // Simulators.
     r#"{"sim_catalog":{"workspace":"fix"}}"#,
     r#"{"sim_overview":{"workspace":null}}"#,
     r#"{"sim_list":{"workspace":"fix"}}"#,
@@ -352,13 +327,10 @@ const REQUESTS: &[&str] = &[
     r#"{"sim_acquire":{"workspace":"fix","request":{"request_id":"u1","clean":false,"name":"default","profile":null,"device":null,"runtime":null,"reason":null,"queue":false}}}"#,
     r#"{"sim_release":{"workspace":"fix","name":"default"}}"#,
     r#"{"sim_history":{"workspace":null,"limit":20,"before":null}}"#,
-    // Subscriptions.
     r#"{"subscribe":{"topics":["spaces","threads"]}}"#,
-    // Operations that create a workspace.
     r#"{"start_workspace":{"repository":"app","name":"fix","issue":"https://forge.example/team/app/issues/42","agent":{"agent":"claude","prompt":null}}}"#,
     r#"{"start_creation":{"launch":{"target":"app","branch":"fix","parent":"3"},"below":"4"}}"#,
     r#"{"start_child":{"parent":"fix","name":"part","base":"HEAD"}}"#,
-    // Conversions.
     r#"{"convert_to_workspace":{"chat":"app-chat","branch":"fix","issue":"https://forge.example/team/app/issues/42"}}"#,
     r#"{"convert_to_chat":{"workspace":"fix","mode":"plan","agent":{"agent":"codex"}}}"#,
     r#"{"convert_agent":{"space":"fix","agent":{"agent":"codex","model":"gpt-5","permissions":{"set":{"push":"propose"}},"note":"Focus on the failing test"}}}"#,
@@ -379,7 +351,6 @@ fn every_request_keeps_its_json() {
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }
 
-/// A branch creation names its branch, or asks for the PR's head.
 #[test]
 fn a_branch_creation_keeps_its_json() {
     for wire in [
@@ -391,8 +362,6 @@ fn a_branch_creation_keeps_its_json() {
     }
 }
 
-/// Where a started workspace starts sits beside the request's other fields,
-/// so an app's request for a new branch keeps its JSON.
 #[test]
 fn a_workspace_start_keeps_its_json() {
     for wire in [
@@ -461,14 +430,12 @@ fn every_request_has_its_json_above() {
     assert_eq!(sampled.len(), REQUESTS.len(), "one request per variant");
 }
 
-/// The variant names an externally tagged enum declares to serde.
 fn variants<'de, T: Deserialize<'de>>() -> &'static [&'static str] {
     let mut variants: &'static [&'static str] = &[];
     let _ = T::deserialize(VariantProbe(&mut variants));
     variants
 }
 
-/// A deserializer that records the variants it is asked for, then fails.
 struct VariantProbe<'a>(&'a mut &'static [&'static str]);
 
 impl<'de> Deserializer<'de> for VariantProbe<'_> {

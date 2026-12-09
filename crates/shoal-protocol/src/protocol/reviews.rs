@@ -51,7 +51,6 @@ pub enum ReviewMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repository: Option<crate::repository::Selector>,
     },
-    /// Review `id`, else the workspace's newest.
     ShowReview {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workspace: Option<SpaceSelector>,
@@ -86,7 +85,6 @@ impl ReviewMethod {
     }
 }
 
-/// A piece of the JSON of a review response, which the client joins.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct ReviewPiece(pub String);

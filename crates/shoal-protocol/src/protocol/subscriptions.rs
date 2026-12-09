@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use super::{Forwarding, Lifetime, Target};
 use crate::subscriptions::records::Topic;
 
-/// Requests that follow records as they change.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SubscriptionMethod {
@@ -48,7 +47,6 @@ impl SubscriptionMethod {
 }
 
 impl SubscriptionMethod {
-    /// Events are the caller's machine's.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::Subscribe { .. } => Forwarding::Never,

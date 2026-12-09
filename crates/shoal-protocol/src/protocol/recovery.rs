@@ -12,12 +12,9 @@ use shoal_ids::execution_ids::ExecutionId;
 #[serde(transparent)]
 pub struct SavedPiece(pub String);
 
-/// Requests that keep, restore and repair workspace state: checkpoints,
-/// saved work and reconciliation.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RecoveryMethod {
-    /// Keep the workspace's HEAD and unsaved files in a new checkpoint.
     Checkpoint {
         workspace: SpaceSelector,
         name: Option<String>,
@@ -28,13 +25,13 @@ pub enum RecoveryMethod {
         workspace: SpaceSelector,
         after: Option<CheckpointNumber>,
     },
-    /// Return a workspace to one of its checkpoints.
     RestoreCheckpoint {
         workspace: SpaceSelector,
         checkpoint: CheckpointNumber,
     },
-    /// What an existing space saved for `shoal resume`.
-    Saved { space: SpaceSelector },
+    Saved {
+        space: SpaceSelector,
+    },
     /// Claim, for a restore the caller runs, the saved agent or last
     /// session of `execution` in an existing space, with the stopped
     /// commands no other restore holds. The daemon answers with them as the
@@ -46,7 +43,6 @@ pub enum RecoveryMethod {
         execution: ExecutionId,
         claimant: crate::processes::Identity,
     },
-    /// Release what a restore that did not start claimed of `executions`.
     ReleaseSaved {
         space: SpaceSelector,
         executions: Vec<ExecutionId>,
@@ -59,9 +55,7 @@ pub enum RecoveryMethod {
         space: SpaceSelector,
         executions: Vec<ExecutionId>,
     },
-    /// What each visible space that saved anything saved, in brief.
     SavedSummaries,
-    /// Inspect one workspace, or all, and with `options` repair what verifies.
     Reconcile {
         workspace: Option<SpaceSelector>,
         options: ReconcileOptions,

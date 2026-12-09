@@ -43,8 +43,6 @@ pub const EXECUTION_START_TIMEOUT: Duration = Duration::from_secs(30);
 /// on its keepalives while it does.
 pub const PREPARED_EXECUTION_START_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// How long a wrapper waits for the daemon to register an execution of
-/// `kind`.
 pub fn execution_start_timeout(kind: ExecutionKind) -> Duration {
     match kind {
         ExecutionKind::Command => EXECUTION_START_TIMEOUT,

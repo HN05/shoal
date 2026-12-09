@@ -321,7 +321,6 @@ fn v0_26_wrappers_read_the_reason_of_pauses_and_protection_stops() {
     ));
 }
 
-/// A stop names its cause when the daemon gives one, and a removal says so.
 #[test]
 fn stops_carry_their_cause_and_removal() {
     let wire = serde_json::to_value(Control::Stop {
@@ -494,7 +493,6 @@ async fn a_thread_too_large_for_a_frame_arrives_in_pieces_that_join() {
     };
     assert_eq!(*joined, thread);
 
-    // A subscription's record of it arrives the same way.
     let record = crate::subscriptions::records::Record::Thread(Box::new(thread.clone()));
     let response = Response::new(10, Body::RecordChanged(record));
     let mut wire = Vec::new();
@@ -527,7 +525,6 @@ async fn a_list_too_large_for_a_frame_arrives_in_pages_that_join() {
     assert_eq!(joined.id, 7);
     assert_eq!(Vec::<String>::try_from(joined.body).unwrap(), entries);
 
-    // A response that fits is one frame, without the continuation flag.
     let small = Response::new(8, Body::ApiResponse(vec!["one".into()]));
     let frames = small.frames().unwrap();
     assert_eq!(frames.len(), 1);
@@ -540,7 +537,6 @@ async fn a_list_too_large_for_a_frame_arrives_in_pages_that_join() {
     );
 }
 
-/// A ready reply too large for a frame keeps its marks and skipped PRs.
 #[tokio::test]
 async fn ready_outcomes_too_large_for_a_frame_arrive_in_pages() {
     use crate::model::{ReadyMarks, ReadyOutcome, ReviewMark, SkippedPr};
@@ -580,7 +576,6 @@ async fn ready_outcomes_too_large_for_a_frame_arrive_in_pages() {
     assert_eq!(ReadyMarks::from(joined), ready);
 }
 
-/// The spaces a lookup finds arrive in pages when they outgrow a frame.
 #[tokio::test]
 async fn found_spaces_too_large_for_a_frame_arrive_in_pages() {
     use crate::{model::Space, state::WorkspaceState};
@@ -678,6 +673,5 @@ fn an_answer_for_another_machine_names_that_machine_as_keeping_its_alerts() {
     let keepers: Vec<_> = (alerts.iter())
         .map(|alert| alert.machine.as_ref().map(|machine| machine.name.as_str()))
         .collect();
-    // A copy of a third machine's alert stays that machine's.
     assert_eq!(keepers, [Some("laptop"), Some("desk")]);
 }

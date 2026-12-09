@@ -7,7 +7,6 @@ use shoal_ids::space_ids::SpaceId;
 
 use super::{Forwarding, Lifetime, Target};
 
-/// Requests about the agent queue under `max_heavy_agents`.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum QueueMethod {
@@ -23,18 +22,20 @@ pub enum QueueMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pr: Option<crate::forge::items::reference::ItemInput>,
     },
-    /// This machine's queue.
     ListQueue,
     /// Every joined machine's queue, each machine's read through the hub,
     /// with those that cannot answer at once listed as unreachable.
     ListQueueEverywhere,
-    /// The plan a queued start runs.
-    QueuedPlan { entry: QueueEntryId },
+    QueuedPlan {
+        entry: QueueEntryId,
+    },
     /// Open the space of the starting launch `entry` for the agent its
     /// caller runs there now, as admission would for a queued agent. A
     /// workspace must still be ready, with its verified worktree. Answers
     /// with the plan, as [`Self::QueuedPlan`].
-    OpenStart { entry: QueueEntryId },
+    OpenStart {
+        entry: QueueEntryId,
+    },
     /// Cancel a waiting entry, named by ID, of this machine's queue or of
     /// the joined machine `machine`'s; a cancelled restore leaves its agent
     /// stopped.
@@ -59,14 +60,16 @@ pub enum QueueMethod {
     /// else when the limits admit it now. One they do not admit stays
     /// waiting for the queue, which starts it once the caller lets go.
     /// Answers with the entry, starting or waiting.
-    QueueClaim { entry: QueueEntryId },
-    /// The workspace a launch that left the queue started its agent in,
-    /// while the daemon still knows it.
-    StartedLaunch { entry: QueueEntryId },
+    QueueClaim {
+        entry: QueueEntryId,
+    },
+    StartedLaunch {
+        entry: QueueEntryId,
+    },
     /// Keep a starting entry's slot while the connection stays open.
-    QueueHold { entry: QueueEntryId },
-    /// Record the workspace a starting entry opened, or the existing one a
-    /// waiting launch opens, or the chat a launch starts its agent in.
+    QueueHold {
+        entry: QueueEntryId,
+    },
     QueueAttach {
         entry: QueueEntryId,
         space: SpaceSelector,
@@ -110,10 +113,14 @@ pub enum QueueMethod {
     },
     /// Take the start of `space` out of the hub's pool while it still
     /// waits there; refused once a machine claimed it.
-    CancelPooled { space: SpaceSelector },
+    CancelPooled {
+        space: SpaceSelector,
+    },
     /// Claim the CI job of `space`, which waits in the hub's pool, for this
     /// machine, and start it now, regardless of the limits.
-    StartPooled { space: SpaceId },
+    StartPooled {
+        space: SpaceId,
+    },
     /// Grant the start of `space`, while it waits in the hub's pool, to the
     /// machine `machine` names, else to the one the hub's placement policy
     /// picks, which records it and starts its agent at once, regardless of
@@ -126,11 +133,9 @@ pub enum QueueMethod {
     },
 }
 
-/// How a failed launch queued again starts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RetryStart {
-    /// As the queue admits it.
     #[default]
     Queued,
     /// At once, regardless of the limits, which a scoped caller does as its
@@ -217,8 +222,6 @@ impl QueueMethod {
 }
 
 impl QueueMethod {
-    /// The other machine whose queue holds the entry the request names, as
-    /// its caller named it.
     pub fn entry_machine(&self) -> Option<&MemberId> {
         match self {
             Self::QueueRemove { machine, .. } | Self::QueueStart { machine, .. } => {
@@ -243,8 +246,6 @@ impl QueueMethod {
         }
     }
 
-    /// The request as the machine whose queue holds its entry handles it,
-    /// naming no machine.
     pub fn on_entry_machine(mut self) -> Self {
         if let Self::QueueRemove { machine, .. } | Self::QueueStart { machine, .. } = &mut self {
             *machine = None;

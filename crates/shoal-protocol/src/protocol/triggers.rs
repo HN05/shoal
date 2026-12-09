@@ -47,8 +47,6 @@ impl TriggerMethod {
 }
 
 impl TriggerMethod {
-    /// A trigger fires on the machine of the space whose repository it is
-    /// in.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::ListTriggers { .. } | Self::PauseTrigger { .. } | Self::RunTrigger { .. } => {

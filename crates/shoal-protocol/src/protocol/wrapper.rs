@@ -1,5 +1,3 @@
-//! The execution wrapper's messages: reattachment, execution events and
-//! the daemon's controls.
 use crate::agent_ends::EndCause;
 use crate::model::Protection;
 use crate::processes::Identity;
@@ -34,7 +32,6 @@ pub struct Reattach {
     pub model: crate::agent::ModelChoice,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<crate::config::modes::ModeName>,
-    /// The permissions `--permission` gives the agent, whatever the mode's.
     #[serde(
         default,
         skip_serializing_if = "crate::config::permissions::PermissionsConfig::is_empty"
@@ -160,7 +157,6 @@ pub struct ScopeMemory {
 }
 
 impl ScopeMemory {
-    /// What `self` and `other`, the records of two runs, recorded together.
     pub fn and(self, other: Self) -> Self {
         Self {
             oom_kills: self.oom_kills.saturating_add(other.oom_kills),
@@ -246,9 +242,7 @@ pub enum Control {
     Saved {
         restorer: crate::executions::Restorer,
     },
-    /// The daemon kept the stopped command for `shoal resume`.
     CommandKept,
-    /// The daemon could not keep the stopped command, for `error`.
     CommandNotKept {
         error: String,
     },
@@ -257,7 +251,6 @@ pub enum Control {
     ChildReleased,
     /// The daemon is shutting down; keep the command running and reattach.
     Detach,
-    /// The plan of an execution whose wrapper registered again.
     Registered {
         plan: Box<crate::model::ExecutionPlan>,
     },

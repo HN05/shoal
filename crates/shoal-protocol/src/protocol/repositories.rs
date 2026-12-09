@@ -4,13 +4,10 @@ use shoal_ids::repository_ids::RepositoryId;
 
 use super::{Forwarding, Lifetime, Target};
 
-/// Requests about registered repositories.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RepositoryMethod {
     ListRepositories,
-    /// The repositories the other joined machines register, with the
-    /// hub's machines, as the hub lists them.
     RepositoriesElsewhere,
     /// The repositories the caller sees on the hub's machines, this
     /// machine's first, one entry per repository. Answers with
@@ -20,7 +17,6 @@ pub enum RepositoryMethod {
         source: crate::repository::Selector,
         name: Option<String>,
         path: Option<std::path::PathBuf>,
-        /// Share it with the other machines of the hub.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         shared: bool,
     },
@@ -52,13 +48,10 @@ pub enum RepositoryMethod {
         repository: crate::repository::Selector,
         name: String,
     },
-    /// Share the repository with the other machines of the hub, or stop
-    /// sharing it.
     ShareRepository {
         repository: crate::repository::Selector,
         shared: bool,
     },
-    /// The repository's local config file, reserving its directory.
     LocalConfigPath {
         repository: crate::repository::Selector,
     },
@@ -66,8 +59,6 @@ pub enum RepositoryMethod {
         repository: crate::repository::Selector,
         changes: Vec<crate::config::edit::Change>,
     },
-    /// Remove the repository on the joined machine `machine` names by its
-    /// name or ID, or on this one.
     RemoveRepository {
         repository: crate::repository::Selector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,8 +68,6 @@ pub enum RepositoryMethod {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         force: bool,
     },
-    /// What removing the repository would remove, on the joined machine
-    /// `machine` names, or on this one.
     PreviewRepositoryRemoval {
         repository: crate::repository::Selector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -95,27 +84,21 @@ pub enum RepositoryMethod {
         #[serde(default)]
         regular_dir: bool,
     },
-    /// Move every repository directory into the configured `root_dir`.
     MoveRepositories {
         #[serde(default)]
         regular_dir: bool,
     },
-    /// Fetch the default branch's remote and fast-forward the local default branch.
     SyncRepository {
         repository: crate::repository::Selector,
     },
-    /// The repositories whose background sync has failed long enough for the inbox.
     FailingSyncs,
     ListBranches {
         repository: crate::repository::Selector,
     },
-    /// Branches removal kept because only they have some commits, only
-    /// those of one repository when a selector names it.
     KeptBranches {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repository: Option<String>,
     },
-    /// Delete kept branches with the commits only they have; all or none.
     DeleteKeptBranches {
         branches: Vec<crate::model::BranchTarget>,
     },

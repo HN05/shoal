@@ -1,4 +1,3 @@
-//! The request envelope and the method each request carries.
 use super::{
     AgentMethod, AlertMethod, AppMethod, ApprovalMethod, AssignmentMethod, BranchMethod,
     ChatMethod, CiMethod, ConfigMethod, ContainerMethod, ConversionMethod, DaemonMethod,
@@ -57,7 +56,6 @@ pub enum Method {
     Operation(Operation),
 }
 
-/// A request that resumes a connection rather than asking a domain.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Reattachment {
@@ -65,7 +63,6 @@ pub enum Reattachment {
     Reattach(Reattach),
 }
 
-/// A request one of the daemon's domains answers, by its domain.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Operation {
@@ -112,7 +109,6 @@ pub enum Operation {
 }
 
 impl Method {
-    /// The request's protocol name, for timing lines.
     pub fn name(&self) -> String {
         name_of(serde_json::to_value(self))
     }
@@ -126,7 +122,6 @@ impl Method {
         }
     }
 
-    /// How long the request keeps its connection.
     pub fn lifetime(&self) -> Lifetime {
         match self {
             Self::Reattach(_) => Lifetime::Resumed,
@@ -145,8 +140,6 @@ impl Method {
         }
     }
 
-    /// Executions, waits and streams, which keep the connection open after
-    /// the request.
     pub fn holds_connection(&self) -> bool {
         self.lifetime() != Lifetime::Reply
     }
@@ -158,7 +151,6 @@ impl Method {
     }
 }
 
-/// The protocol name of a request spelled as `spelled`.
 pub fn name_of(spelled: serde_json::Result<serde_json::Value>) -> String {
     match spelled {
         Ok(serde_json::Value::String(name)) => name,
@@ -276,7 +268,6 @@ impl From<Operation> for Method {
     }
 }
 
-/// Each domain's requests convert into the operation and call carrying them.
 macro_rules! from_domains {
     ($($variant:ident($method:ty)),+ $(,)?) => {$(
         impl From<$method> for Operation {
@@ -336,7 +327,6 @@ from_domains!(
     Machine(MachineMethod),
 );
 
-/// How long a request keeps its connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lifetime {
     /// Until the reply.

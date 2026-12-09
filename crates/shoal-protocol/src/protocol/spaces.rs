@@ -4,11 +4,9 @@ use serde::{Deserialize, Serialize};
 use super::{Forwarding, Lifetime, Target};
 use crate::space_names::SpaceSelector;
 
-/// Requests about a space of either kind.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpaceMethod {
-    /// Every space the caller sees, running or stopped.
     ListSpaces,
     /// How `acting`, the request a picker offers spaces for, judges each
     /// space of this machine the caller sees, in pages.
@@ -29,13 +27,9 @@ pub enum SpaceMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         acting: Option<Box<super::Operation>>,
     },
-    /// The spaces, on every machine the caller reaches, whose own work an
-    /// item is, or this machine's workspaces that hold a resource.
     FindSpaces {
         target: crate::model::SpaceTarget,
     },
-    /// Where the space `space` names runs: here, or on the other joined
-    /// machine the hub lists it on, among the spaces the caller sees.
     LocateSpace {
         space: SpaceSelector,
     },
@@ -84,7 +78,6 @@ pub enum SpaceMethod {
     IssueScope {
         space: SpaceSelector,
     },
-    /// Revoke `token`, which [`Self::IssueScope`] issued for `space`.
     RevokeScope {
         space: SpaceSelector,
         token: crate::scope_tokens::ScopeToken,

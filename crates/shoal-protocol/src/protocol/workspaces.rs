@@ -8,18 +8,15 @@ use crate::forge::numbers::PullNumber;
 use crate::space_names::SpaceSelector;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 
-/// The branch `shoal branch create` gives a workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NewBranch {
-    /// A branch of its own, of this name.
     Named(String),
     /// `pr-<number>`, which pushes to the head branch of the fork PR the
     /// workspace is at.
     PullHead,
 }
 
-/// Requests that create, inspect and change workspaces.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkspaceMethod {
@@ -46,12 +43,9 @@ pub enum WorkspaceMethod {
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
     },
-    /// Reopen the existing `workspace` for a launch in it, never creating one.
     ReopenWorkspace {
         workspace: SpaceSelector,
     },
-    /// Create a workspace on a new branch in the repository of the space
-    /// `parent`, as its child.
     CreateChild {
         parent: SpaceSelector,
         name: String,
@@ -59,8 +53,6 @@ pub enum WorkspaceMethod {
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
     },
-    /// Create a workspace at a commit, without a branch: a child of the
-    /// space `parent`, or without one of the caller's own space.
     CreateCommitWorkspace {
         repository: crate::repository::Selector,
         parent: Option<SpaceSelector>,
@@ -84,20 +76,15 @@ pub enum WorkspaceMethod {
         path: std::path::PathBuf,
         copy: bool,
     },
-    /// Rename the workspace's Git branch, leaving the space's name alone.
     RenameBranch {
         workspace: SpaceSelector,
         branch: String,
     },
-    /// Give a workspace at a commit a new branch at its HEAD.
     CreateBranch {
         workspace: SpaceSelector,
         branch: NewBranch,
     },
-    /// Git worktrees under repositories' Shoal directories that no
-    /// workspace owns; in pages.
     UntrackedWorktrees,
-    /// Record or clear the workspace whose branch this one builds on.
     SetBaseWorkspace {
         workspace: SpaceSelector,
         base: Option<String>,
@@ -105,9 +92,6 @@ pub enum WorkspaceMethod {
     InspectWorkspace {
         workspace: SpaceSelector,
     },
-    /// The workspace a copy takes its files from, as `source` names it: a
-    /// ready one for its current files, or with a checkpoint any one, or a
-    /// removed one, with its repository.
     CopyOrigin {
         source: CopySource,
     },
@@ -124,15 +108,11 @@ pub enum WorkspaceMethod {
         workspace: SpaceSelector,
         branch: BranchName,
     },
-    /// Commit the revert of `merged`'s merge on the workspace's branch with
-    /// `message`, abandoning one that conflicts.
     RevertMerge {
         workspace: SpaceSelector,
         merged: Box<crate::forge::items::revert::MergedPull>,
         message: String,
     },
-    /// Bring the workspace up to date with what it was made from, unless it
-    /// holds work of its own.
     RefreshWorkspace {
         workspace: SpaceSelector,
     },
@@ -149,15 +129,12 @@ pub enum WorkspaceMethod {
     CreatePendingWorktree {
         workspace: SpaceSelector,
     },
-    /// One effective hook, resolved against the directory where it runs.
     WorkspaceHook {
         workspace: SpaceSelector,
         kind: HookKind,
     },
 }
 
-/// What a new workspace leaves out, for workspaces on a branch and at a
-/// commit alike.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CreationOptions {
     /// The new workspace's name, which otherwise derives from what it is
@@ -177,25 +154,20 @@ pub struct CreationOptions {
 }
 
 impl CreationOptions {
-    /// Whether it leaves nothing out, which requests then do not spell.
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
 }
 
-/// Where a workspace at a commit starts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CommitStart {
     /// A revision as `--base` names it; `None` for the default branch.
     Revision(Option<String>),
     PullHead(PullHead),
-    /// A copy of another workspace, at its HEAD.
     Copy(CopySource),
 }
 
-/// The workspace a new one copies: its current files, or one of its
-/// checkpoints, of a live or a removed workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CopySource {
     /// The workspace's number, name or ID; a removed workspace's name or
@@ -205,16 +177,12 @@ pub struct CopySource {
     pub checkpoint: Option<CheckpointNumber>,
 }
 
-/// The workspace a copy takes its files from, live or removed, and its
-/// repository.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CopyOrigin {
     pub workspace: shoal_ids::space_ids::SpaceId,
     pub repository: shoal_ids::repository_ids::RepositoryId,
 }
 
-/// PR `number`'s head, which `origin` serves under `reference`, expected at
-/// `commit`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PullHead {
     pub number: PullNumber,

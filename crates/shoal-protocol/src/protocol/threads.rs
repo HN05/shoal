@@ -10,7 +10,6 @@ use crate::threads::{
 };
 use shoal_ids::space_ids::SpaceId;
 
-/// Requests about threads.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadMethod {
@@ -58,7 +57,6 @@ pub enum ThreadMethod {
         /// Files to send with it by absolute path, which the daemon copies.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<crate::files::NewFile>,
-        /// Places in code it points at.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         code: Vec<NewCodeRef>,
         /// Edits it points at, bare numbers of the space it is posted
@@ -100,8 +98,6 @@ pub enum ThreadMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<SpaceSelector>,
     },
-    /// Resolve the thread with `outcome` and its data, or reopen it
-    /// without one.
     ResolveThread {
         thread: ThreadNumber,
         #[serde(flatten)]
@@ -111,8 +107,6 @@ pub enum ThreadMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<SpaceSelector>,
     },
-    /// The threads the space takes part in, else those the caller may read,
-    /// only those whose turn is the user's with `for_user`.
     ListThreads {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
@@ -132,32 +126,24 @@ pub enum ThreadMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<SpaceSelector>,
     },
-    /// Deliver the thread's new posts to the space's agent.
     LinkThread {
         space: SpaceSelector,
         thread: ItemNumber,
     },
-    /// Stop delivering them.
     UnlinkThread {
         space: SpaceSelector,
         thread: ItemNumber,
     },
-    /// From now on the edits of the space's agent are for the thread
-    /// `thread`, or for none without one.
     SwitchThread {
         space: SpaceSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         thread: Option<ThreadNumber>,
     },
-    /// The thread the edits of the space's agent are for now.
     CurrentThread {
         space: SpaceSelector,
     },
-    /// Put the edits `edits` names into the thread, out of any other.
     AddEdits {
         thread: ThreadNumber,
-        /// The space whose numbers bare ones name, the caller's own by
-        /// default.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
         edits: Vec<crate::edits::EditNumber>,

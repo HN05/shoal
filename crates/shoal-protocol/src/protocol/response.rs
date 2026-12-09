@@ -1,4 +1,3 @@
-//! The response envelope, its bodies and the errors they carry.
 use super::{
     DaemonStatus, DownloadPiece, Exited, ReviewPiece, VERSION, ViewPiece, WaitingUpdates,
     WokenTurn, Work, byte_pieces, chats, frame, frame_pages, operations,
@@ -68,7 +67,6 @@ impl Response {
         Ok(frames)
     }
 
-    /// Append `page`, the next frame of this paged response.
     pub fn join(&mut self, page: Self) -> Result<()> {
         anyhow::ensure!(
             page.id == self.id,
@@ -80,7 +78,6 @@ impl Response {
     }
 }
 
-/// Whether every one of `frames` fits in a frame.
 fn all_fit(frames: &[Response]) -> Result<bool> {
     for frame in frames {
         if !fits(frame)? {
@@ -90,7 +87,6 @@ fn all_fit(frames: &[Response]) -> Result<bool> {
     Ok(true)
 }
 
-/// Whether `response` fits in a frame.
 fn fits(response: &Response) -> Result<bool> {
     match frame(response) {
         Ok(_) => Ok(true),
@@ -113,29 +109,15 @@ shoal_states::open_enum! {
         ScopeDenied => "scope_denied",
         OperationFailed => "operation_failed",
         ExecutionFailed => "execution_failed",
-        /// Stopping needs the user to confirm that an execution Shoal cannot
-        /// prove ended did.
         UnprovenStop => "unproven_stop",
-        /// The workspace a start goes into has a stopped or asleep agent,
-        /// which the start replaces only with `--replace`.
         StoppedAgent => "stopped_agent",
-        /// The workspace, repository, link, thread or approval does not exist.
         NotFound => "not_found",
-        /// A workspace, an unfinished rename or a running chat has the name or
-        /// branch.
         NameTaken => "name_taken",
-        /// The workspace is not ready, or its worktree is not verified as its own.
         NotReady => "not_ready",
-        /// Removal would delete unsaved work the caller did not confirm.
         UnsavedWork => "unsaved_work",
-        /// The user denied the approval the request needed.
         ApprovalDenied => "approval_denied",
-        /// The workspace's setup command failed; the workspace is kept as
-        /// failed.
         SetupFailed => "setup_failed",
-        /// The post-setup hook failed; the ready workspace is kept.
         HookFailed => "hook_failed",
-        /// Pushing the workspace's branch failed.
         PushFailed => "push_failed",
         /// The daemon is about to exit and holds back new work; the request
         /// runs once the next daemon answers.
@@ -143,24 +125,11 @@ shoal_states::open_enum! {
         /// The daemon is still starting; the message names the step it runs
         /// and how long it has run.
         Starting => "starting",
-        /// An import failed before it recorded anything of the space, which
-        /// this machine then does not have.
         NotImported => "not_imported",
-        /// The other joined machine a request goes to cannot be reached
-        /// through the hub now, or its answer broke off, as while it or the
-        /// hub restarts.
         MachineUnreachable => "machine_unreachable",
-        /// A write or deletion of an app's entry names a revision the entry
-        /// is no longer at: another one changed it since its writer read it.
         StaleRevision => "stale_revision",
-        /// An operation needs the caller's consent first, which its failure
-        /// asks for.
         Unconfirmed => "unconfirmed",
-        /// A move of the space is recorded, which its worker or Shoal
-        /// finishes before another can start.
         MoveInProgress => "move_in_progress",
-        /// Another space works the issue the request assigns, which the
-        /// caller confirms to share it.
         IssueWorked => "issue_worked",
         /// The machine a start goes to is not connected, so the start never
         /// reached it, and a caller whose placement chose it places it again.
@@ -507,7 +476,6 @@ macro_rules! paged_bodies {
                 })
             }
 
-            /// Append `page`, the next page of this list.
             pub fn extend(&mut self, page: Self) -> Result<()> {
                 match (self, page) {
                     $((Self::$variant(items), Self::$variant(more)) => items.extend(more),)*
@@ -589,7 +557,6 @@ impl TryFrom<Body> for () {
     }
 }
 
-/// A daemon failure, retaining its wire code and message for callers to inspect.
 #[derive(Debug)]
 pub struct RemoteError {
     pub code: ErrorCode,

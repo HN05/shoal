@@ -1,4 +1,3 @@
-//! The daemon's status.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -9,38 +8,25 @@ pub struct DaemonStatus {
     pub uptime_secs: u64,
     pub managed: bool,
     pub unread_notifications: u64,
-    /// Directories whose file access stalls now.
     #[serde(default)]
     pub access_stalls: Vec<AccessStall>,
-    /// Why automatic cleanup is failing other than in a workspace, or has
-    /// stalled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleanup_error: Option<String>,
-    /// The hub role the daemon takes, none when it neither is the hub nor
-    /// joined one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hub: Option<crate::hub::HubRole>,
-    /// Since when the user paused this machine, none while it is not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused: Option<crate::time::UnixTime>,
-    /// The `keep_awake` level of this machine and its caffeine.
     pub keep_awake: crate::caffeine::KeepAwakeState,
-    /// The limit on the memory Shoal's work holds together.
     pub work_memory: WorkMemoryLimit,
 }
 
 shoal_states::states! {
-    /// What sets the limit on Shoal's work memory.
     MemoryLimitSource {
-        /// `[machine] load`, as `memory_limit` is left out.
         Load => "load",
-        /// `[machine] memory_limit`.
         Config => "config",
     }
 }
 
-/// The limit in effect on the memory Shoal's work holds together, and what
-/// sets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkMemoryLimit {
     /// The limit in bytes; none without a limit, or for a share of RAM that
@@ -56,7 +42,6 @@ pub struct WorkMemoryLimit {
     pub slice: Option<SliceMemoryCap>,
 }
 
-/// The memory above which the kernel throttles Shoal's work slice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SliceMemoryCap {
     /// The cap in bytes; none for a slice the kernel never throttles.
@@ -79,15 +64,12 @@ pub struct AccessStall {
     /// The directory holding the checked path, whose other paths' checks
     /// skip it meanwhile.
     pub directory: std::path::PathBuf,
-    /// The path whose check stalled first.
     pub path: std::path::PathBuf,
     pub since: crate::time::UnixTime,
-    /// How the check stalled, such as `did not finish within 30s`.
     pub reason: String,
 }
 
 impl AccessStall {
-    /// What the user reads about the stall.
     pub fn message(&self) -> String {
         let mut message = format!(
             "File access in {} timed out: a check of {} {}. Shoal checks again",

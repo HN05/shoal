@@ -19,7 +19,6 @@ fn downloads_stop_when_their_client_hangs_up() {
 
 #[test]
 fn reads_that_finish_work_run_to_the_end() {
-    // Planning moves first finishes an interrupted one.
     let plan = RepositoryMethod::PlanRepositoryMoves {
         root: None,
         regular_dir: false,

@@ -5,8 +5,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::move_tickets::MoveTicket;
 
-/// What a stop at the user's request does with the agent launches waiting
-/// to start in the workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum QueuedLaunches {
@@ -18,8 +16,6 @@ pub enum QueuedLaunches {
     Keep,
 }
 
-/// What a stop at the user's request does with the workspace's processes
-/// Shoal does not track, which nothing saves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UntrackedProcesses {
@@ -34,34 +30,24 @@ pub enum UntrackedProcesses {
     Keep,
 }
 
-/// Which package a machine holds for what reads it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum HeldPackageOf {
-    /// A copy's, which goes once read.
     Copy,
     /// That of the move this ticket names, and of no later move of the
     /// space.
     Move(MoveTicket),
 }
 
-/// Requests that stop, remove, clean up, export and restore spaces.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RemovalMethod {
-    /// The spaces `stop --all` stops.
     StopTargets,
-    /// Stop the agents and commands of `space`, saving them for
-    /// `shoal resume`.
     StopSpace {
         space: SpaceSelector,
-        /// The caller confirmed that executions Shoal cannot prove ended did.
         #[serde(default)]
         acknowledge_unproven: bool,
-        /// What becomes of the agent launches waiting to start in it, which
-        /// the answer lists when the stop cancels them.
         launches: QueuedLaunches,
-        /// What becomes of its untracked processes, which the answer counts.
         processes: UntrackedProcesses,
     },
     /// Refuse now what stopping `space` would refuse, so that a batch
@@ -103,32 +89,22 @@ pub enum RemovalMethod {
         space: SpaceSelector,
         unsaved: UnsavedWork,
     },
-    /// Fold a space into one above it, which takes its work and records,
-    /// then remove it as `StartRemoval` does.
     AbsorbSpace(Box<crate::absorb::Absorb>),
-    /// Remove idle and merged cleanup candidates without waiting for their
-    /// idle delay, and empty shared caches nothing is using.
     Cleanup {
         dry_run: bool,
         #[serde(flatten)]
         selection: crate::cleanup::Selection,
     },
-    /// The removed spaces the caller may restore.
     RemovedSpaces,
-    /// The removed space `space` names, once the caller may restore it.
     RemovedSpace {
         space: SpaceSelector,
     },
-    /// The removed space `space` names by ID, with the machine that keeps
-    /// its record. Refused where the caller may not restore it.
     LocateRemovedSpace {
         space: SpaceSelector,
     },
     RestoreSpace {
         space: SpaceSelector,
     },
-    /// Delete the agents' session files the restore that opened `space`
-    /// returned, once the caller has put them in place.
     DropRestoredSessions {
         space: SpaceSelector,
     },
@@ -169,8 +145,6 @@ pub enum RemovalMethod {
         /// The move's ticket, which its later steps name and its
         /// destination's claims carry.
         ticket: MoveTicket,
-        /// The operation whose worker packs it, which the daemon started
-        /// under the claim of the move's spaces.
         worker: String,
     },
     /// End `space` here with the spaces below it that its move `ticket`
@@ -192,8 +166,6 @@ pub enum RemovalMethod {
         space: SpaceSelector,
         reason: String,
         ticket: MoveTicket,
-        /// The operation whose worker gives the move up, which the daemon
-        /// started.
         worker: String,
     },
     /// Import a package another Shoal exported. Once the whole package
@@ -206,12 +178,8 @@ pub enum RemovalMethod {
     DeliverMove {
         space: SpaceSelector,
         ticket: MoveTicket,
-        /// The operation whose worker delivers it, which the daemon
-        /// started.
         worker: String,
     },
-    /// Deliver the package of a copy of `space` to the machine `destination`
-    /// names, through the hub.
     DeliverCopy {
         space: SpaceSelector,
         destination: crate::transfer::MachineDestination,
@@ -235,11 +203,8 @@ pub enum RemovalMethod {
     SettleMove {
         space: SpaceSelector,
         ticket: MoveTicket,
-        /// The operation whose worker settles it, which the daemon started.
         worker: String,
     },
-    /// The removal records of the spaces the removal of `space` took that
-    /// `carrying` carries, which its record carries on a move.
     TakenRecords {
         space: SpaceSelector,
         #[serde(default)]
