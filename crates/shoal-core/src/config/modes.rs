@@ -133,6 +133,14 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
             },
         ),
         (ModeName::REVIEW.into(), review_mode()),
+        (
+            ModeName::AUDIT.into(),
+            ModeConfig {
+                branch: Some(false),
+                weight: Some(Weight::Light),
+                ..mode(&ModeName::AUDIT, true, &[], "")
+            },
+        ),
     ])
 }
 
@@ -176,6 +184,10 @@ pub(crate) fn built_in_rules() -> BTreeMap<String, RuleConfig> {
         (
             ModeName::ORCHESTRATE.as_str().to_owned(),
             rule(include_str!("rules/orchestrate.md")),
+        ),
+        (
+            ModeName::AUDIT.as_str().to_owned(),
+            rule(include_str!("rules/audit.md")),
         ),
     ])
     .into_iter()
@@ -345,8 +357,9 @@ pub(crate) fn permission_layers(
 /// The permissions Shoal's mode `name` has where config sets none: a
 /// worker's are the keys' defaults, the modes that coordinate open and
 /// decide their children's issues elsewhere, a reviewer only writes its
-/// review, and `orchestrate` does what the user would and reaches every
-/// space; a mode Shoal does not ship has none.
+/// review, an auditor opens issues but no PRs, and `orchestrate` does what
+/// the user would and reaches every space; a mode Shoal does not ship has
+/// none.
 fn built_in_permissions(name: &ModeName) -> PermissionsConfig {
     match name {
         name if *name == ModeName::ORCHESTRATE => PermissionsConfig::ORCHESTRATING,
@@ -354,6 +367,7 @@ fn built_in_permissions(name: &ModeName) -> PermissionsConfig {
             PermissionsConfig::COORDINATING
         }
         name if *name == ModeName::REVIEW => PermissionsConfig::REVIEWING,
+        name if *name == ModeName::AUDIT => PermissionsConfig::AUDITING,
         _ => PermissionsConfig::default(),
     }
 }

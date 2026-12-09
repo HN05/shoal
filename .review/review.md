@@ -3,7 +3,7 @@
 This brief says how to review a pull request to Shoal. It states no rule of its
 own: `AGENTS.md` holds the rules for writing, testing and documenting code, and
 `docs/design/` the product decisions, one file per subsystem. A code audit
-follows [audit.md](audit.md) instead.
+follows [`.shoal/rules/audit.md`](../.shoal/rules/audit.md) instead.
 
 ## Read the rules first
 

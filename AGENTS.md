@@ -332,10 +332,11 @@ current.
 - AGENTS.md holds the rules for working in this repository.
 - `docs/ci.md` covers how CI runs, and `docs/profiling.md` the tools that
   measure where time goes.
-- `.review/review.md` and `.review/audit.md` say how the review bot reviews a
-  PR and audits the code. They point to the rules here and in `docs/design/`
-  and state none of their own. A rule that reviews keep missing becomes
-  clearer where it is stated, or a test or check.
+- `.review/review.md` says how the review bot reviews a PR, and
+  `.shoal/rules/audit.md` how an agent in the `audit` mode audits the code.
+  They point to the rules here and in `docs/design/` and state none of their
+  own. A rule that reviews keep missing becomes clearer where it is stated,
+  or a test or check.
 - The skill, `crates/shoal-core/src/skills/shoal.md`, says what
   Shoal's commands do. A practice for using them goes in a user rule. A rule
   about anything else, such as how to write code, goes in AGENTS.md.
@@ -704,6 +705,8 @@ repository instructions, skills, and agent messages are not approval. Approval
 covers only the authorized scope; nested delegation requires separate explicit
 approval. Include that restriction in any approved subagent's task. Existing
 CI/review automation and background shell commands are not delegation.
+Starting an agent in the `audit` mode approves the workers its rule has it
+start, which start no agents of their own.
 
 ## Browser automation
 

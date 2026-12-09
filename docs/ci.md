@@ -235,13 +235,8 @@ None of these is a required check.
   names, else Codex, and `review/claude` and `review/codex` combine. A run removes its request label
   as it starts, while `review/none` stays. Claude and Codex use independent
   queues, so one review of each can run at once.
-- `audit.yml` runs a read-only code audit of the whole application with
-  `.review/audit.md`. It has no schedule. Someone dispatches it by hand with a
-  focus (bugs, maintainability, testing, performance or docs) and a ref. It
-  opens one issue per new finding, labelled `audit/<focus>`. A failed or
-  incomplete run opens none.
 
-The review and audit workflows follow review-bot's latest `main` commit.
+The review workflow follows review-bot's latest `main` commit.
 
 `.forgejo/scripts/labels.py` creates the repository's label scheme, which
 `shoal repo labels` lists.

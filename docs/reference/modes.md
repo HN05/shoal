@@ -21,6 +21,7 @@ Shoal ships these modes:
 | `coordinate` | chat | `work`, `chat`, `coordinate` | [carry out the issue through its sub-issues](../../crates/shoal-core/src/config/modes/coordinate.md) | unset | unset |
 | `orchestrate` | chat without a repository | `work`, `chat`, [`orchestrate`](../../crates/shoal-core/src/config/rules/orchestrate.md) | none | `true` | unset |
 | `review` | workspace at a commit, light | `review` | [write a review](../../crates/shoal-core/src/config/modes/review.md) | unset | unset |
+| `audit` | workspace at a commit, light | `work`, [`audit`](../../crates/shoal-core/src/config/rules/audit.md) | none | unset | unset |
 
 Each built-in mode lists a rule of its own name last, and all but `review` list
 `work` first. A repository's
@@ -38,6 +39,7 @@ Shoal also ships these rules:
 - `review` holds the style of a [review](reviews.md#local-reviews), which the
   `review` mode follows.
 - `orchestrate` says what a master session does.
+- `audit` says how an audit runs and how its workers report.
 - `worker`, `chat`, `plan` and `coordinate` have no text of their own.
 
 ## The setup mode
@@ -72,6 +74,22 @@ to what a reviewer is told with `.shoal/rules/review.md`.
 `shoal start --mode review` starts a new reviewer, as
 [`shoal review request`](reviews.md#request-a-review) does. A start's mode
 picker never offers the review mode, since a reviewer needs what it reviews.
+
+## The audit mode
+
+`shoal start --mode audit -- "focus: testing"` audits a repository's code
+with the focus its task names. Its agent is light, and its space is a
+workspace at the default branch's head, or at `--base`, without a branch or
+setup, as [`branch = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
+gives. It splits the code into areas and starts a worker in the `audit` mode
+for each, at the audit's commit, with `--permission issue_open=deny`. Each worker
+attaches its findings to its completion. The audit then opens an issue,
+labelled `audit/<focus>`, for each finding no open issue reports.
+
+Its mode [denies](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#permissions)
+pushing, merging and opening PRs. A repository adds what its audits check with
+`.shoal/rules/audit.md`, and config may change the mode as any other. A
+[timer trigger](triggers.md#timers) runs an audit on a schedule.
 
 ## The root mode
 

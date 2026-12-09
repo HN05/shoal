@@ -281,6 +281,15 @@ impl PermissionsConfig {
         ..Self::KEY_DEFAULTS
     };
 
+    /// The defaults of an auditor, which only reads the code and opens
+    /// issues: it neither pushes nor opens or merges PRs.
+    pub const AUDITING: Self = Self {
+        pr_open: Some(Opening::Deny),
+        merge: Some(Opening::Deny),
+        push: Some(Pushes::Deny),
+        ..Self::KEY_DEFAULTS
+    };
+
     /// The defaults of a mode that orchestrates, which reaches every space
     /// and does what the user would, but proposes what stops every agent.
     pub const ORCHESTRATING: Self = Self {

@@ -37,16 +37,16 @@ fn an_edit_on_one_machine_reaches_every_other_and_a_replaced_edit_stays_as_a_bac
     let laptop = machine(false, "app");
     join(&desk, &hub, "desk");
     write(&desk, "shared.toml", IDLE_30);
-    write(&desk, "shared/modes/audit.md", "Review it.\n");
+    write(&desk, "shared/modes/triage.md", "Review it.\n");
     desk.ok(&["config", "reload"]);
-    reads(&hub, "shared/modes/audit.md", "Review it.\n");
+    reads(&hub, "shared/modes/triage.md", "Review it.\n");
     reads(&hub, "shared.toml", IDLE_30);
     // The laptop's own file, which it never sent, gives way to the hub's.
     let own = "[cleanup.auto]\nidle_minutes = 45\n";
     write(&laptop, "shared.toml", own);
     join(&laptop, &hub, "laptop");
     reads(&laptop, "shared.toml", IDLE_30);
-    reads(&laptop, "shared/modes/audit.md", "Review it.\n");
+    reads(&laptop, "shared/modes/triage.md", "Review it.\n");
     reads(&laptop, "shared.toml.backup", own);
     let alerts = laptop.ok(&["alert", "list", "--unread"]);
     let kept: Vec<_> = (alerts.as_array().unwrap().iter())

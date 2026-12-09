@@ -2702,7 +2702,14 @@ fn start_on_a_terminal_picks_its_mode() {
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(
         modes(&rows),
-        ["worker", "chat", "coordinate", "orchestrate", "plan"],
+        [
+            "worker",
+            "audit",
+            "chat",
+            "coordinate",
+            "orchestrate",
+            "plan"
+        ],
         "{rows}"
     );
     let chats = fixture.ok(&["list", "--chats"]);
@@ -2711,7 +2718,7 @@ fn start_on_a_terminal_picks_its_mode() {
     let (_, rows) = fixture.pick(&["start", "--wait", repo, "--agent", "claude"], "none", "");
     assert_eq!(
         modes(&rows),
-        ["worker", "chat", "coordinate", "plan"],
+        ["worker", "audit", "chat", "coordinate", "plan"],
         "{rows}"
     );
 }

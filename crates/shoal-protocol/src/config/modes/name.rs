@@ -36,6 +36,9 @@ impl ModeName {
     /// above it, in a workspace at the commit it reviews, which
     /// `shoal review request` starts or wakes.
     pub const REVIEW: Self = Self::built_in("review");
+    /// The mode of an auditor, which reads the code at a commit and opens
+    /// issues for what it finds.
+    pub const AUDIT: Self = Self::built_in("audit");
     /// The mode in which an agent writes Shoal's config, which `shoal repo
     /// setup` and `shoal config setup` start. It adds instructions of its own
     /// to the rules of the base mode `shoal-core`'s `setup_base` picks.

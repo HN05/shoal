@@ -57,7 +57,7 @@ async fn a_machine_reports_the_modes_and_default_agent_of_each_repository() {
     let root = tempfile::tempdir().unwrap();
     let hub = stand_in::hub(&root, Config::default()).await;
     let review = "[agent]\ndefault = 'claude'\n\
-                  [modes.audit]\nworktree = false\nlabel = 'audit'\nweight = 'light'\n";
+                  [modes.triage]\nworktree = false\nlabel = 'triage'\nweight = 'light'\n";
     let daemon = StandIn::registering(vec![registered(
         "app",
         "https://example.com/owner/app.git",
@@ -71,9 +71,9 @@ async fn a_machine_reports_the_modes_and_default_agent_of_each_repository() {
         let found = launches.modes.iter().find(|mode| mode.name == name);
         found.map(|mode| (mode.worktree, mode.label.clone(), mode.weight))
     };
-    let labelled = (false, Some("audit".to_owned()), Weight::Light);
-    assert_eq!(mode(app, "audit"), Some(labelled));
-    assert_eq!(mode(&launchable.launches, "audit"), None);
+    let labelled = (false, Some("triage".to_owned()), Weight::Light);
+    assert_eq!(mode(app, "triage"), Some(labelled));
+    assert_eq!(mode(&launchable.launches, "triage"), None);
     assert_eq!(app.default_agent.as_deref(), Some("claude"));
 }
 
@@ -82,12 +82,12 @@ async fn a_machine_reports_a_mode_only_a_global_mode_file_defines() {
     let root = tempfile::tempdir().unwrap();
     let hub = stand_in::hub(&root, Config::default()).await;
     let review = "Review the change.\n";
-    shoal_core::test_support::write_beside_global_config(&hub.paths, "modes/audit.md", review);
+    shoal_core::test_support::write_beside_global_config(&hub.paths, "modes/triage.md", review);
     let daemon = StandIn::registering(Vec::new());
     let launchable = (hub.launchable(&daemon, &mut Origins::default()))
         .await
         .unwrap();
     let modes = &launchable.launches.modes;
     let names: Vec<&str> = modes.iter().map(|mode| mode.name.as_str()).collect();
-    assert!(names.contains(&"audit"), "{names:?}");
+    assert!(names.contains(&"triage"), "{names:?}");
 }

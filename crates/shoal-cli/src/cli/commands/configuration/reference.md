@@ -818,6 +818,7 @@ The built-in modes change these defaults:
   `notifications`, `decide`, `ci_approve`, `pr_review` and
   `control_any_space` to `"direct"`, and `api_writes` and `daemon` to
   `"propose"`.
+- `audit` sets `pr_open`, `merge` and `push` to `"deny"`.
 
 See [mode permissions](../../../../../../docs/reference/modes.md#mode-permissions)
 for how a space's permissions follow from its mode's.

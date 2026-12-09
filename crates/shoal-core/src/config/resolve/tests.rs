@@ -12,8 +12,9 @@ git_profile = 'work'\n\
 [modes.worker]\nworktree = true\nbranch = true\nrepository = true\nrules = ['chat']\ninstructions = 'work'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'worker-next'\n[modes.worker.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nskip_queue = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\nread_any_space = 'propose'\ncontrol_any_space = 'deny'\n[modes.chat]\nworktree = true\nbranch = true\nrepository = true\nrules = ['worker']\ninstructions = 'talk'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'chat-next'\n[modes.chat.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nskip_queue = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\nread_any_space = 'propose'\ncontrol_any_space = 'deny'\n\
 [modes.plan]\nworktree = true\nbranch = true\nrepository = true\nrules = ['review']\ninstructions = 'plan'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'plan-next'\n[modes.plan.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nskip_queue = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\nread_any_space = 'propose'\ncontrol_any_space = 'deny'\n\
 [modes.coordinate]\nworktree = true\nbranch = true\nrepository = true\nrules = ['review']\ninstructions = 'coordinate'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'coordinate-next'\n[modes.coordinate.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nskip_queue = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\nread_any_space = 'propose'\ncontrol_any_space = 'deny'\n\
+[modes.audit]\nworktree = true\nbranch = true\nrepository = true\nrules = ['review']\ninstructions = 'audit'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'audit-next'\n[modes.audit.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nskip_queue = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\nread_any_space = 'propose'\ncontrol_any_space = 'deny'\n\
 [modes.orchestrate]\nworktree = false\nbranch = true\nrepository = false\nrules = ['orchestrate']\ninstructions = 'manage'\nfocus = false\nidle_wake_minutes = 5\nweight = 'light'\nlabel = 'orchestrate-next'\n[modes.orchestrate.permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'deny'\nmerge = 'propose'\npush = 'deny'\napi_writes = 'deny'\ndaemon = 'direct'\nadmin = 'deny'\nskip_queue = 'deny'\nuser_holds = 'deny'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'deny'\npr_review = 'deny'\ntriggers = 'deny'\nread_any_space = 'propose'\ncontrol_any_space = 'deny'\n\
-[rules.work]\ntext = 'work'\n[rules.worker]\ntext = 'agent'\n[rules.chat]\ntext = 'chat'\n[rules.plan]\ntext = 'plan'\n[rules.coordinate]\ntext = 'coordinate'\n[rules.review]\ntext = 'review'\n[rules.orchestrate]\ntext = 'orchestrate'\n\
+[rules.work]\ntext = 'work'\n[rules.worker]\ntext = 'agent'\n[rules.chat]\ntext = 'chat'\n[rules.plan]\ntext = 'plan'\n[rules.coordinate]\ntext = 'coordinate'\n[rules.review]\ntext = 'review'\n[rules.orchestrate]\ntext = 'orchestrate'\n[rules.audit]\ntext = 'audit'\n\
 [terminal]\nfocus = false\nclose_when_done = false\nnested_zmx = true\ndefault_host = 'rex'\n\
 [terminal.herdr]\nenabled = false\ntab_name = '{branch}'\nnew_tab = false\nworkspace_name = 'work'\nclose_when_done = false\nnested_zmx = true\n\
 [terminal.rex]\nenabled = false\nnew_window = false\nplacement = 'split'\nwindow_name = '{branch}'\nsession_name = 'work'\nclose_when_done = false\nnested_zmx = true\n\
@@ -785,4 +786,16 @@ fn agents_never_receive_a_secret_a_webhook_signs_with() {
         ["API_KEY"]
     );
     assert_eq!(settings.secrets.len(), 4);
+}
+
+/// The built-in audit mode starts a light workspace at a commit, whose
+/// agent a repository's `rules/audit.md` reaches.
+#[test]
+fn the_audit_mode_starts_a_light_workspace_at_a_commit() {
+    let settings = stack("", "", "").resolve().unwrap();
+    let audit = &settings.modes[modes::ModeName::AUDIT.as_str()];
+    assert!(audit.worktree && !audit.branch);
+    assert_eq!(audit.weight, modes::Weight::Light);
+    assert_eq!(audit.rules.last().map(String::as_str), Some("audit"));
+    modes::check(&settings.modes, &settings.rules).unwrap();
 }
