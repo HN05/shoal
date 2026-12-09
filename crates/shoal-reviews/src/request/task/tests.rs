@@ -111,10 +111,12 @@ fn the_third_round_asks_about_the_design_with_the_count_and_the_places() {
     let earlier = [
         Review {
             threads: vec![finding(1)],
+            head: Some("c1".into()),
             ..review()
         },
         Review {
             threads: vec![finding(2)],
+            head: Some("c2".into()),
             ..review()
         },
     ];

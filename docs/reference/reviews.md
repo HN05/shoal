@@ -83,7 +83,8 @@ and the files the earlier findings name most. It asks whether those findings
 are symptoms of the design, and whether another approach would remove them.
 The reviewer answers with a design finding, or says in its review's summary
 why the design holds. A request asks nothing when the earlier reviews raised
-no findings, or when `design_check_after = 0` turns the question off.
+no findings, or when `design_check_after = 0` turns the question off. Each
+reviewed commit is one round, whichever agents review it.
 
 ### Findings
 

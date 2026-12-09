@@ -25,7 +25,7 @@ pub(super) fn message(
 ) -> String {
     let mut message = request(id, subject, reviewer);
     message.push_str(&earlier_findings(earlier, message.len()));
-    if let Some(question) = design::question(earlier, design_check_after) {
+    if let Some(question) = design::question(earlier, &subject.head, design_check_after) {
         message.push_str("\n\n");
         message.push_str(&question);
     }

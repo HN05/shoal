@@ -100,7 +100,8 @@ otherwise raises one narrow finding per round, and names the design as their
 cause only when someone asks. The reviewer answers with a design finding, or
 says in its summary why the design holds. The round and the files come from
 the earlier reviews alone, as inputs to the message, so the question carries
-no cap on rounds and no score.
+no cap on rounds and no score. A round is a reviewed commit, so reviewers of
+several agents that review the same commit share its round.
 
 ### Wrong claims are fixed in the rules
 

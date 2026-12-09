@@ -1,17 +1,22 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use crate::reviews::Review;
 use shoal_protocol::threads::Thread;
+use shoal_refs::CommitId;
 
-/// The question a request asks once its round of reviews of the same work
-/// reaches `check_after`: whether the `earlier` reviews' findings are
-/// symptoms of the design, with the round and the files they name most;
-/// none before that round, when the check is off, or when no earlier
-/// review raised a finding.
-pub(super) fn question(earlier: &[Review], check_after: Option<NonZeroU32>) -> Option<String> {
+/// The question a request of a review of `head` asks once its round of
+/// reviews of the same work reaches `check_after`: whether the `earlier`
+/// reviews' findings are symptoms of the design, with the round and the
+/// files they name most; none before that round, when the check is off,
+/// or when no earlier review raised a finding.
+pub(super) fn question(
+    earlier: &[Review],
+    head: &CommitId,
+    check_after: Option<NonZeroU32>,
+) -> Option<String> {
     let first_round = usize::try_from(check_after?.get()).unwrap_or(usize::MAX);
-    let round = earlier.len() + 1;
+    let round = round(earlier, head);
     let findings: Vec<&Thread> = earlier.iter().flat_map(Review::raised).collect();
     if round < first_round || findings.is_empty() {
         return None;
@@ -29,6 +34,17 @@ pub(super) fn question(earlier: &[Review], check_after: Option<NonZeroU32>) -> O
          finding that proposes that approach, or say in your review's summary why the design \
          holds."
     ))
+}
+
+/// The round of a review of `head`: the number of commits it and the
+/// `earlier` reviews cover, so reviewers of other agents that review the
+/// same commit share its round.
+fn round(earlier: &[Review], head: &CommitId) -> usize {
+    let heads: BTreeSet<&CommitId> = (earlier.iter())
+        .filter_map(|review| review.head.as_ref())
+        .chain([head])
+        .collect();
+    heads.len()
 }
 
 /// The files `findings` are about, each with its number of findings, most
