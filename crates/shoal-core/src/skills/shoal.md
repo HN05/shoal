@@ -149,8 +149,9 @@ workspace or a chat, until that work is done. A bare number is an issue; a
 chat without a repository takes an issue's URL. Select a space by its ID and a
 queued agent by its entry's ID. An issue's agent also waits for the issues its
 forge records as blocking it, unless it has a task of its own. A new workspace
-waits as `preparing`, then starts on the done workspace's branch. `blockers` lists what still blocks the
-agent.
+waits as `preparing`. A blocker only holds the agent: the new branch starts
+from the default branch, or from `--base`. `blockers` lists what still blocks
+the agent.
 
 ## Child workspaces
 

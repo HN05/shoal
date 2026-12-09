@@ -57,9 +57,6 @@ pub struct QueueEntry {
     /// between turns, rather than restoring an interrupted one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waits_for_update: bool,
-    /// The branch of the done blocker a started launch builds on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub base: Option<String>,
     /// The CI job a job's entry claims.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<Box<QueuedJob>>,

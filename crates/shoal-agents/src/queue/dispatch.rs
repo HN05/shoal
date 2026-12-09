@@ -323,7 +323,7 @@ impl Agents {
         }
         let mut work = self.waiting_work(daemon, caller).await?;
         self.hold_back_for_exit(&mut work);
-        let bases = self.hold_back_blocked(daemon, &mut work).await?;
+        self.hold_back_blocked(daemon, &mut work).await?;
         let published = self.overload_recovery.published();
         let admission = self
             .fitting_entries(daemon, &work, published.is_some())
@@ -346,9 +346,7 @@ impl Agents {
         };
         let now = UnixTime::now();
         let waits = self.leaving_waits(&work, &granted, agent_memory, now);
-        let starts = self
-            .mark_starting(granted.entries, bases, waits, now)
-            .await?;
+        let starts = self.mark_starting(granted.entries, waits, now).await?;
         self.start_launches(daemon, starts, caller).await
     }
 
@@ -735,13 +733,8 @@ impl Agents {
     }
 
     /// Take the launches that blockers hold back out of the entries of
-    /// `work`, returning the branch each remaining launch with a done
-    /// blocker builds on.
-    async fn hold_back_blocked(
-        &self,
-        daemon: &dyn Daemon,
-        work: &mut WaitingWork,
-    ) -> Result<HashMap<QueueEntryId, String>> {
+    /// `work`.
+    async fn hold_back_blocked(&self, daemon: &dyn Daemon, work: &mut WaitingWork) -> Result<()> {
         let readiness = self.blocker_readiness(daemon).await?;
         let blocked =
             |id: &QueueEntryId| matches!(readiness.get(id), Some(blockers::Readiness::Waiting(_)));
@@ -750,23 +743,16 @@ impl Agents {
             .partition(|entry| blocked(&entry.id));
         work.entries = entries;
         work.blocked = held.into_iter().map(|entry| entry.id).collect();
-        Ok(readiness
-            .into_iter()
-            .filter_map(|(id, readiness)| match readiness {
-                blockers::Readiness::Ready { base } => Some((id, base?)),
-                blockers::Readiness::Waiting(_) => None,
-            })
-            .collect())
+        Ok(())
     }
 
-    /// Mark `admitted` entries starting at `now`, each on its base from
-    /// `bases`, and record the waits of `leaving` that started, returning
+    /// Mark `admitted` entries starting at `now`, and record the waits of
+    /// `leaving` that started, returning
     /// the entries the daemon starts: launches and the restores that carry
     /// a start environment.
     async fn mark_starting(
         &self,
         admitted: Vec<QueueEntryId>,
-        mut bases: HashMap<QueueEntryId, String>,
         mut leaving: Leaving,
         now: UnixTime,
     ) -> Result<Vec<Start>> {
@@ -774,8 +760,8 @@ impl Agents {
             .write(move |tx| {
                 let mut starts = Vec::new();
                 for id in admitted {
-                    let (base, wait) = (bases.remove(&id), leaving.entries.remove(&id));
-                    starts.extend(mark_entry_starting(tx, id, now, base, wait)?);
+                    let wait = leaving.entries.remove(&id);
+                    starts.extend(mark_entry_starting(tx, id, now, wait)?);
                 }
                 record_waits(tx, now, leaving.oneshots)?;
                 Ok(starts)
@@ -783,17 +769,13 @@ impl Agents {
             .await
     }
 
-    /// Mark the waiting `entry` starting on `base` at its caller's request,
+    /// Mark the waiting `entry` starting at its caller's request,
     /// returning its start when the daemon starts it. A move of its space
     /// refuses it, even one recorded since the caller chose it.
-    pub async fn mark_requested_starting(
-        &self,
-        entry: &QueueEntry,
-        base: Option<String>,
-    ) -> Result<Option<Start>> {
+    pub async fn mark_requested_starting(&self, entry: &QueueEntry) -> Result<Option<Start>> {
         let (id, space) = (entry.id.clone(), entry.space_id.clone());
         self.store
-            .write(move |tx| mark_requested(tx, id, space.as_ref(), UnixTime::now(), base))
+            .write(move |tx| mark_requested(tx, id, space.as_ref(), UnixTime::now()))
             .await
     }
 
@@ -941,7 +923,7 @@ async fn job_work(
     }))
 }
 
-/// Mark the waiting entry `id` starting on `base`, recording its `wait`,
+/// Mark the waiting entry `id` starting, recording its `wait`,
 /// and return its start when the daemon starts it. An entry that left the
 /// queue, or that another pass started, is not this pass's to start. One
 /// whose space a move recorded since its admission took keeps waiting,
@@ -950,7 +932,6 @@ fn mark_entry_starting(
     tx: &Write<'_>,
     id: QueueEntryId,
     now: UnixTime,
-    base: Option<String>,
     wait: Option<QueueWait>,
 ) -> Result<Option<Start>> {
     if entry_space_moving(tx, &id)? {
@@ -961,10 +942,7 @@ fn mark_entry_starting(
         Transition::Stale(_) | Transition::Gone => return Ok(None),
     }
     record_waits(tx, now, wait)?;
-    super::store::record::update(tx, &id, |record| {
-        record.seen_at = Some(now);
-        record.base_branch = base.clone();
-    })?;
+    super::store::record::update(tx, &id, |record| record.seen_at = Some(now))?;
     let Some(queued) = super::store::record::get(tx, &id)? else {
         return Ok(None);
     };
@@ -973,20 +951,18 @@ fn mark_entry_starting(
     Ok(env.map(|env| Start { id, name, env }))
 }
 
-/// Mark the waiting entry `id` starting on `base` as
-/// [`mark_entry_starting`] does, refusing it while a recorded move takes
+/// Mark the waiting entry `id` starting as [`mark_entry_starting`] does, refusing it while a recorded move takes
 /// its `space`.
 fn mark_requested(
     tx: &Write<'_>,
     id: QueueEntryId,
     space: Option<&SpaceId>,
     now: UnixTime,
-    base: Option<String>,
 ) -> Result<Option<Start>> {
     if let Some(space) = space {
         shoal_store::ensure_space_not_moving(tx, space)?;
     }
-    mark_entry_starting(tx, id, now, base, None)
+    mark_entry_starting(tx, id, now, None)
 }
 
 /// Whether a recorded move takes the space the entry `id` starts in.

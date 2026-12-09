@@ -234,9 +234,9 @@ agents. It ends by naming that retry.
 A start whose agent waits for other work, as [Blockers](#blockers) says,
 leaves the workspace `preparing` without a worktree. `shoal list` and
 `shoal status` show what it waits for. Once that work is complete, the daemon
-creates the worktree on the done blocker's branch, or from the default branch
-when no blocker leaves one. It then sets the workspace up, and the agent waits
-for that in turn.
+creates the worktree as any start does, from the default branch or from
+`--base`. It then sets the workspace up, and the agent waits for that in
+turn.
 
 With disk protection on, a preparation also waits before it creates the
 worktree while free disk is below `[machine.overload.warning] disk_free_gib`,
@@ -506,22 +506,16 @@ A blocked launch queues even without a limit. It starts once:
 A removed space or queued agent no longer blocks. A commit after `shoal done`
 blocks the launch again. Shoal reads issue state every 30 seconds.
 
-A chat's agent then starts in the chat. A new branch starts from the done
-blocker's branch and stacks on that
-workspace, as with `--base`. The agent so builds on the finished work before
-it merges. With several done blockers, the branch starts from the one whose
-HEAD contains the others. While they are on separate branches, the launch
-waits until all but one have merged and their workspaces are gone.
-
-`--base` and an existing `--branch` keep their own starting point. `--now` and
-`--focus` cannot wait for blockers.
+A blocker only holds the launch. A new branch starts from the default branch,
+or from [`--base`](workspaces.md#base-branch), as any start's does. To build
+on a blocker's work, name its branch with `--base` too. `--now` and `--focus`
+cannot wait for blockers.
 
 On a machine joined to a hub, a start held on spaces of another machine
-starts on that machine, as `--machine` would send it, and stacks there on a
-done blocker's branch. A start that cannot go there, such as one that
-reopens a workspace of the caller's machine, or whose blocking spaces run on
-several machines, is refused, naming the machine each runs on and the
-`--machine` or `shoal move` that brings them together.
+starts on that machine, as `--machine` would send it. A start that cannot go
+there, such as one that reopens a workspace of the caller's machine, or whose
+blocking spaces run on several machines, is refused, naming the machine each
+runs on and the `--machine` or `shoal move` that brings them together.
 
 ## List the queue
 
@@ -608,8 +602,7 @@ Each `entry` gives:
   took from other work, `priority_from` or `tier_from` gives that work's space
   number or launch name in `from` and the `dependency`: `blocked`, `parent`,
   `thread`, `stacked`, `lease` or `serves`. A seed build's rank has `first`
-  set to `seed_build`, which puts it ahead of every priority;
-- `base`, once a launch starts on a blocker's branch.
+  set to `seed_build`, which puts it ahead of every priority.
 
 `shoal list --json` stays a list of workspaces.
 

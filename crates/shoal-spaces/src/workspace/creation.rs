@@ -20,7 +20,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 pub(super) use pending::PendingWorktree;
-pub use pending::{build_pending_in, pending_revisions};
+pub use pending::pending_revisions;
 use rusqlite::params;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_daemon_base::gates;

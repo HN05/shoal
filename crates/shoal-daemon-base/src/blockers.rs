@@ -23,8 +23,8 @@ pub type Lookups = HashMap<Target, Lookup>;
 /// Whether a waiting launch's blockers let it start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Readiness {
-    /// It may start, on the branch of a done blocker that is not merged.
-    Ready { base: Option<String> },
+    /// It may start.
+    Ready,
     /// What still blocks it, by name or URL.
     Waiting(Vec<String>),
 }

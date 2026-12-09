@@ -666,12 +666,6 @@
         "agent": {
           "$ref": "#/$defs/Agent"
         },
-        "base_branch": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "between_turns": {
           "type": "boolean"
         },

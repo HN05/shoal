@@ -15,7 +15,6 @@ pub(super) fn queued() -> Vec<StoredQueued> {
     let full_entry = StoredEntry {
         mode: Some("worker".into()),
         issue_title: Some("Fix the login".into()),
-        base_branch: Some("main".into()),
         seen_at: Some(UnixTime::from_seconds(1_795_721_040)),
         starts_at_once: true,
         cause: Some(EndCause::Pressure {

@@ -969,7 +969,6 @@ pub fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<QueueEntry> {
         queued_by: row.get("scope_space_id")?,
         blockers: Vec::new(),
         waits_for_update: false,
-        base: record.base_branch,
         job: shoal_store::jobs::queued_job(row)?.map(Box::new),
         command: None,
         held_by: None,

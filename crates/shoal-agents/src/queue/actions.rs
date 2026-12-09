@@ -146,11 +146,11 @@ impl Agents {
             entry.state = QueueState::Starting;
             return Ok(entry);
         }
-        let base = self.start_base(daemon, &entry).await?;
+        self.ensure_unblocked(daemon, &entry).await?;
         match self.waiting_wrapper(&entry).await? {
             Some(execution) => self.grant_now(&entry, &execution).await?,
             None => {
-                let start = self.mark_requested_starting(&entry, base).await?;
+                let start = self.mark_requested_starting(&entry).await?;
                 let caller = here.then_some(&entry.id);
                 self.start_launches(daemon, start.into_iter().collect(), caller)
                     .await?;
@@ -164,13 +164,11 @@ impl Agents {
         Ok(entry)
     }
 
-    /// The branch a done blocker gives `entry` to build on, refusing one
-    /// that something still blocks: work whose branch it would build on,
-    /// its setup or the hub's pool.
-    async fn start_base(&self, daemon: &dyn Daemon, entry: &QueueEntry) -> Result<Option<String>> {
+    /// Refuses `entry` while something blocks it: work it waits for, its
+    /// setup or the hub's pool.
+    async fn ensure_unblocked(&self, daemon: &dyn Daemon, entry: &QueueEntry) -> Result<()> {
         match self.blocker_readiness(daemon).await?.remove(&entry.id) {
-            None => Ok(None),
-            Some(Readiness::Ready { base }) => Ok(base),
+            None | Some(Readiness::Ready) => Ok(()),
             Some(Readiness::Waiting(blocked_by)) => bail!(
                 "{} is blocked by {}, which `shoal queue start` cannot skip",
                 entry.name,
@@ -189,7 +187,7 @@ impl Agents {
         );
         // The wrapper reads its grant once it sees the entry starting.
         self.agent_queue.grant_restore(execution, Grant::Queue);
-        if let Err(error) = self.mark_requested_starting(entry, None).await {
+        if let Err(error) = self.mark_requested_starting(entry).await {
             self.agent_queue.revoke_restore(execution);
             return Err(error);
         }

@@ -30,7 +30,6 @@ dependencies = [
     "shoal-core",
     "shoal-daemon-base",
     "shoal-forge-types",
-    "shoal-git",
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",

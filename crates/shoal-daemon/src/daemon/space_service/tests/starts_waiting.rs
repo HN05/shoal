@@ -88,7 +88,7 @@ async fn done(manager: &Manager, workspace: &Workspace) {
 }
 
 #[tokio::test]
-async fn a_blocked_start_creates_its_worktree_on_the_done_blocker_once_it_is_done() {
+async fn a_blocked_start_creates_its_worktree_from_the_default_branch_once_its_blocker_is_done() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     let api = create(&manager, &repo, "api").await;
@@ -122,17 +122,15 @@ async fn a_blocked_start_creates_its_worktree_on_the_done_blocker_once_it_is_don
     assert!(manager.operations.runs_in(&ui.id));
     let ui = read(&manager, &ui).await;
     assert_eq!(ui.preparation_waits, None);
-    assert_eq!(
-        ui.base_workspace.as_ref().map(|base| &base.id),
-        Some(&api.id)
-    );
+    // The blocker only held the start, which builds on none of its work.
+    assert_eq!(ui.base_workspace, None);
     let selector = SpaceSelector::id(&ui.id);
     let created = manager
         .spaces
         .create_pending_worktree(&*manager, &selector)
         .await
         .unwrap();
-    assert!(created.path.join("api").exists());
+    assert!(!created.path.join("api").exists());
 }
 
 #[tokio::test]
@@ -250,7 +248,7 @@ async fn a_release_after_its_agent_was_stopped_keeps_the_preparation_waiting() {
         .unwrap();
     manager
         .spaces
-        .release_preparation(&manager.daemon(), &ui.id, None)
+        .release_preparation(&manager.daemon(), &ui.id)
         .await;
     assert!(!manager.operations.runs_in(&ui.id));
     assert!(read(&manager, &ui).await.preparation_waits.is_some());
@@ -347,44 +345,6 @@ async fn a_pass_that_read_the_wait_before_a_stop_keeps_the_stop() {
         .worktree
         .preparation_waits;
     assert_eq!(waits, Some(PreparationWait::Stopped));
-}
-
-#[tokio::test]
-async fn a_released_preparation_never_stacks_its_blocker_on_itself() {
-    let (temp, manager) = manager().await;
-    let repo = register(&manager, &temp, "repo").await;
-    let api = create(&manager, &repo, "api").await;
-    std::fs::write(api.path.join("api"), "api\n").unwrap();
-    commit(&api.path, "api");
-    let blocker = Blocker::Space(api.id.to_string());
-    let ui = *start(&manager, &repo, "ui", vec![blocker]).await.workspace;
-    // Meanwhile the blocker came to build on the waiting workspace.
-    let ui_selector = SpaceSelector::id(&ui.id).to_string();
-    let api_selector = SpaceSelector::id(&api.id);
-    (manager
-        .spaces
-        .set_base_workspace(&api_selector, Some(ui_selector)))
-    .await
-    .unwrap();
-    done(&manager, &api).await;
-    manager
-        .spaces
-        .start_waiting_preparations(&manager.daemon())
-        .await
-        .unwrap();
-    assert!(manager.operations.runs_in(&ui.id));
-    // It holds the blocker's work without stacking on it.
-    assert_eq!(
-        read(&manager, &ui).await.repository.worktree.base_workspace,
-        None
-    );
-    let selector = SpaceSelector::id(&ui.id);
-    let created = manager
-        .spaces
-        .create_pending_worktree(&*manager, &selector)
-        .await
-        .unwrap();
-    assert!(created.path.join("api").exists());
 }
 
 #[tokio::test]

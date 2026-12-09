@@ -47,11 +47,10 @@ async fn a_launch_blocker_follows_the_workspace_it_opens_until_removal() {
         .unwrap();
     assert_eq!(entry(&fixture, &second.id).await.blockers, ["first"]);
     // A removed blocker leaves nothing to wait for, so the launch starts
-    // from the default branch in the slot the removal freed.
+    // in the slot the removal freed.
     fixture.remove(&opened.id).await;
     dispatch(&fixture).await;
     assert!(started(&second.id));
-    assert_eq!(entry(&fixture, &second.id).await.base, None);
 }
 
 #[tokio::test]

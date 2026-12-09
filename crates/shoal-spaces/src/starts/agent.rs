@@ -36,8 +36,7 @@ pub struct Preparing<L = QueuedLaunch> {
     /// The opened workspace takes it before its preparation starts.
     pub queue_entry: Option<QueueEntryId>,
     /// What `agent` waits for besides the preparation. The preparation waits
-    /// for it too before it creates a new worktree, then creates it on the
-    /// branch of the done blocker that holds the others' work.
+    /// for it too before it creates a new worktree.
     pub blockers: Vec<Blocker>,
     /// Nothing follows the preparation, which then also waits before it
     /// creates a new worktree while disk protection holds back new starts.

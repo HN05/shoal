@@ -728,9 +728,7 @@ follows by its ID.
 
 A preparation that creates a new worktree first waits for the blockers of the
 agent's launch, in a record beside the workspace. It then creates the worktree
-on the branch of the done blocker that holds the others' work, or from the
-default branch when none leaves one. The workspace thus never starts behind
-its blockers.
+as any start does, since a blocker never chooses the base.
 
 A start that nothing follows also waits while disk protection holds back new
 starts.

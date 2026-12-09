@@ -36,7 +36,7 @@ use crate::daemon::{Daemon, Records};
 use crate::starts::waiting::records::WaitRecord;
 pub use branches::NewWorktreeOptions;
 pub use copies::CopyPlace;
-pub use creation::{NewWorkspace, build_pending_in, pending_revisions};
+pub use creation::{NewWorkspace, pending_revisions};
 pub use merge::squash_message;
 pub use ownership::VerifiedWorktree;
 use shoal_store::records::Json;

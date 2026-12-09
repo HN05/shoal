@@ -28,7 +28,6 @@ serde_json.workspace = true
 shoal-core.workspace = true
 shoal-daemon-base.workspace = true
 shoal-forge-types = { workspace = true, features = ["rusqlite"] }
-shoal-git.workspace = true
 shoal-ids = { workspace = true, features = ["rusqlite"] }
 shoal-interface-derive.workspace = true
 shoal-proxy.workspace = true

@@ -1216,8 +1216,7 @@ rule that applies:
 4. A start that reopens a workspace, by its branch or issue, goes to that
    workspace's machine.
 5. A start held on spaces or queued agents goes to the machine they run on,
-   since a machine's queue waits only for its own spaces. It stacks there on
-   a done blocker's branch as on one machine.
+   since a machine's queue waits only for its own spaces.
 6. A start whose space reads other worktrees, with `--read`, goes to their
    machine, since a reader reads only worktrees on its own.
 7. Otherwise the hub's placement policy chooses, among the machines that

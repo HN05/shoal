@@ -1,4 +1,4 @@
-use crate::{daemon::Manager, model::Workspace, state::BlockerKind};
+use crate::{daemon::Manager, state::BlockerKind};
 use crate::{
     daemon::{
         agent_service::tests::queue::{admitted, create, register, request, started},
@@ -12,7 +12,6 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_refs::BranchName;
 
 /// Queue `name` blocked by `blockers` in a repository without agent limits.
 async fn add_blocked(
@@ -51,21 +50,8 @@ async fn space(manager: &Manager, name: &str) -> Blocker {
     Blocker::Space(manager.queued(name).await)
 }
 
-async fn remove(manager: &Manager, workspace: &Workspace) {
-    manager
-        .spaces
-        .remove_selected(
-            manager,
-            &SpaceSelector::id(&workspace.id),
-            UnsavedWork::default(),
-            InspectionPolicy::IncludeDirectoryProcesses,
-        )
-        .await
-        .unwrap();
-}
-
 #[tokio::test]
-async fn launches_start_on_a_blocker_once_it_is_done_at_its_head() {
+async fn launches_start_once_a_blocker_is_done_at_its_head() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     manager.publish_config(global_config(
@@ -105,12 +91,7 @@ async fn launches_start_on_a_blocker_once_it_is_done_at_its_head() {
         .unwrap();
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(started(&ui.id));
-    let ui = entry(&manager, &ui.id).await;
-    assert_eq!(
-        ui.base.as_deref(),
-        Some(api.branch().map(BranchName::as_str).unwrap())
-    );
-    assert!(ui.blockers.is_empty());
+    assert!(entry(&manager, &ui.id).await.blockers.is_empty());
 }
 
 #[tokio::test]
@@ -138,8 +119,6 @@ async fn launches_blocked_by_a_chat_start_once_it_is_done_or_removed() {
         .unwrap();
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(started(&ui.id));
-    // A chat has no branch to build on.
-    assert_eq!(entry(&manager, &ui.id).await.base, None);
 
     // A removed chat no longer blocks.
     let talk = crate::daemon::test_support::chat(&manager, "talk", "chat", Some(&repo), None).await;
@@ -215,14 +194,10 @@ async fn issue_blockers_wait_for_closure_or_a_done_workspace_linking_them() {
         .unwrap();
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(started(&launch.id));
-    assert_eq!(
-        entry(&manager, &launch.id).await.base.as_deref(),
-        Some(fix.branch().map(BranchName::as_str).unwrap())
-    );
 }
 
 #[tokio::test]
-async fn done_blockers_build_on_the_one_that_contains_the_others() {
+async fn done_blockers_on_separate_branches_let_a_launch_start() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     manager.publish_config(global_config(
@@ -236,18 +211,6 @@ async fn done_blockers_build_on_the_one_that_contains_the_others() {
         std::fs::write(workspace.path.join(&workspace.name), "work\n").unwrap();
         commit(&workspace.path, &workspace.name);
     }
-    let upper = manager
-        .create_workspace(
-            &repo.id,
-            "upper".into(),
-            lower.branch().map(ToString::to_string),
-            None,
-            None,
-        )
-        .await
-        .unwrap();
-    std::fs::write(upper.path.join("upper"), "work\n").unwrap();
-    commit(&upper.path, "upper");
     let apart = add_blocked(
         &manager,
         &repo,
@@ -258,7 +221,7 @@ async fn done_blockers_build_on_the_one_that_contains_the_others() {
         ],
     )
     .await;
-    for workspace in [&lower, &separate, &upper] {
+    for workspace in [&lower, &separate] {
         manager
             .spaces
             .mark_space_done(
@@ -270,34 +233,7 @@ async fn done_blockers_build_on_the_one_that_contains_the_others() {
             .await
             .unwrap();
     }
-    // Done blockers admit the launch at once, on the top one.
-    let stacked = manager
-        .agents
-        .queue_add(
-            &*manager,
-            QueueRequest {
-                blockers: vec![
-                    space(&manager, "lower").await,
-                    space(&manager, "upper").await,
-                ],
-                ..request(&manager, &repo, "stacked", false).await
-            },
-        )
-        .await
-        .unwrap();
-    assert!(admitted(&stacked));
-    assert_eq!(
-        stacked.entry.unwrap().base.as_deref(),
-        Some(upper.branch().map(BranchName::as_str).unwrap())
-    );
-    manager.agents.dispatch_queue(&*manager).await.unwrap();
-    // Separate branches wait until all but one have merged and gone.
-    assert!(!started(&apart.id));
-    assert_eq!(
-        entry(&manager, &apart.id).await.blockers,
-        ["lower", "separate"]
-    );
-    remove(&manager, &separate).await;
+    // A blocker only holds the launch, which builds on none of them.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(started(&apart.id));
 }

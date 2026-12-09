@@ -89,9 +89,6 @@ pub struct StoredEntry {
     pub mode: Option<ModeName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue_title: Option<String>,
-    /// The branch a job's workspace builds on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub base_branch: Option<String>,
     /// When its start was last asked for or seen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen_at: Option<UnixTime>,
@@ -118,7 +115,6 @@ impl StoredEntry {
             created_at: at,
             mode: None,
             issue_title: None,
-            base_branch: None,
             seen_at: None,
             starts_at_once: false,
             cause: None,

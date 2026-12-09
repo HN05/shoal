@@ -18,7 +18,6 @@ use shoal_daemon_base::{
     notifications::Notifications, signals::Signals,
 };
 use shoal_forge_types as forge;
-use shoal_git as git;
 use shoal_protocol::{agent, model, paths::Paths, protocol, state, time, validate};
 use shoal_store::Store;
 

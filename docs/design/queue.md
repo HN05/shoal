@@ -654,16 +654,15 @@ under a new entry ID. Nothing an earlier start's worker sends reaches it.
 Admission passes over a launch until its
 [blockers](../reference/queue.md#blockers) clear.
 
-A space clears once it is done at its current HEAD, not once it merges. A new
-workspace's preparation waits for its blockers too, then branches from the done
-blocker and stacks on it. Blocked agents thus start before review, and the
-restack on merge carries them to the default branch. A commit after `shoal
-done` is new work and blocks them again.
+A space clears once it is done at its current HEAD, not once it merges.
+Blocked agents thus start before review. A commit after `shoal done` is new
+work and blocks them again. A new workspace's preparation waits for its
+blockers too.
 
-One launch builds on one branch. Done blockers on separate branches therefore
-wait until all but one merge. A launch without a repository opens no
-worktree, so it builds on none, and its done blockers, of any repository, all
-clear it.
+A blocker only holds a launch and never chooses what it builds on. A launch
+can then wait for work without building on it, and builds on another space's
+work only where its `--base` names that space. Its new branch starts from the
+default branch or from that base, as any start's does.
 
 A launch that blocks another becomes its workspace once it opens one. Removed
 work clears, since nothing is left to wait for.

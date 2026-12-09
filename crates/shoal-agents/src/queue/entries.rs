@@ -676,7 +676,6 @@ fn waiting_commands(
             queued_by: None,
             blockers: Vec::new(),
             waits_for_update: false,
-            base: None,
             job: None,
             command,
             held_by: None,

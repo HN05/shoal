@@ -77,7 +77,6 @@
   {
     "entry": {
       "agent": "claude",
-      "base_branch": "main",
       "between_turns": true,
       "cause": {
         "kind": "pressure",
@@ -167,7 +166,6 @@
     "automatic": true,
     "entry": {
       "agent": "claude",
-      "base_branch": "main",
       "between_turns": true,
       "cause": {
         "kind": "pressure",

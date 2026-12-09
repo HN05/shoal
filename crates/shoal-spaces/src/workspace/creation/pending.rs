@@ -2,10 +2,9 @@
 //! one, which its preparation or the creation that recorded it creates.
 
 use super::super::checkpoints::RestoredFiles;
-use super::{Configured, WorkspaceSource, stack};
+use super::{Configured, WorkspaceSource};
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::model::EventCause;
 use crate::workspace::ownership::CommonDir;
 use crate::{
     config::modes::ModeName,
@@ -15,14 +14,12 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::Connection;
-use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_daemon_base::gates;
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, space_ids::SpaceId,
 };
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_refs::{BranchName, CommitId};
-use shoal_store::Write;
+use shoal_refs::CommitId;
 use shoal_store::transitions::Transition;
 use std::path::PathBuf;
 
@@ -164,22 +161,6 @@ impl PendingWorktree {
 }
 
 impl Spaces {
-    /// `base` is the branch of the done work the agent waited for. Records
-    /// the workspace that owns it as the base, as a start on `--base` does,
-    /// in one transaction once no base change claims their items. A
-    /// workspace that names a base of its own or opens an existing branch
-    /// keeps it.
-    pub async fn build_pending_on(&self, id: &SpaceId, base: BranchName) -> Result<()> {
-        let owner = self.branch_owner(id, &base).await?;
-        let wanted = Wanted::exclusive(ClaimKind::SpaceItems, owner.iter().chain([id]));
-        let id = id.to_owned();
-        (self.claims)
-            .write_unclaimed(wanted, move |tx| {
-                build_pending_in(tx, &id, &base, owner.as_ref())
-            })
-            .await
-    }
-
     /// Records how creation went.
     pub async fn create_pending_worktree(
         &self,
@@ -468,53 +449,6 @@ pub fn pending_revisions(tx: &Connection, repository: &RepositoryId) -> Result<V
         revisions.extend(plan.revisions().into_iter().map(str::to_owned));
     }
     Ok(revisions)
-}
-
-/// [`crate::Spaces::build_pending_on`] in `tx`. `gated` is the workspace
-/// that owned `base`, if any, when the caller took its item claim and that of
-/// `id`. An owner that came to build on the workspace `id` meanwhile is not
-/// made its base, which would make a cycle, though the worktree still holds
-/// its work.
-pub fn build_pending_in(
-    tx: &Write<'_>,
-    id: &SpaceId,
-    base: &BranchName,
-    gated: Option<&SpaceId>,
-) -> Result<()> {
-    let mut pending = rows::read(tx, id)?.context("the workspace already has its worktree")?;
-    let PendingSource::New {
-        base: unset @ None, ..
-    } = &mut pending.source
-    else {
-        return Ok(());
-    };
-    *unset = Some(base.to_string());
-    rows::write(tx, id, &pending)?;
-    match gated_owner(tx, id, base, gated)?.as_ref() {
-        Some(owner) if stack::builds_on(tx, owner, id)? => Ok(()),
-        Some(owner) => stack::stack_on(tx, id, owner, EventCause::Blocker),
-        None => Ok(()),
-    }
-}
-
-/// The workspace that owns `base` in the repository of the workspace `id`
-/// now, which the caller read as `gated` before it took that workspace's
-/// item claim: none once it is gone, and refused once another took the branch.
-fn gated_owner(
-    tx: &Write<'_>,
-    id: &SpaceId,
-    base: &BranchName,
-    gated: Option<&SpaceId>,
-) -> Result<Option<SpaceId>> {
-    let facts = shoal_store::spaces::facts(tx, id)?;
-    let repository =
-        (facts.and_then(|facts| facts.repository)).context("the workspace has a repository")?;
-    let owner = stack::owner(tx, &repository, base)?;
-    ensure!(
-        owner.is_none() || owner.as_ref() == gated,
-        "another workspace took the branch {base} meanwhile; set the base with shoal branch base set"
-    );
-    Ok(owner)
 }
 
 /// None where `files` is `base` itself. Refuses a commit without a base.

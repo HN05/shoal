@@ -1,12 +1,11 @@
 //! The column of `workspaces` that keeps a pending worktree's plan as its
 //! record.
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
 use shoal_refs::CommitId;
-use shoal_store::Write;
 use shoal_store::records::Json;
 use std::path::PathBuf;
 
@@ -92,14 +91,6 @@ pub(super) fn read_if_any(db: &Connection, id: &SpaceId) -> Result<Option<Pendin
         )
         .optional()?
         .flatten())
-}
-
-pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) -> Result<()> {
-    db.execute(
-        "UPDATE workspaces SET pending_plan=?2 WHERE id=?1",
-        params![id, plan_column(Some(plan))],
-    )?;
-    Ok(())
 }
 
 /// What a plan's record holds.

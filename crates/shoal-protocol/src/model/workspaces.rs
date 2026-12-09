@@ -151,8 +151,7 @@ pub struct Base {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "for", rename_all = "snake_case")]
 pub enum PreparationWait {
-    /// The work its agent waits for, by name or URL, on whose done branch
-    /// the worktree is created.
+    /// The work its agent waits for, by name or URL.
     Blockers { blocked_by: Vec<String> },
     /// Free disk space, which is below the warning threshold or unread.
     Disk,

@@ -4,18 +4,16 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_refs::{BranchName, CommitId};
 use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use rusqlite::{Connection, OptionalExtension, params};
 pub use shoal_daemon_base::blockers::{Lookup, Lookups, Readiness, Target};
 
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
 use crate::follow_ups::FollowUps;
-use crate::git;
 use crate::model::Workspace;
 use crate::state::BlockerKind;
 use crate::state::QueueKind;
@@ -32,30 +30,9 @@ pub const STOPPED_BLOCKED: &str =
 #[derive(Debug, Clone)]
 enum Progress {
     Complete,
-    /// Done at its current HEAD, which a launch can build on.
-    Done(Done),
+    /// The workspace of this name is done at its current HEAD.
+    Done(String),
     Waiting(String),
-}
-
-impl Progress {
-    /// As it holds a launch that `stacks` its worktree on a done blocker's
-    /// branch, as one in a repository may. A launch without a repository
-    /// opens no worktree, so a done blocker of any repository is complete
-    /// for it, and never compared with the others' histories.
-    fn for_launch(self, stacks: bool) -> Self {
-        match self {
-            Self::Done(_) if !stacks => Self::Complete,
-            progress => progress,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-struct Done {
-    name: String,
-    branch: BranchName,
-    path: std::path::PathBuf,
-    head: CommitId,
 }
 
 /// A recorded blocker of a waiting launch or a space in `repository`, or in
@@ -205,7 +182,7 @@ impl Agents {
         let recorded = self.store.read(|db| waiting_blockers(db)).await?;
         let mut readiness = HashMap::new();
         for (entry, progress) in self.entry_progress(daemon, recorded).await? {
-            readiness.insert(entry, readiness_of(progress).await?);
+            readiness.insert(entry, readiness_of(progress));
         }
         Ok(readiness)
     }
@@ -229,7 +206,7 @@ impl Agents {
         for blocker in &recorded {
             progress.push(self.progress(daemon, blocker).await?);
         }
-        readiness_of(progress).await.map(Some)
+        Ok(Some(readiness_of(progress)))
     }
 
     /// Let the launches waiting for the setup of `workspace` go, once a
@@ -258,7 +235,6 @@ impl Agents {
         let mut known = HashMap::new();
         let mut entries: HashMap<QueueEntryId, Vec<Progress>> = HashMap::new();
         for (entry, blocker) in recorded {
-            let stacks = blocker.repository.is_some();
             let progress = match known.get(&blocker) {
                 Some(progress) => progress,
                 None => {
@@ -266,10 +242,7 @@ impl Agents {
                     known.entry(blocker).or_insert(found)
                 }
             };
-            entries
-                .entry(entry)
-                .or_default()
-                .push(progress.clone().for_launch(stacks));
+            entries.entry(entry).or_default().push(progress.clone());
         }
         Ok(entries)
     }
@@ -381,7 +354,7 @@ impl Agents {
         };
         Ok(match self.progress(daemon, &recorded).await? {
             Progress::Complete => Some("it is done or removed".into()),
-            Progress::Done(done) => Some(format!("{} is done", done.name)),
+            Progress::Done(name) => Some(format!("{name} is done")),
             Progress::Waiting(_) => None,
         })
     }
@@ -392,20 +365,11 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace: Workspace,
     ) -> Result<Progress> {
-        // Only a workspace on a branch records completions.
-        let (Some(completion), Some(branch)) = (
-            daemon.completions().completion(&workspace.id).await?,
-            workspace.branch().cloned(),
-        ) else {
+        let Some(completion) = daemon.completions().completion(&workspace.id).await? else {
             return Ok(Progress::Waiting(workspace.name.into()));
         };
         match daemon.links().current_head(&workspace).await {
-            Ok(head) if head == completion.head => Ok(Progress::Done(Done {
-                name: workspace.name.into(),
-                branch,
-                path: workspace.repository.worktree.path,
-                head,
-            })),
+            Ok(head) if head == completion.head => Ok(Progress::Done(workspace.name.into())),
             _ => Ok(Progress::Waiting(workspace.name.into())),
         }
     }
@@ -534,50 +498,16 @@ fn forget_blockers(db: &Write<'_>, cleared: &[Target]) -> Result<()> {
     Ok(())
 }
 
-/// Ready when nothing blocks, on the branch of the done blocker whose HEAD
-/// contains every other's; done blockers on separate branches wait
-/// until all but one have merged and gone.
-async fn readiness_of(progress: Vec<Progress>) -> Result<Readiness> {
-    let mut waiting = Vec::new();
-    let mut done = Vec::new();
-    for blocker in progress {
-        match blocker {
-            Progress::Complete => {}
-            Progress::Done(found) => done.push(found),
-            Progress::Waiting(label) => waiting.push(label),
-        }
+/// Ready once nothing blocks it.
+fn readiness_of(progress: Vec<Progress>) -> Readiness {
+    let waiting: Vec<String> = (progress.into_iter())
+        .filter_map(|blocker| match blocker {
+            Progress::Complete | Progress::Done(_) => None,
+            Progress::Waiting(label) => Some(label),
+        })
+        .collect();
+    match waiting.is_empty() {
+        true => Readiness::Ready,
+        false => Readiness::Waiting(waiting),
     }
-    if !waiting.is_empty() {
-        return Ok(Readiness::Waiting(waiting));
-    }
-    if done.is_empty() {
-        return Ok(Readiness::Ready { base: None });
-    }
-    for candidate in &done {
-        if contains_all(candidate, &done).await? {
-            return Ok(Readiness::Ready {
-                base: Some(candidate.branch.clone().into()),
-            });
-        }
-    }
-    Ok(Readiness::Waiting(
-        done.into_iter().map(|done| done.name).collect(),
-    ))
-}
-
-async fn contains_all(candidate: &Done, done: &[Done]) -> Result<bool> {
-    for other in done {
-        let contained = git::is_ancestor(
-            &candidate.path,
-            other.head.as_str(),
-            candidate.head.as_str(),
-            git::isolated_command,
-        )
-        .await
-        .with_context(|| format!("compare {} with {}", candidate.name, other.name))?;
-        if !contained {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }

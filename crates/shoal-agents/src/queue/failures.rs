@@ -410,7 +410,6 @@ fn failed_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<(StoredFailure, Que
         queued_by: failure.scope.clone(),
         blockers: Vec::new(),
         waits_for_update: false,
-        base: None,
         job: None,
         command: None,
         held_by: None,

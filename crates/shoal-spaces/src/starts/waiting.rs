@@ -12,17 +12,15 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Result, bail};
 use rusqlite::{OptionalExtension, params};
-use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_refs::BranchName;
 
 use shoal_store::records::Json;
 
 use crate::{
     model::{PreparationWait, Workspace},
     protocol::operations::{Failure, OperationSpec, Preparation},
-    {blockers::Readiness, log, scope::Caller, workspace::build_pending_in},
+    {blockers::Readiness, log, scope::Caller},
 };
 
 /// `for_agent` when a launch's agent waits to open the workspace.
@@ -33,11 +31,7 @@ pub(super) struct PreparationStart {
 }
 
 enum Gate {
-    /// It may, creating the worktree on `base`, the branch of a done
-    /// blocker, when one leaves it.
-    Open {
-        base: Option<String>,
-    },
+    Open,
     Closed(PreparationWait),
 }
 
@@ -55,8 +49,7 @@ struct Claimed {
 }
 
 impl Spaces {
-    /// Records it waiting, and returns whether it does. One that may start
-    /// creates its worktree on the branch of a done blocker that leaves one.
+    /// Records it waiting, and returns whether it does.
     pub(super) async fn hold_preparation(
         &self,
         daemon: &dyn Daemon,
@@ -68,12 +61,7 @@ impl Spaces {
             .preparation_gate(daemon, &workspace.id, start.for_agent)
             .await?
         {
-            Gate::Open { base } => {
-                if let Some(base) = base {
-                    self.build_pending_on(&workspace.id, base.into()).await?;
-                }
-                Ok(false)
-            }
+            Gate::Open => Ok(false),
             Gate::Closed(waits) => {
                 let scope = caller.space_id.clone().unless_root();
                 (self.record_waiting_preparation(&workspace.id, start, scope, &waits)).await?;
@@ -128,17 +116,17 @@ impl Spaces {
         id: &SpaceId,
         for_agent: bool,
     ) -> Result<Gate> {
-        let base = match daemon.queue().opening_readiness(id).await? {
+        match daemon.queue().opening_readiness(id).await? {
             Some(Readiness::Waiting(blocked_by)) => {
                 return Ok(Gate::Closed(PreparationWait::Blockers { blocked_by }));
             }
-            Some(Readiness::Ready { base }) => base,
+            Some(Readiness::Ready) => {}
             None if for_agent => return Ok(Gate::Closed(PreparationWait::Stopped)),
-            None => None,
-        };
+            None => {}
+        }
         match daemon.queue().disk_holds_back_starts().await? {
             true => Ok(Gate::Closed(PreparationWait::Disk)),
-            false => Ok(Gate::Open { base }),
+            false => Ok(Gate::Open),
         }
     }
 
@@ -159,24 +147,18 @@ impl Spaces {
         {
             Gate::Closed(now) if now == waits => Ok(()),
             Gate::Closed(now) => (self.note_preparation_wait(&workspace, (&waits, &now))).await,
-            Gate::Open { base } => {
-                self.release_preparation(daemon, &workspace, base).await;
+            Gate::Open => {
+                self.release_preparation(daemon, &workspace).await;
                 Ok(())
             }
         }
     }
 
-    /// Creates the worktree on `base` when given. A preparation that cannot
-    /// start fails as one that ran would, which its start's coordinator or
-    /// the user hears of.
-    pub async fn release_preparation(
-        &self,
-        daemon: &Arc<dyn Daemon>,
-        id: &SpaceId,
-        base: Option<String>,
-    ) {
+    /// A preparation that cannot start fails as one that ran would, which
+    /// its start's coordinator or the user hears of.
+    pub async fn release_preparation(&self, daemon: &Arc<dyn Daemon>, id: &SpaceId) {
         let released = async {
-            let Some(Claimed { steps, env, scope }) = self.claim_release(id, base).await? else {
+            let Some(Claimed { steps, env, scope }) = self.claim_release(id).await? else {
                 return Ok(None);
             };
             let caller = Caller::of_space(SpaceId::or_root(scope.as_ref()));
@@ -194,32 +176,11 @@ impl Spaces {
         }
     }
 
-    /// Records the workspace that owns `base` as its base, in one
-    /// transaction once no base change claims their items. A base it cannot take,
-    /// such as one that builds on it, ends the wait all the same, so the
-    /// release fails once.
-    async fn claim_release(&self, id: &SpaceId, base: Option<String>) -> Result<Option<Claimed>> {
-        let base = base.map(BranchName::from);
-        let owner = match &base {
-            Some(base) => self.branch_owner(id, base).await?,
-            None => None,
-        };
-        let wanted = Wanted::exclusive(ClaimKind::SpaceItems, owner.iter().chain([id]));
+    async fn claim_release(&self, id: &SpaceId) -> Result<Option<Claimed>> {
         let (claiming, records) = (id.clone(), self.records.clone());
-        let claimed = (self.claims)
-            .write_unclaimed(wanted, move |tx| {
-                let claimed = claim_waiting(tx, &*records, &claiming)?;
-                if let (Some(_), Some(base)) = (&claimed, &base) {
-                    build_pending_in(tx, &claiming, base, owner.as_ref())?;
-                }
-                Ok(claimed)
-            })
-            .await;
-        if claimed.is_err() {
-            let ending = id.clone();
-            self.store.write(move |db| end_wait(db, &ending)).await?;
-        }
-        claimed
+        (self.store)
+            .write(move |tx| claim_waiting(tx, &*records, &claiming))
+            .await
     }
 
     /// Runs in the scope of the space `scope`.
