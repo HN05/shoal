@@ -31,6 +31,15 @@ use capacity::Measured;
 /// Lets a burst of changes settle into one report.
 pub(crate) const SETTLE: Duration = Duration::from_millis(500);
 
+/// How long a report waits for more changes: none when a wait `asked` for
+/// it, since what the wait needs was committed before it asked.
+fn settling(asked: bool) -> Duration {
+    match asked {
+        true => Duration::ZERO,
+        false => SETTLE,
+    }
+}
+
 /// How long a machine goes without a report before it reports that nothing
 /// changed. The answer brings the numbers the hub changed on its own, as
 /// when another machine ending a space makes this machine's copy the listed
@@ -163,7 +172,7 @@ impl Hub {
                 () = self.reported.asked.notified() => asked = true,
                 () = tokio::time::sleep_until(reported + QUIET) => {}
             }
-            tokio::time::sleep(SETTLE).await;
+            tokio::time::sleep(settling(asked)).await;
             stored.borrow_and_update();
             agents.borrow_and_update();
             let reporting = async {

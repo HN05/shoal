@@ -93,6 +93,12 @@ async fn a_report_read_before_the_wait_does_not_list_the_space() {
     assert!(!hub.listed(&id).await);
 }
 
+#[test]
+fn an_asked_report_goes_at_once_and_a_change_settles_first() {
+    assert_eq!(settling(true), Duration::ZERO);
+    assert_eq!(settling(false), SETTLE);
+}
+
 /// A wait asks for a report though nothing changed, which it would
 /// otherwise wait [`QUIET`] for.
 #[tokio::test]

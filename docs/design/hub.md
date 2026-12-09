@@ -763,6 +763,8 @@ journal names the parent by them, since the machine has no record of it.
 
 A machine that sends another a space below a parent it runs, by a start or
 a move, first waits until the hub took a report it read after the request.
+A report that a wait asks for goes at once, while one for a change first
+waits half a second, so a burst of changes makes one report.
 The other machine checks the parent as the hub lists it, and an earlier
 report may list a parent made just before as still preparing, which takes no
 children.
