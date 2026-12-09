@@ -4,7 +4,7 @@ under Crates, states the rule.
 
 It reads `shoal-cli`'s Rust sources outside their comments, string literals
 and test code. A file `scripts/cli_decisions.toml` lists is exempt, and an
-entry whose file names none of these fails, so the listing only shrinks."""
+entry whose file names none of these fails, so no entry outlives its reads."""
 import re
 import sys
 import tomllib
