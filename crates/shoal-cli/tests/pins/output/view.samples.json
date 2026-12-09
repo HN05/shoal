@@ -42,6 +42,16 @@
         }
       ],
       "created_at": "2026-11-28T12:00:00Z",
+      "dependencies": {
+        "blocked_by": [
+          {
+            "open": true,
+            "title": "Keep the session across restarts",
+            "url": "https://git.example.com/owner/repo/issues/9"
+          }
+        ],
+        "blocks": []
+      },
       "kind": "issue",
       "labels": [
         "area/cli"

@@ -297,6 +297,25 @@
     "CommitId": {
       "type": "string"
     },
+    "DependentItem": {
+      "properties": {
+        "open": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "url",
+        "title",
+        "open"
+      ],
+      "type": "object"
+    },
     "EditAuthor": {
       "enum": [
         "agent",
@@ -581,6 +600,27 @@
           "type": "object"
         }
       ]
+    },
+    "IssueDependencies": {
+      "properties": {
+        "blocked_by": {
+          "items": {
+            "$ref": "#/$defs/DependentItem"
+          },
+          "type": "array"
+        },
+        "blocks": {
+          "items": {
+            "$ref": "#/$defs/DependentItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "blocked_by",
+        "blocks"
+      ],
+      "type": "object"
     },
     "ItemKind": {
       "enum": [
@@ -1607,6 +1647,16 @@
         },
         "created_at": {
           "type": "string"
+        },
+        "dependencies": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IssueDependencies"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "errors": {
           "items": {
