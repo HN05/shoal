@@ -190,7 +190,10 @@ fn without_a_terminal_resume_lists_stopped_spaces_and_restore_removed_ones() {
     assert_eq!(listed["spaces"].as_array().unwrap().len(), 1, "{listed}");
     let listed = fixture.ok(&["restore"]);
     assert_eq!(listed["removed"][0]["name"], "gone", "{listed}");
-    assert_eq!(listed["removed"][0]["checkpoint"]["number"], 1, "{listed}");
+    assert_eq!(
+        listed["removed"][0]["worktree"]["checkpoint"]["number"], 1,
+        "{listed}"
+    );
 
     // --all resumes the stopped work and leaves the removed workspace.
     let resumed = fixture.ok(&["resume", "--all"]);
@@ -216,13 +219,13 @@ fn restore_lists_removed_workspaces_beyond_one_protocol_frame() {
         })
         .unwrap();
     let mut record: serde_json::Value = serde_json::from_str(&text).unwrap();
-    record["checkpoint"]["name"] = "x".repeat(2000).into();
+    record["worktree"]["checkpoint"]["name"] = "x".repeat(2000).into();
     for n in 1..=40 {
         let copy = format!("copy-{n}");
         record["name"] = copy.clone().into();
         db.execute(
-            "INSERT INTO removed_spaces(space_id,repository_id,chat,expires_at,record)
-             SELECT ?1,repository_id,chat,expires_at,?2 FROM removed_spaces WHERE space_id=?3",
+            "INSERT INTO removed_spaces(space_id,repository_id,expires_at,record)
+             SELECT ?1,repository_id,expires_at,?2 FROM removed_spaces WHERE space_id=?3",
             rusqlite::params![copy, record.to_string(), scratch],
         )
         .unwrap();

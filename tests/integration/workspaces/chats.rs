@@ -2621,7 +2621,7 @@ fn a_removed_chat_restores_under_its_id_from_the_removed_chats() {
     let removed = listed["removed"].as_array().unwrap();
     assert_eq!(removed.len(), 1, "{listed}");
     assert_eq!(removed[0]["workspace_id"], chat.as_str(), "{listed}");
-    assert!(removed[0]["chat"].is_object(), "{listed}");
+    assert!(removed[0]["worktree"].is_null(), "{listed}");
 
     let restored = fixture.ok(&["restore", &chat, "--no-resume"]);
     let reopened = &restored["reopened"][0];

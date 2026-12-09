@@ -1270,7 +1270,7 @@ fn a_chat_moves_with_its_session_and_continues_it() {
         // A chat that ends alone, without holds, needs no confirmation.
         let exported = fixture.ok(&["move", &fixture.id("talk"), "-o", file]);
         let manifest = &exported["moved"][0]["manifest"];
-        assert!(manifest["record"]["chat"].is_object(), "{exported}");
+        assert!(manifest["record"]["worktree"].is_null(), "{exported}");
         assert_eq!(manifest["record"]["name"], "talk", "{exported}");
         assert_eq!(
             manifest["session_files"][0]["path"], "-repo/chat-session.jsonl",
@@ -1293,7 +1293,7 @@ fn a_removed_chat_moves_from_its_removal_record() {
 
     let exported = fixture.ok(&["move", &id, "-o", file]);
     assert!(
-        exported["moved"][0]["manifest"]["record"]["chat"].is_object(),
+        exported["moved"][0]["manifest"]["record"]["worktree"].is_null(),
         "{exported}"
     );
     assert_eq!(
@@ -1502,7 +1502,9 @@ fn import_without_opening(fixture: &Fixture, file: &str, branch: &str) {
     let package = fs::read(file).unwrap();
     let manifest = package.split(|&byte| byte == b'\n').nth(1).unwrap();
     let manifest: Value = serde_json::from_slice(manifest).unwrap();
-    let head = manifest["record"]["checkpoint"]["head"].as_str().unwrap();
+    let head = manifest["record"]["worktree"]["checkpoint"]["head"]
+        .as_str()
+        .unwrap();
     let branches = [branch, &head[..7]];
     let tree = git(&fixture.repo, &["write-tree"]);
     let unrelated = git_with_identity(
