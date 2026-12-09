@@ -25,16 +25,14 @@ class CopyStoreTests(unittest.TestCase):
 
 
 class ReplayCommandTests(unittest.TestCase):
-    def test_passes_each_schedule_and_the_memory_to_the_replay(self):
-        options = replay_queue.parse(
-            ["state.db", "--memory-gib", "48", "--schedule", "balanced", "--schedule", "speed"])
+    def test_passes_the_memory_and_the_window_to_the_replay(self):
+        options = replay_queue.parse(["state.db", "--memory-gib", "48", "--hours", "6", "--json"])
 
         command = replay_queue.replay_command(Path("copy.db"), options)
 
         arguments = command[command.index("--") + 1:]
         self.assertEqual(arguments, [
-            "--store", "copy.db", "--memory-gib", "48", "--hours", "24",
-            "--schedule", "balanced", "--schedule", "speed"])
+            "--store", "copy.db", "--memory-gib", "48", "--hours", "6", "--json"])
 
 
 if __name__ == "__main__":

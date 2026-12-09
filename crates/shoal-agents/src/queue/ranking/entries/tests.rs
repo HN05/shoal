@@ -1,10 +1,8 @@
-use shoal_protocol::test_support;
-use shoal_store::test_support::seeds;
+use shoal_protocol::time::UnixTime;
 
 use super::*;
 use crate::queue::{Serving, last_seq};
 use crate::stand_in::Fixture;
-use crate::state::ExecutionState;
 
 #[tokio::test]
 async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second() {
@@ -84,52 +82,6 @@ fn a_seed_build_is_marked_as_one_and_takes_no_priority() {
         matches!(entry.work, Work::OneShot { space: None }),
         "{entry:?}"
     );
-}
-
-#[tokio::test]
-async fn a_queued_restore_reads_when_its_agents_prompt_cache_expires() {
-    let fixture = Fixture::new().await;
-    let workspace = fixture.workspace("stopped").await;
-    let id = workspace.id.clone();
-    let entries = (fixture.agents.store)
-        .write(move |tx| {
-            let mut agent = test_support::execution("agent", id.as_str());
-            agent.state = ExecutionState::Unknown;
-            agent.agent = Some("claude".into());
-            seeds::execution(tx, &agent)?;
-            crate::turn_state::store::put(
-                tx,
-                &id,
-                &crate::turn_state::store::Recorded {
-                    state: crate::state::AgentState::Idle,
-                    execution: Some("agent".into()),
-                    since: crate::time::UnixTime::from_seconds(1),
-                    prompt_cache_expires_at: Some(crate::time::UnixTime::from_seconds(500)),
-                    interrupted: false,
-                },
-            )?;
-            let restore = crate::queue::store::seeds::QueueEntry {
-                repository: Some("repo".into()),
-                space: Some(id.clone()),
-                execution: Some("agent".into()),
-                name: "stopped".into(),
-                created_at: UnixTime::from_seconds(1),
-                ..crate::queue::store::seeds::QueueEntry::new(
-                    "restore",
-                    QueueKind::Restore,
-                    QueueState::Queued,
-                )
-            };
-            crate::queue::store::seeds::queue_entry(tx, &restore)?;
-            waiting(tx, &Default::default(), &|_| Ok(false), &[])
-        })
-        .await
-        .unwrap();
-    let caches: Vec<_> = entries
-        .iter()
-        .map(|entry| entry.prompt_cache_until)
-        .collect();
-    assert_eq!(caches, [Some(UnixTime::from_seconds(500))]);
 }
 
 /// A waiting job whose run `trigger` started, on the default branch or not.

@@ -40,9 +40,6 @@ pub struct Entry {
     pub queued_at: UnixTime,
     /// Its place in the order entries arrived in.
     pub arrival: usize,
-    /// When the prompt cache of a restore's agent expires, as its hooks last
-    /// reported it.
-    pub prompt_cache_until: Option<UnixTime>,
     pub repository: Option<RepositoryId>,
     /// The areas of the issue a launch starts on.
     pub areas: Vec<String>,

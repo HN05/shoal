@@ -11,16 +11,6 @@ use super::{
     overload, same_as,
 };
 
-shoal_states::states! {
-    #[derive(Default)]
-    Schedule {
-        #[default]
-        Balanced => "balanced",
-        Speed => "speed",
-        Cache => "cache",
-    }
-}
-
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Machine {
@@ -33,7 +23,6 @@ pub struct Machine {
     pub takeover_after_minutes: shoal_protocol::hub::dark::TakeoverAfter,
     pub max_heavy_agents: MachineLimit,
     pub max_jobs: MachineLimit,
-    pub schedule: Schedule,
     #[serde(skip_serializing_if = "MemoryLimitSetting::follows_load")]
     pub memory_limit: MemoryLimitSetting,
     pub overload: overload::Overload,
@@ -64,7 +53,6 @@ impl Default for Machine {
             takeover_after_minutes: Default::default(),
             max_heavy_agents: Default::default(),
             max_jobs: Default::default(),
-            schedule: Default::default(),
             memory_limit: Default::default(),
             overload: Default::default(),
             agents: Default::default(),

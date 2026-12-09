@@ -1,5 +1,5 @@
-//! The ranking the built-in schedules share, which differ only in their
-//! [`Lead`]. `docs/design/queue.md` gives the order and why.
+//! The queue's ranking: priority, then scarcity, then tier, then the rules
+//! within a tier. `docs/design/queue.md` gives the order and why.
 use std::{
     cmp::Ordering,
     collections::{HashMap, hash_map},
@@ -22,40 +22,15 @@ use super::{
 /// How long an entry waits to rise one tier.
 const RISE_AFTER: Duration = Duration::from_secs(60 * 60);
 
-/// What a schedule puts first within a priority, ahead of the tier.
-pub trait Lead {
-    /// What the lead reads of the whole snapshot, once per ranking.
-    type Context;
-    /// A higher key goes first.
-    type Key: Copy + Ord;
-
-    fn context(&self, snapshot: &Snapshot) -> Self::Context;
-
-    fn key(&self, entry: &Entry, context: &Self::Context, snapshot: &Snapshot) -> Self::Key;
-}
-
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Ranking<L> {
-    lead: L,
-}
+pub struct Ranking;
 
-impl<L> Ranking<L> {
-    pub const fn new(lead: L) -> Self {
-        Self { lead }
-    }
-}
-
-impl<L: Lead> Scheduler for Ranking<L> {
+impl Scheduler for Ranking {
     fn rank(&self, snapshot: &Snapshot) -> Vec<Ranked> {
         let standing = standing(snapshot);
-        let context = self.lead.context(snapshot);
-        let mut placed: Vec<Placed<L::Key>> = (snapshot.entries.iter())
-            .map(|entry| {
-                let lead = self.lead.key(entry, &context, snapshot);
-                place(entry, lead, &standing, snapshot)
-            })
+        let mut placed: Vec<Placed> = (snapshot.entries.iter())
+            .map(|entry| place(entry, &standing, snapshot))
             .collect();
-        lead_overdue(&mut placed);
         placed.sort_by(Placed::order);
         placed
             .into_iter()
@@ -68,7 +43,6 @@ impl<L: Lead> Scheduler for Ranking<L> {
             .collect()
     }
 
-    /// Ranks each space as its agent's entry would rank, without the lead.
     fn spaces_in_order(&self, snapshot: &Snapshot, ids: &[SpaceId]) -> Vec<(SpaceId, Priority)> {
         (ranked_spaces(snapshot, ids).into_iter())
             .map(|(id, rank)| (id, rank.priority))
@@ -95,8 +69,7 @@ impl<L: Lead> Scheduler for Ranking<L> {
     }
 }
 
-/// `ids` ranked as their agents' entries would rank, without the lead,
-/// first first.
+/// `ids` ranked as their agents' entries would rank, first first.
 fn ranked_spaces(snapshot: &Snapshot, ids: &[SpaceId]) -> Vec<(SpaceId, QueueRank)> {
     let standing = standing(snapshot);
     let mut ranked: Vec<(SpaceId, QueueRank)> = (ids.iter())
@@ -296,14 +269,11 @@ fn aged(tier: Tier, entry: &Entry, now: UnixTime) -> Tier {
     })
 }
 
-struct Placed<K> {
+struct Placed {
     id: QueueEntryId,
     name: String,
     rank: QueueRank,
     base: Tier,
-    lead: K,
-    /// Whether it has waited long enough to rise a tier.
-    overdue: bool,
     scarcity: u32,
     shared: usize,
     steps: Steps,
@@ -313,7 +283,7 @@ struct Placed<K> {
     arrival: usize,
 }
 
-impl<K: Ord> Placed<K> {
+impl Placed {
     /// Work that its kind puts first goes ahead of the rest, in the order
     /// it arrived, whatever else its rank says.
     fn order(&self, other: &Self) -> Ordering {
@@ -331,9 +301,6 @@ impl<K: Ord> Placed<K> {
     fn by_rank(&self, other: &Self) -> Ordering {
         (other.rank.priority.cmp(&self.rank.priority))
             .then_with(|| self.scarcity.cmp(&other.scarcity))
-            .then_with(|| self.conflicting().cmp(&other.conflicting()))
-            .then_with(|| other.checking().cmp(&self.checking()))
-            .then_with(|| other.lead.cmp(&self.lead))
             .then_with(|| other.rank.tier.cmp(&self.rank.tier))
             .then_with(|| self.shared.cmp(&other.shared))
             .then_with(|| other.steps.cmp_share(self.steps))
@@ -341,21 +308,9 @@ impl<K: Ord> Placed<K> {
             .then_with(|| other.serves.cmp(&self.serves))
             .then_with(|| self.arrival.cmp(&other.arrival))
     }
-
-    /// Whether it is a conflicting job, which no lead puts ahead of other
-    /// work of its priority.
-    fn conflicting(&self) -> bool {
-        self.rank.tier == Tier::Conflicting
-    }
-
-    /// Whether it is a checking job, which goes ahead of every lead of its
-    /// priority, since every agent with an open PR waits on such a job.
-    fn checking(&self) -> bool {
-        self.rank.tier == Tier::Checking
-    }
 }
 
-fn place<K>(entry: &Entry, lead: K, standing: &Standing, snapshot: &Snapshot) -> Placed<K> {
+fn place(entry: &Entry, standing: &Standing, snapshot: &Snapshot) -> Placed {
     let tier = aged(own_tier(&entry.work), entry, snapshot.now);
     let (mut rank, space) = match &entry.work {
         Work::Job { spaces, .. } => served(tier, spaces, standing, snapshot),
@@ -395,8 +350,6 @@ fn place<K>(entry: &Entry, lead: K, standing: &Standing, snapshot: &Snapshot) ->
         id: entry.id.clone(),
         name: entry.name.clone(),
         base: if conflicting { Tier::Conflicting } else { base },
-        lead,
-        overdue: snapshot.now.duration_since(entry.queued_at) >= RISE_AFTER,
         scarcity: entry.scarcity,
         shared: rank.shared_areas.len(),
         rank,
@@ -433,20 +386,6 @@ fn shared_areas(entry: &Entry, snapshot: &Snapshot) -> Vec<SharedArea> {
 
 fn is_new(space: &SpaceId, snapshot: &Snapshot) -> bool {
     (snapshot.spaces.get(space)).is_some_and(|space| space.tier == Tier::New)
-}
-
-/// Give each overdue entry the highest lead of its priority, so that no
-/// schedule starves it. Its tier still orders it among the entries it ties.
-fn lead_overdue<K: Copy + Ord>(placed: &mut [Placed<K>]) {
-    let mut top: HashMap<Priority, K> = HashMap::new();
-    for placed in placed.iter() {
-        (top.entry(placed.rank.priority))
-            .and_modify(|lead| *lead = (*lead).max(placed.lead))
-            .or_insert(placed.lead);
-    }
-    for placed in placed.iter_mut().filter(|placed| placed.overdue) {
-        placed.lead = top[&placed.rank.priority];
-    }
 }
 
 /// The rank of an agent's `entry`, with the space it starts in.

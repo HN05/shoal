@@ -11,11 +11,8 @@ use crate::{
     queue::state::{MeasuredKind, OneShotWork, WaitingOneShot},
     state::{QueueKind, QueueState},
 };
-use shoal_ids::{
-    execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
-    space_ids::SpaceId,
-};
-use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::{priority::Priority, rank::Tier};
 use shoal_schedule::snapshot::{Entry, PINNED, Work};
 
 /// Whether a waiting job's run is on a PR head that Shoal recorded
@@ -54,8 +51,7 @@ fn queued(
 ) -> Result<Vec<(Arrived, Entry)>> {
     let rows = db
         .prepare(
-            "SELECT q.seq,q.id,q.kind,e.record,q.space_id,q.job,q.execution_id,q.repository_id,
-                q.handle
+            "SELECT q.seq,q.id,q.kind,e.record,q.space_id,q.job,q.repository_id,q.handle
              FROM agent_queue q JOIN queue_entries e ON e.entry_id=q.id
              WHERE q.state=?1 ORDER BY q.seq",
         )?
@@ -72,15 +68,12 @@ fn queued(
                 row.get::<_, Option<SpaceId>>("space_id")?,
                 shoal_store::jobs::queued_job(row)?,
                 priority,
-                row.get::<_, Option<ExecutionId>>("execution_id")?,
                 row.get::<_, Option<RepositoryId>>("repository_id")?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut entries = Vec::new();
-    let caches = prompt_caches(db)?;
-    for (seq, id, kind, name, queued_at, space, job, priority, execution, repository) in rows {
-        let prompt_cache_until = execution.and_then(|execution| caches.get(&execution).copied());
+    for (seq, id, kind, name, queued_at, space, job, priority, repository) in rows {
         let work = work(kind, space, job, jobs.get(&id), conflicting)?;
         let entry = Entry {
             id,
@@ -89,7 +82,6 @@ fn queued(
             work,
             queued_at,
             arrival: 0,
-            prompt_cache_until,
             repository,
             areas: Vec::new(),
             scarcity: PINNED,
@@ -97,13 +89,6 @@ fn queued(
         entries.push(((seq, false), entry));
     }
     Ok(entries)
-}
-
-/// When the prompt cache of each execution's idle agent expires.
-fn prompt_caches(db: &Connection) -> Result<HashMap<ExecutionId, UnixTime>> {
-    Ok((crate::turn_state::store::all(db)?.into_iter())
-        .filter_map(|(_, recorded)| Some((recorded.execution?, recorded.prompt_cache_expires_at?)))
-        .collect())
 }
 
 /// The waiting one-shot run `oneshot`, with when it arrived: one that
@@ -118,7 +103,6 @@ fn oneshot(oneshot: &WaitingOneShot) -> (Arrived, Entry) {
         work: oneshot_work(oneshot),
         queued_at: oneshot.requested_at,
         arrival: 0,
-        prompt_cache_until: None,
         repository: None,
         areas: Vec::new(),
         scarcity: PINNED,

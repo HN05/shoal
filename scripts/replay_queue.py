@@ -8,12 +8,10 @@ must have the shape this checkout reads, so run it from the release the
 machine runs, or after the machine upgraded.
 
 `--memory-gib` gives the memory below the warning threshold that the
-machine's work may use, which the store does not record. Each `--schedule`
-replays the work under that schedule, so two of them compare a changed
-policy with the current one:
+machine's work may use, which the store does not record. Running it from two
+checkouts over the same copy compares a changed policy with the current one:
 
   python3 scripts/replay_queue.py ~/.local/state/shoal/state.db --memory-gib 48
-  python3 scripts/replay_queue.py copy.db --memory-gib 48 --schedule balanced --schedule speed
   python3 scripts/replay_queue.py copy.db --memory-gib 48 --hours 6 --json
 
 `docs/design/queue.md` says what the queue records and what the replay
@@ -52,8 +50,6 @@ def replay_command(copy, options):
                "--store", str(copy),
                "--memory-gib", str(options.memory_gib),
                "--hours", str(options.hours)]
-    for schedule in options.schedule or []:
-        command += ["--schedule", schedule]
     if options.json:
         command.append("--json")
     return command
@@ -66,8 +62,6 @@ def parse(argv):
                         help="the memory below the warning threshold the machine's work may use")
     parser.add_argument("--hours", type=int, default=24,
                         help="how far before the latest recorded start to replay from")
-    parser.add_argument("--schedule", action="append", choices=["balanced", "speed", "cache"],
-                        help="a schedule to replay under; repeat to compare")
     parser.add_argument("--json", action="store_true", help="print JSON")
     return parser.parse_args(argv)
 

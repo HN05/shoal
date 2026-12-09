@@ -1214,12 +1214,9 @@ async fn cache_expires_in(manager: &Manager, workspace: &Workspace, offset: i64)
         .unwrap();
 }
 
-/// Whether an idle agent the user is away from, with a warm prompt cache,
-/// sleeps under the machine's `schedule`.
-async fn warm_agent_sleeps(schedule: &str) -> bool {
+#[tokio::test]
+async fn a_warm_prompt_cache_keeps_no_idle_agent_from_sleeping() {
     let (root, manager) = manager().await;
-    let config = format!("[machine]\nschedule = \"{schedule}\"\n");
-    manager.publish_config(crate::test_support::global_config(&config));
     let repo = repository(root.path(), "repo");
     let repo = manager
         .repositories
@@ -1233,22 +1230,7 @@ async fn warm_agent_sleeps(schedule: &str) -> bool {
         .stop_idle_agents(&*manager, later())
         .await
         .unwrap();
-    *execution.stop.borrow()
-}
-
-#[tokio::test]
-async fn a_warm_cache_keeps_no_idle_agent_under_the_cache_schedule() {
-    assert!(warm_agent_sleeps("cache").await);
-}
-
-#[tokio::test]
-async fn a_warm_cache_keeps_no_idle_agent_under_the_balanced_schedule() {
-    assert!(warm_agent_sleeps("balanced").await);
-}
-
-#[tokio::test]
-async fn a_warm_cache_keeps_no_idle_agent_under_the_speed_schedule() {
-    assert!(warm_agent_sleeps("speed").await);
+    assert!(*execution.stop.borrow());
 }
 
 /// An agent asleep while the user is away whose update came, on a machine

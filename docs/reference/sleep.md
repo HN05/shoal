@@ -80,9 +80,7 @@ An agent sleeps only when it is idle, has a restore command, and runs no
 subagent and no process outside its process group. A
 [light](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
 agent keeps running. `[sleep] enabled = false` keeps every idle agent running.
-Neither the prompt cache nor
-[`machine.schedule`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
-changes when an agent sleeps.
+The prompt cache does not change when an agent sleeps.
 
 The idle stop saves the agent as [overload protection](load.md#protection-stops) does and
 records an `agent_stopped` entry in the space's [log](log.md). It alerts the

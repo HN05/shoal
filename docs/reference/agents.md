@@ -978,9 +978,7 @@ Agent state never notifies, records completion or affects cleanup.
 
 An idle report that ends a turn starts the agent's prompt cache lifetime. Until
 the agent works again, `status` shows `Prompt cache` with when the cache
-expires. The JSON adds `prompt_cache_expires_at` in Unix seconds. The `cache`
-[schedule](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
-reads it to restore agents with a warm cache first.
+expires. The JSON adds `prompt_cache_expires_at` in Unix seconds.
 
 The lifetime is the AI tool's
 [`prompt_cache_minutes`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools),

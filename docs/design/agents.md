@@ -347,8 +347,7 @@ made them, unless a later report was recorded first.
 ### Prompt cache lifetime
 
 An idle report that ends a turn also starts the agent's prompt cache lifetime,
-which each request renews. The `cache` schedule thus knows which restores find
-their cache warm.
+which each request renews.
 
 The AI tool's configured lifetime wins, then the one the agent's own settings
 give, then the tool's default. Only the agent's hook reads those settings,

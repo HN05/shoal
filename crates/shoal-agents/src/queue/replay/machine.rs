@@ -311,7 +311,6 @@ impl Machine {
                     // A paused command does not rise with waiting.
                     queued_at: if left.is_some() { self.now } else { since },
                     arrival,
-                    prompt_cache_until: None,
                     repository: None,
                     areas: Vec::new(),
                     // The replay runs one machine's recorded work.

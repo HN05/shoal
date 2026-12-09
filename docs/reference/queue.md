@@ -706,21 +706,8 @@ Within a priority, work fewer machines could run starts first. A start that
 waits in the hub's [pool](hub.md#the-pool) counts the joined machines that
 can run it, by what each last reported, and an entry of this machine's
 counts one. So a machine takes a pooled start only it can run before one
-another machine could take. The rest of the order follows.
-
-### Schedules
-
-Within a priority,
-[`machine.schedule`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
-may put other work first:
-
-- `speed`: the work with the longest chain of work waiting on it, counted
-  through the [waits below](#rank-taken-from-other-work).
-- `cache`: restores of agents whose prompt cache, as their hooks last reported
-  it, has not expired, the latest to expire first.
-
-Neither passes over an entry that has waited an hour. After that, and under
-the default `balanced`, entries start by tier.
+another machine could take. Then entries start by [tier](#tiers), and within
+a tier by the [rules below](#within-a-tier).
 
 ### Tiers
 
@@ -735,10 +722,8 @@ Tiers start highest first:
    Shoal reported, since the PR must be rebased before it merges.
 
 An entry rises one tier for each full hour it waits, up to `finishing`, but
-never to a higher priority. A `checking` job starts ahead of every other entry
-of its priority, whatever the schedule puts first. A `conflicting` job never rises, and the spaces it serves give it
-only their priority. It starts after every other entry of its priority,
-whatever the schedule puts first. Shoal ranks only the jobs its own
+never to a higher priority. A `conflicting` job never rises, and the spaces it
+serves give it only their priority. Shoal ranks only the jobs its own
 [runner](ci.md#runner) takes.
 
 ### Within a tier

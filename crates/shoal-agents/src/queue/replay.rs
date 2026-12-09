@@ -10,10 +10,9 @@ use shoal_protocol::{
     rank::{Band, Tier},
     time::UnixTime,
 };
-use shoal_schedule::scheduler::Scheduler;
+use shoal_schedule::{ranking::Ranking, scheduler::Scheduler};
 
 use super::waits::{WaitKind, WaitReason};
-use crate::config::machine::Schedule;
 
 mod machine;
 pub mod recording;
@@ -58,10 +57,9 @@ pub struct Arrival {
     pub runs_for: Option<Duration>,
 }
 
-/// Replay `recording` with the queue ordered as `schedule` orders it, until
+/// Replay `recording` with the queue ordered as the daemon orders it, until
 /// nothing is left to happen or `horizon` after the last arrival.
-pub fn replay(recording: &Recording, schedule: Schedule, horizon: Duration) -> Report {
-    let scheduler = super::ranking::scheduler(schedule);
+pub fn replay(recording: &Recording, horizon: Duration) -> Report {
     let mut arrivals = recording.arrivals.clone();
     arrivals.sort_by_key(|arrival| arrival.at);
     let Some(first) = arrivals.first().map(|arrival| arrival.at) else {
@@ -70,7 +68,7 @@ pub fn replay(recording: &Recording, schedule: Schedule, horizon: Duration) -> R
     let last = arrivals.last().map_or(first, |arrival| arrival.at);
     let mut machine = machine::Machine::new(recording.memory, arrivals, first);
     while !machine.settled() && machine.now <= last + horizon {
-        machine.step(scheduler.as_ref(), STEP);
+        machine.step(&Ranking, STEP);
     }
     machine.report()
 }

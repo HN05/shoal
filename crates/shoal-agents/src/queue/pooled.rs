@@ -41,7 +41,6 @@ impl PooledOffer {
             },
             queued_at: self.queued_at,
             arrival,
-            prompt_cache_until: None,
             repository: self.repository.clone(),
             areas: Vec::new(),
             scarcity: self.scarcity,

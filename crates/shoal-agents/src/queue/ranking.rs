@@ -1,15 +1,13 @@
-//! Ranking the queue under the policy `machine.schedule` names.
+//! Ranking the queue under its policy.
 pub mod entries;
 
 use anyhow::Result;
 
 use crate::Agents;
-use crate::config::machine::Schedule;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::priority::Priority;
 use shoal_schedule::{
-    leads::{LongestChain, Nothing, WarmCache},
     ranking::Ranking,
     scheduler::{Ranked, Scheduler},
     snapshot::Snapshot,
@@ -21,7 +19,7 @@ impl Agents {
     /// start, each with its rank.
     pub async fn ranked_queue(&self, daemon: &dyn Daemon) -> Result<Vec<Ranked>> {
         let snapshot = daemon.ranking().ranking_snapshot().await?;
-        Ok(scheduler(self.config.current().machine.schedule).rank(&snapshot))
+        Ok(Ranking.rank(&snapshot))
     }
 
     /// The spaces `ids` in the order their agents would start, first
@@ -32,7 +30,7 @@ impl Agents {
         ids: &[SpaceId],
     ) -> Result<Vec<(SpaceId, Priority)>> {
         let snapshot = daemon.ranking().ranking_snapshot().await?;
-        Ok(scheduler(self.config.current().machine.schedule).spaces_in_order(&snapshot, ids))
+        Ok(Ranking.spaces_in_order(&snapshot, ids))
     }
 
     /// The `running` work in the order the policy stops it; without the
@@ -47,15 +45,6 @@ impl Agents {
                 Snapshot::default()
             });
         snapshot.running = running;
-        scheduler(self.config.current().machine.schedule).stop_order(&snapshot)
-    }
-}
-
-/// The policy that orders the queue under `schedule`.
-pub(crate) fn scheduler(schedule: Schedule) -> Box<dyn Scheduler> {
-    match schedule {
-        Schedule::Balanced => Box::new(Ranking::new(Nothing)),
-        Schedule::Speed => Box::new(Ranking::new(LongestChain)),
-        Schedule::Cache => Box::new(Ranking::new(WarmCache)),
+        Ranking.stop_order(&snapshot)
     }
 }

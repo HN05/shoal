@@ -2,7 +2,6 @@
 //! places a new space on. Each policy reads only the snapshot its caller
 //! builds, never the daemon's or the hub's state.
 
-pub mod leads;
 pub mod placement;
 pub mod ranking;
 pub mod scheduler;

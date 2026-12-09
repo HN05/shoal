@@ -152,9 +152,10 @@ memory actually free. Running work outside it gives its memory back.
 Only a higher priority or tier takes memory from running work. Running work
 of a band goes before waiting work of the same band, so work of equal rank
 never takes memory from each other, and displacement cannot repeat back and
-forth. A schedule may put waiting work of a lower tier first. A claim
-that does not fit then takes back memory that running work below its own band
-kept for an earlier claim, where that lets it fit. A seed build, which goes ahead of every priority, takes memory from
+forth. Admission does not rely on the policy ordering waiting work by band.
+Where waiting work of a lower band goes first, a claim that does not fit takes
+back memory that running work below its own band kept for an earlier claim,
+where that lets it fit. A seed build, which goes ahead of every priority, takes memory from
 every band.
 
 The budget holds whatever lets a start through an idle machine or the stagger,
@@ -687,7 +688,7 @@ plugin.
 
 Admission, with the limits and the readings that measure the machine, stays
 with each machine's daemon, the only one that measures it. No policy replaces
-it, so a schedule changes only the order.
+it, so a policy changes only the order.
 
 `shoal queue` starts and cancels entries, but it places none. A hand-placed
 order would fight the rank. Positions count waiting entries machine-wide, as
@@ -746,20 +747,11 @@ orders what waits.
 
 ### Schedules
 
-`machine.schedule` picks the policy. The built-in schedules share one ranking
-and differ only in what goes first within a priority:
-
-- `balanced` puts the higher tier first.
-- `speed` puts first the work with the longest chain of work waiting on it, the
-  critical path. A machine with room thus finishes sooner.
-- `cache` puts first the restores whose prompt cache is still warm. An agent
-  thus continues before its cached context costs a full read again. The cache
-  that expires latest goes first, since it is surest to be warm when its agent
-  starts.
-
-After their lead, `speed` and `cache` follow `balanced`. An entry that has
-waited an hour ranks as if it led as well as any other, so no schedule starves
-work within its priority. Its tier then orders it among them.
+The queue has one schedule: priority, then [scarcity](#scarcity), then tier,
+then the rules within a tier. No setting changes it. A schedule that put other
+work first within a priority, such as the longest chain of waiting work or a
+warm prompt cache, would pass work of a higher tier, and would need a rule of
+its own to keep from starving that work.
 
 ### Tiers
 
@@ -770,16 +762,14 @@ within its priority. It never raises a priority.
 CI jobs on PR heads and on the default branch rank in a tier of their own,
 `checking`, above `finishing`. Every agent with an open PR waits on its CI to
 go on, so such a job goes ahead of every space's agent and the commands it
-starts, not only ahead of its own space's. Its tier goes ahead of a
-schedule's lead, as a conflicting job's goes after it. Waiting raises no other work into
+starts, not only ahead of its own space's. Waiting raises no other work into
 `checking`: it would let an agent that waited an hour hold back the jobs that
 other agents wait on.
 
 A CI job on a PR head that conflicts with its base goes to the lowest tier,
 `conflicting`, and stays there. Its result goes unused, since the PR must be
 rebased before it merges, so it runs only on capacity no other work of its
-priority wants. Its tier goes ahead of a schedule's lead, and neither waiting
-nor the spaces it serves raise it. The conflict is the one Shoal reports as a
+priority wants. Neither waiting nor the spaces it serves raise it. The conflict is the one Shoal reports as a
 `merge_conflict` update, so a forge's guess about a head it has not finished
 checking moves no job.
 
@@ -877,9 +867,8 @@ absent.
 The report gives the waits by tier and by kind, how long each reason held
 waiting work, the runs that finished, the pauses and stops, and the memory
 left free while work waited for memory. `scripts/replay_queue.py` copies a
-store and prints the recorded waits with the replay under each schedule it
-names. A changed policy is measured by replaying the same copy with it and
-without it.
+store and prints the recorded waits with the replay. A changed policy is
+measured by replaying the same copy with it and without it.
 
 ## Pooled starts
 

@@ -97,7 +97,6 @@ root_dir = "~/shoal"     # Parent of every repository's workspaces and URL clone
 auto_update = true       # The default
 max_heavy_agents = "dynamic" # Or a number from 0
 max_jobs = "dynamic"     # Or a number from 0
-schedule = "balanced"    # "balanced", "speed" or "cache"
 load = "balanced"        # "light", "balanced" or "full"
 memory_limit = "24GiB"   # Or a share of RAM, such as "75%", or "none"; on Linux, load sets it
 keep_awake = "handover"  # "off", "handover", "finish" or "on"
@@ -126,14 +125,6 @@ A number is a fixed limit, and 0 starts none. Under a `max_heavy_agents` of 0,
 `shoal start` refuses a heavy agent unless `--now` starts it, and a heavy
 launch already waiting fails.
 See the [agent queue](../../../../../../docs/reference/queue.md).
-
-`schedule` picks what the queue starts first within a priority:
-
-- `balanced`: the work closest to finished.
-- `speed`: the work with the longest chain of work waiting on it.
-- `cache`: restores of agents whose prompt cache has not expired.
-
-See [queue order](../../../../../../docs/reference/queue.md#queue-order).
 
 `load` says how responsive the machine stays to you:
 
