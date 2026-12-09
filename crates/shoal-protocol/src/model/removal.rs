@@ -31,8 +31,8 @@ shoal_states::states!(EventCause {
     ParentCompletion => "parent_completion",
     /// The space could not start, so Shoal forgot it at once.
     StartFailed => "start_failed",
-    /// The work a new workspace's agent waited for is done, and its
-    /// worktree builds on that work's branch.
+    /// In earlier versions, the work a new workspace's agent waited for was
+    /// done, and its worktree built on that work's branch.
     Blocker => "blocker",
     /// A space above absorbed the space's parent or base, whose work it
     /// took over.
