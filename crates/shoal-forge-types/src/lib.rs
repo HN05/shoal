@@ -12,6 +12,7 @@ pub mod items;
 pub mod numbers;
 pub mod raw;
 pub mod repo;
+pub mod transport;
 pub mod updates;
 
 use anyhow::{Context, Result, ensure};

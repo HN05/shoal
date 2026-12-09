@@ -9,10 +9,8 @@ use serde::{Deserialize, Serialize};
 use super::values::Values;
 use crate::forge::backends::ForgeKind;
 use crate::value::{self, Value};
-use shoal_forge::transport::{
-    account::{Login, Logins, Missing, Token},
-    backend::SignIn,
-};
+use shoal_forge::transport::account::{Login, Logins, Missing, Token};
+use shoal_forge_types::transport::backend::SignIn;
 
 #[derive(Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(transparent)]
@@ -166,7 +164,7 @@ impl Forge {
             let Some(email) = email else { continue };
             let key = whose.email_key();
             ensure!(
-                kind.is_some_and(ForgeKind::uses_account_email),
+                kind.as_ref().is_some_and(ForgeKind::uses_account_email),
                 "{} is for tokens that sign in with their account's email; set it only on a host whose type is {}",
                 setting(key),
                 type_names(ForgeKind::uses_account_email)
@@ -260,10 +258,10 @@ pub fn setting(host: &str) -> String {
 
 /// The quoted names of the forge types `selected` keeps, as a list ending
 /// in "or".
-fn type_names(selected: fn(ForgeKind) -> bool) -> String {
+fn type_names(selected: fn(&ForgeKind) -> bool) -> String {
     let names: Vec<_> = ForgeKind::ALL
         .iter()
-        .filter(|kind| selected(**kind))
+        .filter(|kind| selected(kind))
         .map(|kind| format!("{:?}", kind.as_str()))
         .collect();
     match names.split_last() {

@@ -16,7 +16,6 @@ test-support = ["shoal-forge-types/test-support"]
 
 [dependencies]
 anyhow.workspace = true
-base64.workspace = true
 futures-util.workspace = true
 schemars.workspace = true
 serde.workspace = true

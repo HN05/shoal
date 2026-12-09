@@ -3,10 +3,17 @@ use crate::{
     backends::Routes,
     numbers::RunNumber,
     repo::locator::{ItemRoute, id},
+    transport::backend::SignIn,
 };
 
 #[derive(Clone, Copy)]
 pub struct GitLab;
+
+impl SignIn for GitLab {
+    fn git_username(&self) -> &'static str {
+        "oauth2"
+    }
+}
 
 impl Routes for GitLab {
     fn name(&self) -> &'static str {

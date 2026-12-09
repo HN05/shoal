@@ -54,6 +54,7 @@ macro_rules! dispatch {
         }
     };
 }
+pub(crate) use dispatch;
 
 /// Where a forge keeps its items and runs on the web: what parsing a link or
 /// a remote needs, without a request.

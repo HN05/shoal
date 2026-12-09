@@ -3,10 +3,17 @@ use crate::{
     backends::Routes,
     numbers::RunNumber,
     repo::locator::{ItemRoute, id},
+    transport::backend::SignIn,
 };
 
 #[derive(Clone, Copy)]
 pub struct GitHub;
+
+impl SignIn for GitHub {
+    fn git_username(&self) -> &'static str {
+        "x-access-token"
+    }
+}
 
 impl Routes for GitHub {
     fn name(&self) -> &'static str {

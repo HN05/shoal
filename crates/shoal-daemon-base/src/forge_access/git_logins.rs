@@ -2,7 +2,7 @@
 //! helper of an agent launch asks for.
 use anyhow::Result;
 
-use shoal_forge::transport::backend::SignIn;
+use shoal_forge_types::transport::backend::SignIn;
 use shoal_protocol::agents::GitCredential;
 
 use super::ForgeAccess;

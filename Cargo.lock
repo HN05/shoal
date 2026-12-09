@@ -3880,7 +3880,6 @@ name = "shoal-forge"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64",
  "futures-util",
  "schemars 1.2.3",
  "serde",
@@ -3911,6 +3910,7 @@ name = "shoal-forge-types"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64",
  "rusqlite",
  "schemars 1.2.3",
  "serde",

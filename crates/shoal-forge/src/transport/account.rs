@@ -5,8 +5,8 @@ use anyhow::{Result, bail, ensure};
 use futures_util::future::BoxFuture;
 use tokio::sync::OnceCell;
 
-use crate::transport::{backend::Backend, http::Signature, memory::Memory};
-use shoal_forge_types::{ForgeRepo, backends::ForgeKind};
+use crate::transport::{http::Signature, memory::Memory};
+use shoal_forge_types::{ForgeRepo, backends::ForgeKind, transport::backend::SignIn};
 /// Fetches the token of one login, such as by running a command; the
 /// caller owns where it comes from and what a failure names.
 pub trait Token: Send + Sync {

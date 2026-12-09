@@ -1,7 +1,21 @@
-use crate::{ForgeRepo, backends::Routes, numbers::RunNumber, repo::locator::ItemRoute};
+use crate::{
+    ForgeRepo, backends::Routes, numbers::RunNumber, repo::locator::ItemRoute,
+    transport::backend::SignIn,
+};
 
 #[derive(Clone, Copy)]
 pub struct Forgejo;
+
+impl SignIn for Forgejo {
+    /// Forgejo ignores the username when the password is a token.
+    fn git_username(&self) -> &'static str {
+        "token"
+    }
+
+    fn authorization(&self, token: &str, _email: Option<&str>) -> String {
+        format!("token {token}")
+    }
+}
 
 impl Routes for Forgejo {
     fn name(&self) -> &'static str {
