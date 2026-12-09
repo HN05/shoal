@@ -34,7 +34,6 @@ use shoal_protocol::{
     model::{QueueEntry, QueuedJob, Repository, Space, Workspace, WorkspaceUsage},
     protocol::ItemContext,
     space_names::{SpaceName, SpaceSelector},
-    state::QueueState,
 };
 use shoal_refs::CommitId;
 
@@ -482,13 +481,12 @@ pub trait QueueRecords: Send + Sync {
     /// The space the job entry `id` names, while it is queued or admitted.
     fn job_space(&self, db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>>;
 
-    /// The job entry that names the space `space`, with its state, if one
-    /// does.
+    /// The job entry that names the space `space`, if one does.
     fn job_entry_of_space(
         &self,
         db: &Connection,
         space: &SpaceId,
-    ) -> Result<Option<(QueueEntryId, QueueState)>>;
+    ) -> Result<Option<shoal_daemon_base::jobs::SpaceJob>>;
 }
 
 /// The executions' records.

@@ -19,6 +19,9 @@ pub enum ClaimedHere {
     /// Its entry waits in the queue, or its claim here has yet to launch
     /// its runner, which a failure to start passes the job over from.
     Waiting,
+    /// Its entry waits in the queue while its repository's permit pool is
+    /// full, which holds it back here.
+    Held,
     /// Its runner launched, so it stays this machine's.
     Started,
     /// Neither its entry nor its claim is here.
@@ -128,14 +131,14 @@ impl Runner {
         let entry = self
             .store
             .write(move |tx| {
-                if let Some((entry, _)) = records.queue().job_entry_of_space(tx, &space)? {
-                    return Ok(entry);
+                if let Some(job) = records.queue().job_entry_of_space(tx, &space)? {
+                    return Ok(job.entry);
                 }
                 let spaces = records.spaces();
                 spaces.record_pooled_job_space(tx, &id, (&space, &name, number))?;
                 records.queue().queue_job(tx, &id, &job, &space)?;
                 let queued = records.queue().job_entry_of_space(tx, &space)?;
-                Ok(queued.context("the job's entry names its space")?.0)
+                Ok(queued.context("the job's entry names its space")?.entry)
             })
             .await?;
         daemon.queue().wake_admission();
@@ -145,20 +148,25 @@ impl Runner {
     /// Where the job this machine claimed in `space` stands here.
     pub async fn claimed_job(&self, space: &SpaceId) -> Result<ClaimedHere> {
         let (records, space) = (self.records.clone(), space.clone());
-        self.store
+        let (entry, claimed) = self
+            .store
             .read(move |db| {
-                if records.queue().job_entry_of_space(db, &space)?.is_some() {
-                    return Ok(ClaimedHere::Waiting);
-                }
+                let entry = records.queue().job_entry_of_space(db, &space)?;
                 let claims = super::claimed::claims(db.state());
-                let claim = claims.iter().find(|claim| claim.workspace_id == space);
-                Ok(match claim {
-                    Some(claim) if claim.launched_at.is_some() => ClaimedHere::Started,
-                    Some(_) => ClaimedHere::Waiting,
-                    None => ClaimedHere::Gone,
-                })
+                let claim = claims.into_iter().find(|claim| claim.workspace_id == space);
+                Ok((entry, claim.map(|claim| claim.launched_at.is_some())))
             })
-            .await
+            .await?;
+        Ok(match (entry, claimed) {
+            (Some(job), _)
+                if job.state == QueueState::Queued && self.jobs.permits_busy(&job.repository) =>
+            {
+                ClaimedHere::Held
+            }
+            (Some(_), _) | (None, Some(false)) => ClaimedHere::Waiting,
+            (None, Some(true)) => ClaimedHere::Started,
+            (None, None) => ClaimedHere::Gone,
+        })
     }
 
     /// Take the job of `space`, which waits in the queue here, out of it
@@ -168,12 +176,13 @@ impl Runner {
         let (records, space) = (self.records.clone(), space.clone());
         self.store
             .write(move |tx| {
-                let Some((entry, QueueState::Queued)) =
-                    records.queue().job_entry_of_space(tx, &space)?
-                else {
+                let Some(job) = records.queue().job_entry_of_space(tx, &space)? else {
                     return Ok(false);
                 };
-                let deleted = records.queue().delete_waiting_entry(tx, &entry)?;
+                if job.state != QueueState::Queued {
+                    return Ok(false);
+                }
+                let deleted = records.queue().delete_waiting_entry(tx, &job.entry)?;
                 if deleted {
                     super::queue::remove_job_spaces(&*records, tx, [&space])?;
                 }

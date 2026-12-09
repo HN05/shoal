@@ -581,6 +581,9 @@ pub enum ClaimedJob {
     /// Its entry waits in the queue, or its claim here has yet to launch
     /// its runner.
     Waiting,
+    /// Its entry waits in the queue while its repository's permit pool is
+    /// full, which holds it back here.
+    Held,
     /// Its runner launched, so it stays this machine's.
     Started,
     /// Neither its entry nor its space is here: it left the queue, or an

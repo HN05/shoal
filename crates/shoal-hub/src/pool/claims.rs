@@ -40,16 +40,18 @@ shoal_store::stored_record! {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Step {
-    /// Its admission picked the start and it bids for it, holding a slot
-    /// for it meanwhile.
+    /// Its admission picked the task and it bids for it, holding room for
+    /// it meanwhile.
     Bidding,
-    /// It won the start and records its space.
+    /// It won the task and records its space.
     Claimed,
     /// It recorded the space and queued its launch, which stays this
-    /// machine's own: a cancel of it here stands.
+    /// machine's own: a cancel of it here stands. Or it queued the CI job
+    /// it won, which waits here in its room until admission starts it.
     Recorded,
-    /// It queued the CI job in its space, which waits here until admission
-    /// starts it or this machine gives it back to the pool.
+    /// It queued the CI job in its space itself, without the hub, and the
+    /// pool granted it the job as it reported it. The job waits here until
+    /// admission starts it or this machine gives it back to the pool.
     Queued,
 }
 

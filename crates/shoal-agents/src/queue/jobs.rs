@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{space_names::SpaceName, time::UnixTime};
 
+use shoal_daemon_base::jobs::SpaceJob;
 use shoal_store::jobs::JobColumns;
 
 use crate::{
@@ -145,17 +146,19 @@ pub fn space_of(db: &Connection, id: &QueueEntryId) -> Result<Option<SpaceId>> {
     Ok(space.flatten())
 }
 
-/// The job entry that names the space `space`, with its state, if one
-/// does.
-pub fn entry_of_space(
-    db: &Connection,
-    space: &SpaceId,
-) -> Result<Option<(QueueEntryId, QueueState)>> {
+/// The job entry that names the space `space`, if one does.
+pub fn entry_of_space(db: &Connection, space: &SpaceId) -> Result<Option<SpaceJob>> {
     Ok(db
         .query_row(
-            "SELECT id,state FROM agent_queue WHERE space_id=?1 AND kind=?2",
+            "SELECT id,state,repository_id FROM agent_queue WHERE space_id=?1 AND kind=?2",
             params![space, QueueKind::Job],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| {
+                Ok(SpaceJob {
+                    entry: row.get(0)?,
+                    state: row.get(1)?,
+                    repository: row.get(2)?,
+                })
+            },
         )
         .optional()?)
 }

@@ -77,10 +77,10 @@ pub(super) fn settle(step: Step, start: Option<PooledStart>) -> Settle {
     }
 }
 
-/// What a machine does about a CI job it claimed and queued.
+/// What a machine does about a CI job it claimed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum SettleJob {
-    /// Nothing: it waits here.
+    /// Nothing: it waits here, or its bid or grant has yet to settle.
     Keep,
     /// Forget the claim: admission started the job, which stays here.
     Forget,
@@ -88,21 +88,25 @@ pub(super) enum SettleJob {
     /// which keeps its space and number.
     GiveBack,
     /// Give the job back to the pool, which has it no more here: it left
-    /// the queue, as when it was passed over.
+    /// the queue, as when it was passed over, or the machine goes dark
+    /// before it queued the job.
     Release,
 }
 
-/// What to do about a job this machine claimed, which stands here as
-/// `job`, has waited here `waited` and finds the machine `admitting` new
-/// work. One that waits longer than [`GIVE_BACK_AFTER`] goes back, as
-/// admission or its permit pool still holds it: a machine with room may
-/// start it first.
-pub(super) fn settle_job(job: ClaimedJob, admitting: bool, waited: Duration) -> SettleJob {
-    match job {
-        ClaimedJob::Started => SettleJob::Forget,
-        ClaimedJob::Gone => SettleJob::Release,
-        ClaimedJob::Waiting if !admitting || waited >= GIVE_BACK_AFTER => SettleJob::GiveBack,
-        ClaimedJob::Waiting => SettleJob::Keep,
+/// What to do about a job this machine claimed at `step`, which stands
+/// here as `job`, while the machine goes `dark` or not. A job goes back at
+/// once where it cannot start here: the machine goes dark, or its permit
+/// pool filled between its grant and its runner's claim. One that waits
+/// for room stays, since admission held room for it when it bid.
+pub(super) fn settle_job(step: Step, job: ClaimedJob, dark: bool) -> SettleJob {
+    match (step, job) {
+        (_, ClaimedJob::Started) => SettleJob::Forget,
+        // The bid or the grant settles it, as it queues the job.
+        (Step::Bidding, _) | (Step::Claimed, ClaimedJob::Gone) if !dark => SettleJob::Keep,
+        (Step::Bidding, _) | (_, ClaimedJob::Gone) => SettleJob::Release,
+        (_, ClaimedJob::Held) => SettleJob::GiveBack,
+        (_, ClaimedJob::Waiting) if dark => SettleJob::GiveBack,
+        (_, ClaimedJob::Waiting) => SettleJob::Keep,
     }
 }
 
@@ -122,7 +126,7 @@ pub(super) enum RecordJob {
 pub(super) fn record_job(job: ClaimedJob) -> RecordJob {
     match job {
         ClaimedJob::Gone => RecordJob::Queue,
-        ClaimedJob::Waiting | ClaimedJob::Started => RecordJob::Confirm,
+        ClaimedJob::Waiting | ClaimedJob::Held | ClaimedJob::Started => RecordJob::Confirm,
     }
 }
 
@@ -136,10 +140,6 @@ pub(super) const RECLAIM_AFTER: Duration = Duration::from_secs(30);
 pub(super) fn reclaims(given_back: Instant, now: Instant) -> bool {
     now.duration_since(given_back) >= RECLAIM_AFTER
 }
-
-/// How long a CI job a machine claimed waits there before it goes back to
-/// the pool: the delay a claim takes for each machine ranked ahead.
-pub(super) const GIVE_BACK_AFTER: Duration = Duration::from_secs(15);
 
 /// What the space above the pooled start of space `number` named `name`
 /// hears once a hold, a done mark or a space below kept its space, which a

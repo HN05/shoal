@@ -524,6 +524,7 @@ impl shoal_hub::daemon::PooledJobs for Manager {
         Box::pin(async move {
             Ok(match self.runner.claimed_job(space).await? {
                 ClaimedHere::Waiting => ClaimedJob::Waiting,
+                ClaimedHere::Held => ClaimedJob::Held,
                 ClaimedHere::Started => ClaimedJob::Started,
                 ClaimedHere::Gone => ClaimedJob::Gone,
             })

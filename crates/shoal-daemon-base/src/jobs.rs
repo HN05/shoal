@@ -1,7 +1,10 @@
-//! The cost the agent queue weighs for a CI job and what stopped a job's
-//! runner, which the runner, the agents and the daemon share.
+//! The cost the agent queue weighs for a CI job, the job entry of a space
+//! and what stopped a job's runner, which the runner, the agents and the
+//! daemon share.
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 use shoal_protocol::agent_ends::{EndCause, EndingSignal, Load, SessionEnd, SignalTarget};
 use shoal_protocol::protocol::SessionSignal;
+use shoal_protocol::state::QueueState;
 
 /// What a CI job is expected to use, as its earlier runs estimate it,
 /// `None` while its estimate is unknown.
@@ -31,6 +34,14 @@ impl JobCost {
     pub fn memory(&self) -> Option<u64> {
         self.estimate.map(|estimate| estimate.memory)
     }
+}
+
+/// The job entry that names a space.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpaceJob {
+    pub entry: QueueEntryId,
+    pub state: QueueState,
+    pub repository: RepositoryId,
 }
 
 /// What stopped a job's runner, as Shoal's log names it.

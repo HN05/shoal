@@ -108,6 +108,25 @@ async fn a_claimed_job_admission_starts_waits_until_its_runner_launches() {
 }
 
 #[tokio::test]
+async fn a_claimed_job_its_full_permit_pool_holds_back_reads_as_held() {
+    let fixture = fixture(Vec::new(), "").await;
+    let manager = &fixture.manager;
+    let task = pooled(&fixture, queued("h1", &["shoal"]), ("pooled-job", 42)).await;
+    manager
+        .runner
+        .queue_claimed_job(&**manager, &task)
+        .await
+        .unwrap();
+
+    manager
+        .runner
+        .jobs()
+        .found_permits_busy(&fixture.repository);
+    let claimed = manager.runner.claimed_job(&task.space).await.unwrap();
+    assert_eq!(claimed, ClaimedHere::Held);
+}
+
+#[tokio::test]
 async fn a_job_given_back_leaves_with_its_space() {
     let fixture = fixture(Vec::new(), "").await;
     let manager = &fixture.manager;

@@ -9,8 +9,8 @@ use shoal_protocol::{
 use tokio::time::Instant;
 
 use super::{
-    GIVE_BACK_AFTER, RECLAIM_AFTER, RecordJob, Settle, SettleJob, admits, next_claim, offers,
-    reclaims, record_job, replayed_by, settle, settle_job, starting_machine,
+    RECLAIM_AFTER, RecordJob, Settle, SettleJob, admits, next_claim, offers, reclaims, record_job,
+    replayed_by, settle, settle_job, starting_machine,
 };
 use crate::{
     daemon::{ClaimedJob, PooledStart},
@@ -368,41 +368,56 @@ fn a_grant_carries_its_assignees_to_its_settling() {
 }
 
 #[test]
-fn a_claimed_job_waits_here_while_the_machine_admits_work_for_a_while() {
-    let waited = GIVE_BACK_AFTER - Duration::from_secs(1);
-    assert_eq!(
-        settle_job(ClaimedJob::Waiting, true, waited),
-        SettleJob::Keep
-    );
+fn a_job_that_admission_holds_after_its_claim_stays_however_long_it_waits() {
+    for step in [Step::Claimed, Step::Recorded, Step::Queued] {
+        let settled = settle_job(step, ClaimedJob::Waiting, false);
+        assert_eq!(settled, SettleJob::Keep, "{step:?}");
+    }
 }
 
 #[test]
-fn a_claimed_job_goes_back_once_held_too_long_or_the_machine_admits_nothing() {
-    let held = settle_job(ClaimedJob::Waiting, true, GIVE_BACK_AFTER);
-    assert_eq!(held, SettleJob::GiveBack);
-    let paused = settle_job(ClaimedJob::Waiting, false, Duration::ZERO);
-    assert_eq!(paused, SettleJob::GiveBack);
+fn a_waiting_job_goes_back_at_once_as_its_machine_goes_dark_or_its_permits_fill() {
+    for step in [Step::Claimed, Step::Recorded, Step::Queued] {
+        let dark = settle_job(step, ClaimedJob::Waiting, true);
+        assert_eq!(dark, SettleJob::GiveBack, "{step:?} as it goes dark");
+        let held = settle_job(step, ClaimedJob::Held, false);
+        assert_eq!(held, SettleJob::GiveBack, "{step:?} its permits hold");
+    }
+}
+
+#[test]
+fn a_bid_or_a_grant_not_queued_yet_waits_for_its_outcome_unless_the_machine_goes_dark() {
+    for (step, job) in [
+        (Step::Bidding, ClaimedJob::Gone),
+        (Step::Claimed, ClaimedJob::Gone),
+    ] {
+        assert_eq!(settle_job(step, job, false), SettleJob::Keep, "{step:?}");
+        assert_eq!(settle_job(step, job, true), SettleJob::Release, "{step:?}");
+    }
 }
 
 #[test]
 fn a_started_job_stays_and_a_gone_one_is_released() {
-    let started = settle_job(ClaimedJob::Started, false, GIVE_BACK_AFTER);
-    assert_eq!(started, SettleJob::Forget);
-    let gone = settle_job(ClaimedJob::Gone, true, Duration::ZERO);
-    assert_eq!(gone, SettleJob::Release);
+    for step in [Step::Recorded, Step::Queued] {
+        let started = settle_job(step, ClaimedJob::Started, true);
+        assert_eq!(started, SettleJob::Forget, "{step:?}");
+        let gone = settle_job(step, ClaimedJob::Gone, false);
+        assert_eq!(gone, SettleJob::Release, "{step:?}");
+    }
 }
 
 #[test]
 fn a_granted_job_is_queued_only_where_it_stands_nowhere_here() {
     assert_eq!(record_job(ClaimedJob::Gone), RecordJob::Queue);
     assert_eq!(record_job(ClaimedJob::Waiting), RecordJob::Confirm);
+    assert_eq!(record_job(ClaimedJob::Held), RecordJob::Confirm);
     assert_eq!(record_job(ClaimedJob::Started), RecordJob::Confirm);
 }
 
 #[test]
 fn a_machine_leaves_a_job_it_gave_back_to_the_next_ranked_machine_first() {
     let given_back = Instant::now();
-    assert!(!reclaims(given_back, given_back + GIVE_BACK_AFTER));
+    assert!(!reclaims(given_back, given_back + RECLAIM_AFTER / 2));
     assert!(reclaims(given_back, given_back + RECLAIM_AFTER));
 }
 

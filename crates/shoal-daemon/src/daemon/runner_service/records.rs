@@ -145,7 +145,7 @@ impl QueueRecords for RunnerRecords {
         &self,
         db: &Connection,
         space: &SpaceId,
-    ) -> Result<Option<(QueueEntryId, QueueState)>> {
+    ) -> Result<Option<shoal_daemon_base::jobs::SpaceJob>> {
         jobs::entry_of_space(db, space)
     }
 }
