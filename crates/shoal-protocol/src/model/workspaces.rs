@@ -290,7 +290,7 @@ impl std::fmt::Display for MadeFor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Ref(name) => f.write_str(name),
-            Self::Pr(number) => write!(f, "PR #{number}"),
+            Self::Pr(number) => write!(f, "{}", number.selector()),
         }
     }
 }

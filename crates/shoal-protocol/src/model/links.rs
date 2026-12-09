@@ -204,7 +204,9 @@ impl Selected {
         let kind = kinds.next();
         anyhow::ensure!(
             kinds.all(|other| Some(other) == kind),
-            "an issue and a PR #{number} are both linked; put issue or pr before the number"
+            "{} and {} are both linked; name one of them",
+            LinkKind::Issue.selector(number),
+            LinkKind::Pr.selector(number)
         );
         Ok(kind)
     }

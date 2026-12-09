@@ -6,7 +6,7 @@ fn an_items_labels_name_its_mode() {
     let modes = [("plan", "needs-plan"), ("worker", "planned")];
     let mode = |labels: &[&str]| {
         let labels: Vec<String> = labels.iter().map(|label| (*label).into()).collect();
-        labelled_mode("issue 7".into(), modes, &labels)
+        labelled_mode("i7".into(), modes, &labels)
     };
     assert_eq!(
         mode(&["type/bug", "planned"]),
@@ -17,7 +17,7 @@ fn an_items_labels_name_its_mode() {
     let LabelledMode::Several(several) = mode(&["needs-plan", "planned"]) else {
         panic!("the labels of two modes call for one");
     };
-    assert_eq!(several.item, "issue 7");
+    assert_eq!(several.item, "i7");
     assert_eq!(
         several.modes,
         [

@@ -80,8 +80,8 @@ impl Spaces {
             pull.head_commit
                 .as_ref()
                 .is_none_or(|reported| *reported == head),
-            "PR #{} moved while its head was fetched; ask again",
-            pull.number
+            "{} moved while its head was fetched; ask again",
+            pull.number.selector()
         );
         Ok((head, base))
     }

@@ -134,8 +134,7 @@ async fn items(daemon: &dyn Daemon, space: &Space) -> Vec<String> {
     (viewed.views.iter())
         .filter_map(|view| {
             let details = view.details.as_ref()?;
-            let url = view.url.to_string();
-            Some(prompt::item(&relation(&view.url), details, &url))
+            Some(prompt::item(&relation(&view.url), details, &view.url))
         })
         .collect()
 }

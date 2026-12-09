@@ -193,7 +193,7 @@ async fn a_run_on_the_default_branch_starts_a_chat_named_after_it() {
 
     let space = &launched.space;
     assert!(space.worktree().is_none());
-    assert_eq!(space.name, "release.yml run 1 on main");
+    assert_eq!(space.name, "release.yml ci1 on main");
     assert_eq!(space.repository_id(), Some(&forge.repo.id));
     assert_eq!(space.mode, Some("worker".into()));
     assert_eq!(forge.related(&launched).await, [forge.run(1)]);
@@ -208,7 +208,7 @@ async fn a_run_on_a_tag_starts_a_chat_in_the_mode_named() {
     let launched = launched.await.unwrap();
 
     assert!(launched.space.worktree().is_none());
-    assert_eq!(launched.space.name, "release.yml run 2 on v1.4.0");
+    assert_eq!(launched.space.name, "release.yml ci2 on v1.4.0");
     assert_eq!(launched.space.mode, Some("plan".into()));
 }
 
@@ -354,7 +354,7 @@ async fn ci_names_a_run_by_its_number_in_the_repository_the_start_names() {
     let launched = launched.await.unwrap();
     let unplaced = forge.start(1, numbered(None), Caller::root()).await;
 
-    assert_eq!(launched.space.name, "release.yml run 1 on main");
+    assert_eq!(launched.space.name, "release.yml ci1 on main");
     assert_eq!(forge.related(&launched).await, [forge.run(1)]);
     assert!(unplaced.is_err());
 }

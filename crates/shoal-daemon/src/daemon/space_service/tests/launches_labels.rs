@@ -94,7 +94,7 @@ async fn a_launch_on_an_issue_with_the_labels_of_several_modes_is_refused() {
         .err()
         .unwrap();
     let several = error.downcast_ref::<SeveralModes>().unwrap();
-    assert_eq!(several.item, "issue 8");
+    assert_eq!(several.item, "i8");
     let modes: Vec<_> = (several.modes.iter()).map(|(mode, _)| mode).collect();
     assert_eq!(modes, [&ModeName::PLAN, &ModeName::DEFAULT]);
 }

@@ -94,7 +94,7 @@ fn a_fork_head_takes_pushes_only_where_the_pr_lets_maintainers_push() {
         head_repository: None,
         ..pull()
     });
-    assert!(deleted.contains("fork was deleted"), "{deleted}");
+    assert!(deleted.contains("pr9's fork was deleted"), "{deleted}");
     let own = refusal(PullRequest {
         fork: false,
         ..pull()

@@ -9,7 +9,7 @@ shoal progress --space 4                                           # Another wor
 shoal progress --steps < plan.md                                   # Replace the steps (empty input clears them)
 shoal progress --add-blocker i1468 --reason "CI runner is down"    # Record what blocks the space
 shoal progress --add-blocker <id> --step 3 --reason "Needs the API" # Record what blocks step 3
-shoal progress --add-blocker pr12 --issue 42 --reason "Needs the API" # Hold back assigned issue #42
+shoal progress --add-blocker pr12 --issue 42 --reason "Needs the API" # Hold back the assigned i42
 shoal progress --remove-blocker 1468 [--step 3]                    # Remove one
 ```
 

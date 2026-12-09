@@ -97,7 +97,7 @@ impl Subject {
     /// The name of a new reviewer's space.
     fn reviewer_name(&self) -> SpaceName {
         let reviewed = match (&self.pull, &self.reviewed) {
-            (Some(pull), _) => format!("PR {}", pull.number),
+            (Some(pull), _) => pull.number.selector().to_string(),
             (None, Some(workspace)) => workspace.name.to_string(),
             (None, None) => self.head.short().to_owned(),
         };
@@ -440,9 +440,9 @@ async fn subject(daemon: &dyn Daemon, caller: &Caller, target: &RequestTarget) -
     if let Some(owner) = &reviewed {
         ensure!(
             daemon.scope().controls(caller, &owner.id).await?,
-            "{} owns PR {}, which your scope does not reach; ask its coordinator for its review",
+            "{} owns {}, which your scope does not reach; ask its coordinator for its review",
             owner.name,
-            pull.number
+            pull.number.selector()
         );
     }
     let fetched = daemon.reviewer_spaces().fetch_pull(&repository, &pull);

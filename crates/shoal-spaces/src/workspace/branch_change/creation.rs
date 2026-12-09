@@ -227,17 +227,17 @@ fn fork_head(
     branch: &BranchName,
     commit: shoal_refs::CommitId,
 ) -> Result<ForkHead> {
-    let number = pull.number;
+    let pr = pull.number.selector();
     ensure!(
         pull.fork,
-        "PR #{number}'s head is a branch of this repository; shoal start opens it"
+        "{pr}'s head is a branch of this repository; shoal start opens it"
     );
     let repository = (pull.head_repository.as_deref())
-        .with_context(|| format!("PR #{number}'s fork was deleted; {OWN_BRANCH}"))?;
+        .with_context(|| format!("{pr}'s fork was deleted; {OWN_BRANCH}"))?;
     match pull.maintainer_edits {
         Some(true) => {}
         Some(false) => {
-            bail!("PR #{number} does not allow maintainers to push to its head; {OWN_BRANCH}")
+            bail!("{pr} does not allow maintainers to push to its head; {OWN_BRANCH}")
         }
         None => bail!(
             "the forge has no setting that lets maintainers push to a fork PR's head; {OWN_BRANCH}"

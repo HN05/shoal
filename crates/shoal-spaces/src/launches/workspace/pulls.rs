@@ -65,14 +65,14 @@ pub fn pull_head_settled(
 pub async fn fork_head(repo: &Repository, pull: &PullRequest) -> Result<PullHead> {
     let reference = pull.head_ref.clone().with_context(|| {
         format!(
-            "PR #{} comes from a fork, and its forge serves no ref for a fork's head, so Shoal cannot open it",
-            pull.number
+            "{} comes from a fork, and its forge serves no ref for a fork's head, so Shoal cannot open it",
+            pull.number.selector()
         )
     })?;
     let commit = pull
         .head_commit
         .clone()
-        .with_context(|| format!("PR #{} reports no head commit", pull.number))?;
+        .with_context(|| format!("{} reports no head commit", pull.number.selector()))?;
     let base = fetch_pull_branch(&repo.path, "base", &pull.base).await?;
     Ok(PullHead {
         number: pull.number,

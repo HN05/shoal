@@ -92,7 +92,10 @@ impl Spaces {
                 let inherited =
                     crate::launches::repository::inherited_repository(&state, launch).await?;
                 inherited.with_context(|| {
-                    format!("no current registered repository has CI run {number}; pass --repo or the run's URL")
+                    let run = LinkKind::Ci.selector(*number);
+                    format!(
+                        "no current registered repository has {run}; pass --repo or the run's URL"
+                    )
                 })
             }
         }

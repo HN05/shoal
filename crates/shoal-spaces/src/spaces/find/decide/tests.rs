@@ -131,7 +131,7 @@ fn an_item_of_another_kind_with_the_number_finds_nothing() {
     let error = found_ids(&wanted(LinkKind::Issue, "7"), &here, None).unwrap_err();
     let error = format!("{error:#}");
     assert!(
-        error.contains("no space is assigned or opened issue 7"),
+        error.contains("no space is assigned or opened i7"),
         "{error}"
     );
 }

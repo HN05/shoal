@@ -117,10 +117,10 @@ fn an_issue_blocker_says_where_it_is_recorded() {
     assert_eq!(
         ends,
         [
-            " (a dependency of #42)",
-            " (being recorded on #42)",
-            " (listed in the body of #42)",
-            " (being listed in the body of #42)",
+            " (a dependency of i42)",
+            " (being recorded on i42)",
+            " (listed in the body of i42)",
+            " (being listed in the body of i42)",
             " (in Shoal only: the space has no assigned issue)",
         ]
     );

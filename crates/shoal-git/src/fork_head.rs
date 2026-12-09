@@ -108,8 +108,9 @@ pub async fn tracking_ref(repo: &Path, branch: &BranchName, pull: PullNumber) ->
     let remote = remote_name(pull);
     ensure!(
         target.remote == remote,
-        "branch {branch} pushes to {}, not to PR #{pull}'s fork; shoal branch create --head sets it up",
-        target.remote
+        "branch {branch} pushes to {}, not to {}'s fork; shoal branch create --head sets it up",
+        target.remote,
+        pull.selector()
     );
     let fetched = crate::fetched_into(repo, &remote, &crate::local_ref(&target.branch)).await?;
     let own = format!("refs/remotes/{remote}/");
@@ -142,7 +143,8 @@ pub async fn record_head(
 
 pub fn refused_push_hint(pull: PullNumber) -> String {
     format!(
-        "if the fork no longer lets maintainers push to PR #{pull}'s head, shoal branch create <name> gives the workspace a branch of its own, for a new PR"
+        "if the fork no longer lets maintainers push to {}'s head, shoal branch create <name> gives the workspace a branch of its own, for a new PR",
+        pull.selector()
     )
 }
 

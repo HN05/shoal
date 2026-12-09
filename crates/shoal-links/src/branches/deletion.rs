@@ -87,9 +87,9 @@ async fn refusal(
         return Ok(Some("the forge protects it".into()));
     }
     if let Some(pull) = read.pulls.iter().find(|pull| pull.joins(name)) {
-        let number = pull.number;
+        let pull = pull.number.selector();
         return Ok(Some(format!(
-            "it is the head or base of open PR #{number}; merge or close the PR first"
+            "it is the head or base of {pull}, which is open; merge or close it first"
         )));
     }
     if let Some(space) = &branch.space

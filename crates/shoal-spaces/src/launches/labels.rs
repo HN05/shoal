@@ -4,6 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::forge::items::link::LinkKind;
 use shoal_protocol::launches::{LabelledMode, Launch};
 
 use crate::scope::Caller;
@@ -54,7 +55,7 @@ impl Spaces {
         let context = self.launch_read_context(repository, caller).await?;
         if let Some(pull) = launches::named_pull(launch) {
             let pull = (daemon.items().pull_request(&context, &pull, caller)).await?;
-            return Ok(Some((format!("PR {}", pull.url), pull.labels)));
+            return Ok(Some((pull.number.selector().to_string(), pull.labels)));
         }
         let Some(issue) = launches::named_issue(launch)? else {
             return Ok(None);
@@ -62,6 +63,7 @@ impl Spaces {
         let read = daemon
             .items()
             .issue_details(&context, &issue, false, caller);
-        Ok(Some((format!("issue {issue}"), read.await?.labels)))
+        let named = shoal_protocol::entities::item_text(LinkKind::Issue, &issue);
+        Ok(Some((named, read.await?.labels)))
     }
 }

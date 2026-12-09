@@ -409,7 +409,7 @@ async fn fork_head_reason(workspace: &Workspace, push: &PushSpecification) -> St
     }
     let urls = git::remote_push_urls(&workspace.path, &push.remote).await;
     match urls.ok().and_then(|urls| urls.into_iter().next()) {
-        Some(url) => format!("updates fork PR #{pull}'s head at {url}"),
+        Some(url) => format!("updates {}'s head in its fork at {url}", pull.selector()),
         None => String::new(),
     }
 }

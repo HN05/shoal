@@ -76,7 +76,10 @@ impl Agents {
         .await;
         let warnings = match linked {
             Ok(warnings) => warnings,
-            Err(error) => vec![format!("cannot link PR {pr}: {error:#}")],
+            Err(error) => {
+                let pr = shoal_protocol::entities::item_text(kind, pr);
+                vec![format!("cannot link {pr}: {error:#}")]
+            }
         };
         daemon
             .openings()

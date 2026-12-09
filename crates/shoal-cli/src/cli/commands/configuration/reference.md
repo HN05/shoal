@@ -723,9 +723,10 @@ Rules and instructions may use these placeholders. Unknown ones stay literal.
 
 - `{workspace}`, `{branch}` and `{path}` of the space.
 - `{head}`: what a workspace has checked out, such as `on branch fix` or
-  `at commit 3f2a9c1 (PR #8)`.
+  `at commit 3f2a9c1 (pr8)`.
 - `{pull}`: the number of the fork PR a workspace at a commit was made at;
   empty for any other.
+- `{pr}`: that PR's selector, such as `pr8`; empty for any other.
 - `{repo}`, for a chat.
 - `{updates}`: how the agent receives issue and PR activity.
 - `{issue.number}`, `{issue.title}` and `{issue.url}` of the subject's issue.

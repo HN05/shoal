@@ -47,7 +47,7 @@ impl Links {
             head,
             target: base.into(),
         };
-        let warning = warning(format!("PR #{number}"), recorded, &merged);
+        let warning = warning(number.selector().to_string(), recorded, &merged);
         Ok(warning.map(|warning| MergeWarning {
             url: Some(url),
             ..warning

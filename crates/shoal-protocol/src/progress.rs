@@ -169,17 +169,13 @@ impl std::fmt::Display for Recording {
             Self::Dependency {
                 issue,
                 state: DependencyState::Writing,
-            } => write!(f, "being recorded on #{}", issue.number().get()),
-            Self::Dependency { issue, .. } => {
-                write!(f, "a dependency of #{}", issue.number().get())
-            }
+            } => write!(f, "being recorded on {}", issue.selector()),
+            Self::Dependency { issue, .. } => write!(f, "a dependency of {}", issue.selector()),
             Self::Section {
                 issue,
                 state: SectionState::Listing,
-            } => write!(f, "being listed in the body of #{}", issue.number().get()),
-            Self::Section { issue, .. } => {
-                write!(f, "listed in the body of #{}", issue.number().get())
-            }
+            } => write!(f, "being listed in the body of {}", issue.selector()),
+            Self::Section { issue, .. } => write!(f, "listed in the body of {}", issue.selector()),
             Self::ShoalOnly { reason } => write!(f, "in Shoal only: {reason}"),
         }
     }

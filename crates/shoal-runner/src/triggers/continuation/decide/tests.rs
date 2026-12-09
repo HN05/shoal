@@ -44,7 +44,7 @@ fn a_launch_s_pr_or_issue_is_its_subject() {
         .unwrap()
     };
     // A number is the repository's own.
-    assert_eq!(issue("12", "repo").item, "#12");
+    assert_eq!(issue("12", "repo").item, "i12");
     assert_ne!(issue("12", "repo").key, issue("12", "docs").key);
     assert_eq!(Subject::of(&Launch::default()), None);
 }

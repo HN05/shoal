@@ -473,7 +473,7 @@ that check found such files at the PR's head and its base branch, a merge and
 `--auto` name them and ask before merging:
 
 ```text
-Sensitive files changed on both sides by PR #12 and main: src/version.rs
+Sensitive files changed on both sides by pr12 and main: src/version.rs
 ```
 
 `--yes` merges without asking. Without a terminal, the merge refuses and names

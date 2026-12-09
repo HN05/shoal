@@ -152,14 +152,11 @@ fn listed_space(view: &HubView, listed: &Listed, role: ItemRole) -> FoundSpace {
 /// The spaces of `owners`, the assigned ones first. Refuses none, and a
 /// number that items of several repositories have.
 pub(super) fn found(wanted: &Wanted<'_>, owners: Vec<Owner>) -> Result<Vec<FoundSpace>> {
-    let (noun, input) = (wanted.kind.noun(), wanted.input);
-    ensure!(
-        !owners.is_empty(),
-        "no space is assigned or opened {noun} {input}"
-    );
+    let item = shoal_protocol::entities::item_text(wanted.kind, wanted.input);
+    ensure!(!owners.is_empty(), "no space is assigned or opened {item}");
     ensure!(
         (owners.iter()).all(|owner| owner.repository == owners[0].repository),
-        "{noun} {input} belongs to spaces in several repositories; pass its URL"
+        "{item} belongs to spaces in several repositories; pass its URL"
     );
     let mut spaces: Vec<FoundSpace> = owners.into_iter().map(|owner| owner.space).collect();
     spaces.sort_by_key(|space| space.relation);

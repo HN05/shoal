@@ -59,8 +59,8 @@ impl Stored {
         let line = (issue.identity(), self.blocker.target.clone());
         (state == SectionState::Listed && deleted.contains(&line)).then(|| {
             format!(
-                "lifted on the forge: its line in the body of #{} was deleted",
-                issue.number().get()
+                "lifted on the forge: its line in the body of {} was deleted",
+                issue.selector()
             )
         })
     }

@@ -145,7 +145,7 @@ fn a_settled_run_starts_on_its_pr_its_branch_or_nothing() {
     assert_eq!(branch.name, None);
     let tag = settled(run(Some("v1.4.0"), None), RunStart::Unbranched, None);
     assert_eq!((tag.target, tag.branch), (None, None));
-    assert_eq!(tag.name.unwrap(), "release.yml run 2765 on v1.4.0");
+    assert_eq!(tag.name.unwrap(), "release.yml ci2765 on v1.4.0");
     let named = settled(run(None, None), RunStart::Unbranched, Some("fix it"));
     assert_eq!(named.name.unwrap(), "fix it");
 }

@@ -318,6 +318,12 @@ impl Fields {
                         .map(|pull| pull.to_string())
                         .unwrap_or_default(),
                 ),
+                (
+                    "{pr}",
+                    fork_pull(workspace)
+                        .map(|pull| pull.selector().to_string())
+                        .unwrap_or_default(),
+                ),
             ],
             Place::Chat {
                 repo,

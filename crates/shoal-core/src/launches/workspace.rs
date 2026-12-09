@@ -49,8 +49,8 @@ fn title_words(title: &str) -> Vec<String> {
 pub fn ensure_fork_opens(pull: &PullRequest, creation: &Creation) -> Result<()> {
     ensure!(
         creation.path.is_none() && creation.git_profile.is_none() && creation.base.is_none(),
-        "PR #{} comes from a fork and opens at its head in a workspace Shoal places; --path, --git-profile and --base apply to a branch",
-        pull.number
+        "{} comes from a fork and opens at its head in a workspace Shoal places; --path, --git-profile and --base apply to a branch",
+        pull.number.selector()
     );
     Ok(())
 }

@@ -25,7 +25,11 @@ fn selected_numbers_name_one_kind() {
     selected
         .items
         .push(item("https://gitlab.com/team/repo/-/merge_requests/5"));
-    assert!(selected.kind_of(remote, 5).is_err());
+    let ambiguous = selected.kind_of(remote, 5).unwrap_err().to_string();
+    assert!(
+        ambiguous.starts_with("i5 and pr5 are both linked"),
+        "{ambiguous}"
+    );
 }
 
 #[test]

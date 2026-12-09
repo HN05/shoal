@@ -143,7 +143,7 @@ fn a_runs_subject_states_where_it_ran_how_it_ended_and_what_failed() {
     };
     let text = Subject::run(&url, &view).unwrap().text;
     assert!(
-        text.starts_with(&format!("CI run: release.yml run 2765 on v1.4.0\n{url}\n")),
+        text.starts_with(&format!("CI run: release.yml ci2765 on v1.4.0\n{url}\n")),
         "{text}"
     );
     assert!(text.contains("0123abc"), "{text}");

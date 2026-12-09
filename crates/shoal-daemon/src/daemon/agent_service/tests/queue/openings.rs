@@ -92,7 +92,7 @@ async fn a_pr_the_start_cannot_link_warns_its_starter_and_the_agent_starts() {
         .find(|notification| notification.kind == AlertKind::StartWarned)
         .expect("the starter was not told of the refused link");
     assert!(
-        warned.message.contains("cannot link PR 7"),
+        warned.message.contains("cannot link pr7"),
         "{}",
         warned.message
     );

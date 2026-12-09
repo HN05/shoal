@@ -170,13 +170,13 @@ async fn a_pr_finds_the_record_of_the_workspace_that_links_it() {
         head: head.clone(),
         target: target.into(),
     };
-    let found = warning("PR #7".into(), recorded.clone(), &into("main")).unwrap();
+    let found = warning("pr7".into(), recorded.clone(), &into("main")).unwrap();
     assert_eq!(
         (found.target.as_str(), found.files.as_slice()),
         ("main", &["version".to_owned()][..])
     );
     // A PR into another branch merges nothing the check of main found.
-    assert!(warning("PR #7".into(), recorded, &into("release")).is_none());
+    assert!(warning("pr7".into(), recorded, &into("release")).is_none());
 }
 
 #[tokio::test]
@@ -197,7 +197,7 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
     // Nothing links PR 7, so merging it warns about nothing.
     let confirmed = ConfirmedWarning {
         warning: Some(MergeWarning {
-            subject: "PR #7".into(),
+            subject: "pr7".into(),
             target: "main".into(),
             files: vec!["version".into()],
             url: Some("https://github.com/team/repo/pull/7".parse().unwrap()),

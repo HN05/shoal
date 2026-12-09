@@ -208,7 +208,10 @@ fn a_dependency_removed_on_the_forge_lifts_its_blocker() {
         .map(|event| (event.blocker.target.as_str(), event.cleared.as_deref()))
         .collect();
     let how = removed_on_forge(&assigned(42));
-    assert!(how.contains("on the forge") && how.contains("#42"), "{how}");
+    assert!(
+        how.contains("on the forge") && how.contains("dependency of i42"),
+        "{how}"
+    );
     assert_eq!(
         cleared,
         [

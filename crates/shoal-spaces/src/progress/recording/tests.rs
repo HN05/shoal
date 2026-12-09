@@ -57,7 +57,7 @@ fn several_assigned_issues_need_the_one_the_blocker_holds_back() {
     let refused = recording(BlockerKind::CiRun, None, true, &issues, None).unwrap_err();
     let refused = format!("{refused:#}");
     assert!(
-        refused.contains("--issue") && refused.contains("#42, #43"),
+        refused.contains("--issue") && refused.contains("i42, i43"),
         "{refused}"
     );
     let chosen =

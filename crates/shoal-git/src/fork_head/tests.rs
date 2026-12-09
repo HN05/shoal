@@ -195,7 +195,7 @@ async fn a_head_is_recorded_only_for_a_branch_that_pushes_to_that_prs_fork() -> 
         .await
         .unwrap_err();
     let message = format!("{error:#}");
-    assert!(message.contains("not to PR #7's fork"), "{message}");
+    assert!(message.contains("not to pr7's fork"), "{message}");
     let origin = git(&repo, &["for-each-ref", "refs/remotes/origin/"]);
     assert!(origin.is_empty(), "{origin}");
     record_head(&repo, &"fix-7".into(), pull, &head.commit).await?;

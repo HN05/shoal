@@ -12,7 +12,7 @@ fn settings(repository: &str) -> Effective {
 
 fn issue() -> Subject {
     Subject {
-        text: "Issue #7: Decide {path}\nhttps://forge.example/r/issues/7\n".into(),
+        text: "i7: Decide {path}\nhttps://forge.example/r/issues/7\n".into(),
         issue: Some(IssueFields {
             number: 7,
             title: "Decide {path}".into(),
@@ -134,7 +134,7 @@ fn every_space_gets_its_facts_and_the_space_rules_before_its_modes_rules() {
             let issue_chat = brief(&settings, &mode.into(), place, Some(&issue())).unwrap();
             assert_eq!(issue_chat.system, chat.system, "{mode}");
             let first = issue_chat.first_message.unwrap();
-            assert!(first.starts_with("Issue #7: Decide {path}\n"), "{first}");
+            assert!(first.starts_with("i7: Decide {path}\n"), "{first}");
             assert!(first.ends_with(last_line(instructions)), "{first}");
         }
     }
@@ -191,13 +191,13 @@ fn the_agent_of_a_workspace_at_a_commit_is_told_how_to_give_it_a_branch() {
     let system = brief(&settings, &"worker".into(), place, None)
         .unwrap()
         .system;
-    let opening = "workspace topic at commit 3f2a9c1 (PR #8) at /work/topic.";
+    let opening = "workspace topic at commit 3f2a9c1 (pr8) at /work/topic.";
     assert!(system.contains(opening), "{system}");
-    for path in ["`pr-8`", "shoal branch create <name>", "builds on #8"] {
+    for path in ["`pr-8`", "shoal branch create <name>", "builds on pr8"] {
         assert!(system.contains(path), "{system}");
     }
     assert!(
-        system.contains("Check out at commit 3f2a9c1 (PR #8)."),
+        system.contains("Check out at commit 3f2a9c1 (pr8)."),
         "{system}"
     );
 }

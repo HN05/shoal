@@ -350,16 +350,16 @@ impl Spaces {
     ) -> Result<()> {
         anyhow::ensure!(
             !self.workspace_has_executions(&workspace.id).await?,
-            "workspace {} runs commands; stop them before PR #{}'s new head replaces its checkout",
+            "workspace {} runs commands; stop them before {}'s new head replaces its checkout",
             workspace.name,
-            head.number
+            head.number.selector()
         );
         let current = current_head(workspace).await?;
         anyhow::ensure!(
             current == start && git::status::porcelain(&workspace.path).await?.is_empty(),
-            "workspace {} has commits or changes of its own since PR #{}'s earlier head; remove it to open the PR's new head",
+            "workspace {} has commits or changes of its own since {}'s earlier head; remove it to open the PR's new head",
             workspace.name,
-            head.number
+            head.number.selector()
         );
         let fetched = pull_head(repo, head).await?;
         self.move_to_start(workspace, fetched.at.commit).await
@@ -623,8 +623,8 @@ pub(super) async fn pull_head(repo: &Repository, head: &PullHead) -> Result<Star
     let fetched = git::fetch::reference(&repo.path, "origin", &head.reference).await?;
     anyhow::ensure!(
         fetched == head.commit,
-        "PR #{} moved while its head was fetched; run the command again",
-        head.number
+        "{} moved while its head was fetched; run the command again",
+        head.number.selector()
     );
     Ok(Start {
         at: StartingCommit {

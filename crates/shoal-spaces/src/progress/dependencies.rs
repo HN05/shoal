@@ -248,8 +248,8 @@ impl Plan {
 /// cleared, as its `blocker_cleared` event says.
 pub fn removed_on_forge(issue: &ItemRef) -> String {
     format!(
-        "lifted on the forge: its dependency of #{} was removed",
-        issue.number().get()
+        "lifted on the forge: its dependency of {} was removed",
+        issue.selector()
     )
 }
 

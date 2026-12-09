@@ -17,14 +17,14 @@ fn the_opening_holds_the_rules_cases_and_space_and_nothing_of_the_request() {
         instructions: vec!["Follow AGENTS.md.".into()],
         escalate: vec!["a push to a tag".into()],
     };
-    let items = vec!["#12 Login fails (assigned, open)".to_owned()];
+    let items = vec!["i12 Login fails (assigned, open)".to_owned()];
     let opening = opening(&rules, &space(&items));
     for part in [
         "Follow AGENTS.md.",
         "- a push to a tag",
         "workspace s12, Fix login",
         "fix-login",
-        "#12",
+        "i12",
     ] {
         assert!(opening.contains(part), "{part}: {opening}");
     }

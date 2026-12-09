@@ -2,6 +2,7 @@
 //! the trigger started for its subject, decided over values.
 use std::collections::HashSet;
 
+use shoal_forge_types::items::link::ItemKind;
 use shoal_forge_types::items::reference::{ItemInput, ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{Launch, StartTarget};
@@ -24,15 +25,19 @@ impl Subject {
         if let Some(StartTarget::Pull(pull)) = &launch.target {
             return Some(Self::url(pull));
         }
-        let named = (launch.issue.as_ref()).or(launch.pr.as_ref())?.named()?;
-        Some(match named {
+        let (kind, choice) = match (&launch.issue, &launch.pr) {
+            (Some(issue), _) => (ItemKind::Issue, issue),
+            (None, Some(pr)) => (ItemKind::Pr, pr),
+            (None, None) => return None,
+        };
+        Some(match choice.named()? {
             ItemInput::Url(item) => Self::url(item),
             ItemInput::Number(number) => Self {
                 key: format!(
                     "{}#{number}",
                     launch.repository.as_deref().unwrap_or_default()
                 ),
-                item: format!("#{number}"),
+                item: kind.selector(*number).to_string(),
             },
         })
     }

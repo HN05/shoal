@@ -133,12 +133,16 @@ pub fn misquoted(quoted: &str) -> String {
     )
 }
 
-/// An issue or PR as the opening lists it: its number, title, state and
+/// An issue or PR as the opening lists it: its selector, title, state and
 /// labels, its CI and review state for a PR, and its description.
-pub fn item(relation: &str, details: &crate::forge::activity::view::Details, url: &str) -> String {
+pub fn item(
+    relation: &str,
+    details: &crate::forge::activity::view::Details,
+    url: &crate::forge::items::reference::ItemRef,
+) -> String {
     let mut text = format!(
-        "#{} {} ({relation}, {}): {url}\nLabels: {}\n",
-        details.number,
+        "{} {} ({relation}, {}): {url}\nLabels: {}\n",
+        url.selector(),
         details.title,
         details.state,
         match details.labels.is_empty() {

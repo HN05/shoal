@@ -208,7 +208,7 @@ impl Spaces {
             }
             Target::PrHead(head) => {
                 let start = super::super::commits::pull_head(repo, &head).await?;
-                let label = format!("PR #{}'s head", head.number);
+                let label = format!("{}'s head", head.number.selector());
                 (start.at.commit, label, How::Restart)
             }
             Target::ForkHead { head, workspace } => {
@@ -217,7 +217,7 @@ impl Spaces {
                 let branch = workspace.require_branch("refreshing a fork PR's branch")?;
                 let commit = &start.at.commit;
                 git::fork_head::record_head(&workspace.path, branch, head.number, commit).await?;
-                let label = format!("PR #{}'s head", head.number);
+                let label = format!("{}'s head", head.number.selector());
                 (start.at.commit, label, How::FastForward)
             }
         };
@@ -266,12 +266,12 @@ fn pull_head(pull: PullRequest) -> Result<PullHead> {
         Some(reference) => reference,
         None if !pull.fork => git::local_ref(&pull.head),
         None => bail!(
-            "PR #{} comes from a fork, and its forge serves no ref for a fork's head",
-            pull.number
+            "{} comes from a fork, and its forge serves no ref for a fork's head",
+            pull.number.selector()
         ),
     };
     let commit = (pull.head_commit)
-        .with_context(|| format!("PR #{} reports no head commit", pull.number))?;
+        .with_context(|| format!("{} reports no head commit", pull.number.selector()))?;
     Ok(PullHead {
         number: pull.number,
         reference,

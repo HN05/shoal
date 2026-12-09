@@ -348,7 +348,7 @@ async fn a_prs_workspace_at_a_commit_moves_to_the_head_its_forge_reports() {
     let refreshed = f.refresh(&opened.workspace).await.unwrap();
     assert_eq!(
         (refreshed.target.as_str(), refreshed.to.as_str()),
-        ("PR #9's head", second.as_str())
+        ("pr9's head", second.as_str())
     );
     assert_eq!(refreshed.workspace.at().unwrap().commit, second);
     assert_eq!(head(&opened.workspace.path), second);

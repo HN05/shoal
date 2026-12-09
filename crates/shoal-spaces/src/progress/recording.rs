@@ -89,7 +89,7 @@ fn names(input: &ItemInput, issue: &ItemRef) -> bool {
 
 fn numbers(issues: &[ItemRef]) -> String {
     (issues.iter())
-        .map(|issue| format!("#{}", issue.number().get()))
+        .map(|issue| issue.selector().to_string())
         .collect::<Vec<_>>()
         .join(", ")
 }
