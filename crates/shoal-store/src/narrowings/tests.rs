@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use rusqlite::Connection;
-use shoal_core::config::permissions::PermissionsConfig;
+use shoal_protocol::config::permissions::PermissionsConfig;
 
 use super::{narrowing, narrowing_column};
 

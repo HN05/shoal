@@ -7,11 +7,11 @@ use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_core::process::identity::Identity;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::agent::{Agent, ModelChoice};
 use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::model::Execution;
+use shoal_protocol::processes::Identity;
 use shoal_protocol::state::ExecutionState;
 
 use crate::origins::StoredOrigin;

@@ -319,7 +319,8 @@ dependencies = [
 dependencies = []
 
 [shoal-store]
-dependencies = ["shoal-core", "shoal-forge-types", "shoal-ids", "shoal-protocol", "shoal-refs"]
+dependencies = ["shoal-forge-types", "shoal-ids", "shoal-protocol", "shoal-refs"]
+dev-dependencies = ["shoal-core"]
 
 [shoal-subprocess]
 dependencies = []

@@ -3,11 +3,11 @@ use std::path::Path;
 
 use anyhow::{Result, ensure};
 use rusqlite::Connection;
-use shoal_core::refusal::{Reason, Refusal};
 use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
+use shoal_protocol::refusal::{Reason, Refusal};
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::state::{RepositoryOperationKind, WorkspaceState};
 

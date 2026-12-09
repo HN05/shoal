@@ -14,7 +14,6 @@ workspace = true
 # Fixtures for the tests of crates over the store.
 test-support = [
     "dep:hex",
-    "shoal-core/test-support",
     "shoal-protocol/test-support",
     "rusqlite/hooks",
     "rusqlite/trace",
@@ -33,7 +32,6 @@ schemars.workspace = true
 serde.workspace = true
 serde_bytes.workspace = true
 serde_json.workspace = true
-shoal-core.workspace = true
 shoal-forge-types.workspace = true
 shoal-ids = { workspace = true, features = ["rusqlite"] }
 shoal-protocol = { workspace = true, features = ["rusqlite"] }

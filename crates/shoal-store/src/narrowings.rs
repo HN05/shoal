@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use rusqlite::Row;
-use shoal_core::config::permissions::{PermissionKey, PermissionsConfig};
+use shoal_protocol::config::permissions::{PermissionKey, PermissionsConfig};
 
 use crate::records::Json;
 
