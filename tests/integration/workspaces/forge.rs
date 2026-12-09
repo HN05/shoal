@@ -56,6 +56,35 @@ pub(crate) fn github_issue(number: u64, title: &str, body: &str) -> serde_json::
     responses.as_object().unwrap().clone()
 }
 
+/// The REST answers for open issue `number` of Forgejo's team/project,
+/// titled `title` and described by `body`, which no issue blocks and
+/// nobody commented on.
+pub(crate) fn forgejo_issue(
+    number: u64,
+    title: &str,
+    body: &str,
+) -> serde_json::Map<String, Value> {
+    let issue = format!("repos/team/project/issues/{number}");
+    let responses = serde_json::json!({
+        format!("GET {issue}"): {"body": {"number": number, "title": title, "state": "open",
+            "body": body, "labels": [], "pull_request": null}},
+        format!("GET {issue}/comments?limit=50&page=1"): {"body": []},
+        format!("GET {issue}/dependencies?limit=50&page=1"): {"body": []},
+        format!("GET {issue}/blocks?limit=50&page=1"): {"body": []},
+        format!("GET {issue}/reactions?limit=50&page=1"): {"body": []},
+        "GET user": {"body": {"login": "agent"}},
+    });
+    responses.as_object().unwrap().clone()
+}
+
+/// Answer each of `responses` besides the scripted forge's other
+/// responses in `home`.
+pub(crate) fn script_all(home: &Path, responses: serde_json::Map<String, Value>) {
+    for (key, answer) in responses {
+        script(home, &key, answer);
+    }
+}
+
 /// The REST answers for open PR `number` of `branch` on GitHub's
 /// team/project and its activity, which has none.
 fn github_pr(number: u64, branch: &str) -> serde_json::Map<String, Value> {
@@ -1984,6 +2013,9 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
         let mut pull = forgejo_pull(8, "open", "topic", head);
         pull["head"]["repo"]["full_name"] = "someone/project".into();
         script_api(fixture.root.path(), "repos/team/project/pulls/8", &pull);
+        // An agent's first message reads the PR as `shoal view` does.
+        let timeline = "repos/team/project/issues/8/timeline?limit=50&page=1";
+        script_api(fixture.root.path(), timeline, &serde_json::json!([]));
     };
     let path = format!(
         "{}:{}",

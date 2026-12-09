@@ -1,6 +1,9 @@
 //! Creating workspaces: `shoal start` and `create`, their bases and issues, and
 //! setup and its interruptions.
-use super::forge::{forge_origin, github_issue, github_open_items, requested_urls, script_api};
+use super::forge::{
+    forge_origin, forgejo_issue, github_issue, github_open_items, requested_urls, script_all,
+    script_api,
+};
 use super::recovery::recovery_report;
 use super::start::strip_shoal_arguments;
 use super::*;
@@ -1277,21 +1280,12 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
         } else {
             git(&fixture.repo, &["remote", "set-url", "origin", &remote]);
         }
-        script_api(
-            fixture.root.path(),
-            &format!("repos/team/project/issues/{number}"),
-            &serde_json::json!({"number": number, "title": title, "body": body,
-                "state": "open", "labels": [], "pull_request": null}),
-        );
-        // The issue has no blocking issues.
-        let dependencies = if host == "github.com" {
-            format!(
-                "repos/team/project/issues/{number}/dependencies/blocked_by?per_page=100&page=1"
-            )
-        } else {
-            format!("repos/team/project/issues/{number}/dependencies?limit=50&page=1")
+        // The issue has no comments and no dependencies.
+        let issue = match host {
+            "github.com" => github_issue(number, title, body),
+            _ => forgejo_issue(number, title, body),
         };
-        script_api(fixture.root.path(), &dependencies, &serde_json::json!([]));
+        script_all(fixture.root.path(), issue);
         let input = if as_url {
             url.clone()
         } else {
@@ -1346,7 +1340,10 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
         let prompt = invocation.split('\0').next().unwrap();
         assert!(prompt.contains(title), "{prompt}");
         assert!(prompt.contains(&url), "{prompt}");
-        assert!(prompt.contains(body), "{prompt}");
+        // The first message states the whole body, indented under the header.
+        for line in body.lines() {
+            assert!(prompt.contains(&format!("\n  {line}\n")), "{prompt}");
+        }
         assert!(
             invocation.contains("\0--model\0test-model\0"),
             "{invocation}"
@@ -1432,18 +1429,10 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
             git(&fixture.repo, &["add", ".shoal.toml"]);
             git_with_identity(&fixture.repo, &["commit", "-q", "-m", "default agent"]);
         }
-        let issue = format!("repos/team/project/issues/{number}");
-        script_api(
+        // The issue has no comments and no dependencies.
+        script_all(
             fixture.root.path(),
-            &issue,
-            &serde_json::json!({"state": "open", "number": number, "title": "Paste an issue",
-                "body": body, "labels": []}),
-        );
-        // The issue has no blocking issues.
-        script_api(
-            fixture.root.path(),
-            &format!("{issue}/dependencies/blocked_by?per_page=100&page=1"),
-            &serde_json::json!([]),
+            github_issue(number, "Paste an issue", body),
         );
         let url = format!("https://github.com/team/project/issues/{number}");
         let number_input = number.to_string();

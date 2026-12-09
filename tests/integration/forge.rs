@@ -1545,6 +1545,8 @@ fn views_count_reactions_and_mark_the_logins_own() {
         "GET user": {"body": {"login": "me"}},
         format!("GET {issue}/reactions?limit=50&page=1"):
             {"body": [reaction("+1", "ann"), reaction("heart", "ann"), reaction("+1", "me")]},
+        format!("GET {issue}/dependencies?limit=50&page=1"): {"body": []},
+        format!("GET {issue}/blocks?limit=50&page=1"): {"body": []},
         // Forgejo lists a comment's reactions at once, however many.
         "GET repos/team/project/issues/comments/9/reactions":
             {"body": vec![reaction("eyes", "ann"); 50]},
@@ -1589,6 +1591,8 @@ fn views_read_another_repositorys_item_by_its_url() {
         "GET user": {"body": {"login": "me"}},
         format!("GET {issue}/reactions?limit=50&page=1"): {"body": []},
         "GET repos/team/tool/issues/comments/9/reactions": {"body": []},
+        format!("GET {issue}/dependencies?limit=50&page=1"): {"body": []},
+        format!("GET {issue}/blocks?limit=50&page=1"): {"body": []},
     }));
     let url = fixture.web.replace("team/project", "team/tool") + "/issues/5";
     let view = &fixture.ok(&["view", &url, "--space", &fixture.id("topic")])[0];
