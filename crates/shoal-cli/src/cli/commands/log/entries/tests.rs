@@ -226,7 +226,12 @@ fn a_command_s_run_names_the_estimate_it_was_admitted_at() {
     };
     assert_eq!(
         ran(serde_json::json!({"memory": 6 * gib, "source": "family"})),
-        "cargo nextest run: peak 7.0 GiB in 3m 12s, estimated 6.0 GiB from its family's runs"
+        "cargo nextest run: peak 7.0 GiB in 3m 12s, estimate 6.0 GiB from its family's runs"
+    );
+    let margin = serde_json::json!({"memory": gib, "errors": "own"});
+    assert_eq!(
+        ran(serde_json::json!({"memory": 6 * gib, "source": "family", "margin": margin})),
+        "cargo nextest run: peak 7.0 GiB in 3m 12s, estimate 6.0 GiB: 5.0 GiB from its family's runs, 1.0 GiB margin from its own errors"
     );
     assert_eq!(
         ran(serde_json::Value::Null),

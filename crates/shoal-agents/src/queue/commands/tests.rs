@@ -177,15 +177,15 @@ async fn new_arguments_are_admitted_at_their_family_s_median() {
         CommandKey::Argv(words.map(str::to_owned).to_vec())
     };
     // The second run of test(a) gives the repository an error.
-    for (filter, peak) in [
-        ("test(a)", 6 * GIB),
-        ("test(a)", 6 * GIB),
-        ("test(b)", 2 * GIB),
-        ("test(c)", 7 * GIB),
+    for (filter, report, peak) in [
+        ("test(a)", "a", 6 * GIB),
+        ("test(a)", "a again", 6 * GIB),
+        ("test(b)", "b", 2 * GIB),
+        ("test(c)", "c", 7 * GIB),
     ] {
         let mut wrapper = admit_command_key(&fixture, &workspace, argv(filter), true).await;
         assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
-        wrapper.end(reported_run(filter, peak)).await;
+        wrapper.end(reported_run(report, peak)).await;
     }
     let mut wrapper = admit_command_key(&fixture, &workspace, argv("test(d)"), true).await;
     assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
