@@ -50,9 +50,9 @@ impl Manager {
         space_log::read(&self.store, id, filter, limit).await
     }
 
-    /// Point `selector` at the space whose log a scoped caller reads: its
-    /// own or one below it, or a removed space that was below it. Shoal's
-    /// log, without a space, is the user's.
+    /// Point `selector` at the space whose log a scoped caller reads: one it
+    /// reads, or a removed space that was below one. Shoal's log, without a
+    /// space, is the user's.
     pub(in crate::daemon) async fn narrow_to_log(
         &self,
         caller: &Caller,
@@ -74,17 +74,16 @@ impl Manager {
             .unwrap_or_else(SpaceId::root);
         if !self
             .coordination
-            .reaches(self, caller, &reached, Question::Control)
+            .reaches(self, caller, &reached, Question::Read)
             .await?
         {
-            let refusal =
-                "workspace processes can only read the logs of their own space and those below it";
+            let refusal = "workspace processes read only the logs of the spaces they read";
             let refused = (self.coordination).outside_scope(
                 self,
                 caller,
                 &reached,
                 refusal.to_owned(),
-                Question::Control,
+                Question::Read,
             );
             return Err(refused.await?);
         }

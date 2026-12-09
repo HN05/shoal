@@ -140,10 +140,20 @@ async fn a_removed_space_s_log_reads_by_its_id_with_the_default_filter() {
     );
 }
 
+/// A scoped caller reads the logs of the spaces it reads, a removed space's
+/// through the space it was below; under `read_any_space = "deny"`, only its
+/// own space's and those below it.
 #[tokio::test]
-async fn a_scoped_caller_reads_its_own_log_and_those_of_spaces_below_it() {
+async fn a_scoped_caller_reads_the_logs_of_the_spaces_it_reads() {
     let (_temp, manager) = manager().await;
     manager.store.write(journal).await.unwrap();
+    let given = crate::config::permissions::PermissionsConfig {
+        read_any_space: Some(crate::config::permissions::Acting::Deny),
+        ..Default::default()
+    };
+    let narrow =
+        crate::daemon::test_support::given_chat(&manager, "narrow", "chat", None, None, given);
+    let narrow = narrow.await.id.to_string();
     let narrowed = |caller_space: &str, space: &str| {
         let manager = manager.clone();
         let (caller, mut selector) = (caller(caller_space), Some(SpaceSelector::from(space)));
@@ -159,8 +169,11 @@ async fn a_scoped_caller_reads_its_own_log_and_those_of_spaces_below_it() {
         Some(SpaceSelector::id(&SpaceId::from("fix-id")))
     );
     assert!(narrowed("plan", "plan").await.is_ok());
-    assert!(narrowed("other", "fix-id").await.is_err());
-    assert!(narrowed("plan", "other").await.is_err());
+    assert!(narrowed("other", "fix-id").await.is_ok());
+    assert!(narrowed("plan", "other").await.is_ok());
+    assert!(narrowed(&narrow, &narrow).await.is_ok());
+    assert!(narrowed(&narrow, "fix-id").await.is_err());
+    assert!(narrowed(&narrow, "plan").await.is_err());
 }
 
 #[tokio::test]

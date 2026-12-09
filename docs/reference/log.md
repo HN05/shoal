@@ -79,8 +79,9 @@ keeps its own events.
 
 ## Scope
 
-A scoped caller, such as an agent Shoal launched, reads the logs of its own
-space and the spaces below it, removed ones included. It reads Shoal's log as
+A scoped caller, such as an agent Shoal launched, reads the log of each space
+it reads, as its [`read_any_space` permission](modes.md#permitted-actions)
+allows, and of a removed space below one. It reads Shoal's log as
 its space's [`notifications` permission](modes.md#permitted-actions) allows.
 
 ## Shoal's log
