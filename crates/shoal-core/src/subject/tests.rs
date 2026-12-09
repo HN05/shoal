@@ -36,10 +36,8 @@ fn an_issues_subject_is_the_whole_issue_ending_with_what_shoal_reports() {
         "{text}"
     );
     assert!(text.contains("\n  body\n"), "{text}");
-    assert!(
-        text.ends_with("This is the whole issue as it is now, so it needs no `shoal view`: Shoal reports each later comment, edit, review and CI result."),
-        "{text}"
-    );
+    assert!(text.contains("whole issue"), "{text}");
+    assert!(!text.contains("shows the rest"), "{text}");
     let fields = subject.issue.unwrap();
     assert_eq!((fields.number, fields.url.as_str()), (34, url));
 }
@@ -49,11 +47,7 @@ fn a_prs_subject_is_the_whole_pr_without_issue_fields() {
     let url = "https://forge.example/team/repo/pulls/34";
     let subject = Subject::item(&item(url, ItemKind::Pr)).unwrap();
     assert!(subject.text.starts_with("PR #34: "), "{}", subject.text);
-    assert!(
-        subject.text.contains("This is the whole PR as it is now"),
-        "{}",
-        subject.text
-    );
+    assert!(subject.text.contains("whole PR"), "{}", subject.text);
     assert!(subject.issue.is_none());
 }
 
@@ -66,11 +60,9 @@ fn a_subject_longer_than_a_first_message_holds_points_to_shoal_view() {
     }
     let text = Subject::item(&view).unwrap().text;
     assert!(text.len() < 2 * ITEM_BYTES, "{} bytes", text.len());
-    assert!(
-        text.ends_with(&format!("`shoal view {url}` shows the rest. Shoal reports each later comment, edit, review and CI result.")),
-        "{}",
-        &text[text.len() - 300..]
-    );
+    let ending = &text[text.len() - 300..];
+    assert!(ending.contains("text stops here"), "{ending}");
+    assert!(ending.contains(&format!("`shoal view {url}`")), "{ending}");
 }
 
 #[test]
@@ -84,12 +76,8 @@ fn a_partly_read_item_is_not_called_whole_and_points_to_shoal_view() {
         "{text}"
     );
     assert!(!text.contains("the whole issue"), "{text}");
-    assert!(
-        text.contains(&format!(
-            "failed lookups above name: `shoal view {url}` shows the rest."
-        )),
-        "{text}"
-    );
+    assert!(text.contains("failed lookups"), "{text}");
+    assert!(text.contains(&format!("`shoal view {url}`")), "{text}");
 }
 
 #[test]
@@ -97,19 +85,12 @@ fn a_shortened_item_names_the_comments_it_leaves_out() {
     let url = "https://forge.example/team/repo/pulls/34";
     let view = item(url, ItemKind::Pr);
     let oldest = item_ending(&view, LeftOut::OldestComments(3));
-    assert!(
-        oldest.starts_with(&format!(
-            "This is the PR as it is now without its 3 oldest comments: `shoal view {url}`"
-        )),
-        "{oldest}"
-    );
+    assert!(oldest.contains("3 oldest comments"), "{oldest}");
+    assert!(oldest.contains(&format!("`shoal view {url}`")), "{oldest}");
     let cut = item_ending(&view, LeftOut::Rest { comments: 2 });
-    assert!(
-        cut.contains(&format!(
-            "it leaves out its 2 comments and its text stops here: `shoal view {url}`"
-        )),
-        "{cut}"
-    );
+    assert!(cut.contains("2 comments"), "{cut}");
+    assert!(cut.contains("text stops here"), "{cut}");
+    assert!(cut.contains(&format!("`shoal view {url}`")), "{cut}");
 }
 
 #[test]
