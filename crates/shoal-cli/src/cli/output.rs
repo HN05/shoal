@@ -11,6 +11,7 @@ use crate::client::output::error::{CommandError, ErrorDetail};
 use crate::{
     following::Failed,
     forge::{activity::status::ReviewState, ci::check_state::CheckState},
+    item_text::{self, Mark},
     protocol::{ErrorCode, RemoteError},
     refusal::Reason,
     state::{ExecutionState, WorkspaceState},
@@ -251,6 +252,18 @@ impl Palette {
             },
             state,
         )
+    }
+}
+
+impl item_text::Paint for Palette {
+    fn paint(&self, mark: Mark, text: &str) -> String {
+        match mark {
+            Mark::Heading => Palette::paint(*self, Style::Heading, text),
+            Mark::Warning => Palette::paint(*self, Style::Warning, text),
+            Mark::Error => Palette::paint(*self, Style::Error, text),
+            Mark::Review(state) => self.review_state(state),
+            Mark::Check(result) => self.check_result(result),
+        }
     }
 }
 

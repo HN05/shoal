@@ -1,0 +1,279 @@
+//! The text of an issue or PR as the view read reports it, which `shoal
+//! view` prints and an agent's first message states.
+use std::fmt::Write as _;
+
+use shoal_forge::capability::CapabilityRequests;
+
+use crate::forge::{
+    activity::{
+        status::ReviewState,
+        view::{AutoMerge, Details, ItemView, PrDetails, Review},
+    },
+    capability::Capability,
+    ci::check_state::CheckState,
+    items::{reaction::Reaction, reference::ItemRef},
+};
+
+/// A part of the text that a terminal may color.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    Heading,
+    Warning,
+    Error,
+    Review(ReviewState),
+    Check(CheckState),
+}
+
+/// How the text shows each [`Mark`]ed part.
+pub trait Paint {
+    fn paint(&self, mark: Mark, text: &str) -> String;
+}
+
+/// Text without color, as an agent reads it.
+pub struct Plain;
+
+impl Paint for Plain {
+    fn paint(&self, _mark: Mark, text: &str) -> String {
+        text.to_owned()
+    }
+}
+
+/// Whether the text shows reactions, and as emoji where it can.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reactions {
+    Hidden,
+    Shown { emoji: bool },
+}
+
+/// What the text of an item shows besides the item itself.
+pub struct Shown<'a> {
+    /// Lines after its URL, such as the relations under which a space links
+    /// it.
+    pub notes: &'a [String],
+    pub reactions: Reactions,
+}
+
+/// The text of `view`: its heading and URL, the `shown` notes, then what
+/// the forge reports of it and the lookups that failed.
+pub fn item(view: &ItemView, shown: &Shown<'_>, paint: &impl Paint) -> String {
+    let mut text = Text {
+        out: String::new(),
+        paint,
+        reactions: shown.reactions,
+    };
+    let kind = view.kind.title();
+    let heading = match &view.details {
+        Some(details) => format!("{kind} #{}: {}", details.number, details.title),
+        None => kind.to_owned(),
+    };
+    text.line(&paint.paint(Mark::Heading, &heading));
+    text.line(&format!("URL:      {}", view.url));
+    for note in shown.notes {
+        text.line(note);
+    }
+    if let Some(details) = &view.details {
+        text.details(&view.url, details);
+    }
+    for error in &view.errors {
+        text.line(&paint.paint(Mark::Warning, error));
+    }
+    text.out
+}
+
+/// The line that says how many CI runs on `pull`'s head wait for approval,
+/// and how to approve them.
+pub fn waiting_runs_line(pull: &ItemRef, waiting: usize) -> String {
+    let (runs, them) = match waiting {
+        1 => ("1 CI run waits".to_owned(), "it"),
+        _ => (format!("{waiting} CI runs wait"), "them"),
+    };
+    let approvable = (pull.repository().supports(Capability::ApproveRuns))
+        .then(|| pull.pull().ok())
+        .flatten();
+    match approvable {
+        Some(number) => {
+            format!("{runs} for approval; approve {them} with shoal ci approve --pr {number}")
+        }
+        None => format!("{runs} for approval; approve {them} in the forge's web UI"),
+    }
+}
+
+/// The text written so far, with how it is painted.
+struct Text<'a, P> {
+    out: String,
+    paint: &'a P,
+    reactions: Reactions,
+}
+
+impl<P: Paint> Text<'_, P> {
+    fn line(&mut self, line: &str) {
+        self.out.push_str(line);
+        self.out.push('\n');
+    }
+
+    fn blank(&mut self) {
+        self.out.push('\n');
+    }
+
+    fn details(&mut self, url: &ItemRef, details: &Details) {
+        match &details.pr {
+            Some(pr) => self.pr(url, details, pr),
+            None => self.line(&format!("State:    {}", details.state)),
+        }
+        self.line(&format!("Author:   {}", details.author));
+        self.line(&format!("Created:  {}", details.created_at));
+        if !details.labels.is_empty() {
+            self.line(&format!("Labels:   {}", details.labels.join(", ")));
+        }
+        if !details.assignees.is_empty() {
+            self.line(&format!("Assignees: {}", details.assignees.join(", ")));
+        }
+        if let Some(milestone) = &details.milestone {
+            self.line(&format!("Milestone: {milestone}"));
+        }
+        self.reactions(&details.reactions, 0);
+        if !details.body.trim().is_empty() {
+            self.blank();
+            self.indented(&details.body, 2);
+        }
+        if let Some(comments) = &details.comments {
+            self.blank();
+            self.line(&format!("Comments: {}", comments.len()));
+            for comment in comments {
+                self.line(&format!(
+                    "  {} · {} · comment {}",
+                    comment.author, comment.created_at, comment.id
+                ));
+                self.indented(&comment.body, 4);
+                self.reactions(&comment.reactions, 4);
+            }
+        }
+        if let Some(reviews) = &details.reviews {
+            self.blank();
+            self.line(&format!("Reviews:  {}", reviews.len()));
+            for review in reviews {
+                self.review(review);
+            }
+        }
+    }
+
+    fn pr(&mut self, url: &ItemRef, details: &Details, pr: &PrDetails) {
+        let paint = self.paint;
+        let conflicts = match pr.merge_conflicts {
+            Some(true) => format!(", {}", paint.paint(Mark::Error, "merge conflicts")),
+            Some(false) => ", no merge conflicts".into(),
+            None => String::new(),
+        };
+        let draft = if pr.draft { ", draft" } else { "" };
+        let auto_merge = match pr.auto_merge {
+            Some(AutoMerge {
+                method: Some(method),
+            }) => format!(", auto-merge ({method})"),
+            Some(AutoMerge { method: None }) => ", auto-merge".into(),
+            None => String::new(),
+        };
+        let state = details.state;
+        self.line(&format!("State:    {state}{draft}{conflicts}{auto_merge}"));
+        let behind = match pr.behind {
+            Some(0) => ", up to date".into(),
+            Some(1) => ", 1 commit behind".into(),
+            Some(behind) => format!(", {behind} commits behind"),
+            None => String::new(),
+        };
+        self.line(&format!("Branch:   {} → {}{behind}", pr.head, pr.base));
+        if let Some(review) = pr.review {
+            let review = paint.paint(Mark::Review(review), &review.to_string());
+            self.line(&format!("Review:   {review}"));
+        }
+        if !pr.reviewers.is_empty() {
+            self.line(&format!("Reviewers: {}", pr.reviewers.join(", ")));
+        }
+        self.line(&format!("Checks:   {}", pr.checks.len()));
+        for check in &pr.checks {
+            let result = paint.paint(Mark::Check(check.result), &check.result.to_string());
+            self.line(&format!("  {}: {result}", check.name));
+        }
+        if !pr.waiting_runs.is_empty() {
+            let line = waiting_runs_line(url, pr.waiting_runs.len());
+            self.line(&paint.paint(Mark::Warning, &line));
+        }
+    }
+
+    fn review(&mut self, review: &Review) {
+        self.line(&format!(
+            "  {} · {} · {}",
+            review.author, review.state, review.submitted_at
+        ));
+        self.indented(&review.body, 4);
+        for comment in &review.comments {
+            let line = (comment.line).map_or_else(String::new, |line| format!(":{line}"));
+            let thread = match comment.thread == comment.id {
+                true => String::new(),
+                false => format!(" in thread {}", comment.thread),
+            };
+            let resolved = match comment.resolved {
+                Some(true) => " · resolved",
+                Some(false) => " · unresolved",
+                None => "",
+            };
+            self.line(&format!(
+                "    {}{line} · {} · {} · comment {}{thread}{resolved}",
+                comment.path, comment.author, comment.created_at, comment.id
+            ));
+            self.indented(&comment.body, 6);
+            self.reactions(&comment.reactions, 6);
+        }
+    }
+
+    /// One line with each reaction's count, marking those the viewer made.
+    fn reactions(&mut self, reactions: &[Reaction], indent: usize) {
+        let Reactions::Shown { emoji } = self.reactions else {
+            return;
+        };
+        if !reactions.is_empty() {
+            let reactions = reactions_text(reactions, emoji);
+            self.line(&format!("{:indent$}Reactions: {reactions}", ""));
+        }
+    }
+
+    fn indented(&mut self, text: &str, indent: usize) {
+        for line in text.trim_end().lines() {
+            match line.trim().is_empty() {
+                true => self.blank(),
+                false => {
+                    let _ = writeln!(self.out, "{:indent$}{line}", "");
+                }
+            }
+        }
+    }
+}
+
+fn reactions_text(reactions: &[Reaction], emoji: bool) -> String {
+    let reactions: Vec<String> = (reactions.iter())
+        .map(|reaction| {
+            let shown = (emoji.then(|| reaction_emoji(&reaction.content)).flatten())
+                .unwrap_or(&reaction.content);
+            let own = if reaction.reacted { " (you)" } else { "" };
+            format!("{shown} {}{own}", reaction.count)
+        })
+        .collect();
+    reactions.join(", ")
+}
+
+/// The emoji of a reaction GitHub names `content`.
+fn reaction_emoji(content: &str) -> Option<&'static str> {
+    Some(match content {
+        "+1" => "👍",
+        "-1" => "👎",
+        "laugh" => "😄",
+        "hooray" => "🎉",
+        "confused" => "😕",
+        "heart" => "❤️",
+        "rocket" => "🚀",
+        "eyes" => "👀",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests;

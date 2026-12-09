@@ -12,14 +12,9 @@ use crate::{
         context::Context,
         ui,
     },
-    forge::{
-        capability::Capability,
-        ci::{CiAction, run_view::RunFilter},
-        items::reference::ItemRef,
-    },
+    forge::ci::{CiAction, run_view::RunFilter},
     protocol::RepoTarget,
 };
-use shoal_forge::capability::CapabilityRequests;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) async fn run(ctx: Context, command: CiCommand) -> Result<i32> {
@@ -62,20 +57,4 @@ async fn workflow_target(
         });
     }
     select_item_target(ctx, space, repo, None, starting).await
-}
-
-pub(super) fn waiting_runs_line(pull: &ItemRef, waiting: usize) -> String {
-    let (runs, them) = match waiting {
-        1 => ("1 CI run waits".to_owned(), "it"),
-        _ => (format!("{waiting} CI runs wait"), "them"),
-    };
-    let approvable = (pull.repository().supports(Capability::ApproveRuns))
-        .then(|| pull.pull().ok())
-        .flatten();
-    match approvable {
-        Some(number) => {
-            format!("{runs} for approval; approve {them} with shoal ci approve --pr {number}")
-        }
-        None => format!("{runs} for approval; approve {them} in the forge's web UI"),
-    }
 }

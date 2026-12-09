@@ -1,0 +1,234 @@
+use super::*;
+use crate::forge::{
+    activity::{
+        status::CheckResult,
+        view::{Comment, ReviewComment},
+    },
+    items::{item::ItemState, link::ItemKind},
+    numbers::CommentId,
+};
+
+const ISSUE: &str = "https://forge.example/team/app/issues/34";
+const PR: &str = "https://forge.example/team/app/pulls/35";
+
+fn details(number: u64, title: &str) -> Details {
+    Details {
+        number,
+        title: title.into(),
+        state: ItemState::Open,
+        author: "ada".into(),
+        created_at: "2026-12-01T09:00:00Z".into(),
+        labels: vec!["type/bug".into(), "area/cli".into()],
+        assignees: Vec::new(),
+        milestone: None,
+        body: "First line.\n\nSecond paragraph.".into(),
+        pr: None,
+        comments: Some(Vec::new()),
+        reviews: None,
+        reactions: Vec::new(),
+    }
+}
+
+fn view(url: &str, kind: ItemKind, details: Details) -> ItemView {
+    ItemView {
+        url: url.parse().unwrap(),
+        kind,
+        details: Some(details),
+        check_logs: Vec::new(),
+        errors: Vec::new(),
+    }
+}
+
+fn comment(id: u64, author: &str, body: &str) -> Comment {
+    Comment {
+        id: CommentId::new(id),
+        author: author.into(),
+        created_at: format!("2026-12-0{id}T10:00:00Z"),
+        body: body.into(),
+        reactions: vec![reaction("+1", 1, false)],
+    }
+}
+
+fn reaction(content: &str, count: u64, reacted: bool) -> Reaction {
+    Reaction {
+        content: content.into(),
+        count,
+        reacted,
+    }
+}
+
+fn plain(view: &ItemView) -> String {
+    let shown = Shown {
+        notes: &[],
+        reactions: Reactions::Hidden,
+    };
+    item(view, &shown, &Plain)
+}
+
+#[test]
+fn an_issue_states_its_header_and_whole_body() {
+    let text = plain(&view(ISSUE, ItemKind::Issue, details(34, "Crash on start")));
+    assert!(
+        text.starts_with(&format!("Issue #34: Crash on start\nURL:      {ISSUE}\n")),
+        "{text}"
+    );
+    assert!(text.contains("State:    open\n"), "{text}");
+    assert!(text.contains("Author:   ada\n"), "{text}");
+    assert!(text.contains("Labels:   type/bug, area/cli\n"), "{text}");
+    assert!(
+        text.contains("  First line.\n\n  Second paragraph.\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_item_without_comments_says_it_has_none() {
+    let text = plain(&view(ISSUE, ItemKind::Issue, details(34, "Crash")));
+    assert!(text.contains("Comments: 0\n"), "{text}");
+}
+
+#[test]
+fn comments_follow_oldest_first_with_author_time_and_whole_body() {
+    let mut issue = details(34, "Crash");
+    let long = "word ".repeat(400);
+    issue.comments = Some(vec![
+        comment(1, "ada", "It fails on Linux."),
+        comment(2, "grace", long.trim()),
+    ]);
+    let text = plain(&view(ISSUE, ItemKind::Issue, issue));
+    let first = text.find("  ada · 2026-12-01T10:00:00Z · comment 1\n");
+    let second = text.find("  grace · 2026-12-02T10:00:00Z · comment 2\n");
+    assert!(first.is_some_and(|first| second > Some(first)), "{text}");
+    assert!(text.contains("Comments: 2\n"), "{text}");
+    assert!(text.contains("    It fails on Linux.\n"), "{text}");
+    assert!(text.contains(&format!("    {}\n", long.trim())), "{text}");
+}
+
+#[test]
+fn reactions_show_only_where_asked() {
+    let mut issue = details(34, "Crash");
+    issue.comments = Some(vec![comment(1, "ada", "Same here.")]);
+    let issue = view(ISSUE, ItemKind::Issue, issue);
+    assert!(!plain(&issue).contains("Reactions"), "{}", plain(&issue));
+    let shown = Shown {
+        notes: &[],
+        reactions: Reactions::Shown { emoji: false },
+    };
+    let text = item(&issue, &shown, &Plain);
+    assert!(text.contains("    Reactions: +1 1\n"), "{text}");
+}
+
+#[test]
+fn reactions_show_emoji_where_the_terminal_allows_and_names_otherwise() {
+    let reactions = [
+        reaction("+1", 2, true),
+        reaction("heart", 1, false),
+        reaction("party_parrot", 1, false),
+    ];
+    assert_eq!(
+        reactions_text(&reactions, true),
+        "👍 2 (you), ❤️ 1, party_parrot 1"
+    );
+    assert_eq!(
+        reactions_text(&reactions, false),
+        "+1 2 (you), heart 1, party_parrot 1"
+    );
+}
+
+#[test]
+fn notes_follow_the_url() {
+    let notes = ["Relation: assigned".to_owned()];
+    let shown = Shown {
+        notes: &notes,
+        reactions: Reactions::Hidden,
+    };
+    let text = item(
+        &view(ISSUE, ItemKind::Issue, details(34, "Crash")),
+        &shown,
+        &Plain,
+    );
+    assert!(
+        text.contains(&format!("URL:      {ISSUE}\nRelation: assigned\nState:")),
+        "{text}"
+    );
+}
+
+fn pull() -> Details {
+    let mut pr = PrDetails::new("fix-crash".into(), "main".into(), false);
+    pr.checks = vec![
+        CheckResult {
+            name: "build".into(),
+            result: CheckState::Success,
+        },
+        CheckResult {
+            name: "test".into(),
+            result: CheckState::Failure,
+        },
+    ];
+    pr.review = Some(ReviewState::ChangesRequested);
+    pr.behind = Some(2);
+    Details {
+        pr: Some(pr),
+        reviews: Some(Vec::new()),
+        ..details(35, "Fix the crash")
+    }
+}
+
+#[test]
+fn a_pr_states_its_branches_review_and_each_checks_result() {
+    let text = plain(&view(PR, ItemKind::Pr, pull()));
+    assert!(text.starts_with("PR #35: Fix the crash\n"), "{text}");
+    assert!(
+        text.contains("Branch:   fix-crash → main, 2 commits behind\n"),
+        "{text}"
+    );
+    assert!(text.contains("Review:   changes_requested\n"), "{text}");
+    assert!(text.contains("  build: success\n"), "{text}");
+    assert!(text.contains("  test: failure\n"), "{text}");
+}
+
+#[test]
+fn a_review_shows_its_inline_comments_at_file_and_line() {
+    let mut pull = pull();
+    let inline = |id, thread, line| ReviewComment {
+        id: CommentId::new(id),
+        thread: CommentId::new(thread),
+        author: "grace".into(),
+        created_at: "2026-12-03T10:00:00Z".into(),
+        path: "src/main.rs".into(),
+        line,
+        body: format!("Comment {id}."),
+        resolved: Some(false),
+        reactions: Vec::new(),
+    };
+    pull.reviews = Some(vec![Review {
+        author: "grace".into(),
+        state: "changes_requested".into(),
+        submitted_at: "2026-12-03T10:00:00Z".into(),
+        body: "Two problems.".into(),
+        comments: vec![inline(7, 7, Some(42)), inline(8, 7, None)],
+    }]);
+    let text = plain(&view(PR, ItemKind::Pr, pull));
+    assert!(text.contains("Reviews:  1\n"), "{text}");
+    assert!(
+        text.contains("  grace · changes_requested · 2026-12-03T10:00:00Z\n    Two problems.\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("    src/main.rs:42 · grace · 2026-12-03T10:00:00Z · comment 7 · unresolved\n      Comment 7.\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("    src/main.rs · grace · 2026-12-03T10:00:00Z · comment 8 in thread 7"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_unread_item_names_its_kind_and_why() {
+    let mut issue = view(ISSUE, ItemKind::Issue, details(34, "Crash"));
+    issue.details = None;
+    issue.errors = vec!["not found".into()];
+    let text = plain(&issue);
+    assert_eq!(text, format!("Issue\nURL:      {ISSUE}\nnot found\n"));
+}

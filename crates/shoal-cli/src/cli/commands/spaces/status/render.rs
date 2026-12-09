@@ -2,7 +2,7 @@
 use super::StatusView;
 use crate::{
     cli::{
-        commands::{base, ci, create, links, progress, resources},
+        commands::{base, create, links, progress, resources},
         list_status::{ListStatus, ListStatusStyle},
         output::{Palette, Style},
         text::Text,
@@ -660,7 +660,7 @@ fn render_pr(out: &mut Text, pr: &PrStatus, palette: Palette) {
         );
     }
     if !pr.waiting_runs.is_empty() {
-        let line = ci::waiting_runs_line(&pr.url, pr.waiting_runs.len());
+        let line = crate::item_text::waiting_runs_line(&pr.url, pr.waiting_runs.len());
         writeln!(out, "  {}", palette.paint(Style::Warning, &line));
     }
     for error in &pr.errors {
