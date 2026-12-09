@@ -46,6 +46,15 @@ impl PlannedRestart {
         }
     }
 
+    /// When its window ends: [`WINDOW`] after its link dropped, none
+    /// while the link is open.
+    pub(crate) fn window_ends(&self) -> Option<UnixTime> {
+        match self {
+            Self::Announced { .. } => None,
+            Self::Away { dropped_at, .. } => Some(*dropped_at + WINDOW),
+        }
+    }
+
     /// When the machine went dark, as of `now`: at its drop, once the
     /// window ended for a machine at risk; none otherwise.
     fn dark_at(&self, now: UnixTime) -> Option<UnixTime> {
@@ -63,6 +72,12 @@ impl PlannedRestart {
 /// The planned restart of `member`, none without one.
 pub(super) fn of(state: &State, member: &MemberId) -> Option<PlannedRestart> {
     record::stored(state, member).and_then(|stored| stored.restart)
+}
+
+/// When the window of `member`'s planned restart ends, none without one
+/// or while its link is open.
+pub(crate) fn window_ends(state: &State, member: &MemberId) -> Option<UnixTime> {
+    of(state, member).and_then(|restart| restart.window_ends())
 }
 
 /// The members whose planned restart counts as going dark by `now`, as

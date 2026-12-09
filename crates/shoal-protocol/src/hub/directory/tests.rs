@@ -126,6 +126,7 @@ fn member(id: &str, name: &str, kind: super::super::MemberKind) -> Member {
         joined_at: UnixTime::from_seconds(0),
         last_seen: None,
         connected: true,
+        restarting_until: None,
         hub: false,
         availability: None,
         capacity: None,

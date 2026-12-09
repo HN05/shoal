@@ -210,6 +210,8 @@ Homebrew never installs, the machine tells you to update the hub instead.
 A machine that does not follow, or fails to, stays off the hub and tells you
 what to run. So does the hub's alert about it. For a machine that follows, the
 hub raises that alert only once it has refused the machine for 30 minutes.
+Within the window of a [planned restart](#planned-restarts), the machine counts
+as connected, so either alert counts from the window's end.
 
 ## Settings from another machine
 
@@ -796,6 +798,8 @@ link opens.
 A thread or approval request that waits for a coordinator whose machine is
 offline passes on after
 [`[machine.hub] escalate_after_minutes`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub).
+A machine within the window of a [planned restart](#planned-restarts) counts as
+online, and its time offline counts from the window's end.
 
 ## Packages on the hub
 
@@ -955,9 +959,13 @@ wakes, so a dark wake, such as Power Nap's, changes nothing.
 
 A machine's daemon may tell the hub that it restarts. The hub then waits 10
 minutes from the drop of the machine's link for it to come back, which its
-link opening does. One that has not come back by then, and whose last report
-said it was [at risk](#at-risk), [went dark](#takeover-after-going-dark) at
-the drop. The window is fixed, not a setting.
+link opening does. Until then, the machine counts as connected
+for [`escalate_after_minutes`](#spaces-of-other-machines), the
+[`machine_unreachable` alert](#unreachable-machines) and the alert about a
+[refused machine](#follow-the-hubs-version). One that has not come back
+by then, and whose last report said it was [at risk](#at-risk),
+[went dark](#takeover-after-going-dark) at the drop. The window is fixed, not
+a setting.
 
 
 ## Takeover after going dark
@@ -1002,7 +1010,9 @@ The hub takes a space over on its own only after the machine
 the hub keeps working.
 
 Once an `intermittent` machine, or one that went dark, has been unreachable for
-30 minutes, the hub records one `machine_unreachable` alert
+30 minutes, counted from the end of any
+[planned restart's](#planned-restarts) window, the hub records one
+`machine_unreachable` alert
 for that drop. The alert names the machine's spaces that had something to do:
 an agent working when its link dropped, a queued agent, one its shutdown's
 notice named, or an event the hub holds for one since. For each space, it says how far behind the hub's package

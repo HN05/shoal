@@ -10,6 +10,11 @@ fn a_space_is_offline_since_its_machine_was_last_seen() {
             "last_seen": last_seen, "connected": connected, "hub": false,
         })
     };
+    let restarting = |id: &str, until: u64| {
+        let mut machine = machine(id, false, Some(40));
+        machine["restarting_until"] = json!(until);
+        machine
+    };
     let listed = |id: &str, machine: &str| {
         json!({
             "machine": machine,
@@ -25,15 +30,25 @@ fn a_space_is_offline_since_its_machine_was_last_seen() {
             machine("desk", true, Some(50)),
             machine("laptop", false, Some(40)),
             machine("phone", false, None),
+            restarting("studio", 900),
+            restarting("tablet", 1200),
         ],
-        "spaces": [listed("here", "desk"), listed("away", "laptop"), listed("never", "phone")],
+        "spaces": [
+            listed("here", "desk"),
+            listed("away", "laptop"),
+            listed("never", "phone"),
+            listed("restarted", "studio"),
+            listed("restarting", "tablet"),
+        ],
     }))
     .unwrap();
-    let offline = offline_since(&directory);
+    let offline = offline_since(&directory, UnixTime::from_seconds(1000));
     let since = |id: &str| offline.get(&SpaceId::from(id.to_owned())).copied();
     assert_eq!(since("here"), None);
     assert_eq!(since("away"), Some(UnixTime::from_seconds(40)));
     assert_eq!(since("never"), Some(UnixTime::from_seconds(10)));
+    assert_eq!(since("restarted"), Some(UnixTime::from_seconds(900)));
+    assert_eq!(since("restarting"), None);
 }
 
 #[test]

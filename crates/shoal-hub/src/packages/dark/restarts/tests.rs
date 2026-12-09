@@ -18,10 +18,12 @@ fn away(at_risk: bool) -> PlannedRestart {
 #[test]
 fn a_restart_counts_as_going_dark_from_its_drop_once_its_window_ended_at_risk() {
     let ends = at(100) + WINDOW;
+    assert_eq!(away(true).window_ends(), Some(ends));
     assert_eq!(away(true).dark_at(ends - Duration::from_secs(1)), None);
     assert_eq!(away(true).dark_at(ends), Some(at(100)));
     assert_eq!(away(false).dark_at(ends), None);
     let announced = PlannedRestart::Announced { since: at(90) };
+    assert_eq!(announced.window_ends(), None);
     assert_eq!(announced.dark_at(ends), None);
 }
 

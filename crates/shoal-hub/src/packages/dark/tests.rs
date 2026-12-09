@@ -154,6 +154,7 @@ fn machine(name: &str, availability: Availability) -> Member {
         joined_at: UnixTime::from_seconds(0),
         last_seen: None,
         connected: false,
+        restarting_until: None,
         hub: false,
         availability: Some(Classified {
             availability,

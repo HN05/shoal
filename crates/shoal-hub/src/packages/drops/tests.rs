@@ -17,6 +17,7 @@ fn machine(name: &str, availability: Availability, last_seen: UnixTime) -> Membe
         joined_at: UnixTime::from_seconds(0),
         last_seen: Some(last_seen),
         connected: false,
+        restarting_until: None,
         hub: false,
         availability: Some(Classified {
             availability,
@@ -72,6 +73,27 @@ fn an_intermittent_or_sleeping_machine_away_for_half_an_hour_has_dropped() {
         .map(|(machine, _)| machine.name.as_str())
         .collect();
     assert_eq!(dropped, ["laptop", "studio"]);
+}
+
+#[test]
+fn a_machine_drops_only_half_an_hour_after_its_planned_restart_s_window() {
+    let now = UnixTime::now();
+    let long_ago = now - UNREACHABLE_FOR - UNREACHABLE_FOR;
+    let restarting = |name: &str, until| Member {
+        restarting_until: Some(until),
+        ..machine(name, Availability::Intermittent, long_ago)
+    };
+    let directory = Directory {
+        machines: vec![
+            restarting("laptop", now - UNREACHABLE_FOR),
+            restarting("tablet", now - Duration::from_secs(60)),
+        ],
+        ..Directory::default()
+    };
+    let dropped: Vec<(&str, UnixTime)> = (dropped(&directory, now, &HashSet::new()).into_iter())
+        .map(|(machine, seen)| (machine.name.as_str(), seen))
+        .collect();
+    assert_eq!(dropped, [("laptop", long_ago)]);
 }
 
 #[test]

@@ -102,10 +102,10 @@ impl Hub {
     }
 }
 
-/// The machines of `directory` that have been unreachable for
-/// [`UNREACHABLE_FOR`] at `now`, each with when the hub last saw it: the
-/// intermittent ones, and any that went dark, as `dark` lists,
-/// whose spaces the hub could not take over.
+/// The machines of `directory` that have been away for [`UNREACHABLE_FOR`]
+/// at `now`, as [`Member::away_since`] counts it, each with when the hub
+/// last saw it: the intermittent ones, and any that went dark, as `dark`
+/// lists, whose spaces the hub could not take over.
 fn dropped<'a>(
     directory: &'a Directory,
     now: UnixTime,
@@ -117,8 +117,11 @@ fn dropped<'a>(
             let availability = machine.availability.map(|told| told.availability);
             availability == Some(Availability::Intermittent) || dark.contains(&machine.id)
         })
+        .filter(|machine| {
+            (machine.away_since(now))
+                .is_some_and(|since| now.duration_since(since) >= UNREACHABLE_FOR)
+        })
         .filter_map(|machine| Some((machine, machine.last_seen?)))
-        .filter(|(_, seen)| now.duration_since(*seen) >= UNREACHABLE_FOR)
         .collect()
 }
 

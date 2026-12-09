@@ -40,6 +40,7 @@ fn recorded(member: &HubMember, own: &PublicKey) -> Recorded {
             joined_at: stored.joined_at,
             last_seen: stored.last_seen,
             connected: false,
+            restarting_until: (stored.restart).and_then(|restart| restart.window_ends()),
             hub: &key == own,
             availability: None,
             capacity: None,

@@ -1204,6 +1204,13 @@ machine that died during its restart is
 announced nothing. The record keeps the risk with the drop, since the hub's
 own restart forgets the reports it keeps in memory.
 
+During the window, the machine counts as connected for the alerts and
+escalations that wait for an unreachable machine: a thread's or approval
+request's escalation past an offline coordinator, the hub's alert about an
+unreachable machine, and its alert about a machine it refuses for its version.
+Each counts the machine's absence from the window's end. The directory carries
+the window's end with each machine, so every machine's escalations read it.
+
 `crates/shoal-daemon/specs/machines.qnt` models the notice, the window and its
 end. Its invariants include that no machine whose only absence is a planned
 restart within its window counts as gone dark.

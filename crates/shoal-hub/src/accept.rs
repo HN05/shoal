@@ -29,7 +29,10 @@ use super::{
     shown,
     transport::Channel,
 };
-use crate::{Hub, daemon::Daemon, log, time::UnixTime};
+use crate::{
+    Hub, daemon::Daemon, log, packages::dark::restarts::window_ends as restart_window_ends,
+    time::UnixTime,
+};
 
 /// The only Shoal version the hub takes.
 const OWN_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -359,7 +362,8 @@ impl Hub {
     /// with the hub's version signed over its nonce. First it records an alert
     /// that names the member, its version and the update it needs. For a member
     /// that follows the hub, the alert waits until it has not followed for
-    /// [`FOLLOW_GRACE`].
+    /// [`FOLLOW_GRACE`]. A member within the window of a planned restart counts
+    /// as connected, so its refusal counts from the window's end.
     ///
     /// What a peer sends here is not yet authenticated. So the alert names only
     /// a member the hub recorded, keeps the claimed version short and
@@ -376,7 +380,10 @@ impl Hub {
             "The hub refused {name}, which runs Shoal {theirs} (protocol {protocol}); this hub runs Shoal {OWN_VERSION} (protocol {}) and takes only that one: {update}",
             protocol::VERSION
         );
-        if self.refusal_alerts.due(alerted, grace) {
+        let connected_until = (alerted.as_ref())
+            .and_then(|member| restart_window_ends(&self.store.state(), member))
+            .map(instant_at);
+        if self.refusal_alerts.due(alerted, grace, connected_until) {
             self.notify(
                 daemon,
                 About::named(None),
@@ -567,15 +574,23 @@ struct Refused {
 impl RefusalAlerts {
     /// Whether an alert about `member`, none for a joiner, is due once the
     /// hub has refused it for `grace`, which it then is not for
-    /// [`ALERT_EVERY`].
-    pub(super) fn due(&self, member: Option<MemberId>, grace: Duration) -> bool {
+    /// [`ALERT_EVERY`]. Until `connected_until`, the member counts as
+    /// connected, so its refusal counts from then.
+    pub(super) fn due(
+        &self,
+        member: Option<MemberId>,
+        grace: Duration,
+        connected_until: Option<Instant>,
+    ) -> bool {
         let now = Instant::now();
         let mut refused = self.0.lock().unwrap();
         let refused = refused.entry(member).or_insert(Refused {
             since: now,
             alerted: None,
         });
-        let due = now.duration_since(refused.since) >= grace
+        let since = connected_until.map_or(refused.since, |until| until.max(refused.since));
+        let due = now >= since
+            && now.duration_since(since) >= grace
             && (refused.alerted).is_none_or(|alerted| now.duration_since(alerted) >= ALERT_EVERY);
         if due {
             refused.alerted = Some(now);
@@ -587,6 +602,12 @@ impl RefusalAlerts {
     pub(super) fn taken(&self, member: &MemberId) {
         self.0.lock().unwrap().remove(&Some(member.clone()));
     }
+}
+
+/// The instant of this process's clock at `at`, the present for a time
+/// past.
+fn instant_at(at: UnixTime) -> Instant {
+    Instant::now() + at.duration_since(UnixTime::now())
 }
 
 /// Who a member claims to be.

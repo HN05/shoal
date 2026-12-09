@@ -12,7 +12,7 @@ use shoal_ids::{
 };
 use shoal_protocol::{
     hub::{
-        Member, MemberKind,
+        Member,
         directory::{Directory, Listed, RepositoryOrigin, SpaceSummary},
     },
     list_status::ListStatus,
@@ -107,20 +107,9 @@ impl Known {
     fn directory(self) -> (MemberId, Directory) {
         let machines = (self.machines.into_iter())
             .map(|KnownMachine { id, number, name }| Member {
-                id,
                 number,
-                kind: MemberKind::Machine,
                 name,
-                version: None,
-                joined_at: UnixTime::from_seconds(0),
-                last_seen: None,
-                connected: false,
-                hub: false,
-                availability: None,
-                capacity: None,
-                speeds: Default::default(),
-                exclusive: None,
-                unreported: None,
+                ..Member::unlisted(id)
             })
             .collect();
         let spaces = (self.spaces.into_iter()).map(listed).collect();

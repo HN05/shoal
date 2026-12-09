@@ -122,7 +122,7 @@ impl Hub {
                 daemon.approvals().pass_past_decider(&request).await?;
             }
         }
-        let offline = offline_since(&directory);
+        let offline = offline_since(&directory, now);
         let waited = |created: UnixTime, decider: &SpaceId| {
             (offline.get(decider))
                 .is_some_and(|since| now.duration_since(created.max(*since)) >= after)
@@ -226,7 +226,9 @@ impl Deciders<'_> {
     /// Whether `decider`, a space elsewhere that a request made at
     /// `created` waits for, cannot decide it, so the next party above
     /// decides it: it no longer has an agent, is gone, or its machine has
-    /// been offline for too long.
+    /// been away for too long, as [`Member::away_since`] counts it.
+    ///
+    /// [`Member::away_since`]: shoal_protocol::hub::Member::away_since
     fn unavailable(&self, decider: &SpaceId, created: UnixTime) -> bool {
         let listed = (self.directory.spaces.iter()).find(|listed| &listed.space.id == decider);
         let Some(listed) = listed else {
@@ -241,18 +243,20 @@ impl Deciders<'_> {
         let Some(machine) = self.directory.machine(&listed.machine) else {
             return false;
         };
-        let since = machine.last_seen.unwrap_or(machine.joined_at);
-        !machine.connected && self.now.duration_since(created.max(since)) >= self.after
+        (machine.away_since(self.now))
+            .is_some_and(|since| self.now.duration_since(created.max(since)) >= self.after)
     }
 }
 
-/// When the hub last saw the machine of each space on an offline machine.
-fn offline_since(directory: &Directory) -> HashMap<SpaceId, UnixTime> {
+/// Since when the machine of each space on a machine away at `now` is
+/// away, as [`Member::away_since`] counts it.
+///
+/// [`Member::away_since`]: shoal_protocol::hub::Member::away_since
+fn offline_since(directory: &Directory, now: UnixTime) -> HashMap<SpaceId, UnixTime> {
     (directory.spaces.iter())
         .filter_map(|listed| {
-            let machine = directory.machine(&listed.machine)?;
-            let since = machine.last_seen.unwrap_or(machine.joined_at);
-            (!machine.connected).then(|| (listed.space.id.clone(), since))
+            let since = directory.machine(&listed.machine)?.away_since(now)?;
+            Some((listed.space.id.clone(), since))
         })
         .collect()
 }

@@ -221,3 +221,30 @@ fn a_machine_selector_travels_as_this_or_a_name() {
         serde_json::json!({"named": "2"})
     );
 }
+
+#[test]
+fn a_machine_is_away_from_its_last_sighting_or_its_planned_restart_s_window_end() {
+    let at = crate::time::UnixTime::from_seconds;
+    let member = super::Member {
+        last_seen: Some(at(100)),
+        joined_at: at(10),
+        ..super::Member::unlisted(shoal_ids::member_ids::MemberId::from("laptop".to_owned()))
+    };
+    assert_eq!(member.away_since(at(500)), Some(at(100)));
+    let never_seen = super::Member {
+        last_seen: None,
+        ..member.clone()
+    };
+    assert_eq!(never_seen.away_since(at(500)), Some(at(10)));
+    let connected = super::Member {
+        connected: true,
+        ..member.clone()
+    };
+    assert_eq!(connected.away_since(at(500)), None);
+    let restarting = super::Member {
+        restarting_until: Some(at(400)),
+        ..member
+    };
+    assert_eq!(restarting.away_since(at(399)), None);
+    assert_eq!(restarting.away_since(at(400)), Some(at(400)));
+}

@@ -292,6 +292,11 @@ pub struct Member {
     pub last_seen: Option<UnixTime>,
     /// Whether its link is open now, as the hub's own machine always is.
     pub connected: bool,
+    /// When the window of the planned restart it is away for ends, which
+    /// alerts and escalations count it connected until; none while it
+    /// is away for no planned restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restarting_until: Option<UnixTime>,
     /// Whether it is the hub's own machine.
     pub hub: bool,
     /// A machine's availability and why; none for a device.
@@ -330,6 +335,7 @@ impl Member {
             joined_at: UnixTime::from_seconds(0),
             last_seen: None,
             connected: false,
+            restarting_until: None,
             hub: false,
             availability: None,
             capacity: None,
@@ -352,6 +358,18 @@ impl Member {
     /// that placement skips it.
     pub fn undescribed(&self) -> bool {
         self.kind == MemberKind::Machine && self.connected && self.capacity.is_none()
+    }
+
+    /// Since when alerts and escalations count it away at `now`: since the
+    /// hub last saw it, or since the window of its planned restart ended;
+    /// none while its link is open or that window lasts.
+    pub fn away_since(&self, now: UnixTime) -> Option<UnixTime> {
+        let seen = self.last_seen.unwrap_or(self.joined_at);
+        match self.restarting_until {
+            _ if self.connected => None,
+            Some(until) if now < until => None,
+            until => Some(until.map_or(seen, |until| until.max(seen))),
+        }
     }
 
     /// That it is offline, with when the hub last saw it, as of `now`.

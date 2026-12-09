@@ -3,6 +3,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{hub::link::HubVersion, protocol::VERSION};
 
 use std::time::Duration;
+use tokio::time::Instant;
 
 use shoal_protocol::hub::link::Updates;
 
@@ -22,25 +23,38 @@ async fn the_hub_alerts_to_each_refused_member_at_most_once_a_while() {
     let alerts = RefusalAlerts::default();
     let member = MemberId::generate();
     let now = Duration::ZERO;
-    assert!(alerts.due(None, now));
-    assert!(!alerts.due(None, now));
-    assert!(alerts.due(Some(member.clone()), now));
-    assert!(!alerts.due(Some(member.clone()), now));
+    assert!(alerts.due(None, now, None));
+    assert!(!alerts.due(None, now, None));
+    assert!(alerts.due(Some(member.clone()), now, None));
+    assert!(!alerts.due(Some(member.clone()), now, None));
     tokio::time::advance(ALERT_EVERY).await;
-    assert!(alerts.due(None, now));
-    assert!(alerts.due(Some(member), now));
+    assert!(alerts.due(None, now, None));
+    assert!(alerts.due(Some(member), now, None));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_member_that_follows_the_hub_alerts_only_once_it_did_not_for_a_while() {
     let alerts = RefusalAlerts::default();
     let member = Some(MemberId::generate());
-    assert!(!alerts.due(member.clone(), FOLLOW_GRACE));
+    assert!(!alerts.due(member.clone(), FOLLOW_GRACE, None));
     tokio::time::advance(FOLLOW_GRACE).await;
-    assert!(alerts.due(member.clone(), FOLLOW_GRACE));
+    assert!(alerts.due(member.clone(), FOLLOW_GRACE, None));
     // Taken, it is refused afresh after the next update.
     alerts.taken(member.as_ref().unwrap());
-    assert!(!alerts.due(member, FOLLOW_GRACE));
+    assert!(!alerts.due(member, FOLLOW_GRACE, None));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_member_refused_within_its_planned_restart_s_window_counts_from_its_end() {
+    let alerts = RefusalAlerts::default();
+    let member = Some(MemberId::generate());
+    let window = Duration::from_secs(600);
+    let until = Some(Instant::now() + window);
+    assert!(!alerts.due(member.clone(), Duration::ZERO, until));
+    tokio::time::advance(window + FOLLOW_GRACE - Duration::from_secs(1)).await;
+    assert!(!alerts.due(member.clone(), FOLLOW_GRACE, until));
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert!(alerts.due(member, FOLLOW_GRACE, until));
 }
 
 #[test]

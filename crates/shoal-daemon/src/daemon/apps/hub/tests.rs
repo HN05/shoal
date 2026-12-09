@@ -23,6 +23,7 @@ fn device(name: &str) -> Member {
         joined_at: UnixTime::now(),
         last_seen: None,
         connected: true,
+        restarting_until: None,
         hub: false,
         availability: None,
         capacity: None,

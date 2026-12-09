@@ -60,6 +60,7 @@ fn desk() -> shoal_protocol::hub::Member {
         joined_at: shoal_protocol::time::UnixTime::from_seconds(0),
         last_seen: None,
         connected: true,
+        restarting_until: None,
         hub: true,
         availability: None,
         capacity: None,
