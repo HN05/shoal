@@ -14,7 +14,13 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transfer::Claim;
 
-pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand) -> Result<i32> {
+/// Run `command`, which `state_version`, the version of the state this
+/// build's daemon writes, answers when it asks for it.
+pub(in crate::cli::commands) async fn run(
+    ctx: Context,
+    command: InternalCommand,
+    state_version: i64,
+) -> Result<i32> {
     match command {
         InternalCommand::Events(args) => {
             events::run(&ctx.typed(&args), args.follow, args.after).await
@@ -24,6 +30,10 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
         }
         InternalCommand::MenuRows(MenuRowsArgs { view }) => menu::print_rows(&ctx, view).await,
         InternalCommand::MenuNext(MenuNextArgs {}) => menu::print_next(&ctx),
+        InternalCommand::StateVersion(StateVersionArgs {}) => {
+            outln!("{state_version}");
+            Ok(0)
+        }
         InternalCommand::ApprovalRows(ApprovalRowsArgs { space }) => {
             approvals::print_rows(&ctx, space).await
         }

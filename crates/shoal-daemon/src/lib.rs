@@ -75,6 +75,11 @@ pub async fn run(
     daemon::run(paths, inherited, managed, handoff).await
 }
 
+/// The version of the state this build's daemon writes.
+pub fn state_version() -> i64 {
+    shoal_store::state_version(daemon::schemas::SCHEMAS)
+}
+
 #[cfg(test)]
 mod helper_tests {
     shoal_core::helper_tests!();

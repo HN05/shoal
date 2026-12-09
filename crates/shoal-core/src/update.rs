@@ -242,8 +242,33 @@ impl Release {
         let staging = staging_directory(installation.path())?;
         let asset = staging.path().join(&self.asset);
         self.download(http, &asset).await?;
-        self.verify(&asset)?;
-        let unpacked = installation.unpack(&asset, staging.path()).await?;
+        self.unpack_checked(installation, staging, &asset).await
+    }
+
+    /// Stage this release from the copy `directory` keeps, as
+    /// [`Release::keep`] left it, without downloading it again.
+    pub async fn stage_kept<'a>(
+        &self,
+        directory: &Path,
+        installation: &'a Installation,
+    ) -> Result<StagedRelease<'a>> {
+        let staging = staging_directory(installation.path())?;
+        let asset = staging.path().join(&self.asset);
+        fs::copy(directory.join(&self.asset), &asset)
+            .with_context(|| format!("copy the kept {}", self.asset))?;
+        self.unpack_checked(installation, staging, &asset).await
+    }
+
+    /// Check `asset`, which `staging` holds, and unpack it there for
+    /// installing over `installation`.
+    async fn unpack_checked<'a>(
+        &self,
+        installation: &'a Installation,
+        staging: tempfile::TempDir,
+        asset: &Path,
+    ) -> Result<StagedRelease<'a>> {
+        self.verify(asset)?;
+        let unpacked = installation.unpack(asset, staging.path()).await?;
         self.check_version(&installation.executable(&unpacked))
             .await?;
         Ok(StagedRelease {
@@ -251,6 +276,67 @@ impl Release {
             unpacked,
             _staging: staging,
         })
+    }
+
+    /// Download and check this release into `directory`, in place of what
+    /// it kept, for a later process to install over an installation like
+    /// `installation`, returning the version of the state the release
+    /// writes. `directory` changes only once the release checks.
+    pub async fn keep(
+        &self,
+        http: &Client,
+        installation: &Installation,
+        directory: &Path,
+    ) -> Result<i64> {
+        let parent = directory
+            .parent()
+            .context("the kept release's directory has no parent")?;
+        fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
+        let keeping = tempfile::Builder::new()
+            .prefix(".keeping-")
+            .tempdir_in(parent)
+            .with_context(|| format!("create a download directory in {}", parent.display()))?;
+        let asset = keeping.path().join(&self.asset);
+        self.download(http, &asset).await?;
+        self.verify(&asset)?;
+        let schema = self.checked_state_version(installation, &asset).await?;
+        fs::write(
+            keeping.path().join(KEPT_CHECKSUMS),
+            format!("{}  {}\n", self.sha256, self.asset),
+        )?;
+        discard_kept(directory)?;
+        fs::rename(keeping.keep(), directory)
+            .with_context(|| format!("move the release into {}", directory.display()))?;
+        Ok(schema)
+    }
+
+    /// The version of the state this release writes, which its `asset`
+    /// unpacked for `installation` reports once its version checks. The
+    /// unpacked copy goes; the asset stays.
+    async fn checked_state_version(
+        &self,
+        installation: &Installation,
+        asset: &Path,
+    ) -> Result<i64> {
+        let directory = asset.parent().context("the asset has no directory")?;
+        let unpacking = tempfile::tempdir_in(directory)?;
+        let unpacked = installation.unpack(asset, unpacking.path()).await?;
+        let executable = installation.executable(&unpacked);
+        self.check_version(&executable).await?;
+        state_version(&executable).await
+    }
+
+    /// The release `directory` keeps, as [`Release::keep`] left it, when it
+    /// is `version` and its asset ends in `suffix`.
+    pub fn kept(directory: &Path, suffix: &str, version: &str) -> Result<Option<Self>> {
+        let checksums = match fs::read_to_string(directory.join(KEPT_CHECKSUMS)) {
+            Ok(checksums) => checksums,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error).context("read the kept release's checksums"),
+        };
+        let release = Self::from_checksums("", suffix, &checksums)?;
+        let whole = directory.join(&release.asset).is_file();
+        Ok((release.version == version && whole).then_some(release))
     }
 
     async fn download(&self, http: &Client, destination: &Path) -> Result<()> {
@@ -272,23 +358,63 @@ impl Release {
     }
 
     async fn check_version(&self, binary: &Path) -> Result<()> {
-        let mut command = Command::new(binary);
-        crate::env::hand_down(command.as_std_mut());
-        command.arg("--version");
-        let output = Run::new(command)
-            .timeout(Duration::from_secs(30))
-            .output_limit(4096)
-            .output()
-            .await
-            .context("run the downloaded shoal")?;
+        let reported = version_of(binary).await?;
         ensure!(
-            output.trim() == format!("shoal {}", self.version),
-            "the downloaded shoal reports {:?} instead of version {}",
-            output.trim(),
+            reported == self.version,
+            "the downloaded shoal reports version {reported:?} instead of {}",
             self.version
         );
         Ok(())
     }
+}
+
+/// The file beside a kept release's asset that names it and its checksum.
+const KEPT_CHECKSUMS: &str = "SHA256SUMS";
+
+/// Remove the release `directory` keeps, if any.
+pub fn discard_kept(directory: &Path) -> Result<()> {
+    match fs::remove_dir_all(directory) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            Err(error).with_context(|| format!("remove {}", directory.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The Shoal version `binary` reports.
+pub async fn version_of(binary: &Path) -> Result<String> {
+    let output = run_shoal(binary, &["--version"]).await?;
+    let output = output.trim();
+    output
+        .strip_prefix("shoal ")
+        .map(str::to_owned)
+        .with_context(|| format!("{} reports {output:?} as its version", binary.display()))
+}
+
+/// The version of the state that the Shoal `binary` writes, as its
+/// `shoal internal state-version` prints it.
+pub async fn state_version(binary: &Path) -> Result<i64> {
+    let output = run_shoal(binary, &["internal", "state-version"]).await?;
+    let output = output.trim();
+    output.parse().with_context(|| {
+        format!(
+            "{} prints {output:?} as the version of its state",
+            binary.display()
+        )
+    })
+}
+
+/// What the Shoal `binary` prints for `arguments`.
+async fn run_shoal(binary: &Path, arguments: &[&str]) -> Result<String> {
+    let mut command = Command::new(binary);
+    crate::env::hand_down(command.as_std_mut());
+    command.args(arguments);
+    Run::new(command)
+        .timeout(Duration::from_secs(30))
+        .output_limit(4096)
+        .output()
+        .await
+        .with_context(|| format!("run {}", binary.display()))
 }
 
 #[must_use = "a staged release replaces nothing until installed"]

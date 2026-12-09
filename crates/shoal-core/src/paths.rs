@@ -36,6 +36,12 @@ pub trait StateFiles {
         self.state().join("releases")
     }
 
+    /// The release a hub's rollout staged here, which the machine installs
+    /// once the hub switches to it.
+    fn staged_release(&self) -> PathBuf {
+        self.state().join("staged-release")
+    }
+
     fn source_clones(&self) -> PathBuf {
         self.state().join("sources")
     }

@@ -282,6 +282,7 @@ fn text() -> BTreeSet<String> {
         internal::SecretToolArgs,
         internal::SessionArgs,
         internal::ShowDemoArgs,
+        internal::StateVersionArgs,
         internal::SubagentArgs,
         internal::SubagentStartArgs,
         internal::TakeOverArgs,

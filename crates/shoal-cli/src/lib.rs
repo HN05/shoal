@@ -23,7 +23,7 @@ use shoal_protocol::time;
 use shoal_protocol::{agent, model, protocol, state};
 use shoal_workers::{following, operations, queued_starts};
 
-pub use cli::entry::{RunDaemon, run};
+pub use cli::entry::{DaemonBuild, RunDaemon, run};
 
 #[cfg(test)]
 mod helper_tests {

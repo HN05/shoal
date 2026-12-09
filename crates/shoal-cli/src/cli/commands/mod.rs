@@ -123,7 +123,7 @@ use crate::{
             space::{InboxArgs, ListArgs, SpaceCommand},
         },
         context::{CommandContext, Context},
-        entry::{Daemon, RunDaemon},
+        entry::{Daemon, DaemonBuild},
         leaf::Prints,
         output::{Palette, Style},
         shell,
@@ -260,7 +260,11 @@ fn print_help(path: &[&str]) -> Result<()> {
     Ok(())
 }
 
-pub(crate) async fn run(cli: Cli, env: crate::env::Environment, daemon: RunDaemon) -> Result<i32> {
+pub(crate) async fn run(
+    cli: Cli,
+    env: crate::env::Environment,
+    daemon: DaemonBuild,
+) -> Result<i32> {
     // Skill delivery is independent of daemon state and socket-path limits.
     if let Some(Command::Integration(IntegrationCommand::Skill { command: None, .. })) =
         &cli.command
@@ -305,7 +309,7 @@ pub(crate) async fn run(cli: Cli, env: crate::env::Environment, daemon: RunDaemo
     ctx.acting = acting(&command).map(std::sync::Arc::new);
     let reporting = ctx.reporting();
     let daemon = Daemon {
-        run: daemon,
+        build: daemon,
         handoff: cli.daemon_handoff,
     };
     match run_authorized(ctx, command, daemon).await {
@@ -340,7 +344,11 @@ fn dispatch(
 ) -> LocalBoxFuture<'static, Result<i32>> {
     match command {
         Command::Run(args) => Box::pin(dispatch::run::run(ctx, args)),
-        Command::Internal { command } => Box::pin(dispatch::internal::run(ctx, command)),
+        Command::Internal { command } => Box::pin(dispatch::internal::run(
+            ctx,
+            command,
+            daemon.build.state_version,
+        )),
         Command::Approvals { command, args } => {
             Box::pin(dispatch::approvals::run(ctx, command, args))
         }

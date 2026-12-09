@@ -88,7 +88,12 @@ fn publish(root: &Path, version: &str, suffix: &str, bundle: bool) -> Result<()>
         false => build.join("shoal"),
     };
     fs::create_dir_all(script.parent().context("parent")?)?;
-    install_test_script(&script, format!("#!/bin/sh\necho 'shoal {version}'\n"));
+    install_test_script(
+        &script,
+        format!(
+            "#!/bin/sh\ncase \"$1\" in internal) echo {STATE_VERSION} ;; *) echo 'shoal {version}' ;; esac\n"
+        ),
+    );
     let asset = format!("shoal-v{version}{suffix}");
     let assets = root.join(format!("releases/download/v{version}"));
     fs::create_dir_all(&assets)?;
@@ -137,6 +142,9 @@ fn http() -> Client {
 }
 
 const SUFFIX: &str = "-linux-arm64";
+
+/// The version of the state the published test releases write.
+const STATE_VERSION: i64 = 77;
 
 #[tokio::test]
 async fn install_replaces_the_binary_with_the_verified_release() -> Result<()> {
@@ -225,5 +233,50 @@ async fn an_exact_release_installs_from_its_own_checksums() -> Result<()> {
     assert_eq!(String::from_utf8(output.stdout)?, "shoal 0.1.0\n");
     let missing = Release::find(&http(), &base, &Target::Exact("0.2.0".into()), SUFFIX).await;
     assert!(missing.is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_kept_release_installs_later_without_a_download() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    publish(root.path(), "9.9.9", SUFFIX, false)?;
+    let base = serve(root.path());
+    let target = root.path().join("bin/shoal");
+    fs::create_dir_all(target.parent().context("parent")?)?;
+    fs::write(&target, "old")?;
+    let installation = Installation::of(&target);
+    let kept = root.path().join("state/staged-release");
+    let release = Release::find(&http(), &base, &Target::Latest, SUFFIX).await?;
+
+    let schema = release.keep(&http(), &installation, &kept).await?;
+    fs::remove_dir_all(root.path().join("releases"))?;
+
+    assert_eq!(schema, STATE_VERSION);
+    assert_eq!(fs::read_to_string(&target)?, "old");
+    assert!(Release::kept(&kept, SUFFIX, "9.9.8")?.is_none());
+    let release = Release::kept(&kept, SUFFIX, "9.9.9")?.context("kept")?;
+    release.stage_kept(&kept, &installation).await?.install()?;
+    assert_eq!(version_of(&target).await?, "9.9.9");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_release_that_fails_its_checks_leaves_the_kept_one() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    publish(root.path(), "9.9.9", SUFFIX, false)?;
+    let base = serve(root.path());
+    let installation = Installation::of(&root.path().join("bin/shoal"));
+    let kept = root.path().join("state/staged-release");
+    let release = Release::find(&http(), &base, &Target::Latest, SUFFIX).await?;
+    release.keep(&http(), &installation, &kept).await?;
+
+    let mut corrupt = Release::find(&http(), &base, &Target::Latest, SUFFIX).await?;
+    corrupt.sha256 = "0".repeat(64);
+    let error = (corrupt.keep(&http(), &installation, &kept).await).unwrap_err();
+
+    assert!(format!("{error:#}").contains("checksum"), "{error:#}");
+    assert!(Release::kept(&kept, SUFFIX, "9.9.9")?.is_some());
+    discard_kept(&kept)?;
+    assert!(Release::kept(&kept, SUFFIX, "9.9.9")?.is_none());
     Ok(())
 }

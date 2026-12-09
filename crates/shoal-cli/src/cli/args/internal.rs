@@ -20,6 +20,9 @@ pub enum InternalCommand {
     /// Export the environment, with a new scope token, for processes
     /// started in a space.
     Env(EnvArgs),
+    /// Print the version of the state this build's daemon writes, which a
+    /// hub's rollout reads of a release it staged.
+    StateVersion(StateVersionArgs),
     /// Print a view's rows for the bare `shoal` picker to reload.
     MenuRows(MenuRowsArgs),
     /// Print the fzf actions that switch the bare `shoal` picker to its next view.
@@ -176,6 +179,9 @@ pub struct EnvArgs {
 pub struct MenuRowsArgs {
     pub view: commands::menu::View,
 }
+
+#[derive(Debug, Args)]
+pub struct StateVersionArgs {}
 
 #[derive(Debug, Args)]
 pub struct MenuNextArgs {}
@@ -582,6 +588,11 @@ impl LeafCommand for EnvArgs {
 
 impl LeafCommand for MenuRowsArgs {
     const PATH: &'static [&'static str] = internal!("menu-rows");
+    type Output = Text;
+}
+
+impl LeafCommand for StateVersionArgs {
+    const PATH: &'static [&'static str] = internal!("state-version");
     type Output = Text;
 }
 

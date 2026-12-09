@@ -19,12 +19,20 @@ pub type RunDaemon = fn(
     Option<Handoff>,
 ) -> LocalBoxFuture<'static, anyhow::Result<()>>;
 
+/// The daemon this build carries: what runs it, and the version of the
+/// state it writes.
+#[derive(Clone, Copy)]
+pub struct DaemonBuild {
+    pub run: RunDaemon,
+    pub state_version: i64,
+}
+
 pub(crate) struct Daemon {
-    pub(crate) run: RunDaemon,
+    pub(crate) build: DaemonBuild,
     pub(crate) handoff: Option<Handoff>,
 }
 
-pub fn run(daemon: RunDaemon) {
+pub fn run(daemon: DaemonBuild) {
     let env = env::Environment::inherited();
     let completing = env.clone();
     clap_complete::CompleteEnv::with_factory(move || cli::completion::command(completing.clone()))
@@ -76,7 +84,7 @@ pub fn run(daemon: RunDaemon) {
     run_cli(cli, env, daemon);
 }
 
-fn run_cli(cli: Cli, env: env::Environment, daemon: RunDaemon) {
+fn run_cli(cli: Cli, env: env::Environment, daemon: DaemonBuild) {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .thread_stack_size(WORKER_STACK)
@@ -88,7 +96,7 @@ fn run_cli(cli: Cli, env: env::Environment, daemon: RunDaemon) {
 /// Every command's failure arrives here once the command has unwound, with
 /// its terminal restored, so a command an update interrupted continues
 /// from the installed release.
-async fn run_commands(cli: Cli, env: env::Environment, daemon: RunDaemon) {
+async fn run_commands(cli: Cli, env: env::Environment, daemon: DaemonBuild) {
     let json_output = cli.json;
     // Output without a final newline is still buffered, and the flush on exit
     // ignores a closed reader, so flush it here where that reaches the error.

@@ -13,6 +13,7 @@ pub(super) fn acting(command: &InternalCommand) -> Option<Acting> {
         InternalCommand::Events(_)
         | InternalCommand::MenuRows(_)
         | InternalCommand::MenuNext(_)
+        | InternalCommand::StateVersion(_)
         | InternalCommand::ApprovalRows(_)
         | InternalCommand::ApprovalDecide(_)
         | InternalCommand::ProxyReport(_)
