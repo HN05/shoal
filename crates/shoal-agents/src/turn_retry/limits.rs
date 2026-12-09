@@ -123,24 +123,25 @@ fn hold(
     key: &WaitedKey,
     until: UnixTime,
 ) -> Result<FollowUps> {
-    let mut changed = false;
-    for recorded in store::pending(tx, None)? {
-        let retry = held(&recorded, execution, key, until);
-        if let Some(retry) = retry.filter(|retry| *retry != recorded.retry) {
-            changed = true;
-            store::set(tx, &recorded.space, retry)?;
-        }
-    }
-    Ok(FollowUps::wake_if(changed, Wake::TurnRetry))
+    rewrite_pending(tx, |recorded| held(recorded, execution, key, until))
 }
 
 /// Make the pending retries that wait for `key` due at `now`, since it
 /// lifted.
 fn lift(tx: &Write<'_>, key: &WaitedKey, now: UnixTime) -> Result<FollowUps> {
+    rewrite_pending(tx, |recorded| lifted(recorded, key, now))
+}
+
+/// Keep what `decide` makes of each pending retry, where it changes one,
+/// waking their delivery to read the new times.
+fn rewrite_pending(
+    tx: &Write<'_>,
+    decide: impl Fn(&Recorded) -> Option<StoredRetry>,
+) -> Result<FollowUps> {
     let mut changed = false;
     for recorded in store::pending(tx, None)? {
-        let retry = lifted(&recorded, key, now);
-        if let Some(retry) = retry.filter(|retry| *retry != recorded.retry) {
+        let retry = decide(&recorded).filter(|retry| *retry != recorded.retry);
+        if let Some(retry) = retry {
             changed = true;
             store::set(tx, &recorded.space, retry)?;
         }
