@@ -99,7 +99,6 @@ dependencies = [
     "shoal-states",
     "shoal-subprocess",
 ]
-dev-dependencies = ["shoal-forge"]
 
 [shoal-daemon]
 dependencies = [

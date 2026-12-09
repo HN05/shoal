@@ -1,5 +1,5 @@
 use serde_json::json;
-use shoal_forge::test_support::{Reply, Server as Loopback};
+use shoal_http::test_support::{Reply, Server as Loopback};
 
 use super::*;
 

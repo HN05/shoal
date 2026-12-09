@@ -9,6 +9,8 @@ mod holds;
 mod lazy;
 mod proxies;
 mod resolver;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 pub use client::{Client, Failure, read_body};
 pub use diversion::DIVERTED_FROM;

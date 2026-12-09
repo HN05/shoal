@@ -1,5 +1,5 @@
 use super::*;
-use shoal_forge::test_support::Server;
+use shoal_http::test_support::Server;
 
 use crate::test_support::install_test_script;
 

@@ -63,7 +63,7 @@ gix-index = "0.59"
 itf = "0.4"
 proptest.workspace = true
 rustix = { workspace = true, features = ["fs"] }
-shoal-forge = { workspace = true, features = ["test-support"] }
+shoal-http = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-protocol = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }
