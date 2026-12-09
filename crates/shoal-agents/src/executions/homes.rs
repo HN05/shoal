@@ -193,7 +193,8 @@ impl Home {
         parent_execution: Option<&ExecutionId>,
     ) -> Result<()> {
         if agent {
-            shoal_store::ensure_space_not_moving(tx, self.id())?;
+            let moving = records.spaces().moving_spaces(&tx.state());
+            crate::moving::ensure_not_moving(tx, &moving, self.id())?;
         }
         match self {
             Self::Workspace { workspace, .. } => {

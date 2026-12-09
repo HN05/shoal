@@ -70,6 +70,6 @@ impl ReplacedChat for Converting {
 }
 
 /// One whose agent has yet to start in the new place.
-pub fn pending(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<Pending>> {
-    pending::pending(db, id)
+pub fn pending(state: &shoal_store::State, id: &SpaceId) -> Result<Option<Pending>> {
+    pending::pending(state, id)
 }

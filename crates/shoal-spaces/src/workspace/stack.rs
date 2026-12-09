@@ -5,7 +5,7 @@ use crate::model::EventCause;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::path::Path;
 
 use crate::refusal::{Reason, Refusal};
@@ -100,7 +100,7 @@ fn change_base(
     base: Option<&SpaceId>,
 ) -> Result<()> {
     if let Some(base) = base {
-        ensure_base(tx, repository_id, base, base.as_str())?;
+        ensure_base(&tx.read(), repository_id, base, base.as_str())?;
         ensure_acyclic(tx, id, base)?;
     }
     let changed = tx.execute(
@@ -209,11 +209,7 @@ fn record_base_changed(db: &Write<'_>, id: &SpaceId, cause: EventCause) -> Resul
 }
 
 /// By number or ID, else by branch.
-fn base_workspace(
-    db: &Connection,
-    repository_id: &RepositoryId,
-    selector: &str,
-) -> Result<SpaceId> {
+fn base_workspace(db: &Read<'_>, repository_id: &RepositoryId, selector: &str) -> Result<SpaceId> {
     let selected = match SpaceSelector::parse(selector) {
         Ok(selector) => crate::spaces::selected(db, &selector)?,
         Err(_) => None,
@@ -230,7 +226,7 @@ fn base_workspace(
 
 /// `shown` is how the refusal names it.
 fn ensure_base(
-    db: &Connection,
+    db: &Read<'_>,
     repository_id: &RepositoryId,
     id: &SpaceId,
     shown: &str,
@@ -256,7 +252,7 @@ fn ensure_base(
         "base workspace {shown} is at a commit and has no branch to build on"
     );
     ensure!(
-        !converting_to_chat(db, id)?,
+        !converting_to_chat(db.state(), id),
         "base workspace {shown} becomes a chat, whose worktree goes; build on its branch without it"
     );
     Ok(())
@@ -305,24 +301,27 @@ pub(super) async fn base_branch(repo: &Path, base: &str) -> Result<Option<Branch
 
 /// A workspace that becomes a chat is not one a new workspace may build on.
 pub(super) fn owner(
-    db: &Connection,
+    db: &Read<'_>,
     repository_id: &RepositoryId,
     branch: &BranchName,
 ) -> Result<Option<SpaceId>> {
-    Ok(db
-        .query_row(
-            "SELECT id FROM spaces JOIN workspaces USING(id) WHERE repository_id=?1 AND branch=?2
-                AND id NOT IN (SELECT subject FROM space_operations WHERE kind=?3)",
-            params![repository_id, branch, SpaceOperationKind::ToChat],
-            |row| row.get(0),
-        )
-        .optional()?)
+    let mut statement = db.prepare(
+        "SELECT id FROM spaces JOIN workspaces USING(id) WHERE repository_id=?1 AND branch=?2",
+    )?;
+    let found = statement.query_map(params![repository_id, branch], |row| row.get(0))?;
+    for id in found {
+        let id: SpaceId = id?;
+        if !converting_to_chat(db.state(), &id) {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
 }
 
 /// Once it does, nothing may build on it, as its worktree goes then.
-fn converting_to_chat(db: &Connection, id: &SpaceId) -> Result<bool> {
+fn converting_to_chat(state: &shoal_store::State, id: &SpaceId) -> bool {
     let kind = SpaceOperationKind::ToChat;
-    shoal_store::operations::exists::<SpaceOperations>(db, id, kind)
+    shoal_store::operation_kinds::exists::<SpaceOperations>(state, id, kind)
 }
 
 #[cfg(test)]

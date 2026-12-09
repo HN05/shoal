@@ -92,7 +92,7 @@ impl Spaces {
     pub async fn relocate_finished_turns(&self, daemon: &dyn Daemon) -> Result<()> {
         let converting = self
             .store
-            .read(|db| super::pending::all_conversions(db))
+            .read(|db| super::pending::all_conversions(db.state()))
             .await?;
         for id in converting.into_iter().map(|(id, _)| id) {
             let _operation = self.gates.operation().await;
@@ -109,7 +109,7 @@ impl Spaces {
     async fn relocate(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let space = id.clone();
         let conversion = (self.store)
-            .read(move |db| super::pending::conversion(db, &space))
+            .read(move |db| super::pending::conversion(db.state(), &space))
             .await?;
         // A claimed one has a step running.
         let Some(conversion) = conversion.filter(|conversion| !conversion.claimed) else {
@@ -252,7 +252,7 @@ impl Spaces {
         let (space, records) = (id.to_owned(), self.records.clone());
         (self.store)
             .read(move |db| {
-                let conversion = super::pending::conversion(db, &space)?;
+                let conversion = super::pending::conversion(db.state(), &space)?;
                 let Some(conversion) = conversion.filter(|conversion| conversion.step.restarts())
                 else {
                     return Ok(None);
@@ -489,7 +489,7 @@ impl Spaces {
         let space = id.to_owned();
         let pending = self
             .store
-            .read(move |db| super::pending(db, &space))
+            .read(move |db| super::pending(db.state(), &space))
             .await?;
         if !matches!(pending, Some(Pending::Workspace(_))) {
             return Ok(false);
@@ -542,7 +542,7 @@ impl Spaces {
         let space = id.to_owned();
         let pending = self
             .store
-            .read(move |db| super::pending(db, &space))
+            .read(move |db| super::pending(db.state(), &space))
             .await?;
         if let Some(Pending::Workspace(_)) = pending {
             let stop = ConversionStop {

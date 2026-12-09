@@ -76,7 +76,7 @@ async fn a_chat_becomes_a_workspace_under_its_id_number_name_and_parent() {
     assert!(converted.worktree().is_some());
     let id = talk.id.clone();
     let pending = (manager.store)
-        .read(move |db| crate::conversions::pending(db, &id))
+        .read(move |db| crate::conversions::pending(db.state(), &id))
         .await
         .unwrap();
     let Some(Pending::Workspace(converting)) = pending else {
@@ -405,7 +405,7 @@ async fn giving_back(leases: fn() -> Box<dyn crate::daemon::Leases>) -> Fixture 
 async fn step(manager: &Fixture, id: &SpaceId) -> Option<crate::conversions::steps::Step> {
     let id = id.clone();
     let conversion = (manager.store)
-        .read(move |db| crate::conversions::pending::conversion(db, &id))
+        .read(move |db| crate::conversions::pending::conversion(db.state(), &id))
         .await
         .unwrap();
     conversion.map(|conversion| conversion.step)
@@ -528,7 +528,7 @@ async fn an_undo_a_retried_setup_took_over_from_meanwhile_removes_nothing() {
     let space = id.clone();
     // The undo read its conversion before the retry took over.
     let stale = (manager.store)
-        .read(move |db| crate::conversions::pending::conversion(db, &space))
+        .read(move |db| crate::conversions::pending::conversion(db.state(), &space))
         .await
         .unwrap()
         .unwrap();

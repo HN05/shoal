@@ -157,7 +157,7 @@ impl Spaces {
     }
 
     pub async fn recorded_moves(&self) -> Result<Vec<MoveRecord>> {
-        self.store.read(|db| records::all(db)).await
+        records::all(&self.store.state())
     }
 
     async fn record_packed(&self, record: &MoveRecord) -> Result<()> {
@@ -188,7 +188,7 @@ impl Spaces {
     pub async fn held_for_reader(&self) -> Result<HashSet<SpaceId>> {
         let now = UnixTime::now();
         self.store
-            .read(move |db| records::held_after(db, now))
+            .read(move |db| records::held_after(db.state(), now))
             .await
     }
 
@@ -298,7 +298,7 @@ impl Spaces {
 
     pub async fn move_record(&self, id: &SpaceId) -> Result<Option<MoveRecord>> {
         let space = id.clone();
-        self.store.read(move |db| records::read(db, &space)).await
+        records::read(&self.store.state(), &space)
     }
 
     async fn end_delivered(

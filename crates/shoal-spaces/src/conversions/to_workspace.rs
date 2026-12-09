@@ -218,7 +218,7 @@ impl Spaces {
         let space = id.clone();
         let pending = self
             .store
-            .read(move |db| super::pending(db, &space))
+            .read(move |db| super::pending(db.state(), &space))
             .await?;
         Ok(pending.is_some())
     }
@@ -232,7 +232,7 @@ impl Spaces {
         let space = id.clone();
         let pending = self
             .store
-            .read(move |db| super::pending(db, &space))
+            .read(move |db| super::pending(db.state(), &space))
             .await?;
         Ok(pending.is_some_and(|pending| pending.restarts_agent()))
     }

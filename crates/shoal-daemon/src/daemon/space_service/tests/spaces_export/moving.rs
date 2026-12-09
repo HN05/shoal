@@ -686,7 +686,7 @@ async fn a_moving_space_starts_no_agent_until_its_move_ends() {
 async fn recorded(manager: &Manager, id: &SpaceId) -> Option<MoveRecord> {
     let id = id.clone();
     (manager.store)
-        .read(move |db| crate::daemon::spaces::export::records::read(db, &id))
+        .read(move |db| crate::daemon::spaces::export::records::read(db.state(), &id))
         .await
         .unwrap()
 }

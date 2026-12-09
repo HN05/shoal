@@ -142,8 +142,15 @@ impl Spaces {
         self.store.read(move |db| delegated(db, &id, &own)).await
     }
 
+    /// The workspaces whose agents run, with those a chat's conversion made,
+    /// whose agent runs there until it is handed over, while the daemon may
+    /// not list it.
     pub async fn tracked_agents(&self, daemon: &dyn Daemon) -> TrackedAgents {
-        TrackedAgents::of(&daemon.executions().running_agent_workspaces().await)
+        let mut agents = daemon.executions().running_agent_workspaces().await;
+        agents.extend(crate::conversions::pending::converting_to_workspaces(
+            &self.store.state(),
+        ));
+        TrackedAgents::of(&agents)
     }
 
     /// Another machine keeps a parent only while the hub lists it as one

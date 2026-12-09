@@ -42,6 +42,7 @@ pub mod lost_reports;
 pub mod machine_sleep;
 pub mod messages;
 mod migrations;
+mod moving;
 pub mod oom_kills;
 #[cfg(target_os = "linux")]
 pub mod oom_scores;

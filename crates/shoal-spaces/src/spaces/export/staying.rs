@@ -9,7 +9,10 @@ use anyhow::{Result, ensure};
 use rusqlite::Connection;
 use rusqlite::OptionalExtension;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::{Read, State, Write};
+use shoal_store::{Read, State, Write, operation_kinds};
+
+use crate::space_operations::SpaceOperations;
+use crate::state::SpaceOperationKind;
 
 use crate::{
     model::{Space, SpaceRef},
@@ -135,10 +138,10 @@ fn attach(tx: &Write<'_>, leaving: &[SpaceId]) -> Result<()> {
 /// Those whose parent has no recorded move, each with the space it was
 /// below.
 fn settled(db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
-    let moving: HashSet<SpaceId> = db
-        .prepare("SELECT subject FROM space_operations WHERE kind='move'")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let moves = operation_kinds::of_kind::<SpaceOperations>(db.state(), SpaceOperationKind::Move);
+    let moving: HashSet<SpaceId> = (moves.into_iter())
+        .map(|operation| operation.subject.clone())
+        .collect();
     let left = moved::all(db.state()).into_iter();
     Ok(left
         .filter(|(_, parent)| !moving.contains(parent))

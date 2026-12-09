@@ -78,17 +78,17 @@ shoal-runner = [
     "ci_jobs",
 ]
 shoal-spaces = [
-    "moving_spaces",
     "removed_space_files",
     "removed_spaces",
     "space_completion",
     "space_files",
-    "space_operations",
     "space_parents",
     "spaces",
     "workspaces",
-    # Unread: spaces migration 25 moved their rows into records, and core
-    # drops them once the floor passes it (#5137).
+    # Unread: spaces migrations 25 and 26 moved their rows into records, and
+    # core drops them once the floor passes those (#5137).
+    "moving_spaces",
+    "space_operations",
     "space_reads",
     "space_review",
     "workspace_renames",

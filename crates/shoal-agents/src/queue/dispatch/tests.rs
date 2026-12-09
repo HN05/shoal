@@ -2,6 +2,7 @@ use shoal_store::test_support::{migrated_with, seeds};
 
 use super::*;
 use crate::queue::waits::WaitKind;
+use std::collections::HashSet;
 
 /// Record a launch `id` in `state`, whose start carries an environment.
 fn launch(db: &Write<'_>, id: &str, state: QueueState) {
@@ -23,7 +24,7 @@ fn a_waiting_launch_starts_and_records_when() {
     let db = shoal_store::test_support::write(&mut db).unwrap();
     launch(&db, "a", QueueState::Queued);
     let now = UnixTime::now();
-    let start = mark_entry_starting(&db, "a".into(), now, None).unwrap();
+    let start = mark_entry_starting(&db, "a".into(), now, None, &HashSet::new()).unwrap();
     assert_eq!(start.map(|start| start.id), Some("a".into()));
     assert_eq!(seen_at(&db, "a"), Some(now));
 }
@@ -33,7 +34,7 @@ fn a_launch_another_pass_started_gives_no_start_and_keeps_its_marks() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     launch(&db, "a", QueueState::Starting);
-    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None);
+    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None, &HashSet::new());
     assert!(start.unwrap().is_none());
     assert_eq!(seen_at(&db, "a"), None);
 }
@@ -42,7 +43,7 @@ fn a_launch_another_pass_started_gives_no_start_and_keeps_its_marks() {
 fn a_launch_that_left_the_queue_gives_no_start() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
-    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None);
+    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None, &HashSet::new());
     assert!(start.unwrap().is_none());
 }
 
@@ -56,7 +57,6 @@ fn launch_in_moving_chat(db: &Write<'_>) -> SpaceId {
         ..crate::queue::store::seeds::QueueEntry::new("a", QueueKind::Launch, QueueState::Queued)
     };
     crate::queue::store::seeds::queue_entry(db, &entry).unwrap();
-    seeds::moving(db, &chat.id).unwrap();
     chat.id
 }
 
@@ -68,9 +68,10 @@ fn state(db: &Write<'_>, id: &str) -> QueueState {
 fn a_launch_whose_space_a_move_took_since_its_admission_keeps_waiting() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
-    launch_in_moving_chat(&db);
+    let chat = launch_in_moving_chat(&db);
 
-    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None);
+    let moving = HashSet::from([chat]);
+    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None, &moving);
     assert!(start.unwrap().is_none());
     assert_eq!(state(&db, "a"), QueueState::Queued);
 }
@@ -81,7 +82,9 @@ fn a_requested_start_of_a_launch_whose_space_a_move_took_is_refused() {
     let db = shoal_store::test_support::write(&mut db).unwrap();
     let chat = launch_in_moving_chat(&db);
 
-    let Err(refusal) = mark_requested(&db, "a".into(), Some(&chat), UnixTime::now()) else {
+    let moving = HashSet::from([chat.clone()]);
+    let Err(refusal) = mark_requested(&db, "a".into(), Some(&chat), UnixTime::now(), &moving)
+    else {
         panic!("the start of a moving space's launch went ahead");
     };
     assert_eq!(
@@ -231,9 +234,23 @@ fn a_launch_that_starts_records_its_wait_once() {
     launch(&db, "a", QueueState::Queued);
     let now = UnixTime::from_seconds(100);
 
-    mark_entry_starting(&db, "a".into(), now, Some(launch_wait("a"))).unwrap();
+    mark_entry_starting(
+        &db,
+        "a".into(),
+        now,
+        Some(launch_wait("a")),
+        &HashSet::new(),
+    )
+    .unwrap();
     // Another pass finds it starting already.
-    mark_entry_starting(&db, "a".into(), now, Some(launch_wait("a"))).unwrap();
+    mark_entry_starting(
+        &db,
+        "a".into(),
+        now,
+        Some(launch_wait("a")),
+        &HashSet::new(),
+    )
+    .unwrap();
 
     assert_eq!(recorded_waits(&db), ["a"]);
 }
@@ -242,10 +259,10 @@ fn a_launch_that_starts_records_its_wait_once() {
 fn a_launch_a_move_keeps_waiting_records_no_wait() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
-    launch_in_moving_chat(&db);
+    let moving = HashSet::from([launch_in_moving_chat(&db)]);
 
     let now = UnixTime::from_seconds(100);
-    mark_entry_starting(&db, "a".into(), now, Some(launch_wait("a"))).unwrap();
+    mark_entry_starting(&db, "a".into(), now, Some(launch_wait("a")), &moving).unwrap();
 
     assert!(recorded_waits(&db).is_empty());
 }

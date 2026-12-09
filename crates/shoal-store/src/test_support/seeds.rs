@@ -251,25 +251,6 @@ pub fn number_hold(
     Ok(())
 }
 
-/// Record a move of the space `space` to a file, which takes only that
-/// space, in its first phase.
-pub fn moving(db: &Connection, space: &SpaceId) -> Result<()> {
-    in_savepoint(db, || {
-        db.execute(
-            "INSERT INTO space_operations(subject,kind,state,record)
-                VALUES (?1,'move','packing','{\"destination\":{\"kind\":\"file\",
-                    \"path\":\"/moving.shoal\"},\"ticket\":\"ticket\",
-                    \"carrying\":\"subtree\",\"unsaved\":\"all\"}')",
-            [space],
-        )?;
-        db.execute(
-            "INSERT INTO moving_spaces(space_id,operation_id) VALUES (?1,?2)",
-            rusqlite::params![space, db.last_insert_rowid()],
-        )?;
-        Ok(())
-    })
-}
-
 /// Record a file named `name` that the user attached to the space `space`
 /// with a thread's post, kept at `path`; its record's ID.
 pub fn space_file(db: &Connection, space: &SpaceId, name: &str, path: &Path) -> Result<i64> {

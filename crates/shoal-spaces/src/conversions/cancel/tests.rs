@@ -15,7 +15,7 @@ async fn cancelled(pending: Pending, operation: &str) -> (Option<FollowUps>, Opt
             shoal_store::test_support::seeds::bare_space(tx, &id)?;
             pending::record(tx, &id, &pending)?;
             let follow_ups = cancel_waiting_on(tx, &id, &operation)?;
-            let left = pending::conversion(tx, &id)?;
+            let left = pending::conversion(&tx.state(), &id)?;
             Ok((follow_ups, left.map(|conversion| conversion.step)))
         })
         .await

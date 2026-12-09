@@ -40,7 +40,7 @@ impl Claims {
             waiting_thread: shoal_coordination::threads::waiting_openers(db, among)?,
             pr_proposal: proposals::pull_pending_among(db, among)?,
             push_request: proposals::push_pending_among(db, among)?,
-            converting: converting(db)?,
+            converting: converting(db.state())?,
             merge_runs: links.awaiting_merge_runs(db.state(), among)?,
             queued_launch: records.queue().queued_launches(db, among)?,
             pr_watch: links.watching_prs(db.state(), among)?,
@@ -80,7 +80,7 @@ fn running_commands(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> 
 
 /// The spaces whose conversion waits to restart their agent in the new
 /// place, which every conversion does while it runs.
-fn converting(db: &Connection) -> Result<HashSet<SpaceId>> {
-    let conversions = crate::conversions::pending::all_conversions(db)?.into_iter();
+fn converting(state: &shoal_store::State) -> Result<HashSet<SpaceId>> {
+    let conversions = crate::conversions::pending::all_conversions(state)?.into_iter();
     Ok(conversions.map(|(space, _)| space).collect())
 }

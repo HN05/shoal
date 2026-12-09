@@ -892,6 +892,10 @@ pub trait SpaceRecords: Send + Sync {
     /// conversion into them.
     fn converting_to_workspaces(&self, db: &Read<'_>) -> Result<HashSet<SpaceId>>;
 
+    /// The spaces a recorded move takes, whose agents stay stopped here
+    /// until it ends.
+    fn moving_spaces(&self, state: &State) -> HashSet<SpaceId>;
+
     /// What the space `id` records that its agent's terminal shows, with
     /// `pushing` telling which operations still push what the user
     /// approved; none once the space is gone.

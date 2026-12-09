@@ -49,7 +49,7 @@ impl Spaces {
 
     /// Acts with the scope of that agent's space.
     pub async fn start_moves_after_turns(&self, daemon: &dyn Daemon) -> Result<()> {
-        for (space, waiting) in self.store.read(|db| records::all_waiting(db)).await? {
+        for (space, waiting) in records::all_waiting(&self.store.state()) {
             if waiting.worker.is_some()
                 || !daemon
                     .executions()
@@ -102,13 +102,7 @@ impl Spaces {
     /// worker ended. One the worker took tells its agent when it ends with
     /// the space here.
     pub async fn tell_move_after_turn(&self, daemon: &dyn Daemon, id: &str, ended: &Ended) {
-        let waiting = match self.store.read(|db| records::all_waiting(db)).await {
-            Ok(waiting) => waiting,
-            Err(error) => {
-                log!("the move of operation {id} is untold: {error:#}");
-                return;
-            }
-        };
+        let waiting = records::all_waiting(&self.store.state());
         let mut movers = waiting.into_iter();
         let Some((space, _)) = movers.find(|(_, waiting)| waiting.worker.as_deref() == Some(id))
         else {
@@ -126,7 +120,7 @@ impl Spaces {
     /// daemon does not know, as one a restart cut off before the worker took
     /// its space, waits to start again.
     pub async fn restart_moves_cut_off(&self, daemon: &dyn Daemon) -> Result<()> {
-        for (space, waiting) in self.store.read(|db| records::all_waiting(db)).await? {
+        for (space, waiting) in records::all_waiting(&self.store.state()) {
             let Some(worker) = waiting.worker else {
                 continue;
             };

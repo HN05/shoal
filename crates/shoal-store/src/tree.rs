@@ -7,7 +7,6 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{RefWorktree, SpaceRef};
-use shoal_protocol::state::SpaceOperationKind;
 
 use crate::among::Among;
 
@@ -147,29 +146,21 @@ pub fn has_agent(column: &str) -> String {
 }
 
 /// SQL true when the agent of the space in `column` runs: one among the
-/// tracked agents bound as parameter `?2`, or that of a chat that became
-/// the workspace until it is handed over to it.
+/// tracked agents bound as parameter `?2`.
 pub fn runs_agent(column: &str) -> String {
     among_agents(column)
 }
 
 /// SQL true when the space in `column` has an agent of its own: one among
-/// the [`OwnAgents`] bound as parameter `?2`, or that of a chat that became
-/// the workspace until it is handed over to it.
+/// the [`OwnAgents`] bound as parameter `?2`.
 pub fn has_own_agent(column: &str) -> String {
     among_agents(column)
 }
 
 /// SQL true when the space in `column` is among the spaces bound as
-/// parameter `?2`, or is a chat that became the workspace until it is
-/// handed over to it, whose agent the daemon may not list meanwhile.
+/// parameter `?2`.
 fn among_agents(column: &str) -> String {
-    format!(
-        "({column} IN (SELECT value FROM json_each(?2))
-            OR EXISTS (SELECT 1 FROM space_operations WHERE space_operations.subject={column}
-                AND space_operations.kind='{}'))",
-        SpaceOperationKind::ToWorkspace,
-    )
+    format!("({column} IN (SELECT value FROM json_each(?2)))")
 }
 
 /// The first space above the space `id` that this machine does not have,

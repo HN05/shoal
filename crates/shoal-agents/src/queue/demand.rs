@@ -27,12 +27,13 @@ impl Agents {
     ) -> Result<HashMap<RepositoryId, Demand>> {
         let now = UnixTime::now();
         let since = now - DEMAND_WINDOW;
+        let records = self.records.clone();
         let (agents, runs, queued) = (self.store)
             .read(move |tx| {
                 Ok((
                     agent_time::running_since(tx, since, now)?,
                     run_usage::busy_since(tx.state(), since),
-                    queued_rows(tx)?,
+                    queued_rows(tx, &*records)?,
                 ))
             })
             .await?;

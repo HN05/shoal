@@ -10,9 +10,8 @@ use crate::{
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{space_names::SpaceSelector, state::SpaceOperationKind};
-use shoal_spaces::space_operations::SpaceOperations;
-use shoal_store::{Read, Write};
+use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 
 impl SpaceRecords for AgentRecords {
@@ -52,12 +51,12 @@ impl SpaceRecords for AgentRecords {
     }
 
     fn converting_to_workspaces(&self, db: &Read<'_>) -> Result<HashSet<SpaceId>> {
-        let kind = SpaceOperationKind::ToWorkspace;
-        let converting = shoal_store::operations::of_kind::<SpaceOperations>(db, kind)?;
-        Ok(converting
-            .into_iter()
-            .map(|operation| operation.subject)
-            .collect())
+        let converting = shoal_spaces::conversions::pending::converting_to_workspaces(db.state());
+        Ok(converting.into_iter().collect())
+    }
+
+    fn moving_spaces(&self, state: &State) -> HashSet<SpaceId> {
+        shoal_spaces::spaces::export::records::taken::moving_spaces(state)
     }
 
     fn space_status(

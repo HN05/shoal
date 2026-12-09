@@ -36,7 +36,10 @@ impl Agents {
     /// What each queued agent would send its requests as, in the order the
     /// queue would start them.
     pub(crate) async fn ranked_senders(&self, daemon: &dyn Daemon) -> Result<Vec<QueuedSender>> {
-        let queued = self.store.read(|db| queued_rows(db)).await?;
+        let records = self.records.clone();
+        let queued = (self.store)
+            .read(move |db| queued_rows(db, &*records))
+            .await?;
         let mut senders = self.queued_senders(daemon, &queued).await?;
         let order: HashMap<QueueEntryId, usize> = (self.ranked_queue(daemon).await?.into_iter())
             .enumerate()

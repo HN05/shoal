@@ -456,7 +456,7 @@ impl Spaces {
                         "Git worktree is already owned by {}; restore its recorded path", workspace.name);
                 }
                 let base_workspace = match &base_branch {
-                    Some(branch) => stack::owner(tx, record.repository_id(), branch)?,
+                    Some(branch) => stack::owner(&tx.read(), record.repository_id(), branch)?,
                     None => None,
                 };
                 // Recorded first, so the workspace's creation names it.

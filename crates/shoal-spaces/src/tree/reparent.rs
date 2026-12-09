@@ -8,7 +8,7 @@ use crate::daemon::Daemon;
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 
 use super::Parent;
 use crate::follow_ups::FollowUps;
@@ -93,7 +93,7 @@ fn reparent(
     held: &[Removing; 2],
     by: SpaceId,
 ) -> Result<(Reparented, FollowUps)> {
-    let placement = placement(tx, id, wanted, held)?;
+    let placement = placement(&tx.read(), id, wanted, held)?;
     let from = shoal_store::parent_records::named_parent(tx, id)?;
     let change = decide::decide(&placement)?;
     if change == Change::Reparent {
@@ -116,7 +116,7 @@ fn reparent(
 /// What [`decide::decide`] reads of the space `id` and the parents it
 /// leaves and goes below.
 fn placement(
-    db: &Connection,
+    db: &Read<'_>,
     id: &SpaceId,
     wanted: Option<&Parent>,
     held: &[Removing; 2],
@@ -137,7 +137,7 @@ fn placement(
         holds.push(Hold::Removal);
     }
     for space in involved.into_iter().flatten() {
-        if shoal_store::space_moving(db, space)? {
+        if crate::spaces::export::records::taken::moving(db.state(), space) {
             holds.push(Hold::Move);
         }
     }

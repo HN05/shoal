@@ -290,10 +290,16 @@ fn move_waiting_preparations(db: &Connection) -> Result<()> {
 /// Each operation on a removed space's record, under its ID, with the last
 /// ID the table gave, which the kind goes on from.
 fn move_removed_operations(db: &Connection) -> Result<()> {
-    const KIND: &str = "removed_space_operations";
-    let mut statement = db.prepare(
-        "SELECT id,subject,kind,state,claim,record,created_at FROM removed_space_operations",
-    )?;
+    move_operations(db, "removed_space_operations")
+}
+
+/// Append a record of the operations kind of the same name for each row of
+/// the operations table `table`, under its ID, with the last ID the table
+/// gave, which the kind goes on from.
+fn move_operations(db: &Connection, table: &str) -> Result<()> {
+    let mut statement = db.prepare(&format!(
+        "SELECT id,subject,kind,state,claim,record,created_at FROM {table}"
+    ))?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         let id: i64 = row.get(0)?;
@@ -308,9 +314,9 @@ fn move_removed_operations(db: &Connection) -> Result<()> {
         operation.insert("record".into(), Value::Object(object(row, 5)?));
         operation.insert("created_at".into(), Value::from(row.get::<_, i64>(6)?));
         let key = shoal_store::operation_kinds::key(row.get(0)?);
-        put_moved(db, KIND, &key, None, &operation)?;
+        put_moved(db, table, &key, None, &operation)?;
     }
-    move_last_id(db, KIND)
+    move_last_id(db, table)
 }
 
 /// Append the last ID the table `table` gave as that of the kind of the
@@ -378,6 +384,38 @@ pub(super) fn move_core_records(db: &Connection) -> Result<()> {
     move_space_reads(db)?;
     move_branch_intents(db)?;
     move_ready_marks(db)
+}
+
+/// Append a record for each operation on a space, under its ID, with the
+/// last ID the table gave, which the kind goes on from, and one for each
+/// space a move takes. Core keeps the tables, unread, until the floor
+/// passes this migration.
+pub(super) fn move_space_operations(db: &Connection) -> Result<()> {
+    move_operations(db, "space_operations")?;
+    move_taken_spaces(db)
+}
+
+/// Each space a move takes.
+fn move_taken_spaces(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,operation_id FROM moving_spaces")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let space: String = row.get(0)?;
+        let operation: shoal_store::operations::OperationId = row.get(1)?;
+        let mut taken = Map::new();
+        taken.insert("space_id".into(), Value::from(space.as_str()));
+        taken.insert("operation_id".into(), Value::from(row.get::<_, i64>(1)?));
+        let key = shoal_store::operation_kinds::key(operation);
+        let key = Key::of(&[&space, key.as_str()]);
+        put_moved(
+            db,
+            "moving_spaces",
+            &key,
+            Some(&SpaceId::from(space)),
+            &taken,
+        )?;
+    }
+    Ok(())
 }
 
 /// Each space that reads a workspace's worktree.

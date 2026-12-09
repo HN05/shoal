@@ -90,12 +90,17 @@ pub struct QueuedRow {
 }
 
 /// The waiting rows of the queue, in order.
-pub fn queued_rows(db: &rusqlite::Connection) -> Result<Vec<QueuedRow>> {
+/// Its rows and the spaces a move takes show one commit, so a row's
+/// `moving` holds for the row it read.
+pub fn queued_rows(
+    db: &shoal_store::Read<'_>,
+    records: &dyn crate::daemon::Records,
+) -> Result<Vec<QueuedRow>> {
+    let moving = records.spaces().moving_spaces(db.state());
     Ok(db
         .prepare(&format!(
             "SELECT q.id,q.repository_id,q.kind,q.execution_id,q.space_id,q.job,q.handle,
                     e.record,
-                    EXISTS (SELECT 1 FROM moving_spaces m WHERE m.space_id=q.space_id) AS moving,
                     EXISTS (SELECT 1 FROM agent_queue_blockers b
                         WHERE b.entry_id=q.id AND b.kind!=?2) AS blocked
                  FROM {JOINED} WHERE q.state=?1 ORDER BY q.seq"
@@ -114,7 +119,8 @@ pub fn queued_rows(db: &rusqlite::Connection) -> Result<Vec<QueuedRow>> {
                 mode: queued.entry().mode.clone(),
                 agent: queued.entry().agent.clone(),
                 model: queued.requested_model().map(str::to_owned),
-                moving: row.get("moving")?,
+                moving: (row.get::<_, Option<SpaceId>>("space_id")?)
+                    .is_some_and(|space| moving.contains(&space)),
                 blocked: row.get("blocked")?,
                 at_once: queued.entry().starts_at_once,
                 queued_at: queued.entry().created_at,

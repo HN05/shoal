@@ -8,6 +8,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use rusqlite::OptionalExtension;
 
 use super::store::QueueLifecycle;
 use super::target::{CommandHold, GiveBack, Giver, Giving, give_back};
@@ -586,7 +587,10 @@ impl Agents {
         caller: Option<&QueueEntryId>,
     ) -> Result<WaitingWork> {
         let held = self.agent_queue.held();
-        let rows = self.store.read(|db| queued_rows(db)).await?;
+        let records = self.records.clone();
+        let rows = (self.store)
+            .read(move |db| queued_rows(db, &*records))
+            .await?;
         let (kept, queued): (Vec<_>, Vec<_>) =
             (rows.into_iter()).partition(|row| held.contains(&row.id) && Some(&row.id) != caller);
         let kept_out = kept.into_iter().map(|row| row.id).collect();
@@ -748,12 +752,14 @@ impl Agents {
         mut leaving: Leaving,
         now: UnixTime,
     ) -> Result<Vec<Start>> {
+        let records = self.records.clone();
         self.store
             .write(move |tx| {
+                let moving = records.spaces().moving_spaces(&tx.state());
                 let mut starts = Vec::new();
                 for id in admitted {
                     let wait = leaving.entries.remove(&id);
-                    starts.extend(mark_entry_starting(tx, id, now, wait)?);
+                    starts.extend(mark_entry_starting(tx, id, now, wait, &moving)?);
                 }
                 record_waits(tx, now, leaving.oneshots)?;
                 Ok(starts)
@@ -766,8 +772,12 @@ impl Agents {
     /// refuses it, even one recorded since the caller chose it.
     pub async fn mark_requested_starting(&self, entry: &QueueEntry) -> Result<Option<Start>> {
         let (id, space) = (entry.id.clone(), entry.space_id.clone());
+        let records = self.records.clone();
         self.store
-            .write(move |tx| mark_requested(tx, id, space.as_ref(), UnixTime::now()))
+            .write(move |tx| {
+                let moving = records.spaces().moving_spaces(&tx.state());
+                mark_requested(tx, id, space.as_ref(), UnixTime::now(), &moving)
+            })
             .await
     }
 
@@ -925,8 +935,9 @@ fn mark_entry_starting(
     id: QueueEntryId,
     now: UnixTime,
     wait: Option<QueueWait>,
+    moving: &HashSet<SpaceId>,
 ) -> Result<Option<Start>> {
-    if entry_space_moving(tx, &id)? {
+    if entry_space_moving(tx, &id, moving)? {
         return Ok(None);
     }
     match QueueLifecycle::transition(tx, &id, &[QueueState::Queued], QueueState::Starting)? {
@@ -950,21 +961,29 @@ fn mark_requested(
     id: QueueEntryId,
     space: Option<&SpaceId>,
     now: UnixTime,
+    moving: &HashSet<SpaceId>,
 ) -> Result<Option<Start>> {
     if let Some(space) = space {
-        shoal_store::ensure_space_not_moving(tx, space)?;
+        crate::moving::ensure_not_moving(tx, moving, space)?;
     }
-    mark_entry_starting(tx, id, now, None)
+    mark_entry_starting(tx, id, now, None, moving)
 }
 
-/// Whether a recorded move takes the space the entry `id` starts in.
-pub(super) fn entry_space_moving(db: &rusqlite::Connection, id: &QueueEntryId) -> Result<bool> {
-    shoal_store::exists(
-        db,
-        "SELECT 1 FROM agent_queue q JOIN moving_spaces m ON m.space_id=q.space_id
-            WHERE q.id=?1",
-        [id],
-    )
+/// Whether the space the entry `id` starts in is among the `moving` ones.
+pub(super) fn entry_space_moving(
+    db: &rusqlite::Connection,
+    id: &QueueEntryId,
+    moving: &HashSet<SpaceId>,
+) -> Result<bool> {
+    let space: Option<SpaceId> = db
+        .query_row(
+            "SELECT space_id FROM agent_queue WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+    Ok(space.is_some_and(|space| moving.contains(&space)))
 }
 
 #[cfg(test)]

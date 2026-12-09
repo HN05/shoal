@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "OperationId": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "operation_id": {
+      "$ref": "#/$defs/OperationId"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "operation_id"
+  ],
+  "title": "Taken",
+  "type": "object"
+}

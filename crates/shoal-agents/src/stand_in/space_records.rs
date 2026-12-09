@@ -6,7 +6,7 @@ use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 
 use super::Recorded;
 use crate::daemon::{SpaceRecords, SpaceStatus};
@@ -54,6 +54,11 @@ impl SpaceRecords for Recorded {
     /// No chat converts into a workspace.
     fn converting_to_workspaces(&self, _: &Read<'_>) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
+    }
+
+    /// No move takes a space.
+    fn moving_spaces(&self, _: &State) -> HashSet<SpaceId> {
+        HashSet::new()
     }
 
     fn space_status(

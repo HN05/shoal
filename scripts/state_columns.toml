@@ -13,4 +13,7 @@ observations = [
     # records.
     "repository_operations.state",
     "space_agent_state.state",
+    # Core keeps the spaces' operations table, unwritten, until the floor
+    # passes the spaces' migration that moved its rows into records.
+    "space_operations.state",
 ]

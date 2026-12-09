@@ -13,7 +13,6 @@ use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::state::WorkspaceState;
 
 use crate::repositories::{RepositoryState, repository_state};
-use crate::sql::exists;
 use crate::{Read, State};
 
 /// Refuse a new workspace path that contains or lies inside a recorded
@@ -62,24 +61,6 @@ pub fn ensure_repository_not_moving(state: &State, repository_id: &RepositoryId)
 /// Whether the repository's directory move has begun and not finished.
 pub fn repository_moving(state: &State, repository_id: &RepositoryId) -> bool {
     repository_state(state, repository_id) == Some(RepositoryState::Moving)
-}
-
-/// Refuse an agent in the space `id` while a recorded move takes it, so its
-/// agents never run on two machines.
-pub fn ensure_space_not_moving(db: &Connection, id: &SpaceId) -> Result<()> {
-    if space_moving(db, id)? {
-        let space = crate::spaces::shown(db, id)?;
-        let message =
-            format!("a move of space {space} is in progress; its agents start where the move ends");
-        return Err(Refusal::new(Reason::MoveInProgress, message).into());
-    }
-    Ok(())
-}
-
-/// Whether a recorded move takes the space `id`, as the moved space or one
-/// it carries.
-pub fn space_moving(db: &Connection, id: &SpaceId) -> Result<bool> {
-    exists(db, "SELECT 1 FROM moving_spaces WHERE space_id=?1", [id])
 }
 
 /// Refuse a change to the records of the space `id`, such as its links or

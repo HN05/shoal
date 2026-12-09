@@ -152,7 +152,7 @@ async fn the_agent_restarts_in_the_worktree_once_its_turn_ends() {
     );
     let id = workspace.id.clone();
     let pending = (manager.store)
-        .read(move |db| crate::daemon::conversions::pending(db, &id))
+        .read(move |db| crate::daemon::conversions::pending(db.state(), &id))
         .await
         .unwrap();
     assert!(pending.is_none());
@@ -847,7 +847,7 @@ async fn a_preparation_end_reported_before_its_record_is_kept() {
             use crate::daemon::conversions::pending;
             pending::record_prepared(tx, &id, "early", Some("hook exited 1"))?;
             let _woken = pending::record_preparation(tx, &id, "early")?;
-            pending::conversion(tx, &id)
+            pending::conversion(&tx.state(), &id)
         })
         .await
         .unwrap()
@@ -889,7 +889,7 @@ async fn conversion_step(
 ) -> Option<crate::daemon::conversions::steps::Step> {
     let id = id.clone();
     let conversion = (manager.store)
-        .read(move |db| crate::daemon::conversions::pending::conversion(db, &id))
+        .read(move |db| crate::daemon::conversions::pending::conversion(db.state(), &id))
         .await
         .unwrap();
     conversion.map(|conversion| conversion.step)

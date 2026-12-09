@@ -48,7 +48,7 @@ async fn a_chat_that_a_move_carries_is_moving() {
     let chat = manager.chat("audit", "chat", None, None).await;
     let id = chat.id.clone();
     (manager.store)
-        .write(move |db| seeds::moving(db, &id))
+        .write(move |db| crate::spaces::export::records::tests::moving(db, &id))
         .await
         .unwrap();
     let selected = SpaceSelector::id(&chat.id);

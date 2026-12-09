@@ -48,9 +48,8 @@ pub use executions::{
     find_execution, record as execution_record,
 };
 pub use guards::{
-    ensure_no_pending_move, ensure_path_unrecorded, ensure_repository_not_moving,
-    ensure_space_not_moving, not_ready, repository_moving, repository_removing, require_ready,
-    require_ready_space, space_moving,
+    ensure_no_pending_move, ensure_path_unrecorded, ensure_repository_not_moving, not_ready,
+    repository_moving, repository_removing, require_ready, require_ready_space,
 };
 pub use kinds::Key;
 pub use migrations::CORE;

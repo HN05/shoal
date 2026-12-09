@@ -133,7 +133,7 @@ async fn a_move_of_the_space_refuses_the_reparent() {
     let [root, middle, _, other] = tree(&manager).await;
     let moving = middle.id.clone();
     (manager.spaces.store)
-        .write(move |tx| shoal_store::test_support::seeds::moving(tx, &moving))
+        .write(move |tx| crate::spaces::export::records::tests::moving(tx, &moving))
         .await
         .unwrap();
 

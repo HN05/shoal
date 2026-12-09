@@ -90,11 +90,7 @@ async fn a_move_that_left_its_space_here_tells_its_agent_once_it_ended() {
     .await
     .unwrap();
     assert!(told[0].message.contains("--yes"), "{}", told[0].message);
-    let waiting = manager
-        .store
-        .read(|db| records::all_waiting(db))
-        .await
-        .unwrap();
+    let waiting = records::all_waiting(&manager.store.state());
     assert!(waiting.is_empty());
     // A move that ran no recorded move tells no one.
     manager
@@ -132,11 +128,7 @@ async fn a_move_whose_worker_a_restart_cut_off_before_it_took_the_space_starts_a
         .await
         .unwrap();
 
-    let waiting = manager
-        .store
-        .read(|db| records::all_waiting(db))
-        .await
-        .unwrap();
+    let waiting = records::all_waiting(&manager.store.state());
     let [(mover, waiting)] = waiting.as_slice() else {
         panic!("{waiting:?}");
     };

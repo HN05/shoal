@@ -11,10 +11,17 @@ use crate::{Agents, turn_state};
 impl Agents {
     /// The spaces with an agent of their own: one that runs, is recorded,
     /// waits in the agent queue or is saved for `shoal resume`. An agent
-    /// Shoal did not launch runs while it reports its turn state.
+    /// Shoal did not launch runs while it reports its turn state, and a
+    /// chat's agent runs in the workspace it became until it is handed over
+    /// there, while the daemon may not list it.
     pub async fn own_agents(&self) -> Result<OwnAgents> {
+        let records = self.records.clone();
         let mut running = (self.store)
-            .read(|db| turn_state::reported_untracked(db))
+            .read(move |db| {
+                let mut running = turn_state::reported_untracked(db)?;
+                running.extend(records.spaces().converting_to_workspaces(db)?);
+                Ok(running)
+            })
             .await?;
         running.extend(self.running_agent_workspaces().await);
         let mut waiting = self.recorded_agent_spaces().await?;

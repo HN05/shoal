@@ -63,8 +63,9 @@ fn end_waiting(
     tx: &Write<'_>,
     id: &QueueEntryId,
     error: &str,
+    moving: &HashSet<SpaceId>,
 ) -> Result<(Option<Failed>, FollowUps)> {
-    if super::dispatch::entry_space_moving(tx, id)? {
+    if super::dispatch::entry_space_moving(tx, id, moving)? {
         return Ok((None, FollowUps::default()));
     }
     end_launch(tx, id, QueueState::Queued, Ended::Failed(error))
@@ -538,8 +539,12 @@ impl Agents {
     ) -> Result<()> {
         for (id, never) in unadmittable {
             let (entry, error) = (id.clone(), never.error());
+            let records = self.records.clone();
             let (failed, follow_ups) = (self.store)
-                .write(move |tx| end_waiting(tx, &entry, error))
+                .write(move |tx| {
+                    let moving = records.spaces().moving_spaces(&tx.state());
+                    end_waiting(tx, &entry, error, &moving)
+                })
                 .await?;
             self.follow_up(follow_ups);
             if let Some(failed) = failed {

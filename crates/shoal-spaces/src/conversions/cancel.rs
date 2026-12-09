@@ -37,7 +37,7 @@ impl Spaces {
 /// `operation`, returning what follows, or none when none waited. A step
 /// the decision records wakes the relocation pass, which carries it out.
 fn cancel_waiting_on(tx: &Write<'_>, id: &SpaceId, operation: &str) -> Result<Option<FollowUps>> {
-    let Some(conversion) = pending::conversion(tx, id)? else {
+    let Some(conversion) = pending::conversion(&tx.state(), id)? else {
         return Ok(None);
     };
     let waits = match &conversion.pending {

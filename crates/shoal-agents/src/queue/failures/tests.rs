@@ -30,9 +30,9 @@ fn a_launch_whose_space_a_move_took_since_the_pass_keeps_waiting() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     let chat = waiting_in_chat(&db);
-    seeds::moving(&db, &chat).unwrap();
+    let moving = std::collections::HashSet::from([chat]);
 
-    let (failed, _) = end_waiting(&db, &"a".into(), "never").unwrap();
+    let (failed, _) = end_waiting(&db, &"a".into(), "never", &moving).unwrap();
 
     assert!(failed.is_none());
     assert_eq!(state(&db, "a"), Some(QueueState::Queued));
@@ -44,7 +44,8 @@ fn a_waiting_launch_that_never_starts_leaves_the_queue_as_failed() {
     let db = shoal_store::test_support::write(&mut db).unwrap();
     let chat = waiting_in_chat(&db);
 
-    let (failed, _) = end_waiting(&db, &"a".into(), "never").unwrap();
+    let (failed, _) =
+        end_waiting(&db, &"a".into(), "never", &std::collections::HashSet::new()).unwrap();
 
     assert_eq!(failed.map(|failed| failed.space), Some(Some(chat)));
     assert_eq!(state(&db, "a"), None);
@@ -77,7 +78,8 @@ fn a_launch_that_failed_is_kept_with_its_error() {
     let db = shoal_store::test_support::write(&mut db).unwrap();
     let chat = waiting_in_chat(&db);
 
-    let (_, _wakes) = end_waiting(&db, &"a".into(), "never").unwrap();
+    let (_, _wakes) =
+        end_waiting(&db, &"a".into(), "never", &std::collections::HashSet::new()).unwrap();
 
     let kept = kept_by_record(&db, &chat).map(|kept| kept.failed);
     assert_eq!(kept, Some(Some("never".to_owned())));

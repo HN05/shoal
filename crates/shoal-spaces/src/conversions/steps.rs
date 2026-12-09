@@ -1,9 +1,9 @@
 //! Where each kind of conversion stands: its closed set of states, and the
 //! moves its operation's state may make.
 use shoal_protocol::state::SpaceOperationKind;
-use shoal_store::operations::OperationId;
 
 use super::pending::Pending;
+use crate::space_operations::SpaceOperations;
 
 shoal_states::states! {
     /// Where a chat's conversion into a workspace stands.
@@ -46,10 +46,10 @@ shoal_states::states! {
     }
 }
 
-shoal_store::lifecycle! {
+shoal_store::operation_lifecycle! {
     /// A chat's conversion into a workspace. A stop hands the agent over
     /// in whatever step it finds.
-    pub ToWorkspaceSteps(ToWorkspaceState) in space_operations.state by id: OperationId
+    pub ToWorkspaceSteps(ToWorkspaceState) of SpaceOperations
     where kind = SpaceOperationKind::ToWorkspace {
         Creating => Preparing, Prepared, HandingOver, Undoing;
         Preparing => Prepared, HandingOver;
@@ -60,19 +60,19 @@ shoal_store::lifecycle! {
     }
 }
 
-shoal_store::lifecycle! {
+shoal_store::operation_lifecycle! {
     /// A workspace's conversion into a chat.
-    pub ToChatSteps(HandoffState) in space_operations.state by id: OperationId
+    pub ToChatSteps(HandoffState) of SpaceOperations
     where kind = SpaceOperationKind::ToChat {
         Waiting => HandingOff;
         HandingOff => Restarting;
     }
 }
 
-shoal_store::lifecycle! {
+shoal_store::operation_lifecycle! {
     /// A switch of a space's work to another agent tool. The switch of a
     /// stopped agent hands the work over from its first step.
-    pub ToAgentSteps(HandoffState) in space_operations.state by id: OperationId
+    pub ToAgentSteps(HandoffState) of SpaceOperations
     where kind = SpaceOperationKind::ToAgent {
         Waiting => HandingOff, Restarting;
         HandingOff => Restarting;
@@ -108,11 +108,11 @@ impl Step {
     }
 }
 
-impl rusqlite::ToSql for Step {
-    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+impl std::fmt::Display for Step {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::ToWorkspace(state) => state.to_sql(),
-            Self::ToChat(state) | Self::ToAgent(state) => state.to_sql(),
+            Self::ToWorkspace(state) => state.fmt(f),
+            Self::ToChat(state) | Self::ToAgent(state) => state.fmt(f),
         }
     }
 }

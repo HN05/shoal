@@ -160,7 +160,7 @@ async fn stored_in(
             shoal_store::test_support::seeds::bare_space(tx, &id)?;
             record(tx, &id, &pending)?;
             edit(tx, &id)?;
-            Ok(conversion(tx, &id)?.unwrap())
+            Ok(conversion(&tx.state(), &id)?.unwrap())
         })
         .await
         .unwrap()
@@ -234,7 +234,7 @@ async fn a_cancel_of_a_waiting_switch_forgets_it() {
     let left = (manager.store)
         .write(move |tx| {
             change(tx, &space, &Event::Cancel)?;
-            conversion(tx, &space)
+            conversion(&tx.state(), &space)
         })
         .await
         .unwrap();
@@ -276,14 +276,14 @@ async fn a_step_begun_under_a_claim_records_it_and_its_state() {
         Step::ToChat(super::super::steps::HandoffState::HandingOff)
     );
     let read = (manager.store)
-        .read(|db| conversion(db, &SpaceId::from("c")))
+        .read(|db| conversion(db.state(), &SpaceId::from("c")))
         .await
         .unwrap()
         .unwrap();
     assert!(read.claimed);
     claim.release().await.unwrap();
     let read = (manager.store)
-        .read(|db| conversion(db, &SpaceId::from("c")))
+        .read(|db| conversion(db.state(), &SpaceId::from("c")))
         .await
         .unwrap()
         .unwrap();
@@ -318,7 +318,7 @@ async fn a_step_other_than_the_one_found_due_is_not_begun() {
 
     assert!(begun.is_none(), "{begun:?}");
     let read = (manager.store)
-        .read(|db| conversion(db, &SpaceId::from("w")))
+        .read(|db| conversion(db.state(), &SpaceId::from("w")))
         .await
         .unwrap()
         .unwrap();
@@ -393,7 +393,7 @@ async fn a_hand_over_records_the_agent_s_restart_until_its_end_forgets_it() {
         .write(|tx| {
             let id = SpaceId::from("w");
             forget(tx, &id)?;
-            conversion(tx, &id)
+            conversion(&tx.state(), &id)
         })
         .await
         .unwrap();

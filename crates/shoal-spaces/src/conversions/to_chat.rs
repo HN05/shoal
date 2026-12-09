@@ -118,7 +118,7 @@ impl Spaces {
         let space = self.space(selector).await?;
         let id = space.id.clone();
         let conversion = (self.store)
-            .read(move |db| super::pending::conversion(db, &id))
+            .read(move |db| super::pending::conversion(db.state(), &id))
             .await?;
         let pending = (conversion.filter(|conversion| !conversion.step.restarts()))
             .map(|conversion| conversion.pending);

@@ -172,11 +172,11 @@ instead of guessing. [The spec](#the-spec) models the three sides together.
 #### The source
 
 The daemon records each space's move as an operation of the spaces'
-operations table before any agent stops. Its record holds the destination,
+operations kind before any agent stops. Its record holds the destination,
 the move's ticket and the stopped work the spaces saved, and once the package
-is written, its checkpoints. Its child rows name the spaces the move takes,
-and the spaces below that a move to a joined machine leaves here to link
-again. Its state is one of:
+is written, its checkpoints. A record of its own names each space the move
+takes, and goes with the move. Other records name the spaces below that a
+move to a joined machine leaves here to link again. Its state is one of:
 
 - `waiting`: the move waits for the turn of the agent that asked for it, and
   nothing has stopped.

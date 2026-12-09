@@ -20,8 +20,26 @@ fn recorded(tx: &Write<'_>, phase: MovePhase) -> Result<MoveRecord> {
     Ok(record)
 }
 
+/// Record a move of the space `space` to a file, which takes only that
+/// space, in its first phase.
+pub(crate) fn moving(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
+    let record = MoveRecord {
+        space: space.clone(),
+        destination: MoveDestination::File {
+            path: "/moving.shoal".into(),
+        },
+        ticket: MoveTicket::generate(),
+        carrying: Carrying::Subtree,
+        unsaved: UnsavedWork::All,
+        phase: MovePhase::Packing,
+        checkpoints: Default::default(),
+        saved_before: Default::default(),
+    };
+    insert(tx, &record)
+}
+
 fn phase(tx: &Write<'_>) -> Result<Option<MovePhase>> {
-    Ok(read(tx, &"chat".into())?.map(|record| record.phase))
+    Ok(read(&tx.state(), &"chat".into())?.map(|record| record.phase))
 }
 
 /// Moves as their operations keep them, which take every part of their
@@ -72,22 +90,27 @@ pub(crate) fn waiting() -> Vec<WaitingMove> {
 #[test]
 fn a_move_round_trips_through_its_operation() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let tx = shoal_store::test_support::write(&mut db)?;
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let record = recorded(&tx, MovePhase::Packing)?;
-    let (kind, state): (String, String) = tx.query_row(
-        "SELECT kind,state FROM space_operations WHERE subject='chat'",
-        [],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    assert_eq!((kind.as_str(), state.as_str()), ("move", "packing"));
-    assert_eq!(read(&tx, &record.space)?, Some(record));
+    let state = tx.state();
+    let [operation] = (shoal_store::operation_kinds::of_subject::<
+        crate::space_operations::SpaceOperations,
+    >(&state, &"chat".into()))
+    .try_into()
+    .unwrap();
+    let phase: MovePhase = operation.state()?;
+    assert_eq!(
+        (operation.kind, phase),
+        (SpaceOperationKind::Move, MovePhase::Packing)
+    );
+    assert_eq!(read(&tx.state(), &record.space)?, Some(record));
     Ok(())
 }
 
 #[test]
 fn packing_refuses_a_move_its_destination_took_meanwhile() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let tx = shoal_store::test_support::write(&mut db)?;
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let mut record = recorded(&tx, MovePhase::Packing)?;
     delivered(&tx, &record.space, &record.ticket)?;
     record.phase = MovePhase::Delivering;
@@ -100,7 +123,7 @@ fn packing_refuses_a_move_its_destination_took_meanwhile() -> Result<()> {
 #[test]
 fn a_delivered_move_is_not_returned_to_packing() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let tx = shoal_store::test_support::write(&mut db)?;
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let record = recorded(&tx, MovePhase::Delivered)?;
     let error = unread(&tx, &record.space, &record.ticket).unwrap_err();
     assert!(error.to_string().contains("delivered"), "{error:#}");
@@ -111,7 +134,7 @@ fn a_delivered_move_is_not_returned_to_packing() -> Result<()> {
 #[test]
 fn delivering_again_accepts_a_move_already_delivered() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let tx = shoal_store::test_support::write(&mut db)?;
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let record = recorded(&tx, MovePhase::Delivered)?;
     delivered(&tx, &record.space, &record.ticket)?;
     assert_eq!(phase(&tx)?, Some(MovePhase::Delivered));
@@ -121,7 +144,7 @@ fn delivering_again_accepts_a_move_already_delivered() -> Result<()> {
 #[test]
 fn a_whole_read_of_a_delivered_move_keeps_it_delivered() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let tx = shoal_store::test_support::write(&mut db)?;
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let record = recorded(&tx, MovePhase::Delivered)?;
     read_whole(&tx, &record.space, &record.ticket, UnixTime::now())?;
     assert_eq!(phase(&tx)?, Some(MovePhase::Delivered));
@@ -131,7 +154,7 @@ fn a_whole_read_of_a_delivered_move_keeps_it_delivered() -> Result<()> {
 #[test]
 fn a_move_that_ended_is_not_recorded_again() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let tx = shoal_store::test_support::write(&mut db)?;
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let record = recorded(&tx, MovePhase::Delivering)?;
     forget(&tx, &record.space, &record.ticket)?;
     read_whole(&tx, &record.space, &record.ticket, UnixTime::now())?;
@@ -161,7 +184,7 @@ fn ssh_move() -> MoveRecord {
 #[test]
 fn a_move_takes_its_space_and_those_it_saved_work_of_until_forgotten() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let tx = shoal_store::test_support::write(&mut db)?;
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     for name in ["top", "below", "beside"] {
         seeds::chat(
             &tx,
@@ -182,7 +205,7 @@ fn a_move_takes_its_space_and_those_it_saved_work_of_until_forgotten() -> Result
     };
     let moving = |tx: &Write<'_>| -> Result<Vec<bool>> {
         (["top", "below", "beside"].into_iter())
-            .map(|id| shoal_store::space_moving(tx, &id.into()))
+            .map(|id| Ok(taken::moving(&tx.state(), &id.into())))
             .collect()
     };
 
@@ -196,12 +219,12 @@ fn a_move_takes_its_space_and_those_it_saved_work_of_until_forgotten() -> Result
 #[test]
 fn forgetting_an_earlier_move_leaves_a_later_one_of_the_space() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let tx = shoal_store::test_support::write(&mut db)?;
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let record = recorded(&tx, MovePhase::Packing)?;
 
     let earlier = MoveTicket::generate();
     assert_eq!(forget(&tx, &record.space, &earlier)?, Forgotten::Replaced);
-    assert_eq!(read(&tx, &record.space)?, Some(record.clone()));
+    assert_eq!(read(&tx.state(), &record.space)?, Some(record.clone()));
     let ended = Forgotten::Ended { after_turn: false };
     assert_eq!(forget(&tx, &record.space, &record.ticket)?, ended);
     // Once it is forgotten, as once the space ended with it.
@@ -215,7 +238,7 @@ fn forgetting_an_earlier_move_leaves_a_later_one_of_the_space() -> Result<()> {
 #[test]
 fn an_earlier_move_never_delivers_a_later_one_of_the_space() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let tx = shoal_store::test_support::write(&mut db)?;
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let record = recorded(&tx, MovePhase::Delivering)?;
 
     let error = delivered(&tx, &record.space, &MoveTicket::generate()).unwrap_err();
