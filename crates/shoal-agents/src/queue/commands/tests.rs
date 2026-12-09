@@ -9,7 +9,7 @@ use shoal_protocol::{
     events::{CommandRanEvent, EventItem, SpaceEvent},
     model::Workspace,
     protocol::{Body, Response},
-    runs::{AdmissionFrame, AdmitAs, CommandEstimate, CommandKey, EstimateSource, RunReport},
+    runs::{AdmissionFrame, AdmitAs, CommandKey, Estimate, EstimateSource, Margin, RunReport},
     space_names::SpaceSelector,
 };
 use shoal_store::test_support::seeds;
@@ -124,17 +124,20 @@ fn reported_run(report: &str, peak: u64) -> RunReport {
 async fn a_command_runs_once_admitted_and_its_run_estimates_the_next() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
-    // It fits, so its request admits it without the queue's pass.
-    let mut wrapper = admit(&fixture, &workspace, false).await;
-    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
-    wrapper.end(whole_run(3 * GIB)).await;
+    // It fits, so its request admits it without the queue's pass. Its
+    // second run makes the prediction error an estimate needs.
+    for report in ["first", "second"] {
+        let mut wrapper = admit(&fixture, &workspace, false).await;
+        assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+        wrapper.end(reported_run(report, 3 * GIB)).await;
+    }
     let key = RunKey::Command(CommandKey::Named("test".into()));
     let repository = workspace.repository_id().clone();
     let expected = (fixture.agents.store)
         .read(move |tx| expected_memory(tx, &repository, &key))
         .await
         .unwrap();
-    assert_eq!(expected, Some(3 * GIB));
+    assert_eq!(expected.map(|estimate| estimate.memory), Some(3 * GIB));
 }
 
 /// The `Command ran` entries of the journal.
@@ -173,9 +176,11 @@ async fn new_arguments_are_admitted_at_their_family_s_median() {
         let words = ["cargo", "nextest", "run", "-E", filter];
         CommandKey::Argv(words.map(str::to_owned).to_vec())
     };
+    // The second run of test(a) gives the repository an error.
     for (filter, peak) in [
-        ("test(a)", 2 * GIB),
-        ("test(b)", 6 * GIB),
+        ("test(a)", 6 * GIB),
+        ("test(a)", 6 * GIB),
+        ("test(b)", 2 * GIB),
         ("test(c)", 7 * GIB),
     ] {
         let mut wrapper = admit_command_key(&fixture, &workspace, argv(filter), true).await;
@@ -188,9 +193,14 @@ async fn new_arguments_are_admitted_at_their_family_s_median() {
     let estimates: Vec<_> = (command_runs(&fixture).await.into_iter())
         .map(|ran| ran.estimate)
         .collect();
-    let family = CommandEstimate {
+    let margin = Margin {
+        memory: 0,
+        errors: EstimateSource::Repository,
+    };
+    let family = Estimate {
         memory: 6 * GIB,
         source: EstimateSource::Family,
+        margin: Some(margin),
     };
     assert_eq!(
         estimates.first(),

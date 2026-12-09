@@ -41,24 +41,48 @@ impl CommandKey {
     }
 }
 
-/// What a run of a `shoal run` command is expected to use, and whose runs
-/// say so.
+/// What a build's run, a command's, a CI job's or a seed build's, is
+/// expected to use, and whose runs say so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct CommandEstimate {
-    /// In bytes.
+pub struct Estimate {
+    /// What admission counts the run at, in bytes, its margin included.
     pub memory: u64,
+    /// Whose runs its central prediction reads.
     pub source: EstimateSource,
+    /// What `memory` adds to the central prediction for how far the
+    /// predictions miss, none in a command's run recorded before Shoal kept
+    /// margins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin: Option<Margin>,
 }
 
-/// Whose runs a command's estimate reads.
+impl Estimate {
+    /// The central prediction, `memory` without its margin.
+    pub fn central(&self) -> u64 {
+        let margin = self.margin.map_or(0, |margin| margin.memory);
+        self.memory.saturating_sub(margin)
+    }
+}
+
+/// The share of an estimate that covers how far its key's predictions
+/// miss.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Margin {
+    /// In bytes.
+    pub memory: u64,
+    /// Whose prediction errors set it.
+    pub errors: EstimateSource,
+}
+
+/// Whose runs a part of an estimate reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EstimateSource {
     /// Its own key's.
     Own,
-    /// Its family's, while its arguments have no runs of their own.
+    /// Its family's, while its own key has too few runs.
     Family,
-    /// The repository's commands', while its family has no whole runs.
+    /// The repository's, while its family has too few runs too.
     Repository,
 }
 
@@ -88,7 +112,7 @@ pub enum AdmissionFrame {
     Waiting {
         held: Option<HeldBy>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        estimate: Option<CommandEstimate>,
+        estimate: Option<Estimate>,
     },
     /// The command may run, and holds its admission until it ends.
     Admitted,

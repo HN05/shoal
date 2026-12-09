@@ -464,7 +464,8 @@ fn job(job: &JobEndedEvent) -> String {
 }
 
 /// A `shoal run` command's run, as `test: peak 7.2 GiB in 3m 12s,
-/// stopped, estimated 6.0 GiB from its own runs`.
+/// stopped, estimate 6.0 GiB: 5.0 GiB from its own runs, 1.0 GiB margin
+/// from its own errors`.
 fn command(ran: &CommandRanEvent) -> String {
     let took = std::time::Duration::from_millis(ran.duration_ms);
     let mut text = format!(
@@ -479,11 +480,7 @@ fn command(ran: &CommandRanEvent) -> String {
         text += ", stopped";
     }
     if let Some(estimate) = &ran.estimate {
-        text += &format!(
-            ", estimated {} from {}",
-            crate::cli::ui::size_label(estimate.memory),
-            crate::cli::ui::estimate_source_label(estimate.source)
-        );
+        text += &format!(", estimate {}", crate::cli::ui::estimate_label(estimate));
     }
     text
 }

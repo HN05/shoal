@@ -1,10 +1,16 @@
 use super::*;
+use shoal_protocol::runs::Margin;
 
 #[test]
-fn a_command_waiting_for_memory_names_whose_runs_estimated_it() {
-    let estimate = CommandEstimate {
+fn a_command_waiting_for_memory_names_its_estimate() {
+    let margin = Margin {
+        memory: 1 << 30,
+        errors: EstimateSource::Own,
+    };
+    let estimate = Estimate {
         memory: 4 << 30,
         source: EstimateSource::Family,
+        margin: Some(margin),
     };
     let memory = HeldBy::Memory {
         needed: 4 << 30,
@@ -12,7 +18,7 @@ fn a_command_waiting_for_memory_names_whose_runs_estimated_it() {
     };
     assert_eq!(
         command_held_label(&memory, Some(&estimate)),
-        "memory: needs 4.0 GiB, 1.0 GiB left; estimated from its family's runs"
+        "memory: needs 4.0 GiB, 1.0 GiB left; estimate 4.0 GiB: 3.0 GiB from its family's runs, 1.0 GiB margin from its own errors"
     );
     assert_eq!(
         command_held_label(&memory, None),
@@ -21,6 +27,19 @@ fn a_command_waiting_for_memory_names_whose_runs_estimated_it() {
     assert_eq!(
         command_held_label(&HeldBy::Disk, Some(&estimate)),
         "low disk space"
+    );
+}
+
+#[test]
+fn an_estimate_without_a_margin_names_its_runs_alone() {
+    let estimate = Estimate {
+        memory: 3 << 30,
+        source: EstimateSource::Repository,
+        margin: None,
+    };
+    assert_eq!(
+        estimate_label(&estimate),
+        "3.0 GiB from the repository's commands"
     );
 }
 

@@ -26,7 +26,7 @@ use anyhow::Result;
 use futures_util::future::join_all;
 
 use crate::client::output::queue::blocked_by;
-pub use crate::client::output::queue::{estimate_source_label, held_by_label, size_label};
+pub use crate::client::output::queue::{estimate_label, held_by_label, size_label};
 use crate::{
     cli::{
         list_status::{ListStatus, ListStatusStyle},

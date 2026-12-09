@@ -3,7 +3,7 @@
 use shoal_protocol::{
     executions::ServiceLimit,
     model::{HeldBy, QueueEntry, Queues},
-    runs::{CommandEstimate, EstimateSource},
+    runs::{Estimate, EstimateSource},
     state::QueueState,
 };
 
@@ -81,28 +81,55 @@ pub fn held_by_label(held: &HeldBy) -> String {
 }
 
 /// What holds a waiting `shoal run` command back, as [`held_by_label`]
-/// says it, followed while it waits for memory by whose runs its
-/// `estimate` read: `memory: needs 4.0 GiB, 1.2 GiB left; estimated from
-/// its family's runs`.
-pub fn command_held_label(held: &HeldBy, estimate: Option<&CommandEstimate>) -> String {
+/// says it, followed while it waits for memory by its `estimate`:
+/// `memory: needs 4.0 GiB, 1.2 GiB left; estimate 4.0 GiB: 3.2 GiB from its
+/// family's runs, 0.8 GiB margin from its own errors`.
+pub fn command_held_label(held: &HeldBy, estimate: Option<&Estimate>) -> String {
     let label = held_by_label(held);
     match (held, estimate) {
         (HeldBy::Memory { .. }, Some(estimate)) => {
-            format!(
-                "{label}; estimated from {}",
-                estimate_source_label(estimate.source)
-            )
+            format!("{label}; estimate {}", estimate_label(estimate))
         }
         _ => label,
     }
 }
 
+/// What a build is expected to use and whose runs say so: `4.0 GiB: 3.2
+/// GiB from its own runs, 0.8 GiB margin from its family's errors`, or
+/// `3.2 GiB from its own runs` for an estimate recorded without a margin.
+pub fn estimate_label(estimate: &Estimate) -> String {
+    let central = format!(
+        "{} from {}",
+        size_label(estimate.central()),
+        estimate_source_label(estimate.source)
+    );
+    match estimate.margin {
+        Some(margin) => format!(
+            "{}: {central}, {} margin from {}",
+            size_label(estimate.memory),
+            size_label(margin.memory),
+            errors_source_label(margin.errors)
+        ),
+        None => central,
+    }
+}
+
 /// Whose runs a command's estimate read, as `its family's runs`.
-pub fn estimate_source_label(source: EstimateSource) -> &'static str {
+fn estimate_source_label(source: EstimateSource) -> &'static str {
     match source {
         EstimateSource::Own => "its own runs",
         EstimateSource::Family => "its family's runs",
         EstimateSource::Repository => "the repository's commands",
+    }
+}
+
+/// Whose prediction errors set an estimate's margin, as `its family's
+/// errors`.
+fn errors_source_label(source: EstimateSource) -> &'static str {
+    match source {
+        EstimateSource::Own => "its own errors",
+        EstimateSource::Family => "its family's errors",
+        EstimateSource::Repository => "the repository's errors",
     }
 }
 

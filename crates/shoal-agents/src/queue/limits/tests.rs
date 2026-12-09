@@ -35,9 +35,7 @@ fn job(id: &str, memory: u64) -> Waiting {
         id: id.into(),
         repository: Some("a".into()),
         work: Work::Job {
-            cost: capacity::JobCost {
-                memory: Some(memory),
-            },
+            cost: capacity::JobCost::counted_at(memory),
         },
         light: false,
         band: band(Priority::default(), Tier::New),

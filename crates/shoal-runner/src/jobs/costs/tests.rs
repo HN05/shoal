@@ -54,7 +54,7 @@ async fn cost(fixture: &Fixture, job: &QueuedJob) -> Option<u64> {
         .job_cost(repository, job)
         .await
         .unwrap()
-        .memory
+        .memory()
 }
 
 async fn kept_runs(fixture: &Fixture) -> i64 {
@@ -72,7 +72,7 @@ async fn a_job_counts_at_what_its_kept_runs_estimate() {
         (fixture.runner.job_cost(fixture.repository(), &rust))
             .await
             .unwrap(),
-        JobCost { memory: None }
+        JobCost { estimate: None }
     );
 
     end_runs(&fixture, 0, &rust, &[9 * GIB, 9 * GIB]).await;
@@ -83,12 +83,12 @@ async fn a_job_counts_at_what_its_kept_runs_estimate() {
 }
 
 #[tokio::test]
-async fn a_run_cut_short_leaves_the_cost_and_one_the_oom_killer_hit_raises_it() {
+async fn a_run_cut_short_leaves_the_cost_and_a_protection_stop_raises_it() {
     let fixture = Fixture::new("").await;
     let rust = queued("ci.yml", "rust");
-    end_runs(&fixture, 0, &rust, &[10 * GIB]).await;
+    end_runs(&fixture, 0, &rust, &[10 * GIB, 10 * GIB]).await;
 
-    let stopped = claimed(&fixture, 1, &rust, 20 * GIB).await;
+    let stopped = claimed(&fixture, 2, &rust, 20 * GIB).await;
     fixture
         .runner
         .mark_job_cut_short(&stopped.id, JobStop::Stop)
@@ -97,15 +97,16 @@ async fn a_run_cut_short_leaves_the_cost_and_one_the_oom_killer_hit_raises_it() 
     fixture.runner.record_job_usage(&stopped).await.unwrap();
     assert_eq!(cost(&fixture, &rust).await, Some(10 << 30));
 
-    let killed = claimed(&fixture, 2, &rust, 10 * GIB).await;
+    let overloaded = claimed(&fixture, 3, &rust, 14 * GIB).await;
+    let protection = JobStop::Overload(shoal_protocol::agent_ends::Load::Memory);
     fixture
         .runner
-        .mark_job_oom_killed(&killed.id)
+        .mark_job_cut_short(&overloaded.id, protection)
         .await
         .unwrap();
-    fixture.runner.record_job_usage(&killed).await.unwrap();
-    // The percentile of 10 GiB and 12 GiB, interpolated.
-    assert_eq!(cost(&fixture, &rust).await, Some(GIB as u64 * 119 / 10));
+    fixture.runner.record_job_usage(&overloaded).await.unwrap();
+    let raised = cost(&fixture, &rust).await;
+    assert!(raised > Some(14 << 30), "{raised:?}");
 }
 
 /// A claim at second 100 of a job whose workspace reached `peak` bytes,

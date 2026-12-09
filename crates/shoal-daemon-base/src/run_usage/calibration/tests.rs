@@ -1,0 +1,156 @@
+use super::*;
+
+const GIB: u64 = 1 << 30;
+
+/// Whole runs that reached `peaks` GiB, the earliest first.
+fn whole(peaks: &[u64]) -> History {
+    History(
+        peaks
+            .iter()
+            .map(|peak| Observation::Exact(peak * GIB))
+            .collect(),
+    )
+}
+
+/// The estimate of `history` from its own runs and errors.
+fn own_estimate(history: &History) -> Option<Estimate> {
+    let errors = Errors {
+        errors: history.errors(),
+        source: EstimateSource::Own,
+    };
+    estimate(history.central()?, EstimateSource::Own, &errors)
+}
+
+fn margin(estimate: Option<Estimate>) -> u64 {
+    (estimate.and_then(|estimate| estimate.margin)).map_or(0, |margin| margin.memory)
+}
+
+#[test]
+fn a_steady_key_gets_a_smaller_margin_than_a_noisy_one() {
+    let steady = whole(&[10, 10, 11, 10, 10, 11, 10, 10, 11, 10, 10, 11]);
+    let noisy = whole(&[10, 2, 18, 9, 1, 20, 10, 3, 17, 11, 0, 19]);
+
+    let (steady, noisy) = (own_estimate(&steady), own_estimate(&noisy));
+
+    assert!(
+        margin(steady) < margin(noisy),
+        "steady {steady:?}, noisy {noisy:?}"
+    );
+    assert!(margin(steady) <= 2 * GIB, "steady {steady:?}");
+}
+
+#[test]
+fn a_stop_raises_the_estimate_above_the_stopped_peak() {
+    let mut history = whole(&[8, 9, 8, 9, 8, 9, 8, 9, 8, 9, 8, 9]);
+    let before = own_estimate(&history).map(|estimate| estimate.memory);
+    history.0.push(Observation::AtLeast(14 * GIB));
+
+    let after = own_estimate(&history).map(|estimate| estimate.memory);
+
+    assert!(
+        after > Some(14 * GIB) && after > before,
+        "before {before:?}, after {after:?}"
+    );
+}
+
+#[test]
+fn a_whole_run_after_a_stop_ends_its_floor_but_not_its_error() {
+    let mut history = whole(&[8, 8, 8]);
+    history.0.push(Observation::AtLeast(16 * GIB));
+    history.0.push(Observation::Exact(8 * GIB));
+
+    assert_eq!(history.central(), Some((8 * GIB) as f64));
+    assert_eq!(history.errors(), [0.0, 0.0, 1.0, 0.0]);
+}
+
+#[test]
+fn a_stop_below_its_prediction_tells_no_error() {
+    let mut history = whole(&[8, 8]);
+    history.0.push(Observation::AtLeast(4 * GIB));
+
+    assert_eq!(history.errors(), [0.0]);
+    assert_eq!(history.central(), Some((8 * GIB) as f64));
+}
+
+#[test]
+fn a_key_with_only_stopped_runs_predicts_its_highest_peak() {
+    let history = History(vec![
+        Observation::AtLeast(3 * GIB),
+        Observation::AtLeast(5 * GIB),
+    ]);
+
+    assert_eq!(history.central(), Some((5 * GIB) as f64));
+    assert_eq!(history.errors(), Vec::<f64>::new());
+}
+
+#[test]
+fn a_run_tells_by_how_it_ended() {
+    let protection = Some(RunStop::Protection);
+    assert_eq!(
+        Observation::of(5, true, false, None),
+        Some(Observation::Exact(5))
+    );
+    assert_eq!(
+        Observation::of(5, false, true, None),
+        Some(Observation::AtLeast(5))
+    );
+    assert_eq!(
+        Observation::of(5, false, false, protection),
+        Some(Observation::AtLeast(5))
+    );
+    for stop in [RunStop::Displaced, RunStop::LongPause, RunStop::Other] {
+        assert_eq!(Observation::of(5, false, false, Some(stop)), None);
+    }
+}
+
+#[test]
+fn a_key_without_errors_is_unknown() {
+    let errors = Errors {
+        errors: Vec::new(),
+        source: EstimateSource::Repository,
+    };
+    assert_eq!(estimate(GIB as f64, EstimateSource::Own, &errors), None);
+}
+
+/// Histories of a few runs, whole or stopped, of up to 32 GiB.
+fn histories() -> impl proptest::strategy::Strategy<Value = History> {
+    use proptest::prelude::*;
+    let run = (any::<bool>(), 0..32 * GIB).prop_map(|(whole, peak)| match whole {
+        true => Observation::Exact(peak),
+        false => Observation::AtLeast(peak),
+    });
+    proptest::collection::vec(run, 0..60).prop_map(History)
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// An estimate never falls below its central prediction, and a run
+    /// protection stopped since the latest whole one never reaches past it.
+    #[test]
+    fn an_estimate_covers_its_central_prediction_and_every_later_stop(history in histories()) {
+        let Some(estimate) = own_estimate(&history) else {
+            return Ok(());
+        };
+        proptest::prop_assert!(estimate.memory as f64 >= history.central().unwrap_or(0.0).floor());
+        let stops = (history.0.iter().rev()).map_while(|run| match run {
+            Observation::AtLeast(peak) => Some(*peak),
+            Observation::Exact(_) => None,
+        });
+        for peak in stops {
+            proptest::prop_assert!(estimate.memory >= peak, "{estimate:?} below {peak}");
+        }
+    }
+
+    /// The margin covers the share of errors it targets: no more than one
+    /// error in ten, rounded up, lies past it.
+    #[test]
+    fn a_margin_leaves_about_one_error_in_ten_past_it(history in histories()) {
+        let errors = history.errors();
+        let Some(share) = margin_share(&errors) else {
+            return Ok(());
+        };
+        let past = errors.iter().filter(|error| **error > share).count();
+        proptest::prop_assert!(past <= errors.len().div_ceil(10), "{past} of {errors:?} past {share}");
+    }
+}

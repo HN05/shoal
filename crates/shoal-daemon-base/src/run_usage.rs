@@ -1,6 +1,7 @@
 //! What the runs Shoal measures used, kept by repository, kind and key, and
 //! the memory a run of a key is expected to use, which admission counts it
-//! at. docs/design/queue.md says why the estimate reads what it does.
+//! at: a central prediction and a margin its prediction errors set.
+//! docs/design/queue.md says why the estimate reads what it does.
 use shoal_store::Write;
 use std::{collections::HashMap, time::Duration};
 
@@ -17,19 +18,12 @@ use shoal_store::records::Json;
 
 use crate::time::UnixTime;
 
+mod calibration;
 mod commands;
+mod estimates;
+use calibration::{OBSERVED_RUNS, Observation};
 pub use commands::expected_command_memory;
-
-/// How many of a key's latest whole runs its estimate reads, whatever
-/// their age.
-const WHOLE_RUNS: i64 = 30;
-
-/// The share of a key's whole runs whose peaks its estimate covers.
-const PERCENTILE: f64 = 0.95;
-
-/// How much more than its peak a run the kernel's OOM killer hit counts
-/// at, since it needed more than it got.
-const OOM_KILLED_FACTOR: f64 = 1.2;
+pub use estimates::expected_memory;
 
 /// How far back the runs a key's median duration reads ended, which the
 /// hub compares machines' speeds by.
@@ -322,22 +316,6 @@ pub fn busy_since(db: &Connection, since: UnixTime) -> Result<HashMap<Repository
     Ok(busy)
 }
 
-/// What a run of `key` in `repository` is expected to use: the
-/// [`PERCENTILE`] of the peaks of its latest [`WHOLE_RUNS`] whole runs, or
-/// while it has none the highest peak of a run cut short, none before it
-/// has run.
-pub fn expected_memory(
-    db: &Connection,
-    repository: &RepositoryId,
-    key: &RunKey,
-) -> Result<Option<u64>> {
-    let peaks = whole_peaks(db, repository, key)?;
-    if peaks.is_empty() {
-        return highest_peak(db, repository, key);
-    }
-    Ok(Some(percentile(peaks, PERCENTILE) as u64))
-}
-
 /// The median duration of a key's runs, which the hub compares machines'
 /// speeds by.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -406,72 +384,15 @@ fn median(sorted: &[u64]) -> u64 {
     }
 }
 
-/// The condition that selects the runs of the key of repository `?1`,
-/// kind `?2` and text `?3`.
-const KEY: &str = "repository_id=?1 AND kind=?2 AND key=?3";
-
-/// The condition that selects the runs an estimate reads as whole: one the
-/// OOM killer hit needed at least what it held, however it ended.
-const WHOLE: &str = "(whole OR oom_killed)";
-
 /// The condition that selects the runs a median reads, of those in its
 /// window, once those without a recorded duration are left out.
 const TIMED: &str = "(whole AND NOT oom_killed)";
 
-/// The peaks of the latest [`WHOLE_RUNS`] whole runs of `key`, each one the
-/// OOM killer hit raised by [`OOM_KILLED_FACTOR`].
-fn whole_peaks(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Result<Vec<f64>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT record, oom_killed FROM run_usage WHERE {KEY} AND {WHOLE}
-         ORDER BY ended_at DESC, rowid DESC LIMIT ?4"
-    ))?;
-    let rows = statement.query_map(
-        params![repository, key.kind(), key.stored(), WHOLE_RUNS],
-        |row| Ok(counted_peak(peak(row, 0)?, row.get(1)?)),
-    )?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The peak of the run whose record is the column `index` of `row`.
-fn peak(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
-    Ok(row
-        .get::<_, Json<RunRecord>>(index)?
-        .into_inner()
-        .peak_memory)
-}
-
-/// The peak an estimate counts of a whole run that reached `peak`, raised
-/// by [`OOM_KILLED_FACTOR`] when the OOM killer hit it.
-fn counted_peak(peak: u64, oom_killed: bool) -> f64 {
-    peak as f64 * if oom_killed { OOM_KILLED_FACTOR } else { 1.0 }
-}
-
-/// The highest peak among the runs of `key`.
-fn highest_peak(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Result<Option<u64>> {
-    let mut statement = db.prepare(&format!("SELECT record FROM run_usage WHERE {KEY}"))?;
-    let peaks = statement.query_map(params![repository, key.kind(), key.stored()], |row| {
-        peak(row, 0)
-    })?;
-    Ok(peaks
-        .collect::<rusqlite::Result<Vec<_>>>()?
-        .into_iter()
-        .max())
-}
-
-/// The peak that the `share` of `peaks`, at least one, reach no higher
-/// than, interpolated between the two nearest.
-fn percentile(mut peaks: Vec<f64>, share: f64) -> f64 {
-    peaks.sort_by(f64::total_cmp);
-    let rank = share * (peaks.len() - 1) as f64;
-    let below = rank.floor() as usize;
-    let above = (below + 1).min(peaks.len() - 1);
-    peaks[below] + (peaks[above] - peaks[below]) * (rank - below as f64)
-}
-
-/// Forget the whole runs of `key` before its latest [`WHOLE_RUNS`], unless
-/// a median from `median_since` reads them, and its runs cut short once it
-/// has a whole one, among those that ended before `demand_since`, from
-/// which placement reads every run as its repository's demand.
+/// Forget the runs of `key` an estimate reads before its latest
+/// [`OBSERVED_RUNS`], unless a median from `median_since` reads them, and
+/// those it does not read once it has one, among those that ended before
+/// `demand_since`, from which placement reads every run as its
+/// repository's demand.
 fn forget_unread_runs(
     db: &Write<'_>,
     repository: &RepositoryId,
@@ -492,37 +413,36 @@ fn forget_unread_runs(
 struct KeptRun {
     row: i64,
     ended_at: UnixTime,
-    whole: bool,
-    oom_killed: bool,
+    /// Whether an estimate reads it.
+    observed: bool,
+    /// Whether a median reads it in its window: it ran whole, was not OOM
+    /// killed and recorded its duration.
     timed: bool,
 }
 
 impl KeptRun {
-    /// Whether an estimate reads it as whole, as [`WHOLE`] selects it.
-    fn counts_whole(&self) -> bool {
-        self.whole || self.oom_killed
-    }
-
     /// Whether a median from `since` reads it.
     fn read_by_median(&self, since: UnixTime) -> bool {
-        self.whole && !self.oom_killed && self.timed && self.ended_at >= since
+        self.timed && self.ended_at >= since
     }
 }
 
 /// The runs of `key` in `repository`, the latest first.
 fn key_runs(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Result<Vec<KeptRun>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT rowid, ended_at, whole, oom_killed, record FROM run_usage WHERE {KEY}
-         ORDER BY ended_at DESC, rowid DESC"
-    ))?;
+    let mut statement = db.prepare(
+        "SELECT rowid, ended_at, whole, oom_killed, record FROM run_usage
+         WHERE repository_id=?1 AND kind=?2 AND key=?3
+         ORDER BY ended_at DESC, rowid DESC",
+    )?;
     let runs = statement.query_map(params![repository, key.kind(), key.stored()], |row| {
         let run = row.get::<_, Json<RunRecord>>(4)?.into_inner();
+        let (whole, oom_killed): (bool, bool) = (row.get(2)?, row.get(3)?);
+        let observation = Observation::of(run.peak_memory, whole, oom_killed, run.stop);
         Ok(KeptRun {
             row: row.get(0)?,
             ended_at: row.get(1)?,
-            whole: row.get(2)?,
-            oom_killed: row.get(3)?,
-            timed: run.duration.is_some(),
+            observed: observation.is_some(),
+            timed: whole && !oom_killed && run.duration.is_some(),
         })
     })?;
     Ok(runs.collect::<rusqlite::Result<_>>()?)
@@ -530,20 +450,20 @@ fn key_runs(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Result<
 
 /// The rows of `runs`, one key's latest first, that neither an estimate,
 /// nor a median from `median_since`, nor placement's demand from
-/// `demand_since` reads: whole runs before the latest [`WHOLE_RUNS`], and
-/// runs cut short once the key has a whole one.
+/// `demand_since` reads: runs an estimate reads before the latest
+/// [`OBSERVED_RUNS`], and the others once the key has one it reads.
 fn unread(runs: &[KeptRun], median_since: UnixTime, demand_since: UnixTime) -> Vec<i64> {
     let estimated: Vec<i64> = (runs.iter())
-        .filter(|run| run.counts_whole())
-        .take(WHOLE_RUNS as usize)
+        .filter(|run| run.observed)
+        .take(OBSERVED_RUNS)
         .map(|run| run.row)
         .collect();
-    let has_whole = !estimated.is_empty();
+    let has_observed = !estimated.is_empty();
     (runs.iter())
         .filter(|run| run.ended_at < demand_since)
         .filter(|run| !estimated.contains(&run.row))
         .filter(|run| !run.read_by_median(median_since))
-        .filter(|run| run.counts_whole() || has_whole)
+        .filter(|run| run.observed || has_observed)
         .map(|run| run.row)
         .collect()
 }

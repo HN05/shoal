@@ -18,7 +18,7 @@ fn running(age: Duration, memory: Option<u64>) -> Activity {
 fn job(age: Duration, expected: Option<u64>, used: Option<u64>) -> Activity {
     Activity::Job {
         age,
-        cost: JobCost { memory: expected },
+        cost: expected.map_or(JobCost { estimate: None }, JobCost::counted_at),
         memory: used,
     }
 }
@@ -156,9 +156,7 @@ fn a_starting_agent_counts_at_the_memory_settled_agents_use() {
 #[test]
 fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
     let settings = Overload::default();
-    let cost = JobCost {
-        memory: Some(6 * GIB),
-    };
+    let cost = JobCost::counted_at(6 * GIB);
     let agents = |used| Agents::count([job(WARM_UP * 5, Some(6 * GIB), used)]);
     // Long past its start, a job using 2 GiB of its 6 reserves the other 4,
     // which holds a job that would fit without them.

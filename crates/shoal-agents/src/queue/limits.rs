@@ -293,7 +293,7 @@ pub fn admit(
                 admission.hold(entry, held);
                 continue;
             }
-            if let Some(held) = target.claim(entry, cost.memory) {
+            if let Some(held) = target.claim(entry, cost.memory()) {
                 admission.hold(entry, Some(held));
                 continue;
             }
@@ -301,7 +301,7 @@ pub fn admit(
                 admission.hold(entry, held);
                 continue;
             }
-            rooms.start(cost.memory, true);
+            rooms.start(cost.memory(), true);
             jobs += 1;
             admission.admitted.push(entry.id.clone());
             continue;
@@ -539,7 +539,7 @@ pub fn room_for_a_job(occupied: &[Option<RepositoryId>], limits: &Limits) -> boo
         id: QueueEntryId::from(String::new()),
         repository: Some(String::new().into()),
         work: Work::Job {
-            cost: capacity::JobCost { memory: Some(0) },
+            cost: capacity::JobCost::counted_at(0),
         },
         light: false,
         band: Band::Unranked,

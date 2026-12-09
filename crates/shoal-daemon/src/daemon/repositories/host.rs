@@ -44,7 +44,7 @@ impl Queue for Manager {
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>> {
         Box::pin(async move {
             let estimated = repository.clone();
-            let expected = (self.store)
+            let estimate = (self.store)
                 .read(move |tx| expected_memory(tx, &estimated, &RunKey::SeedBuild))
                 .await?;
             // Recorded before the entry, which names it.
@@ -53,7 +53,7 @@ impl Queue for Manager {
                 .await?;
             let measured = Measured {
                 kind: MeasuredKind::SeedBuild(space.id().clone()),
-                expected: expected.unwrap_or(0),
+                expected: estimate.map_or(0, |estimate| estimate.memory),
             };
             let (stop, stopped) = watch::channel(false);
             let admission = self.agents.agent_queue().request_measured(

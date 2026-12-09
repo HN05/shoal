@@ -379,18 +379,28 @@ memory from its start. With no job, command or seed build running and memory
 healthy, one starts whatever it is expected to use, since the agents beside it
 free no memory by its waiting. Low disk holds back every job, the first too.
 
-A job is expected to use the 95th percentile of the resident memory its latest
-30 whole runs reached, by repository, workflow and job name:
+A job is expected to use a central prediction of the resident memory it
+reaches, plus a margin for how far its predictions miss, by repository,
+workflow and job name:
 
-- A run that a stop cut short is not whole, such as a stop by load
-  protection, `shoal stop`, a sleep or a shutdown. While a job has no whole
-  run, the highest peak of its runs counts instead.
-- A run whose process the kernel's OOM killer killed is whole, and counts at
-  1.2 times its peak.
+- The central prediction is the median peak of its latest 20 whole runs.
+- Each run with whole runs before it records how far it missed their median,
+  as a share of it. The margin covers nine in ten of the job's latest such
+  errors, and at least nothing. A job with fewer than 10 errors borrows those
+  of every job and command of its repository.
+- A run that load protection stopped, or whose process the kernel's OOM killer
+  killed, needed more than it reached. Until a whole run follows, the central
+  prediction is at least its peak, and the error it made raises the margin. A
+  stopped job thus waits for more than it reached before it starts again.
+- A run that another stop cut short counts for nothing, such as a stop by
+  `shoal stop`, a sleep or a shutdown.
 - A runner that ends without taking its job records no run: one GitHub
   registered whose hook reported no job, or a `forgejo-runner` whose job's log
   names no runner of this machine.
-- Before a job has run, it counts at what a starting agent counts at.
+- A job that has not run, or whose repository has no errors yet, has no
+  estimate, and counts at what a starting agent counts at.
+
+The [design](../design/queue.md#expected-memory) says why.
 
 Until its runner ends, a job reserves what it is expected to use beyond what
 its workspace holds now. On Linux that is the working set of the scopes its

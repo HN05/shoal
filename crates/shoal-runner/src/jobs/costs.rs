@@ -69,7 +69,8 @@ impl Runner {
             .write(move |tx| {
                 // Before the run counts: what admission counted the job at,
                 // unless another run of it ended since.
-                let estimate = expected_memory(tx, &repository, &key)?;
+                let estimate =
+                    expected_memory(tx, &repository, &key)?.map(|estimate| estimate.memory);
                 let ended = |claim| ended_run(&claim, now, estimate);
                 let Some(run) = records::get(&tx.state(), &id).and_then(ended) else {
                     return Ok(());
@@ -97,13 +98,13 @@ impl Runner {
     }
 
     /// What a run of `job` in `repository_id` is expected to use, none
-    /// before it has run.
+    /// while its estimate is unknown.
     pub async fn job_cost(&self, repository_id: &RepositoryId, job: &QueuedJob) -> Result<JobCost> {
         let (repository, key) = (repository_id.to_owned(), RunKey::ci_job(job));
-        let memory = (self.store)
+        let estimate = (self.store)
             .read(move |tx| expected_memory(tx, &repository, &key))
             .await?;
-        Ok(JobCost { memory })
+        Ok(JobCost { estimate })
     }
 }
 

@@ -436,7 +436,7 @@
       ],
       "type": "object"
     },
-    "CommandEstimate": {
+    "Estimate": {
       "properties": {
         "memory": {
           "format": "uint64",
@@ -497,7 +497,7 @@
         "estimate": {
           "anyOf": [
             {
-              "$ref": "#/$defs/CommandEstimate"
+              "$ref": "#/$defs/Estimate"
             },
             {
               "type": "null"

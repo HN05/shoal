@@ -64,14 +64,18 @@ interrupt or the end of the terminal's session ends a command that waits.
 A configured command's runs share one estimate under its name, whatever
 arguments follow it, so `shoal run test -- -p foo` counts at what
 `shoal run test` used. Define a second entry to keep them apart. The estimate of
-`shoal run -- <command>` goes by its exact arguments. Arguments that have never
-run take the median of their family's runs, the runs of the same program and
-words before the first option, such as every `cargo nextest run -E …`. A
-command without such runs takes the median of the repository's command
-estimates, and the repository's first command starts as soon as anything fits.
-The [design](../design/queue.md#expected-memory-of-a-command) says why. Each
-run adds a `Command ran` entry to the space's [log](log.md) with its peak
-memory, how long it ran and the estimate it waited for.
+`shoal run -- <command>` goes by its exact arguments. An estimate is a central
+prediction plus a margin for how far the command's predictions missed, as for
+a [CI job](ci.md#job-admission). Arguments that have never run predict the
+median of their family's runs, the runs of the same program and words before
+the first option, such as every `cargo nextest run -E …`. A command without
+such runs predicts the median of the repository's commands. The margin reads
+the command's own errors once it has 10, else its family's, else its
+repository's. A command without an estimate counts at nothing. The
+[design](../design/queue.md#expected-memory-of-a-command) says why. A waiting
+command's message names its estimate, its margin, and whose runs and errors
+set them. Each run adds a `Command ran` entry to the space's [log](log.md) with
+its peak memory, how long it ran and the estimate it waited for.
 
 Under memory pressure, [protection](load.md) stops work in the reverse of the
 queue's rank. At one priority and tier, it stops the newest commands holding
@@ -79,8 +83,10 @@ memory after idle agents and before working ones. A stopped command prints
 `stopped for critical memory pressure at <time>; runs again once it fits`, waits
 for healthy readings and its memory, and runs again, so its caller sees a slow
 command rather than a failure. Build tools such as Cargo keep what they
-finished, so the rerun redoes only what was being built. After its third stop
-the command gives up and exits non-zero, naming the stop.
+finished, so the rerun redoes only what was being built. The stop raises the
+command's estimate above what the stopped run reached, so it runs again only
+where that much fits. After its third stop the command gives up and exits
+non-zero, naming the stop.
 
 A stopped command runs again only once Shoal has verified that no process of
 the stopped run survives. Otherwise it exits non-zero, saying so, and

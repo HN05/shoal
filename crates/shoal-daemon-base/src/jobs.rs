@@ -4,10 +4,32 @@ use shoal_protocol::agent_ends::{EndCause, EndingSignal, Load, SessionEnd, Signa
 use shoal_protocol::protocol::SessionSignal;
 
 /// What a CI job is expected to use, as its earlier runs estimate it,
-/// `None` before it has run, when it counts as an agent's start.
+/// `None` while its estimate is unknown.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct JobCost {
-    pub memory: Option<u64>,
+    pub estimate: Option<shoal_protocol::runs::Estimate>,
+}
+
+impl JobCost {
+    /// A cost that counts the job at `memory` bytes, as a probe or a
+    /// recorded wait does, which keeps nothing of what made up the
+    /// estimate.
+    pub fn counted_at(memory: u64) -> Self {
+        let estimate = shoal_protocol::runs::Estimate {
+            memory,
+            source: shoal_protocol::runs::EstimateSource::Own,
+            margin: None,
+        };
+        Self {
+            estimate: Some(estimate),
+        }
+    }
+
+    /// The bytes admission counts the job at, none while its estimate is
+    /// unknown.
+    pub fn memory(&self) -> Option<u64> {
+        self.estimate.map(|estimate| estimate.memory)
+    }
 }
 
 /// What stopped a job's runner, as Shoal's log names it.

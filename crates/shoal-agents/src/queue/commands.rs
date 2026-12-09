@@ -14,7 +14,7 @@ use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_
 use shoal_protocol::{
     events::CommandRanEvent,
     model::HeldBy,
-    runs::{AdmissionFrame, AdmitAs, CommandEstimate, CommandKey, RunReport},
+    runs::{AdmissionFrame, AdmitAs, CommandKey, Estimate, RunReport},
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -54,7 +54,7 @@ pub struct CommandRequest {
 struct Admitting {
     space: SpaceId,
     repository: RepositoryId,
-    estimate: Option<CommandEstimate>,
+    estimate: Option<Estimate>,
 }
 
 /// Admit the command `request` names, then serve its admission on `stream`
@@ -113,7 +113,7 @@ struct Link {
     /// Each pause of the command for higher-ranked work, and each resume.
     paused: mpsc::UnboundedReceiver<Pausing>,
     /// What the command is admitted at, which a waiting one is told.
-    estimate: Option<CommandEstimate>,
+    estimate: Option<Estimate>,
 }
 
 impl Link {

@@ -385,23 +385,41 @@ its start staggers the next agent's.
 
 ### Expected memory
 
-A job's expected memory is a high percentile of the peaks of its latest whole
-runs, whatever their age. A job repeats far more closely than an agent, but not
-always. A run that builds nothing peaks far below one that builds everything,
-and one run can peak far above the rest. A short window can fill with runs
-that built nothing, and the next full run then finds no memory reserved. The
-highest peak over a period lets one outlier set the cost for all of it.
+A job's expected memory is a central prediction plus a margin learned from how
+far the job's own predictions missed. A job repeats far more closely than an
+agent, but not always. A run that builds nothing peaks far below one that
+builds everything, and one run can peak far above the rest. A fixed high
+percentile is too cautious for a steady job and too loose for a noisy one: one
+CI job's peaks range from nothing to 26 GB, while another stays within a few
+hundred megabytes.
 
-With fewer than about 20 runs, the percentile comes out close to the highest
-peak. A new job thus starts cautious.
+The central prediction is the median peak of the job's latest 20 whole runs. A
+median stays put when one run peaks far above the rest, or when a few build
+nothing.
 
-A run that a stop cut short used less than a whole run, so the estimate leaves
-it out. Its peak counts only while the job has no whole run, as a lower bound.
-Each lower estimate would admit the job where it was stopped again.
+Each run that has whole runs before it gives a prediction error: how far its
+peak missed the median of those runs, as a share of that median. The margin is
+the error that nine in ten of the job's errors reach no higher than, as a share
+of the central prediction, and never below nothing. A steady job thus gets a
+small margin and a noisy one a large one, and about one run in ten overruns its
+estimate. The errors come from the kept runs, each against the runs before it,
+so a change to the rule needs no recorded history. A share rather than a
+number of bytes lets a job borrow the errors of work of another size. A job
+with fewer than 10 errors of its own borrows its repository's: those of every
+key of the repository, each against its own earlier runs.
 
-A run that the kernel's OOM killer killed needed more than it got. It counts as
-a whole run at 1.2 times its peak, the bump Kubernetes' vertical pod
-autoscaler uses.
+A job without errors of its own or borrowed has no estimate, as does one that
+has not run, and counts at what a starting agent counts at.
+
+A stop is a misprediction. A run that protection stopped, or whose process the
+kernel's OOM killer killed, needed more than it reached, so its peak is a
+lower bound on what the job needs. Until a later whole run says what it needs,
+the central prediction is at least the highest such peak, and its error,
+where it reached past the prediction, joins the job's errors and raises the
+margin. The next admission then waits for more than the stopped run reached,
+rather than admitting the job where it was stopped again. A run cut short for
+any other reason, such as `shoal stop` or the machine's sleep, says nothing of
+what the job needs, and the estimate leaves it out.
 
 A peak counts what the job swapped out at full size. Without the pressure that
 swapped it out, it would have stayed in memory.
@@ -417,12 +435,13 @@ A runner that ended without taking its job keeps no run, since it measured
 nothing of the job.
 
 One table keeps the runs of every kind Shoal measures, by repository, kind and
-key. A CI job's key is its workflow and job name. The table forgets a key that
-has not run for 30 days. It also keeps a key's whole runs of the last 7 days
-beyond those its estimate reads, for the medians the hub compares machines'
-[speeds](hub.md#capacity-reports) by. It keeps every other run of the last
-week too, which [placement](hub.md#policies) reads as each repository's
-demand.
+key. A CI job's key is its workflow and job name. The table keeps a key's
+latest 40 runs that its estimate reads, so the oldest errors still have runs
+before them, and forgets a key that has not run for 30 days. It also keeps a
+key's whole runs of the last 7 days beyond those, for the medians the hub
+compares machines' [speeds](hub.md#capacity-reports) by. It keeps every other
+run of the last week too, which [placement](hub.md#policies) reads as each
+repository's demand.
 
 ### Reservation
 
@@ -474,22 +493,28 @@ command in: a light command, such as `edit`, measures small and fits at once.
 A command is expected to use what its earlier runs estimate, as a job is. Its
 key is a configured command's name, so an entry run with narrower arguments
 errs high, or the exact arguments of `shoal run -- …`. A seed build's key is
-its repository. A seed build that has not run counts at nothing, starts as
-soon as anything fits, and its first run gives it an estimate.
+its repository.
 
 Arguments of `shoal run -- …` with no runs of their own take their family's
-estimate: the median peak of the latest whole runs of the same program and
-words before the first option, such as `cargo nextest run`. Agents change a
-test filter on almost every run, and a narrow filter uses about what the whole
-package does, since the filter applies after the build. A median rather than a
-high percentile lets the narrow runs that agents mostly make set the price, so
-one run of the whole workspace does not hold back every new filter. Protection
-stops a run that turns out bigger, which runs again.
+central prediction: the median peak of the latest whole runs of the same
+program and words before the first option, such as `cargo nextest run`. Agents
+change a test filter on almost every run, and a narrow filter uses about what
+the whole package does, since the filter applies after the build. A median
+rather than a high percentile lets the narrow runs that agents mostly make set
+the price, so one run of the whole workspace does not hold back every new
+filter. Protection stops a run that turns out bigger, which raises its
+estimate and runs again.
 
 A configured command without runs, and arguments whose family has no whole
-runs, take the median of the estimates of the repository's commands instead.
-Only a repository's first command counts at nothing. `shoal log` and a waiting
-command's message say whose runs its estimate read.
+runs, take the median of the central predictions of the repository's commands
+instead.
+
+A command's margin reads its own errors once it has 10, else its family's,
+else its repository's. A family's arguments share a program and so err alike,
+which a new filter's own few runs cannot yet show. A command or seed build
+without an estimate counts at nothing, starts as soon as anything fits, and its
+runs give it one. `shoal log` and a waiting command's message name its
+estimate, its margin, and whose runs and errors set them.
 
 ### Reservation of a command
 

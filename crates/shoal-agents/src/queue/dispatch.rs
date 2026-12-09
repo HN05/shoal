@@ -253,7 +253,7 @@ impl WaitingWork {
         let entry = self.entries.iter().find(|entry| entry.id == *id)?;
         let memory = match entry.work {
             Work::Measured { expected, .. } => Some(expected),
-            Work::Job { cost } => cost.memory.or(agent_memory),
+            Work::Job { cost } => cost.memory().or(agent_memory),
             Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } | Work::Pooled => {
                 agent_memory
             }

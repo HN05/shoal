@@ -129,10 +129,10 @@ workspace's rank.
 
 A [`shoal run` command](run.md#waiting-for-memory) and a repository's
 [seed build](setup.md#seed-builds) hold no slot either. Each waits until the
-memory its earlier runs used fits: the 95th percentile of the peaks of its
-latest 30 whole runs, as for a [CI job](ci.md#job-admission). A command that
-has never run counts at nothing. Until it ends, it holds what it has yet to
-use of that.
+memory its earlier runs used fits: a central prediction and a margin its
+prediction errors set, as for a [CI job](ci.md#job-admission). One without
+an estimate counts at nothing. Until it ends, it holds what it has yet to use
+of its estimate.
 
 - It does not wait the 10 seconds between starts, since it counts at its whole
   estimate from its start. An agent or job admitted beside it waits for the

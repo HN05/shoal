@@ -194,7 +194,7 @@ impl Room {
 
     /// Whether a job expected to use `cost` fits.
     pub fn fits_job(&self, cost: JobCost) -> Result<(), Unfit> {
-        self.fits(cost.memory)
+        self.fits(cost.memory())
     }
 
     /// Whether a command or seed build expected to use `expected` fits.
@@ -303,7 +303,7 @@ impl Agents {
             .iter()
             .filter_map(|activity| match *activity {
                 Activity::Job { cost, memory, .. } => Some(
-                    cost.memory
+                    cost.memory()
                         .unwrap_or(agent)
                         .saturating_sub(memory.unwrap_or(0)),
                 ),

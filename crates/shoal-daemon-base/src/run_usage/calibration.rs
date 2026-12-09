@@ -1,0 +1,160 @@
+use shoal_protocol::runs::{Estimate, EstimateSource, Margin};
+
+use super::RunStop;
+
+/// How many of a key's latest whole runs its central prediction reads.
+pub(super) const CENTRAL_RUNS: usize = 20;
+
+/// How many of a key's latest whole runs, and of those that tell it needs
+/// more, are kept for its prediction errors, each predicted from the runs
+/// before it.
+pub(super) const OBSERVED_RUNS: usize = 40;
+
+/// How many prediction errors a key needs before its margin reads its own
+/// rather than its family's or its repository's.
+pub(super) const ENOUGH_ERRORS: usize = 10;
+
+/// The share of a key's prediction errors its margin covers: about one run
+/// in ten overruns its estimate.
+const COVERED: f64 = 0.9;
+
+/// What a run tells its key's estimate.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Observation {
+    /// A whole run, which needed what it reached.
+    Exact(u64),
+    /// A run protection stopped or the OOM killer hit, which needed more
+    /// than it reached.
+    AtLeast(u64),
+}
+
+impl Observation {
+    /// What a run that reached `peak` tells, none for one something else
+    /// cut short, which used an unknown share of what it would have.
+    pub(super) fn of(
+        peak: u64,
+        whole: bool,
+        oom_killed: bool,
+        stop: Option<RunStop>,
+    ) -> Option<Self> {
+        if oom_killed || stop == Some(RunStop::Protection) {
+            return Some(Self::AtLeast(peak));
+        }
+        whole.then_some(Self::Exact(peak))
+    }
+
+    fn exact(self) -> Option<f64> {
+        match self {
+            Self::Exact(peak) => Some(peak as f64),
+            Self::AtLeast(_) => None,
+        }
+    }
+}
+
+/// What a key's runs tell, the earliest first.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct History(pub(super) Vec<Observation>);
+
+impl History {
+    /// What a run of the key is predicted to use before its margin: the
+    /// median of its latest whole runs, raised to the highest peak of the
+    /// runs since the latest that needed more than they reached. None
+    /// before either.
+    pub(super) fn central(&self) -> Option<f64> {
+        let floor = self.floor();
+        match (median_of_latest(&self.0), floor) {
+            (Some(median), Some(floor)) => Some(median.max(floor)),
+            (median, floor) => median.or(floor),
+        }
+    }
+
+    /// The highest peak of the runs since the latest whole one that needed
+    /// more than they reached: a stopped run's lower bound, which holds
+    /// until a whole run says what the key needs.
+    fn floor(&self) -> Option<f64> {
+        (self.0.iter().rev())
+            .map_while(|run| match run {
+                Observation::AtLeast(peak) => Some(*peak as f64),
+                Observation::Exact(_) => None,
+            })
+            .reduce(f64::max)
+    }
+
+    /// How far each run missed the median of the whole runs before it, as
+    /// a share of that median. A run that needed more than it reached
+    /// counts only where it reached past the prediction, since it says
+    /// nothing of how far below it the run would have ended. Runs without
+    /// a prediction above nothing count none.
+    pub(super) fn errors(&self) -> Vec<f64> {
+        let mut errors = Vec::new();
+        for (index, run) in self.0.iter().enumerate() {
+            let Some(predicted) = median_of_latest(&self.0[..index]) else {
+                continue;
+            };
+            if predicted <= 0.0 {
+                continue;
+            }
+            let error = match *run {
+                Observation::Exact(peak) => peak as f64 / predicted - 1.0,
+                Observation::AtLeast(peak) if peak as f64 > predicted => {
+                    peak as f64 / predicted - 1.0
+                }
+                Observation::AtLeast(_) => continue,
+            };
+            errors.push(error);
+        }
+        errors
+    }
+}
+
+/// The median of the latest [`CENTRAL_RUNS`] whole runs of `runs`, none
+/// without one.
+fn median_of_latest(runs: &[Observation]) -> Option<f64> {
+    let peaks: Vec<f64> = (runs.iter().rev())
+        .filter_map(|run| run.exact())
+        .take(CENTRAL_RUNS)
+        .collect();
+    (!peaks.is_empty()).then(|| quantile(peaks, 0.5))
+}
+
+/// Prediction errors, with whose runs they are.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Errors {
+    pub(super) errors: Vec<f64>,
+    pub(super) source: EstimateSource,
+}
+
+/// The estimate of a run predicted at `central` from `source`'s runs, with
+/// the margin `errors` set; none without errors, which leave it unknown.
+pub(super) fn estimate(central: f64, source: EstimateSource, errors: &Errors) -> Option<Estimate> {
+    let share = margin_share(&errors.errors)?;
+    let margin = (central * share) as u64;
+    Some(Estimate {
+        memory: central as u64 + margin,
+        source,
+        margin: Some(Margin {
+            memory: margin,
+            errors: errors.source,
+        }),
+    })
+}
+
+/// The share of the central prediction its margin adds: the error that
+/// [`COVERED`] of `errors` reach no higher than, none below nothing. None
+/// without errors, when the estimate is unknown.
+fn margin_share(errors: &[f64]) -> Option<f64> {
+    (!errors.is_empty()).then(|| quantile(errors.to_vec(), COVERED).max(0.0))
+}
+
+/// The value that the `share` of `values`, at least one, reach no higher
+/// than, interpolated between the two nearest.
+pub(super) fn quantile(mut values: Vec<f64>, share: f64) -> f64 {
+    values.sort_by(f64::total_cmp);
+    let rank = share * (values.len() - 1) as f64;
+    let below = rank.floor() as usize;
+    let above = (below + 1).min(values.len() - 1);
+    values[below] + (values[above] - values[below]) * (rank - below as f64)
+}
+
+#[cfg(test)]
+mod tests;

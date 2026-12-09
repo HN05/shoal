@@ -682,7 +682,7 @@ pub struct CommandRanEvent {
     /// What it was admitted at, none before its repository had run a
     /// command.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub estimate: Option<crate::runs::CommandEstimate>,
+    pub estimate: Option<crate::runs::Estimate>,
 }
 
 fn is_zero<T: Default + PartialEq>(count: &T) -> bool {

@@ -93,9 +93,7 @@ impl Work {
             WaitKind::Review => Activity::Running { age, memory: None },
             WaitKind::Job => Activity::Job {
                 age,
-                cost: JobCost {
-                    memory: Some(arrival.estimate),
-                },
+                cost: JobCost::counted_at(arrival.estimate),
                 memory: Some(arrival.peak),
             },
             WaitKind::Command | WaitKind::SeedBuild => Activity::Measured {
@@ -115,9 +113,7 @@ impl Work {
                 wake: Wake::Slot,
             },
             WaitKind::Job => limits::Work::Job {
-                cost: JobCost {
-                    memory: Some(arrival.estimate),
-                },
+                cost: JobCost::counted_at(arrival.estimate),
             },
             WaitKind::Review => limits::Work::OneShot { after_stop: false },
             WaitKind::Command | WaitKind::SeedBuild => limits::Work::Measured {
