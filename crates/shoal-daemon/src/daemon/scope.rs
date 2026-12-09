@@ -71,7 +71,7 @@ fn permitted(access: Access, method: &impl Scoped) -> Result<()> {
 }
 
 /// Why a space may not change a space whose worktree it reads.
-const READER_READS: &str = "a reader changes nothing in the space whose worktree it reads; ask the user, or that space's agent, to change it";
+const READER_READS: &str = "a reader changes nothing in the space whose worktree it reads";
 
 /// Refuse a `target` outside `caller`'s scope, except a space whose worktree
 /// the caller's space reads for a request that only `reads` it, and name it

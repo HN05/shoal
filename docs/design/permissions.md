@@ -306,6 +306,10 @@ spaces below them, on any machine, while the key still proposes, and the
 refused request goes again under it. Lists show only the subtree, since a list
 names no space to ask about.
 
+A request to control a space the caller reads but does not control is refused,
+naming who coordinates that space, such as "space 12 is outside this space's
+scope; space 4 coordinates it".
+
 Every check of an existing request asks the control question. `shoal read`
 and `start --read` ask the read question of the spaces they read.
 

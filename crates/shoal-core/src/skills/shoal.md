@@ -19,9 +19,10 @@ a chat has neither. Spaces form a tree, and each has at most one parent.
 An agent Shoal launches is scoped to its own space and the spaces below it.
 Its `control_any_space` [permission](#permitted-actions) lets it act on the
 other spaces too: `direct` at once, `propose` once an approval of the command
-lets it reach the space it names. Its `read_any_space` permission, `direct`
-in every mode, decides the same way which other spaces it reads, such as
-those `shoal read` makes it a reader of.
+lets it reach the space it names. Its `read_any_space` permission decides
+the same way which other spaces it reads, such as those `shoal read` makes it
+a reader of. A refusal to act on a space it reads names the space's
+coordinator to ask instead.
 Only the user's own terminal is unscoped. A master session is a chat without a
 repository, which `shoal start --mode orchestrate` starts in `root_dir`. That
 mode holds `control_any_space` at `direct`.

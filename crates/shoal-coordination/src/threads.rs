@@ -112,7 +112,7 @@ impl Coordination {
                 }
             }
             (Some(own), None) => {
-                let holder = self.coordinator_of(daemon, &own).await?;
+                let holder = self.coordinator_of(daemon, &own, Source::Agent).await?;
                 Opened {
                     upward: true,
                     ..Opened::by(caller, own, holder)
@@ -213,14 +213,16 @@ impl Coordination {
         Ok(Some(Opening { poster, text, code }))
     }
 
-    /// The party that coordinates the space `id`, here or on another
-    /// machine, as a thread names it: none for space 0, the user.
-    async fn coordinator_of(
+    /// The party that takes what `source` passes up from the space `id`,
+    /// here or on another machine, as a thread names it: none for space 0,
+    /// the user.
+    pub(crate) async fn coordinator_of(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
+        source: Source,
     ) -> Result<Option<ThreadSpace>> {
-        let party = match self.route_up(daemon, id, Source::Agent).await? {
+        let party = match self.route_up(daemon, id, source).await? {
             Recipients::Coordinator(id) | Recipients::Above(id) => id,
             Recipients::Spaces(_) => bail!("a thread sent up reaches one party"),
         };

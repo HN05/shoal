@@ -9,7 +9,9 @@ use shoal_ids::space_ids::SpaceId;
 use super::{Caller, Requester};
 use crate::config::permissions::{Acting, PermissionKey};
 use crate::model::Space;
+use crate::notifications::Source;
 use shoal_protocol::approvals::OutsideReach;
+use shoal_protocol::threads::ThreadSpace;
 
 impl Coordination {
     /// What `caller` holds toward each question: the answers its machine
@@ -197,14 +199,17 @@ impl Coordination {
     ) -> Result<()> {
         match self.answer(daemon, caller, id, question).await? {
             Answer::Yes => Ok(()),
-            refused => Err(refusal(refused, question, id, message)),
+            refused => Err(self
+                .refusal_of(daemon, caller, refused, question, id, message)
+                .await?),
         }
     }
 
     /// The refusal, saying `message`, of what needs the space `id`, for
     /// which `caller` does not answer yes to `question`: one its command
     /// may ask to take, naming the space by ID, where its permission for
-    /// the question is `propose`.
+    /// the question is `propose`, else one that names who coordinates a
+    /// space it reads but may not control.
     pub async fn outside_scope(
         &self,
         daemon: &dyn Daemon,
@@ -214,7 +219,47 @@ impl Coordination {
         question: Question,
     ) -> Result<anyhow::Error> {
         let answer = self.answer(daemon, caller, id, question).await?;
-        Ok(refusal(answer, question, id, message))
+        self.refusal_of(daemon, caller, answer, question, id, message)
+            .await
+    }
+
+    /// The refusal `answer` gives to `question` for the space `id`, saying
+    /// `message`, which names the coordinator of a space `caller` reads
+    /// but may not control.
+    async fn refusal_of(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        answer: Answer,
+        question: Question,
+        id: &SpaceId,
+        message: String,
+    ) -> Result<anyhow::Error> {
+        let names_coordinator = answer == Answer::No
+            && question == Question::Control
+            && self.reaches(daemon, caller, id, Question::Read).await?;
+        Ok(match names_coordinator {
+            true => anyhow::Error::msg(self.naming_coordinator(daemon, id, message).await),
+            false => refusal(answer, question, id, message),
+        })
+    }
+
+    /// `message`, naming who coordinates the space `id`, the party that
+    /// takes what the daemon reports of it, or `message` alone where that
+    /// party cannot be read.
+    async fn naming_coordinator(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        message: String,
+    ) -> String {
+        match self.coordinator_of(daemon, id, Source::Daemon).await {
+            Ok(coordinator) => coordinating(message, coordinator.as_ref()),
+            Err(error) => {
+                crate::log!("the coordinator of space {id} goes unnamed: {error:#}");
+                message
+            }
+        }
     }
 
     /// The IDs of this machine's spaces for which `caller` answers yes to
@@ -241,8 +286,17 @@ impl Coordination {
     }
 }
 
+/// `message`, which refuses control of a space the caller reads, naming
+/// the space's `coordinator`, none for the user, whom to ask instead.
+fn coordinating(message: String, coordinator: Option<&ThreadSpace>) -> String {
+    match coordinator {
+        Some(coordinator) => format!("{message}; space {} coordinates it", coordinator.label()),
+        None => format!("{message}; the user coordinates it"),
+    }
+}
+
 /// The refusal `answer` gives to `question` for the space `id`, saying
-/// `message`.
+/// `message`, without naming a coordinator.
 fn refusal(answer: Answer, question: Question, id: &SpaceId, message: String) -> anyhow::Error {
     match answer {
         Answer::Ask(_) => OutsideReach::asking(question, id.clone(), &message).into(),
@@ -254,3 +308,6 @@ fn refusal(answer: Answer, question: Question, id: &SpaceId, message: String) ->
 pub fn unreached(named: &impl std::fmt::Display) -> String {
     format!("space {named} is outside this space's scope")
 }
+
+#[cfg(test)]
+mod tests;

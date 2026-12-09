@@ -17,7 +17,7 @@ use super::{
     rechecks::{self, Seen},
     records::{self, NewRecord},
 };
-use crate::{daemon::Records, scope::Caller};
+use crate::{daemon::Records, notifications::Source, scope::Caller};
 
 /// Whom a forward gives the forwarder's role to: a space, none for the
 /// user, and for the opener's role the space the thread is numbered in
@@ -231,7 +231,10 @@ impl Coordination {
             (Some(to), _) => Some(ThreadSpace::located(
                 daemon.spaces().space_anywhere(to).await?,
             )),
-            (None, Holder::Space(holder)) => self.coordinator_of(daemon, &holder.id).await?,
+            (None, Holder::Space(holder)) => {
+                self.coordinator_of(daemon, &holder.id, Source::Agent)
+                    .await?
+            }
             (None, Holder::User) => {
                 bail!(
                     "the user holds thread {}; name a space to forward it to",
@@ -276,7 +279,7 @@ impl Coordination {
     ) -> Result<Successor> {
         let opener = match (to, thread.opener_id()) {
             (Some(to), _) => Some(here(daemon.spaces().space_anywhere(to).await?)?),
-            (None, Some(opener)) => self.coordinator_of(daemon, opener).await?,
+            (None, Some(opener)) => self.coordinator_of(daemon, opener, Source::Agent).await?,
             (None, None) => bail!(
                 "{} opened thread {}; name a space to forward it to",
                 thread.party(Side::Opener),
