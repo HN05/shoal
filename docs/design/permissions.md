@@ -297,6 +297,12 @@ The daemon checks every request it receives, so a protocol client cannot step
 around the CLI. The CLI asks the daemon before what a command does itself, such
 as writing the config. The two thus never disagree.
 
+A request asks for its approval after its scope check, so an out-of-reach
+target raises no request. Approvals live on the caller's own machine, so a
+request that the hub or another machine decides, such as a start of a pooled
+space or of another machine's queue entry, cannot ask there. The CLI asks its
+own daemon for that approval first and sends the request with the grant.
+
 Config sets permissions, so a scoped process edits it key by key. It sets a
 permission only to a value it holds, as it gives one with `--permission`.
 Replacing the file could drop a narrowing, so that stays the user's. A setup's

@@ -31,15 +31,16 @@ pub(super) async fn start<C: Prints<QueueEntry> + Prints<Granted>>(
     starting: Starting,
 ) -> Result<i32> {
     require_scope_token(ctx)?;
-    let limits = crate::config::permissions::PermissionKey::Limits;
-    crate::cli::commands::authorization::authorize_key(ctx, limits).await?;
     let attach = starting.attach;
     ensure!(!attach || ctx.on_terminal(), "--attach requires a terminal");
     if let Some(pooled) = selection::named_pooled(ctx, entry.as_deref()).await? {
         ensure!(!attach, "--attach applies to an entry of a machine's queue");
         return match pooled.task {
             Some(_) => start_pooled_job(ctx, pooled, starting.machine).await,
-            None => grant_pooled(ctx, pooled, starting.machine).await,
+            None => {
+                authorize_elsewhere(ctx).await?;
+                grant_pooled(ctx, pooled, starting.machine).await
+            }
         };
     }
     ensure!(
@@ -48,6 +49,9 @@ pub(super) async fn start<C: Prints<QueueEntry> + Prints<Granted>>(
     );
     let offered = |listed: &MachineEntry| !attach || super::attach::offered(listed);
     let selected = selection::selected_among(ctx, entry, "Start> ", offered).await?;
+    if selected.machine.is_some() {
+        authorize_elsewhere(ctx).await?;
+    }
     if attach {
         super::attach::require_session(&selected)?;
     }
@@ -61,6 +65,15 @@ pub(super) async fn start<C: Prints<QueueEntry> + Prints<Granted>>(
         return super::attach::started(ctx, &entry, &selected).await;
     }
     Ok(0)
+}
+
+/// Have the command carry an approval of its start regardless of the limits
+/// where the hub or another machine decides the start. Neither asks this
+/// space's coordinator, so this machine asks before they check the scope.
+/// This machine's daemon asks for its own entries after their scope check.
+async fn authorize_elsewhere(ctx: &Context) -> Result<()> {
+    let limits = crate::config::permissions::PermissionKey::Limits;
+    crate::cli::commands::authorization::authorize_key(ctx, limits).await
 }
 
 /// Grant the start that waits in the hub's pool for `space` to the

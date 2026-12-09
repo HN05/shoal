@@ -1,3 +1,4 @@
+use crate::daemon::approvals::Undecided;
 use crate::daemon::scope::Access;
 use crate::{
     daemon::{Manager, scope::Caller},
@@ -222,7 +223,8 @@ async fn workspace_processes_see_the_whole_queue_and_act_only_below_theirs() {
         .unwrap();
     assert_eq!(waiting(&manager).await, ["two", "other"]);
 
-    // Starting an entry now is for unscoped callers.
+    // A start of an entry beyond its scope is refused before it asks for
+    // approval; one within asks.
     manager
         .agents
         .executions()
@@ -237,14 +239,21 @@ async fn workspace_processes_see_the_whole_queue_and_act_only_below_theirs() {
             },
         )
         .await;
-    let mut method = crate::protocol::QueueMethod::QueueStart {
-        entry: "two".into(),
-        here: false,
-        machine: None,
-    };
-    assert!(
+    let start = |entry: String| async {
+        let mut method = crate::protocol::QueueMethod::QueueStart {
+            entry,
+            here: false,
+            machine: None,
+        };
         crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut method)
             .await
-            .is_err()
-    );
+            .unwrap_err()
+    };
+    let refused = start(manager.queued("other").await).await;
+    let refusal = format!("{refused:#}");
+    assert!(refusal.contains("outside this space's scope"), "{refusal}");
+    let requests = manager.coordination.approval_requests(&*manager, None);
+    assert_eq!(requests.await.unwrap(), []);
+    let asked = start(manager.queued("two").await).await;
+    assert!(asked.is::<Undecided>(), "{asked:#}");
 }
