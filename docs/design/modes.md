@@ -146,6 +146,12 @@ Shoal gives an agent each piece of information when it needs it:
 The subject leaves out reactions and the other spaces that work the item: the
 first leads to no work, and the second changes while the agent works.
 
+A launch passes its first message as one argument, which Linux caps at
+128 KiB, so an item's text takes at most 64 KiB of it. A longer item leaves
+out its oldest comments, the least current part, and one still too long stops
+at its last line that fits. Its subject then names what it left out and points
+to `shoal view` for it.
+
 A launch whose issue or PR the forge cannot read fails, since its agent would
 otherwise start without its subject. `shoal resume` starts it again once the
 forge answers.

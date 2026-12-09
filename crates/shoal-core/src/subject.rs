@@ -12,9 +12,12 @@ use crate::{
         },
         items::{link::ItemKind, reference::ItemRef},
     },
-    item_text::{self, Plain, Reactions, Shown},
     model::SpaceLinks,
 };
+
+use self::fit::{ITEM_BYTES, LeftOut};
+
+mod fit;
 
 #[derive(Debug, Clone, Default)]
 pub struct Subject {
@@ -30,22 +33,16 @@ impl Subject {
     }
 
     /// `view`, an issue or PR as the view read reports it at launch, as an
-    /// agent's subject: the whole item, and that Shoal reports every later
-    /// change. Refused where the forge could not read the item.
+    /// agent's subject: the whole item, or as much as a first message holds,
+    /// and that Shoal reports every later change. Refused where the forge
+    /// could not read the item.
     pub fn item(view: &ItemView) -> Result<Self> {
         let Some(details) = &view.details else {
             bail!("could not read {}: {}", view.url, view.errors.join("; "));
         };
-        let shown = Shown {
-            notes: &[],
-            reactions: Reactions::Hidden,
-        };
-        let mut text = item_text::item(view, &shown, &Plain);
-        let kind = view.kind.noun();
-        text.push_str(&format!(
-            "\nThis is the whole {kind} as it is now, so it needs no `shoal view`: \
-             Shoal reports each later comment, edit, review and CI result."
-        ));
+        let (mut text, left_out) = fit::fitted(view, ITEM_BYTES);
+        text.push('\n');
+        text.push_str(&item_ending(view, left_out));
         let issue = (view.kind == ItemKind::Issue).then(|| IssueFields {
             number: details.number,
             title: details.title.clone(),
@@ -72,6 +69,27 @@ impl Subject {
             "\n`shoal view ci {run}` shows its jobs with the logs of the failed ones."
         ));
         Ok(Self::told(text))
+    }
+}
+
+/// The end of an item's subject: whether it holds the whole item, where
+/// the rest is, and that Shoal reports every later change.
+fn item_ending(view: &ItemView, left_out: LeftOut) -> String {
+    let kind = view.kind.noun();
+    let url = &view.url;
+    let reports = "Shoal reports each later comment, edit, review and CI result.";
+    match left_out {
+        LeftOut::Nothing => {
+            format!("This is the whole {kind} as it is now, so it needs no `shoal view`: {reports}")
+        }
+        LeftOut::OldestComments(count) => format!(
+            "This is the {kind} as it is now without its {count} oldest comments, which \
+             `shoal view {url}` shows. {reports}"
+        ),
+        LeftOut::Rest => format!(
+            "This {kind} is longer than a first message holds, so its text stops here: \
+             `shoal view {url}` shows the rest. {reports}"
+        ),
     }
 }
 

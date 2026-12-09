@@ -58,6 +58,22 @@ fn a_prs_subject_is_the_whole_pr_without_issue_fields() {
 }
 
 #[test]
+fn a_subject_longer_than_a_first_message_holds_points_to_shoal_view() {
+    let url = "https://forge.example/team/repo/issues/34";
+    let mut view = item(url, ItemKind::Issue);
+    if let Some(details) = &mut view.details {
+        details.body = "line\n".repeat(ITEM_BYTES);
+    }
+    let text = Subject::item(&view).unwrap().text;
+    assert!(text.len() < 2 * ITEM_BYTES, "{} bytes", text.len());
+    assert!(
+        text.ends_with(&format!("`shoal view {url}` shows the rest. Shoal reports each later comment, edit, review and CI result.")),
+        "{}",
+        &text[text.len() - 300..]
+    );
+}
+
+#[test]
 fn an_unread_item_is_no_subject() {
     let mut view = item("https://forge.example/team/repo/issues/34", ItemKind::Issue);
     view.details = None;

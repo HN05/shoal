@@ -167,8 +167,11 @@ has no first message.
 An issue or PR subject is the whole item as the launch reads it, as
 [`shoal view`](links.md#what-a-view-shows) shows it, without reactions or the
 other spaces that work it. It ends by saying that the agent needs no
-`shoal view` for it, since Shoal reports every later change. Text after `--`
-follows it as the task.
+`shoal view` for it, since Shoal reports every later change. An item too long
+for one message leaves out its oldest comments, or else stops early, and says
+to read the rest with `shoal view`, as
+[the design](../design/modes.md#when-an-agent-learns-what) says. Text after
+`--` follows it as the task.
 
 ### Restores
 
