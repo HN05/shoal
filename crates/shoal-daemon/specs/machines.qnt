@@ -882,7 +882,7 @@ module machines {
   }
 
   // The hub's daemon stops taking the hub role and ends every link itself
-  // (`stop_all`), which counts no machine as gone dark (`goes_dark`).
+  // (`stop_all`), which counts no machine as gone dark (`link_end`).
   action hubStopsLinks: bool = all {
     becomes(MACHINES.mapBy(m => { ...at(m),
       link: false, sending: false, word: false, streaming: false,
