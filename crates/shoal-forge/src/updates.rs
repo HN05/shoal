@@ -339,11 +339,11 @@ impl Snapshot {
     /// The message for a conflict `next` reports that `self` had not.
     fn new_conflict(&self, next: &Self) -> Option<String> {
         let reported = next.reported_conflict.as_ref()?;
+        if let Some(message) = &next.conflict_message {
+            return (self.reported_message() != Some(message)).then(|| message.clone());
+        }
         if self.reported_conflict.as_ref() == Some(reported) {
             return None;
-        }
-        if let Some(message) = &next.conflict_message {
-            return Some(message.clone());
         }
         Some(
             match &self.reported_conflict {
@@ -357,6 +357,15 @@ impl Snapshot {
         )
     }
 
+    /// The message of the local check's conflict last reported, which
+    /// names its files: a conflict that keeps them is the same conflict
+    /// whatever commits it was seen at.
+    fn reported_message(&self) -> Option<&String> {
+        self.reported_conflict
+            .as_ref()
+            .and(self.conflict_message.as_ref())
+    }
+
     /// Takes a conflict as reported once two polls in a row see it at the same
     /// head and base, since right after a push or base change the forge may
     /// still show its result for the previous commits, or report a PR it is
@@ -367,6 +376,7 @@ impl Snapshot {
             self.conflict = previous.conflict;
             self.conflict_at = previous.conflict_at.clone();
             self.reported_conflict = previous.reported_conflict.clone();
+            self.conflict_message = previous.conflict_message.clone();
             return;
         }
         let confirmed = self.conflict_exact

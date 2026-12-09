@@ -416,8 +416,9 @@ stream reports each check.
 
 ### Merge conflicts
 
-A conflict belongs to the head and base commits it was seen at. A push or base
-change that leaves the item conflicting is thus reported again.
+A forge's conflict belongs to the head and base commits it was seen at. The
+forge says only whether the PR conflicts, so a push or base change that leaves
+it conflicting is reported again.
 
 A forge's conflict is reported once two polls in a row see it at the same
 commits. Forgejo shows the previous result until it rechecks, and shows a PR it
@@ -428,6 +429,12 @@ An unfiltered watch without a linked PR runs the
 the branch. Work without a PR thus still learns of conflicts. The check leaves
 out a target that already has HEAD's changes, as merged cleanup decides, since
 merging could only repeat them. `conflicts` itself still reports them.
+
+Decision: a branch's conflict is reported once for as long as its message
+stays the same, whatever commits the check ran at. The message names the
+target and the files, so a conflict that gains or loses files is reported
+again, as is one that comes back after a clean check. Each new commit on the
+default branch would otherwise wake the agent with nothing new to do.
 
 A linked PR leaves ordinary conflicts to the forge, which avoids duplicate
 reports. The watch and the background poll then check the branch only for

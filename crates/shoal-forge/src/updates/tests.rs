@@ -1005,3 +1005,57 @@ fn an_own_dependency_named_by_another_scheme_is_no_change_on_the_next_poll() {
     let updates = seen.changes(&http(&[1, 2]), "issue");
     assert!(updates.is_empty(), "{updates:?}");
 }
+
+#[test]
+fn a_local_conflict_is_reported_again_only_once_its_files_change() {
+    let observe = |previous: &Snapshot, head: &str, base: &str, conflict: Option<&str>| {
+        let mut snapshot = Snapshot::merge_check(Ok(MergeCheck {
+            head: head.into(),
+            base: base.into(),
+            conflict: conflict.map(Into::into),
+        }));
+        snapshot.normalize(previous, UnixTime::from_seconds(1000));
+        let messages = (previous.changes(&snapshot, "branch").into_iter())
+            .map(|update| update.message)
+            .collect::<Vec<_>>();
+        (snapshot, messages)
+    };
+    let one = "Changed on both sides with main: a.rs";
+    let two = "Changed on both sides with main: a.rs, b.rs";
+    let (first, messages) = observe(&Snapshot::default(), "h1", "m1", Some(one));
+    assert_eq!(messages, [one]);
+    let (moved, messages) = observe(&first, "h1", "m2", Some(one));
+    assert!(messages.is_empty(), "{messages:?}");
+    let (pushed, messages) = observe(&moved, "h2", "m2", Some(one));
+    assert!(messages.is_empty(), "{messages:?}");
+    let (gained, messages) = observe(&pushed, "h2", "m3", Some(two));
+    assert_eq!(messages, [two]);
+    let (lost, messages) = observe(&gained, "h2", "m4", Some(one));
+    assert_eq!(messages, [one]);
+    let (cleared, messages) = observe(&lost, "h3", "m4", None);
+    assert!(messages.is_empty(), "{messages:?}");
+    let (_, messages) = observe(&cleared, "h3", "m5", Some(one));
+    assert_eq!(messages, [one]);
+}
+
+#[test]
+fn a_failed_local_check_keeps_the_conflict_it_reported() {
+    let check = |head: &str, base: &str| {
+        Snapshot::merge_check(Ok(MergeCheck {
+            head: head.into(),
+            base: base.into(),
+            conflict: Some("Conflicts with main: a.rs".into()),
+        }))
+    };
+    let now = UnixTime::from_seconds(1000);
+    let mut reported = check("h1", "m1");
+    reported.normalize(&Snapshot::default(), now);
+    let mut failed = Snapshot::merge_check(Err(anyhow::anyhow!("timed out")));
+    failed.normalize(&reported, now);
+    let mut again = check("h1", "m2");
+    again.normalize(&failed, now);
+    let kinds = (failed.changes(&again, "branch").iter())
+        .map(|update| update.kind)
+        .collect::<Vec<_>>();
+    assert!(kinds.is_empty(), "{kinds:?}");
+}
