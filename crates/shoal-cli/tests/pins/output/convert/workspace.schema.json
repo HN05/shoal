@@ -1,5 +1,12 @@
 {
   "$defs": {
+    "Access": {
+      "enum": [
+        "read",
+        "write"
+      ],
+      "type": "string"
+    },
     "Acting": {
       "enum": [
         "deny",
@@ -2145,30 +2152,6 @@
       ],
       "type": "object"
     },
-    "ReadWorktree": {
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/SpaceId"
-        },
-        "name": {
-          "$ref": "#/$defs/SpaceName"
-        },
-        "number": {
-          "$ref": "#/$defs/SpaceNumber",
-          "default": 0
-        },
-        "path": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "number",
-        "name",
-        "path"
-      ],
-      "type": "object"
-    },
     "RecordedBlocker": {
       "properties": {
         "kind": {
@@ -2854,10 +2837,19 @@
               "type": "null"
             }
           ]
+        },
+        "worktree_id": {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        "worktree_number": {
+          "$ref": "#/$defs/WorktreeNumber",
+          "default": 0
         }
       },
       "required": [
         "repository_id",
+        "worktree_id",
+        "worktree_number",
         "path",
         "state",
         "error",
@@ -2891,22 +2883,15 @@
     "Workdir": {
       "oneOf": [
         {
+          "$ref": "#/$defs/WorktreeRef",
           "properties": {
             "kind": {
               "const": "worktree",
               "type": "string"
-            },
-            "path": {
-              "type": "string"
-            },
-            "workspace": {
-              "$ref": "#/$defs/WorkspaceRef"
             }
           },
           "required": [
-            "kind",
-            "workspace",
-            "path"
+            "kind"
           ],
           "type": "object"
         },
@@ -3013,6 +2998,87 @@
         "processes"
       ],
       "type": "object"
+    },
+    "WorktreeAccess": {
+      "properties": {
+        "access": {
+          "$ref": "#/$defs/Access"
+        },
+        "hold": {
+          "type": "boolean"
+        },
+        "worktree": {
+          "$ref": "#/$defs/WorktreeRef"
+        },
+        "writers": {
+          "items": {
+            "$ref": "#/$defs/Writer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "worktree",
+        "access"
+      ],
+      "type": "object"
+    },
+    "WorktreeId": {
+      "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "WorktreeRef": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        "number": {
+          "$ref": "#/$defs/WorktreeNumber",
+          "default": 0
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "path"
+      ],
+      "type": "object"
+    },
+    "Writer": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3022,6 +3088,12 @@
     }
   ],
   "properties": {
+    "accesses": {
+      "items": {
+        "$ref": "#/$defs/WorktreeAccess"
+      },
+      "type": "array"
+    },
     "agent": {
       "anyOf": [
         {
@@ -3139,12 +3211,6 @@
           "type": "null"
         }
       ]
-    },
-    "reads": {
-      "items": {
-        "$ref": "#/$defs/ReadWorktree"
-      },
-      "type": "array"
     },
     "restart": {
       "anyOf": [

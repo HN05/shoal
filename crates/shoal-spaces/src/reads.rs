@@ -1,6 +1,6 @@
-//! Which spaces read the worktrees of others: a relation between two spaces
-//! of one machine, which gives the reader's agent tool the worktree as a
-//! readable directory. See `docs/design/spaces.md#readers`.
+//! Read access to the worktrees of other spaces, which gives the reader's
+//! agent tool the worktree as a readable directory. See
+//! `docs/design/spaces.md#readers`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -9,39 +9,41 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
+    accesses::records,
     fsutil::off_runtime,
-    model::{ReadWorktree, Reads, SpaceRef, Workspace},
+    model::{Access, Reads, SpaceRef, Workspace, WorktreeAccess},
     scope::Caller,
 };
-
-pub mod records;
+use shoal_ids::worktree_ids::WorktreeId;
 
 impl Spaces {
-    /// Make `reader` a reader of the worktree of each of `targets`, and
-    /// return every worktree it reads then. Refuses the reader itself, and a
-    /// target without a worktree here that agents may read.
+    /// Give `reader` read access to the worktree of each of `targets`, and
+    /// return every access it has then. Refuses a worktree the reader
+    /// writes, and a target without a worktree here that agents may read.
     pub async fn read(
         &self,
         daemon: &dyn Daemon,
         reader: &SpaceId,
         targets: &[SpaceSelector],
-    ) -> Result<Vec<ReadWorktree>> {
+    ) -> Result<Vec<WorktreeAccess>> {
         let mut read = Vec::new();
         for target in targets {
             let workspace = self.readable_worktree(daemon, target).await?;
-            ensure!(
-                workspace.id != *reader,
-                "a space reads its own worktree already"
-            );
-            read.push(workspace.id);
+            read.push((
+                workspace.id.clone(),
+                workspace.repository.worktree.id.clone(),
+            ));
         }
         let reader = reader.to_owned();
         self.store
             .write(move |tx| {
-                for id in &read {
+                for (id, worktree) in &read {
                     // A removal or conversion may have reserved it since.
                     crate::store::require_ready(tx, id)?;
-                    records::record(tx, &reader, id);
+                    ensure!(
+                        records::grant_read(tx, &reader, worktree),
+                        "this space writes the worktree of space {id} already"
+                    );
                 }
                 records::of(&tx.read(), &reader)
             })
@@ -81,7 +83,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         reader: &SpaceId,
         targets: &[SpaceSelector],
-    ) -> (Option<Vec<ReadWorktree>>, Vec<String>) {
+    ) -> (Option<Vec<WorktreeAccess>>, Vec<String>) {
         let (mut read, mut warnings) = (None, Vec::new());
         for target in targets {
             match self
@@ -97,16 +99,16 @@ impl Spaces {
         (read, warnings)
     }
 
-    /// End `reader`'s reading of the worktree of each of `targets`, and
-    /// return the worktrees it still reads. Refuses a target it does not
-    /// read, before it ends any, naming it as given: the caller may reach
-    /// the reader but not the target, so the refusal tells nothing of a
-    /// space the reader does not read.
+    /// End `reader`'s read access to the worktree of each of `targets`,
+    /// and return the accesses it has then. Refuses a target whose
+    /// worktree it does not read, before it ends any, naming it as given:
+    /// the caller may reach the reader but not the target, so the refusal
+    /// tells nothing of a space the reader does not read.
     pub async fn unread(
         &self,
         reader: &SpaceId,
         targets: &[SpaceSelector],
-    ) -> Result<Vec<ReadWorktree>> {
+    ) -> Result<Vec<WorktreeAccess>> {
         let mut named = Vec::new();
         for target in targets {
             let id = self.space(target).await.ok().map(|space| space.id);
@@ -115,13 +117,19 @@ impl Spaces {
         let reader = reader.to_owned();
         self.store
             .write(move |tx| {
-                let read = records::read_ids(&tx.state(), &reader);
-                let unread = |id: &Option<SpaceId>| id.as_ref().is_none_or(|id| !read.contains(id));
-                if let Some((target, _)) = named.iter().find(|(_, id)| unread(id)) {
-                    anyhow::bail!("this space does not read the worktree of space {target}");
+                let state = tx.state();
+                let mut ending = Vec::new();
+                for (target, id) in &named {
+                    let read = (id.iter()).flat_map(|id| records::read_from(&state, &reader, id));
+                    let before = ending.len();
+                    ending.extend(read);
+                    ensure!(
+                        ending.len() > before,
+                        "this space does not read the worktree of space {target}"
+                    );
                 }
-                for id in named.iter().filter_map(|(_, id)| id.as_ref()) {
-                    records::forget(tx, &reader, id);
+                for worktree in &ending {
+                    records::end(tx, &reader, worktree);
                 }
                 records::of(&tx.read(), &reader)
             })
@@ -134,15 +142,21 @@ impl Spaces {
         Ok(Reads { reader })
     }
 
-    /// The spaces that read the worktree of the workspace `read`, by name.
-    pub async fn readers(&self, read: &SpaceId) -> Result<Vec<SpaceRef>> {
-        let read = read.to_owned();
-        self.store.read(move |db| records::readers(db, &read)).await
+    /// The spaces with read access to `worktree`, by name.
+    pub async fn readers(&self, worktree: &WorktreeId) -> Result<Vec<SpaceRef>> {
+        let worktree = worktree.to_owned();
+        self.store
+            .read(move |db| records::readers(db, &worktree))
+            .await
     }
 
-    /// The spaces whose worktrees `reader` reads.
+    /// The spaces with write access to the worktrees `reader` reads.
     pub async fn read_spaces(&self, reader: &SpaceId) -> Result<Vec<SpaceId>> {
-        Ok(records::read_ids(&self.store.state(), reader))
+        let state = self.store.state();
+        let read = records::worktree_ids(&state, reader, Access::Read);
+        Ok((read.iter())
+            .flat_map(|worktree| records::space_ids(&state, worktree, Access::Write))
+            .collect())
     }
 
     /// The workspace `selector` names, once its worktree is ready, there and

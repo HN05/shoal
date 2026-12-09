@@ -78,7 +78,7 @@ fn restored_record(removed: &RemovedSpace, workdir: Workdir) -> Space {
         restart: None,
         parent: None,
         children: Vec::new(),
-        reads: Vec::new(),
+        accesses: Vec::new(),
         workdir,
         // Its agent is the one the saved agents its restore puts back
         // name.

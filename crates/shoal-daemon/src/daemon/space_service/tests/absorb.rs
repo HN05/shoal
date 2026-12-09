@@ -566,7 +566,9 @@ async fn a_reader_of_the_absorbed_worktree_stays_and_stops_reading_it() {
 
     drop(manager.gates.quiesce().await);
     let reader = manager.spaces.space_by_id(&reader.id).await.unwrap();
-    assert!(reader.reads.is_empty(), "{:?}", reader.reads);
+    let reads =
+        (reader.accesses.iter()).filter(|access| access.access == crate::model::Access::Read);
+    assert_eq!(reads.count(), 0, "{:?}", reader.accesses);
 }
 
 #[tokio::test]

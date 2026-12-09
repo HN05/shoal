@@ -406,7 +406,7 @@ fn delete_record(
     let (assignees, issues) = records.links().remove_issue_links(&tx.state(), id)?;
     records.reviews().drop_pending_reviews(tx, id)?;
     let (_, threads) = threads::close(tx, records.coordination(), id, CloseCause::Removal)?;
-    let reads_ended = crate::reads::records::end(tx, id)?;
+    let reads_ended = crate::accesses::records::end_reads_of_held(tx, id)?;
     ensure!(
         spaces::records::remove(tx, id)?,
         "the space was removed meanwhile"

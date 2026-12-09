@@ -76,7 +76,7 @@ pub struct Space<R: RepositoryPart = Option<SpaceRepository>> {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<SpaceRef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub reads: Vec<super::ReadWorktree>,
+    pub accesses: Vec<super::super::WorktreeAccess>,
     pub workdir: Workdir,
     /// The worktree's own state is its `state` field.
     pub space_state: SpaceState,
@@ -202,7 +202,7 @@ impl<R: RepositoryPart> Space<R> {
             tmp_dir,
             parent,
             children,
-            reads,
+            accesses,
             workdir,
             space_state,
             instead: own_instead,
@@ -232,7 +232,7 @@ impl<R: RepositoryPart> Space<R> {
             tmp_dir,
             parent,
             children,
-            reads,
+            accesses,
             workdir,
             space_state,
             instead,

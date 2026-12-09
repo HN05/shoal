@@ -8,7 +8,7 @@ fn reader(reads: serde_json::Value) -> Reads {
             "work": {"blocked": false}, "retention": []},
         "workdir": {"kind": "checkout", "path": "/repo"},
         "started_at": 1,
-        "reads": reads,
+        "accesses": reads,
     }))
     .unwrap();
     Reads { reader }
@@ -16,13 +16,20 @@ fn reader(reads: serde_json::Value) -> Reads {
 
 #[test]
 fn a_reader_lists_each_worktree_it_reads_with_its_path() {
+    let writer =
+        |id: &str, number: u32| serde_json::json!([{"id": id, "number": number, "name": id}]);
     let reads = reader(serde_json::json!([
-        {"id": "a", "number": 7, "name": "fix", "path": "/work/fix"},
-        {"id": "b", "number": 9, "name": "docs", "path": "/work/docs"},
+        {"worktree": {"id": "a", "number": 2, "path": "/work/fix"}, "access": "read",
+            "writers": writer("fix", 7)},
+        {"worktree": {"id": "b", "number": 5, "path": "/work/docs"}, "access": "read",
+            "writers": writer("docs", 9)},
+        {"worktree": {"id": "own", "number": 6, "path": "/work/talk"}, "access": "write",
+            "hold": true},
     ]));
     assert_eq!(
         text(&reads),
-        "Space s3 talk reads:\n  s7 fix at /work/fix\n  s9 docs at /work/docs"
+        "Space s3 talk reads:\n  worktree 2 at /work/fix, of s7 fix\n  worktree 5 at /work/docs, \
+         of s9 docs"
     );
 }
 

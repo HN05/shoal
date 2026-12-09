@@ -149,7 +149,7 @@ impl Spaces {
         let (read, read_warnings) =
             (self.read_for_start(&**daemon, &recorded.space.id, &reads)).await;
         if let Some(read) = read {
-            recorded.space.reads = read;
+            recorded.space.accesses = read;
         }
         // A reopened workspace keeps its priority unless one was asked for.
         let priority = if recorded.reused { asked } else { given };

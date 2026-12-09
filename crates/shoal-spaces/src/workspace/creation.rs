@@ -14,7 +14,7 @@ use crate::{
     config::{Config, modes::ModeName},
     fsutil::off_runtime,
     git::{self, default_branch::DefaultBranchLookup},
-    model::{Head, Repository, Workspace},
+    model::{Access, Head, Repository, Workspace},
     protocol::CreationOptions,
     state::WorkspaceState,
     {spaces, store},
@@ -516,6 +516,8 @@ impl Spaces {
                         hidden: false,
                     })?,
                 };
+                let worktree = &record.repository.worktree.id;
+                crate::accesses::records::grant(tx, &record.id, worktree, Access::Write, true);
                 records
                     .repositories()
                     .touch_repository(tx, record.repository_id())?;

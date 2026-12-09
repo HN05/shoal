@@ -319,8 +319,10 @@ fn a_workspace_names_the_spaces_around_it() {
         {"id": "h1", "name": "Ask"},
         {"id": "h2", "name": "Read"},
     ]));
-    status.workspace.reads = from(json!([
-        {"id": "d", "number": 4, "name": "docs", "path": "/work/docs"},
+    status.workspace.accesses = from(json!([
+        {"worktree": {"id": "d", "number": 2, "path": "/work/docs"}, "access": "read",
+            "writers": [{"id": "d", "number": 4, "name": "docs"}]},
+        {"worktree": {"id": "own", "number": 3, "path": "/work/own"}, "access": "write"},
     ]));
     let text = shown(&view);
     assert_eq!(field(&text, "Base workspace:"), Some("api"));
@@ -336,8 +338,9 @@ fn a_chat_shows_its_agent_mode_and_reads_without_a_worktree_s_sections() {
     let mut view = chat_view();
     let chat = chat_space(&mut view);
     chat.agent = Some(from(json!("claude")));
-    chat.reads = from(json!([
-        {"id": "ws-7", "number": 7, "name": "fix-login", "path": "/work/fix-login"},
+    chat.accesses = from(json!([
+        {"worktree": {"id": "ws-7", "number": 1, "path": "/work/fix-login"}, "access": "read",
+            "writers": [{"id": "ws-7", "number": 7, "name": "fix-login"}]},
     ]));
     let text = shown(&view);
     let heading = text.lines().next().unwrap_or_default();

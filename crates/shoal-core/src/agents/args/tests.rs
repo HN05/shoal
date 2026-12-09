@@ -127,7 +127,7 @@ fn chat(
         restart: None,
         parent: None,
         children: Vec::new(),
-        reads: Vec::new(),
+        accesses: Vec::new(),
         workdir: crate::model::Workdir::Checkout {
             path: "/repo".into(),
         },

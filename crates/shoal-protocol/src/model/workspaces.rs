@@ -399,7 +399,7 @@ impl Workspace {
             tmp_dir: None,
             parent: None,
             children: Vec::new(),
-            reads: Vec::new(),
+            accesses: Vec::new(),
             workdir: Workdir::Worktree(worktree.reference()),
             space_state: SpaceState::of(&SpaceSnapshot::workspace(state)),
             repository: SpaceRepository {

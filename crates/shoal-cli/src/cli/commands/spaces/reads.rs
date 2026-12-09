@@ -8,7 +8,10 @@ use crate::cli::{
     ui::{self, Acting, Fallback},
 };
 use crate::client::spaces;
-use shoal_protocol::{model::Reads, space_names::SpaceSelector};
+use shoal_protocol::{
+    model::{Access, Reads, WorktreeAccess},
+    space_names::SpaceSelector,
+};
 
 impl LeafCommand for ReadArgs {
     const PATH: &'static [&'static str] = &["read"];
@@ -56,11 +59,14 @@ pub(in crate::cli::commands) fn acting(reading: Reading, reads: Vec<SpaceSelecto
 /// The worktrees the reader reads, one line each.
 fn text(reads: &Reads) -> String {
     let reader = &reads.reader;
-    if reader.reads.is_empty() {
+    let read: Vec<&WorktreeAccess> = (reader.accesses.iter())
+        .filter(|access| access.access == Access::Read)
+        .collect();
+    if read.is_empty() {
         return format!("Space {} reads no other space's worktree.", reader.label());
     }
-    let lines: Vec<String> = (reader.reads.iter())
-        .map(|read| format!("  {} at {}", read.label(), read.path.display()))
+    let lines: Vec<String> = (read.iter())
+        .map(|read| format!("  {}", read.described()))
         .collect();
     format!("Space {} reads:\n{}", reader.label(), lines.join("\n"))
 }

@@ -6,7 +6,10 @@ use anyhow::{Result, bail};
 use rusqlite::{Connection, Row};
 use serde_json::{Map, Value};
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::{Key, kinds::put_moved};
+use shoal_store::{
+    Key,
+    kinds::{kept_moved, put_moved, remove_moved},
+};
 
 /// Append a record for each row of the first tables to move into records,
 /// before those tables go.
@@ -472,6 +475,59 @@ fn move_ready_marks(db: &Connection) -> Result<()> {
         put_moved(db, "space_review", &key, Some(&SpaceId::from(space)), &mark)?;
     }
     Ok(())
+}
+
+/// Give each space write access to its worktree, which it holds, and turn
+/// each reading of another space's worktree into read access, which leaves
+/// the readings' kind empty. A worktree keeps its space's ID as its own.
+pub(super) fn grant_worktree_accesses(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT id FROM workspaces")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        put_access(db, &id, &id, "write", true)?;
+    }
+    for (key, reading) in kept_moved::<Map<String, Value>>(db, "space_reads")? {
+        let (Some(reader), Some(read)) = (
+            reading.get("reader_id").and_then(Value::as_str),
+            reading.get("read_id").and_then(Value::as_str),
+        ) else {
+            bail!("a reading {key} that names no reader or no worktree");
+        };
+        put_access(db, reader, read, "read", false)?;
+        remove_moved(
+            db,
+            "space_reads",
+            &key,
+            Some(&SpaceId::from(reader.to_owned())),
+        )?;
+    }
+    Ok(())
+}
+
+/// Append the access of `space` to `worktree`.
+fn put_access(
+    db: &Connection,
+    space: &str,
+    worktree: &str,
+    access: &str,
+    hold: bool,
+) -> Result<()> {
+    let mut record = Map::new();
+    record.insert("space_id".into(), Value::from(space));
+    record.insert("worktree_id".into(), Value::from(worktree));
+    record.insert("access".into(), Value::from(access));
+    if hold {
+        record.insert("hold".into(), Value::from(true));
+    }
+    let key = Key::of(&[space, worktree]);
+    put_moved(
+        db,
+        "worktree_accesses",
+        &key,
+        Some(&SpaceId::from(space.to_owned())),
+        &record,
+    )
 }
 
 /// Append `record` as the record of `kind` that the space `space` keys.

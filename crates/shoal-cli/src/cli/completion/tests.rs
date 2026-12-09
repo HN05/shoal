@@ -126,7 +126,7 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         restart: None,
         parent: None,
         children: Vec::new(),
-        reads: Vec::new(),
+        accesses: Vec::new(),
         workdir: shoal_protocol::model::Workdir::Checkout {
             path: "/repo".into(),
         },

@@ -1168,7 +1168,7 @@ async fn a_reader_stays_when_the_workspace_it_reads_goes_and_its_restore_brings_
             .space_by_id(reader)
             .await
             .unwrap()
-            .reads
+            .accesses
             .is_empty()
     );
 
@@ -1179,7 +1179,7 @@ async fn a_reader_stays_when_the_workspace_it_reads_goes_and_its_restore_brings_
             .space_by_id(reader)
             .await
             .unwrap()
-            .reads
+            .accesses
             .is_empty()
     );
 }

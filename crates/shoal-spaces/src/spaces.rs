@@ -29,7 +29,7 @@ pub fn load_shared<P: RepositoryPart>(db: &Read<'_>, space: &mut Space<P>) -> Re
     space.progress = crate::progress::current(db.state(), &space.id);
     space.parent = crate::tree::parent(db, &space.id)?;
     space.children = crate::tree::children(db, &space.id)?;
-    space.reads = crate::reads::records::of(db, &space.id)?;
+    space.accesses = crate::accesses::records::of(db, &space.id)?;
     Ok(())
 }
 

@@ -280,7 +280,9 @@ async fn a_workspace_moves_with_the_spaces_below_it_and_leaves_its_readers() {
     moving.await.unwrap();
     // Its reader stays here, and reads nothing.
     let reading = exporting.spaces.space_by_id(&reading.id).await.unwrap();
-    assert!(reading.reads.is_empty(), "{:?}", reading.reads);
+    let reads =
+        (reading.accesses.iter()).filter(|access| access.access == crate::model::Access::Read);
+    assert_eq!(reads.count(), 0, "{:?}", reading.accesses);
     let bytes = fs::read(&file).unwrap();
     let import = Import::read(&mut &bytes[..]).unwrap();
     let carried: Vec<_> = (import.manifest.carried.iter())

@@ -68,7 +68,7 @@ impl Spaces {
             restart: None,
             parent: None,
             children: Vec::new(),
-            reads: Vec::new(),
+            accesses: Vec::new(),
             workdir: workplace.workdir()?,
             agent: Some(agent),
             started_at,
@@ -477,7 +477,7 @@ fn recorded_rows(
             restart: None,
             parent: None,
             children: Vec::new(),
-            reads: Vec::new(),
+            accesses: Vec::new(),
             workdir: match rows {
                 Rows::BuiltIn { workdir } => Workdir::RootDir {
                     path: workdir.to_owned(),

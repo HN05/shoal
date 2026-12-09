@@ -63,7 +63,7 @@ impl Manager {
             .record_space_without_worktree(&**self, repository, new))
         .await?;
         let read = [SpaceSelector::id(&workspace.id)];
-        chat.reads = self.spaces.read(&**self, &chat.id, &read).await?;
+        chat.accesses = self.spaces.read(&**self, &chat.id, &read).await?;
         self.run_chat_agent(chat, origin).await
     }
 

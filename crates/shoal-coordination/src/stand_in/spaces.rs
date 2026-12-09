@@ -86,8 +86,10 @@ impl Spaces for Recorded {
 
     fn read_spaces<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
         let read = (self.find(id).into_iter())
-            .flat_map(|space| space.reads)
-            .map(|read| read.id)
+            .flat_map(|space| space.accesses)
+            .filter(|access| access.access == shoal_protocol::model::Access::Read)
+            .flat_map(|access| access.writers)
+            .map(|writer| writer.id)
             .collect();
         Box::pin(async { Ok(read) })
     }

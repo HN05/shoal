@@ -1,0 +1,13 @@
+[
+  {
+    "access": "write",
+    "hold": true,
+    "space_id": "work",
+    "worktree_id": "work"
+  },
+  {
+    "access": "read",
+    "space_id": "chat",
+    "worktree_id": "work"
+  }
+]

@@ -110,7 +110,7 @@ fn chat(home: ChatHome<'_>, delivery: Delivery) -> Place<'_> {
         repo: Some("shoal"),
         home,
         delivery,
-        reads: &[],
+        accesses: &[],
     }
 }
 
@@ -148,20 +148,26 @@ fn last_line(instructions: &str) -> &str {
 fn a_reader_is_told_each_worktree_it_reads_last() {
     let settings = settings("[rules.chat]\ntext = 'Answer in {repo}.'\n");
     let repo = repository();
-    let reads: Vec<crate::model::ReadWorktree> = serde_json::from_value(serde_json::json!([
-        {"id": "w", "number": 12, "name": "fix", "path": "/work/{fix}"},
+    let accesses: Vec<crate::model::WorktreeAccess> = serde_json::from_value(serde_json::json!([
+        {
+            "worktree": {"id": "w", "number": 3, "path": "/work/{fix}"},
+            "access": "read",
+            "writers": [{"id": "s", "number": 12, "name": "fix"}],
+        },
+        {"worktree": {"id": "own", "number": 4, "path": "/work/own"}, "access": "write"},
     ]))
     .unwrap();
     let place = Place::Chat {
         repo: Some("shoal"),
         home: ChatHome::Checkout(&repo),
         delivery: Delivery::Pushed,
-        reads: &reads,
+        accesses: &accesses,
     };
     let system = brief(&settings, &"chat".into(), place, None)
         .unwrap()
         .system;
-    let read = "- space s12 fix at /work/{fix}";
+    assert!(!system.contains("/work/own"), "{system}");
+    let read = "- worktree 3 at /work/{fix}, of s12 fix";
     assert!(system.contains(read), "{system}");
     assert!(
         system.find("Answer in shoal.") < system.find(read),
@@ -224,7 +230,7 @@ fn a_repository_extends_each_built_in_mode_through_a_rule_of_its_name() {
         repo: None,
         home: ChatHome::Root(std::path::Path::new("/home/me/shoal")),
         delivery: Delivery::Pushed,
-        reads: &[],
+        accesses: &[],
     };
     for (name, mode) in modes::built_in_modes() {
         let place = match (mode.worktree, mode.repository) {
@@ -264,7 +270,7 @@ fn setup_takes_its_base_modes_rules_and_its_own_instructions() {
         repo: None,
         home: ChatHome::Root(std::path::Path::new("/home/me/shoal")),
         delivery: Delivery::Pushed,
-        reads: &[],
+        accesses: &[],
     };
     for (place, base) in [(worker(Delivery::Pushed), "worker"), (root, "orchestrate")] {
         let setup = brief(&settings, &modes::ModeName::SETUP, place, Some(&subject)).unwrap();
@@ -297,7 +303,7 @@ fn a_chat_without_a_repository_is_told_it_runs_in_root_dir() {
         repo: None,
         home: ChatHome::Root(std::path::Path::new("/home/me/shoal")),
         delivery: Delivery::Pushed,
-        reads: &[],
+        accesses: &[],
     };
     let chat = brief(&settings(""), &"chat".into(), place, None).unwrap();
     assert!(
@@ -346,7 +352,7 @@ fn a_copy_of_the_guidance_opening_repeats_it() {
 fn workspace() -> crate::model::Workspace {
     serde_json::from_value(serde_json::json!({
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "started_at": 0, "workdir": {"kind": "worktree", "path": "/work/topic", "workspace": {"id": "id", "name": "topic", "branch": "topic"}},
+        "started_at": 0, "worktree_id": "id", "workdir": {"kind": "worktree", "path": "/work/topic", "id": "id", "branch": "topic"},
         "id": "id", "repository_id": "repo", "name": "topic", "branch": "topic",
         "path": "/work/topic", "state": "ready", "created_at": 0, "updated_at": 0,
         "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": "/admin"},

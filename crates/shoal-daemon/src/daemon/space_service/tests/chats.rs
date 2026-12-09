@@ -854,10 +854,14 @@ async fn a_reader_runs_in_its_checkout_and_lists_the_worktree_it_reads() {
         .unwrap();
     assert_eq!(chat.repository_id(), Some(&repo.id));
     assert_eq!(chat.workdir.path(), repo.path);
-    let reads: Vec<_> = (chat.reads.iter())
-        .map(|read| (read.id.clone(), read.path.clone()))
+    let reads: Vec<_> = (chat.accesses.iter())
+        .map(|read| (read.access, &read.worktree.id, &read.worktree.path))
         .collect();
-    assert_eq!(reads, [(workspace.id.clone(), workspace.path.clone())]);
+    let worktree = &workspace.repository.worktree;
+    assert_eq!(
+        reads,
+        [(crate::model::Access::Read, &worktree.id, &worktree.path)]
+    );
     // The reader is no child of the workspace, whose agent it is not.
     let recorded = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert!(recorded.children.is_empty());

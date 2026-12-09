@@ -1832,7 +1832,9 @@ fn a_workspace_agent_starts_a_chat_that_reads_its_own_worktree() {
     assert!(reader.status.success(), "{}", printed(&reader));
     let chats = fixture.ok(&["list", "--chats"]);
     assert_eq!(chats[0]["parent"]["id"], parent.as_str(), "{chats}");
-    assert_eq!(chats[0]["reads"][0]["id"], parent.as_str(), "{chats}");
+    let read = &chats[0]["accesses"][0];
+    assert_eq!(read["access"], "read", "{chats}");
+    assert_eq!(read["writers"][0]["id"], parent.as_str(), "{chats}");
     assert_eq!(chats[0]["workdir"]["kind"], "checkout", "{chats}");
 }
 
@@ -2038,7 +2040,10 @@ fn a_chat_reads_a_workspaces_worktree_and_outlives_it() {
     assert!(args[1].contains(worktree_arg), "{}", args[1]);
     let chats = fixture.ok(&["list", "--chats"]);
     let chat = &chats[0];
-    assert_eq!(chat["reads"][0]["name"], "worker", "{chats}");
+    assert_eq!(
+        chat["accesses"][0]["writers"][0]["name"], "worker",
+        "{chats}"
+    );
     let id = chat["id"].as_str().unwrap().to_owned();
     let status = fixture.ok(&["status", &worker]);
     assert_eq!(status["readers"][0]["id"], id.as_str(), "{status}");
@@ -2075,7 +2080,7 @@ fn a_chat_reads_a_workspaces_worktree_and_outlives_it() {
     assert!(removed.status.success(), "{}", printed(&removed));
     let chats = fixture.ok(&["list", "--chats"]);
     assert_eq!(chats[0]["id"], id.as_str(), "{chats}");
-    assert!(chats[0].get("reads").is_none(), "{chats}");
+    assert!(chats[0].get("accesses").is_none(), "{chats}");
 }
 
 #[test]

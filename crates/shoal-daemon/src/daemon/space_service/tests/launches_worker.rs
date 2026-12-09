@@ -211,10 +211,13 @@ async fn a_start_of_a_workspace_s_own_agent_reads_what_it_names_before_queuing()
         .unwrap();
 
     assert!(launched.entry.is_some());
-    let reads: Vec<_> = (launched.space.reads.iter()).map(|read| &read.id).collect();
-    assert_eq!(reads, [&other.id]);
+    let reads: Vec<_> = (launched.space.accesses.iter())
+        .filter(|access| access.access == crate::model::Access::Read)
+        .map(|read| &read.worktree.id)
+        .collect();
+    assert_eq!(reads, [&other.repository.worktree.id]);
     let recorded = manager.spaces.space_by_id(&workspace.id).await.unwrap();
-    assert_eq!(recorded.reads, launched.space.reads);
+    assert_eq!(recorded.accesses, launched.space.accesses);
 }
 
 #[tokio::test]

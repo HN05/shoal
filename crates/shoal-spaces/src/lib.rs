@@ -26,6 +26,7 @@ use shoal_store::{self as store, Store};
 pub use migrations::SCHEMA;
 
 pub mod absorb;
+pub mod accesses;
 pub mod agent_peaks;
 mod byte_streams;
 pub mod carried_commits;

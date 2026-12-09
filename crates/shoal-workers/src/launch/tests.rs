@@ -34,7 +34,7 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
         restart: None,
         parent: None,
         children: Vec::new(),
-        reads: Vec::new(),
+        accesses: Vec::new(),
         workdir: crate::model::Workdir::Checkout {
             path: "/repos/shoal".into(),
         },

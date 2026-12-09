@@ -62,6 +62,48 @@
     "ports": {
       "reserved": [],
       "workspace": {
+        "accesses": [
+          {
+            "access": "read",
+            "worktree": {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "number": 1,
+              "path": "/home/user/.shoal/workspaces/repo/fix-login"
+            },
+            "writers": [
+              {
+                "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+                "name": "fix-login",
+                "number": 7
+              }
+            ]
+          },
+          {
+            "access": "write",
+            "hold": true,
+            "worktree": {
+              "branch": "fix-login",
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "number": 2,
+              "path": "/home/user/.shoal/workspaces/repo/own"
+            },
+            "writers": [
+              {
+                "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+                "name": "own",
+                "number": 9
+              }
+            ]
+          },
+          {
+            "access": "read",
+            "worktree": {
+              "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+              "number": 3,
+              "path": "/home/user/.shoal/workspaces/repo/gone"
+            }
+          }
+        ],
         "agent": "agent 7",
         "agent_state": {
           "prompt_cache_expires_at": 1795900000,
@@ -425,14 +467,6 @@
           ],
           "updated_at": 1795900000
         },
-        "reads": [
-          {
-            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-            "name": "fix-login",
-            "number": 7,
-            "path": "/home/user/.shoal/workspaces/repo/fix-login"
-          }
-        ],
         "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
         "restart": {
           "change": {
@@ -488,9 +522,11 @@
         "workdir": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
           "kind": "worktree",
+          "number": 0,
           "path": "/home/user/src/repo-0/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "worktree_number": 0
       }
     },
     "resources": {
@@ -683,6 +719,48 @@
       ]
     },
     "workspace": {
+      "accesses": [
+        {
+          "access": "read",
+          "worktree": {
+            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+            "number": 1,
+            "path": "/home/user/.shoal/workspaces/repo/fix-login"
+          },
+          "writers": [
+            {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "name": "fix-login",
+              "number": 7
+            }
+          ]
+        },
+        {
+          "access": "write",
+          "hold": true,
+          "worktree": {
+            "branch": "fix-login",
+            "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+            "number": 2,
+            "path": "/home/user/.shoal/workspaces/repo/own"
+          },
+          "writers": [
+            {
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "name": "own",
+              "number": 9
+            }
+          ]
+        },
+        {
+          "access": "read",
+          "worktree": {
+            "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+            "number": 3,
+            "path": "/home/user/.shoal/workspaces/repo/gone"
+          }
+        }
+      ],
       "base_workspace": null,
       "branch": "fix-login",
       "builds_on": 7,
@@ -713,14 +791,6 @@
       "number": 3,
       "parent": null,
       "path": "/home/user/src/repo-0/path",
-      "reads": [
-        {
-          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-          "name": "fix-login",
-          "number": 7,
-          "path": "/home/user/.shoal/workspaces/repo/fix-login"
-        }
-      ],
       "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": true,
       "space_state": {
@@ -756,7 +826,8 @@
         "kind": "checkout",
         "path": "/home/user/src/repo-0/path"
       },
-      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "worktree_number": 0
     }
   },
   {
@@ -822,6 +893,48 @@
     "ports": {
       "reserved": [],
       "workspace": {
+        "accesses": [
+          {
+            "access": "read",
+            "worktree": {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "number": 1,
+              "path": "/home/user/.shoal/workspaces/repo/fix-login"
+            },
+            "writers": [
+              {
+                "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+                "name": "fix-login",
+                "number": 7
+              }
+            ]
+          },
+          {
+            "access": "write",
+            "hold": true,
+            "worktree": {
+              "branch": "fix-login",
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "number": 2,
+              "path": "/home/user/.shoal/workspaces/repo/own"
+            },
+            "writers": [
+              {
+                "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+                "name": "own",
+                "number": 9
+              }
+            ]
+          },
+          {
+            "access": "read",
+            "worktree": {
+              "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+              "number": 3,
+              "path": "/home/user/.shoal/workspaces/repo/gone"
+            }
+          }
+        ],
         "agent_state": {
           "prompt_cache_expires_at": 1795900000,
           "since": 1795900000,
@@ -1073,14 +1186,6 @@
           ],
           "updated_at": 1795900000
         },
-        "reads": [
-          {
-            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-            "name": "fix-login",
-            "number": 7,
-            "path": "/home/user/.shoal/workspaces/repo/fix-login"
-          }
-        ],
         "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
         "restart": {
           "change": {
@@ -1133,9 +1238,11 @@
         "workdir": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
           "kind": "worktree",
+          "number": 0,
           "path": "/home/user/src/repo-0/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "worktree_number": 0
       }
     },
     "resources": {
@@ -1399,7 +1506,8 @@
         "kind": "checkout",
         "path": "/home/user/src/repo-0/path"
       },
-      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "worktree_number": 0
     }
   },
   {
@@ -1765,9 +1873,11 @@
         "workdir": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
           "kind": "worktree",
+          "number": 0,
           "path": "/home/user/src/repo-0/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "worktree_number": 0
       }
     },
     "resources": {
@@ -2031,7 +2141,8 @@
         "kind": "checkout",
         "path": "/home/user/src/repo-0/path"
       },
-      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "worktree_number": 0
     }
   },
   [
@@ -2159,7 +2270,8 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-1/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "worktree_number": 0
       }
     },
     {
@@ -2277,7 +2389,8 @@
             "kind": "root_dir",
             "path": "/home/user/src/repo-2/path"
           },
-          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+          "worktree_number": 0
         }
       },
       "resources": {
@@ -2363,12 +2476,55 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-2/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+        "worktree_number": 0
       }
     },
     {
       "error": "error 3",
       "workspace": {
+        "accesses": [
+          {
+            "access": "read",
+            "worktree": {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "number": 1,
+              "path": "/home/user/.shoal/workspaces/repo/fix-login"
+            },
+            "writers": [
+              {
+                "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+                "name": "fix-login",
+                "number": 7
+              }
+            ]
+          },
+          {
+            "access": "write",
+            "hold": true,
+            "worktree": {
+              "branch": "fix-login",
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "number": 2,
+              "path": "/home/user/.shoal/workspaces/repo/own"
+            },
+            "writers": [
+              {
+                "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+                "name": "own",
+                "number": 9
+              }
+            ]
+          },
+          {
+            "access": "read",
+            "worktree": {
+              "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+              "number": 3,
+              "path": "/home/user/.shoal/workspaces/repo/gone"
+            }
+          }
+        ],
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -2419,14 +2575,6 @@
         "number": 6,
         "parent": null,
         "path": "/home/user/src/repo-3/path",
-        "reads": [
-          {
-            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-            "name": "fix-login",
-            "number": 7,
-            "path": "/home/user/.shoal/workspaces/repo/fix-login"
-          }
-        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "setup_skipped": false,
         "space_state": {
@@ -2450,9 +2598,11 @@
         "workdir": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
           "kind": "worktree",
+          "number": 0,
           "path": "/home/user/src/repo-3/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+        "worktree_number": 0
       }
     },
     {
@@ -2525,7 +2675,8 @@
             "kind": "checkout",
             "path": "/home/user/src/repo-4/path"
           },
-          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "worktree_number": 0
         }
       },
       "resources": {
@@ -2611,7 +2762,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-4/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "worktree_number": 0
       }
     },
     {
@@ -2687,7 +2839,8 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+        "worktree_number": 0
       }
     },
     {
@@ -2697,6 +2850,48 @@
       "ports": {
         "reserved": [],
         "workspace": {
+          "accesses": [
+            {
+              "access": "read",
+              "worktree": {
+                "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+                "number": 1,
+                "path": "/home/user/.shoal/workspaces/repo/fix-login"
+              },
+              "writers": [
+                {
+                  "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+                  "name": "fix-login",
+                  "number": 7
+                }
+              ]
+            },
+            {
+              "access": "write",
+              "hold": true,
+              "worktree": {
+                "branch": "fix-login",
+                "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+                "number": 2,
+                "path": "/home/user/.shoal/workspaces/repo/own"
+              },
+              "writers": [
+                {
+                  "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+                  "name": "own",
+                  "number": 9
+                }
+              ]
+            },
+            {
+              "access": "read",
+              "worktree": {
+                "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+                "number": 3,
+                "path": "/home/user/.shoal/workspaces/repo/gone"
+              }
+            }
+          ],
           "asleep": {
             "between_turns": true,
             "cause": {
@@ -2729,14 +2924,6 @@
           "number": 9,
           "parent": null,
           "path": "/home/user/src/repo-6/path",
-          "reads": [
-            {
-              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-              "name": "fix-login",
-              "number": 7,
-              "path": "/home/user/.shoal/workspaces/repo/fix-login"
-            }
-          ],
           "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
           "setup_skipped": true,
           "space_state": {
@@ -2822,9 +3009,11 @@
           "workdir": {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
             "kind": "worktree",
+            "number": 0,
             "path": "/home/user/src/repo-6/path"
           },
-          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+          "worktree_number": 0
         }
       },
       "resources": {
@@ -2835,6 +3024,48 @@
         "simulators": []
       },
       "workspace": {
+        "accesses": [
+          {
+            "access": "read",
+            "worktree": {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "number": 1,
+              "path": "/home/user/.shoal/workspaces/repo/fix-login"
+            },
+            "writers": [
+              {
+                "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+                "name": "fix-login",
+                "number": 7
+              }
+            ]
+          },
+          {
+            "access": "write",
+            "hold": true,
+            "worktree": {
+              "branch": "fix-login",
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "number": 2,
+              "path": "/home/user/.shoal/workspaces/repo/own"
+            },
+            "writers": [
+              {
+                "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+                "name": "own",
+                "number": 9
+              }
+            ]
+          },
+          {
+            "access": "read",
+            "worktree": {
+              "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+              "number": 3,
+              "path": "/home/user/.shoal/workspaces/repo/gone"
+            }
+          }
+        ],
         "agent": "agent 7",
         "asleep": {
           "cause": {
@@ -2878,14 +3109,6 @@
         "number": 9,
         "parent": null,
         "path": "/home/user/src/repo-6/path",
-        "reads": [
-          {
-            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-            "name": "fix-login",
-            "number": 7,
-            "path": "/home/user/.shoal/workspaces/repo/fix-login"
-          }
-        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "setup_skipped": true,
         "space_state": {
@@ -2906,9 +3129,11 @@
         "workdir": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
           "kind": "worktree",
+          "number": 0,
           "path": "/home/user/src/repo-6/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+        "worktree_number": 0
       }
     },
     {
@@ -2983,7 +3208,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3055,7 +3281,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3131,7 +3358,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3202,7 +3430,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3278,7 +3507,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3349,7 +3579,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3425,7 +3656,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3497,7 +3729,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3572,7 +3805,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3643,7 +3877,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3720,7 +3955,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3791,7 +4027,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3868,7 +4105,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -3942,7 +4180,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -4020,7 +4259,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -4091,7 +4331,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -4168,7 +4409,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -4239,7 +4481,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -4316,7 +4559,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -4388,7 +4632,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -4463,7 +4708,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -4534,7 +4780,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -4612,7 +4859,8 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-7/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "worktree_number": 0
       }
     },
     {
@@ -4675,7 +4923,8 @@
             "kind": "root_dir",
             "path": "/home/user/src/repo-8/path"
           },
-          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e"
+          "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+          "worktree_number": 0
         }
       },
       "resources": {
@@ -4759,7 +5008,8 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-8/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+        "worktree_number": 0
       }
     },
     {
@@ -4952,12 +5202,55 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-2/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+        "worktree_number": 0
       }
     },
     {
       "error": "error 3",
       "workspace": {
+        "accesses": [
+          {
+            "access": "read",
+            "worktree": {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "number": 1,
+              "path": "/home/user/.shoal/workspaces/repo/fix-login"
+            },
+            "writers": [
+              {
+                "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+                "name": "fix-login",
+                "number": 7
+              }
+            ]
+          },
+          {
+            "access": "write",
+            "hold": true,
+            "worktree": {
+              "branch": "fix-login",
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "number": 2,
+              "path": "/home/user/.shoal/workspaces/repo/own"
+            },
+            "writers": [
+              {
+                "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+                "name": "own",
+                "number": 9
+              }
+            ]
+          },
+          {
+            "access": "read",
+            "worktree": {
+              "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+              "number": 3,
+              "path": "/home/user/.shoal/workspaces/repo/gone"
+            }
+          }
+        ],
         "at": {
           "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
         },
@@ -4982,14 +5275,6 @@
         "number": 6,
         "parent": null,
         "path": "/home/user/src/repo-3/path",
-        "reads": [
-          {
-            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-            "name": "fix-login",
-            "number": 7,
-            "path": "/home/user/.shoal/workspaces/repo/fix-login"
-          }
-        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "setup_skipped": false,
         "space_state": {
@@ -5014,9 +5299,11 @@
         "workdir": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
           "kind": "worktree",
+          "number": 0,
           "path": "/home/user/src/repo-3/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+        "worktree_number": 0
       }
     }
   ],
@@ -5024,6 +5311,48 @@
     {
       "error": "error 3",
       "workspace": {
+        "accesses": [
+          {
+            "access": "read",
+            "worktree": {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "number": 1,
+              "path": "/home/user/.shoal/workspaces/repo/fix-login"
+            },
+            "writers": [
+              {
+                "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+                "name": "fix-login",
+                "number": 7
+              }
+            ]
+          },
+          {
+            "access": "write",
+            "hold": true,
+            "worktree": {
+              "branch": "fix-login",
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "number": 2,
+              "path": "/home/user/.shoal/workspaces/repo/own"
+            },
+            "writers": [
+              {
+                "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+                "name": "own",
+                "number": 9
+              }
+            ]
+          },
+          {
+            "access": "read",
+            "worktree": {
+              "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+              "number": 3,
+              "path": "/home/user/.shoal/workspaces/repo/gone"
+            }
+          }
+        ],
         "agent": "agent 7",
         "at": {
           "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -5063,14 +5392,6 @@
         "number": 6,
         "parent": null,
         "path": "/home/user/src/repo-3/path",
-        "reads": [
-          {
-            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-            "name": "fix-login",
-            "number": 7,
-            "path": "/home/user/.shoal/workspaces/repo/fix-login"
-          }
-        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "setup_skipped": false,
         "space_state": {
@@ -5091,9 +5412,11 @@
         "workdir": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
           "kind": "worktree",
+          "number": 0,
           "path": "/home/user/src/repo-3/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+        "worktree_number": 0
       }
     },
     {
@@ -5161,7 +5484,8 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+        "worktree_number": 0
       }
     }
   ],
@@ -5217,13 +5541,56 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+        "worktree_number": 0
       }
     },
     {
       "leases": [],
       "pools": [],
       "workspace": {
+        "accesses": [
+          {
+            "access": "read",
+            "worktree": {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "number": 1,
+              "path": "/home/user/.shoal/workspaces/repo/fix-login"
+            },
+            "writers": [
+              {
+                "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+                "name": "fix-login",
+                "number": 7
+              }
+            ]
+          },
+          {
+            "access": "write",
+            "hold": true,
+            "worktree": {
+              "branch": "fix-login",
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "number": 2,
+              "path": "/home/user/.shoal/workspaces/repo/own"
+            },
+            "writers": [
+              {
+                "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+                "name": "own",
+                "number": 9
+              }
+            ]
+          },
+          {
+            "access": "read",
+            "worktree": {
+              "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+              "number": 3,
+              "path": "/home/user/.shoal/workspaces/repo/gone"
+            }
+          }
+        ],
         "agent": "agent 7",
         "base_workspace": null,
         "branch": "fix-login",
@@ -5257,14 +5624,6 @@
         "number": 9,
         "parent": null,
         "path": "/home/user/src/repo-6/path",
-        "reads": [
-          {
-            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-            "name": "fix-login",
-            "number": 7,
-            "path": "/home/user/.shoal/workspaces/repo/fix-login"
-          }
-        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "setup_skipped": true,
         "space_state": {
@@ -5290,14 +5649,58 @@
         "workdir": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
           "kind": "worktree",
+          "number": 0,
           "path": "/home/user/src/repo-6/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+        "worktree_number": 0
       }
     }
   ],
   [
     {
+      "accesses": [
+        {
+          "access": "read",
+          "worktree": {
+            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+            "number": 1,
+            "path": "/home/user/.shoal/workspaces/repo/fix-login"
+          },
+          "writers": [
+            {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "name": "fix-login",
+              "number": 7
+            }
+          ]
+        },
+        {
+          "access": "write",
+          "hold": true,
+          "worktree": {
+            "branch": "fix-login",
+            "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+            "number": 2,
+            "path": "/home/user/.shoal/workspaces/repo/own"
+          },
+          "writers": [
+            {
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "name": "own",
+              "number": 9
+            }
+          ]
+        },
+        {
+          "access": "read",
+          "worktree": {
+            "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+            "number": 3,
+            "path": "/home/user/.shoal/workspaces/repo/gone"
+          }
+        }
+      ],
       "agent_state": {
         "since": 1795900360,
         "state": "working"
@@ -5389,14 +5792,6 @@
         "steps": [],
         "updated_at": 1795900360
       },
-      "reads": [
-        {
-          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-          "name": "fix-login",
-          "number": 7,
-          "path": "/home/user/.shoal/workspaces/repo/fix-login"
-        }
-      ],
       "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "restart": {
         "change": {
@@ -5437,9 +5832,11 @@
       "workdir": {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
         "kind": "worktree",
+        "number": 0,
         "path": "/home/user/src/repo-6/path"
       },
-      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+      "worktree_number": 0
     },
     {
       "agent": "agent 7",
@@ -5620,9 +6017,52 @@
         "kind": "root_dir",
         "path": "/home/user/src/repo-8/path"
       },
-      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e"
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+      "worktree_number": 0
     },
     {
+      "accesses": [
+        {
+          "access": "read",
+          "worktree": {
+            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+            "number": 1,
+            "path": "/home/user/.shoal/workspaces/repo/fix-login"
+          },
+          "writers": [
+            {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "name": "fix-login",
+              "number": 7
+            }
+          ]
+        },
+        {
+          "access": "write",
+          "hold": true,
+          "worktree": {
+            "branch": "fix-login",
+            "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+            "number": 2,
+            "path": "/home/user/.shoal/workspaces/repo/own"
+          },
+          "writers": [
+            {
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "name": "own",
+              "number": 9
+            }
+          ]
+        },
+        {
+          "access": "read",
+          "worktree": {
+            "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+            "number": 3,
+            "path": "/home/user/.shoal/workspaces/repo/gone"
+          }
+        }
+      ],
       "completion": {
         "cleanup": true,
         "error": null,
@@ -5640,14 +6080,6 @@
       "name": "fix-login",
       "number": 12,
       "parent": null,
-      "reads": [
-        {
-          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-          "name": "fix-login",
-          "number": 7,
-          "path": "/home/user/.shoal/workspaces/repo/fix-login"
-        }
-      ],
       "repository_id": null,
       "space_state": {
         "agent": {
@@ -5671,6 +6103,7 @@
       "workdir": {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
         "kind": "worktree",
+        "number": 0,
         "path": "/home/user/src/repo-9/path"
       }
     },
@@ -5732,6 +6165,48 @@
   {
     "reserved": [],
     "workspace": {
+      "accesses": [
+        {
+          "access": "read",
+          "worktree": {
+            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+            "number": 1,
+            "path": "/home/user/.shoal/workspaces/repo/fix-login"
+          },
+          "writers": [
+            {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "name": "fix-login",
+              "number": 7
+            }
+          ]
+        },
+        {
+          "access": "write",
+          "hold": true,
+          "worktree": {
+            "branch": "fix-login",
+            "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+            "number": 2,
+            "path": "/home/user/.shoal/workspaces/repo/own"
+          },
+          "writers": [
+            {
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "name": "own",
+              "number": 9
+            }
+          ]
+        },
+        {
+          "access": "read",
+          "worktree": {
+            "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+            "number": 3,
+            "path": "/home/user/.shoal/workspaces/repo/gone"
+          }
+        }
+      ],
       "agent": "agent 7",
       "at": {
         "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
@@ -5771,14 +6246,6 @@
       "number": 12,
       "parent": null,
       "path": "/home/user/src/repo-9/path",
-      "reads": [
-        {
-          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-          "name": "fix-login",
-          "number": 7,
-          "path": "/home/user/.shoal/workspaces/repo/fix-login"
-        }
-      ],
       "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
       "setup_skipped": false,
       "space_state": {
@@ -5804,9 +6271,11 @@
       "workdir": {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
         "kind": "worktree",
+        "number": 0,
         "path": "/home/user/src/repo-9/path"
       },
-      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f"
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
+      "worktree_number": 0
     }
   },
   {
@@ -5867,13 +6336,56 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+        "worktree_number": 0
       }
     },
     {
       "leases": [],
       "pools": [],
       "workspace": {
+        "accesses": [
+          {
+            "access": "read",
+            "worktree": {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "number": 1,
+              "path": "/home/user/.shoal/workspaces/repo/fix-login"
+            },
+            "writers": [
+              {
+                "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+                "name": "fix-login",
+                "number": 7
+              }
+            ]
+          },
+          {
+            "access": "write",
+            "hold": true,
+            "worktree": {
+              "branch": "fix-login",
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "number": 2,
+              "path": "/home/user/.shoal/workspaces/repo/own"
+            },
+            "writers": [
+              {
+                "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+                "name": "own",
+                "number": 9
+              }
+            ]
+          },
+          {
+            "access": "read",
+            "worktree": {
+              "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+              "number": 3,
+              "path": "/home/user/.shoal/workspaces/repo/gone"
+            }
+          }
+        ],
         "agent": "agent 7",
         "base_workspace": null,
         "branch": "fix-login",
@@ -5907,14 +6419,6 @@
         "number": 9,
         "parent": null,
         "path": "/home/user/src/repo-6/path",
-        "reads": [
-          {
-            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-            "name": "fix-login",
-            "number": 7,
-            "path": "/home/user/.shoal/workspaces/repo/fix-login"
-          }
-        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "setup_skipped": true,
         "space_state": {
@@ -5940,9 +6444,11 @@
         "workdir": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
           "kind": "worktree",
+          "number": 0,
           "path": "/home/user/src/repo-6/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+        "worktree_number": 0
       }
     }
   ],
@@ -5998,13 +6504,56 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+        "worktree_number": 0
       }
     },
     {
       "leases": [],
       "pools": [],
       "workspace": {
+        "accesses": [
+          {
+            "access": "read",
+            "worktree": {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "number": 1,
+              "path": "/home/user/.shoal/workspaces/repo/fix-login"
+            },
+            "writers": [
+              {
+                "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+                "name": "fix-login",
+                "number": 7
+              }
+            ]
+          },
+          {
+            "access": "write",
+            "hold": true,
+            "worktree": {
+              "branch": "fix-login",
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "number": 2,
+              "path": "/home/user/.shoal/workspaces/repo/own"
+            },
+            "writers": [
+              {
+                "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+                "name": "own",
+                "number": 9
+              }
+            ]
+          },
+          {
+            "access": "read",
+            "worktree": {
+              "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+              "number": 3,
+              "path": "/home/user/.shoal/workspaces/repo/gone"
+            }
+          }
+        ],
         "agent": "agent 7",
         "base_workspace": null,
         "branch": "fix-login",
@@ -6038,14 +6587,6 @@
         "number": 9,
         "parent": null,
         "path": "/home/user/src/repo-6/path",
-        "reads": [
-          {
-            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-            "name": "fix-login",
-            "number": 7,
-            "path": "/home/user/.shoal/workspaces/repo/fix-login"
-          }
-        ],
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "setup_skipped": true,
         "space_state": {
@@ -6071,14 +6612,58 @@
         "workdir": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
           "kind": "worktree",
+          "number": 0,
           "path": "/home/user/src/repo-6/path"
         },
-        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+        "worktree_number": 0
       }
     }
   ],
   [
     {
+      "accesses": [
+        {
+          "access": "read",
+          "worktree": {
+            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+            "number": 1,
+            "path": "/home/user/.shoal/workspaces/repo/fix-login"
+          },
+          "writers": [
+            {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "name": "fix-login",
+              "number": 7
+            }
+          ]
+        },
+        {
+          "access": "write",
+          "hold": true,
+          "worktree": {
+            "branch": "fix-login",
+            "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+            "number": 2,
+            "path": "/home/user/.shoal/workspaces/repo/own"
+          },
+          "writers": [
+            {
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "name": "own",
+              "number": 9
+            }
+          ]
+        },
+        {
+          "access": "read",
+          "worktree": {
+            "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+            "number": 3,
+            "path": "/home/user/.shoal/workspaces/repo/gone"
+          }
+        }
+      ],
       "agent_state": {
         "since": 1795900360,
         "state": "working"
@@ -6167,14 +6752,6 @@
         "steps": [],
         "updated_at": 1795900360
       },
-      "reads": [
-        {
-          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-          "name": "fix-login",
-          "number": 7,
-          "path": "/home/user/.shoal/workspaces/repo/fix-login"
-        }
-      ],
       "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "restart": {
         "change": {
@@ -6215,9 +6792,11 @@
       "workdir": {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
         "kind": "worktree",
+        "number": 0,
         "path": "/home/user/src/repo-6/path"
       },
-      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+      "worktree_number": 0
     },
     {
       "agent": "agent 7",
@@ -6398,9 +6977,52 @@
         "kind": "root_dir",
         "path": "/home/user/src/repo-8/path"
       },
-      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e"
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+      "worktree_number": 0
     },
     {
+      "accesses": [
+        {
+          "access": "read",
+          "worktree": {
+            "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+            "number": 1,
+            "path": "/home/user/.shoal/workspaces/repo/fix-login"
+          },
+          "writers": [
+            {
+              "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
+              "name": "fix-login",
+              "number": 7
+            }
+          ]
+        },
+        {
+          "access": "write",
+          "hold": true,
+          "worktree": {
+            "branch": "fix-login",
+            "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+            "number": 2,
+            "path": "/home/user/.shoal/workspaces/repo/own"
+          },
+          "writers": [
+            {
+              "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+              "name": "own",
+              "number": 9
+            }
+          ]
+        },
+        {
+          "access": "read",
+          "worktree": {
+            "id": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+            "number": 3,
+            "path": "/home/user/.shoal/workspaces/repo/gone"
+          }
+        }
+      ],
       "completion": {
         "cleanup": true,
         "error": null,
@@ -6418,14 +7040,6 @@
       "name": "fix-login",
       "number": 12,
       "parent": null,
-      "reads": [
-        {
-          "id": "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90",
-          "name": "fix-login",
-          "number": 7,
-          "path": "/home/user/.shoal/workspaces/repo/fix-login"
-        }
-      ],
       "repository_id": null,
       "space_state": {
         "agent": {
@@ -6449,6 +7063,7 @@
       "workdir": {
         "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
         "kind": "worktree",
+        "number": 0,
         "path": "/home/user/src/repo-9/path"
       }
     },

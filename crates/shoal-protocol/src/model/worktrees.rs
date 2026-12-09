@@ -1,6 +1,8 @@
-//! A worktree's identity.
+//! A worktree's identity, and the access spaces have to it.
+use crate::space_names::SpaceName;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_ids::worktree_ids::{WorktreeId, WorktreeNumber};
 use shoal_refs::BranchName;
 use std::path::PathBuf;
@@ -21,5 +23,73 @@ impl WorktreeRef {
     /// How text for people names it, as in `worktree 3`.
     pub fn label(&self) -> String {
         format!("worktree {}", self.number)
+    }
+}
+
+shoal_states::states!(
+    /// What a space may do in a worktree it has access to: read its files,
+    /// or also change them and act there.
+    Access {
+        Read => "read",
+        Write => "write",
+    }
+);
+
+/// A space's access to a worktree, and whether the space holds it, which
+/// keeps the worktree from cleanup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorktreeAccess {
+    pub worktree: WorktreeRef,
+    pub access: Access,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hold: bool,
+    /// The spaces with write access to the worktree, which commands about
+    /// it name until they take a worktree.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub writers: Vec<Writer>,
+}
+
+impl WorktreeAccess {
+    /// How text for people names the worktree: by the spaces that write
+    /// it, else by its number.
+    pub fn name(&self) -> String {
+        match self.writers.is_empty() {
+            true => self.worktree.label(),
+            false => {
+                let names: Vec<&str> = self
+                    .writers
+                    .iter()
+                    .map(|writer| writer.name.as_str())
+                    .collect();
+                names.join(", ")
+            }
+        }
+    }
+
+    /// The worktree, where it is and the spaces that write it, as text for
+    /// people lists it: `worktree 3 at /work/fix, of s12 fix`.
+    pub fn described(&self) -> String {
+        let worktree = &self.worktree;
+        let at = format!("{} at {}", worktree.label(), worktree.path.display());
+        let writers: Vec<String> = self.writers.iter().map(Writer::label).collect();
+        match writers.is_empty() {
+            true => at,
+            false => format!("{at}, of {}", writers.join(", ")),
+        }
+    }
+}
+
+/// A space with write access to a worktree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Writer {
+    pub id: SpaceId,
+    pub number: SpaceNumber,
+    pub name: SpaceName,
+}
+
+impl Writer {
+    /// Its number with its name, as text that names it does.
+    pub fn label(&self) -> String {
+        crate::space_names::label(self.number, &self.name)
     }
 }

@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 
 use crate::{
     config::{Settings, modes},
-    model::{ChatHome, Head, MadeFor, ModeSpace, ReadWorktree, Workspace},
+    model::{Access, ChatHome, Head, MadeFor, ModeSpace, Workspace, WorktreeAccess},
     subject::{IssueFields, Subject},
 };
 
@@ -123,15 +123,15 @@ pub enum Place<'a> {
         repo: Option<&'a str>,
         home: ChatHome<'a>,
         delivery: Delivery,
-        reads: &'a [ReadWorktree],
+        accesses: &'a [WorktreeAccess],
     },
 }
 
 impl<'a> Place<'a> {
-    fn reads(self) -> &'a [ReadWorktree] {
+    fn accesses(self) -> &'a [WorktreeAccess] {
         match self {
-            Self::Workspace { workspace, .. } => &workspace.reads,
-            Self::Chat { reads, .. } => reads,
+            Self::Workspace { workspace, .. } => &workspace.accesses,
+            Self::Chat { accesses, .. } => accesses,
         }
     }
 }
@@ -214,18 +214,21 @@ fn system_text(
         system.push(rule.text.clone());
     }
     // After the fields, which a path must not fill in.
-    let reads = reads_fact(place.reads());
+    let reads = reads_fact(place.accesses());
     Ok(join(
         [fields.render(&join(system))].into_iter().chain(reads),
     ))
 }
 
-fn reads_fact(reads: &[ReadWorktree]) -> Option<String> {
+fn reads_fact(accesses: &[WorktreeAccess]) -> Option<String> {
+    let reads: Vec<&WorktreeAccess> = (accesses.iter())
+        .filter(|access| access.access == Access::Read)
+        .collect();
     if reads.is_empty() {
         return None;
     }
     let listed: Vec<String> = (reads.iter())
-        .map(|read| format!("- space {} at {}", read.label(), read.path.display()))
+        .map(|read| format!("- {}", read.described()))
         .collect();
     Some(format!(
         "This space reads the worktrees of other spaces:\n{}\n\

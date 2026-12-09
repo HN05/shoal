@@ -4,6 +4,7 @@
 //! that two changes that each add a migration conflict here.
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
+use crate::accesses::records::AccessKind;
 use crate::chat_marks::MarkKind;
 use crate::cleanup::grace::GraceKind;
 use crate::holds::records::HoldKind;
@@ -12,7 +13,6 @@ use crate::progress::dependencies::removals::RemovalKind;
 use crate::progress::dependencies::writes::AttemptKind;
 use crate::progress::issue_blockers::lines::IssueLineKind;
 use crate::progress::rows::ProgressKind;
-use crate::reads::records::ReadKind;
 use crate::ready_marks::ReviewKind;
 use crate::removed_operations::RemovedOperations;
 use crate::space_operations::SpaceOperations;
@@ -34,7 +34,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 26,
+    version: 27,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -57,7 +57,7 @@ pub static SCHEMA: Schema = Schema {
         RemovedOperations::INFO,
         MergeKind::INFO,
         CheckpointKind::INFO,
-        ReadKind::INFO,
+        AccessKind::INFO,
         IntentKind::INFO,
         ReviewKind::INFO,
         SpaceOperations::INFO,
@@ -129,6 +129,11 @@ const MIGRATIONS: &[Migration] = &[
         26,
         include_str!("migrations/0026_space_operations.sql"),
         Some(Step::Before(records::move_space_operations)),
+    ),
+    (
+        27,
+        include_str!("migrations/0027_worktree_accesses.sql"),
+        Some(Step::Before(records::grant_worktree_accesses)),
     ),
 ];
 

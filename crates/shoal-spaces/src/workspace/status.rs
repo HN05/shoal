@@ -61,7 +61,7 @@ impl Spaces {
             .ok()
             .flatten()
             .map(Box::new);
-        let readers = self.readers(&workspace.id).await?;
+        let readers = self.readers(&workspace.repository.worktree.id).await?;
         Ok(WorktreeStatus {
             workspace,
             executions,

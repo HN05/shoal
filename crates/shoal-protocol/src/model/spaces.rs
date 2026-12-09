@@ -140,21 +140,6 @@ pub struct RefWorktree {
     pub branch: Option<BranchName>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct ReadWorktree {
-    pub id: SpaceId,
-    #[serde(default)]
-    pub number: SpaceNumber,
-    pub name: SpaceName,
-    pub path: std::path::PathBuf,
-}
-
-impl ReadWorktree {
-    pub fn label(&self) -> String {
-        crate::space_names::label(self.number, &self.name)
-    }
-}
-
 impl SpaceRef {
     pub fn branch(&self) -> Option<&BranchName> {
         self.worktree.as_ref()?.branch.as_ref()

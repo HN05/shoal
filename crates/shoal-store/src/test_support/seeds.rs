@@ -76,7 +76,7 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
             ],
         )?;
         let number = space(db, workspace, None)?;
-        reads(workspace)?;
+        accesses(workspace)?;
         Ok(number)
     })
 }
@@ -115,7 +115,7 @@ pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
     in_savepoint(db, || {
         let root_dir = chat.workdir.root_dir().and_then(Path::to_str);
         let number = space(db, chat, root_dir)?;
-        reads(chat)?;
+        accesses(chat)?;
         Ok(number)
     })
 }
@@ -166,12 +166,13 @@ fn in_savepoint<T>(db: &Connection, record: impl FnOnce() -> Result<T>) -> Resul
     recorded
 }
 
-/// Refuse a seeded space that reads worktrees, which shoal-spaces records
-/// as its own records: a test records them through it.
-fn reads<P: shoal_protocol::model::RepositoryPart>(space: &Space<P>) -> Result<()> {
+/// Refuse a seeded space that lists accesses to worktrees, which
+/// shoal-spaces records as its own records: a test records them through
+/// it.
+fn accesses<P: shoal_protocol::model::RepositoryPart>(space: &Space<P>) -> Result<()> {
     ensure!(
-        space.reads.is_empty(),
-        "a seed records no reads; record them through shoal-spaces"
+        space.accesses.is_empty(),
+        "a seed records no accesses; record them through shoal-spaces"
     );
     Ok(())
 }

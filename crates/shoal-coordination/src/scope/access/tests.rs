@@ -15,7 +15,6 @@ use crate::protocol::operations::WorkspaceStart;
 use crate::scope::Caller;
 use crate::stand_in::{Fixture, hub::Viewing};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::ReadWorktree;
 
 fn pooled(id: &str) -> Listed {
     serde_json::from_value(serde_json::json!({
@@ -53,17 +52,9 @@ async fn a_reader_s_listing_leaves_out_a_read_space_removed_meanwhile() {
     let fixture = Fixture::in_no_hub(|_| {}).await;
     let read = fixture.workspace("audit", None).await;
     let reader = fixture.chat("reader", "chat", None, None).await;
-    let worktree = |id: SpaceId, name: &str| ReadWorktree {
-        id,
-        number: shoal_ids::space_ids::SpaceNumber::new(99),
-        name: name.into(),
-        path: read.path.clone(),
-    };
-    fixture.reads(&reader.id, worktree(read.id.clone(), "audit"));
-    fixture.reads(
-        &reader.id,
-        worktree(SpaceId::from("gone".to_owned()), "gone"),
-    );
+    fixture.reads(&reader.id, &read.id, &read.path);
+    let gone = SpaceId::from("gone".to_owned());
+    fixture.reads(&reader.id, &gone, &read.path);
     let caller = Caller::of_space(reader.id.clone());
     let seen = (fixture.coordination)
         .visible_spaces(&*fixture.daemon, &caller, Question::Control)

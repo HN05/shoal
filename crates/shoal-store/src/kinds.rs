@@ -449,6 +449,44 @@ pub fn put_moved(
     Ok(())
 }
 
+/// The records of `kind` the store keeps, as the migration that `db` runs
+/// reads them to move them into another kind. Each decodes into `T`, the
+/// shape the kind had at that migration, which the migration declares
+/// itself.
+pub fn kept_moved<T: DeserializeOwned>(
+    db: &rusqlite::Connection,
+    kind: &str,
+) -> Result<Vec<(Key, T)>> {
+    let mut kept = crate::state::load::kept(db)?;
+    (kept.records.remove(kind).unwrap_or_default().into_iter())
+        .map(|(key, body)| {
+            let record =
+                rmp_serde::from_slice(&body).with_context(|| format!("decode {kind} {key}"))?;
+            Ok((key, record))
+        })
+        .collect()
+}
+
+/// Append the removal of the record `key` of `kind` in the migration that
+/// `db` runs, which moved the record into another kind.
+pub fn remove_moved(
+    db: &rusqlite::Connection,
+    kind: &str,
+    key: &Key,
+    space: Option<&SpaceId>,
+) -> Result<()> {
+    let now = shoal_protocol::time::UnixTime::now();
+    crate::log::append_state(
+        db,
+        now,
+        space,
+        kind,
+        key.as_str(),
+        crate::log::Packed::Remove,
+    )?;
+    Ok(())
+}
+
 /// Declare a kind of record the store holds, as
 /// `Name(Record) kind name { … }`, then its schema, its writer and its
 /// samples: a type `Name` that stands for the kind, the type of its

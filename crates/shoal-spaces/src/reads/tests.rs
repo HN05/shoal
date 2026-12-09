@@ -1,6 +1,6 @@
 use crate::config::permissions::{Acting, PermissionsConfig};
 use crate::lifecycle::Removal;
-use crate::model::{Space, Workspace};
+use crate::model::{Access, Space, Workspace, WorktreeAccess};
 use crate::notifications::AlertKind;
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::scope::Caller;
@@ -35,8 +35,9 @@ fn selector(workspace: &Workspace) -> SpaceSelector {
 /// them.
 async fn read_names(manager: &Fixture, id: &SpaceId) -> Vec<String> {
     let space = manager.spaces.space_by_id(id).await.unwrap();
-    (space.reads.iter())
-        .map(|read| read.name.to_string())
+    (space.accesses.iter())
+        .filter(|access| access.access == Access::Read)
+        .map(WorktreeAccess::name)
         .collect()
 }
 
@@ -68,21 +69,22 @@ async fn a_space_reads_each_worktree_it_names_with_its_path() {
         .await
         .unwrap();
     let read: Vec<_> = (read.iter())
-        .map(|read| (read.name.to_string(), read.path.clone()))
+        .map(|read| (read.name(), read.worktree.path.clone()))
         .collect();
     assert_eq!(
         read,
         [
-            ("docs".into(), docs.path.clone()),
-            ("fix".into(), fix.path.clone())
+            ("fix".into(), fix.path.clone()),
+            ("docs".into(), docs.path.clone())
         ]
     );
     // Reading one again changes nothing; the workspace lists its reader.
     (manager.spaces.read(&*manager, &chat.id, &[selector(&fix)]))
         .await
         .unwrap();
-    assert_eq!(read_names(&manager, &chat.id).await, ["docs", "fix"]);
-    let readers = manager.spaces.readers(&fix.id).await.unwrap();
+    assert_eq!(read_names(&manager, &chat.id).await, ["fix", "docs"]);
+    let worktree = &fix.repository.worktree.id;
+    let readers = manager.spaces.readers(worktree).await.unwrap();
     assert_eq!(readers.len(), 1);
     assert_eq!(readers[0].id, chat.id);
 }
@@ -97,7 +99,7 @@ async fn a_space_reads_neither_itself_nor_a_space_without_a_worktree() {
         .read(&*manager, &fix.id, &own)
         .await
         .unwrap_err();
-    assert!(error.to_string().contains("its own worktree"), "{error}");
+    assert!(error.to_string().contains("writes the worktree"), "{error}");
     let chat_read = [SpaceSelector::id(&chat.id)];
     let read = manager.spaces.read(&*manager, &fix.id, &chat_read);
     assert!(read.await.is_err());
@@ -143,9 +145,7 @@ async fn a_recorded_start_reads_what_is_left_and_warns_of_a_worktree_gone_since(
     remove(&manager, &fix).await;
     let both = [selector(&fix), selector(&docs)];
     let (read, warnings) = (manager.spaces.read_for_start(&*manager, &chat.id, &both)).await;
-    let read: Vec<_> = (read.unwrap().iter())
-        .map(|read| read.name.to_string())
-        .collect();
+    let read: Vec<_> = read.unwrap().iter().map(WorktreeAccess::name).collect();
     assert_eq!(read, ["docs"]);
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].contains(fix.id.as_str()), "{}", warnings[0]);

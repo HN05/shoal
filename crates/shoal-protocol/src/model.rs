@@ -65,9 +65,9 @@ pub use repositories::{
 pub use restarts::{AgentRestart, RestartOutcome, RestartWait};
 pub use resumes::{AgentResume, ResumeOutcome};
 pub use spaces::{
-    Everywhere, EverywherePart, HiddenSpaces, Instead, Located, ModeSpace, Nothing, Offer,
-    ReadWorktree, Reads, RefWorktree, Renamed, RenamedSpace, Reparented, RepositoryPart, Space,
-    SpaceMode, SpaceOffer, SpaceRef, SpaceRepository, SpaceTarget, SpaceTask, Spaces, Workdir,
+    Everywhere, EverywherePart, HiddenSpaces, Instead, Located, ModeSpace, Nothing, Offer, Reads,
+    RefWorktree, Renamed, RenamedSpace, Reparented, RepositoryPart, Space, SpaceMode, SpaceOffer,
+    SpaceRef, SpaceRepository, SpaceTarget, SpaceTask, Spaces, Workdir,
 };
 pub use sync::{CheckoutSync, SyncedRepository};
 pub use workspaces::{
@@ -75,4 +75,4 @@ pub use workspaces::{
     PreparationWait, Refreshed, StartingCommit, Workspace, WorkspaceRef, WorkspaceUsage, Worktree,
     keyed_as, no_branch,
 };
-pub use worktrees::WorktreeRef;
+pub use worktrees::{Access, WorktreeAccess, WorktreeRef, Writer};

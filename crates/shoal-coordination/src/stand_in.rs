@@ -235,12 +235,19 @@ impl Fixture {
         space.narrowing = narrowing.unwrap();
     }
 
-    /// Record that the space `reader` reads `read`, which may name a space
-    /// that is gone.
-    pub(crate) fn reads(&self, reader: &SpaceId, read: shoal_protocol::model::ReadWorktree) {
+    /// Record that the space `reader` reads the worktree at `path` that the
+    /// space `writer` writes, which may be gone.
+    pub(crate) fn reads(&self, reader: &SpaceId, writer: &SpaceId, path: &std::path::Path) {
+        let read: shoal_protocol::model::WorktreeAccess =
+            serde_json::from_value(serde_json::json!({
+                "worktree": {"id": writer, "number": 1, "path": path},
+                "access": "read",
+                "writers": [{"id": writer, "number": 99, "name": writer}],
+            }))
+            .unwrap();
         let mut spaces = self.recorded.0.spaces.lock().unwrap();
         let space = spaces.iter_mut().find(|space| space.id == *reader).unwrap();
-        space.reads.push(read);
+        space.accesses.push(read);
     }
 
     /// The space `id`, as the daemon reads it.

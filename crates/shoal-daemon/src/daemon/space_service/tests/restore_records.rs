@@ -91,5 +91,7 @@ async fn converting_a_read_workspace_into_a_chat_keeps_its_reader_reading_nothin
     .unwrap();
 
     let reader = manager.spaces.space_by_id(&reader.id).await.unwrap();
-    assert!(reader.reads.is_empty(), "{:?}", reader.reads);
+    let reads =
+        (reader.accesses.iter()).filter(|access| access.access == crate::model::Access::Read);
+    assert_eq!(reads.count(), 0, "{:?}", reader.accesses);
 }

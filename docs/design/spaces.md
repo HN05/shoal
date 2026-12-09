@@ -1143,19 +1143,36 @@ both transcripts with the tool of each.
 Switching tools automatically on a usage limit is a proposal for a later
 change.
 
+## Worktree access
+
+A worktree is a record of its own, with an ID and a number that no other
+worktree here holds. A space reaches a worktree through its access to it:
+`read` or `write`, each with or without a hold, which keeps the worktree.
+A space has at most one access to a worktree, and a worktree is open to any
+number of spaces. A start gives its new space write access to the worktree
+it creates, with a hold, and the space's agent works there. Until what
+lives in a worktree is keyed by the worktree, a start keys the worktree
+with its space's ID.
+
+A record of the spaces' `worktree_accesses` kind keeps each access, and goes
+with its space or its worktree. A space's record lists its accesses, each
+with the worktree's number and path and the spaces that write it.
+
 ## Readers
 
-Reading another space's worktree is a relation between two spaces, not a
-kind of space. Any space may read the worktree of a ready workspace on its
-machine. `shoal read` and `shoal unread` change what the caller's space, or
-the one `--space` names, reads, and `shoal start --read` sets it at the start.
+Read access to another space's worktree is a relation, not a kind of space.
+Any space may read the worktree of a ready workspace on its machine.
+`shoal read` and `shoal unread` change what the caller's space, or the one
+`--space` names, reads, and `shoal start --read` sets it at the start. A
+space that writes a worktree reads it already, and `shoal read` refuses it.
 
 ### What a reader gets
 
 A reader keeps its own working directory: its worktree, else its
-repository's checkout, else `root_dir`. Its agent tool gets each worktree it
-reads as a readable directory, through the `add_dir` arguments the tool's
-config gives, and its rules list them with their paths. An agent that is
+repository's checkout, else `root_dir`. Its agent tool gets each other
+worktree it has access to as a directory of its own, through the `add_dir`
+arguments the tool's config gives, and its rules list the worktrees it
+reads with their paths and the spaces that write them. An agent that is
 running gets a new directory when it next starts.
 
 A reader changes nothing in a space it reads. Its scope reads that space, so
@@ -1173,20 +1190,14 @@ keep the reader.
 
 ### When reading ends
 
-A space that loses its worktree on its machine ends every reading of it: its
-removal, its conversion into a space without a worktree, and its move to
-another machine. Each reader's agent hears of it. Nothing removes, moves or
-keeps a reader for the space it reads, and a reader keeps nothing from
-cleanup.
+A space that loses its worktree on its machine ends every read access to
+it: its removal, its conversion into a space without a worktree, and its
+move to another machine. Each reader's agent hears of it. Nothing removes,
+moves or keeps a reader for the space it reads, and read access without a
+hold keeps nothing from cleanup.
 
-A reader that is removed or moved ends its own reading. Its restore and its
+A reader that is removed or moved ends its own access. Its restore and its
 move bring none back.
-
-### The record
-
-A record of the `space_reads` kind keeps each reader and each workspace it
-reads, and goes with either space. A space's record lists the worktrees it
-reads, with their paths, which a launch gives the agent tool.
 
 ## The crate's boundary
 

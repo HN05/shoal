@@ -1,0 +1,39 @@
+{
+  "$defs": {
+    "Access": {
+      "enum": [
+        "read",
+        "write"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "WorktreeId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "access": {
+      "$ref": "#/$defs/Access"
+    },
+    "hold": {
+      "type": "boolean"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "worktree_id": {
+      "$ref": "#/$defs/WorktreeId"
+    }
+  },
+  "required": [
+    "space_id",
+    "worktree_id",
+    "access"
+  ],
+  "title": "StoredAccess",
+  "type": "object"
+}

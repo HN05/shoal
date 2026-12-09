@@ -9,7 +9,7 @@ use crate::{
         ui,
     },
     forge::activity::status::PrStatus,
-    model::{Completion, Head, RepositoryPart, Space, SpaceTask},
+    model::{Access, Completion, Head, RepositoryPart, Space, SpaceTask, WorktreeAccess},
     time::UnixTime,
 };
 use shoal_protocol::links::pr::RegistrationKind;
@@ -198,12 +198,14 @@ fn task_text(space: &Space, task: SpaceTask, palette: Palette) -> String {
     text.into_string()
 }
 
-/// The worktrees the space reads, each by its space's name.
+/// The worktrees the space reads, each by the names of the spaces that
+/// write it.
 fn render_reads<R: RepositoryPart>(out: &mut Text, space: &Space<R>) {
-    if !space.reads.is_empty() {
-        let reads: Vec<_> = (space.reads.iter())
-            .map(|read| read.name.as_str())
-            .collect();
+    let reads: Vec<String> = (space.accesses.iter())
+        .filter(|access| access.access == Access::Read)
+        .map(WorktreeAccess::name)
+        .collect();
+    if !reads.is_empty() {
         writeln!(out, "Reads:         {}", reads.join(", "));
     }
 }

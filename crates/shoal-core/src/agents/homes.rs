@@ -72,7 +72,7 @@ impl<'a> AgentHome<'a> {
                 repo,
                 home,
                 delivery,
-                reads: &chat.reads,
+                accesses: &chat.accesses,
             },
         }
     }
@@ -158,13 +158,18 @@ impl<'a> AgentHome<'a> {
         }
     }
 
+    /// The worktrees its space has access to besides where its agent works.
     fn read_dirs(self) -> impl Iterator<Item = PathBuf> + 'a {
-        let reads = match self {
-            Self::Workspace(workspace) => &workspace.reads,
-            Self::Chat { chat, .. } => &chat.reads,
+        let (accesses, workdir) = match self {
+            Self::Workspace(workspace) => (&workspace.accesses, &workspace.workdir),
+            Self::Chat { chat, .. } => (&chat.accesses, &chat.workdir),
         };
-        (reads.iter())
-            .map(|read| std::fs::canonicalize(&read.path).unwrap_or_else(|_| read.path.clone()))
+        (accesses.iter())
+            .map(|access| &access.worktree)
+            .filter(move |worktree| workdir.worktree().is_none_or(|own| own.id != worktree.id))
+            .map(|worktree| {
+                std::fs::canonicalize(&worktree.path).unwrap_or_else(|_| worktree.path.clone())
+            })
     }
 
     /// `name`'s command among `commands` here, with `fields` beside the
