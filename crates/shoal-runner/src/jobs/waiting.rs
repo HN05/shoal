@@ -18,6 +18,7 @@ use shoal_protocol::{
 };
 use shoal_refs::BranchName;
 
+use super::passed_over;
 use super::{
     Registration, host_labels,
     reports::{Poll, Reported},
@@ -206,18 +207,11 @@ fn forget_unlisted_jobs(
     // The forge lists a claimed job until its runner takes it.
     let claims = super::claimed::claims(tx)?;
     known.extend(super::claimed::handles_of(&claims, repository_id).cloned());
-    let passed = tx
-        .prepare("SELECT handle FROM ci_passed_jobs WHERE repository_id=?1")?
-        .query_map([repository_id], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<String>>>()?;
-    for handle in passed {
+    for handle in passed_over::handles(&tx.state(), repository_id) {
         if listed.contains(&handle) {
             known.insert(handle);
         } else {
-            tx.execute(
-                "DELETE FROM ci_passed_jobs WHERE repository_id=?1 AND handle=?2",
-                rusqlite::params![repository_id, handle],
-            )?;
+            passed_over::forget(tx, repository_id, &handle);
         }
     }
     Ok(known)

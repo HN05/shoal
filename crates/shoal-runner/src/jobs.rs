@@ -26,6 +26,7 @@ mod listing;
 mod load;
 mod memory;
 mod overrun;
+pub(crate) mod passed_over;
 mod passes;
 mod pooled;
 mod queue;

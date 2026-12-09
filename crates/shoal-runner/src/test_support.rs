@@ -28,6 +28,13 @@ pub fn stopped_jobs(state: &shoal_store::State) -> Vec<StoppedJob> {
     reruns::records::stopped(state)
 }
 
+/// How many jobs the runner left to other runners.
+pub fn passed_jobs(state: &shoal_store::State) -> usize {
+    state
+        .all::<crate::jobs::passed_over::PassedJobKind>()
+        .count()
+}
+
 /// The jobs the runner claimed, in the order it claimed them.
 pub fn claims(db: &Connection) -> Result<Vec<Claim>> {
     claimed::records::claims(db)

@@ -134,6 +134,22 @@ pub(super) fn move_stopped_jobs(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each job the runner left to other runners before
+/// its table goes.
+pub(super) fn move_passed_jobs(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT repository_id,handle FROM ci_passed_jobs")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (repository, handle): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut job = Map::new();
+        job.insert("repository_id".into(), Value::from(repository.as_str()));
+        job.insert("handle".into(), Value::from(handle.as_str()));
+        let key = Key::of(&[&repository, &handle]);
+        put_moved(db, "ci_passed_jobs", &key, None, &job)?;
+    }
+    Ok(())
+}
+
 /// The JSON object column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let value: Value = serde_json::from_str(&row.get::<_, String>(at)?)?;

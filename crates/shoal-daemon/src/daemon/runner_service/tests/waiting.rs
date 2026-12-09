@@ -178,11 +178,7 @@ async fn waiting_jobs_join_the_queue_linked_to_their_workspace_until_the_forge_d
     listed.lock().unwrap().clear();
     refresh_waiting_jobs(&manager).await;
     assert!(jobs(&manager).await.is_empty());
-    let passed: i64 = manager
-        .store
-        .read(|db| Ok(db.query_row("SELECT count(*) FROM ci_passed_jobs", [], |row| row.get(0))?))
-        .await
-        .unwrap();
+    let passed = shoal_runner::test_support::passed_jobs(&manager.store.state());
     assert_eq!(passed, 0);
 }
 

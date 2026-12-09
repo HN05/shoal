@@ -87,11 +87,12 @@ impl Runner {
         if !wanted.iter().all(|label| labels.contains(label)) {
             return Ok(false);
         }
-        let (id, handle) = (repository.id.clone(), job.job.handle.clone());
-        let passed = (self.store)
-            .read(move |db| super::queue::passed_over(db, &id, &handle))
-            .await?;
-        Ok(!passed)
+        let state = self.store.state();
+        Ok(!super::queue::passed_over(
+            &state,
+            &repository.id,
+            &job.job.handle,
+        ))
     }
 
     /// The job of `task`, which waits in the hub's pool, as this machine

@@ -1,9 +1,8 @@
 //! The runner's entries in the agent queue.
 use anyhow::Result;
-use rusqlite::params;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::QueuedJob;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use crate::{Runner, daemon::Records};
 
@@ -52,25 +51,14 @@ pub(super) fn pass_over(
     (repository, handle): (&RepositoryId, &str),
     space: Option<&SpaceId>,
 ) -> Result<()> {
-    tx.execute(
-        "INSERT OR IGNORE INTO ci_passed_jobs(repository_id,handle) VALUES (?1,?2)",
-        params![repository, handle],
-    )?;
+    super::passed_over::pass(tx, repository, handle);
     remove_job_spaces(records, tx, space)
 }
 
 /// Whether the runner passed `repository`'s job `handle` over, leaving it
 /// to other runners while the forge lists it.
-pub(super) fn passed_over(
-    db: &rusqlite::Connection,
-    repository: &RepositoryId,
-    handle: &str,
-) -> Result<bool> {
-    shoal_store::exists(
-        db,
-        "SELECT 1 FROM ci_passed_jobs WHERE repository_id=?1 AND handle=?2",
-        params![repository, handle],
-    )
+pub(super) fn passed_over(state: &State, repository: &RepositoryId, handle: &str) -> bool {
+    super::passed_over::passed(state, repository, handle)
 }
 
 /// Remove the spaces of jobs that left the queue unclaimed. A claim keeps
