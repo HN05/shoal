@@ -1,0 +1,27 @@
+[package]
+name = "shoal-selectors"
+version = "0.1.0"
+description = "The selector language that names Shoal's entities, such as s12, pr42 or r12/ci2765"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+# CI checks that it builds for wasm32-unknown-unknown, for clients that parse
+# selectors in a browser.
+[package.metadata.shoal]
+wasm32 = true
+
+[dependencies]
+schemars.workspace = true
+serde.workspace = true
+shoal-ids.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true
+shoal-core = { workspace = true, features = ["test-support"] }
+shoal-ids = { workspace = true, features = ["test-support"] }

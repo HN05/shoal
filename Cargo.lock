@@ -4284,6 +4284,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "shoal-selectors"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "shoal-core",
+ "shoal-ids",
+]
+
+[[package]]
 name = "shoal-skills"
 version = "0.27.3"
 dependencies = [

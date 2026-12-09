@@ -1,0 +1,61 @@
+use proptest::prelude::*;
+use shoal_core::test_support::properties;
+
+use super::*;
+
+const SPACE: Position = Position::of(&[Kind::Space]);
+const BLOCKER: Position = Position::of(&[Kind::Space, Kind::Issue, Kind::Pr, Kind::Ci]);
+
+proptest! {
+    #![proptest_config(properties::config())]
+
+    #[test]
+    fn a_bare_number_names_the_one_kind_a_position_takes(
+        kind in proptest::sample::select(Kind::ALL.to_vec()),
+        number in 0u64..100_000,
+    ) {
+        let position = Position::of(std::slice::from_ref(Kind::ALL.iter().find(|k| **k == kind).unwrap()));
+        let bare = position.parse(&number.to_string()).unwrap();
+        let prefixed = format!("{}{number}", kind.prefix());
+        prop_assert_eq!(position.parse(&prefixed), Ok(bare));
+    }
+
+    #[test]
+    fn a_selector_of_a_kind_that_fits_is_taken(
+        selector in crate::selectors::tests::selector(),
+    ) {
+        let position = Position::of(&Kind::ALL);
+        prop_assert_eq!(position.parse(&selector.to_string()), Ok(selector));
+    }
+}
+
+#[test]
+fn a_bare_number_where_several_kinds_fit_is_refused_naming_each_form() {
+    let refusal = BLOCKER.parse("12").unwrap_err();
+    assert!(matches!(&refusal, Refusal::NoKind { kinds, .. } if kinds == BLOCKER.kinds()));
+    let message = refusal.to_string();
+    assert!(message.contains("s12, i12, pr12 or ci12"), "{message}");
+}
+
+#[test]
+fn a_selector_of_another_kind_is_refused_naming_the_right_form() {
+    let refusal = SPACE.parse("pr12").unwrap_err();
+    assert_eq!(
+        refusal,
+        Refusal::Kind {
+            text: "pr12".into(),
+            given: Kind::Pr,
+            number: 12,
+            kinds: vec![Kind::Space],
+        }
+    );
+    let message = refusal.to_string();
+    assert!(message.contains("say s12"), "{message}");
+}
+
+#[test]
+fn an_owned_item_keeps_its_owner_where_it_fits() {
+    let position = Position::of(&[Kind::Thread]);
+    assert_eq!(position.parse("s3/t2").unwrap().to_string(), "s3/t2");
+    assert_eq!(position.parse("2").unwrap().to_string(), "t2");
+}

@@ -316,6 +316,10 @@ dependencies = [
 [shoal-schedule]
 dependencies = ["shoal-ids", "shoal-protocol", "shoal-time"]
 
+[shoal-selectors]
+dependencies = ["shoal-ids"]
+dev-dependencies = ["shoal-core"]
+
 [shoal-skills]
 dependencies = [
     "shoal-core",
