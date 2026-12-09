@@ -96,11 +96,10 @@
 
 # [machine.overload.memory]
 # enabled = true
-# Linux: RAM and disk swap in use, excluding reclaimable cache, stops at once, and
-# every task stalled on memory stops once sustained; macOS uses native critical
-# pressure.
+# Linux: RAM in use, excluding reclaimable cache, stops at once, and every task
+# stalled on memory stops once sustained; macOS uses native critical pressure.
 # used_percent = 95
-# stall_percent = 10
+# stall_percent = 7
 # sustained_seconds = 10
 
 # [machine.overload.cpu]
@@ -122,7 +121,7 @@
 # enabled = true
 # Require headroom for a full minute; restart agents one at a time.
 # memory_used_percent = 80
-# memory_stall_percent = 2
+# memory_stall_percent = 1
 # cpu_used_percent = 75
 # sustained_seconds = 60
 
@@ -131,7 +130,7 @@
 # enabled = true
 # Linux usage and stall; macOS warns at native warning pressure.
 # memory_used_percent = 85
-# memory_stall_percent = 10
+# memory_stall_percent = 3
 # cpu_used_percent = 80
 # cpu_sustained_seconds = 60
 # disk_free_gib = 10
