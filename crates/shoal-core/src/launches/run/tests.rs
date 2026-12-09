@@ -8,7 +8,6 @@ use shoal_protocol::launches::SpaceChoice;
 
 const RUN: &str = "https://forge.example/team/app/actions/runs/2765";
 
-/// A run of `release.yml` on `branch`, for the PR `pull` if any.
 fn run(branch: Option<&str>, pull: Option<u64>) -> Run {
     Run {
         id: RunId::new(9),
@@ -25,8 +24,6 @@ fn run(branch: Option<&str>, pull: Option<u64>) -> Run {
     }
 }
 
-/// A launch on `RUN`, positionally or with `--ci`, as `change` sets the
-/// rest.
 fn launch(flagged: bool, change: impl FnOnce(&mut Launch)) -> Launch {
     let mut launch = Launch::default();
     match flagged {

@@ -1,8 +1,6 @@
 use super::*;
 use shoal_protocol::launches::{ItemChoice, SpaceChoice};
 
-/// A workspace's start without a branch begins as a chat, which takes no
-/// base, so the base is refused before the agent picker asks.
 #[test]
 fn a_base_without_a_branch_is_refused_before_the_agent_picker() {
     let based = Launch {
@@ -18,8 +16,6 @@ fn a_base_without_a_branch_is_refused_before_the_agent_picker() {
     ensure_branch_takes(&branched).unwrap();
 }
 
-/// A start that names only its repository, positionally or with `--repo`,
-/// leaves its source to the picker.
 #[test]
 fn a_repository_alone_leaves_the_source_to_the_picker() {
     let positional = Launch {
@@ -44,9 +40,6 @@ fn a_repository_alone_leaves_the_source_to_the_picker() {
     assert!(!names_nothing(&run));
 }
 
-/// A start in an existing workspace, which has its branch, keeps what
-/// only a workspace takes, such as a blocker, even where nothing checked
-/// it first.
 #[test]
 fn a_start_in_an_existing_workspace_keeps_its_blockers() {
     let in_workspace = Launch {

@@ -9,18 +9,15 @@ use crate::{
     start_plan::Creation,
 };
 
-/// The longest branch an issue names, and the most title words it takes.
 const BRANCH_NAME_LEN: usize = 32;
 const BRANCH_NAME_WORDS: usize = 3;
-/// Title words that add length without naming the issue.
 const FILLER_WORDS: &[&str] = &[
     "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it", "its", "of",
     "on", "or", "s", "that", "the", "this", "to", "when", "with",
 ];
 
-/// The branch of issue `number` titled `title`, `<number>-<words>`: up to
-/// three title words, or `issue-<number>` when the title has none, so a
-/// bare number is never mistaken for a revision.
+/// `issue-<number>` when the title has no words, so a bare number is never
+/// mistaken for a revision.
 pub fn issue_branch(number: u64, title: &str) -> String {
     let words = title_words(title);
     if words.is_empty() {
@@ -42,7 +39,6 @@ pub fn issue_branch(number: u64, title: &str) -> String {
     name
 }
 
-/// The first lowercase ASCII words of `title` that name the issue.
 fn title_words(title: &str) -> Vec<String> {
     title
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -53,8 +49,6 @@ fn title_words(title: &str) -> Vec<String> {
         .collect()
 }
 
-/// Refuse what `creation` asks of a branch when it opens `pull`, a PR from
-/// a fork, whose head opens at a commit in a workspace Shoal places.
 pub fn ensure_fork_opens(pull: &PullRequest, creation: &Creation) -> Result<()> {
     ensure!(
         creation.path.is_none() && creation.git_profile.is_none() && creation.base.is_none(),

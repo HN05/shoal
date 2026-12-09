@@ -10,7 +10,6 @@ fn settings(global: &str) -> Effective {
         .unwrap()
 }
 
-/// A launch in `mode` whose agent is told `task`.
 fn told(mode: ModeName, task: &[&str]) -> Launch {
     Launch {
         mode: Some(mode),
@@ -19,8 +18,6 @@ fn told(mode: ModeName, task: &[&str]) -> Launch {
     }
 }
 
-/// How the user's terminal, `attended` or not, places the agent of
-/// `launch` run here, under the global config `global`.
 fn here(global: &str, launch: &Launch, attended: bool, focus: bool) -> Placing {
     let terminal = Terminal {
         here: true,
@@ -72,7 +69,6 @@ fn the_focus_setting_starts_an_agent_on_an_issue_at_once() {
     };
     assert!(here(FOCUSED, &issue, true, false).now);
     assert!(!here("", &issue, true, false).now);
-    // The built-in plan mode focuses its launches.
     let plan = Launch {
         mode: Some(ModeName::PLAN),
         ..issue
@@ -104,8 +100,6 @@ fn a_workspaces_linked_issue_prompts_its_worker_as_a_named_one_does() {
     assert!(!waits(start(true)));
 }
 
-/// `--here` keeps the agent on this machine; a terminal without a host that
-/// opens places beside it runs it here too, and the hub may still place it.
 #[test]
 fn a_start_here_stays_on_this_machine() {
     let launch = told(ModeName::DEFAULT, &["fix it"]);
@@ -128,8 +122,6 @@ fn the_user_waits_for_an_orchestrate_chat_on_no_task_only_when_attended() {
     assert!(!here("", &chat, false, false).now);
 }
 
-/// A scoped caller's start never skips the queue, and leaves the caller
-/// unless `--here` keeps it.
 #[test]
 fn a_scoped_callers_start_queues_and_leaves_it() {
     let launch = told(ModeName::DEFAULT, &[]);
@@ -146,7 +138,6 @@ fn a_scoped_callers_start_queues_and_leaves_it() {
     assert_eq!(placed("", &launch, &left, false).attach, None);
 }
 
-/// A start that leaves its caller has nothing to focus.
 #[test]
 fn a_detached_start_refuses_focus() {
     let launch = told(ModeName::DEFAULT, &[]);
@@ -171,7 +162,6 @@ fn a_detached_start_refuses_focus() {
     assert!(refused.to_string().contains("--focus"), "{refused}");
 }
 
-/// A start on another machine shows its agent here when `--here` asks.
 #[test]
 fn a_start_elsewhere_is_shown_here_when_asked() {
     let launch = Launch {
@@ -189,8 +179,6 @@ fn a_start_elsewhere_is_shown_here_when_asked() {
     assert_eq!(detached.attach, None);
 }
 
-/// The machine a caller's machine forwarded the start to places it as that
-/// caller would, for an agent on another machine.
 #[test]
 fn a_forwarded_start_is_placed_as_one_elsewhere() {
     let launch = Launch {
@@ -201,8 +189,6 @@ fn a_forwarded_start_is_placed_as_one_elsewhere() {
     assert!(shown.elsewhere && shown.now);
 }
 
-/// A start its caller leaves to the daemon carries why no host would start
-/// its agent in the background; one the caller runs carries nothing.
 #[test]
 fn a_start_left_to_the_daemon_carries_its_background_refusal() {
     let launch = told(ModeName::DEFAULT, &[]);

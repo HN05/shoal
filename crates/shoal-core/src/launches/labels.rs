@@ -1,19 +1,13 @@
-//! The mode the labels of the issue or PR a launch names call for, among
-//! the modes that start the spaces its arguments other than the mode fit.
 use anyhow::Result;
 use shoal_protocol::launches::{LabelledMode, Launch, SeveralModes};
 
 use super::{fit::fit, named_issue, named_pull};
 use crate::config::modes::{ModeName, ModeShapes};
 
-/// Whether `launch` names the issue or PR whose labels may call for its
-/// mode.
 pub fn names_item(launch: &Launch) -> Result<bool> {
     Ok(named_pull(launch).is_some() || named_issue(launch)?.is_some())
 }
 
-/// Each of `modes` with a label, by name with its label, that starts the
-/// spaces `launch` [fits](fit).
 pub fn labelled<'a>(launch: &Launch, modes: &'a ModeShapes) -> Result<Vec<(&'a str, &'a str)>> {
     let fit = fit(launch)?;
     Ok((modes.iter())
@@ -22,9 +16,6 @@ pub fn labelled<'a>(launch: &Launch, modes: &'a ModeShapes) -> Result<Vec<(&'a s
         .collect())
 }
 
-/// The mode the `labels` of the issue or PR `item` names call for among
-/// `modes`, each by name with the label it has: the one mode whose label
-/// it carries, or the several whose labels it carries.
 pub fn labelled_mode<'a>(
     item: String,
     modes: impl IntoIterator<Item = (&'a str, &'a str)>,

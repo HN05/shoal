@@ -27,8 +27,6 @@ fn an_items_labels_name_its_mode() {
     );
 }
 
-/// Only the labels of modes that start the space the other arguments fit
-/// count: a PR starts in a workspace, so a chat mode's label is no call.
 #[test]
 fn only_modes_that_fit_the_arguments_count_their_labels() {
     let shape = |worktree, label: &str| ModeShape {

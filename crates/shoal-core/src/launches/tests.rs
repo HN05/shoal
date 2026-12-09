@@ -1,7 +1,6 @@
 use super::*;
 use shoal_protocol::launches::{Setup, SpaceChoice};
 
-/// A launch with `target` as its positional argument, as `change` sets the rest.
 fn launch(target: Option<&str>, change: impl FnOnce(&mut Launch)) -> Launch {
     let mut launch = Launch {
         target: target.map(|target| target.parse().unwrap()),
@@ -11,7 +10,6 @@ fn launch(target: Option<&str>, change: impl FnOnce(&mut Launch)) -> Launch {
     launch
 }
 
-/// A launch in the existing workspace 3, as `change` sets the rest.
 fn in_workspace(change: impl FnOnce(&mut Launch)) -> Launch {
     launch(None, |launch| {
         launch.in_workspace = Some(SpaceChoice::Space("3".parse().unwrap()));
@@ -31,8 +29,6 @@ fn a_start_refuses_flags_its_kind_of_space_cannot_use() {
         launch.name = Some("talk".into());
     });
     chat(talk).unwrap();
-    // A chat's agent waits for a slot and for its blockers as a workspace's
-    // does, and starts from a fork in the chat's own directory.
     chat(launch(Some("repo"), |launch| {
         launch.now = true;
         launch.blockers = vec!["12".into()];
@@ -57,11 +53,9 @@ fn a_start_refuses_flags_its_kind_of_space_cannot_use() {
             launch(Some("repo"), |l| l.skip_setup = true),
             "--skip-setup",
         ),
-        // A new chat has no stopped agent to replace.
         (launch(Some("repo"), |l| l.replace = true), "--replace"),
     ];
     for (launch, flag) in unfit {
-        // The refusal names the flag and what the space lacks.
         let error = chat(launch).unwrap_err().to_string();
         assert!(
             error.starts_with(&format!("{flag} ")) && error.contains("without a worktree"),
@@ -89,7 +83,6 @@ fn a_workspaces_worker_refuses_what_only_a_new_space_takes() {
     }))
     .unwrap();
     worker(in_workspace(|launch| launch.now = true)).unwrap();
-    // The issue's refusal names the command that links it to the workspace.
     let error = worker(in_workspace(|launch| launch.issue = issue("7")))
         .unwrap_err()
         .to_string();
@@ -126,8 +119,6 @@ fn a_start_in_a_workspace_refuses_what_no_role_takes_before_its_picker() {
             change(launch);
         })
     };
-    // --in starts the workspace's own agent, so what only a new space takes
-    // is refused before the picker too, in any mode.
     ensure_in_fits(&current(|launch| launch.mode = Some(ModeName::DEFAULT))).unwrap();
     let refused: [fn(&mut Launch); 6] = [
         |launch| launch.mode = Some(ModeName::SETUP),
@@ -144,7 +135,6 @@ fn a_start_in_a_workspace_refuses_what_no_role_takes_before_its_picker() {
         let launch = current(change);
         assert!(ensure_in_fits(&launch).is_err(), "{launch:?}");
     }
-    // Without --in, the start's own checks decide.
     ensure_in_fits(&launch(Some("repo"), |l| l.mode = Some(ModeName::SETUP))).unwrap();
 }
 
@@ -226,9 +216,7 @@ fn the_arguments_other_than_the_mode_decide_whether_they_need_a_worktree() {
     assert_eq!(fits("repo", |l| l.base = Some("main".into())), workspace);
     assert_eq!(fits("https://forge.example/o/r/pulls/8", |_| ()), workspace);
     assert_eq!(fits("repo", |l| l.pr = issue("8")), workspace);
-    // Only a workspace's worker replaces an agent.
     assert_eq!(fits("repo", |l| l.replace = true), workspace);
-    // A name, --now and blockers fit either space.
     assert_eq!(fits("repo", |l| l.name = Some("talk".into())), None);
     assert_eq!(fits("repo", |l| l.now = true), None);
     assert_eq!(fits("repo", |l| l.blockers = vec!["12".into()]), None);
@@ -244,7 +232,6 @@ fn a_start_names_a_pr_with_pr_or_a_link() {
     );
     assert_eq!(named(launch(Some(url), |_| ())).as_deref(), Some(url));
     assert_eq!(named(launch(Some("8"), |_| ())), None);
-    // Beside --pr, a positional number names the repository.
     let target = decided_target(&launch(Some("8"), |l| l.pr = issue("9"))).unwrap();
     assert_eq!(target, Some(StartTarget::Repository("8".into())));
 }
@@ -294,8 +281,6 @@ fn only_a_setup_starts_in_the_setup_mode() {
     ensure_mode_fits(&start, &ModeName::PLAN).unwrap();
 }
 
-/// A start names its repository by name, by a link into it or by a copy;
-/// a bare issue number names none, but beside a branch it is a repository.
 #[test]
 fn a_start_names_its_repository_unless_it_gives_only_an_issue_number() {
     let names = |target: &str, branch: Option<&str>| {

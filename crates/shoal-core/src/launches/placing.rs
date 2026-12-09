@@ -1,5 +1,3 @@
-//! Whether the caller of a start runs or attaches to its agent, from what
-//! its terminal reports and the settings the start runs under.
 use anyhow::{Result, ensure};
 use shoal_protocol::launches::{
     Launch, StartTarget,
@@ -12,39 +10,25 @@ use crate::{
     terminal::Placement,
 };
 
-/// The start to place.
 #[derive(Debug, Clone, Copy)]
 pub struct Start<'a> {
     pub launch: &'a Launch,
     pub mode: &'a ModeName,
-    /// The agent it starts, else none, as for a workspace without one.
     pub agent: Option<&'a Agent>,
-    /// The existing workspace it goes into links an issue, which prompts
-    /// the agent where the launch names nothing to start on.
     pub issue_linked: bool,
 }
 
-/// The caller a start is placed for.
 #[derive(Debug, Clone, Copy)]
 pub struct Calling<'a> {
     pub terminal: &'a Terminal,
-    /// It starts agents in its own terminal, as the user's does: only such
-    /// a caller places agents beside it, runs one that runs its own way, or
-    /// skips the queue for one the user waits for.
     pub starts_in_its_terminal: bool,
-    /// Why no host would start the agent in the background, which a start
-    /// that [`leaves`] its caller probes.
     pub background_refused: Option<&'a str>,
 }
 
-/// Whether a start leaves the caller of `terminal`, so the daemon starts its
-/// agent: `--here` keeps it, as does the user's terminal.
 pub fn leaves(terminal: &Terminal, starts_in_its_terminal: bool) -> bool {
     !terminal.here && !(starts_in_its_terminal && terminal.attended)
 }
 
-/// How the caller `calling` runs or attaches to the agent of `start`, under
-/// `settings`.
 pub fn placing(settings: &Effective, calling: Calling, start: Start) -> Result<Placing> {
     let Calling {
         terminal,
@@ -92,20 +76,13 @@ pub fn placing(settings: &Effective, calling: Calling, start: Start) -> Result<P
     Ok(placing)
 }
 
-/// What placing reads of the caller.
 struct Caller<'a> {
     terminal: &'a Terminal,
-    /// The agent runs its own way in the caller, outside Shoal's terminal
-    /// hosts.
     own_way: bool,
-    /// The user is on the caller's terminal.
     user: bool,
-    /// The start leaves the caller: the daemon starts its agent unless
-    /// `--here` keeps it.
     leaves: bool,
 }
 
-/// `None` leaves the agent's start to the daemon.
 fn attach(settings: &Effective, caller: &Caller, start: Start) -> Option<Attach> {
     if runs_elsewhere(start.launch) {
         return None;
@@ -131,8 +108,6 @@ fn attach(settings: &Effective, caller: &Caller, start: Start) -> Option<Attach>
     }
 }
 
-/// Whether the host serving the terminal opens places beside it. A process
-/// in a place a host opened for it, or on no terminal, keeps work in place.
 fn opens_beside(settings: &Effective, terminal: &Terminal) -> bool {
     if terminal.in_place || !terminal.attended {
         return false;
@@ -141,25 +116,15 @@ fn opens_beside(settings: &Effective, terminal: &Terminal) -> bool {
     host.places().is_some()
 }
 
-/// Whether the agent runs on another machine than its caller's: one the
-/// launch names, or the one its caller's machine forwarded it to.
 fn runs_elsewhere(launch: &Launch) -> bool {
     launch.machine.is_some() || launch.forwarded.is_some()
 }
 
-/// Whether a start on another machine attaches this terminal to its agent
-/// there: `--here` asks for it, or the user waits for it as for one here.
-/// A caller the start leaves, and an agent that runs its own way, wait for
-/// nothing.
 fn shown_elsewhere(settings: &Effective, caller: &Caller, start: Start) -> bool {
     let attended = caller.user && !caller.own_way;
     caller.terminal.here || waited_for(settings, attended, caller.terminal, start)
 }
 
-/// Whether the user waits for the agent of a start, which then skips the
-/// queue: one that opens focused, as `--focus`, the `focus` setting or an
-/// agent that waits for input focuses it. Without `--focus`, only an
-/// `attended` caller waits, and not for a start that waits for other work.
 fn waited_for(settings: &Effective, attended: bool, terminal: &Terminal, start: Start) -> bool {
     let requested = terminal.focus.then_some(Placement::Focus);
     let placement = Placement::of(settings, start.mode, requested, waits(start));
@@ -167,8 +132,6 @@ fn waited_for(settings: &Effective, attended: bool, terminal: &Terminal, start: 
         && (terminal.focus || (attended && start.launch.blockers.is_empty()))
 }
 
-/// Whether the agent waits for the user's input: it starts on no issue,
-/// task or prompt, nor on the issue of the workspace it goes into.
 fn waits(start: Start) -> bool {
     let launch = start.launch;
     let on_issue = start.issue_linked
