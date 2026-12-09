@@ -315,24 +315,27 @@ module pool_jobs {
 
   // `m` gives back at once a job it claimed that waits here and cannot
   // start: it goes dark, or its permit pool filled between the grant and
-  // the runner's claim. It takes the entry out here first
+  // the runner's claim. It gives back a job it queued itself as it waits,
+  // since no bid held room for it. It takes the entry out here first
   // (`drop_claimed_job`).
   action dropClaimed(m: str): bool = all {
     Set(Claimed, Won, Queued).contains(st.step.get(m)),
     st.entry.get(m) == InQueue,
-    or { st.dark.get(m), st.permitsFull.get(m) },
+    or { st.dark.get(m), st.permitsFull.get(m), st.step.get(m) == Queued },
     st' = setEntry(st, m, NoEntry, 0),
   }
 
   // `m` gives the job back to the pool, which keeps its number, and
-  // forgets its claim (`release_job`): one that left its queue, or a bid or
-  // a grant not queued yet as `m` goes dark.
+  // forgets its claim (`release_job`): one that left its queue, a bid or a
+  // grant not queued yet as `m` goes dark, or a claim not queued yet whose
+  // grant the hub no longer holds.
   action release(m: str): bool = all {
     st.hubUp,
     st.entry.get(m) == NoEntry,
     or {
       Set(Won, Queued).contains(st.step.get(m)),
       Set(Bidding, Claimed).contains(st.step.get(m)) and st.dark.get(m),
+      st.step.get(m) == Claimed and st.row != Granted(m),
     },
     st' = { ...st,
       row: if (st.row == Recorded(m) or st.row == Granted(m)) Waiting else st.row,
@@ -587,8 +590,8 @@ module pool_jobs {
       .expect(st.row == NoRow and st.number == 0)
 
   // A job a machine queued while the hub was away goes to the pool with its
-  // space and number once the hub answers, as that machine's claim, which
-  // it gives back to the pool as any job it claimed.
+  // space and number once the hub answers, as that machine's claim. While
+  // it waits there, the machine gives it back, so the machines bid for it.
   run aJobQueuedWithoutTheHubGoesToThePoolTest =
     init
       .then(hubGoes)
@@ -598,10 +601,28 @@ module pool_jobs {
       .then(reportListed("m1"))
       .expect(st.row == Recorded("m1") and st.number == 1 and st.entry.get("m1") == InQueue)
       .then(keepClaim("m1"))
-      .then(goDark("m1"))
       .then(dropClaimed("m1"))
       .then(release("m1"))
       .expect(st.row == Waiting and st.number == 1 and invariants)
+      .then(readReport("m2"))
+      .then(reportListed("m2"))
+      .then(bid("m2"))
+      .then(grant("m2"))
+      .then(queueWon("m2"))
+      .expect(st.space.get("m2") == 1 and invariants)
+
+  // A grant whose job leaves the pool before its machine queued it frees
+  // the room its claim held.
+  run aGrantWhoseJobLeftFreesItsRoomTest =
+    init
+      .then(readReport("m1"))
+      .then(reportListed("m1"))
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(runCancelled)
+      .then(reportUnlisted("m1"))
+      .then(release("m1"))
+      .expect(st.step.get("m1") == NoClaim and jobsIn(st, "m1") == 0 and invariants)
 
   // A job a machine queued while the hub was away, whose report's reply
   // never came, keeps no claim there; once its start fails, the machine's

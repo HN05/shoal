@@ -41,11 +41,12 @@ pub(super) enum Settle {
 
 /// What this machine knows of the grants the hub holds for it: each
 /// granted space, with the user's logins its grant carries.
+#[derive(Default)]
 pub(super) struct Grants(pub(super) HashMap<SpaceId, Vec<CarriedLogin>>);
 
 impl Grants {
-    /// Whether the hub still grants this machine the start of `space`,
-    /// which then runs again here.
+    /// Whether the hub still grants this machine the task of `space`, whose
+    /// grant then runs again here.
     pub(super) fn hold(&self, space: &SpaceId) -> bool {
         self.0.contains_key(space)
     }
@@ -92,17 +93,21 @@ pub(super) enum SettleJob {
 }
 
 /// What to do about a job this machine claimed at `step`, which stands
-/// here as `job`, while the machine goes `dark` or not. A job goes back at
-/// once where it cannot start here: the machine goes dark, or its permit
-/// pool filled between its grant and its runner's claim. One that waits
-/// for room stays, since admission held room for it when it bid.
-pub(super) fn settle_job(step: Step, job: ClaimedJob, dark: bool) -> SettleJob {
+/// here as `job`, while the hub holds its grant, `granted`, or not, and the
+/// machine goes `dark` or not. A job goes back at once where it cannot start
+/// here: the machine goes dark, or its permit pool filled between its grant
+/// and its runner's claim. One it won that waits for room stays, since
+/// admission held room for it when it bid. One it queued itself goes back
+/// as it waits, since no bid held room for it.
+pub(super) fn settle_job(step: Step, job: ClaimedJob, granted: bool, dark: bool) -> SettleJob {
     match (step, job) {
         (_, ClaimedJob::Started) => SettleJob::Forget,
         // The bid or the grant settles it, as it queues the job.
-        (Step::Bidding, _) | (Step::Claimed, ClaimedJob::Gone) if !dark => SettleJob::Keep,
+        (Step::Bidding, _) if !dark => SettleJob::Keep,
+        (Step::Claimed, ClaimedJob::Gone) if granted && !dark => SettleJob::Keep,
         (Step::Bidding, _) | (_, ClaimedJob::Gone) => SettleJob::Release,
         (_, ClaimedJob::Held) => SettleJob::GiveBack,
+        (Step::Queued, ClaimedJob::Waiting) => SettleJob::GiveBack,
         (_, ClaimedJob::Waiting) if dark => SettleJob::GiveBack,
         (_, ClaimedJob::Waiting) => SettleJob::Keep,
     }

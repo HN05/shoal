@@ -60,7 +60,7 @@ impl Hub {
         // the starts it claimed, and it gives back the jobs that wait here.
         if self.going_dark() {
             self.keep_offers(daemon, Vec::new());
-            return self.settle_jobs(daemon, true).await;
+            return self.settle_jobs(daemon, &Grants::default(), true).await;
         }
         if self.this_machine(daemon).await?.is_none() {
             self.keep_offers(daemon, Vec::new());
@@ -73,8 +73,10 @@ impl Hub {
         let held = (self.grants(daemon).await?.into_iter())
             .map(|entry| (entry.task.space, entry.task.assignees))
             .collect();
-        self.settle_claims(daemon, &Grants(held)).await?;
-        self.settle_jobs(daemon, !decide::admits(&room)).await?;
+        let grants = Grants(held);
+        self.settle_claims(daemon, &grants).await?;
+        self.settle_jobs(daemon, &grants, !decide::admits(&room))
+            .await?;
         // Read again: settling confirmed some, which must not run again.
         self.record_granted_tasks(daemon).await?;
         self.refresh_offers(daemon).await
@@ -251,7 +253,7 @@ impl Hub {
     /// here, as it goes dark.
     pub(crate) async fn give_back_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         let _turn = self.pool_turn.lock().await;
-        self.settle_jobs(daemon, true).await
+        self.settle_jobs(daemon, &Grants::default(), true).await
     }
 
     /// Give back to the pool the CI job of `space` this machine claimed,
@@ -264,17 +266,20 @@ impl Hub {
     }
 
     /// Do what each CI job this machine claimed needs, as decide::settle_job
-    /// decides while the machine goes `dark` or not: keep one that waits
-    /// here, forget the claim of one admission started, and give back to
-    /// the pool one that cannot start here or left the queue here.
-    async fn settle_jobs(&self, daemon: &dyn Daemon, dark: bool) -> Result<()> {
+    /// decides where the hub holds `grants` and the machine goes `dark` or
+    /// not: keep one that waits here, forget the claim of one admission
+    /// started, and give back to the pool one that cannot start here or left
+    /// the queue here. A machine going dark gives back each job whatever the
+    /// hub grants.
+    async fn settle_jobs(&self, daemon: &dyn Daemon, grants: &Grants, dark: bool) -> Result<()> {
         let claimed = (claims::all(&self.store.state()).into_iter())
             .filter(|claimed| claimed.work != Work::Start);
         for claimed in claimed {
             let space = claimed.space;
             let settled = async {
                 let job = daemon.pooled_jobs().claimed_job(&space).await?;
-                let settle = decide::settle_job(claimed.step, job, dark);
+                let granted = grants.hold(&space);
+                let settle = decide::settle_job(claimed.step, job, granted, dark);
                 self.apply_settle_job(daemon, &space, settle).await
             };
             if let Err(error) = settled.await {

@@ -334,40 +334,52 @@ fn a_grant_carries_its_assignees_to_its_settling() {
 }
 
 #[test]
-fn a_job_that_admission_holds_after_its_claim_stays_however_long_it_waits() {
-    for step in [Step::Claimed, Step::Recorded, Step::Queued] {
-        let settled = settle_job(step, ClaimedJob::Waiting, false);
+fn a_job_it_won_that_admission_holds_after_its_claim_stays_however_long_it_waits() {
+    for (step, granted) in [(Step::Claimed, true), (Step::Recorded, false)] {
+        let settled = settle_job(step, ClaimedJob::Waiting, granted, false);
         assert_eq!(settled, SettleJob::Keep, "{step:?}");
     }
 }
 
 #[test]
+fn a_job_it_queued_itself_goes_back_as_it_waits() {
+    let settled = settle_job(Step::Queued, ClaimedJob::Waiting, false, false);
+    assert_eq!(settled, SettleJob::GiveBack);
+}
+
+#[test]
 fn a_waiting_job_goes_back_at_once_as_its_machine_goes_dark_or_its_permits_fill() {
     for step in [Step::Claimed, Step::Recorded, Step::Queued] {
-        let dark = settle_job(step, ClaimedJob::Waiting, true);
+        let dark = settle_job(step, ClaimedJob::Waiting, false, true);
         assert_eq!(dark, SettleJob::GiveBack, "{step:?} as it goes dark");
-        let held = settle_job(step, ClaimedJob::Held, false);
+        let held = settle_job(step, ClaimedJob::Held, false, false);
         assert_eq!(held, SettleJob::GiveBack, "{step:?} its permits hold");
     }
 }
 
 #[test]
 fn a_bid_or_a_grant_not_queued_yet_waits_for_its_outcome_unless_the_machine_goes_dark() {
-    for (step, job) in [
-        (Step::Bidding, ClaimedJob::Gone),
-        (Step::Claimed, ClaimedJob::Gone),
-    ] {
-        assert_eq!(settle_job(step, job, false), SettleJob::Keep, "{step:?}");
-        assert_eq!(settle_job(step, job, true), SettleJob::Release, "{step:?}");
+    for (step, granted) in [(Step::Bidding, false), (Step::Claimed, true)] {
+        let job = ClaimedJob::Gone;
+        let kept = settle_job(step, job, granted, false);
+        assert_eq!(kept, SettleJob::Keep, "{step:?}");
+        let dark = settle_job(step, job, granted, true);
+        assert_eq!(dark, SettleJob::Release, "{step:?}");
     }
+}
+
+#[test]
+fn a_claim_not_queued_yet_whose_grant_the_hub_dropped_is_released() {
+    let settled = settle_job(Step::Claimed, ClaimedJob::Gone, false, false);
+    assert_eq!(settled, SettleJob::Release);
 }
 
 #[test]
 fn a_started_job_stays_and_a_gone_one_is_released() {
     for step in [Step::Recorded, Step::Queued] {
-        let started = settle_job(step, ClaimedJob::Started, true);
+        let started = settle_job(step, ClaimedJob::Started, false, true);
         assert_eq!(started, SettleJob::Forget, "{step:?}");
-        let gone = settle_job(step, ClaimedJob::Gone, false);
+        let gone = settle_job(step, ClaimedJob::Gone, false, false);
         assert_eq!(gone, SettleJob::Release, "{step:?}");
     }
 }

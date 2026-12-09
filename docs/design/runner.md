@@ -290,9 +290,10 @@ in no hub, or whose hub does not answer a report within a few seconds, queues
 the jobs it found itself, each in a space numbered from its spares. Its next
 report that the hub answers names those jobs with their spaces. The pool keeps
 each as that machine's claim, with its space and number, so no other machine
-claims a job that waits in its queue. The machine gives such a job back as it
-gives back any job it claimed. It drops its own copy only of a job that another
-machine claimed meanwhile.
+claims a job that waits in its queue. No bid held room for such a job, so the
+machine gives back each one that still waits, and the machines then bid for it
+as for any pooled job. It drops its own copy only of a job that another machine
+claimed meanwhile.
 
 A report also names the pooled spaces its machine claims. The hub puts back in
 the pool a job it granted that machine which the report holds neither as a job
