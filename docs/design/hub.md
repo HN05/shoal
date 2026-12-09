@@ -1446,9 +1446,10 @@ cancel or a claim took the start out.
 
 `crates/shoal-hub/specs/pool.qnt` models the pool's record, its grants and the
 caller's receipt, each claimer's bid and steps, the heavy slot its claim
-shares with the machine's own work, which only a won claim displaces, crashes and lost answers among them,
+shares with the machine's own work, crashes and lost answers among them,
 and the claim and number the hub keeps for the space against reports the
-hub takes late, as [the spec](states.md#the-spec) describes for specs.
+hub takes late, as [the spec](states.md#the-spec) describes for specs. In
+the spec, only a won claim displaces the machine's own work.
 
 With no hub, or a hub that does not answer, a start goes on on the caller's
 machine, as it would without a pool.
