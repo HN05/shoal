@@ -196,13 +196,13 @@ fn follow_hint(context: Option<&ItemContext>, by_url: bool) -> &'static str {
                 repository: None, ..
             }),
             true,
-        ) => "find it in the forge's web UI and follow it with shoal link ci <URL> opened",
+        ) => "find it in the forge's web UI and follow it with shoal link <URL> opened",
         (
             Some(ItemContext::Space {
                 repository: None, ..
             }),
             false,
-        ) => "find it with shoal ci ls and follow it with shoal link ci <URL> opened",
+        ) => "find it with shoal ci ls and follow it with shoal link <URL> opened",
         (Some(_), false) => "find it with shoal ci ls",
         (None, _) | (Some(_), true) => "find it in the forge's web UI",
     }

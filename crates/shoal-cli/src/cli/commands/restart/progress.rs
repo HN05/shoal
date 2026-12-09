@@ -1,5 +1,6 @@
 //! What a restart tells the user, a line for each selected agent as the daemon
 //! answers for it.
+use shoal_selectors::Selector;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -155,13 +156,18 @@ fn restarted(
 fn waiting(waits: &RestartWait, number: SpaceNumber) -> String {
     match waits {
         RestartWait::Turn => {
-            format!("restarts once its turn ends; shoal restart --cancel {number} cancels it")
+            format!(
+                "restarts once its turn ends; shoal restart --cancel {number} cancels it",
+                number = Selector::from(number)
+            )
         }
         RestartWait::Line => format!(
-            "restarts in turn with the other sequential restarts; shoal restart --cancel {number} cancels it"
+            "restarts in turn with the other sequential restarts; shoal restart --cancel {number} cancels it",
+            number = Selector::from(number)
         ),
         RestartWait::Processes { issue } => format!(
-            "restarts once its remaining processes exit: {issue}; shoal stop {number} cancels the restart"
+            "restarts once its remaining processes exit: {issue}; shoal stop {number} cancels the restart",
+            number = Selector::from(number)
         ),
     }
 }

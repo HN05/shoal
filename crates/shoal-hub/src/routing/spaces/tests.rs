@@ -52,7 +52,7 @@ fn an_offline_refusal_names_the_takeover_and_keeps_its_reason() {
     assert!(!in_transit(&refused));
     let named = naming_restore(refused, &SpaceSelector::Number(7.into()));
     assert_eq!(Reason::of(&named), Some(Reason::NotReady));
-    assert!(named.to_string().ends_with("shoal restore 7"), "{named}");
+    assert!(named.to_string().ends_with("shoal restore s7"), "{named}");
 }
 
 #[test]

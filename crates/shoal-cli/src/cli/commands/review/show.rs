@@ -216,7 +216,7 @@ fn render_thread(thread: &Thread, palette: Palette) {
     );
     outln!(
         "  {} · {} · {place} · {outcome}",
-        thread.number,
+        thread.number.thread(),
         palette.paint(style, severity),
     );
     outln!("    {}", thread.one_line());

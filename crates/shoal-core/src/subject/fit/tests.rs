@@ -86,7 +86,7 @@ fn an_item_too_long_without_comments_leaves_them_out_and_stops_at_a_line() {
         text.len() <= 4096 && text.ends_with("日本語 line\n"),
         "{text}"
     );
-    assert!(text.starts_with("Issue #34: Crash\n"), "{text}");
+    assert!(text.starts_with("i34: Crash\n"), "{text}");
 }
 
 #[test]

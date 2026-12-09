@@ -4,6 +4,7 @@ use shoal_daemon_base::{
     alerts::{About, AlertKind, NewAlert},
     notifications::Source,
 };
+use shoal_selectors::Selector;
 
 use super::{
     Found,
@@ -35,7 +36,11 @@ impl Spaces {
         .await?;
         if daemon.executions().own_agents().await?.has(&side.id) {
             let about = About::space(&side.name, &side.id);
-            let message = format!("Space {} ({}): {conflict}", side.number, side.name);
+            let message = format!(
+                "Space {} ({}): {conflict}",
+                Selector::from(side.number),
+                side.name
+            );
             let alert = NewAlert::shoal(AlertKind::BranchesConflict, about, message);
             (daemon.coordination())
                 .tell_coordinator(daemon.coordination_daemon(), alert, false, Source::Daemon)
@@ -53,7 +58,9 @@ fn conflict(other: &Side, found: &Found) -> String {
     let pr = (unfinished.pr.as_ref()).map_or_else(String::new, |pr| format!(", PR {pr}"));
     let mut text = format!(
         "Conflicts with space {} ({}), branch {}{pr}",
-        workspace.number, workspace.name, unfinished.branch
+        Selector::from(workspace.number),
+        workspace.name,
+        unfinished.branch
     );
     if !found.files.is_empty() {
         text.push_str(&format!(": {}", listed(&found.files)));
@@ -73,16 +80,19 @@ fn suggestion(pair: &Pair<'_>) -> String {
     let number = other.number;
     if !younger(side, other) {
         return format!(
-            "Space {number} started later, so its agent stacks it on this workspace or stops until this one merges"
+            "Space {number} started later, so its agent stacks it on this workspace or stops until this one merges",
+            number = Selector::from(number)
         );
     }
     let branch = &other.branch.branch;
     match pair.other.here {
         true => format!(
-            "This workspace started later: stack it on space {number} with `shoal branch base set {number}` and rebase onto {branch}, or stop until space {number} merges"
+            "This workspace started later: stack it on space {number} with `shoal branch base set {number}` and rebase onto {branch}, or stop until space {number} merges",
+            number = Selector::from(number)
         ),
         false => format!(
-            "This workspace started later: rebase it onto origin/{branch} to build on space {number}, which runs on another machine, or stop until space {number} merges"
+            "This workspace started later: rebase it onto origin/{branch} to build on space {number}, which runs on another machine, or stop until space {number} merges",
+            number = Selector::from(number)
         ),
     }
 }

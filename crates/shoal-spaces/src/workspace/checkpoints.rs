@@ -262,7 +262,8 @@ impl Spaces {
             .await?
             .with_context(|| {
                 format!(
-                    "workspace {name} has no checkpoint {number}; shoal restore {space} lists them"
+                    "workspace {name} has no checkpoint {number}; shoal restore {space} lists them",
+                    space = shoal_selectors::Selector::from(space)
                 )
             })
     }
@@ -385,7 +386,7 @@ impl Spaces {
         if let Some(execution) = self.other_execution(&workspace.id, own).await? {
             bail!(
                 "execution {execution} runs in the workspace; stop it with shoal stop {} first",
-                workspace.number
+                shoal_selectors::Selector::from(workspace.number)
             );
         }
         Ok(())

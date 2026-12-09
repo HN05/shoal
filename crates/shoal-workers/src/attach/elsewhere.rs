@@ -1,5 +1,6 @@
 //! The space's machine's side of `shoal attach` from another machine or a
 //! device.
+use shoal_selectors::Selector;
 use std::{
     io::Write as _,
     os::fd::{FromRawFd as _, OwnedFd},
@@ -83,7 +84,12 @@ async fn show_chosen(
         app: viewer.terminal.app(session.place.host),
         env,
     };
-    terminal::show_elsewhere(&target.number().to_string(), session, &shown).await
+    terminal::show_elsewhere(
+        &Selector::from(target.number()).to_string(),
+        session,
+        &shown,
+    )
+    .await
 }
 
 fn send_report(report: &mut std::fs::File, line: &AttachReport) -> Result<()> {

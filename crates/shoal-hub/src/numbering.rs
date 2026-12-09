@@ -11,6 +11,7 @@ use shoal_protocol::{
     hub::numbering::{Numbering, Renumbering, ReservedRenumbering},
     space_names::SpaceName,
 };
+use shoal_selectors::Selector;
 use shoal_store::{Key, Read, State, Write};
 
 use crate::{Hub, daemon::Daemon, daemon::Records, log};
@@ -31,7 +32,7 @@ shoal_store::stored_record! {
     /// A spare number the hub keeps for this machine's new spaces.
     pub(crate) SpareKind(Spare) kind hub_numbering_spares {
         fn key(spare: &Spare) -> Key {
-            Key::new(spare.number.to_string())
+            Key::new(spare.number.get().to_string())
         }
     }
     schema = crate::SCHEMA;
@@ -44,7 +45,7 @@ shoal_store::stored_record! {
     /// which no space here takes.
     pub(crate) SpentKind(Spent) kind hub_numbering_spent {
         fn key(spent: &Spent) -> Key {
-            Key::new(spent.number.to_string())
+            Key::new(spent.number.get().to_string())
         }
     }
     schema = crate::SCHEMA;
@@ -137,7 +138,9 @@ impl Hub {
     ) {
         let ReservedRenumbering { from, to } = moved;
         let message = format!(
-            "The issue proposals of a removed space are numbered {to}.N now, not {from}.N, since a space on another machine of the network held {from} first"
+            "The issue proposals of a removed space are numbered {to}/apN now, not {from}/apN, since a space on another machine of the network held {from} first",
+            to = Selector::from(to),
+            from = Selector::from(from)
         );
         let kind = AlertKind::SpaceRenumbered;
         self.notify(daemon, About::named(None), kind, message).await;
@@ -147,7 +150,9 @@ impl Hub {
     async fn announce_renumbering(&self, daemon: &dyn Daemon, space: &Renumbered) {
         let Renumbered { id, name, from, to } = space;
         let message = format!(
-            "{name} is space {to} now, not {from}, which a space on another machine of the network held first; its threads and approval requests are numbered {to}.N"
+            "{name} is space {to} now, not {from}, which a space on another machine of the network held first; its threads and approval requests are {to}/tN and {to}/apN",
+            to = Selector::from(to),
+            from = Selector::from(from)
         );
         let kind = AlertKind::SpaceRenumbered;
         let about = About::space(name, id);
@@ -292,7 +297,7 @@ pub fn take_for_pool(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>
 /// Spend `number`, which the hub keeps for a space this machine sent to
 /// its pool, so no space here takes it.
 pub fn spend(tx: &Write<'_>, number: SpaceNumber) -> Result<()> {
-    tx.remove(&SpareWriter::new(), &Key::new(number.to_string()));
+    tx.remove(&SpareWriter::new(), &Key::new(number.get().to_string()));
     tx.put(&SpentWriter::new(), Spent { number });
     Ok(())
 }
@@ -317,7 +322,10 @@ fn replace_spares(tx: &Write<'_>, spares: &[SpaceNumber]) {
 /// Drop every spare the hub keeps for this machine.
 fn forget_spares(tx: &Write<'_>) {
     for spare in tx.state().all::<SpareKind>() {
-        tx.remove(&SpareWriter::new(), &Key::new(spare.number.to_string()));
+        tx.remove(
+            &SpareWriter::new(),
+            &Key::new(spare.number.get().to_string()),
+        );
     }
 }
 
@@ -327,7 +335,10 @@ fn forget_spares(tx: &Write<'_>) {
 /// the spares, so a spent number stays spent.
 fn keep_spent(tx: &Write<'_>) {
     for spent in tx.state().all::<SpentKind>() {
-        tx.remove(&SpareWriter::new(), &Key::new(spent.number.to_string()));
+        tx.remove(
+            &SpareWriter::new(),
+            &Key::new(spent.number.get().to_string()),
+        );
     }
 }
 
@@ -350,7 +361,11 @@ fn renumber(
         // The hub gives no number this machine reports it holds, so a space
         // recorded here since its last report holds this one.
         if held(tx, *number)? {
-            log!("hub: space {space} keeps {from} while a space here holds {number}");
+            log!(
+                "hub: space {space} keeps {from} while a space here holds {number}",
+                from = Selector::from(from),
+                number = Selector::from(number)
+            );
             continue;
         }
         records.spaces().renumber_space(tx, space, from, *number)?;
@@ -379,8 +394,8 @@ fn renumber_reserved(
         if held(tx, moved.to)? {
             log!(
                 "hub: {} stays reserved while {} is held here",
-                moved.from,
-                moved.to
+                Selector::from(moved.from),
+                Selector::from(moved.to)
             );
             continue;
         }

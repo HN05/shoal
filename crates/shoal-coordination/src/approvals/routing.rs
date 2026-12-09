@@ -83,7 +83,7 @@ pub(super) fn route(
     ensure!(
         request.status == DecisionStatus::Pending,
         "approval request {} is already decided",
-        request.number
+        request.number.approval()
     );
     match from {
         None if request.routed => return Ok(announced(request)),
@@ -91,7 +91,7 @@ pub(super) fn route(
         Some(from) => ensure!(
             SpaceId::or_root(request.decider.as_ref()) == *from,
             "approval request {} is no longer this space's to decide",
-            request.number
+            request.number.approval()
         ),
     }
     request.decider = decider.clone().unless_root();
@@ -266,9 +266,15 @@ pub fn decide(tx: &Write<'_>, key: &str, approve: bool) -> Result<Decision> {
             follow_ups: FollowUps::default(),
         }),
         Transition::Stale(current @ (DecisionStatus::Outdated | DecisionStatus::Withdrawn)) => {
-            bail!("approval request {number} is {current}: it no longer applies")
+            bail!(
+                "approval request {number} is {current}: it no longer applies",
+                number = number.approval()
+            )
         }
-        Transition::Stale(current) => bail!("approval request {number} is already {current}"),
+        Transition::Stale(current) => bail!(
+            "approval request {number} is already {current}",
+            number = number.approval()
+        ),
         Transition::Gone => bail!(gone),
     }
 }
@@ -387,7 +393,7 @@ impl Coordination {
         let request = self.show_approval(number).await?;
         crate::refusal::ensure_unchanged(
             shown.is_none_or(|shown| request.is_same(&shown)),
-            format_args!("approval request {number}"),
+            format_args!("approval request {number}", number = number.approval()),
         )?;
         if request.target.is_proposal() {
             return (daemon
@@ -423,7 +429,7 @@ impl Coordination {
         let request = self.show_approval(number).await?;
         crate::refusal::ensure_unchanged(
             shown.is_none_or(|shown| request.is_same(&shown)),
-            format_args!("approval request {number}"),
+            format_args!("approval request {number}", number = number.approval()),
         )?;
         let needed = needed(&request, approve, &details);
         self.ensure_permitted(daemon, coordinator, &request, &needed)
@@ -469,7 +475,8 @@ impl Coordination {
         if let Some(withheld) = permissions.withheld(keys) {
             let id = request.number;
             bail!(
-                "approval {id}: {withheld}; deny it or pass it up with shoal approvals --escalate {id}"
+                "approval {id}: {withheld}; deny it or pass it up with shoal approvals --escalate {id}",
+                id = id.approval()
             );
         }
         Ok(())
@@ -509,7 +516,8 @@ impl Coordination {
         ensure!(
             self.reaches(daemon, coordinator, &original.space_id, Question::Control)
                 .await?,
-            "approval request {number} is not this space's or below it; deny the duplicate with --reason or pass it up"
+            "approval request {number} is not this space's or below it; deny the duplicate with --reason or pass it up",
+            number = number.approval()
         );
         Ok(())
     }
@@ -534,16 +542,16 @@ impl Coordination {
                 let stored = by_key(&tx.read(), &key)?.context("the approval request no longer exists")?;
                 ensure!(
                     stored.decider.as_ref() == Some(&coordinator),
-                    "approval request {id} is not routed to this space"
+                    "approval request {id} is not routed to this space", id = id.approval()
                 );
                 crate::refusal::ensure_unchanged(
                     stored.is_same(&request),
-                    format_args!("approval request {id}"),
+                    format_args!("approval request {id}", id = id.approval()),
                 )?;
                 ensure!(
                     !approve || may_decide(&tx.read(), &coordinator, &stored)?,
                     "approval {id}: this space holds no grant for {}; deny it or pass it up with shoal approvals --escalate {id}",
-                    stored.subject()
+                    stored.subject(), id = id.approval()
                 );
                 decide_and_place(tx, &key, approve, &*outside)
             })
@@ -578,7 +586,10 @@ impl Coordination {
         let _claim = match self.claim_announcement(&request.key).await {
             Ok(claim) => claim,
             Err(error) => {
-                log!("approval {} not announced: {error:#}", request.number);
+                log!(
+                    "approval {} not announced: {error:#}",
+                    request.number.approval()
+                );
                 return;
             }
         };
@@ -587,7 +598,10 @@ impl Coordination {
             Ok(Some(stored)) if stored.status == DecisionStatus::Pending => stored,
             Ok(_) => return,
             Err(error) => {
-                log!("approval {} not rechecked: {error:#}", request.number);
+                log!(
+                    "approval {} not rechecked: {error:#}",
+                    request.number.approval()
+                );
                 request.clone()
             }
         };
@@ -597,7 +611,7 @@ impl Coordination {
             Ok(false) => {}
             Err(error) => log!(
                 "approval {} not given to the gate: {error:#}",
-                request.number
+                request.number.approval()
             ),
         }
         let routed = match request.routed {
@@ -607,7 +621,10 @@ impl Coordination {
         match routed {
             Ok((_, follow_ups)) => self.follow_up(daemon, follow_ups).await,
             Err(error) => {
-                log!("approval {} not routed: {error:#}", request.number);
+                log!(
+                    "approval {} not routed: {error:#}",
+                    request.number.approval()
+                );
                 self.ask_user(daemon, request).await;
             }
         }
@@ -628,11 +645,12 @@ impl Coordination {
         let request = self.show_approval(number).await?;
         crate::refusal::ensure_unchanged(
             shown.is_none_or(|shown| request.is_same(&shown)),
-            format_args!("approval request {number}"),
+            format_args!("approval request {number}", number = number.approval()),
         )?;
         ensure!(
             request.decider.as_ref() == Some(&decider),
-            "approval request {number} is not {name}'s to decide"
+            "approval request {number} is not {name}'s to decide",
+            number = number.approval()
         );
         let _claim = self.claim_announcement(&request.key).await?;
         let from = PassedFrom::Decider(&decider);
@@ -705,7 +723,8 @@ impl Coordination {
             .write(move |tx| {
                 ensure!(
                     walk.parties(tx, &agents)?.contains(&decider),
-                    "approval request {number}: its decider left the spaces above it meanwhile"
+                    "approval request {number}: its decider left the spaces above it meanwhile",
+                    number = number.approval()
                 );
                 route(tx, &key, &decider, holder.as_ref())
             })
@@ -749,7 +768,7 @@ impl Coordination {
         first_holder(holding, &keys).with_context(|| {
             format!(
                 "no party above may decide approval request {}",
-                request.number
+                request.number.approval()
             )
         })
     }

@@ -25,3 +25,12 @@ fn an_owner_is_numbered_across_the_hub() {
         }
     }
 }
+
+#[test]
+fn a_number_is_its_digits_after_the_prefix_or_alone() {
+    assert_eq!(Kind::Repository.digits("r12"), Some("12"));
+    assert_eq!(Kind::Repository.digits("12"), Some("12"));
+    for text in ["shoal", "r", "", "s12", "r12x"] {
+        assert_eq!(Kind::Repository.digits(text), None, "{text}");
+    }
+}

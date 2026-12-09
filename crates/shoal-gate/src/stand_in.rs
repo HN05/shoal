@@ -366,7 +366,7 @@ impl StandInRequests {
                 request.status == DecisionStatus::Pending
                     && request.gate == Some(GateStep::Deciding),
                 "approval request {} is no longer the gate's to decide",
-                request.number
+                request.number.approval()
             );
             change(request);
             Ok(())

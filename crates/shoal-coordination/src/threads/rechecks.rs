@@ -51,12 +51,16 @@ pub(crate) fn ensure_receives<'a>(
     thread: &Thread,
     spaces: impl IntoIterator<Item = &'a SpaceId>,
 ) -> Result<()> {
-    ensure!(thread.is_open(), "thread {} is resolved", thread.number);
+    ensure!(
+        thread.is_open(),
+        "thread {} is resolved",
+        thread.number.thread()
+    );
     for space in spaces {
         ensure!(
             thread.has_party(space),
             "thread {} is not one the space of the edits takes part in",
-            thread.number
+            thread.number.thread()
         );
     }
     Ok(())
@@ -89,7 +93,7 @@ pub(super) fn ensure_side_kept(thread: &Thread, side: Side, seen: &Seen) -> Resu
                 opener(thread) == seen.opener,
                 "{} opens thread {} now; act on it again if it is still yours",
                 thread.party(Side::Opener),
-                thread.number
+                thread.number.thread()
             );
             Ok(())
         }

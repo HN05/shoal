@@ -12,10 +12,12 @@ fn completion_offers_chats_to_stop() {
     fixture.add("planned");
     let (mut agent, id) = fixture.run_chat("planning", &[]);
     let chats = fixture.ok(&["list", "--chats"]);
-    let chat = (chats.as_array().unwrap().iter())
-        .find(|chat| chat["id"] == id.as_str())
-        .unwrap()["number"]
-        .to_string();
+    let chat = format!(
+        "s{}",
+        (chats.as_array().unwrap().iter())
+            .find(|chat| chat["id"] == id.as_str())
+            .unwrap()["number"]
+    );
     let state = fixture.root.path().join("state");
     let complete = |args: &[&str]| {
         let mut words = vec!["shoal", "--state-dir", state.to_str().unwrap()];

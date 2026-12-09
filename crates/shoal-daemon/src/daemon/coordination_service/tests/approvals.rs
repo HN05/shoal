@@ -390,7 +390,7 @@ async fn withdrawn_requests_keep_their_numbers_and_take_back_their_notifications
     for (target, allowed) in [(&workspace.id, true), (&other.id, false)] {
         let mut method = crate::protocol::ApprovalMethod::WithdrawApproval {
             space: SpaceSelector::from(target),
-            number: shown.number,
+            number: shown.number.into(),
         };
         let authorized =
             crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut method)

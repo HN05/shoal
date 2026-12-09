@@ -4,6 +4,7 @@ mod setup;
 
 use anyhow::{Result, anyhow};
 use shoal_protocol::hub::Machine;
+use shoal_selectors::Selector;
 
 pub use setup::{
     SetUp, follow_setup, ignore_failure, run_post_setup, settle_setup, setup_workspace,
@@ -142,7 +143,8 @@ pub fn unverified(workspace: &Workspace, code: i32) -> String {
         .unwrap_or("process state is unknown");
     format!(
         "Setup verification incomplete for {name} (command exit {code}): {reason}\nWorkspace retained at {}. Stop its processes with `shoal stop {number}`, then retry setup with `shoal setup {number}` or skip it with `shoal setup {number} --skip`.",
-        workspace.path.display()
+        workspace.path.display(),
+        number = Selector::from(number)
     )
 }
 
@@ -154,10 +156,12 @@ pub fn unsettled(workspace: &Workspace, failure: Failure) -> anyhow::Error {
     let (name, number) = (&workspace.name, workspace.number);
     match ran {
         true => anyhow!(
-            "setup failed for {name}: {error}; workspace retained. Retry with `shoal setup {number}`, skip it with `shoal setup {number} --skip`, or delete with `shoal rm {number} --yes`"
+            "setup failed for {name}: {error}; workspace retained. Retry with `shoal setup {number}`, skip it with `shoal setup {number} --skip`, or delete with `shoal rm {number} --yes`",
+            number = Selector::from(number)
         ),
         false => anyhow!(
-            "setup of {name} did not start: {error}; workspace retained. Retry with `shoal setup {number}`"
+            "setup of {name} did not start: {error}; workspace retained. Retry with `shoal setup {number}`",
+            number = Selector::from(number)
         ),
     }
 }

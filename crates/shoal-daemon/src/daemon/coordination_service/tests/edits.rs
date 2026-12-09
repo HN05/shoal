@@ -335,7 +335,7 @@ async fn a_thread_shows_its_edits_and_whether_its_holder_works_for_it() {
         .agent_messages(&**manager, &to)
         .await
         .unwrap();
-    let switch = format!("shoal thread switch {}", thread.number);
+    let switch = format!("shoal thread switch {}", thread.number.thread());
     assert!(delivered[0].message.contains(&switch), "{delivered:?}");
 
     fixture.switch(Some(&thread)).await;

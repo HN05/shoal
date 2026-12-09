@@ -164,9 +164,9 @@ fn tell_reopened(
 /// What the holder and the linkers of `before` hear once `forward` gave its
 /// opener's role away, which made it `after`.
 fn reopened_text(before: &Thread, after: &Thread, forward: &Post) -> String {
-    let mut text = format!("Thread {} ({})", before.number, before.one_line());
+    let mut text = format!("Thread {} ({})", before.number.thread(), before.one_line());
     if before.number != after.number {
-        text.push_str(&format!(" is thread {} now,", after.number));
+        text.push_str(&format!(" is thread {} now,", after.number.thread()));
     }
     text.push_str(&format!(
         " opened by {}: {} passed it on.",
@@ -238,7 +238,7 @@ impl Coordination {
             (None, Holder::User) => {
                 bail!(
                     "the user holds thread {}; name a space to forward it to",
-                    thread.number
+                    thread.number.thread()
                 )
             }
         };
@@ -247,7 +247,7 @@ impl Coordination {
             id != thread.holder.space().map(|space| &space.id),
             "{} holds thread {} already",
             thread.holder.label(),
-            thread.number
+            thread.number.thread()
         );
         let opener = match thread.opener {
             Sender::Space => id.is_some() && id == thread.opener_id(),
@@ -258,7 +258,7 @@ impl Coordination {
             !opener,
             "{} opened thread {}; it cannot hold it too",
             thread.party(Side::Opener),
-            thread.number
+            thread.number.thread()
         );
         Ok(Successor {
             party: holder,
@@ -283,7 +283,7 @@ impl Coordination {
             (None, None) => bail!(
                 "{} opened thread {}; name a space to forward it to",
                 thread.party(Side::Opener),
-                thread.number
+                thread.number.thread()
             ),
         };
         let id = opener.as_ref().map(|opener| &opener.id);
@@ -296,13 +296,13 @@ impl Coordination {
             !same,
             "{} opened thread {} already",
             thread.party(Side::Opener),
-            thread.number
+            thread.number.thread()
         );
         ensure!(
             id != thread.holder.space().map(|space| &space.id),
             "{} holds thread {}; it cannot open it too",
             thread.holder.label(),
-            thread.number
+            thread.number.thread()
         );
         let numbered_in = (opener.as_ref().or(thread.holder.space()))
             .map(|space| space.id.clone())
@@ -311,7 +311,7 @@ impl Coordination {
             daemon.spaces().find_space(&numbered_in).await?.is_some(),
             "thread {} would be numbered in a space on another machine, where Shoal moves no \
              thread yet",
-            thread.number
+            thread.number.thread()
         );
         Ok(Successor {
             party: opener,

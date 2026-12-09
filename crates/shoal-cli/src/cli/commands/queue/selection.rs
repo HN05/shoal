@@ -3,6 +3,7 @@
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::model::PooledEntry;
+use shoal_selectors::Selector;
 
 use crate::{
     cli::{commands::queued_agents, context::Context, ui},
@@ -215,7 +216,10 @@ fn space_entry<'a>(
         (None, []) => Ok(None),
         (None, [only]) => Ok(Some(only)),
         (None, _) => {
-            bail!("space {number} has several entries in the agent queue; shoal queue picks one")
+            bail!(
+                "space {number} has several entries in the agent queue; shoal queue picks one",
+                number = Selector::from(number)
+            )
         }
     }
 }

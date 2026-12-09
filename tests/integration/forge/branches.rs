@@ -348,7 +348,7 @@ fn an_agent_deletes_branches_as_its_push_permission_allows() {
         assert!(named, "{branch}: {requests:?}");
     }
     for request in requests {
-        let number = request["number"].as_str().unwrap();
+        let number = request["selector"].as_str().unwrap();
         branches.fixture.ok(&["approvals", "--approve", number]);
     }
     // An approval binds the commit: a branch that moved asks again.

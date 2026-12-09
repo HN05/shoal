@@ -3,6 +3,7 @@
 use super::*;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::hub::numbering::{Numbering, Renumbering};
+use shoal_selectors::Selector;
 
 #[tokio::test]
 async fn a_stopped_agent_names_the_number_its_space_took_while_it_ran() {
@@ -40,7 +41,10 @@ async fn a_stopped_agent_names_the_number_its_space_took_while_it_ran() {
     bounded(launched).await.unwrap().unwrap();
     let terminal = fs::read_to_string(&terminal).unwrap();
     assert!(
-        terminal.contains(&format!("shoal resume {number} --execution")),
+        terminal.contains(&format!(
+            "shoal resume {number} --execution",
+            number = Selector::from(number)
+        )),
         "{terminal}"
     );
     serving.abort();

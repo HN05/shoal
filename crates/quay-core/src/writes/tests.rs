@@ -21,8 +21,13 @@ fn replica(records: Vec<Record>) -> Replica {
     replica
 }
 
+/// The number `S.N` names.
 fn number(text: &str) -> ItemNumber {
-    text.parse().unwrap()
+    let (space, item) = text.split_once('.').unwrap();
+    ItemNumber {
+        space: space.parse().unwrap(),
+        item: item.parse().unwrap(),
+    }
 }
 
 fn pending_after(writes: &mut Writes, records: Vec<Record>) -> usize {

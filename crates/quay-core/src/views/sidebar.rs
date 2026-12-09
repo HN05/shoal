@@ -180,7 +180,7 @@ fn listed(model: &Model, record: &SpaceRecord) -> bool {
 /// Whether `filter`, in lower case, finds `record` by its title, branch or
 /// number.
 fn matches(model: &Model, record: &SpaceRecord, filter: &str) -> bool {
-    let number = record.space.number.to_string();
+    let number = record.space.number.get().to_string();
     [
         title(model, record),
         branch(record).unwrap_or_default(),
@@ -235,7 +235,7 @@ fn thread_row(model: &Model, record: &SpaceRecord, depth: usize) -> ThreadRow {
     };
     ThreadRow {
         space: Some(space.id.clone()),
-        number: Some(format!("#{}", space.number)),
+        number: Some(format!("#{}", space.number.get())),
         title: title(model, record),
         depth,
         branch: branch(record),

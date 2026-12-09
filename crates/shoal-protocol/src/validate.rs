@@ -1,6 +1,5 @@
 //! Shared syntax rules for user-supplied names and free-text reasons.
 use anyhow::{Result, ensure};
-use shoal_ids::repository_ids::RepositoryNumber;
 
 pub const MAX_NAME_LEN: usize = 64;
 pub const MAX_REASON_LEN: usize = 256;
@@ -34,7 +33,7 @@ pub fn repository_name(value: &str) -> Result<()> {
 /// would read as its number or a selector.
 pub fn repository_name_reads_as_name(value: &str) -> Result<()> {
     ensure!(
-        !RepositoryNumber::selects(value),
+        shoal_selectors::Kind::Repository.digits(value).is_none(),
         "a repository name made only of digits would read as a repository's number"
     );
     ensure!(

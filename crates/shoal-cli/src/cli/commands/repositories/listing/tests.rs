@@ -46,7 +46,7 @@ fn each_repository_here_leads_with_its_number() {
 
     let rows = rows(&[here(web), here(app)], "fedora", Palette::stdout(true));
 
-    assert_eq!(rows, ["12  web  /src/web", "3   app  /src/app  shared"]);
+    assert_eq!(rows, ["r12  web  /src/web", "r3   app  /src/app  shared"]);
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn a_repository_several_machines_register_names_them_this_machine_first() {
     };
     assert_eq!(
         shown(entry),
-        "4  web  https://forge.test/team/web  on fedora, desk, laptop  shared"
+        "r4  web  https://forge.test/team/web  on fedora, desk, laptop  shared"
     );
 }
 
@@ -65,7 +65,7 @@ fn a_repository_several_machines_register_names_them_this_machine_first() {
 fn a_repository_only_this_machine_registers_names_no_machine() {
     assert_eq!(
         shown(here(local(false))),
-        "4  web  https://forge.test/team/web"
+        "r4  web  https://forge.test/team/web"
     );
 }
 
@@ -77,6 +77,6 @@ fn a_repository_only_other_machines_register_names_those_machines_and_its_hub_nu
     };
     assert_eq!(
         shown(entry),
-        "7  web  https://forge.test/team/web  on desk, laptop  shared"
+        "r7  web  https://forge.test/team/web  on desk, laptop  shared"
     );
 }

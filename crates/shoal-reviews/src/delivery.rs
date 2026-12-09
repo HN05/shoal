@@ -151,7 +151,7 @@ fn listed(
     things: &str,
     ending: &str,
 ) -> String {
-    let omitted = format!("\n\nshoal view review {id} shows the remaining {things}.");
+    let omitted = format!("\n\nshoal view review{id} shows the remaining {things}.");
     for (shown, (thread, reopened)) in entries.iter().enumerate() {
         let entry = entry(thread, *reopened);
         // What is left once the ending, the pointer to the rest and the

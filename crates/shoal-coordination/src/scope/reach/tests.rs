@@ -9,7 +9,7 @@ fn a_refused_control_names_the_coordinating_space() {
     };
     let refused = coordinating(unreached(&12), Some(&coordinator));
     assert!(
-        refused.ends_with("; space 4 lead coordinates it"),
+        refused.ends_with("; space s4 lead coordinates it"),
         "{refused}"
     );
 }

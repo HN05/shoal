@@ -5,6 +5,7 @@ use shoal_protocol::hub::{
     Member, MemberKind, PublicKey, RevokedMember,
     availability::{AvailabilitySetting, Description},
 };
+use shoal_selectors::Kind;
 use shoal_store::{State, Write};
 
 use shoal_core::refusal::{Reason, Refusal};
@@ -56,7 +57,7 @@ fn recorded(member: &HubMember, own: &PublicKey) -> Recorded {
 /// Why `name` cannot name a member: it reads as a member's number, or as a
 /// selector, which no machine's name may.
 pub fn unselectable_name(name: &str) -> Option<&'static str> {
-    if MemberNumber::selects(name) {
+    if !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_digit()) {
         Some("a name made only of digits would read as a member's number")
     } else if shoal_protocol::validate::selector_shaped(name) {
         Some("a name of lowercase letters followed by digits would read as a selector")
@@ -200,14 +201,14 @@ fn in_order<'a>(
 /// member has, names among those the hub has not revoked.
 pub fn select(state: &State, selector: &str, own: &PublicKey) -> Result<Member> {
     let members = list(state, own);
-    if MemberNumber::selects(selector) {
-        let number = selector.parse::<MemberNumber>().ok();
+    if let Some(member) = members.iter().find(|member| member.id.as_str() == selector) {
+        return Ok(member.clone());
+    }
+    if let Some(digits) = Kind::Machine.digits(selector) {
+        let number = digits.parse::<MemberNumber>().ok();
         return (members.into_iter())
             .find(|member| Some(member.number) == number)
             .ok_or_else(|| unknown(selector));
-    }
-    if let Some(member) = members.iter().find(|member| member.id.as_str() == selector) {
-        return Ok(member.clone());
     }
     let mut named = members.into_iter().filter(|member| member.name == selector);
     match (named.next(), named.next()) {

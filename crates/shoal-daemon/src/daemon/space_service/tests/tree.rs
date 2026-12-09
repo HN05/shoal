@@ -18,6 +18,7 @@ use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::model::Relation;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::time::UnixTime;
+use shoal_selectors::Selector;
 
 #[tokio::test]
 async fn workspace_processes_reach_their_subtree_and_split_within_it() {
@@ -627,8 +628,8 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
     assert_eq!(
         received().await,
         [
-            format!("{} child: second", child.number),
-            format!("{} helper: claude exited", helper.number)
+            format!("{} child: second", Selector::from(child.number)),
+            format!("{} helper: claude exited", Selector::from(helper.number))
         ]
     );
     assert_eq!(user().await, ["first", "from the parent"]);
@@ -813,7 +814,7 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
         .unwrap();
     assert_eq!(
         received[0].text(),
-        format!("{} child: done with the API", child.number)
+        format!("{} child: done with the API", Selector::from(child.number))
     );
     assert!(
         manager
@@ -1150,7 +1151,7 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
         forged.decider = Some(workspace.id.clone());
         let mut decide = ApprovalMethod::DecideApproval {
             details: Default::default(),
-            number: requested.number,
+            number: requested.number.into(),
             approve: true,
             shown: Some(Box::new(forged)),
             env: None,
@@ -2104,7 +2105,7 @@ async fn routed_decisions_preserve_the_displayed_and_authorized_request() {
             .unwrap()
             .unwrap();
         let mut method = ApprovalMethod::DecideApproval {
-            number: shown.number,
+            number: shown.number.into(),
             approve: true,
             shown: displayed.then(|| Box::new(shown.clone())),
             details: Default::default(),
@@ -2233,7 +2234,10 @@ async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
         for (number, approval_request) in [(approval.number, true), (thread.number, false)] {
             let read = || -> Operation {
                 if approval_request {
-                    ApprovalMethod::ShowApproval { number }.into()
+                    ApprovalMethod::ShowApproval {
+                        number: number.into(),
+                    }
+                    .into()
                 } else {
                     let thread = shoal_protocol::threads::ThreadNumber::Full(number);
                     ThreadMethod::ShowThread { thread }.into()

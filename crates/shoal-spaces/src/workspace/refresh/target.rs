@@ -181,7 +181,7 @@ impl Spaces {
             Target::Copy(id) => {
                 let fresh = format!(
                     "shoal start --copy {}",
-                    self.workspace_by_id(&id).await?.number
+                    shoal_selectors::Selector::from(self.workspace_by_id(&id).await?.number)
                 );
                 let source = Box::new(self.live_copy_source(daemon, &id).await?);
                 return Ok(Found::Copy { source, fresh });

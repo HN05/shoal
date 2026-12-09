@@ -4,6 +4,7 @@
 use shoal_daemon_base::alerts::About;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::AlertKind;
+use shoal_selectors::Selector;
 
 use crate::{Hub, daemon::Daemon, log};
 
@@ -47,8 +48,8 @@ async fn shown_space(daemon: &dyn Daemon, id: &SpaceId) -> (About, String, Strin
     match daemon.spaces().find_space(id).await {
         Ok(Some(space)) => (
             About::space(&space.name, &space.id),
-            format!("{} ({})", space.name, space.number),
-            space.number.to_string(),
+            format!("{} ({})", space.name, Selector::from(space.number)),
+            Selector::from(space.number).to_string(),
         ),
         _ => (About::named(None), id.to_string(), id.to_string()),
     }

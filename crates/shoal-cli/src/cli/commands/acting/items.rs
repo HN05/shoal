@@ -16,7 +16,7 @@ pub(super) fn acting(command: &ItemsCommand) -> Option<Acting> {
         {
             None
         }
-        ItemsCommand::Watch(WatchArgs { items, .. }) if items.selects_review() => None,
+        ItemsCommand::Watch(WatchArgs { items, .. }) if items.review().is_some() => None,
         ItemsCommand::Link(LinkArgs { items, .. }) => Some(links::linking(items.relation().ok()?)),
         ItemsCommand::Unlink(UnlinkArgs { items }) => {
             Some(links::unlinking(items.relation().ok()?))

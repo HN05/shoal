@@ -111,7 +111,7 @@ pub(super) fn report_proposed<C: Prints<Proposed>>(
     ctx.emit(
         &format!(
             "{kind} proposed for approval {}: the user decides whether Shoal {decides}, and the decision arrives as a message.",
-            request.number
+            request.number.approval()
         ),
         proposed.clone(),
     )?;

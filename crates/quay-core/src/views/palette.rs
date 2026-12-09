@@ -134,7 +134,7 @@ fn candidates(model: &Model) -> Vec<PaletteItem> {
     spaces.sort_by_key(|record| Reverse(last_activity(record)));
     items.extend(spaces.into_iter().map(|record| PaletteItem {
         group: Group::Threads,
-        title: format!("#{} {}", record.space.number, title(model, record)),
+        title: format!("#{} {}", record.space.number.get(), title(model, record)),
         subtitle: branch(record),
         selected: false,
         action: Action::new("Open", Msg::SelectSpace(record.space.id.clone())),

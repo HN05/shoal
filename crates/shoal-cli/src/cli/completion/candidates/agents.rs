@@ -1,5 +1,6 @@
 //! What runs for a space's agents and work: queue entries, saved
 //! executions, open sessions, checkpoints and running demos.
+use shoal_selectors::Selector;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -38,7 +39,7 @@ pub(in crate::cli::completion) fn queue_entry_candidates(
             let agent = matches!(entry.kind, QueueKind::Launch | QueueKind::Restore);
             let number = (entry.space()).and_then(|space| numbers.get(space));
             let value = match (agent, number) {
-                (true, Some(number)) => number.to_string(),
+                (true, Some(number)) => Selector::from(number).to_string(),
                 _ => entry.id.to_string(),
             };
             let help = format!("{} ({})", entry.name, entry.state);

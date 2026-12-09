@@ -12,9 +12,9 @@ shoal ci rerun                           # rerun every failed job on the linked 
 shoal ci cancel --pr 12 --check rust     # cancel one running or waiting check of PR 12
 shoal ci rerun 2765 --failed             # rerun a run's failed jobs
 shoal ci cancel https://forge.example/team/repo/actions/runs/2765
-shoal view ci 2765                       # a run's state, its jobs and failed jobs' logs
-shoal view ci 2765 --job rust            # the whole log of the run's job rust, in any state
-shoal view ci https://github.com/team/tool/actions/runs/12   # a run of another repository
+shoal view ci2765                        # a run's state, its jobs and failed jobs' logs
+shoal view ci2765 --job rust             # the whole log of the run's job rust, in any state
+shoal view https://github.com/team/tool/actions/runs/12      # a run of another repository
 shoal ci ls --workflow deps.yml          # the newest runs on the workspace's branch
 shoal ci ls --pr 12                      # the runs on PR 12's head commit
 shoal ci approve --pr 12                 # approve the runs waiting on PR 12's head

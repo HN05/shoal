@@ -57,7 +57,8 @@ fn ensure_worker_fits(launch: &Launch) -> Result<()> {
         (workspace.named()).map_or_else(|| "<workspace>".to_owned(), ToString::to_string);
     if let Some(ItemChoice::Named(issue)) = &launch.issue {
         anyhow::bail!(
-            "--issue names a new space's issue; link it to the workspace with `shoal link issue {issue} assigned --space {workspace}`"
+            "--issue names a new space's issue; link it to the workspace with `shoal link {} assigned --space {workspace}`",
+            shoal_protocol::entities::item_text(crate::forge::items::link::LinkKind::Issue, issue)
         );
     }
     let new_space = [

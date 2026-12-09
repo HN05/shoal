@@ -1,6 +1,5 @@
 use super::*;
 use crate::cli::args::items::LinkArgs;
-use crate::cli::args::items::UnlinkArgs;
 use crate::{
     agent::Agent,
     cli::args::{create::CreateCommand, items::ItemsCommand},
@@ -98,7 +97,8 @@ fn agent_cli_and_config_spellings_remain_compatible() {
 }
 
 #[test]
-fn link_arguments_end_with_a_relation_and_accept_hash_numbers() {
+fn link_arguments_end_with_a_relation_after_an_item_s_selector() {
+    use crate::cli::args::items::ItemWord;
     use crate::forge::items::link::LinkKind;
     let split = |args: &[&str]| {
         let parsed = Cli::try_parse_from(args).unwrap();
@@ -108,42 +108,40 @@ fn link_arguments_end_with_a_relation_and_accept_hash_numbers() {
         };
         items.split()
     };
-    let items = |args: &[&str]| {
+    let item = |args: &[&str]| {
         let (items, relation) = split(args).unwrap();
-        let selection = items.selection().unwrap();
-        let input = selection.input.map(|input| input.to_string());
-        (selection.kind, input, relation)
+        let named = match items.item {
+            Some(ItemWord::Item(item)) => Some((item.kind, item.input.to_string())),
+            None => None,
+            Some(other) => panic!("{other:?}"),
+        };
+        (named, relation)
     };
     assert_eq!(
-        items(&["shoal", "link", "#42", "assigned"]),
-        (None, Some("42".into()), Relation::Assigned)
+        item(&["shoal", "link", "i42", "assigned"]),
+        (Some((LinkKind::Issue, "42".into())), Relation::Assigned)
     );
     assert_eq!(
-        items(&["shoal", "link", "pr", "#42", "related"]),
-        (Some(LinkKind::Pr), Some("42".into()), Relation::Related)
+        item(&["shoal", "link", "pr42", "related"]),
+        (Some((LinkKind::Pr, "42".into())), Relation::Related)
     );
-    assert_eq!(
-        items(&["shoal", "link", "opened"]),
-        (None, None, Relation::Opened)
-    );
+    assert_eq!(item(&["shoal", "link", "opened"]), (None, Relation::Opened));
     let url = "https://forge.example/team/repo/issues/1";
     assert_eq!(
-        items(&["shoal", "link", url, "assigned"]),
-        (Some(LinkKind::Issue), Some(url.into()), Relation::Assigned)
+        item(&["shoal", "link", url, "assigned"]),
+        (Some((LinkKind::Issue, url.into())), Relation::Assigned)
     );
-    for refused in ["#", "#x", "##42"] {
-        assert!(split(&["shoal", "link", refused, "assigned"]).is_err());
+    // Several kinds fit, so a bare number names none, and a kind word
+    // before the item is no longer the grammar.
+    for refused in [&["42"][..], &["#42"], &["space4"], &["issue", "42"]] {
+        let args = [&["shoal", "link"][..], refused, &["assigned"]].concat();
+        let parsed = Cli::try_parse_from(&args);
+        assert!(
+            parsed.is_err() || split(&args).is_err(),
+            "{args:?} was taken"
+        );
     }
     assert!(Cli::try_parse_from(["shoal", "link"]).is_err());
-    assert!(Cli::try_parse_from(["shoal", "link", "pr", "1", "2", "assigned"]).is_err());
-    let Some(Command::Items(ItemsCommand::Unlink(UnlinkArgs { items }))) =
-        Cli::try_parse_from(["shoal", "unlink", "42"])
-            .unwrap()
-            .command
-    else {
-        panic!("wrong command")
-    };
-    assert!(items.split().is_err());
 }
 
 #[test]

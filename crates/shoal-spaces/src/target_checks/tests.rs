@@ -168,7 +168,7 @@ fn a_failed_workspace_is_refused_with_the_setup_that_retries_it() {
         panic!("a failed workspace is not refused");
     };
     let message = format!("{refusal:#}");
-    assert!(message.contains("shoal setup 7"), "{message}");
+    assert!(message.contains("shoal setup s7"), "{message}");
 }
 
 #[test]

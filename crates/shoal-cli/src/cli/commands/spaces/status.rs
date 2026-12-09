@@ -4,8 +4,13 @@ mod reported;
 
 use crate::cli::{args::space::StatusArgs, context::CommandContext, leaf::LeafCommand};
 use crate::client::output::status::Statuses;
-use anyhow::{Context as _, Result, ensure};
+use crate::forge::items::{
+    link::LinkKind,
+    reference::{ItemInput, ItemRef},
+};
+use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::status::{SpaceDetail, SpaceStatus, StatusAnswer};
+use shoal_selectors::{Kind, Position, Selector};
 
 use self::render::render_status;
 use crate::client::{output::status::StatusView, transcripts};
@@ -135,35 +140,39 @@ async fn sessions(ctx: &Context, space: &SpaceDetail) -> Result<Vec<crate::termi
 }
 
 /// Linked items find the spaces that link them, and resources the
-/// workspaces that hold them; anything else selects a space.
+/// workspaces that hold them; a space's selector or ID selects a space.
+/// The target takes several kinds, so a selector needs its prefix.
 fn status_target(first: Option<&str>, item: Option<String>) -> Result<Option<SpaceTarget>> {
-    match first {
-        Some("resource") => Ok(Some(SpaceTarget::Resource {
+    if first == Some("resource") {
+        return Ok(Some(SpaceTarget::Resource {
             name: item.context("resource needs a pool or member name")?,
-        })),
-        Some(first)
-            if matches!(first, "pr" | "issue" | "ci")
-                || IssueInput::parse(first) == IssueInput::Url =>
-        {
-            let items = crate::cli::args::items::ItemArgs {
-                kind_or_url: Some(first.parse()?),
-                item,
-                space: None,
-            };
-            let selection = items.selection()?;
-            Ok(Some(SpaceTarget::Item {
-                kind: selection.kind.context("expected an issue, PR or CI run")?,
-                input: selection
-                    .input
-                    .with_context(|| format!("{first} needs a number or URL"))?,
-            }))
-        }
-        _ => {
-            ensure!(
-                item.is_none(),
-                "put pr, issue, ci or resource before a number, URL or name"
-            );
-            Ok(None)
-        }
+        }));
     }
+    ensure!(item.is_none(), "only resource takes a name after it");
+    let Some(first) = first else {
+        return Ok(None);
+    };
+    if IssueInput::parse(first) == IssueInput::Url {
+        let url: ItemRef = first.parse()?;
+        let kind = url.kind();
+        let input = ItemInput::Url(url);
+        return Ok(Some(SpaceTarget::Item { kind, input }));
+    }
+    if first == SpaceSelector::PREVIOUS || uuid::Uuid::try_parse(first).is_ok() {
+        return Ok(None);
+    }
+    const TARGETS: Position = Position::of(&[Kind::Space, Kind::Issue, Kind::Pr, Kind::Ci]);
+    let (kind, item) = match TARGETS.parse(first)? {
+        Selector::Space(_) => return Ok(None),
+        Selector::Issue(item) => (LinkKind::Issue, item),
+        Selector::Pr(item) => (LinkKind::Pr, item),
+        Selector::Ci(item) => (LinkKind::Ci, item),
+        other => bail!("{other} selects no space"),
+    };
+    ensure!(
+        item.repository.is_none(),
+        "{first}: name an item of the repository status runs in, or by its URL"
+    );
+    let input = ItemInput::Number(item.number);
+    Ok(Some(SpaceTarget::Item { kind, input }))
 }

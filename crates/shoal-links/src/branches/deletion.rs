@@ -10,6 +10,7 @@ use shoal_protocol::{
     protocol::RepoTarget,
 };
 use shoal_refs::BranchName;
+use shoal_selectors::Selector;
 
 use super::ReadBranches;
 use crate::{Links, daemon::Daemon, place::Access};
@@ -98,7 +99,8 @@ async fn refusal(
         let (number, space) = (space.number, &space.name);
         return Ok(Some(format!(
             "it is the branch of space {number} {space}, whose work goes on outside your \
-                 scope; ask the user to delete it"
+                 scope; ask the user to delete it",
+            number = Selector::from(number)
         )));
     }
     Ok(match (branch.merged, force) {

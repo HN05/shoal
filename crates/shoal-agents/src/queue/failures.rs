@@ -1,6 +1,7 @@
 //! Launches whose start failed. Each stays on its space as a failed entry until
 //! `shoal resume` queues it again, a new launch replaces it or the space goes.
 use shoal_daemon_base::callers::Caller;
+use shoal_selectors::Selector;
 use shoal_store::Write;
 use shoal_store::records::Json;
 use std::collections::HashSet;
@@ -626,7 +627,8 @@ impl Agents {
         };
         let (name, number) = (&space.name, space.number);
         let message = format!(
-            "{name} did not start: {error}; `shoal resume {number}` starts its agent again, and `shoal rm {number}` removes the space"
+            "{name} did not start: {error}; `shoal resume {number}` starts its agent again, and `shoal rm {number}` removes the space",
+            number = Selector::from(number)
         );
         (daemon
             .alerts()

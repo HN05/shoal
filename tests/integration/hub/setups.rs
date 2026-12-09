@@ -85,7 +85,7 @@ fn a_failed_setup_elsewhere_names_its_commands_and_skip_runs_the_hook_there() {
     fs::write(path.join("fail-setup"), "").unwrap();
     let failed = hub.run(&["--json", "setup", &there]);
     assert!(!failed.status.success(), "{}", printed(&failed));
-    let number = listed(&hub, &there, &laptop_id)["number"].to_string();
+    let number = format!("s{}", listed(&hub, &there, &laptop_id)["number"]);
     let error = String::from_utf8_lossy(&failed.stderr);
     assert!(
         error.contains(&format!("shoal setup {number} --skip"))

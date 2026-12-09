@@ -46,7 +46,7 @@ fn render_list(kind: ItemKind, items: &[Item]) {
     }
     let width = items
         .iter()
-        .map(|item| item.number.to_string().len())
+        .map(|item| selector(item).len())
         .max()
         .unwrap_or(0);
     for item in items {
@@ -59,7 +59,8 @@ fn item_line(item: &Item, width: usize) -> String {
         Some(pr) if pr.draft && item.state == ItemState::Open => "draft",
         _ => item.state.as_str(),
     };
-    let mut line = format!("#{:<width$}  {state:<6}  {}", item.number, item.title);
+    let number = selector(item);
+    let mut line = format!("{number:<width$}  {state:<6}  {}", item.title);
     if !item.labels.is_empty() {
         line += &format!("  [{}]", item.labels.join(", "));
     }
@@ -71,3 +72,9 @@ fn item_line(item: &Item, width: usize) -> String {
 
 #[cfg(test)]
 mod tests;
+
+/// The item's selector in its repository, such as `pr12`.
+fn selector(item: &Item) -> String {
+    let number = crate::forge::items::reference::ItemInput::Number(item.number);
+    shoal_protocol::entities::item_text(item.kind.into(), &number)
+}

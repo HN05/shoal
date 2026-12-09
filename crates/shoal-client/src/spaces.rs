@@ -1,5 +1,6 @@
 //! Requests about spaces of either kind.
 use anyhow::Result;
+use shoal_protocol::entities::Resolved;
 
 use crate::connection::{Daemon, Prepared, pages, request};
 use shoal_ids::space_ids::SpaceId;
@@ -141,6 +142,17 @@ pub fn reparent_space(
 pub async fn locate(daemon: &impl Daemon, space: SpaceSelector) -> Result<Located> {
     let located: Box<Located> = request(daemon, SpaceMethod::LocateSpace { space }).await?;
     Ok(*located)
+}
+
+/// The entity `selector` names that the caller reads, where an item without
+/// its owner takes the one of the space `space`, else the caller's own.
+pub async fn resolve(
+    daemon: &impl Daemon,
+    selector: shoal_selectors::Selector,
+    space: Option<SpaceSelector>,
+) -> Result<Resolved> {
+    let resolved: Box<Resolved> = request(daemon, SpaceMethod::Resolve { selector, space }).await?;
+    Ok(*resolved)
 }
 
 /// What a message selects the space `id` by: its number while a machine of

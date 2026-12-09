@@ -17,9 +17,9 @@ shoal thread list [--space S] [--state open|resolved|all] [-p]
 shoal thread switch [<thread> | --none] [--space S]
 shoal thread add <thread> <edit>... [--space S]
 shoal thread remove <thread> <edit>... [--space S]
-shoal view thread <thread>
-shoal link thread <S.N> related
-shoal unlink thread <S.N>
+shoal view <thread>
+shoal link <thread> related
+shoal unlink <thread>
 ```
 
 [Alerts, threads and edits](../design/coordination.md) in the design says
@@ -95,7 +95,7 @@ Each post sends a `thread_posted` alert to:
 Nobody receives their own post. An agent's alert carries the post's surface as
 text and how to reply. When the alert would pass 8 KiB, it cuts the post's
 text and surface short, keeps the commands that answer it, and names
-`shoal view thread` for the rest. Yours is one line.
+`shoal view <thread>` for the rest. Yours is one line.
 
 ### Surfaces
 
@@ -180,7 +180,7 @@ and a `formatString` whose text would outgrow 8 KiB.
 
 ### Surfaces as text
 
-`view thread`, `send --wait`, the inbox and agents' alerts show a surface as
+`view <thread>`, `send --wait`, the inbox and agents' alerts show a surface as
 text:
 
 - its text, inputs and layout as indented blocks,
@@ -227,7 +227,7 @@ not the receiver's own.
 ### Follow code
 
 Shoal follows each reference as its code changes. Reading a thread follows its
-references in each ready worktree: `view thread`, `thread list` and
+references in each ready worktree: `view <thread>`, `thread list` and
 `shoal-client`'s thread requests do. A subscription's snapshot shows where the
 references were last followed and moves none.
 
@@ -320,30 +320,32 @@ heard of the thread.
 
 ## Numbers
 
-Threads and [approval requests](approvals.md#approval-requests) are numbered
-`S.N`, so `3.2` names one item of either kind:
+Threads and [approval requests](approvals.md#approval-requests) share one
+sequence of numbers per space, and a selector names each with its space:
+`s3/t2` is thread 2 of space 3, and `s3/ap4` approval request 4.
 
-- `S` is the [number of the space](workspaces.md#space-numbers) the thread
-  belongs to: its opener's, or the one you or Shoal opened it with.
-- `N` is the smallest number that no thread or request of that space holds.
+- The space is the [one](workspaces.md#space-numbers) the thread belongs to:
+  its opener's, or the one you or Shoal opened it with.
+- Its own number is the smallest that no thread or request of that space
+  holds, so `s3/t2` and `s3/ap2` never both exist.
 
-Inside a space, a bare number names a thread of that space. Elsewhere, and for
-an approval request, Shoal refuses a number without its space, or one that
-names the other kind, and names the form or command to use.
+Inside a space, `t2`, or `2` where a command takes only threads, names a
+thread of that space. Elsewhere Shoal refuses a number without its space, and
+a selector of the other kind, naming the form or command to use.
 
 A thread keeps its number, resolved or not, until its space goes. The thread is
 kept on the machine of that space, while its holder may run on another machine
 of the [network](network.md).
 
-`--json` gives `space_number`, `item` and the `number` text.
+`--json` gives `space_number`, `item` and the `selector`.
 
 ## Read and link
 
 A space reads a thread it opened, holds or held, and one that a space its
 scope reaches did. You read every thread. Reading delivers nothing.
 
-A space that reads a thread may `link thread <S.N> related` to it. The
-thread's new posts then reach that space as alerts, until `unlink thread`.
+A space that reads a thread may `link <thread> related` to it. The
+thread's new posts then reach that space as alerts, until `unlink <thread>`.
 
 ### List and view
 
@@ -353,7 +355,7 @@ It lists your own space's by default, or every thread from your terminal.
 that fit one response and counts the older ones it leaves out.
 
 On a terminal, `thread list` opens a picker. Choosing a thread shows its
-posts, as `shoal view thread` does. When its turn is yours and the other
+posts, as `shoal view <thread>` does. When its turn is yours and the other
 side's latest surface offers actions, a picker offers them under that post:
 
 - The recommended action comes first, where the picker starts.
@@ -485,7 +487,7 @@ thread and out of any other. `thread remove` takes them out.
 ### A thread's edits
 
 Between its posts, a thread's history shows one entry per turn and agent, with
-the files it changed for the thread and their size. `view thread` numbers the
+the files it changed for the thread and their size. `view <thread>` numbers the
 posts. The entries take at most 8 KiB, which the posts leave room for. Once
 they would take more, the oldest sum up their files without naming them, and
 then merge.

@@ -64,7 +64,7 @@ fn another_space_refuses_a_sole_claim_and_names_its_number() {
         .unwrap();
     let message = error.to_string();
     assert!(
-        message.contains(&format!("space {other_number} \"other\"")),
+        message.contains(&format!("space s{other_number} \"other\"")),
         "{message}"
     );
     assert!(!message.contains("claimant"), "{message}");

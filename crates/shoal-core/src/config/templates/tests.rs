@@ -161,7 +161,7 @@ fn a_reader_is_told_each_worktree_it_reads_last() {
     let system = brief(&settings, &"chat".into(), place, None)
         .unwrap()
         .system;
-    let read = "- space 12 fix at /work/{fix}";
+    let read = "- space s12 fix at /work/{fix}";
     assert!(system.contains(read), "{system}");
     assert!(
         system.find("Answer in shoal.") < system.find(read),

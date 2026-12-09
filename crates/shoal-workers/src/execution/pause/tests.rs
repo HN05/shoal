@@ -20,7 +20,7 @@ fn stopped_lines_name_the_cause_and_how_to_restore() {
     let line = protection.manual_restore(&workspace, number, &ExecutionId::from("id"));
     assert!(line.contains("free disk space is below 2 GiB"), "{line}");
     assert!(line.contains("free disk space reaches 5 GiB"), "{line}");
-    assert!(line.ends_with("shoal resume 7 --execution id"), "{line}");
+    assert!(line.ends_with("shoal resume s7 --execution id"), "{line}");
     let stop = Halt::Pause {
         cause: EndCause::UserStop,
         removed: false,

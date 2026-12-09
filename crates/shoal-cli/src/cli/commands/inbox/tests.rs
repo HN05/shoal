@@ -57,7 +57,7 @@ fn a_thread_notes_its_latest_recommendation_and_files() {
     let item = Item::Thread {
         thread: Box::new(thread),
     };
-    assert_eq!(item.kind().0, "thread 2.3");
+    assert_eq!(item.kind().0, "thread s2/t3");
 }
 
 #[test]
@@ -144,7 +144,7 @@ fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
         assert!(text.contains(part), "{text}");
     }
     let note = items[0].note();
-    assert!(note.contains("shoal attach 4"), "{note}");
+    assert!(note.contains("shoal attach s4"), "{note}");
 }
 
 #[test]
@@ -237,7 +237,7 @@ fn another_machines_thread_names_its_machine() {
     let rows = inbox.rows(&[], Palette::stdout(true), None);
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert!(
-        rows[0].starts_with("thread 4.1") && rows[0].contains(" port  2 laptop"),
+        rows[0].starts_with("thread s4/t1") && rows[0].contains(" port  m2 laptop"),
         "{rows:?}"
     );
     assert!(rows[0].contains("Which database?"), "{rows:?}");
@@ -269,11 +269,11 @@ fn the_inbox_shows_what_each_state_asks_of_the_user() {
             "needs input  needs input",
             "blocked      blocked           issue https://forge.example/o/r/issues/1: Needs it",
             "failed       failed setup",
-            "asleep       stopped asleep    idle while the user is away; wakes once an update arrives for it  wake it now with shoal attach 8 or shoal queue start 8",
+            "asleep       stopped asleep    idle while the user is away; wakes once an update arrives for it  wake it now with shoal attach s8 or shoal queue start s8",
             "ready        ready",
             "needs input  chat needs input",
             "blocked      chat blocked      issue https://forge.example/o/r/issues/1: Needs it",
-            "asleep       chat asleep       idle while the user is away; wakes once an update arrives for it  wake it now with shoal attach 28 or shoal queue start 28",
+            "asleep       chat asleep       idle while the user is away; wakes once an update arrives for it  wake it now with shoal attach s28 or shoal queue start s28",
             "ready        chat ready",
             "finished     chat done",
         ]

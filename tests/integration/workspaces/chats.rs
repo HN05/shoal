@@ -86,7 +86,7 @@ fn a_saved_chats_waiting_thread_stays_in_the_inbox() {
             serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
         };
         let opened = in_chat(&["thread", "open", "Which database?"]);
-        let id = opened["number"].as_str().unwrap().to_owned();
+        let id = opened["selector"].as_str().unwrap().to_owned();
         in_chat(&[
             "send",
             &id,
@@ -787,7 +787,7 @@ fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
         .find(|space| space.get("path").is_none());
     let chat = chat.unwrap_or_else(|| panic!("{chats}"));
     assert!(
-        transcript.contains(&format!("Queued chat {},", chat["number"])),
+        transcript.contains(&format!("Queued chat s{},", chat["number"])),
         "{transcript}"
     );
     let entries = support::queued_entries(fixture.ok(&["queue"]));
@@ -815,7 +815,7 @@ fn detaching_from_a_new_chats_session_names_its_number() {
     let chats = fixture.ok(&["list", "--chats"]);
     let number = &chats[0]["number"];
     assert!(
-        transcript.contains(&format!("run `shoal attach {number}` to return")),
+        transcript.contains(&format!("run `shoal attach s{number}` to return")),
         "{transcript}"
     );
 }
@@ -1902,7 +1902,7 @@ fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
     wait_until("the worker's request", || home.join("asked").exists());
     let asked: Value =
         serde_json::from_str(&fs::read_to_string(home.join("asked")).unwrap()).unwrap();
-    let request = fixture.ok(&["approvals", asked["request"]["number"].as_str().unwrap()]);
+    let request = fixture.ok(&["approvals", asked["request"]["selector"].as_str().unwrap()]);
     assert_eq!(request["decider"], middle.as_str(), "{request}");
     // The chat coordinates it: the workspace's activity reaches the chat.
     let sent = scoped_command(&fixture, "deep", &["send", "Tests pass"]);
@@ -2646,7 +2646,10 @@ fn a_chats_failed_launch_resumes_with_shoal_resume() {
     let refused = fixture.run(&["restore", &chat]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     let error = String::from_utf8_lossy(&refused.stderr);
-    assert!(error.contains(&format!("shoal resume {number}")), "{error}");
+    assert!(
+        error.contains(&format!("shoal resume s{number}")),
+        "{error}"
+    );
     assert_failed_launch_kept(&fixture, "after the refused restore");
 
     let restored = fixture.ok(&["resume", &chat]);

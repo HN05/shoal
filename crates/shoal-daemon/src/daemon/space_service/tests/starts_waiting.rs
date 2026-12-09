@@ -1,5 +1,6 @@
 use crate::daemon::scope::Caller;
 use shoal_protocol::progress::Blocker;
+use shoal_selectors::Selector;
 use std::sync::Arc;
 
 use crate::daemon::starts::{Opening, Preparing};
@@ -500,7 +501,7 @@ async fn a_blocked_copy_takes_its_source_as_it_is_once_its_blockers_clear() {
     let api = create(&manager, &repo, "api").await;
     let source = create(&manager, &repo, "source").await;
     // Named by its number, which the wait may free and give another.
-    let selector = SpaceSelector::parse(&source.number.to_string()).unwrap();
+    let selector = SpaceSelector::parse(&Selector::from(source.number).to_string()).unwrap();
     let copy = start_copy(&manager, &repo, (selector, &api), None).await;
     assert!(copy.checkout.is_pending() && !copy.path.exists());
     let id = copy.id.clone();
@@ -587,7 +588,7 @@ async fn waiting_on_a_pending_base(
     let gate = create(manager, repo, "gate").await;
     let blocker = Blocker::Space(gate.id.to_string());
     let api = *start(manager, repo, "api", vec![blocker]).await.workspace;
-    let base = Some(api.number.to_string());
+    let base = Some(Selector::from(api.number).to_string());
     let ui = WorkspaceStart::Name("ui".into());
     let started = start_on(manager, repo, (ui, base), Vec::new()).await;
     assert!(started.operation.is_none(), "ui waits for api's branch");
@@ -703,7 +704,7 @@ async fn a_start_on_an_existing_branch_waits_for_its_base_space_s_branch() {
     let blocker = Blocker::Space(gate.id.to_string());
     let api = *start(&manager, &repo, "api", vec![blocker]).await.workspace;
     let topic = WorkspaceStart::Branch("topic".into());
-    let base = Some(api.number.to_string());
+    let base = Some(Selector::from(api.number).to_string());
     let started = start_on(&manager, &repo, (topic, base), Vec::new()).await;
     assert!(started.operation.is_none(), "topic waits for api's branch");
     let waits = Some(PreparationWait::Base {

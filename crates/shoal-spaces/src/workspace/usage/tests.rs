@@ -566,7 +566,7 @@ fn a_missed_reading_names_its_workspace_as_shown() {
     let missed = MissedReading::Workspace(SpaceId::from("a"), "no such project".into());
     let text = missed.text(|id| SpaceSelector::shown(id, Some(4.into())));
     assert!(
-        text.contains("workspace 4 (no such project)") && text.ends_with("--space 4"),
+        text.contains("workspace s4 (no such project)") && text.ends_with("--space s4"),
         "{text}"
     );
 }

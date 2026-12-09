@@ -123,7 +123,10 @@ impl Runs {
         if let Err(error) = ended
             && error.is_panic()
         {
-            log!("approval {}: the gate's run panicked", request.number);
+            log!(
+                "approval {}: the gate's run panicked",
+                request.number.approval()
+            );
             let failure = "the gate's run failed unexpectedly".to_owned();
             (gate.conclude_gate_failure(daemon, &request, None, failure)).await;
         }
@@ -248,7 +251,7 @@ impl Gate {
     ) {
         log!(
             "approval {}: the gate cannot decide it: {error:#}",
-            request.number
+            request.number.approval()
         );
         if error.downcast_ref::<context::Unavailable>().is_some() {
             report_unavailable_gate(daemon, request, &error).await;
@@ -268,7 +271,7 @@ impl Gate {
             .await;
         match unjudged {
             Ok(unjudged) => daemon.approvals().announce(&unjudged).await,
-            Err(error) => log!("approval {}: {error:#}", request.number),
+            Err(error) => log!("approval {}: {error:#}", request.number.approval()),
         }
     }
 
@@ -281,7 +284,7 @@ impl Gate {
             Ok(Some(current)) => current.gate_decides(),
             Ok(None) => false,
             Err(error) => {
-                log!("approval {}: {error:#}", request.number);
+                log!("approval {}: {error:#}", request.number.approval());
                 false
             }
         }
@@ -320,7 +323,7 @@ async fn report_unavailable_gate(
     let message = format!(
         "the gate could not decide approval {}, which was denied: {error:#}; set [gate] agent \
          or agent.default to an AI tool with a review template, then run shoal config reload",
-        request.number
+        request.number.approval()
     );
     let kind = AlertKind::GateUnavailable;
     daemon.notices().notify(about, kind, message).await;

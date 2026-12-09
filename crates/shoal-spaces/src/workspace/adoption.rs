@@ -160,7 +160,7 @@ impl Spaces {
             "the worktree {} that {} copies is gone; `shoal rm {}` removes the workspace",
             source.display(),
             workspace.name,
-            workspace.number
+            shoal_selectors::Selector::from(workspace.number)
         );
         let branch = workspace.require_branch("copying a worktree")?;
         match workspace.checkout.git_dir() {
@@ -199,7 +199,7 @@ impl Spaces {
             "{} moved from {started}, where {} started, to {head}; `shoal rm {}` removes the workspace, and `shoal adopt --copy` copies it again",
             source.display(),
             workspace.name,
-            workspace.number
+            shoal_selectors::Selector::from(workspace.number)
         );
         Ok(())
     }

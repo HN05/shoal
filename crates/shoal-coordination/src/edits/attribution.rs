@@ -85,7 +85,7 @@ impl Coordination {
         let thread = self.readable_thread(daemon, caller, number).await?;
         let (id, label) = (thread.id, thread.number);
         (self.store)
-            .write(move |tx| remove(tx, &named, id, &label.to_string()))
+            .write(move |tx| remove(tx, &named, id, &label.thread().to_string()))
             .await
     }
 

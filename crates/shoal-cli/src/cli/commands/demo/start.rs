@@ -1,6 +1,7 @@
 //! `shoal demo start`.
 use crate::cli::args::space_arg::ItemSpace;
 use crate::cli::args::space_arg::SpaceArg;
+use shoal_selectors::Selector;
 use std::ffi::OsString;
 
 use anyhow::{Result, anyhow};
@@ -63,7 +64,10 @@ pub(super) async fn start(
         ctx,
         |running| {
             let name = &running.launch.name;
-            let opening = format!("shoal demo {name} --workspace {}", workspace.number);
+            let opening = format!(
+                "shoal demo {name} --workspace {}",
+                Selector::from(workspace.number)
+            );
             ctx.emit_styled(
                 Style::Success,
                 &format!("Started demo {name}; open it with {opening}"),

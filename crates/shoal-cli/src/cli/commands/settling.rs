@@ -12,6 +12,7 @@ use shoal_protocol::launches::{
     },
 };
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 
 use crate::{
     cli::{commands::repositories, context::Context, ui},
@@ -221,7 +222,10 @@ fn stopped_agent(
     workspace: SpaceId,
     number: shoal_ids::space_ids::SpaceNumber,
 ) -> Result<Answered> {
-    match ui::stopped_agent_choice(ctx, &format!("Workspace {number}"))? {
+    match ui::stopped_agent_choice(
+        ctx,
+        &format!("Workspace {number}", number = Selector::from(number)),
+    )? {
         ui::StoppedAgentChoice::Resume => Ok(Answered::Resume(workspace)),
         ui::StoppedAgentChoice::Replace => Ok(Answered::Answer(Answer::Replace)),
         ui::StoppedAgentChoice::Cancel => bail!("start canceled"),

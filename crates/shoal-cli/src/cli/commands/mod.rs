@@ -9,6 +9,7 @@ mod api;
 mod approvals;
 pub(crate) mod authorization;
 mod base;
+mod blockers;
 mod branch_create;
 mod branch_rename;
 mod branches;

@@ -47,7 +47,7 @@ fn a_finished_review_delivers_its_findings_and_the_automated_note() {
     assert!(message.contains("1 blocker, 1 should-fix"), "{message}");
     assert!(message.contains("Blocked on one bug."), "{message}");
     assert!(
-        message.contains("1.1 blocker at src/a.rs:7: Problem 1"),
+        message.contains("s1/t1 blocker at src/a.rs:7: Problem 1"),
         "{message}"
     );
     assert!(message.ends_with(AUTOMATED_NOTE));
@@ -75,7 +75,7 @@ fn a_fix_still_present_is_delivered_with_why() {
     let message = agent_message(&review);
     assert!(message.contains("no new findings"), "{message}");
     assert!(
-        message.contains("1.3 nit at src/b.rs:7: Problem 3 (reopened"),
+        message.contains("s1/t3 nit at src/b.rs:7: Problem 3 (reopened"),
         "{message}"
     );
     assert!(

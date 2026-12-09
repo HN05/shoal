@@ -33,7 +33,7 @@ const BY_KEY: Index<HubMember> = Index {
 /// The member that holds each number.
 const BY_NUMBER: Index<HubMember> = Index {
     name: "by_number",
-    key: |member| (member.number).map(|number| Key::new(number.to_string())),
+    key: |member| (member.number).map(|number| Key::new(number.get().to_string())),
 };
 
 /// What the hub keeps of a member: its ID, number, kind and key, what it

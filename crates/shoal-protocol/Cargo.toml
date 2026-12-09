@@ -52,6 +52,7 @@ shoal-config-derive.workspace = true
 shoal-forge-types.workspace = true
 shoal-ids.workspace = true
 shoal-refs.workspace = true
+shoal-selectors.workspace = true
 shoal-states.workspace = true
 shoal-text.workspace = true
 shoal-time.workspace = true

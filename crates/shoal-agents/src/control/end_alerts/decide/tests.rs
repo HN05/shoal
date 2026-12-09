@@ -93,7 +93,7 @@ fn an_idle_stop_with_nothing_to_wait_on_says_so() {
         "{message}"
     );
     assert!(
-        message.contains("shoal resume 7 --execution run-1"),
+        message.contains("shoal resume s7 --execution run-1"),
         "{message}"
     );
 }
@@ -202,7 +202,7 @@ fn an_exit_of_a_space_that_is_not_done_alerts_with_its_code() {
 #[test]
 fn an_exit_that_leaves_processes_behind_names_the_stop() {
     let message = exit_message(exit(true, Some(0), false), idle());
-    assert!(message.contains("shoal stop 7"), "{message}");
+    assert!(message.contains("shoal stop s7"), "{message}");
 }
 
 #[test]
@@ -253,7 +253,7 @@ fn an_exit_after_a_stop_names_its_restore() {
     };
     let message = exit_message(stopped(true), idle());
     assert!(
-        message.starts_with("claude stopped after critical memory pressure (with code 143); its automatic restore was cancelled: the assignment is done; resume with shoal resume 7 --execution run-1"),
+        message.starts_with("claude stopped after critical memory pressure (with code 143); its automatic restore was cancelled: the assignment is done; resume with shoal resume s7 --execution run-1"),
         "{message}"
     );
     let message = exit_message(stopped(false), idle());

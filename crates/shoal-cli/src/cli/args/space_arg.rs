@@ -12,8 +12,8 @@ use crate::forge::{
     },
 };
 
-/// A space as a command line names it: its number, ID or `-`, or an issue
-/// or PR URL.
+/// A space as a command line names it: its selector, ID or `-`, or an
+/// issue or PR URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpaceArg {
     Space(SpaceSelector),
@@ -35,7 +35,7 @@ impl SpaceArg {
         if IssueInput::parse(text) != IssueInput::Url {
             return match SpaceSelector::parse(text) {
                 Ok(selector) => Ok(Self::Space(selector)),
-                Err(_) => bail!("{SELECTED_BY}, not `{text}`"),
+                Err(error) => bail!("{error:#}; {SELECTED_BY}"),
             };
         }
         let item: ItemRef = text.parse()?;
@@ -57,7 +57,8 @@ impl SpaceArg {
     }
 }
 
-const SELECTED_BY: &str = "a space is selected by its number or ID, or an issue or PR URL";
+const SELECTED_BY: &str =
+    "a space is selected by its selector, such as s3, its ID, or an issue or PR URL";
 
 impl From<SpaceSelector> for SpaceArg {
     fn from(selector: SpaceSelector) -> Self {

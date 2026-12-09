@@ -284,6 +284,10 @@ names its responsibility.
   drops the old name. A flag people type often gets a short form, a letter
   that stands for that long flag in every command that defines it and for no
   other.
+- Name an entity by its selector, such as `s12` or `r12/ci2765`, as
+  [`docs/design/cli.md`](docs/design/cli.md#selectors) says. Leaving out the
+  prefix where a position takes one kind, as in `shoal attach 12`, is no
+  alias: the position gives the kind.
 - Call what applies to both kinds of space a space, in flags, arguments,
   user-facing text and code, and say workspace only for what needs a worktree.
   A command's flag becomes `--space` in the change that lets it act on a chat.
@@ -291,11 +295,13 @@ names its responsibility.
   a chat. A command that maintains a space is top-level, such as `shoal status`
   and `shoal rename`.
 - A verb that acts the same way on every kind a workspace links (issues, PRs
-  and CI runs) is a top-level command, `shoal <verb> [kind] [item]`, which acts
-  on everything linked when both are omitted: `view`, `view ci 2765`,
-  `watch pr 12`. Leases follow the same grammar: `acquire port`,
-  `release sim`. A new kind joins the cross-kind verbs that apply to it
-  instead of growing its own `view` or `watch`.
+  and CI runs) is a top-level command, `shoal <verb> [selector]`, which takes
+  one item's selector, a kind's prefix alone for every linked item of that
+  kind, or nothing for everything linked: `view`, `view ci2765`, `watch pr`,
+  `link pr12 assigned`. No command takes a kind word before an item. Leases,
+  which are no entities, name their kind: `acquire port`, `release sim`. A new
+  kind joins the cross-kind verbs that apply to it instead of growing its own
+  `view` or `watch`.
 - Every other action goes subject first under its kind's group, even when
   another group has one of the same name: `pr close`, `issue comment`,
   `ci rerun`. Listing is such an action, since each kind filters its own way:

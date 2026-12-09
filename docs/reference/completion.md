@@ -177,7 +177,7 @@ is configured.
 
 ```sh
 shoal ready                   # Mark every linked item, or the space when none are linked
-shoal ready pr 12             # Mark one linked PR; `ready issue` marks the linked issue
+shoal ready pr12              # Mark one linked PR; `ready i` marks the linked issues
 shoal ready --undo            # Withdraw every mark; select a kind or item as for unlink
 shoal ready --undo --draft    # Also return the PRs whose marks it withdraws to draft
 ```

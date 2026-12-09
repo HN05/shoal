@@ -7,6 +7,7 @@ use shoal_protocol::{
     model::{FoundSpace, FoundSpaces},
     space_names::SpaceSelector,
 };
+use shoal_selectors::Selector;
 
 use super::{
     Entries,
@@ -161,7 +162,9 @@ fn judge(targets: Vec<Target>, offers: &Offers, here: bool) -> Result<Vec<Target
                 Ok(Target::Item(item, Choice::One(id)))
             }
             Target::Numbered(number, id) => {
-                taken(&id, offers, here).map_err(|why| anyhow!("space {number} is {why}"))?;
+                taken(&id, offers, here).map_err(|why| {
+                    anyhow!("space {number} is {why}", number = Selector::from(number))
+                })?;
                 Ok(Target::Numbered(number, id))
             }
             target => Ok(target),
@@ -195,7 +198,11 @@ fn keep_among(targets: &mut [Target], among: &[SpaceId]) -> Result<()> {
         match target {
             Target::Item(item, _) => ensure!(taken, "{item} selects no space this command takes"),
             Target::Numbered(number, _) => {
-                ensure!(taken, "space {number} is not a space this command takes")
+                ensure!(
+                    taken,
+                    "space {number} is not a space this command takes",
+                    number = Selector::from(number)
+                )
             }
             Target::Named(_) => {}
         }
@@ -438,10 +445,10 @@ fn choice(item: &SpaceItem, mut spaces: Vec<FoundSpace>, interactive: bool) -> R
         _ if interactive => Ok(Choice::Pick(spaces)),
         _ => {
             let numbers: Vec<String> = (spaces.iter())
-                .map(|space| space.number.to_string())
+                .map(|space| Selector::from(space.number).to_string())
                 .collect();
             bail!(
-                "{item} selects several spaces: {}; pass one's number",
+                "{item} selects several spaces: {}; pass one's selector",
                 numbers.join(", ")
             )
         }

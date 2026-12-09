@@ -33,7 +33,7 @@ impl Coordination {
                 ensure!(
                     !thread.is_open(),
                     "thread {} is open; resolve it with an outcome",
-                    thread.number
+                    thread.number.thread()
                 );
                 ensure!(!resolving.has_data(), "--undo takes no outcome data");
                 None

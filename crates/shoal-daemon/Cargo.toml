@@ -49,9 +49,11 @@ shoal-power.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs = { workspace = true, features = ["rusqlite"] }
 shoal-repositories.workspace = true
+shoal-resolver.workspace = true
 shoal-reviews.workspace = true
 shoal-runner.workspace = true
 shoal-schedule.workspace = true
+shoal-selectors.workspace = true
 shoal-skills.workspace = true
 shoal-spaces.workspace = true
 shoal-store.workspace = true

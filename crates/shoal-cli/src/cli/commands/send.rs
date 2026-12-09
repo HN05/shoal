@@ -161,7 +161,7 @@ fn show_sent(ctx: &CommandContext<SendArgs>, sent: Sent) -> Result<i32> {
     ctx.show(sent, |sent| {
         let reached = &sent.reached;
         if let [id] = sent.alerts.as_slice() {
-            outln!("Alert {id} sent.");
+            outln!("Alert {} sent.", shoal_protocol::alerts::selector(*id));
         }
         if sent.user {
             outln!("It went to the user.");

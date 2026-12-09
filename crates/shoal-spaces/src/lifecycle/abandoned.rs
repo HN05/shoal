@@ -6,6 +6,7 @@
 //! for `failed` too.
 use crate::Spaces;
 use crate::model::EventCause;
+use shoal_selectors::Selector;
 use shoal_store::Write;
 use shoal_store::lifecycle::{Abandon, Generation, Reservation, lifecycle};
 use shoal_store::transitions::Transition;
@@ -191,7 +192,10 @@ fn fail_stopped_removal(tx: &Write<'_>, id: &SpaceId, why: &str) -> Result<()> {
     let Some(number) = number else {
         return Ok(());
     };
-    let space = number.map_or_else(|| id.to_string(), |number| number.to_string());
+    let space = number.map_or_else(
+        || id.to_string(),
+        |number| Selector::from(number).to_string(),
+    );
     let error = format!("{STOPPED_REMOVAL} when {why}; shoal rm {space} finishes it");
     let cause = started_cause(tx, id)?;
     super::retained::retain(tx, id, cause, &error)

@@ -34,7 +34,7 @@ fn a_workspace_without_an_agent_names_the_start_that_gives_it_one() {
     let refusal = workspace(None).without_sessions();
 
     assert!(
-        refusal.contains("has no agent; shoal start --in 62 starts one"),
+        refusal.contains("has no agent; shoal start --in s62 starts one"),
         "{refusal}"
     );
 }

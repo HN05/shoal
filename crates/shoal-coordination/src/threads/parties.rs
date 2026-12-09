@@ -10,11 +10,38 @@ use shoal_protocol::{
 
 use super::records;
 use crate::{
-    item_numbers::ItemNumber,
+    item_numbers::{ItemKind, ItemNumber},
     scope::{Caller, Requester},
 };
 
 impl Coordination {
+    /// The kind of the thread or approval request `number`, which `caller`
+    /// reads; none when it is neither, or one the caller does not read.
+    pub async fn readable_item_kind(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        number: ItemNumber,
+    ) -> Result<Option<ItemKind>> {
+        let held = (self.store)
+            .read_log(move |read| crate::item_numbers::held_kind(read, number))
+            .await?;
+        let readable = match held {
+            Some(ItemKind::Thread) => {
+                let thread = (self.store)
+                    .read_log(move |read| records::known(read, number))
+                    .await?;
+                self.reads(daemon, caller, &thread).await?
+            }
+            Some(ItemKind::Approval) => {
+                let request = self.show_approval(number).await?;
+                (self.reaches(daemon, caller, &request.space_id, Question::Read)).await?
+            }
+            None => false,
+        };
+        Ok(held.filter(|_| readable))
+    }
+
     /// The full number `number` names for `caller`: a bare number names a
     /// thread of the caller's own space, which the user has none of.
     pub(super) async fn thread_number(
@@ -50,7 +77,8 @@ impl Coordination {
             .await?;
         ensure!(
             self.reads(daemon, caller, &thread).await?,
-            "thread {number} is not yours to read: a space reads the threads it or a space below it took part in"
+            "thread {number} is not yours to read: a space reads the threads it or a space below it took part in",
+            number = number.thread()
         );
         Ok(thread)
     }
@@ -192,7 +220,7 @@ impl Coordination {
         (self.current_side(daemon, caller, thread).await?).with_context(|| {
             format!(
                 "thread {} is between {} and {}; only they forward or resolve it",
-                thread.number,
+                thread.number.thread(),
                 thread.party(Side::Opener),
                 thread.party(Side::Holder)
             )
@@ -246,7 +274,7 @@ impl Coordination {
             caller.resolves_any_thread() || side == resolver,
             "{} resolves thread {}",
             thread.party(resolver),
-            thread.number
+            thread.number.thread()
         );
         Ok(side)
     }
@@ -265,7 +293,7 @@ fn ensure_reached(thread: &Thread) -> Result<()> {
         !thread.held,
         "thread {} is a comment of a pending review, which reaches its holder once the review \
          is submitted",
-        thread.number
+        thread.number.thread()
     );
     Ok(())
 }

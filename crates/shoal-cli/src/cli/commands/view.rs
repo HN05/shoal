@@ -11,7 +11,7 @@ use super::{ci, links};
 use crate::client::output::view::{RunRead, Shown, ShownItem, ShownReview, ShownRun};
 use crate::{
     cli::{
-        args::items::{ItemArgs, ViewArgs},
+        args::items::{ItemArgs, ItemWord, ViewArgs},
         client,
         context::Context,
         desktop,
@@ -34,7 +34,8 @@ impl LeafCommand for ViewArgs {
 
 pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Result<i32> {
     let job = args.job.map(JobRef::Name);
-    if args.items.selects_ci() && (args.items.item.is_some() || job.is_some()) {
+    let one_run = matches!(&args.items.item, Some(ItemWord::Item(_)));
+    if args.items.selects_ci() && (one_run || job.is_some()) {
         ensure!(
             args.check.is_none(),
             "--check reads a PR's check; use --job for a run's"
@@ -43,7 +44,7 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
     }
     ensure!(
         job.is_none(),
-        "--job reads a CI run's job: view ci RUN --job NAME"
+        "--job reads a CI run's job: view ci2765 --job NAME"
     );
     let repo = args.repo.name;
     if args.web {
@@ -62,7 +63,7 @@ async fn view(
     check: Option<String>,
 ) -> Result<i32> {
     // Plain `shoal view` in a workspace adds its latest review.
-    let plain = items.kind_or_url.is_none();
+    let plain = items.item.is_none();
     if let Some(check) = check {
         let (target, selection) = links::select_in_context(ctx, items, repo).await?;
         return show_log(ctx, target, selection, check).await;

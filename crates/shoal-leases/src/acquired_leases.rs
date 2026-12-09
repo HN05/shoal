@@ -1,5 +1,6 @@
 //! The simulator leases, containers and resource permits that end with the
 //! agent or demo that acquired them.
+use shoal_selectors::Selector;
 use std::collections::HashSet;
 
 use anyhow::{Result, bail};
@@ -323,7 +324,7 @@ impl Leases {
             "Releasing {}, which the {} acquired, failed: {error:#}; {owner}, and {} releases it",
             lease.held,
             lease.acquirer.kind(),
-            lease.held.release_command(workspace.number),
+            lease.held.release_command(Selector::from(workspace.number)),
         );
         log!("{message}");
         let kind = AlertKind::ReleaseFailed;

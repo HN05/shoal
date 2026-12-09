@@ -15,6 +15,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 use std::time::Duration;
 
 /// An agent's own exit with `code`, its processes proven stopped when
@@ -345,7 +346,7 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
         assert!(
             events[0].message.contains(&format!(
                 "shoal resume {} --execution {id}",
-                workspace.number
+                Selector::from(workspace.number)
             )),
             "{}",
             events[0].message

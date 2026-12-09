@@ -27,6 +27,7 @@ use clap::Args;
 
 use crate::agent::Agent;
 use shoal_protocol::{hub::MachineSelector, space_names::SpaceSelector};
+use shoal_selectors::{Kind, Position};
 use space_arg::SpaceArg;
 
 #[derive(Debug, Default, Args)]
@@ -101,11 +102,17 @@ impl From<ModelArgs> for crate::agent::ModelChoice {
     }
 }
 
-/// An issue, PR or CI run argument: its number, `#42` included, or URL.
+/// An issue or PR argument of a command that acts on either: its selector,
+/// such as `i42` or `pr42`, or its URL. The command checks its kind.
 pub(in crate::cli) fn item_input(
     input: &str,
 ) -> Result<crate::forge::items::reference::ItemInput, String> {
-    input.parse().map_err(|error| format!("{error:#}"))
+    use crate::forge::items::link::LinkKind;
+    let kinds = [LinkKind::Issue, LinkKind::Pr];
+    match crate::forge::IssueInput::parse(input) {
+        crate::forge::IssueInput::Url => input.parse().map_err(|error| format!("{error:#}")),
+        _ => numbered_input(input, Position::of(&[Kind::Issue, Kind::Pr]), &kinds),
+    }
 }
 
 pub(in crate::cli) fn issue_input(
@@ -120,13 +127,26 @@ pub(in crate::cli) fn pull_input(
     kind_input(input, crate::forge::items::link::LinkKind::Pr)
 }
 
-/// A CI run argument: the number in its web URL, or the URL.
+/// A CI run argument: its selector, such as `ci2765` or `2765`, the number
+/// in its web URL, or the URL.
 pub(in crate::cli) fn run_input(
     input: &str,
 ) -> Result<crate::forge::items::reference::ItemInput, String> {
     kind_input(input, crate::forge::items::link::LinkKind::Ci)
 }
 
+/// The prefix of a selector of `kind`'s items.
+pub(in crate::cli) fn selector_kind(kind: crate::forge::items::link::LinkKind) -> Kind {
+    use crate::forge::items::link::LinkKind;
+    match kind {
+        LinkKind::Issue => Kind::Issue,
+        LinkKind::Pr => Kind::Pr,
+        LinkKind::Ci => Kind::Ci,
+    }
+}
+
+/// An argument that takes only `kind`'s items: their URL, or a selector of
+/// the kind, where a bare number is the kind's.
 fn kind_input(
     input: &str,
     kind: crate::forge::items::link::LinkKind,
@@ -136,12 +156,47 @@ fn kind_input(
         IssueInput::Url => ItemRef::parse_kind(kind, input)
             .map(Into::into)
             .map_err(|error| format!("{error:#}")),
-        IssueInput::Number => item_input(input),
-        IssueInput::Invalid if input.starts_with('#') => item_input(input),
-        IssueInput::Invalid => Err(format!(
-            "expected the {} number or URL, not {input}",
-            kind.noun()
-        )),
+        _ => {
+            let position = match kind {
+                crate::forge::items::link::LinkKind::Issue => Position::of(&[Kind::Issue]),
+                crate::forge::items::link::LinkKind::Pr => Position::of(&[Kind::Pr]),
+                crate::forge::items::link::LinkKind::Ci => Position::of(&[Kind::Ci]),
+            };
+            numbered_input(input, position, &[kind])
+        }
+    }
+}
+
+/// The number of the item `input` selects at `position`, which takes
+/// `kinds`, in the repository the command acts in. A selector that names
+/// its repository is refused, since these arguments take only the
+/// repository's own items or URLs.
+fn numbered_input(
+    input: &str,
+    position: Position,
+    kinds: &[crate::forge::items::link::LinkKind],
+) -> Result<crate::forge::items::reference::ItemInput, String> {
+    use crate::forge::items::reference::ItemInput;
+    use shoal_selectors::Selector;
+    match position
+        .parse(input)
+        .map_err(|refusal| refusal.to_string())?
+    {
+        Selector::Issue(item) | Selector::Pr(item) | Selector::Ci(item)
+            if item.repository.is_none() && item.number > 0 =>
+        {
+            Ok(ItemInput::Number(item.number))
+        }
+        Selector::Issue(item) | Selector::Pr(item) | Selector::Ci(item)
+            if item.repository.is_some() =>
+        {
+            let nouns: Vec<_> = kinds.iter().map(|kind| kind.noun()).collect();
+            Err(format!(
+                "`{input}` names its repository: this takes a {} of the repository the command acts in, without it, or any by its URL",
+                nouns.join(" or ")
+            ))
+        }
+        _ => Err(format!("`{input}` names no item: numbers start at 1")),
     }
 }
 

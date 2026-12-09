@@ -28,11 +28,11 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: ItemsCommand) -
         }
         ItemsCommand::View(args) => {
             let ctx = ctx.typed(&args);
-            if args.items.selects_review() {
-                return view_review(&ctx, args).await;
+            if let Some(id) = args.items.review() {
+                return view_review(&ctx, args, id).await;
             }
-            if args.items.selects_thread() {
-                return threads::view(&ctx, args.items.thread_number()?).await;
+            if let Some(number) = args.items.thread() {
+                return threads::view(&ctx, number).await;
             }
             view::show(&ctx, args).await
         }
@@ -57,7 +57,7 @@ async fn watch(ctx: Context, args: WatchArgs) -> Result<i32> {
         handed_over,
         resume,
     } = args;
-    if items.selects_review() {
+    if let Some(id) = items.review() {
         ensure!(
             timeout.is_none(),
             "watch review waits until the review ends; --timeout bounds PR and issue watches"
@@ -67,7 +67,6 @@ async fn watch(ctx: Context, args: WatchArgs) -> Result<i32> {
             "--repo names the repository of an item, not a review"
         );
         // An earlier release reruns a review watch unchanged.
-        let id = items.review_id()?;
         let space = items.space.clone().or(handed_over.map(SpaceArg::from));
         let space = ui::maybe_space_of(&ctx, space).await?;
         return review::show::watch(&ctx, id, space).await;
@@ -80,7 +79,11 @@ async fn watch(ctx: Context, args: WatchArgs) -> Result<i32> {
     links::watch(&ctx, items, repo, timeout, resume).await
 }
 
-async fn view_review(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Result<i32> {
+async fn view_review(
+    ctx: &CommandContext<ViewArgs>,
+    args: ViewArgs,
+    id: Option<crate::reviews::ReviewId>,
+) -> Result<i32> {
     ensure!(
         !args.no_comments
             && args.check.is_none()
@@ -89,7 +92,6 @@ async fn view_review(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Result<i
             && args.repo.name.is_none(),
         "view review takes a review ID and --space only"
     );
-    let id = args.items.review_id()?;
     let space = ui::maybe_space_of(ctx, args.items.space.clone()).await?;
     review::show::view(ctx, id, space).await
 }

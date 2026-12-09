@@ -2560,7 +2560,7 @@ fn start_runs_a_repositorys_own_mode_and_records_it() {
     // The rules, then the whole issue as `shoal view` reads it, then the
     // mode's instructions.
     let heading = format!(
-        "--prompt=Triage {branch}\n\nIssue #37: Sort the queue\n\
+        "--prompt=Triage {branch}\n\ni37: Sort the queue\n\
          URL:      https://github.com/team/project/issues/37\n"
     );
     assert!(args.starts_with(&heading), "{args}");

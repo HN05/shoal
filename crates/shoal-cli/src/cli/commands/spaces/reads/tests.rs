@@ -22,7 +22,7 @@ fn a_reader_lists_each_worktree_it_reads_with_its_path() {
     ]));
     assert_eq!(
         text(&reads),
-        "Space 3 talk reads:\n  7 fix at /work/fix\n  9 docs at /work/docs"
+        "Space s3 talk reads:\n  s7 fix at /work/fix\n  s9 docs at /work/docs"
     );
 }
 

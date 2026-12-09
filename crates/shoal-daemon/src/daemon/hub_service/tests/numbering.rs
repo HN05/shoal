@@ -174,7 +174,7 @@ async fn a_renumbered_space_takes_its_threads_and_their_waits_along() -> Result<
         .find(|notification| notification.kind == AlertKind::SpaceRenumbered)
         .context("no notice of the renumbering")?;
     assert!(
-        notice.message.contains("space 4") && notice.message.contains("not 1"),
+        notice.message.contains("space s4") && notice.message.contains("not s1"),
         "{}",
         notice.message
     );
@@ -292,7 +292,7 @@ async fn a_removed_spaces_proposals_take_the_number_the_hub_gives_their_reservat
         .map(|notification| notification.message.as_str())
         .collect();
     assert!(
-        matches!(notices[..], [notice] if notice.contains("4.N") && notice.contains("not 1.N")),
+        matches!(notices[..], [notice] if notice.contains("s4/apN") && notice.contains("not s1/apN")),
         "{notices:?}"
     );
     Ok(())

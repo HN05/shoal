@@ -6,21 +6,15 @@ fn args(words: &[&str]) -> Vec<String> {
 
 #[test]
 fn a_thread_is_linked_as_related_and_unlinked_with_or_without_it() {
-    let number = |words: &[&str], linked| linked_thread(&args(words), linked);
-    assert_eq!(
-        number(&["thread", "3.2", "related"], true)
-            .unwrap()
-            .to_string(),
-        "3.2"
-    );
-    assert!(number(&["thread", "3.2", "assigned"], true).is_err());
-    assert!(number(&["thread", "3.2"], true).is_err());
-    assert_eq!(
-        number(&["thread", "3.2"], false).unwrap().to_string(),
-        "3.2"
-    );
-    // Linking names another space's thread by its full number.
-    assert!(number(&["thread", "2", "related"], true).is_err());
+    let number = |words: &[&str], linked| linked_thread(args(words), linked);
+    let named = |words: &[&str], linked| number(words, linked).unwrap().thread().to_string();
+    assert_eq!(named(&["s3/t2", "related"], true), "s3/t2");
+    assert_eq!(named(&["s3/t2"], false), "s3/t2");
+    assert!(number(&["s3/t2", "assigned"], true).is_err());
+    assert!(number(&["s3/t2"], true).is_err());
+    assert!(number(&["3.2", "related"], true).is_err());
+    // Linking names another space's thread by its whole selector.
+    assert!(number(&["t2", "related"], true).is_err());
 }
 
 fn data(reason: Option<&str>) -> OutcomeData {
@@ -87,7 +81,7 @@ fn a_post_shows_its_code_where_it_is_now() {
     assert_eq!(
         render::code_lines(&code),
         [
-            "    Code: src/parser.rs:42-55 (changed) in 3 cache",
+            "    Code: src/parser.rs:42-55 (changed) in s3 cache",
             "      fn parse() {",
             "      }",
         ]
@@ -96,12 +90,15 @@ fn a_post_shows_its_code_where_it_is_now() {
 
 #[test]
 fn the_answer_picker_s_header_stays_within_its_bytes() {
-    let number: shoal_protocol::item_numbers::ItemNumber = "3.2".parse().unwrap();
+    let number = shoal_protocol::item_numbers::ItemNumber {
+        space: 3.into(),
+        item: 2,
+    };
     let lines = (0..200).map(|_| "label ".repeat(200));
     let header = listing::header(lines, number);
     assert!(header.len() <= 8 * 1024, "{}", header.len());
     assert!(
-        header.ends_with("(shoal view thread 3.2 shows the rest)"),
+        header.ends_with("(shoal view s3/t2 shows the rest)"),
         "{header}"
     );
     let short = listing::header(["Which?".to_owned()].into_iter(), number);

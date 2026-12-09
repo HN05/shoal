@@ -1,6 +1,7 @@
 //! `shoal network ls` and `shoal network revoke`.
 use anyhow::Result;
 use shoal_protocol::hub::{HubRole, Listener, Member, Overview, Revoked, RevokedMember};
+use shoal_selectors::Selector;
 
 use crate::{
     cli::{
@@ -57,7 +58,10 @@ fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
         .map(|member| {
             let (state, style) = state(member, now);
             [
-                (member.number.to_string(), Some(Style::Muted)),
+                (
+                    Selector::from(member.number).to_string(),
+                    Some(Style::Muted),
+                ),
                 (member.name.clone(), Some(Style::Heading)),
                 (member.kind.to_string(), None),
                 (
@@ -89,7 +93,10 @@ fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 8] {
     let member = &revoked.member;
     let state = format!("revoked {}", revoked.revoked_at.local_ago(now));
     [
-        (member.number.to_string(), Some(Style::Muted)),
+        (
+            Selector::from(member.number).to_string(),
+            Some(Style::Muted),
+        ),
         (member.name.clone(), Some(Style::Muted)),
         (member.kind.to_string(), None),
         (String::new(), None),

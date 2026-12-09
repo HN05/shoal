@@ -71,7 +71,7 @@ fn plain(view: &ItemView) -> String {
 fn an_issue_states_its_header_and_whole_body() {
     let text = plain(&view(ISSUE, ItemKind::Issue, details(34, "Crash on start")));
     assert!(
-        text.starts_with(&format!("Issue #34: Crash on start\nURL:      {ISSUE}\n")),
+        text.starts_with(&format!("i34: Crash on start\nURL:      {ISSUE}\n")),
         "{text}"
     );
     assert!(text.contains("State:    open\n"), "{text}");
@@ -179,7 +179,7 @@ fn pull() -> Details {
 #[test]
 fn a_pr_states_its_branches_review_and_each_checks_result() {
     let text = plain(&view(PR, ItemKind::Pr, pull()));
-    assert!(text.starts_with("PR #35: Fix the crash\n"), "{text}");
+    assert!(text.starts_with("pr35: Fix the crash\n"), "{text}");
     assert!(
         text.contains("Branch:   fix-crash → main, 2 commits behind\n"),
         "{text}"

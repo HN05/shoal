@@ -1,0 +1,31 @@
+[package]
+name = "shoal-resolver"
+version.workspace = true
+description = "Resolving a parsed selector into the entity it names, for a caller"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The `Absent` stand-in of each interface, for the daemon's tests.
+test-support = []
+
+[dependencies]
+anyhow.workspace = true
+futures-util.workspace = true
+shoal-daemon-base.workspace = true
+shoal-forge-types.workspace = true
+shoal-ids.workspace = true
+shoal-interface-derive.workspace = true
+shoal-protocol.workspace = true
+shoal-selectors.workspace = true
+
+[dev-dependencies]
+shoal-daemon-base = { workspace = true, features = ["test-support"] }
+shoal-ids = { workspace = true, features = ["test-support"] }
+shoal-protocol = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["macros", "rt"] }

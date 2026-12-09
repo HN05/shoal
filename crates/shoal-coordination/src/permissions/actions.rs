@@ -8,6 +8,7 @@ use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::scope_tokens::ScopeToken;
+use shoal_selectors::Selector;
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -419,7 +420,10 @@ fn reaching(question: Question, command: &str, space: &SpaceId, number: SpaceNum
         Question::Read => "reading",
         Question::Control => "reaching",
     };
-    format!("{command}, {verb} space {number} ({space})")
+    format!(
+        "{command}, {verb} space {number} ({space})",
+        number = Selector::from(number)
+    )
 }
 
 /// The request `caller`'s space makes for `action`, which names the

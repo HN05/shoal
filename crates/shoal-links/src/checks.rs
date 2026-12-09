@@ -134,7 +134,7 @@ impl Links {
 }
 
 /// Why a check log needs a single PR selected.
-const ONE_PR: &str = "select one PR to read a check log; use shoal view pr <number> --check <name>";
+const ONE_PR: &str = "select one PR to read a check log; use shoal view pr<number> --check <name>";
 
 #[cfg(test)]
 mod tests;

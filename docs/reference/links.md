@@ -7,19 +7,20 @@ reasons.
 ## Link an item
 
 ```sh
-shoal link 42 assigned                  # an issue or PR, by number
-shoal link pr 12 opened                 # only a PR
-shoal link issue related                # pick an open issue on a terminal
-shoal link ci https://forge.example/team/repo/actions/runs/2765 related
-shoal link 42 assigned --space 5        # link to another space
+shoal link i42 assigned                 # an issue, by its selector
+shoal link pr12 opened                  # a PR
+shoal link i related                    # pick an open issue on a terminal
+shoal link https://forge.example/team/repo/actions/runs/2765 related
+shoal link r12/pr7 related              # a PR of registered repository r12
+shoal link i42 assigned --space 5       # link to another space
 ```
 
 `shoal link` links an issue, PR or CI run to a space under a relation. The
 space is the workspace the command runs in, else the chat, or the one
 `--space` names.
 
-`link issue`, `link pr` and `link ci` name the kind. A run's URL alone also
-links a run. A number names a run only after `ci`.
+An item's [selector](../design/cli.md#selectors), such as `i42`, `pr12` or
+`ci2765`, or its URL names it.
 
 Without an item, a terminal offers the space's open issues or PRs in a picker,
 asking for the kind first when none is given. Without a terminal the command
@@ -29,12 +30,12 @@ is refused, and a run always needs its number or URL.
 
 `link`, `unlink`, `view` and `watch` select items the same way.
 
-A number without a kind takes the kind of the linked item with that number.
-When none is linked, it takes the kind the forge reports. GitLab and Bitbucket
-number issues and PRs separately, so there such a number must name a linked
-item.
+Each takes an item's selector or URL, or a kind's prefix alone, such as `pr`,
+for every linked item of that kind. Several kinds fit, so a bare number is
+refused, naming the selectors it could mean.
 
-A number resolves against the space's `origin`. `link`, `unlink` and `watch`
+A selector without its repository resolves against the space's `origin`, and
+one with it, such as `r12/pr7`, against that registered repository's. `link`, `unlink` and `watch`
 take an issue's or PR's URL only of that repository. A run's URL may name
 another repository, where [CI](ci.md#another-repository) says who may act.
 
@@ -227,7 +228,7 @@ when it is removed.
 
 ```sh
 shoal view                     # every linked item
-shoal view pr 12               # one PR
+shoal view pr12                # one PR
 shoal view --check rust        # the log of the assigned PR's failed check rust
 shoal view --no-comments
 shoal view --web               # open the items in the browser
@@ -236,7 +237,7 @@ shoal view --web               # open the items in the browser
 `shoal view` shows every linked item as the forge reports it now, with the
 relation it is linked under. A kind or an item narrows it, as in
 [Select items](#select-items). An issue's or PR's URL may also name another
-repository's item, which shows without failed job logs. `shoal view ci` shows a
+repository's item, which shows without failed job logs. `shoal view ci2765` shows a
 run, as [CI](ci.md#view-a-run) says, and linked runs show the same way.
 
 Outside a workspace or chat, `view` shows the item a number or URL names. It
@@ -334,16 +335,15 @@ cannot use it.
 ```sh
 shoal watch                     # assigned issues and PRs, linked runs
 shoal watch pr                  # only PRs
-shoal watch pr 12               # one PR, without linking it
+shoal watch pr12                # one PR, without linking it
 shoal watch --timeout 600
 ```
 
 `shoal watch` waits for activity on the space's assigned issues and PRs and its
-linked runs, and returns it. `watch pr`, `watch issue` and `watch ci` keep one
+linked runs, and returns it. `watch pr`, `watch i` and `watch ci` keep one
 kind.
 
-`watch <number-or-url>`, `watch pr <number-or-url>` and
-`watch issue <number-or-url>` watch an item in the workspace's repository
+`watch <selector-or-url>`, such as `watch pr12`, watches an item
 without linking it or changing completion. A PR named this way may have its
 head branch in a fork.
 
@@ -519,11 +519,11 @@ instead of reporting lookup failures.
 ```sh
 shoal unlink assigned           # every assigned item
 shoal unlink pr assigned        # every assigned PR
-shoal unlink ci 2765 related    # one run
+shoal unlink ci2765 related     # one run
 ```
 
 `shoal unlink <relation>` removes the space's items of that relation.
-`unlink issue`, `unlink pr` and `unlink ci` remove one kind, and a number or
+`unlink i`, `unlink pr` and `unlink ci` remove one kind, and a selector or
 URL removes one item. Unlinking fails when it selects nothing linked.
 
 Removing the last link neither marks the space done nor withdraws a recorded

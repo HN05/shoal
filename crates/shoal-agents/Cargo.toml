@@ -34,6 +34,7 @@ shoal-proxy.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs = { workspace = true, features = ["rusqlite"] }
 shoal-schedule.workspace = true
+shoal-selectors.workspace = true
 shoal-states = { workspace = true, features = ["rusqlite"] }
 shoal-store.workspace = true
 shoal-subprocess.workspace = true

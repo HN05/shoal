@@ -9,6 +9,7 @@ use crate::{
     state::QueueState,
 };
 use shoal_protocol::{protocol::RetryStart, space_names::SpaceSelector};
+use shoal_selectors::Selector;
 
 /// The entries of the queue with their state.
 async fn states(manager: &Manager) -> Vec<(String, QueueState)> {
@@ -67,12 +68,18 @@ async fn a_failed_launch_stays_on_its_space_with_its_error() {
         .unwrap();
     let number = workspace.number;
     assert!(
-        told.message.contains(&format!("`shoal resume {number}`")),
+        told.message.contains(&format!(
+            "`shoal resume {number}`",
+            number = Selector::from(number)
+        )),
         "{}",
         told.message
     );
     assert!(
-        told.message.contains(&format!("`shoal rm {number}`")),
+        told.message.contains(&format!(
+            "`shoal rm {number}`",
+            number = Selector::from(number)
+        )),
         "{}",
         told.message
     );

@@ -54,12 +54,12 @@ pub(in crate::cli) async fn post<C: Prints<Thread>>(
         let message = match mine.side {
             Some(side) => format!(
                 "Posted in thread {}, for {}.",
-                posted.number,
+                posted.number.thread(),
                 posted.party(side.other())
             ),
             None => format!(
                 "Posted in thread {} as a participant, for {} and {}.",
-                posted.number,
+                posted.number.thread(),
                 posted.party(Side::Opener),
                 posted.party(Side::Holder)
             ),
@@ -178,7 +178,7 @@ async fn print_reply<C: Prints<Thread>>(
     let text = match (&replies[..], &thread.resolution) {
         ([], Some(resolution)) => format!(
             "Thread {} was {}.",
-            thread.number,
+            thread.number.thread(),
             resolution.outcome.describe()
         ),
         (replies, _) => (replies.iter())

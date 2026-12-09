@@ -1,5 +1,6 @@
 //! Preparing a workspace.
 use anyhow::{Result, ensure};
+use shoal_selectors::Selector;
 
 use super::Reporter;
 use crate::{
@@ -245,7 +246,8 @@ async fn leave_waiting(
     match queued.await {
         Ok(entry) => eprintln!(
             "{} waits for the setup of {name}; `shoal setup {number}` retries it",
-            entry.agent
+            entry.agent,
+            number = Selector::from(number)
         ),
         Err(error) => {
             eprintln!("warning: the agent of {name} cannot wait for its setup: {error:#}")

@@ -213,7 +213,8 @@ impl Spaces {
         };
         let (name, number) = (space.name.clone(), space.number);
         let message = format!(
-            "{name} did not become a chat again after its worktree failed: {error:#}; it stays a workspace, whose setup shoal setup {number} retries"
+            "{name} did not become a chat again after its worktree failed: {error:#}; it stays a workspace, whose setup shoal setup {number} retries",
+            number = shoal_selectors::Selector::from(number)
         );
         let about = crate::notifications::About::space(&name, id);
         let kind = crate::notifications::AlertKind::RecoveryBlocked;

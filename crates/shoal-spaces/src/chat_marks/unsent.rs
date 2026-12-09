@@ -9,7 +9,7 @@ use crate::{alerts::AlertKind, follow_ups::FollowUp};
 /// As text that follows "as".
 fn destination(mark: &ChatMark) -> String {
     match mark {
-        ChatMark::Post { thread } => format!("a post in thread {thread}"),
+        ChatMark::Post { thread } => format!("a post in thread {}", thread.thread()),
         ChatMark::Alert { to } => format!("an alert to {}", to.describe()),
     }
 }

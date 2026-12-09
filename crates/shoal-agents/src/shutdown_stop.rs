@@ -4,6 +4,7 @@
 //! `docs/design/power.md` and `docs/design/hub.md` say when each applies.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_selectors::Selector;
 use std::{collections::HashSet, time::Duration};
 
 use anyhow::Result;
@@ -536,12 +537,12 @@ fn handovers(handed: &[(Space, Handed)]) -> String {
     let each = handed.iter().map(|(space, handed)| {
         let (name, number) = (&space.name, space.number);
         match handed {
-            Handed::Went(destination) => format!("{name} ({number}) went to {}", went_to(destination)),
+            Handed::Went(destination) => format!("{name} ({number}) went to {}", went_to(destination), number = Selector::from(number)),
             Handed::Unconfirmed(destination) => format!(
                 "{name} ({number}) may have gone to {}, which the hub did not confirm in time, as shoal list shows once this machine is back",
-                went_to(destination)
+                went_to(destination), number = Selector::from(number)
             ),
-            Handed::Stayed(why) => format!("{name} ({number}) stays here: {why}"),
+            Handed::Stayed(why) => format!("{name} ({number}) stays here: {why}", number = Selector::from(number)),
         }
     });
     each.collect::<Vec<_>>().join("; ")
@@ -566,7 +567,10 @@ pub fn continuation(waiting: &[&Space]) -> String {
         commands.push("shoal resume --all".to_owned());
     }
     if !done.is_empty() {
-        let numbers: Vec<String> = done.iter().map(|space| space.number.to_string()).collect();
+        let numbers: Vec<String> = done
+            .iter()
+            .map(|space| Selector::from(space.number).to_string())
+            .collect();
         commands.push(format!("shoal resume {}", numbers.join(" ")));
     }
     if commands.is_empty() {

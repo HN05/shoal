@@ -116,7 +116,7 @@ pub(crate) struct HeldNumber {
 }
 
 fn number_key(number: RepositoryNumber) -> shoal_store::Key {
-    shoal_store::Key::new(number.to_string())
+    shoal_store::Key::new(number.get().to_string())
 }
 
 fn repository_key(member: &MemberId, repository: &RepositoryId) -> shoal_store::Key {

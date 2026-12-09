@@ -382,9 +382,9 @@ fn ensure_open(thread: &Thread) -> Result<()> {
         None => Ok(()),
         Some(resolution) => bail!(
             "thread {} is {}; reopen it with shoal thread resolve {} --undo",
-            thread.number,
+            thread.number.thread(),
             resolution.outcome.describe(),
-            thread.number
+            thread.number.thread()
         ),
     }
 }

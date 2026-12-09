@@ -31,10 +31,7 @@ fn without_an_item_the_space_s_work_merges() -> Result<()> {
 #[test]
 fn a_number_a_url_or_pr_names_a_pr() -> Result<()> {
     assert_eq!(merged(&["12"])?, Merged::Pr(Some(ItemInput::Number(12))));
-    assert_eq!(
-        merged(&["pr", "12"])?,
-        Merged::Pr(Some(ItemInput::Number(12)))
-    );
+    assert_eq!(merged(&["pr12"])?, Merged::Pr(Some(ItemInput::Number(12))));
     assert_eq!(merged(&["pr"])?, Merged::Pr(None));
     let Merged::Pr(Some(ItemInput::Url(url))) = merged(&[PULL])? else {
         panic!("{PULL} names no PR");
@@ -50,9 +47,10 @@ fn a_number_a_url_or_pr_names_a_pr() -> Result<()> {
 #[test]
 fn only_prs_merge() {
     for args in [
-        &["issue", "4"][..],
-        &["ci", "2765"],
+        &["i4"][..],
+        &["ci2765"],
         &["review"],
+        &["pr", "12"],
         &["https://forge.example/team/app/issues/4"],
         &["https://forge.example/team/app/actions/runs/2765"],
     ] {

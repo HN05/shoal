@@ -1,6 +1,7 @@
 //! Choosing the session an attach shows, once the agent there runs.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_selectors::Selector;
 
 use super::{Attaching, Target};
 use crate::{
@@ -154,7 +155,7 @@ impl<A: Attaching> Steps<'_, A> {
                 "{} has no agent session after {} seconds; shoal attach {} attaches once it has one",
                 target.name(),
                 super::WAIT.as_secs(),
-                target.number()
+                Selector::from(target.number())
             );
             tokio::time::sleep(super::POLL).await;
         }
@@ -179,7 +180,7 @@ impl<A: Attaching> Steps<'_, A> {
                 "{} has no agent session after {} seconds; shoal attach {} attaches once it has one",
                 target.name(),
                 super::WAIT.as_secs(),
-                target.number()
+                Selector::from(target.number())
             );
             tokio::time::sleep(super::POLL).await;
         }

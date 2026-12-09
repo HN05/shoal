@@ -191,7 +191,8 @@ impl Part {
     fn read(text: &str, part: &str) -> Result<Self, Refusal> {
         let digits_at = part.find(|c: char| c.is_ascii_digit());
         let (letters, digits) = part.split_at(digits_at.unwrap_or(part.len()));
-        if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        let letters_only = letters.bytes().all(|byte| byte.is_ascii_alphabetic());
+        if !letters_only || digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
             return Err(Refusal::Malformed(text.to_owned()));
         }
         let number = digits

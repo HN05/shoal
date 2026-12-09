@@ -170,7 +170,10 @@ async fn warnings(
             conventions::proposal_warnings(&forge, path, kind, labels, body, required)
         }
         Err(error) => {
-            log!("the gate's warnings for {}: {error:#}", request.number);
+            log!(
+                "the gate's warnings for {}: {error:#}",
+                request.number.approval()
+            );
             Vec::new()
         }
     }

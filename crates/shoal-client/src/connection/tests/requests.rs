@@ -216,7 +216,7 @@ async fn decisions_bind_to_the_record_the_app_showed() {
         .unwrap()
         .unwrap();
     let decide = |shown: Option<ApprovalRequest>| ApprovalMethod::DecideApproval {
-        number: pending.number,
+        number: pending.number.into(),
         approve: true,
         shown: shown.map(Box::new),
         details: Default::default(),

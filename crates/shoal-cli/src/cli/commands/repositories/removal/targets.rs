@@ -7,6 +7,7 @@ use shoal_protocol::{
     model::Repository,
     repository::url_key,
 };
+use shoal_selectors::Kind;
 
 use crate::time::UnixTime;
 
@@ -207,8 +208,8 @@ fn one(candidates: &[&RepositoryElsewhere], machine: &str) -> Result<RepositoryE
 
 /// Whether `named` names `other`: by its ID, its name or its origin.
 fn names(other: &RepositoryElsewhere, named: &str) -> bool {
-    if RepositoryNumber::selects(named) {
-        return named.parse::<RepositoryNumber>().ok() == Some(other.registered.number);
+    if let Some(digits) = Kind::Repository.digits(named) {
+        return digits.parse::<RepositoryNumber>().ok() == Some(other.registered.number);
     }
     other.registered.id.as_str() == named
         || other.name() == named

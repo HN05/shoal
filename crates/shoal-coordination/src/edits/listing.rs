@@ -74,7 +74,9 @@ impl Coordination {
             Some(post) => Some(
                 (thread.posts.iter().filter(|post| post.speaks()))
                     .nth(post.saturating_sub(1) as usize)
-                    .with_context(|| format!("thread {} has no post {post}", thread.number))?
+                    .with_context(|| {
+                        format!("thread {} has no post {post}", thread.number.thread())
+                    })?
                     .created_at,
             ),
             None => None,

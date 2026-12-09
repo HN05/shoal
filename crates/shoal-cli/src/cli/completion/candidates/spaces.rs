@@ -1,5 +1,6 @@
 //! Spaces as completion offers them: live ones judged by the typed
 //! command's request, resumable ones and removed ones.
+use shoal_selectors::Selector;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -86,12 +87,12 @@ pub(super) async fn removed(paths: &CommandPaths) -> Result<Vec<CompletionCandid
 /// A space as completion offers it: its number, which selects it, with
 /// its name, which does not, as its description.
 fn space_candidate(number: SpaceNumber, name: &SpaceName) -> CompletionCandidate {
-    CompletionCandidate::new(number.to_string()).help(Some(name.to_string().into()))
+    CompletionCandidate::new(Selector::from(number).to_string()).help(Some(name.to_string().into()))
 }
 
 fn chat_candidate(chat: &Space, kind: &str) -> CompletionCandidate {
     let help = format!("{} ({kind})", chat.name);
-    CompletionCandidate::new(chat.number.to_string()).help(Some(help.into()))
+    CompletionCandidate::new(Selector::from(chat.number).to_string()).help(Some(help.into()))
 }
 
 /// `candidate` as `offer` shows it: described by why the command refuses

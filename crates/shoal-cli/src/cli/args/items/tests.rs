@@ -8,64 +8,71 @@ struct Command {
     items: ItemArgs,
 }
 
-fn selection(args: &[&str]) -> Result<Selection> {
+fn word(args: &[&str]) -> Result<Option<ItemWord>> {
     let command = Command::try_parse_from(std::iter::once("view").chain(args.iter().copied()))?;
-    command.items.selection()
+    Ok(command.items.item)
 }
 
-#[test]
-fn a_bare_number_leaves_its_kind_open() -> Result<()> {
-    let selected = selection(&["#505"])?;
-    assert_eq!(selected.kind, None);
-    assert_eq!(selected.input, Some(ItemInput::Number(505)));
-    assert!(selection(&["505", "506"]).is_err());
-    assert!(selection(&["0"]).is_err());
-    Ok(())
-}
-
-#[test]
-fn a_kind_selects_its_items_or_the_one_named_after_it() -> Result<()> {
-    let selected = selection(&["pr", "505"])?;
-    assert_eq!(selected.kind, Some(LinkKind::Pr));
-    assert_eq!(selected.input, Some(ItemInput::Number(505)));
-    assert!(selection(&["issue"])?.input.is_none());
-    let selected = selection(&["ci", "2765"])?;
-    assert_eq!(selected.kind, Some(LinkKind::Ci));
-    Ok(())
-}
-
-#[test]
-fn a_url_gives_its_kind_and_must_match_the_one_named() -> Result<()> {
-    let run = "https://forge.example/team/repo/actions/runs/2765/jobs/1";
-    assert_eq!(selection(&[run])?.kind, Some(LinkKind::Ci));
-    let pull = "https://code.corp.example/group/sub/project/-/merge_requests/3";
-    assert_eq!(selection(&[pull])?.kind, Some(LinkKind::Pr));
-    assert!(selection(&["pr", run]).is_err());
-    assert!(selection(&["ci", "https://forge.example/team/repo/pulls/2"]).is_err());
-    assert!(selection(&["pr", "https://github.com/team/repo/issues/1"]).is_err());
-    Ok(())
-}
-
-#[test]
-fn a_review_selection_names_no_item() {
-    assert!(selection(&["review", "17"]).is_err());
-}
-
-#[test]
-fn each_offered_word_selects_a_kind() {
-    use clap::builder::TypedValueParser;
-    for parser in [ItemWords::viewed(), ItemWords::prs()] {
-        for offered in parser.possible_values().unwrap() {
-            let word: ItemWord = offered.get_name().parse().unwrap();
-            assert!(!matches!(word, ItemWord::Item(_)), "{word:?}");
-        }
+fn named(text: &str) -> NamedItem {
+    match word(&[text]).unwrap() {
+        Some(ItemWord::Item(item)) => item,
+        other => panic!("{text} named {other:?}"),
     }
-    let offered = |parser: ItemWords| {
-        (parser.possible_values().unwrap())
-            .map(|value| value.get_name().to_owned())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(offered(ItemWords::prs()), ["pr"]);
+}
+
+#[test]
+fn a_selector_names_its_item_and_kind() {
+    let pull = named("pr505");
+    assert_eq!(
+        (pull.kind, pull.input),
+        (LinkKind::Pr, ItemInput::Number(505))
+    );
+    assert_eq!(named("ci2765").kind, LinkKind::Ci);
+    let other = named("r12/i4");
+    assert_eq!(other.repository, Some(RepositoryNumber::new(12)));
+    assert_eq!(other.selector().unwrap().to_string(), "r12/i4");
+}
+
+#[test]
+fn a_bare_number_or_a_kind_word_before_it_is_refused() {
+    for refused in [&["505"][..], &["#505"], &["pr", "505"], &["issue"], &["0x"]] {
+        assert!(word(refused).is_err(), "{refused:?}");
+    }
+}
+
+#[test]
+fn a_prefix_alone_selects_the_linked_items_of_its_kind() {
+    assert_eq!(word(&["pr"]).unwrap(), Some(ItemWord::Kind(LinkKind::Pr)));
+    assert_eq!(word(&["i"]).unwrap(), Some(ItemWord::Kind(LinkKind::Issue)));
+    assert_eq!(word(&[]).unwrap(), None);
+}
+
+#[test]
+fn a_url_gives_its_kind() {
+    let run = "https://forge.example/team/repo/actions/runs/2765/jobs/1";
+    assert_eq!(named(run).kind, LinkKind::Ci);
+    let pull = "https://code.corp.example/group/sub/project/-/merge_requests/3";
+    assert_eq!(named(pull).kind, LinkKind::Pr);
+}
+
+#[test]
+fn view_takes_threads_and_reviews_beside_items() {
+    let view = ItemWords::viewed();
+    assert!(matches!(view.word("s3/t2"), Ok(ItemWord::Thread(_))));
+    assert_eq!(view.word("review").unwrap(), ItemWord::Review(None));
+    assert_eq!(
+        view.word("review17").unwrap(),
+        ItemWord::Review(Some(ReviewId(17)))
+    );
+    assert!(ItemWords::items().word("s3/t2").is_err());
+    assert!(ItemWords::items().word("review").is_err());
+}
+
+#[test]
+fn a_pr_position_takes_a_bare_number_as_a_pr() {
+    let prs = ItemWords::prs();
+    assert!(matches!(prs.word("12"), Ok(ItemWord::Item(item)) if item.kind == LinkKind::Pr));
+    assert!(prs.word("i12").is_err());
 }
 
 #[test]
@@ -75,13 +82,13 @@ fn each_command_offers_only_the_kinds_it_takes() {
         let mut command = command.find_subcommand(name).unwrap().clone();
         command.build();
         let arg = (command.get_arguments())
-            .find(|arg| arg.get_id() == "kind_or_url")
+            .find(|arg| arg.get_id() == "item")
             .unwrap();
         (arg.get_possible_values().iter())
             .map(|value| value.get_name().to_owned())
             .collect::<Vec<_>>()
     };
-    assert_eq!(offered("ready"), ["issue", "pr", "ci"]);
-    assert_eq!(offered("watch"), ["issue", "pr", "ci", "review"]);
-    assert_eq!(offered("view"), ["issue", "pr", "ci", "review", "thread"]);
+    assert_eq!(offered("ready"), ["i", "pr", "ci"]);
+    assert_eq!(offered("watch"), ["i", "pr", "ci", "review"]);
+    assert_eq!(offered("view"), ["i", "pr", "ci", "review"]);
 }

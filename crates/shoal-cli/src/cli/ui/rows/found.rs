@@ -6,6 +6,7 @@ use crate::cli::{
     ui::{self, Cell},
 };
 use shoal_protocol::model::FoundSpace;
+use shoal_selectors::Selector;
 
 /// A line for each of `spaces`: its number, name, machine, state, and what
 /// the item is to its work.
@@ -32,7 +33,7 @@ pub(in crate::cli::ui) fn judged_found_lines(
 
 fn lines(spaces: &[FoundSpace], states: Vec<Cell>, palette: Palette) -> Vec<String> {
     let numbers = (spaces.iter())
-        .map(|space| space.number.to_string().len())
+        .map(|space| Selector::from(space.number).to_string().len())
         .max()
         .unwrap_or(0);
     let rows = (spaces.iter().zip(states))
@@ -48,7 +49,10 @@ fn state_cell(space: &FoundSpace) -> Cell {
 /// Its number right-aligned in `width` columns, as listings show it.
 fn row(space: &FoundSpace, width: usize, state: Cell) -> [Cell; 5] {
     [
-        (format!("{:>width$}", space.number), Some(Style::Muted)),
+        (
+            format!("{:>width$}", Selector::from(space.number)),
+            Some(Style::Muted),
+        ),
         (space.name.to_string(), None),
         (space.machine.clone(), Some(Style::Muted)),
         state,

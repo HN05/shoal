@@ -2,6 +2,7 @@ use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
 use shoal_agents::execution_connection::RecordChange;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_selectors::Selector;
 use std::{fs, path::PathBuf, sync::Arc};
 
 use crate::{
@@ -349,9 +350,10 @@ async fn unmerge_refuses_stacked_conflicting_and_pushed_merges_changing_nothing(
     let error = f.unmerge("first").await.unwrap_err();
     assert!(
         error.to_string().contains("later merge of stacked")
-            && error
-                .to_string()
-                .contains(&format!("shoal unmerge -s {}", stacked.number)),
+            && error.to_string().contains(&format!(
+                "shoal unmerge -s {}",
+                Selector::from(stacked.number)
+            )),
         "{error:#}"
     );
     assert_eq!(f.main(), main);

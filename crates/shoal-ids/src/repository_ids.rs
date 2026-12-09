@@ -10,11 +10,3 @@ crate::macros::number!(
     /// hub's machines.
     RepositoryNumber(u32)
 );
-
-impl RepositoryNumber {
-    /// Whether `selector` is made only of digits, so it selects a
-    /// repository by its number and never by a name or path.
-    pub fn selects(selector: &str) -> bool {
-        !selector.is_empty() && selector.bytes().all(|byte| byte.is_ascii_digit())
-    }
-}

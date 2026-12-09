@@ -200,8 +200,7 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             url: Some(url),
         } => Command::Items(ItemsCommand::View(ViewArgs {
             items: ItemArgs {
-                kind_or_url: Some(ItemWord::Item(url.into())),
-                item: None,
+                item: Some(ItemWord::from(url)),
                 space: Some(SpaceSelector::Id(space).into()),
             },
             repo: Default::default(),

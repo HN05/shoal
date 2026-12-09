@@ -159,7 +159,7 @@ pub fn save(tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
     ensure!(
         stored.is_some_and(|stored| stored.status == DecisionStatus::Pending),
         "approval request {} is no longer pending",
-        request.number
+        request.number.approval()
     );
     row::write(tx, request)
 }

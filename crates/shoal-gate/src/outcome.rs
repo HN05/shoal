@@ -122,7 +122,10 @@ impl Gate {
             .write(move |tx| store::save_session(tx, &space, &subject, &session, now))
             .await;
         if let Err(error) = saved {
-            log!("approval {}: the gate's session: {error:#}", request.number);
+            log!(
+                "approval {}: the gate's session: {error:#}",
+                request.number.approval()
+            );
         }
     }
 
@@ -159,7 +162,7 @@ impl Gate {
             .await;
         let allowed = match allowed {
             Ok(allowed) => allowed,
-            Err(error) => return log!("approval {}: {error:#}", request.number),
+            Err(error) => return log!("approval {}: {error:#}", request.number.approval()),
         };
         if self.carry_out_allow(daemon, &allowed).await {
             (self.tell_gate_coordinator(daemon, &allowed, "allowed", recorded.reason)).await;
@@ -191,7 +194,10 @@ impl Gate {
         allowed: &ApprovalRequest,
         error: anyhow::Error,
     ) {
-        log!("approval {}: allowed, then {error:#}", allowed.number);
+        log!(
+            "approval {}: allowed, then {error:#}",
+            allowed.number.approval()
+        );
         let (key, failure) = (allowed.key.clone(), format!("{error:#}"));
         let requests = self.requests.clone();
         let marked = self
@@ -201,7 +207,7 @@ impl Gate {
         let pending = match marked {
             Ok(Some(pending)) => pending,
             Ok(None) => return,
-            Err(error) => return log!("approval {}: {error:#}", allowed.number),
+            Err(error) => return log!("approval {}: {error:#}", allowed.number.approval()),
         };
         let message = unapplied_message(&pending, &error);
         (daemon
@@ -232,7 +238,7 @@ impl Gate {
             .await;
         let denied = match denied {
             Ok(denied) => denied,
-            Err(error) => return log!("approval {}: {error:#}", request.number),
+            Err(error) => return log!("approval {}: {error:#}", request.number.approval()),
         };
         if denied.target.is_proposal() {
             daemon.proposals().prune_proposal_files(&denied).await;
@@ -272,7 +278,7 @@ impl Gate {
             .await;
         let escalated = match escalated {
             Ok(escalated) => escalated,
-            Err(error) => return log!("approval {}: {error:#}", request.number),
+            Err(error) => return log!("approval {}: {error:#}", request.number.approval()),
         };
         daemon.approvals().announce(&escalated).await;
         let message = escalation_message(&escalated, recorded.reason);
@@ -296,7 +302,7 @@ impl Gate {
         };
         let line = format!(
             "{name}: the gate {did} approval {} to {}: {reason}",
-            request.number,
+            request.number.approval(),
             request.subject()
         );
         let kind = AlertKind::GateDecided;
@@ -315,12 +321,14 @@ fn denial_message(denied: &ApprovalRequest, recorded: &Recorded) -> String {
         GateVerdict::Failed => format!(
             "The gate could not decide approval {number} to {subject}, so it is denied: \
              {reason}. Run the command again to ask again; tell the user with shoal send \
-             or ask in a thread with shoal thread open."
+             or ask in a thread with shoal thread open.",
+            number = number.approval()
         ),
         _ => format!(
             "The gate denied approval {number} to {subject}: {reason}. Change what it names \
              and run the command again; after {DENIALS} denials of the same action it is \
-             refused until the action changes."
+             refused until the action changes.",
+            number = number.approval()
         ),
     }
 }
@@ -339,7 +347,7 @@ fn denial_verb(kind: GateVerdict) -> &'static str {
 fn escalation_message(escalated: &ApprovalRequest, reason: &str) -> String {
     format!(
         "The gate passed approval {} to {} on for a decision: {reason}. Wait for it.",
-        escalated.number,
+        escalated.number.approval(),
         escalated.subject()
     )
 }
@@ -350,7 +358,7 @@ fn unapplied_message(pending: &ApprovalRequest, error: &anyhow::Error) -> String
     format!(
         "The gate allowed approval {} to {}, but carrying it out failed: {error:#}. It waits \
          for a decision above.",
-        pending.number,
+        pending.number.approval(),
         pending.subject()
     )
 }

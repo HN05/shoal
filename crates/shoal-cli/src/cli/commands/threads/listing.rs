@@ -78,7 +78,7 @@ pub(super) fn pick(ctx: &Context, threads: Vec<Thread>) -> Result<Thread> {
     let picked = ui::pick(ctx, "Thread> ", picker_rows(&threads))?;
     threads
         .into_iter()
-        .find(|thread| thread.number.to_string() == picked)
+        .find(|thread| thread.number.thread().to_string() == picked)
         .context("picker returned an unknown thread")
 }
 
@@ -87,7 +87,7 @@ fn picker_rows(threads: &[Thread]) -> Entries {
         .iter()
         .map(|thread| {
             [
-                (thread.number.to_string(), Some(Style::Muted)),
+                (thread.number.thread().to_string(), Some(Style::Muted)),
                 (thread.space.to_string(), None),
                 (thread.one_line(), None),
                 (render::status(thread), Some(Style::Muted)),
@@ -98,7 +98,7 @@ fn picker_rows(threads: &[Thread]) -> Entries {
     let labels = ui::aligned_to(cells, Palette::picker(), limit);
     threads
         .iter()
-        .map(|thread| thread.number.to_string())
+        .map(|thread| thread.number.thread().to_string())
         .zip(labels)
         .collect()
 }
@@ -124,7 +124,10 @@ async fn reply<C: Prints<Thread>>(ctx: &CommandContext<C>, thread: Thread) -> Re
             post_words(ctx, number, text).await?
         }
     };
-    ctx.emit(&format!("Replied in thread {}.", posted.number), posted)?;
+    ctx.emit(
+        &format!("Replied in thread {}.", posted.number.thread()),
+        posted,
+    )?;
     Ok(0)
 }
 
@@ -151,7 +154,10 @@ const MAX_HEADER_BYTES: usize = 8 * 1024;
 /// as many whole lines as fit [`MAX_HEADER_BYTES`], then where to read the
 /// rest.
 pub(super) fn header(lines: impl Iterator<Item = String>, number: ItemNumber) -> String {
-    let rest = format!("… (shoal view thread {number} shows the rest)");
+    let rest = format!(
+        "… (shoal view {number} shows the rest)",
+        number = number.thread()
+    );
     let mut shown = Vec::new();
     let mut used = 0;
     for line in lines {

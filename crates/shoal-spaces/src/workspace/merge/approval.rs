@@ -111,7 +111,7 @@ impl Spaces {
         let Specification::Merge(merge) = &request.specification else {
             bail!(
                 "approval request {} has no merge specification",
-                request.number
+                request.number.approval()
             );
         };
         let workspace = self.workspace_by_id(&request.space_id).await?;
@@ -126,7 +126,7 @@ impl Spaces {
         self.retire_stale_merge_request(daemon, request).await?;
         bail!(
             "approval request {} is stale: {} moved since it was requested",
-            request.number,
+            request.number.approval(),
             merge.branch
         )
     }
@@ -143,7 +143,7 @@ impl Spaces {
             .await?;
         let message = format!(
             "Approval {} for {} is stale: the branch moved; run shoal merge again to request merging it.",
-            request.number,
+            request.number.approval(),
             request.subject()
         );
         let kind = crate::alerts::AlertKind::ApprovalDecided;

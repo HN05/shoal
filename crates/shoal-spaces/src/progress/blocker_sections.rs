@@ -3,6 +3,7 @@
 //! blocker holds back, whose lines deleting lifts, and "Blocks" in the body
 //! of a blocking issue or PR of that issue's repository, a notice of what
 //! it holds back. `docs/design/progress.md` says why.
+use shoal_selectors::Selector;
 use std::collections::{BTreeSet, HashMap};
 
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -186,7 +187,7 @@ fn line(stored: &Stored, numbers: &HashMap<SpaceId, SpaceNumber>) -> String {
             let name = escaped(&blocker.name);
             let id = &blocker.target;
             let space = match numbers.get(&SpaceId::from(id.clone())) {
-                Some(number) => format!("Space {number} ({name})"),
+                Some(number) => format!("Space {number} ({name})", number = Selector::from(number)),
                 None => format!("Space {name}"),
             };
             format!("- {space}: {reason} <!-- shoal:space {id} -->")

@@ -4,6 +4,7 @@ use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_selectors::{Kind, Position, Selector};
 
 use crate::validate::MAX_NAME_LEN;
 
@@ -131,20 +132,16 @@ pub fn suffixed_directory(name: &str, suffix: u64) -> String {
     name
 }
 
-/// A space's number with its name, such as `3 Fix login`, as text that
+/// A space's selector with its name, such as `s3 Fix login`, as text that
 /// names a space gives them, since names can repeat.
 pub fn label(number: SpaceNumber, name: &SpaceName) -> String {
-    format!("{number} {name}")
+    format!("{} {name}", Selector::from(number))
 }
 
 /// `names` joined by `separator`, as a message lists them.
 pub fn join(names: &[SpaceName], separator: &str) -> String {
     let names: Vec<&str> = names.iter().map(SpaceName::as_str).collect();
     names.join(separator)
-}
-
-fn all_digits(value: &str) -> bool {
-    !value.is_empty() && value.bytes().all(|c| c.is_ascii_digit())
 }
 
 impl std::ops::Deref for SpaceName {
@@ -261,9 +258,10 @@ impl PartialEq<SpaceName> for String {
     }
 }
 
-/// What selects a space where a command takes one: its number, when all
-/// digits, else its ID, or `-` for the previous space a command acted on.
-/// A name never selects a space, since names can repeat.
+/// What selects a space where a command takes one: its selector, such as
+/// `s3` or, since the position takes only spaces, `3`; else its ID, or `-`
+/// for the previous space a command acted on. A name never selects a
+/// space, since names can repeat.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub enum SpaceSelector {
@@ -277,30 +275,29 @@ impl SpaceSelector {
     /// The text that stands for the previous space.
     pub const PREVIOUS: &str = "-";
 
-    /// What `text` someone typed selects: its number when all digits,
-    /// else its ID, refusing text that is neither.
+    /// Where a space selector goes.
+    pub const POSITION: Position = Position::of(&[Kind::Space]);
+
+    /// What `text` someone typed selects: a space's selector, its ID or
+    /// `-`. A selector of another kind is refused naming the right form,
+    /// and so is text that is none of these.
     pub fn parse(text: &str) -> Result<Self> {
-        let selector = Self::read(text);
-        if let Self::Id(id) = &selector {
-            anyhow::ensure!(
-                uuid::Uuid::try_parse(id.as_str()).is_ok(),
-                "a space is selected by its number or ID, not `{text}`"
-            );
+        if text == Self::PREVIOUS {
+            return Ok(Self::Previous);
         }
-        Ok(selector)
+        if uuid::Uuid::try_parse(text).is_ok() {
+            return Ok(Self::Id(SpaceId::from(text.to_owned())));
+        }
+        match Self::POSITION.parse(text)? {
+            Selector::Space(number) => Ok(Self::Number(number)),
+            other => unreachable!("a space's position took {other}"),
+        }
     }
 
-    /// What recorded `text`, such as a request's, selects: its number when
-    /// all digits, else the ID it gives, which selects nothing when no
-    /// space has it.
+    /// What recorded `text`, such as a request's, selects: its selector,
+    /// else the ID it gives, which selects nothing when no space has it.
     fn read(text: &str) -> Self {
-        if text == Self::PREVIOUS {
-            return Self::Previous;
-        }
-        match text.parse() {
-            Ok(number) if all_digits(text) => Self::Number(number),
-            _ => Self::Id(SpaceId::from(text.to_owned())),
-        }
+        Self::parse(text).unwrap_or_else(|_| Self::Id(SpaceId::from(text.to_owned())))
     }
 
     /// The space with the ID `id`.
@@ -341,7 +338,7 @@ impl SpaceSelector {
 impl std::fmt::Display for SpaceSelector {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Number(number) => write!(f, "{number}"),
+            Self::Number(number) => Selector::from(*number).fmt(f),
             Self::Id(id) => f.write_str(id.as_str()),
             Self::Previous => f.write_str(Self::PREVIOUS),
         }
@@ -377,9 +374,15 @@ impl TryFrom<String> for SpaceSelector {
     }
 }
 
+/// A request carries a number as its digits, which a space's position
+/// reads as that space's, so what the store keeps of a request, such as a
+/// trigger's launch, reads the same.
 impl From<SpaceSelector> for String {
     fn from(selector: SpaceSelector) -> Self {
-        selector.to_string()
+        match selector {
+            SpaceSelector::Number(number) => number.get().to_string(),
+            other => other.to_string(),
+        }
     }
 }
 

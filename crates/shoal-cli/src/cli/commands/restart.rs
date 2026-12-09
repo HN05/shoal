@@ -1,6 +1,7 @@
 //! `shoal restart`.
 use anyhow::Result;
 use futures_util::{StreamExt, stream::FuturesUnordered};
+use shoal_selectors::Selector;
 
 use crate::client::output::agents::{Restart, Restarted};
 use crate::{
@@ -146,7 +147,7 @@ async fn with_restore(ctx: &Context, space: &Target, error: anyhow::Error) -> an
     match saved.is_ok_and(|saved| saved.is_restorable()) {
         true => error.context(format!(
             "the agent stays stopped; resume it with shoal resume {}",
-            space.number
+            Selector::from(space.number)
         )),
         false => error,
     }

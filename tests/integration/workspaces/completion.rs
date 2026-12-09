@@ -463,30 +463,9 @@ fn multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(cleanup: b
     };
     write_pr(&fixture, 1, "open", &earlier);
     write_pr(&fixture, 2, "open", head.trim());
-    fixture.ok(&[
-        "link",
-        "pr",
-        "1",
-        "assigned",
-        "--space",
-        &fixture.id("multi"),
-    ]);
-    fixture.ok(&[
-        "link",
-        "pr",
-        "2",
-        "assigned",
-        "--space",
-        &fixture.id("multi"),
-    ]);
-    fixture.ok(&[
-        "link",
-        "pr",
-        "1",
-        "assigned",
-        "--space",
-        &fixture.id("multi"),
-    ]);
+    fixture.ok(&["link", "pr1", "assigned", "--space", &fixture.id("multi")]);
+    fixture.ok(&["link", "pr2", "assigned", "--space", &fixture.id("multi")]);
+    fixture.ok(&["link", "pr1", "assigned", "--space", &fixture.id("multi")]);
     assert_eq!(
         fixture.ok(&["status", &fixture.id("multi")])["pr_cleanup"]["urls"]
             .as_array()
@@ -503,8 +482,7 @@ fn multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(cleanup: b
         support::shoal_binary(),
         "--json",
         "unlink",
-        "pr",
-        "2",
+        "pr2",
         "assigned",
     ]);
     assert_eq!(
@@ -519,8 +497,7 @@ fn multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(cleanup: b
         support::shoal_binary(),
         "--json",
         "link",
-        "pr",
-        "2",
+        "pr2",
         "assigned",
     ]);
     fixture.ok(&["done", &fixture.id("multi")]);

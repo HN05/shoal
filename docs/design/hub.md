@@ -357,7 +357,7 @@ restore it at once.
 ### Issues across machines
 
 A space's summary carries the issues and PRs it is assigned or opened, each
-with its relation, whether or not its work is done. `shoal status pr 12` thus
+with its relation, whether or not its work is done. `shoal status pr12` thus
 finds the spaces of an item on every machine. A claim of an issue on a joined
 machine counts the other machines' workers from the directory: the spaces
 assigned the issue whose work is not done, as
@@ -398,7 +398,7 @@ removed space's issue proposals. The hub gives them to no other space.
 A machine can number a space offline and remove it before it reports again.
 When another machine's space or spares held that number first, the
 proposals take the smallest number none holds, as a space would. The machine
-tells the user their new number, so `S.N` names one item across the hub.
+tells the user their new number, so `s3/t2` names one item across the hub.
 
 An import's claim of a space's ID keeps its number for the claiming machine
 while the hub still lists the space. So `shoal move --machine` and `--ssh` keep

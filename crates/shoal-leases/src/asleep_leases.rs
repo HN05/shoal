@@ -1,4 +1,5 @@
 //! The leases Shoal takes back from asleep agents.
+use shoal_selectors::Selector;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -33,7 +34,11 @@ impl std::fmt::Display for Taken {
         match self {
             Self::Overslept(minutes) => write!(f, "stopped after {minutes} minutes asleep"),
             Self::Memory => f.write_str("stopped to free memory"),
-            Self::Given(number) => write!(f, "given to space {number}"),
+            Self::Given(number) => write!(
+                f,
+                "given to space {number}",
+                number = Selector::from(number)
+            ),
         }
     }
 }
@@ -208,8 +213,8 @@ async fn tell_taken(
 fn taken_message(held: &Held, workspace: &Workspace, why: impl std::fmt::Display) -> String {
     format!(
         "While you slept, Shoal took back your {held} in space {}: {why}. `{}` gets it back.",
-        workspace.number,
-        held.acquire_command(workspace.number)
+        Selector::from(workspace.number),
+        held.acquire_command(Selector::from(workspace.number))
     )
 }
 

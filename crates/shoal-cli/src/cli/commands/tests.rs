@@ -192,15 +192,9 @@ fn a_resumed_watch_names_its_space_or_an_earlier_releases_workspace() {
 
 #[test]
 fn an_earlier_releases_review_watch_hands_over_its_workspace_unchanged() {
-    let cli = <Cli as clap::Parser>::try_parse_from([
-        "shoal",
-        "watch",
-        "review",
-        "7",
-        "--workspace",
-        "5",
-    ])
-    .unwrap();
+    let cli =
+        <Cli as clap::Parser>::try_parse_from(["shoal", "watch", "review7", "--workspace", "5"])
+            .unwrap();
     let Some(Command::Items(ItemsCommand::Watch(WatchArgs {
         items,
         handed_over,
@@ -210,7 +204,7 @@ fn an_earlier_releases_review_watch_hands_over_its_workspace_unchanged() {
     else {
         panic!("expected watch command");
     };
-    assert!(items.selects_review() && !resume);
+    assert!(items.review() == Some(Some(crate::reviews::ReviewId(7))) && !resume);
     assert_eq!(handed_over, Some("5".into()));
 }
 
@@ -263,16 +257,16 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
     let thread =
         |number: &str, text: Option<&str>| Some((number.to_owned(), text.map(str::to_owned)));
     assert_eq!(
-        post(parse(&["3.2", "SQLite"]).unwrap()),
-        thread("3.2", Some("SQLite"))
+        post(parse(&["s3/t2", "SQLite"]).unwrap()),
+        thread("s3/t2", Some("SQLite"))
     );
     assert_eq!(
         post(parse(&["2", "--action", "1"]).unwrap()),
-        thread("2", None)
+        thread("t2", None)
     );
     assert_eq!(
         post(parse(&["2", "--body-file", "a.md"]).unwrap()),
-        thread("2", None)
+        thread("t2", None)
     );
     // One argument alone is an alert's text, even a number.
     assert!(matches!(parse(&["2"]).unwrap(), Sending::Alert(Some(text)) if text == "2"));
@@ -282,7 +276,7 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
     ));
     // A post's options need a thread, and a post takes no recipients.
     assert!(parse(&["--wait"]).is_err());
-    assert!(parse(&["3.2", "SQLite", "--space", "4"]).is_err());
+    assert!(parse(&["s3/t2", "SQLite", "--space", "4"]).is_err());
     assert!(matches!(
         parse(&["Rebase", "--space", "4"]).unwrap(),
         Sending::Alert(_)
@@ -290,8 +284,8 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
     // From the chat, the turn's final message is a thread's post or else an
     // alert, which takes recipients and files.
     assert!(matches!(
-        parse(&["3.2", "--in-chat"]).unwrap(),
-        Sending::PostInChat(thread) if thread.to_string() == "3.2"
+        parse(&["s3/t2", "--in-chat"]).unwrap(),
+        Sending::PostInChat(thread) if thread.to_string() == "s3/t2"
     ));
     for alert in [
         &["--in-chat"][..],
@@ -300,8 +294,8 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
     ] {
         assert!(matches!(parse(alert).unwrap(), Sending::AlertInChat));
     }
-    assert!(parse(&["3.2", "--in-chat", "--all"]).is_err());
-    assert!(parse(&["3.2", "--in-chat", "--attach", "a.png"]).is_err());
+    assert!(parse(&["s3/t2", "--in-chat", "--all"]).is_err());
+    assert!(parse(&["s3/t2", "--in-chat", "--attach", "a.png"]).is_err());
     assert!(parse(&["Rebase", "--in-chat"]).is_err());
 }
 

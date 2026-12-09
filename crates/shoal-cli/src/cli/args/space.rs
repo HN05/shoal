@@ -25,8 +25,8 @@ pub enum SpaceCommand {
     ///
     /// Name a workspace or chat, find on every machine the spaces assigned
     /// an issue or PR or that opened one or a CI run, or the workspaces that
-    /// hold a resource, one line each: `status pr 12`,
-    /// `status ci 2765`, `status <issue-PR-or-run-URL>`,
+    /// hold a resource, one line each: `status pr12`,
+    /// `status ci2765`, `status <issue-PR-or-run-URL>`,
     /// `status resource <pool-or-member>`. Without a target, shows the space
     /// this runs in, else the daemon: its PID, version and unread
     /// notifications, stalled file access and failing cleanup; it exits 1
@@ -137,11 +137,12 @@ pub struct ListArgs {
 
 #[derive(Debug, Args)]
 pub struct StatusArgs {
-    /// Workspace or chat, issue, PR or CI run URL, or pr, issue, ci or
+    /// A space's selector, such as s3, or ID; an issue, PR or CI run's
+    /// selector, such as pr12, or URL, for the spaces that link it; or
     /// resource.
     #[arg(value_name = "TARGET")]
     pub space: Option<String>,
-    /// Number, URL, or resource name after pr, issue, ci or resource.
+    /// The pool or member name after resource.
     pub item: Option<String>,
 }
 

@@ -14,6 +14,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_selectors::Selector;
 use std::path::{Path, PathBuf};
 
 /// A space, running or stopped: what every space has, with the repository
@@ -294,10 +295,11 @@ impl<R: RepositoryPart> Space<R> {
 }
 
 /// How messages name a space: its number, then its name, as in
-/// `3 (fix-login)`.
+/// `s3 (fix-login)`.
 impl<R: RepositoryPart> std::fmt::Display for Space<R> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} ({})", self.number, self.name)
+        let selector = Selector::from(self.number);
+        write!(f, "{selector} ({})", self.name)
     }
 }
 

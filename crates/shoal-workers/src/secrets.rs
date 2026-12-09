@@ -217,11 +217,11 @@ async fn confirm_grant(
         Acquisition::Acquired(_) => Ok(()),
         Acquisition::ApprovalDenied(request) => bail!(
             "{tool} needs secrets.{name}: the user denied approval {}",
-            request.number
+            request.number.approval()
         ),
         Acquisition::ApprovalPending(request) => bail!(
             "{tool} needs secrets.{name}: approval {} is pending; retry after the user decides",
-            request.number
+            request.number.approval()
         ),
         Acquisition::Busy(message) => bail!("{tool} needs secrets.{name}: {message}"),
     }

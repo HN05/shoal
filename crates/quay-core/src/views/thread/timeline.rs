@@ -89,7 +89,11 @@ fn post_item(model: &Model, thread: &Thread, post: &Post) -> TimelineItem {
         author,
         text: post.post.text.clone(),
         time: ago(post.created_at, model.now),
-        context: Some(format!("{} {}", thread.number, thread.name)),
+        context: Some(format!(
+            "{} {}",
+            super::requests::shown_number(thread.number),
+            thread.name
+        )),
         pending: false,
     }
 }
@@ -101,7 +105,11 @@ fn pending_items(model: &Model, space: &SpaceId) -> Vec<TimelineItem> {
     let answers = (model.replica.threads())
         .filter(|thread| involves(thread, space))
         .flat_map(|thread| {
-            let context = format!("{} {}", thread.number, thread.name);
+            let context = format!(
+                "{} {}",
+                super::requests::shown_number(thread.number),
+                thread.name
+            );
             (model.writes.answers_in(thread.number))
                 .map(move |(pending, text)| (pending, text, Some(context.clone())))
         });

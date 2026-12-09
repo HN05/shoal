@@ -74,7 +74,7 @@ async fn an_agent_asleep_past_its_limit_loses_its_simulator_and_keeps_its_permit
     assert_eq!(space, &overslept);
     assert!(message.contains("30 minutes"), "{message}");
     assert!(
-        message.contains("`shoal acquire sim --name long --space 1`"),
+        message.contains("`shoal acquire sim --name long --space s1`"),
         "{message}"
     );
 }
@@ -173,7 +173,7 @@ async fn a_busy_request_takes_the_lowest_ranked_asleep_agents_permit() {
     let told = fixture.recorded.told.lock().unwrap().clone();
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].0, lowest);
-    assert!(told[0].1.contains("given to space 1"), "{}", told[0].1);
+    assert!(told[0].1.contains("given to space s1"), "{}", told[0].1);
 }
 
 /// A running agent's permit is never taken: the request stays busy.

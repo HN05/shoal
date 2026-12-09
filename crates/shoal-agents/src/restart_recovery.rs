@@ -5,6 +5,7 @@
 //! is checked again.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent_ends::EndCause;
+use shoal_selectors::Selector;
 use shoal_store::Write;
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
@@ -372,7 +373,7 @@ impl Agents {
             AlertKind::RecoveryBlocked,
             format!(
                 "{} stopped{reason}, but its execution {} is not proven stopped: {issue}; Shoal reconciles it once those processes exit, or stop them with shoal stop {}; then run shoal resume {} --execution {}",
-                record.agent, execution.id, space.number, space.number, execution.id
+                record.agent, execution.id, Selector::from(space.number), Selector::from(space.number), execution.id
             ),
         )
         .await;

@@ -94,7 +94,7 @@ impl Record {
             Self::Space(record) => (RecordKind::Space, record.space.id.to_string()),
             Self::Link(record) => (RecordKind::Link, record.id.clone()),
             Self::Sessions(record) => (RecordKind::Sessions, record.space_id.to_string()),
-            Self::Thread(record) => (RecordKind::Thread, record.number.to_string()),
+            Self::Thread(record) => (RecordKind::Thread, record.number.thread().to_string()),
             Self::Approval(record) => (RecordKind::Approval, record.key.clone()),
             Self::Alert(record) => (RecordKind::Alert, record.id.to_string()),
             // Padded, so keys sort as the log does.

@@ -1,3 +1,4 @@
+use shoal_selectors::Selector;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -337,7 +338,10 @@ async fn a_scoped_start_tells_its_coordinator_how_to_open_the_demo() {
     let execution = record(&fixture, &placement).await;
     run(&fixture, &execution).await;
     granted(answer.await.unwrap().unwrap());
-    let opening = format!("shoal demo site --workspace {}", workspace.number);
+    let opening = format!(
+        "shoal demo site --workspace {}",
+        Selector::from(workspace.number)
+    );
     let told = fixture.told(1).await;
     assert!(
         matches!(&told[..], [message] if message.contains(&opening)),

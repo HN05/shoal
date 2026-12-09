@@ -63,6 +63,15 @@ pub(super) async fn handle(
             let parts = everywhere.map(Everywhere::into_parts);
             return Ok(Answer::pages(parts, Body::SpacesEverywhere));
         }
+        SpaceMethod::Resolve { selector, space } => {
+            let context = match &space {
+                Some(space) => Some(manager.spaces.space_id_anywhere(&**manager, space).await?),
+                None => Some(caller.space_id.clone()).filter(|id| !id.is_root()),
+            };
+            let resolved =
+                shoal_resolver::resolve(&**manager, caller, context.as_ref(), selector).await?;
+            Body::Resolved(Box::new(resolved))
+        }
         SpaceMethod::LocateSpace { space } => Body::LocatedSpace(Box::new(
             manager
                 .spaces
@@ -282,6 +291,7 @@ impl Checked for SpaceMethod {
             | Self::ListSpacesEverywhere { .. }
             | Self::FindSpaces { .. }
             | Self::LocateSpace { .. }
+            | Self::Resolve { .. }
             | Self::SelectSpaces { .. }
             | Self::WatchSpaceEvents { .. } => None,
         }
@@ -307,6 +317,8 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::FindSpaces { .. }
             | SpaceMethod::LocateSpace { .. }
             | SpaceMethod::SelectSpaces { .. } => None,
+            // It answers only with what the caller reads.
+            SpaceMethod::Resolve { .. } => None,
             // A space comes to read only spaces the caller reads.
             SpaceMethod::ReadWorktrees { space, reads } => {
                 for read in reads {
@@ -346,7 +358,7 @@ impl Scoped for SpaceMethod {
 
     fn question(&self) -> Question {
         match self {
-            SpaceMethod::SpaceStatus { .. } => Question::Read,
+            SpaceMethod::SpaceStatus { .. } | SpaceMethod::Resolve { .. } => Question::Read,
             SpaceMethod::ListSpaces
             | SpaceMethod::JudgeSpaces { .. }
             | SpaceMethod::ListSpacesEverywhere { .. }

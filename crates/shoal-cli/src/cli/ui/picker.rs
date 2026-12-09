@@ -177,7 +177,14 @@ pub fn pick_item(
         .map(|item| {
             (
                 item.number.to_string(),
-                format!("#{}  {}", item.number, item.title),
+                format!(
+                    "{}  {}",
+                    shoal_protocol::entities::item_text(
+                        item.kind.into(),
+                        &crate::forge::items::reference::ItemInput::Number(item.number)
+                    ),
+                    item.title
+                ),
             )
         })
         .collect();

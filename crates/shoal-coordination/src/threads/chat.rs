@@ -139,7 +139,7 @@ pub fn record_replies(
             let text = format!(
                 "The user replied in the chat to post {} of thread {} ({}); it needs no reply from you.",
                 post.id,
-                thread.number,
+                thread.number.thread(),
                 thread.one_line()
             );
             delivery::deliver(
@@ -173,7 +173,7 @@ impl Coordination {
             side_of(&thread, &space.id).is_some(),
             "{} posts in its chat only in a thread it opened or holds; post in thread {} with shoal send",
             space.name,
-            thread.number
+            thread.number.thread()
         );
         ensure_open(&thread)?;
         Ok(thread)
@@ -201,7 +201,7 @@ impl Coordination {
                     crate::log!(
                         "post of {} in its chat dropped: it no longer takes part in thread {}",
                         space.name,
-                        thread.number
+                        thread.number.thread()
                     );
                     return Ok(FollowUps::default());
                 };

@@ -337,7 +337,7 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
                 "ready" | "failed" => assert_eq!(error, "original error"),
                 // A removal names the command that finishes it.
                 "removing" => assert!(
-                    error.contains(&format!("shoal rm {}", saved["number"])),
+                    error.contains(&format!("shoal rm s{}", saved["number"])),
                     "{error}"
                 ),
                 _ => assert_eq!(

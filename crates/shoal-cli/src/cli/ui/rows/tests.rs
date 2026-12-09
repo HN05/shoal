@@ -261,9 +261,9 @@ fn queue_rows_lead_with_the_number_of_their_space() {
     assert_eq!(
         queue_rows(&entries, &[], &[], &numbers, plain),
         [
-            "○ 12  ui   queued, position 1",
-            "○     api  queued, position 1",
-            "○     job  queued, position 1",
+            "○ s12  ui   queued, position 1",
+            "○      api  queued, position 1",
+            "○      job  queued, position 1",
         ]
     );
 }
@@ -276,7 +276,7 @@ fn a_seed_build_s_row_leads_with_its_task_space_s_number() {
     seed.space_id = Some("task".into());
     let numbers = SpaceNumbers::from([("task".into(), 9.into())]);
     let rows = queue_rows(&[here(None, seed)], &[], &[], &numbers, plain);
-    assert_eq!(rows, ["○ 9  seed build  queued, position 1  Seed build"]);
+    assert_eq!(rows, ["○ s9  seed build  queued, position 1  Seed build"]);
 }
 
 #[test]
@@ -288,7 +288,7 @@ fn a_waiting_ci_job_s_row_leads_with_its_space_s_number() {
     let numbers = SpaceNumbers::from([("job".into(), 7.into())]);
     let rows = queue_rows(&[here(None, job)], &[], &[], &numbers, plain);
     let row = rows.join("\n");
-    assert!(row.starts_with("○ 7  rust"), "{row}");
+    assert!(row.starts_with("○ s7  rust"), "{row}");
 }
 
 #[test]
@@ -309,7 +309,7 @@ fn a_pooled_ci_job_lists_with_its_space_number_and_task() {
     );
     assert_eq!(
         rows,
-        ["○ 7  rust  pool  queued, waits for a machine with room  CI job"]
+        ["○ s7  rust  pool  queued, waits for a machine with room  CI job"]
     );
 }
 
@@ -357,8 +357,8 @@ fn a_pooled_start_lists_in_the_queue_s_table_with_the_pool_as_its_machine() {
             plain
         ),
         [
-            "○ 12  ui    laptop  queued, position 1",
-            "○ 7   docs  pool    queued, waits for a machine with room",
+            "○ s12  ui    laptop  queued, position 1",
+            "○ s7   docs  pool    queued, waits for a machine with room",
         ]
     );
 }
@@ -453,8 +453,8 @@ fn usage_shows_cpu_once_measured_and_memory_in_binary_units() {
     assert_eq!(
         rows,
         [
-            "○ 1  busy   inactive  50% CPU, 1 MiB  Title",
-            "○ 1  quiet  inactive                  Title",
+            "○ s1  busy   inactive  50% CPU, 1 MiB  Title",
+            "○ s1  quiet  inactive                  Title",
         ]
     );
 }
@@ -550,8 +550,8 @@ fn mark_labels_name_the_marked_item() {
         Some(ItemKind::Issue),
         Some("https://example.com/o/r/issues/3"),
     );
-    assert_eq!(mark_label(&pr), "PR #12");
-    assert_eq!(mark_label(&issue), "issue #3");
+    assert_eq!(mark_label(&pr), "pr12");
+    assert_eq!(mark_label(&issue), "i3");
     assert_eq!(mark_label(&mark(None, None)), "workspace");
 }
 
@@ -609,17 +609,17 @@ fn workspace_rows_align_status_and_titles() {
             None,
         ),
         [
-            "● 1   fix-login  stopped",
-            "✗ 2   x          failed",
-            "◌ 3   new        preparing",
-            "◐ 4   busy       process running  Refine the list view",
-            "● 5   review     ready",
-            "○ 6   quiet      inactive",
-            "● 7   asking     needs input",
-            "◐ 8   marked     working",
-            "○ 9   agent      waiting",
-            "○ 10  done       finished",
-            "● 11  follow-up  needs input",
+            "● s1   fix-login  stopped",
+            "✗ s2   x          failed",
+            "◌ s3   new        preparing",
+            "◐ s4   busy       process running  Refine the list view",
+            "● s5   review     ready",
+            "○ s6   quiet      inactive",
+            "● s7   asking     needs input",
+            "◐ s8   marked     working",
+            "○ s9   agent      waiting",
+            "○ s10  done       finished",
+            "● s11  follow-up  needs input",
         ]
     );
     let repositories = [("a".into(), "shoal".into()), ("b".into(), "app".into())];
@@ -636,8 +636,8 @@ fn workspace_rows_align_status_and_titles() {
             None
         ),
         [
-            "○ 1  fix-login  shoal  inactive",
-            "○ 1  y          app    inactive"
+            "○ s1  fix-login  shoal  inactive",
+            "○ s1  y          app    inactive"
         ]
     );
 }
@@ -758,19 +758,19 @@ fn a_chat_shows_its_agents_turn_state_with_its_marker() {
     let running = true;
     assert_eq!(
         row(chat(state("working"), running)),
-        ["◐ 4  talk  working  claude"]
+        ["◐ s4  talk  working  claude"]
     );
     assert_eq!(
         row(chat(state("waiting"), running)),
-        ["● 4  talk  needs input  claude"]
+        ["● s4  talk  needs input  claude"]
     );
     assert_eq!(
         row(chat(state("idle"), running)),
-        ["○ 4  talk  waiting  claude"]
+        ["○ s4  talk  waiting  claude"]
     );
     assert_eq!(
         row(chat(serde_json::Value::Null, false)),
-        ["● 4  talk  stopped  claude"]
+        ["● s4  talk  stopped  claude"]
     );
 }
 
@@ -799,15 +799,15 @@ fn spaces_show_a_mode_other_than_their_kinds_usual_one() {
     assert_eq!(
         rows,
         [
-            "◐ 4  repo-plan-7  plan         process running  claude",
-            "○ 1  worker                    inactive",
-            "○ 1  orchestrate  orchestrate  inactive",
+            "◐ s4  repo-plan-7  plan         process running  claude",
+            "○ s1  worker                    inactive",
+            "○ s1  orchestrate  orchestrate  inactive",
         ]
     );
     // A column no row has a mode for is left out.
     assert_eq!(
         workspace_tree_rows(&[worker], &[], &Statuses::default(), &[], plain, None),
-        ["○ 1  worker  inactive"]
+        ["○ s1  worker  inactive"]
     );
 }
 
@@ -939,34 +939,34 @@ fn the_list_shows_each_state() {
     assert_eq!(
         rows,
         [
-            "◐ 4   working           working",
-            "◐ 21  chat working      working",
-            "◐ 14  process running   process running",
-            "◐ 15  unconfirmed       process running",
-            "◐ 16  parent working    parent working",
-            "● 5   needs input       needs input",
-            "● 24  chat needs input  needs input",
-            "● 9   ready             ready",
-            "● 22  chat ready        ready",
-            "● 12  stopped           stopped",
-            "● 25  chat stopped      stopped",
-            "✗ 2   failed setup      failed",
-            "◌ 20  starting          starting",
-            "◌ 1   preparing         preparing",
-            "◌ 3   removing          removing",
-            "○ 19  queued            queued (1)",
-            "○ 10  blocked           blocked",
-            "○ 27  chat blocked      blocked",
-            "○ 6   waiting           waiting",
-            "○ 7   idle asleep       asleep",
-            "○ 8   stopped asleep    asleep",
-            "○ 28  chat asleep       asleep",
-            "○ 17  parent idle       inactive",
-            "○ 18  inactive          inactive",
-            "○ 11  finished          finished",
-            "○ 13  stopped done      finished",
-            "○ 23  chat done         finished",
-            "○ 26  chat finished     finished",
+            "◐ s4   working           working",
+            "◐ s21  chat working      working",
+            "◐ s14  process running   process running",
+            "◐ s15  unconfirmed       process running",
+            "◐ s16  parent working    parent working",
+            "● s5   needs input       needs input",
+            "● s24  chat needs input  needs input",
+            "● s9   ready             ready",
+            "● s22  chat ready        ready",
+            "● s12  stopped           stopped",
+            "● s25  chat stopped      stopped",
+            "✗ s2   failed setup      failed",
+            "◌ s20  starting          starting",
+            "◌ s1   preparing         preparing",
+            "◌ s3   removing          removing",
+            "○ s19  queued            queued (1)",
+            "○ s10  blocked           blocked",
+            "○ s27  chat blocked      blocked",
+            "○ s6   waiting           waiting",
+            "○ s7   idle asleep       asleep",
+            "○ s8   stopped asleep    asleep",
+            "○ s28  chat asleep       asleep",
+            "○ s17  parent idle       inactive",
+            "○ s18  inactive          inactive",
+            "○ s11  finished          finished",
+            "○ s13  stopped done      finished",
+            "○ s23  chat done         finished",
+            "○ s26  chat finished     finished",
         ]
     );
 }

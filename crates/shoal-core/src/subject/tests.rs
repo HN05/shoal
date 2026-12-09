@@ -32,7 +32,7 @@ fn an_issues_subject_is_the_whole_issue_ending_with_what_shoal_reports() {
     let subject = Subject::item(&item(url, ItemKind::Issue)).unwrap();
     let text = &subject.text;
     assert!(
-        text.starts_with(&format!("Issue #34: 日本語 to the\nURL:      {url}\n")),
+        text.starts_with(&format!("i34: 日本語 to the\nURL:      {url}\n")),
         "{text}"
     );
     assert!(text.contains("\n  body\n"), "{text}");
@@ -46,7 +46,7 @@ fn an_issues_subject_is_the_whole_issue_ending_with_what_shoal_reports() {
 fn a_prs_subject_is_the_whole_pr_without_issue_fields() {
     let url = "https://forge.example/team/repo/pulls/34";
     let subject = Subject::item(&item(url, ItemKind::Pr)).unwrap();
-    assert!(subject.text.starts_with("PR #34: "), "{}", subject.text);
+    assert!(subject.text.starts_with("pr34: "), "{}", subject.text);
     assert!(subject.text.contains("whole PR"), "{}", subject.text);
     assert!(subject.issue.is_none());
 }
@@ -149,7 +149,7 @@ fn a_runs_subject_states_where_it_ran_how_it_ended_and_what_failed() {
     assert!(text.contains("0123abc"), "{text}");
     assert!(text.contains("State: failed (failure)"), "{text}");
     assert!(text.contains("Failed jobs: publish, notify\n"), "{text}");
-    assert!(text.contains(&format!("`shoal view ci {url}`")), "{text}");
+    assert!(text.contains(&format!("`shoal view {url}`")), "{text}");
     view.run.state = JobState::Running;
     view.jobs.clear();
     let running = Subject::run(&url, &view).unwrap().text;

@@ -306,7 +306,7 @@ refresh a copy only from a source their scope reaches, as they copy.
 
 ```sh
 shoal diff                 # The current workspace, otherwise a picker
-shoal diff --thread 3.4    # The edits agents made for a thread
+shoal diff --thread s3/t4 # The edits agents made for a thread
 ```
 
 `shoal diff` runs native `git diff`, so your pager and external diff apply. It

@@ -12,7 +12,7 @@ fn a_request_prints_the_review_its_commit_and_its_reviewer() {
     let printed = requested(&review);
     assert!(
         printed.starts_with(
-            "Review 1 of Fix login at 4999822c41aa: reviewing by 2 Review of Fix login."
+            "Review 1 of Fix login at 4999822c41aa: reviewing by s2 Review of Fix login."
         ),
         "{printed}"
     );

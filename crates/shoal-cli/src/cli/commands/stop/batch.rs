@@ -1,6 +1,7 @@
 //! Stopping several spaces at once.
 use anyhow::Result;
 use futures_util::future::join_all;
+use shoal_selectors::Selector;
 
 use crate::client::output::agents::{CancelledRun, StoppedSpaces};
 use crate::{
@@ -68,7 +69,7 @@ pub(super) async fn stop_each(
             Ok(stop) => {
                 let message = stop.message(name);
                 if stop.saved() {
-                    restorable.push(space.number.to_string());
+                    restorable.push(Selector::from(space.number).to_string());
                 }
                 let outcome = match stop {
                     Stop::CancelledRun(run) => Outcome::Cancelled(CancelledRun {

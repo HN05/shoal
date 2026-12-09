@@ -202,8 +202,8 @@ A space where no agent of its own runs is its coordinator's own work, so what
 a process does there reaches the party above the coordinator.
 
 A coordinator answers a thread opened below it with
-`shoal send <S.N> "<answer>"`, or passes it up with
-`shoal thread forward <S.N>`.
+`shoal send <thread> "<answer>"`, or passes it up with
+`shoal thread forward <thread>`.
 
 ## Parents and children in lists
 

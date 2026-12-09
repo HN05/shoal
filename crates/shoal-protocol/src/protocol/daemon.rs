@@ -1,5 +1,6 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_selectors::Selector;
 
 use super::{Forwarding, Target, operations::OperationKind};
 use crate::space_names::SpaceName;
@@ -131,7 +132,8 @@ pub struct WorkPlace {
 
 impl WorkPlace {
     fn doing(&self, doing: &str) -> String {
-        format!("{} {} ({doing})", self.number, self.name)
+        let selector = Selector::from(self.number);
+        format!("{selector} {} ({doing})", self.name)
     }
 }
 

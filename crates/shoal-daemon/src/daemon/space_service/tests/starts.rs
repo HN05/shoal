@@ -1,4 +1,5 @@
 use crate::daemon::scope::Access;
+use shoal_selectors::Selector;
 use std::{sync::Arc, time::Duration};
 
 use crate::daemon::starts::{Child, Opening, Preparing};
@@ -195,7 +196,10 @@ async fn a_failed_preparation_reaches_the_user_with_what_retries_it() {
     let message = &notification.message;
     assert!(message.contains("fatal: no space left"), "{message}");
     assert!(
-        message.contains(&format!("`shoal setup {number}`")),
+        message.contains(&format!(
+            "`shoal setup {number}`",
+            number = Selector::from(number)
+        )),
         "{message}"
     );
 }
@@ -235,7 +239,10 @@ async fn a_split_reports_its_failed_preparation_too() {
         reported_for(&manager, started, Failure::SetupFailed { message }).await;
     let message = &notification.message;
     assert!(
-        message.contains(&format!("`shoal setup {number}`")),
+        message.contains(&format!(
+            "`shoal setup {number}`",
+            number = Selector::from(number)
+        )),
         "{message}"
     );
 }
@@ -317,7 +324,10 @@ async fn a_failed_post_setup_hook_is_retried_by_setup() {
     let (notification, number) = reported(Failure::HookFailed { message }).await;
     let message = &notification.message;
     assert!(
-        message.contains(&format!("`shoal setup {number}`")),
+        message.contains(&format!(
+            "`shoal setup {number}`",
+            number = Selector::from(number)
+        )),
         "{message}"
     );
 }

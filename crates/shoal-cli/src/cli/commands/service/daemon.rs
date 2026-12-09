@@ -1,6 +1,7 @@
 //! Shoal's own status, and `shoal daemon start`, `stop` and `restart`.
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceNumber;
+use shoal_selectors::Selector;
 
 use super::install;
 use crate::cli::commands::caffeinate::keep_awake_line;
@@ -200,7 +201,9 @@ impl Left {
         match self {
             Self::Spaces(spaces) if spaces.is_empty() => None,
             Self::Spaces(spaces) => {
-                let numbers: Vec<String> = spaces.iter().map(ToString::to_string).collect();
+                let numbers: Vec<String> = (spaces.iter())
+                    .map(|number| Selector::from(number).to_string())
+                    .collect();
                 Some(format!(
                     "resume its stopped work with shoal resume {}",
                     numbers.join(" ")

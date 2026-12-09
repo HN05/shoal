@@ -115,7 +115,7 @@ async fn notifications_preserve_busy_wording_and_only_announce_pending_approvals
     assert_eq!(notifications[1].kind, AlertKind::ResourceBusy);
     assert_eq!(notifications[1].message, "simulator: busy");
     assert_eq!(notifications[2].kind, AlertKind::ApprovalRequested);
-    let number = request.number.to_string();
+    let number = request.number.approval().to_string();
     assert!(
         notifications[2].message.contains(&number),
         "{}",

@@ -5,6 +5,7 @@ use crate::time::UnixTime;
 use shoal_core::test_support::{commit, git, repository};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_selectors::Selector;
 use std::path::Path;
 
 use crate::{
@@ -249,7 +250,7 @@ async fn a_base_that_names_a_space_starts_at_its_branch() {
         .unwrap();
     std::fs::write(api.path.join("work"), "work\n").unwrap();
     commit(&api.path, "work");
-    let base = CommitStart::Revision(Some(api.number.to_string()));
+    let base = CommitStart::Revision(Some(Selector::from(api.number).to_string()));
     let at = create(&manager, &repo.id, None, base).await.unwrap();
     assert_eq!(head(&at.path).0, head(&api.path).0);
 }

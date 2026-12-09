@@ -208,7 +208,11 @@ pub(super) async fn withdraw<C: Prints<Alert>>(
     let from = sending_space(ctx).await?;
     let withdrawn = alerts::withdraw(&ctx.paths, id, shown, space, from).await?;
     ctx.emit(
-        &format!("Withdrew alert {id}: {}", withdrawn.message),
+        &format!(
+            "Withdrew alert {}: {}",
+            shoal_protocol::alerts::selector(id),
+            withdrawn.message
+        ),
         withdrawn,
     )?;
     Ok(0)
@@ -273,7 +277,10 @@ fn cells(alert: &Alert, now: crate::time::UnixTime) -> [ui::Cell; 5] {
     };
     [
         (alert.created_at.local_ago(now), Some(Style::Muted)),
-        (alert.id.to_string(), Some(Style::Muted)),
+        (
+            shoal_protocol::alerts::selector(alert.id).to_string(),
+            Some(Style::Muted),
+        ),
         (sender(alert), Some(Style::Heading)),
         (recipient, Some(Style::Muted)),
         (alert.message.clone(), None),

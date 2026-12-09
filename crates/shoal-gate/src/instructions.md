@@ -26,7 +26,7 @@ refuses an escalation that quotes no listed case. Leave `rule` empty otherwise.
 You may read the files of the repository's checkout and its Git history, and
 run the `shoal` commands that only read to look further than this prompt, such
 as at another PR, a CI log or an earlier proposal: `shoal view`, `shoal status`,
-`shoal ci ls`, `shoal issue ls`, `shoal view ci <run>` and the like. They reach
+`shoal ci ls`, `shoal issue ls`, `shoal view <run>` and the like. They reach
 the requesting space and the spaces below it; you run outside the space, so
 name it by its number below, as in `shoal status 12` or `shoal view --space 12`.
 Run each on its own, without pipes. Shoal refuses every command that would

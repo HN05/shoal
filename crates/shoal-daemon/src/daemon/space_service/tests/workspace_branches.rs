@@ -845,7 +845,7 @@ async fn scoped_merge_waits_for_approval_of_its_commit() {
     assert!(
         messages
             .iter()
-            .any(|m| m.message.contains(&next.number.to_string())),
+            .any(|m| m.message.contains(&next.number.approval().to_string())),
         "{messages:?}"
     );
 

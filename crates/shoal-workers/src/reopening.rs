@@ -1,6 +1,7 @@
 //! Opening spaces again that the daemon restored from their removal
 //! records. What the process tells its own way is its [`Reopening`]
 //! frontend.
+use shoal_selectors::Selector;
 use std::collections::BTreeSet;
 
 use anyhow::{Context as _, Result};
@@ -39,7 +40,10 @@ pub async fn prepare_set_up(
 ) -> Result<Reopened> {
     let (name, number) = (restored.space.name.clone(), restored.space.number);
     (prepare_restored(caller, reopening, restored).await?).with_context(|| {
-        format!("the preparation of {name} did not finish; shoal setup {number} retries it")
+        format!(
+            "the preparation of {name} did not finish; shoal setup {number} retries it",
+            number = Selector::from(number)
+        )
     })
 }
 
@@ -201,7 +205,7 @@ async fn queue_restores(caller: Caller<'_>, reopening: &impl Reopening, reopened
         }
         Err(error) => eprintln!(
             "warning: cannot queue the stopped agents; shoal resume {} resumes them: {error:#}",
-            reopened.space.number
+            Selector::from(reopened.space.number)
         ),
     }
 }

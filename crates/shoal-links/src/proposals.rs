@@ -64,7 +64,7 @@ impl std::fmt::Display for Moved {
         write!(
             f,
             "approval request {} is outdated: the branch or its pushed commit changed; the agent was told to propose the PR again",
-            self.0.number
+            self.0.number.approval()
         )
     }
 }
@@ -190,7 +190,7 @@ impl Links {
             ensure!(
                 request.decider.as_ref() == Some(workspace),
                 "approval request {} is not routed to this space",
-                request.number
+                request.number.approval()
             );
         }
         self.ensure_not_pushing(&request)?;
@@ -259,11 +259,16 @@ impl Links {
             .approval_request(chosen.number)
             .await?
             .filter(|request| request.key == chosen.key)
-            .with_context(|| format!("approval request {} was already decided", chosen.number))?;
+            .with_context(|| {
+                format!(
+                    "approval request {} was already decided",
+                    chosen.number.approval()
+                )
+            })?;
         ensure!(
             request.status == DecisionStatus::Pending,
             "approval request {} is {}: it no longer applies",
-            request.number,
+            request.number.approval(),
             request.status
         );
         // Another decision may have saved edits, or opened the item, while
@@ -271,7 +276,7 @@ impl Links {
         ensure!(
             request.specification == chosen.specification && request.url == chosen.url,
             "approval request {} changed while it waited; review it again",
-            request.number
+            request.number.approval()
         );
         Ok(request)
     }
@@ -288,7 +293,7 @@ impl Links {
             ensure!(
                 request.url.is_none(),
                 "approval request {} already opened its issue; approve it again without edits to finish",
-                request.number
+                request.number.approval()
             );
             request.edit(decision);
             self.save_proposal(request.clone()).await?;
@@ -304,7 +309,10 @@ impl Links {
                 self.open_proposed_pull(daemon, &mut request, &workspace)
                     .await?
             }
-            _ => bail!("approval request {} is not a proposal", request.number),
+            _ => bail!(
+                "approval request {} is not a proposal",
+                request.number.approval()
+            ),
         };
         let warnings = self
             .convention_warnings(daemon, &request, space, &item)
@@ -316,7 +324,7 @@ impl Links {
         let linked = if linked { " and linked" } else { "" };
         let message = format!(
             "Approval {} to {} was approved: {} was opened{linked}.",
-            request.number,
+            request.number.approval(),
             request.subject(),
             item.url
         );
@@ -610,7 +618,7 @@ impl Links {
         self.retire_approval(request.key.clone()).await?;
         let message = format!(
             "Approval {} to {} is outdated: the branch or its pushed commit changed. Run shoal pr open again to propose the PR at the current commit.",
-            request.number,
+            request.number.approval(),
             request.subject()
         );
         daemon
@@ -640,7 +648,8 @@ impl Links {
             Some(Duplicate::Approval(number)) => {
                 self.add_to_proposal(&request, *number, duplicated).await?;
                 format!(
-                    " as a duplicate of approval {number}; its text is added as a comment if that issue is opened"
+                    " as a duplicate of approval {number}; its text is added as a comment if that issue is opened",
+                    number = number.approval()
                 )
             }
             None => String::new(),
@@ -657,7 +666,7 @@ impl Links {
         };
         let message = format!(
             "Approval {} to {} was denied{outcome}. Do not {verb} it another way.{reason}",
-            request.number,
+            request.number.approval(),
             request.subject(),
         );
         Ok((request, message))
@@ -698,7 +707,8 @@ impl Links {
         let mut original = self.show_approval(number).await?;
         ensure!(
             locked.is_some_and(|locked| locked.key == original.key),
-            "approval request {number} changed while this decision waited; decide again"
+            "approval request {number} changed while this decision waited; decide again",
+            number = number.approval()
         );
         ensure!(
             original.key != request.key,
@@ -714,12 +724,16 @@ impl Links {
                 && original.status == DecisionStatus::Pending
                 && original.repository_id == request.repository_id
                 && repository(&original) == repository(request),
-            "approval request {number} is not a pending issue proposal in the same repository"
+            "approval request {number} is not a pending issue proposal in the same repository",
+            number = number.approval()
         );
         let finding = finding(request)?;
         match &mut original.specification {
             Specification::Issue(issue) => issue.duplicates.push(finding),
-            _ => bail!("approval request {number} has no proposed issue"),
+            _ => bail!(
+                "approval request {number} has no proposed issue",
+                number = number.approval()
+            ),
         }
         self.save_proposal(original).await
     }

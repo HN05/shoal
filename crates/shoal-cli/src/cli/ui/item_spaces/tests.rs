@@ -1,3 +1,4 @@
+use shoal_selectors::Selector;
 use std::collections::HashMap;
 
 use serde_json::json;
@@ -49,7 +50,7 @@ fn several_spaces_found_without_a_terminal_are_refused_naming_each() {
     let error = choice(&pr(), vec![found(52), found(60)], false).unwrap_err();
     let message = format!("{error:#}");
     assert!(
-        message.contains("PR 21") && message.contains("52, 60"),
+        message.contains("PR 21") && message.contains("s52, s60"),
         "{message}"
     );
 }
@@ -73,9 +74,9 @@ fn the_picker_leaves_out_spaces_without_what_the_command_acts_on_and_lists_refus
     let spaces = vec![found(52), found(60), found(61), found(70)];
     let offered = offered(spaces, &Offers::new(judged, None), false);
     let numbers: Vec<String> = (offered.iter())
-        .map(|(space, _)| space.number.to_string())
+        .map(|(space, _)| Selector::from(space.number).to_string())
         .collect();
-    assert_eq!(numbers, ["61", "70", "52"]);
+    assert_eq!(numbers, ["s61", "s70", "s52"]);
     let refusals: Vec<Option<&str>> = (offered.iter())
         .map(|(_, refusal)| refusal.as_deref())
         .collect();
@@ -95,9 +96,9 @@ fn a_command_that_acts_here_is_offered_only_the_spaces_this_machine_judged() {
     let judged = HashMap::from([(id(52), Offer::Accepted)]);
     let offered = offered(vec![found(52), found(60)], &Offers::new(judged, None), true);
     let numbers: Vec<String> = (offered.iter())
-        .map(|(space, _)| space.number.to_string())
+        .map(|(space, _)| Selector::from(space.number).to_string())
         .collect();
-    assert_eq!(numbers, ["52"]);
+    assert_eq!(numbers, ["s52"]);
 }
 
 #[test]
@@ -170,7 +171,7 @@ fn a_space_named_by_number_is_judged_beside_a_target_that_picks() {
     ];
     let error = judge(targets, &Offers::new(judged, None), true).unwrap_err();
     let message = format!("{error:#}");
-    assert!(message.contains("space 60"), "{message}");
+    assert!(message.contains("space s60"), "{message}");
 }
 
 #[tokio::test]

@@ -151,7 +151,7 @@ impl Links {
         {
             bail!(
                 "approval request {} is pushing; wait for the push to end",
-                request.number
+                request.number.approval()
             );
         }
         Ok(())
@@ -248,7 +248,7 @@ impl Links {
         }
         let message = format!(
             "Approval {} to {} is outdated: the branch moved. Push again to request the current commit.",
-            request.number,
+            request.number.approval(),
             request.subject()
         );
         daemon
@@ -257,7 +257,7 @@ impl Links {
             .await;
         anyhow!(
             "approval request {} is outdated: the branch moved since it was requested; the agent was told to push again",
-            request.number
+            request.number.approval()
         )
     }
 
@@ -287,7 +287,7 @@ impl Links {
         ensure!(
             request.operation.as_deref() == Some(operation),
             "approval request {} no longer waits for push {operation}",
-            request.number
+            request.number.approval()
         );
         let finished = match failure {
             Some(failure) => Err(anyhow!(
@@ -300,7 +300,7 @@ impl Links {
             self.release_push_operation(key).await?;
             let message = format!(
                 "approval {}: {}: {error:#}; approve it again to retry",
-                request.number,
+                request.number.approval(),
                 request.subject()
             );
             daemon
@@ -362,7 +362,7 @@ impl Links {
                 request.decided_at = Some(UnixTime::now());
                 let message = format!(
                     "Approval {} to {} was approved: Shoal pushed it.",
-                    request.number,
+                    request.number.approval(),
                     request.subject()
                 );
                 (request, message)

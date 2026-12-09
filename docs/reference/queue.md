@@ -12,7 +12,7 @@ shoal config set agent.max_heavy_running 2 --repo shoal  # And at most two of th
 shoal config set agent.max_heavy_running none --repo docs # No repository limit
 shoal start <issue-url> --agent claude          # Starts now, or queues when no slot is free
 shoal start <issue-url> --agent claude --now    # Starts now regardless of the limits
-shoal start <issue-url> --agent claude --add-blocker <id> --add-blocker 12  # Starts once that workspace and #12 clear
+shoal start <issue-url> --agent claude --add-blocker <id> --add-blocker i12  # Starts once that workspace and i12 clear
 shoal resume -A                               # Queues the restore of every stopped agent
 shoal queue                                   # Waiting and starting entries; on a terminal, pick one to act on
 shoal queue start <entry>                     # Starts a waiting entry, by its space's number or its ID, now regardless of the limits

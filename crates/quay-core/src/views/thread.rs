@@ -122,7 +122,7 @@ fn header(model: &Model, record: &SpaceRecord) -> Header {
     actions.push(Action::new("Pull request", Msg::OpenPanel(PanelTab::Pr)));
     Header {
         title: title(model, record),
-        number: format!("#{}", space.number),
+        number: format!("#{}", space.number.get()),
         renaming: model.writes.name_of(&space.id).is_some(),
         status: status(record, &model.replica),
         agent: space.agent.as_ref().map(ToString::to_string),

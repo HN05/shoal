@@ -22,7 +22,7 @@ fn the_opening_holds_the_rules_cases_and_space_and_nothing_of_the_request() {
     for part in [
         "Follow AGENTS.md.",
         "- a push to a tag",
-        "workspace 12, Fix login",
+        "workspace s12, Fix login",
         "fix-login",
         "#12",
     ] {

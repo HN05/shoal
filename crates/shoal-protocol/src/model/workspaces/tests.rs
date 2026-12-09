@@ -103,7 +103,7 @@ fn a_refusal_names_what_the_preparation_waits_for() {
     let cases = [
         (
             PreparationHold::Failed,
-            "failed; retry it with `shoal setup 60`",
+            "failed; retry it with `shoal setup s60`",
         ),
         (
             PreparationHold::Waits(&blockers),
@@ -115,7 +115,7 @@ fn a_refusal_names_what_the_preparation_waits_for() {
         ),
         (
             PreparationHold::Waits(&PreparationWait::Stopped),
-            "stopped; start it with `shoal setup 60`",
+            "stopped; start it with `shoal setup s60`",
         ),
     ];
     for (hold, said) in cases {

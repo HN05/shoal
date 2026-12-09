@@ -144,7 +144,7 @@ impl Gate {
                 Err(FailureReason::TimedOut) => return Err(FailureReason::TimedOut),
                 Err(failure) => log!(
                     "approval {}: resuming the gate's session failed ({failure}); it starts a new one",
-                    request.number
+                    request.number.approval()
                 ),
             }
         }
@@ -166,7 +166,7 @@ impl Gate {
     ) -> Consulted {
         log!(
             "approval {}: the gate {} failed ({failure}); {fallback} decides instead",
-            request.number,
+            request.number.approval(),
             case.agent
         );
         let returned = self
@@ -258,7 +258,10 @@ impl Gate {
                 saved.agent == case.agent && saved.rules == store::Rules::of(&case.rules)
             }),
             Err(error) => {
-                log!("approval {}: the gate's session: {error:#}", request.number);
+                log!(
+                    "approval {}: the gate's session: {error:#}",
+                    request.number.approval()
+                );
                 None
             }
         }
@@ -487,7 +490,7 @@ fn request_prompt(
 ) -> String {
     let specification = serde_json::to_string_pretty(&request.specification).unwrap_or_default();
     prompt::request(&prompt::Request {
-        title: &format!("{}: {}", request.number, request.subject()),
+        title: &format!("{}: {}", request.number.approval(), request.subject()),
         target: &request.target.to_string(),
         reason: &request.reason,
         specification: &specification,
@@ -518,6 +521,9 @@ fn described(reason: FailureReason) -> String {
 
 /// A run that could not be prepared or read, which fails it.
 fn failed(request: &ApprovalRequest, error: anyhow::Error) -> FailureReason {
-    log!("approval {}: the gate: {error:#}", request.number);
+    log!(
+        "approval {}: the gate: {error:#}",
+        request.number.approval()
+    );
     FailureReason::ExecutionFailed
 }

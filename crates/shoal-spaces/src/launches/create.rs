@@ -110,7 +110,7 @@ impl Spaces {
         ensure!(
             !self.within_subtree(&workspace.id, &parent).await?,
             "workspace {} ({}) already links issue {}, and the creation would reopen it below itself; pass --branch to create a new workspace for the issue",
-            workspace.number,
+            shoal_selectors::Selector::from(workspace.number),
             workspace.name,
             issue.url
         );

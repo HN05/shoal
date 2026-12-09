@@ -48,10 +48,13 @@ pub fn item(view: &ItemView, shown: &Shown<'_>, paint: &impl Paint) -> String {
         paint,
         reactions: shown.reactions,
     };
-    let kind = view.kind.title();
     let heading = match &view.details {
-        Some(details) => format!("{kind} #{}: {}", details.number, details.title),
-        None => kind.to_owned(),
+        Some(details) => {
+            let number = crate::forge::items::reference::ItemInput::Number(details.number);
+            let selector = shoal_protocol::entities::item_text(view.kind.into(), &number);
+            format!("{selector}: {}", details.title)
+        }
+        None => view.kind.title().to_owned(),
     };
     text.line(&paint.paint(Mark::Heading, &heading));
     text.line(&format!("URL:      {}", view.url));

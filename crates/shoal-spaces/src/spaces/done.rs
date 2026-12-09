@@ -330,9 +330,11 @@ fn push_completion_details(
     closed: &[ItemNumber],
 ) {
     if let [number] = closed {
-        notice.push_str(&format!("; closed thread {number}"));
+        notice.push_str(&format!("; closed thread {}", number.thread()));
     } else if !closed.is_empty() {
-        let numbers: Vec<_> = closed.iter().map(ToString::to_string).collect();
+        let numbers: Vec<_> = (closed.iter())
+            .map(|number| number.thread().to_string())
+            .collect();
         notice.push_str(&format!("; closed threads {}", numbers.join(", ")));
     }
     if !completion.results.is_empty() {

@@ -23,18 +23,18 @@ impl RequestText for ApprovalRequest {
     fn notification(&self) -> String {
         format!(
             "approval {}: {}{}{}; approve with shoal approvals --approve {}",
-            self.number,
+            self.number.approval(),
             self.subject(),
             reason_suffix(self),
             gate_suffix(self),
-            self.number
+            self.number.approval()
         )
     }
 
     fn withdrawal_notification(&self) -> String {
         format!(
             "approval {}: {} was withdrawn; no decision needed",
-            self.number,
+            self.number.approval(),
             self.subject()
         )
     }
@@ -46,7 +46,7 @@ impl RequestText for ApprovalRequest {
             self.subject(),
             self.reason,
             gate_suffix(self),
-            id = self.number
+            id = self.number.approval()
         )
     }
 
@@ -57,7 +57,7 @@ impl RequestText for ApprovalRequest {
         };
         format!(
             "Approval {} for {} was {}: {next}.",
-            self.number,
+            self.number.approval(),
             self.subject(),
             self.status
         )

@@ -72,7 +72,9 @@ fn report(absorbed: &Absorbed, palette: &Palette) -> String {
         ("Files moved", absorbed.files.clone()),
         (
             "Threads moved",
-            (absorbed.threads.iter()).map(ToString::to_string).collect(),
+            (absorbed.threads.iter())
+                .map(|number| number.thread().to_string())
+                .collect(),
         ),
         (
             "Moved up a level",
@@ -83,7 +85,7 @@ fn report(absorbed: &Absorbed, palette: &Palette) -> String {
         (
             "Requests withdrawn",
             (absorbed.withdrawn.iter())
-                .map(ToString::to_string)
+                .map(|number| number.approval().to_string())
                 .collect(),
         ),
     ];

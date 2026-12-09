@@ -89,7 +89,6 @@
     "item": 5,
     "kind": "question",
     "name": "Plan",
-    "number": "5.5",
     "opener": "user",
     "opener_space": {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
@@ -270,6 +269,7 @@
       "outcome": "withdrawn",
       "resolved_at": 1795900120
     },
+    "selector": "s5/t5",
     "space": "Plan",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
     "space_number": 5
@@ -332,8 +332,8 @@
     "item": 8,
     "kind": "request",
     "name": "Plan",
-    "number": "8.8",
     "opener": "shoal",
+    "selector": "s8/t8",
     "space": "Plan",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
     "space_number": 8,
@@ -390,7 +390,6 @@
     "item": 11,
     "kind": "review",
     "name": "Plan",
-    "number": "11.11",
     "opener": "shoal",
     "resolution": {
       "by": "shoal",
@@ -398,6 +397,7 @@
       "outcome": "closed",
       "resolved_at": 1795900480
     },
+    "selector": "s11/t11",
     "space": "Plan",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
     "space_number": 11
@@ -424,13 +424,13 @@
     "item": 13,
     "kind": "request",
     "name": "laptop",
-    "number": "13.13",
     "opener": "space",
     "resolution": {
       "by": "space",
       "outcome": "done",
       "resolved_at": 1795900600
     },
+    "selector": "s13/t13",
     "space": "laptop",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
     "space_number": 13
@@ -448,13 +448,13 @@
     "item": 14,
     "kind": "review",
     "name": "Plan",
-    "number": "14.14",
     "opener": "shoal",
     "resolution": {
       "by": "shoal",
       "outcome": "fixed",
       "resolved_at": 1795900660
     },
+    "selector": "s14/t14",
     "space": "Plan",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1",
     "space_number": 14
@@ -468,7 +468,6 @@
     "item": 15,
     "kind": "question",
     "name": "fix-login",
-    "number": "15.15",
     "opener": "user",
     "resolution": {
       "by": "user",
@@ -476,6 +475,7 @@
       "reason": "reason 12",
       "resolved_at": 1795900720
     },
+    "selector": "s15/t15",
     "space": "fix-login",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
     "space_number": 15
@@ -490,7 +490,6 @@
     "item": 16,
     "kind": "request",
     "name": "laptop",
-    "number": "16.16",
     "opener": "space",
     "resolution": {
       "by": "space",
@@ -498,6 +497,7 @@
       "reason": "reason 13",
       "resolved_at": 1795900780
     },
+    "selector": "s16/t16",
     "space": "laptop",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
     "space_number": 16
@@ -511,7 +511,6 @@
     "item": 17,
     "kind": "review",
     "name": "Plan",
-    "number": "17.17",
     "opener": "shoal",
     "resolution": {
       "by": "shoal",
@@ -519,6 +518,7 @@
       "outcome": "deferred",
       "resolved_at": 1795900840
     },
+    "selector": "s17/t17",
     "space": "Plan",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
     "space_number": 17
@@ -533,7 +533,6 @@
     "item": 18,
     "kind": "question",
     "name": "fix-login",
-    "number": "18.18",
     "opener": "user",
     "resolution": {
       "by": "user",
@@ -545,6 +544,7 @@
       "outcome": "duplicate",
       "resolved_at": 1795900900
     },
+    "selector": "s18/t18",
     "space": "fix-login",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa5",
     "space_number": 18
@@ -558,13 +558,13 @@
     "item": 19,
     "kind": "request",
     "name": "laptop",
-    "number": "19.19",
     "opener": "space",
     "resolution": {
       "by": "space",
       "outcome": "answered",
       "resolved_at": 1795900960
     },
+    "selector": "s19/t19",
     "space": "laptop",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa6",
     "space_number": 19
@@ -579,7 +579,6 @@
     "item": 20,
     "kind": "review",
     "name": "Plan",
-    "number": "20.20",
     "opener": "shoal",
     "resolution": {
       "by": "shoal",
@@ -587,6 +586,7 @@
       "outcome": "closed",
       "resolved_at": 1795901020
     },
+    "selector": "s20/t20",
     "space": "Plan",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa7",
     "space_number": 20
@@ -600,7 +600,6 @@
     "item": 21,
     "kind": "question",
     "name": "fix-login",
-    "number": "21.21",
     "opener": "user",
     "resolution": {
       "by": "user",
@@ -608,6 +607,7 @@
       "reason": "reason 18",
       "resolved_at": 1795901080
     },
+    "selector": "s21/t21",
     "space": "fix-login",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa8",
     "space_number": 21

@@ -3,6 +3,7 @@
 use anyhow::{Context, Result, ensure};
 use shoal_protocol::{agent_ends::EndCause, assignments::Done, threads::CloseCause};
 use shoal_refs::CommitId;
+use shoal_selectors::Selector;
 
 use super::done_notice;
 use crate::{
@@ -95,7 +96,11 @@ pub(super) fn done(
         name: space.name.clone(),
         id: id.clone(),
         kind: AlertKind::SpaceDone,
-        message: done_notice(&space.number.to_string(), completion, &recorded.closed),
+        message: done_notice(
+            &Selector::from(space.number).to_string(),
+            completion,
+            &recorded.closed,
+        ),
     };
     Ok((demos.and(recorded.follow_ups))
         .then(FollowUp::TellOtherMachines(

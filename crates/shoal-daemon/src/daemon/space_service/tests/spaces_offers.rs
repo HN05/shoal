@@ -43,7 +43,7 @@ fn a_request_for_a_ready_workspace_refuses_a_preparing_one_with_its_reason() {
     let Offer::Refused { reason } = offer(refresh(), workspace(WorkspaceState::Preparing)) else {
         panic!("a preparing workspace is not refused");
     };
-    assert!(reason.contains("shoal status 4"), "{reason}");
+    assert!(reason.contains("shoal status s4"), "{reason}");
 }
 
 #[test]

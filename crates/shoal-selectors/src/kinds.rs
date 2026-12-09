@@ -69,6 +69,15 @@ impl Kind {
         }
     }
 
+    /// The digits of the number `text` selects an entity of this kind by,
+    /// where a position takes only this kind: its selector, or its digits
+    /// alone. Such text never names one by a name.
+    pub fn digits(self, text: &str) -> Option<&str> {
+        let digits = text.strip_prefix(self.prefix()).unwrap_or(text);
+        let all_digits = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
+        all_digits.then_some(digits)
+    }
+
     /// The kind whose prefix is `letters`.
     pub fn of_prefix(letters: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.prefix() == letters)

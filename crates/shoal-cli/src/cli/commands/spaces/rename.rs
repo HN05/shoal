@@ -6,6 +6,7 @@ use crate::cli::{
 };
 use crate::client::output::spaces::Renamed;
 use anyhow::{Result, ensure};
+use shoal_selectors::Selector;
 use shoal_workers::hosting;
 
 use crate::{
@@ -129,7 +130,7 @@ async fn rename_space(
     ctx.show(renamed.space, |space| {
         outln!(
             "Renamed space {} {} to {}",
-            space.number,
+            Selector::from(space.number),
             renamed.previous_name,
             &space.name
         )
@@ -151,7 +152,7 @@ fn renamed_pooled(ctx: &CommandContext<RenameArgs>, pooled: PoolAnswer) -> Resul
     ctx.show(entry, |space| {
         outln!(
             "Renamed space {} {previous} to {}",
-            space.number,
+            Selector::from(space.number),
             &space.name
         )
     })?;
@@ -206,7 +207,7 @@ pub(in crate::cli::commands) async fn request_name(
         asked.running,
         "{} has no running agent to ask; set its name with shoal rename {} <NAME>",
         asked.label,
-        asked.number
+        Selector::from(asked.number)
     );
     let to = shoal_protocol::protocol::AlertTarget::Space {
         space: asked.selector,

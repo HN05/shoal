@@ -1,4 +1,5 @@
 //! The checks a change makes in its transaction before it goes ahead.
+use shoal_selectors::Selector;
 use std::path::Path;
 
 use anyhow::{Result, ensure};
@@ -121,6 +122,7 @@ pub fn not_ready(
     name: &SpaceName,
     state: WorkspaceState,
 ) -> anyhow::Error {
+    let number = Selector::from(number);
     let remedy = match state {
         WorkspaceState::Failed => {
             format!("shoal status {number} shows why, and shoal setup {number} retries its setup")

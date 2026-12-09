@@ -1,0 +1,203 @@
+use anyhow::Result;
+use shoal_daemon_base::callers::Caller;
+use shoal_forge_types::items::link::LinkKind;
+use shoal_ids::member_ids::MemberNumber;
+use shoal_ids::repository_ids::RepositoryNumber;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::entities::{Entity, Resolved};
+use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
+use shoal_protocol::refusal::{Reason, Refusal};
+use shoal_selectors::{Reader, RepositoryItem, Selector, SpaceItem};
+
+use crate::daemon::{Daemon, FoundSpace};
+
+/// The entity `selector` names for `caller`, which reads it, with its
+/// selector as the caller reads it. An item without its owner takes the
+/// owner from the space `context`: its repository, or its own threads and
+/// approval requests.
+pub async fn resolve(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    context: Option<&SpaceId>,
+    selector: Selector,
+) -> Result<Resolved> {
+    let context = match context {
+        Some(id) => daemon.spaces().space(id).await?,
+        None => None,
+    };
+    let reader = reader(daemon, context.as_ref()).await?;
+    let (entity, whole) = match selector {
+        Selector::Space(number) => (space(daemon, caller, number).await?, selector),
+        Selector::Machine(number) => (machine(daemon, number).await?, selector),
+        Selector::Repository(number) => (repository(daemon, number).await?, selector),
+        Selector::Alert(number) => (alert(daemon, caller, number).await?, selector),
+        Selector::Issue(item) => {
+            forge_item(daemon, &reader, context, LinkKind::Issue, item).await?
+        }
+        Selector::Pr(item) => forge_item(daemon, &reader, context, LinkKind::Pr, item).await?,
+        Selector::Ci(item) => forge_item(daemon, &reader, context, LinkKind::Ci, item).await?,
+        Selector::Thread(item) => numbered(daemon, caller, &reader, ItemKind::Thread, item).await?,
+        Selector::Approval(item) => {
+            numbered(daemon, caller, &reader, ItemKind::Approval, item).await?
+        }
+    };
+    Ok(Resolved {
+        selector: reader.read(whole),
+        entity,
+    })
+}
+
+/// Whoever resolves in `context`, with the owners it gives.
+async fn reader(daemon: &dyn Daemon, context: Option<&FoundSpace>) -> Result<Reader> {
+    let Some(context) = context else {
+        return Ok(Reader::default());
+    };
+    let repository = match &context.repository {
+        Some(id) => daemon.repositories().repository(id).await?,
+        None => None,
+    };
+    Ok(Reader {
+        repository: repository.map(|repository| repository.number),
+        space: Some(context.number),
+    })
+}
+
+/// The space numbered `number`, which `caller` reads.
+async fn space(daemon: &dyn Daemon, caller: &Caller, number: SpaceNumber) -> Result<Entity> {
+    let selector = Selector::Space(number);
+    let found = daemon.spaces().numbered(number).await?;
+    let found = found.ok_or_else(|| absent(selector))?;
+    if !daemon.reach().reads(caller, &found.id).await? {
+        let message = format!("{selector} is not a space you read");
+        return Err(Refusal::new(Reason::NotFound, message).into());
+    }
+    let (id, name) = (found.id, found.name);
+    Ok(Entity::Space { id, name })
+}
+
+async fn machine(daemon: &dyn Daemon, number: MemberNumber) -> Result<Entity> {
+    let found = daemon.machines().numbered(number).await?;
+    let found = found.ok_or_else(|| absent(Selector::Machine(number)))?;
+    let (id, name) = (found.id, found.name);
+    Ok(Entity::Machine { id, name })
+}
+
+async fn repository(daemon: &dyn Daemon, number: RepositoryNumber) -> Result<Entity> {
+    let found = daemon.repositories().numbered(number).await?;
+    let found = found.ok_or_else(|| absent(Selector::Repository(number)))?;
+    let (id, name) = (found.id, found.name);
+    Ok(Entity::Repository { id, name })
+}
+
+/// The alert numbered `number`, which `caller` sent or received.
+async fn alert(daemon: &dyn Daemon, caller: &Caller, number: u64) -> Result<Entity> {
+    match daemon.alerts().holds(caller, number).await? {
+        true => Ok(Entity::Alert { number }),
+        false => Err(absent(Selector::Alert(number))),
+    }
+}
+
+/// The issue, PR or CI run `item` names, in its own repository or else in
+/// the one `reader` works in.
+async fn forge_item(
+    daemon: &dyn Daemon,
+    reader: &Reader,
+    context: Option<FoundSpace>,
+    kind: LinkKind,
+    item: RepositoryItem,
+) -> Result<(Entity, Selector)> {
+    let named = item_selector(kind, item);
+    let repository = match item.repository {
+        Some(number) => {
+            let found = daemon.repositories().numbered(number).await?;
+            found.ok_or_else(|| absent(Selector::Repository(number)))?
+        }
+        None => {
+            let id = context.and_then(|space| space.repository);
+            let found = match id {
+                Some(id) => daemon.repositories().repository(&id).await?,
+                None => None,
+            };
+            found.ok_or_else(|| ownerless(named, reader))?
+        }
+    };
+    let url = (daemon.repositories())
+        .item(&repository.id, kind, item.number)
+        .await?;
+    let whole = RepositoryItem {
+        repository: Some(repository.number),
+        ..item
+    };
+    Ok((Entity::Item { url }, item_selector(kind, whole)))
+}
+
+/// The thread or approval request `item` names, in its own space or else
+/// the one `reader` works in, which `caller` reads.
+async fn numbered(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    reader: &Reader,
+    kind: ItemKind,
+    item: SpaceItem,
+) -> Result<(Entity, Selector)> {
+    let named = kind.named(item.space, item.number);
+    let space = item
+        .space
+        .or(reader.space)
+        .ok_or_else(|| ownerless(named, reader))?;
+    let number = ItemNumber {
+        space,
+        item: item.number,
+    };
+    let whole = kind.selector(number);
+    match daemon
+        .numbered_items()
+        .readable_kind(caller, number)
+        .await?
+    {
+        Some(found) if found == kind => {}
+        Some(other) => {
+            return Err(Refusal::new(Reason::NotFound, other.misdirected(number)).into());
+        }
+        None => return Err(absent(whole)),
+    }
+    let entity = match kind {
+        ItemKind::Thread => Entity::Thread { number },
+        ItemKind::Approval => Entity::Approval { number },
+    };
+    Ok((entity, whole))
+}
+
+fn item_selector(kind: LinkKind, item: RepositoryItem) -> Selector {
+    match kind {
+        LinkKind::Issue => Selector::Issue(item),
+        LinkKind::Pr => Selector::Pr(item),
+        LinkKind::Ci => Selector::Ci(item),
+    }
+}
+
+/// The refusal of `selector`, which names nothing the caller reads.
+fn absent(selector: Selector) -> anyhow::Error {
+    let kind = selector.kind();
+    Refusal::new(Reason::NotFound, format!("no {kind} {selector}")).into()
+}
+
+/// The refusal of `selector`, whose owner neither it nor the context gives.
+fn ownerless(selector: Selector, reader: &Reader) -> anyhow::Error {
+    let owner = selector
+        .kind()
+        .owner()
+        .map_or("owner", |owner| owner.noun());
+    let example = match reader.space {
+        Some(_) => String::new(),
+        None => " outside a space".to_owned(),
+    };
+    let message = format!(
+        "{selector} names no {owner}{example}: name it before the item, as in {}1/{selector}",
+        selector.kind().owner().map_or("", |owner| owner.prefix())
+    );
+    Refusal::new(Reason::NotFound, message).into()
+}
+
+#[cfg(test)]
+mod tests;

@@ -2,14 +2,14 @@
 //! posts and typed resolutions.
 use std::{fmt, str::FromStr};
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_states::states;
 
 pub use crate::alerts::Sender;
-use crate::item_numbers::ItemNumber;
+use crate::item_numbers::{ItemKind, ItemNumber};
 use crate::model::{Located, Space};
 use crate::space_names::SpaceName;
 use crate::surfaces::Surface;
@@ -172,7 +172,7 @@ impl Outcome {
             Self::FalsePositive { reason } => format!("false-positive: {reason}"),
             Self::WontFix { reason } => format!("wont-fix: {reason}"),
             Self::Deferred { issue } => format!("deferred to {issue}"),
-            Self::Duplicate { of } => format!("duplicate of {of}"),
+            Self::Duplicate { of } => format!("duplicate of {}", of.thread()),
             Self::Withdrawn { reason: None } => "withdrawn".into(),
             Self::Withdrawn {
                 reason: Some(reason),
@@ -504,7 +504,8 @@ pub struct Thread {
     /// Its record's ID, which outlasts a change of its number.
     pub id: i64,
     /// Its number: the space it is numbered in, then its own.
-    #[serde(flatten)]
+    #[serde(flatten, serialize_with = "crate::item_numbers::as_thread::serialize")]
+    #[schemars(schema_with = "crate::item_numbers::as_thread::schema")]
     pub number: ItemNumber,
     /// The space it is numbered in: its opener's, or the space the user or
     /// Shoal opened it with.
@@ -700,7 +701,7 @@ impl Thread {
         let current = (post.side.and_then(|side| self.surface_from(side)))
             .is_some_and(|latest| latest.id == post.id);
         match (&post.post.ui, current) {
-            (Some(ui), true) => ui.action_lines(&format!("shoal send {}", self.number)),
+            (Some(ui), true) => ui.action_lines(&format!("shoal send {}", self.number.thread())),
             _ => Vec::new(),
         }
     }
@@ -731,12 +732,16 @@ impl Thread {
 
     /// Its number, a finding's severity, where the code it is about is now
     /// and its name, on one line, such as
-    /// `3.2 blocker at src/a.rs:4-6: Unchecked index`.
+    /// `s3/t2 blocker at src/a.rs:4-6: Unchecked index`.
     pub fn finding_line(&self) -> String {
         let severity = (self.finding.and_then(|finding| finding.severity))
             .map_or(String::new(), |severity| format!(" {severity}"));
         let place = (self.about()).map_or(String::new(), |code| format!(" at {}", code.place()));
-        format!("{}{severity}{place}: {}", self.number, self.one_line())
+        format!(
+            "{}{severity}{place}: {}",
+            self.number.thread(),
+            self.one_line()
+        )
     }
 
     /// The latest post, which a listing shows.
@@ -754,7 +759,7 @@ impl Thread {
     /// reply; it is cut to the length of other alerts, so a batch of them
     /// still fits one response.
     pub fn notice(&self) -> String {
-        let number = self.number;
+        let number = self.number.thread();
         let mut text = format!("thread {number} ({})", self.one_line());
         if let Some(post) = self.last_post() {
             text.push_str(&format!(": {}", post.post.text.replace(['\n', '\t'], " ")));
@@ -775,8 +780,9 @@ pub struct Listing {
     pub omitted: usize,
 }
 
-/// A thread as a command names it: `S.N`, or inside a space a bare `N`,
-/// which names the thread `N` of the caller's own space.
+/// A thread as a command names it: its selector, `s3/t2`, or inside a
+/// space `t2` or a bare `2`, which name the thread 2 of the caller's own
+/// space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ThreadNumber {
@@ -786,14 +792,11 @@ pub enum ThreadNumber {
 
 impl ThreadNumber {
     /// The thread's full number, given the number of the caller's space,
-    /// which a bare number needs.
+    /// which an own number needs.
     pub fn resolve(self, own: Option<SpaceNumber>) -> Result<ItemNumber> {
-        match (self, own) {
-            (Self::Full(number), _) => Ok(number),
-            (Self::Own(item), Some(space)) => Ok(ItemNumber { space, item }),
-            (Self::Own(item), None) => bail!(
-                "{item} names no space outside one: name the thread as SPACE.ITEM, such as 3.{item}"
-            ),
+        match self {
+            Self::Full(number) => Ok(number),
+            Self::Own(item) => ItemKind::Thread.resolve(None, item, own),
         }
     }
 }
@@ -801,8 +804,8 @@ impl ThreadNumber {
 impl fmt::Display for ThreadNumber {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Full(number) => number.fmt(f),
-            Self::Own(item) => item.fmt(f),
+            Self::Full(number) => number.thread().fmt(f),
+            Self::Own(item) => ItemKind::Thread.named(None, *item).fmt(f),
         }
     }
 }
@@ -811,15 +814,10 @@ impl FromStr for ThreadNumber {
     type Err = anyhow::Error;
 
     fn from_str(text: &str) -> Result<Self> {
-        if text.contains('.') {
-            return Ok(Self::Full(text.parse()?));
-        }
-        let item = (text.parse::<u32>().ok())
-            .filter(|item| *item > 0)
-            .with_context(|| {
-                format!("invalid thread {text}: expected SPACE.ITEM, such as 3.2, or ITEM inside a space")
-            })?;
-        Ok(Self::Own(item))
+        Ok(match ItemKind::Thread.parse(text)? {
+            (Some(space), item) => Self::Full(ItemNumber { space, item }),
+            (None, item) => Self::Own(item),
+        })
     }
 }
 

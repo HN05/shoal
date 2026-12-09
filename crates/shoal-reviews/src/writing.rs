@@ -128,7 +128,8 @@ impl Reviews {
                 };
                 ensure!(
                     !reason.trim().is_empty(),
-                    "say why the problem of finding {number} remains"
+                    "say why the problem of finding {number} remains",
+                    number = number.thread()
                 );
                 store::reopens::hold(tx, id, thread, &reason)?;
                 Ok(records

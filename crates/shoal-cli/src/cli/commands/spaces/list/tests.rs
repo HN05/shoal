@@ -37,7 +37,7 @@ fn a_list_leaves_space_0_out_unless_it_shows_hidden_spaces() {
     );
     let shown = rows(HiddenSpaces::Shown);
     assert!(
-        shown.iter().any(|row| row.contains(" 0  user")),
+        shown.iter().any(|row| row.contains(" s0  user")),
         "{}",
         shown.join("\n")
     );

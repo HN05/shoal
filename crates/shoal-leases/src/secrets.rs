@@ -73,7 +73,7 @@ impl Leases {
             Allocation::Granted(_) => Ok(secret),
             Allocation::Approval(pending) => Err(anyhow!(
                 "secrets.{name} needs approval {}, which is {}",
-                pending.number,
+                pending.number.approval(),
                 pending.status
             )),
             Allocation::Busy(message) => Err(anyhow!(message)),

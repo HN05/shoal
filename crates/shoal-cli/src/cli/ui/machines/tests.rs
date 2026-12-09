@@ -50,8 +50,8 @@ fn a_machine_is_shown_by_its_number_and_picked_by_its_id() {
     assert_eq!(
         entries(&online),
         [
-            ("1".into(), "11 desk".into()),
-            ("2".into(), "12 desk".into())
+            ("1".into(), "m11 desk".into()),
+            ("2".into(), "m12 desk".into())
         ]
     );
 }

@@ -10,10 +10,10 @@ fn the_recorded_line_numbers_names_and_places_the_workspace() {
     api.number = 84.into();
     assert_eq!(
         recorded_line(&api, "api", false),
-        "Created workspace 84, api, on branch api at /work/api"
+        "Created workspace s84, api, on branch api at /work/api"
     );
     assert_eq!(
         recorded_line(&api, "api", true),
-        "Opened workspace 84, api, on branch api at /work/api"
+        "Opened workspace s84, api, on branch api at /work/api"
     );
 }

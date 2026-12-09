@@ -33,7 +33,7 @@ fn a_held_back_restart_names_the_work_it_waits_for() {
     let work = [preparing()];
     let message = held_back(&work, true);
     assert!(
-        message.contains("once 3 api (preparing) no longer runs"),
+        message.contains("once s3 api (preparing) no longer runs"),
         "{message}"
     );
     assert!(message.contains("new work waits"), "{message}");

@@ -56,7 +56,7 @@ fn interacting(
             post.ui.is_none() && post.answer.is_none(),
             "you post in thread {} as a participant, on neither side, which offers no surface \
              and answers none",
-            thread.number
+            thread.number.thread()
         );
         return Ok(post);
     };
@@ -112,7 +112,7 @@ fn current_offer(thread: &Thread, side: Side, answered: Option<i64>) -> Result<&
     let offer = (thread.offer_to(side)).with_context(|| {
         format!(
             "thread {} has no surface from {other} to answer",
-            thread.number
+            thread.number.thread()
         )
     })?;
     if let Some(post) = answered
@@ -133,7 +133,7 @@ fn replaced(thread: &Thread, side: Side, answered: i64, latest: i64) -> anyhow::
         "post {} of thread {} is not the latest surface {} posted, which alone takes actions; \
          answer {}",
         named(answered),
-        thread.number,
+        thread.number.thread(),
         thread.party(side.other()),
         named(latest)
     )

@@ -2,6 +2,7 @@
 //! which CI job it claims next, and which pooled starts the hub offers a
 //! machine: decisions over what the hub lists and what the machine
 //! records, without I/O.
+use shoal_selectors::Selector;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -146,7 +147,8 @@ pub(super) const GIVE_BACK_AFTER: Duration = Duration::from_secs(15);
 /// the user.
 pub(super) fn kept_notice(number: SpaceNumber, name: &SpaceName) -> String {
     format!(
-        "Space {number} {name} stays on this machine without its agent's start: a hold, a done mark or a space below it came while a crash cut off its start; shoal start --in {number} starts it"
+        "Space {number} {name} stays on this machine without its agent's start: a hold, a done mark or a space below it came while a crash cut off its start; shoal start --in {number} starts it",
+        number = Selector::from(number)
     )
 }
 

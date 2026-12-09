@@ -7,6 +7,7 @@ pub(crate) mod records;
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use records::{StoredPreparation, StoredWait};
+use shoal_selectors::Selector;
 use shoal_store::Write;
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -99,7 +100,7 @@ impl Spaces {
             Some(waits) => bail!(
                 "{}; `shoal rm {}` removes the workspace",
                 PreparationHold::Waits(waits).refusal(&workspace.name, workspace.number),
-                workspace.number
+                Selector::from(workspace.number)
             ),
         }
     }

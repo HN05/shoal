@@ -4,6 +4,7 @@ use crate::daemon::scope::Caller;
 use crate::daemon::test_support::{global_config, manager, repository};
 use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 
 /// A registered repository and an agent that starts without limits, which
 /// `agent.default` names.
@@ -85,7 +86,7 @@ async fn a_creation_on_the_issue_its_parent_links_names_both() {
     let error = format!("{:#}", refused.unwrap_err());
     assert!(error.contains("/team/repo/issues/7"), "{error}");
     assert!(
-        error.contains(&format!("workspace {}", parent.number)),
+        error.contains(&format!("workspace {}", Selector::from(parent.number))),
         "{error}"
     );
     assert_eq!(

@@ -225,7 +225,7 @@ fn merge_into_main_without_a_remote_needs_approval_in_scoped_processes() {
     fixture.ok(&[
         "approvals",
         "--approve",
-        pending["request"]["number"].as_str().unwrap(),
+        pending["request"]["selector"].as_str().unwrap(),
     ]);
     let merged = fixture.run(&[
         "run",
@@ -299,7 +299,7 @@ fn unmerge_moves_main_back_after_an_agents_request_is_approved() {
     fixture.ok(&[
         "approvals",
         "--approve",
-        pending["request"]["number"].as_str().unwrap(),
+        pending["request"]["selector"].as_str().unwrap(),
     ]);
     let unmerged = as_agent(&["--json", "unmerge"]);
     assert!(unmerged.status.success(), "{}", printed(&unmerged));

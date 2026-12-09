@@ -141,7 +141,10 @@ pub(super) fn deliver(
                     Ok(Some(queued.id))
                 }
                 Err(error) => {
-                    crate::log!("thread {} not delivered to {id}: {error:#}", thread.number);
+                    crate::log!(
+                        "thread {} not delivered to {id}: {error:#}",
+                        thread.number.thread()
+                    );
                     Ok(None)
                 }
             }
@@ -179,7 +182,8 @@ impl Texts {
         let mut agent = format!(
             "Thread {number} ({}), {}:",
             thread.one_line(),
-            post.author()
+            post.author(),
+            number = number.thread()
         );
         if post.post.text.contains('\n') {
             agent.push('\n');
@@ -215,7 +219,7 @@ impl Texts {
     pub(super) fn linked(thread: &Thread, post: &Post, linker: &Party) -> Self {
         let text = format!(
             "Thread {} ({}), which you linked, {}: {}",
-            thread.number,
+            thread.number.thread(),
             thread.one_line(),
             post.author(),
             post.post.text
@@ -242,7 +246,8 @@ impl Texts {
         let heading = format!(
             "Thread {number} ({}) came to you from {}{note}",
             thread.one_line(),
-            forward.author()
+            forward.author(),
+            number = number.thread()
         );
         let mut agent = format!("{heading}\nIt reads:");
         let reader = Party::of(thread, side);
@@ -258,8 +263,9 @@ impl Texts {
             kind: AlertKind::ThreadForwarded,
             user: shoal_text::cut_bytes(
                 format!(
-                    "{} (shoal view thread {number})",
-                    heading.replace('\n', " ")
+                    "{} (shoal view {number})",
+                    heading.replace('\n', " "),
+                    number = number.thread()
                 ),
                 crate::validate::MAX_MESSAGE_LEN,
             ),
@@ -272,13 +278,13 @@ impl Texts {
         let text = match &thread.resolution {
             Some(resolution) => format!(
                 "Thread {} ({}) was {} by {by}.",
-                thread.number,
+                thread.number.thread(),
                 thread.one_line(),
                 resolution.outcome.describe()
             ),
             None => format!(
                 "Thread {} ({}) is open again; {by} reopened it.",
-                thread.number,
+                thread.number.thread(),
                 thread.one_line()
             ),
         };
@@ -336,8 +342,12 @@ fn edits_since(thread: &Thread, post: &Post) -> Option<(EditSize, String)> {
     }
     let number = thread.number;
     let command = match last {
-        Some((index, _)) => format!("shoal diff --thread {number} --since {}", index + 1),
-        None => format!("shoal diff --thread {number}"),
+        Some((index, _)) => format!(
+            "shoal diff --thread {number} --since {}",
+            index + 1,
+            number = number.thread()
+        ),
+        None => format!("shoal diff --thread {number}", number = number.thread()),
     };
     Some((size, command))
 }
@@ -360,7 +370,7 @@ fn fitted(thread: &Thread, body: String, actions: Vec<String>, tail: &str) -> St
     if body.len() + answering.len() + tail.len() <= max {
         return body + &answering + tail;
     }
-    let rest = format!("\n(`shoal view thread {}` shows the rest)", thread.number);
+    let rest = format!("\n(`shoal view {}` shows the rest)", thread.number.thread());
     let room = max.saturating_sub(tail.len() + 2 * rest.len() + MIN_BODY);
     if answering.len() > room {
         answering = indented(whole_lines(actions, room)) + &rest;
@@ -393,7 +403,7 @@ fn switch_reminder(thread: &Thread, reader: Option<&Party>) -> String {
     match reader {
         Some(Party::Space(_)) => format!(
             " Run `shoal thread switch {}` before working on it.",
-            thread.number
+            thread.number.thread()
         ),
         _ => String::new(),
     }
@@ -404,21 +414,26 @@ fn hint(thread: &Thread, side: Side) -> String {
     let number = thread.number;
     match (side, thread.kind) {
         (Side::Holder, ThreadKind::Question) => format!(
-            "Reply with `shoal send {number} \"<answer>\"`, or with `--action` answering its surface; pass it on with `shoal thread forward {number}`."
+            "Reply with `shoal send {number} \"<answer>\"`, or with `--action` answering its surface; pass it on with `shoal thread forward {number}`.",
+            number = number.thread()
         ),
         (Side::Holder, ThreadKind::Request) => format!(
-            "Once it is done, say what you did with `shoal send {number} \"<text>\"`, or there why you cannot; pass it on with `shoal thread forward {number}`."
+            "Once it is done, say what you did with `shoal send {number} \"<text>\"`, or there why you cannot; pass it on with `shoal thread forward {number}`.",
+            number = number.thread()
         ),
         (Side::Holder, ThreadKind::Review) if thread.opener != Sender::Shoal => format!(
             "Fix it, then say what you did with `shoal send {number} \"<text>\"`, or there why you would not; {} resolves it.",
-            thread.party(Side::Opener)
+            thread.party(Side::Opener),
+            number = number.thread()
         ),
         (Side::Holder, ThreadKind::Review) => format!(
-            "Settle it with `shoal thread resolve {number} fixed`, or `false-positive` or `wont-fix` with `--reason`, or `deferred` with `--issue`; discuss it with the reviewer with `shoal send {number} \"<text>\"`."
+            "Settle it with `shoal thread resolve {number} fixed`, or `false-positive` or `wont-fix` with `--reason`, or `deferred` with `--issue`; discuss it with the reviewer with `shoal send {number} \"<text>\"`.",
+            number = number.thread()
         ),
         (Side::Opener, kind) => format!(
             "Reply with `shoal send {number} \"<text>\"`, or settle it with `shoal thread resolve {number} {}`.",
-            kind.settled()
+            kind.settled(),
+            number = number.thread()
         ),
     }
 }

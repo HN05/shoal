@@ -90,7 +90,7 @@ reviewed commit is one round, whichever agents review it.
 
 Each finding is a [thread](threads.md) of the `review` kind that the reviewer
 opens for the review. The reviewed workspace holds it, and it is numbered in
-that workspace's space, such as `3.4`. The finding's title names the thread. Its body
+that workspace's space, such as `s3/t4`. The finding's title names the thread. Its body
 is the opening post, which points at the finding's lines in the reviewed
 commit. The thread follows those lines as the code changes. The finding's
 severity, `blocker`, `should-fix` or `nit`, shows with it.
@@ -111,8 +111,8 @@ chat that coordinates the workspace hears one line, such as
 
 ```sh
 shoal review ls [space]       # Newest first; --repo R for a repository's
-shoal view review [ID]        # One review in full; default: the workspace's latest, or its reviewer's pending one
-shoal watch review [ID]       # Wait until it ends, then show it
+shoal view review[ID]         # One review in full; default: the workspace's latest, or its reviewer's pending one
+shoal watch review[ID]        # Wait until it ends, then show it
 shoal review cancel [ID]      # Default: your pending review of the space, else its reviewer's, else your only one; --space S
 ```
 
@@ -135,10 +135,10 @@ writes a pending review; wait for it, or cancel it.
 ### Resolve findings
 
 ```sh
-shoal thread switch 3.4         # Edits from now on are for the finding
-shoal send 3.4 'It only happens on empty input'  # The reviewer answers in the thread
-shoal thread resolve 3.4 false-positive --reason 'The caller checks the length'
-shoal thread resolve 3.4 --undo
+shoal thread switch s3/t4         # Edits from now on are for the finding
+shoal send s3/t4 'It only happens on empty input'  # The reviewer answers in the thread
+shoal thread resolve s3/t4 false-positive --reason 'The caller checks the length'
+shoal thread resolve s3/t4 --undo
 ```
 
 The workspace's agent, or you, resolves a finding's thread with `shoal thread
@@ -163,7 +163,7 @@ a [thread](threads.md) of its own. Until you answer, the
 ### Ask the reviewer
 
 A post in a finding's thread reaches the reviewer, whether the holder or you
-sends it, as in `shoal send 3.4 "<text>"`. It wakes the reviewer, which
+sends it, as in `shoal send s3/t4 "<text>"`. It wakes the reviewer, which
 answers in the thread with `shoal send`.
 
 ### Review gates

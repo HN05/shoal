@@ -295,7 +295,7 @@ async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
         .filter(|notification| notification.kind == AlertKind::ThreadResolved)
         .collect();
     assert_eq!(moved.len(), 1, "{moved:?}");
-    let number = listing.threads[0].number.to_string();
+    let number = listing.threads[0].number.thread().to_string();
     assert!(moved[0].message.contains(&number), "{}", moved[0].message);
     let sent: Vec<_> = listing.threads[0].posts[0]
         .files

@@ -14,6 +14,7 @@ use crate::{
 };
 use shoal_protocol::links::pr::RegistrationKind;
 use shoal_protocol::status::{SpaceDetail, SpaceStatus, WorktreeStatus};
+use shoal_selectors::Selector;
 
 pub(super) fn render_status(view: &StatusView, json: bool) {
     out!(
@@ -65,7 +66,7 @@ fn render_workspace(out: &mut Text, status: &WorktreeStatus, palette: Palette, n
         palette.paint(Style::Heading, &workspace.name),
         palette.workspace_state(workspace.state)
     );
-    writeln!(out, "Number:        {}", workspace.number);
+    writeln!(out, "Number:        {}", Selector::from(workspace.number));
     if let Some(mode) = &workspace.mode {
         writeln!(out, "Mode:          {mode}");
     }
@@ -170,7 +171,7 @@ fn render_chat(out: &mut Text, chat: &Space, palette: Palette, now: UnixTime) {
         palette.paint(Style::Heading, &chat.name),
         palette.paint(status.style(), status.label())
     );
-    writeln!(out, "Number:        {}", chat.number);
+    writeln!(out, "Number:        {}", Selector::from(chat.number));
     if let Some(agent) = &chat.agent {
         writeln!(out, "Agent:         {agent}");
     }
@@ -192,7 +193,7 @@ fn render_chat(out: &mut Text, chat: &Space, palette: Palette, now: UnixTime) {
 fn task_text(space: &Space, task: SpaceTask, palette: Palette) -> String {
     let mut text = Text::default();
     writeln!(text, "{}", palette.paint(Style::Heading, &space.name));
-    writeln!(text, "Number:        {}", space.number);
+    writeln!(text, "Number:        {}", Selector::from(space.number));
     writeln!(text, "Task:          {}", task.label());
     text.into_string()
 }

@@ -116,8 +116,8 @@ async fn findings_open_threads_and_a_later_review_reopens_a_fix_still_present() 
             assert_eq!(
                 numbers,
                 [
-                    "1.1 should-fix at src/a.rs:1-2: Problem 1",
-                    "1.2 should-fix at src/a.rs:2-3: Problem 2"
+                    "s1/t1 should-fix at src/a.rs:1-2: Problem 1",
+                    "s1/t2 should-fix at src/a.rs:2-3: Problem 2"
                 ]
             );
             let [fixed, wrong] = [review.threads[0].number, review.threads[1].number];

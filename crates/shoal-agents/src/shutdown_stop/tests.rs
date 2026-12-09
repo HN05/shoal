@@ -137,16 +137,16 @@ fn done_workspaces_are_named_since_resume_all_skips_them() {
     );
     let (open_only, done_only) = (continuation(&[&open]), continuation(&[&done]));
     assert!(
-        open_only.contains("--all") && !open_only.contains("resume 7"),
+        open_only.contains("--all") && !open_only.contains("resume s7"),
         "{open_only}"
     );
     assert!(
-        done_only.contains("resume 7") && !done_only.contains("--all"),
+        done_only.contains("resume s7") && !done_only.contains("--all"),
         "{done_only}"
     );
     let both = continuation(&[&open, &done]);
     assert!(
-        both.contains("--all") && both.contains("resume 7"),
+        both.contains("--all") && both.contains("resume s7"),
         "{both}"
     );
 }

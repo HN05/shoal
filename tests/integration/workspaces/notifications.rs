@@ -971,7 +971,7 @@ fn a_chats_agent_attaches_files_the_user_lists_after_the_chat_ends() {
         .unwrap();
     assert!(completed.status.success(), "{}", printed(&completed));
     let completed = String::from_utf8(completed.stdout).unwrap();
-    let number = fixture.ok(&["status", &chat])["chat"]["number"].to_string();
+    let number = format!("s{}", fixture.ok(&["status", &chat])["chat"]["number"]);
     assert!(completed.lines().any(|line| line == number), "{completed}");
     let (output, rows) = fixture.pick(&["files", "--print"], &chat, "");
     assert!(output.status.success(), "{}", printed(&output));
@@ -1361,7 +1361,7 @@ fn agents_withdraw_threads_they_no_longer_need_answered() {
             "SQLite",
         ],
     );
-    let id = asked["number"].as_str().unwrap().to_owned();
+    let id = asked["selector"].as_str().unwrap().to_owned();
     let output = scoped_command(&fixture, "asker", &["thread", "resolve", &id, "withdrawn"]);
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(
@@ -1389,7 +1389,7 @@ fn a_chats_agent_asks_the_user_and_reads_the_answer_in_its_inbox() {
         serde_json::from_slice::<Value>(&output.stdout).unwrap()
     };
     let opened = in_chat(&["thread", "open", "Which database?"]);
-    let id = opened["number"].as_str().unwrap().to_owned();
+    let id = opened["selector"].as_str().unwrap().to_owned();
     let asked = in_chat(&[
         "send",
         &id,
@@ -1419,7 +1419,7 @@ fn a_chats_agent_asks_the_user_and_reads_the_answer_in_its_inbox() {
     // The chat settles one thread and withdraws another it no longer needs.
     in_chat(&["thread", "resolve", &id, "answered"]);
     let other = in_chat(&["thread", "open", "Which cache?"]);
-    let other = other["number"].as_str().unwrap().to_owned();
+    let other = other["selector"].as_str().unwrap().to_owned();
     in_chat(&["thread", "resolve", &other, "withdrawn"]);
     assert_eq!(
         fixture.ok(&["thread", "list"]),
@@ -1451,11 +1451,11 @@ fn a_request_about_code_shows_it_where_it_went_and_ends_done() {
             "parse.rs:1-3",
         ],
     );
-    let id = opened["number"].as_str().unwrap().to_owned();
+    let id = opened["selector"].as_str().unwrap().to_owned();
     assert_eq!(opened["posts"][0]["code"][0]["latest"]["path"], "parse.rs");
 
     fs::write(root.join("parse.rs"), "use x;\n\nfn parse() {\n    1\n}\n").unwrap();
-    let viewed = fixture.ok(&["view", "thread", &id]);
+    let viewed = fixture.ok(&["view", &id]);
     let code = &viewed["posts"][0]["code"][0];
     assert_eq!(
         code["latest"]["lines"],
@@ -1477,7 +1477,7 @@ fn a_wait_prints_the_other_side_s_next_post() {
         "--space",
         &fixture.id("asker"),
     ]);
-    let id = opened["number"].as_str().unwrap().to_owned();
+    let id = opened["selector"].as_str().unwrap().to_owned();
     // Unscoped, so the workspace can be renamed while it waits.
     let waiting = |args: &[&str]| {
         fixture
@@ -1499,7 +1499,7 @@ fn a_wait_prints_the_other_side_s_next_post() {
         "--wait",
     ]);
     let thread = wait_for("the post", || {
-        let thread = fixture.ok(&["view", "thread", &id]);
+        let thread = fixture.ok(&["view", &id]);
         let posted = thread["posts"]
             .as_array()
             .is_some_and(|posts| !posts.is_empty());

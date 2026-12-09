@@ -32,7 +32,10 @@ fn shoals_own(facts: &Facts) -> Option<(ProgramState, Option<String>)> {
         let state = ProgramState::Blocked {
             kind: Waits::Question,
         };
-        return Some((state, Some(format!("{}: {}", thread.number, thread.about))));
+        return Some((
+            state,
+            Some(format!("{}: {}", thread.number.thread(), thread.about)),
+        ));
     }
     if let Some(request) = &facts.approval {
         let state = ProgramState::Blocked {
@@ -40,7 +43,7 @@ fn shoals_own(facts: &Facts) -> Option<(ProgramState, Option<String>)> {
         };
         return Some((
             state,
-            Some(format!("{}: {}", request.number, request.about)),
+            Some(format!("{}: {}", request.number.approval(), request.about)),
         ));
     }
     if let Some(failure) = facts.turn_failure {

@@ -115,7 +115,7 @@ async fn a_space_no_machine_has_is_refused_here_after_one_call() {
     };
     assert_eq!(
         (code, message.as_str()),
-        (ErrorCode::NotFound, "no space 90")
+        (ErrorCode::NotFound, "no space s90")
     );
     assert_eq!(asked.route.load(Ordering::SeqCst), 1);
 }

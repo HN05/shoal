@@ -605,7 +605,7 @@ async fn a_thread_names_a_space_on_another_machine_as_the_hub_lists_it() {
     ))
     .await
     .unwrap();
-    assert_eq!(opened.holder.label(), "90 away");
+    assert_eq!(opened.holder.label(), "s90 away");
 
     let given = open(manager, Caller::root(), Some(&tree.parent)).await;
     let forwarded = (manager.coordination.forward_thread(
@@ -618,9 +618,9 @@ async fn a_thread_names_a_space_on_another_machine_as_the_hub_lists_it() {
     ))
     .await
     .unwrap();
-    assert_eq!(forwarded.holder.label(), "90 away");
+    assert_eq!(forwarded.holder.label(), "s90 away");
     let forward = forwarded.posts.last().unwrap();
-    assert_eq!(forward.forwarded_to.as_ref().unwrap().label(), "90 away");
+    assert_eq!(forward.forwarded_to.as_ref().unwrap().label(), "s90 away");
 }
 
 /// Open a thread named "Unclear name" without a kind from `tree`'s

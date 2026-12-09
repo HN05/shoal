@@ -9,6 +9,7 @@ use crate::stops::HandoverHold;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_selectors::Selector;
 
 use anyhow::Result;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
@@ -381,7 +382,8 @@ impl Spaces {
         let workspace = self.workspace_by_id(id).await?;
         let (name, number) = (workspace.name, workspace.number);
         let message = format!(
-            "The post-setup hook of {name} failed: {failure}; its agent stopped instead of restarting there, and shoal resume {number} continues it once the hook is repaired"
+            "The post-setup hook of {name} failed: {failure}; its agent stopped instead of restarting there, and shoal resume {number} continues it once the hook is repaired",
+            number = Selector::from(number)
         );
         let about = About::space(&name, id);
         (daemon.coordination().notify_about(
@@ -811,19 +813,23 @@ impl Spaces {
             found.is_ok_and(|space| space.is_some_and(|space| space.worktree().is_none()));
         let message = match pending {
             Pending::Workspace(_) => format!(
-                "The agent of {name} did not restart in its new worktree: {error:#}; continue it with shoal resume {number}"
+                "The agent of {name} did not restart in its new worktree: {error:#}; continue it with shoal resume {number}",
+                number = Selector::from(number)
             ),
             Pending::Chat(_) if became_chat => {
                 format!(
-                    "{name} became a chat, whose agent did not restart: {error:#}; continue it with shoal resume {number}"
+                    "{name} became a chat, whose agent did not restart: {error:#}; continue it with shoal resume {number}",
+                    number = Selector::from(number)
                 )
             }
             Pending::Chat(_) => format!(
-                "{name} did not become a chat: {error:#}; it stays a workspace, whose stopped agent shoal resume {number} continues"
+                "{name} did not become a chat: {error:#}; it stays a workspace, whose stopped agent shoal resume {number} continues",
+                number = Selector::from(number)
             ),
             Pending::Agent(ToAgent { taking, .. }) => format!(
                 "The work of {name} did not go over to {}: {error:#}; continue it with shoal resume {number}, or convert it again",
-                taking.agent
+                taking.agent,
+                number = Selector::from(number)
             ),
         };
         daemon

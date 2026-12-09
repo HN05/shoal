@@ -1,6 +1,8 @@
 //! Requests about approval requests, which a space's agent makes to the
 //! user or its coordinator.
-use shoal_protocol::approvals::{ApprovalRequest, ProposalDecision, PushSpecification};
+use shoal_protocol::approvals::{
+    ApprovalNumber, ApprovalRequest, ProposalDecision, PushSpecification,
+};
 
 use std::collections::BTreeMap;
 
@@ -10,7 +12,6 @@ use crate::connection::{Daemon, request};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     config::permissions::PermissionKey,
-    item_numbers::ItemNumber,
     links::{BranchPush, PushOutcome},
     protocol::ApprovalMethod,
 };
@@ -23,7 +24,7 @@ pub async fn list(
     request(daemon, ApprovalMethod::ListApprovals { space }).await
 }
 
-pub async fn show(daemon: &impl Daemon, number: ItemNumber) -> Result<Box<ApprovalRequest>> {
+pub async fn show(daemon: &impl Daemon, number: ApprovalNumber) -> Result<Box<ApprovalRequest>> {
     request(daemon, ApprovalMethod::ShowApproval { number }).await
 }
 
@@ -32,7 +33,7 @@ pub async fn show(daemon: &impl Daemon, number: ItemNumber) -> Result<Box<Approv
 /// proposals take `details`; an approval runs with `env`.
 pub async fn decide(
     daemon: &impl Daemon,
-    number: ItemNumber,
+    number: ApprovalNumber,
     approve: bool,
     shown: Option<Box<ApprovalRequest>>,
     details: ProposalDecision,
@@ -53,7 +54,7 @@ pub async fn decide(
 pub async fn escalate(
     daemon: &impl Daemon,
     space: SpaceSelector,
-    number: ItemNumber,
+    number: ApprovalNumber,
     shown: Option<Box<ApprovalRequest>>,
 ) -> Result<Box<ApprovalRequest>> {
     let method = ApprovalMethod::EscalateApproval {
@@ -67,7 +68,7 @@ pub async fn escalate(
 pub async fn withdraw(
     daemon: &impl Daemon,
     space: SpaceSelector,
-    number: ItemNumber,
+    number: ApprovalNumber,
 ) -> Result<Box<ApprovalRequest>> {
     request(daemon, ApprovalMethod::WithdrawApproval { space, number }).await
 }

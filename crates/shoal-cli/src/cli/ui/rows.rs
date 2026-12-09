@@ -338,7 +338,10 @@ pub fn chat_mode_cell(chat: &Space) -> Cell {
 }
 
 fn number_cell(number: SpaceNumber) -> Cell {
-    (number.to_string(), Some(Style::Muted))
+    (
+        shoal_selectors::Selector::from(number).to_string(),
+        Some(Style::Muted),
+    )
 }
 
 /// Rows of `width` with a state marker before their cells cut the title.
@@ -477,7 +480,10 @@ pub fn restart_label(restart: &AgentRestart) -> &'static str {
 /// The commands that wake the asleep agent of the space numbered `number`
 /// now.
 pub fn wake_now(number: SpaceNumber) -> String {
-    format!("wake it now with shoal attach {number} or shoal queue start {number}")
+    format!(
+        "wake it now with shoal attach {number} or shoal queue start {number}",
+        number = shoal_selectors::Selector::from(number)
+    )
 }
 
 /// What a queue entry starts: a launch's issue title, a restore, or a CI job.
@@ -503,7 +509,13 @@ pub fn job_subject(queued: &crate::model::QueuedJob) -> String {
         None => format!("CI job {}", queued.job.name),
     };
     match &queued.run.trigger {
-        Trigger::Pull { number } => subject += &format!(" for PR #{number}"),
+        Trigger::Pull { number } => {
+            let pull = shoal_protocol::entities::item_text(
+                crate::forge::items::link::LinkKind::Pr,
+                &crate::forge::items::reference::ItemInput::Number(number.get()),
+            );
+            subject += &format!(" for {pull}");
+        }
         Trigger::Branch(branch) => subject += &format!(" on {branch}"),
         Trigger::Other => {}
     }
@@ -612,13 +624,16 @@ pub fn unreachable_queue_lines(queues: &Queues) -> Vec<String> {
     machines.chain(hub).collect()
 }
 
-/// `PR #12` or `issue #3` for a linked item, `workspace` for a mark made
+/// `pr12` or `i3` for a linked item, `workspace` for a mark made
 /// while nothing was linked.
 pub fn mark_label(mark: &ReviewMark) -> String {
     let (Some(kind), Some(url)) = (mark.kind, &mark.url) else {
         return "workspace".into();
     };
-    format!("{} #{}", kind.noun(), url.number().get())
+    shoal_protocol::entities::item_text(
+        kind.into(),
+        &crate::forge::items::reference::ItemInput::Number(url.number().get()),
+    )
 }
 
 /// Each workspace's repository name, or empty cells when all share one.

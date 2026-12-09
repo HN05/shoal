@@ -115,13 +115,15 @@ fn event_line(details: &EventDetails) -> (String, String) {
         }
         SpaceEvent::ApprovalRequested { approval } => fixed(
             "Approval requested",
-            format!("{} {}", approval.number, approval.subject),
+            format!("{} {}", approval.number.approval(), approval.subject),
         ),
         SpaceEvent::ApprovalDecided { approval } => fixed(
             "Approval decided",
             format!(
                 "{} {}: {}",
-                approval.number, approval.status, approval.subject
+                approval.number.approval(),
+                approval.status,
+                approval.subject
             ),
         ),
         SpaceEvent::GateDecided { gate: verdict } => fixed("Gate decided", gate(verdict)),
@@ -406,7 +408,11 @@ fn reference(url: &str) -> String {
 }
 
 fn thread(thread: &ThreadEvent) -> String {
-    let mut line = format!("{} {}", thread.number, thread.name.replace('\n', " "));
+    let mut line = format!(
+        "{} {}",
+        thread.number.thread(),
+        thread.name.replace('\n', " ")
+    );
     match (&thread.sender, &thread.to, &thread.text) {
         (Some(sender), Some(to), _) => line.push_str(&format!(": {sender} to {to}")),
         (Some(sender), None, Some(text)) => {
@@ -429,7 +435,10 @@ fn gate(gate: &GateEvent) -> String {
     let rule = (gate.rule.as_ref()).map_or_else(String::new, |rule| format!(" ({rule})"));
     format!(
         "{} {}: {}: {}{rule}",
-        gate.number, gate.verdict, gate.subject, gate.reason
+        gate.number.approval(),
+        gate.verdict,
+        gate.subject,
+        gate.reason
     )
 }
 

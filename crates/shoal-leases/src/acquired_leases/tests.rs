@@ -105,7 +105,7 @@ async fn a_failing_release_hook_keeps_the_permit_as_the_users_and_tells_the_user
     assert!(
         failed[0]
             .1
-            .contains("shoal release resource lock --name agent --space 1"),
+            .contains("shoal release resource lock --name agent --space s1"),
         "{}",
         failed[0].1
     );

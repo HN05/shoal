@@ -124,7 +124,7 @@ pub(in crate::cli::commands) fn rows(edits: &[Edit], palette: Palette) -> Vec<St
             };
             let thread = edit
                 .thread
-                .map(|thread| thread.to_string())
+                .map(|thread| thread.thread().to_string())
                 .unwrap_or_default();
             [
                 (edit.label(own), Some(Style::Heading)),

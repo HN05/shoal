@@ -27,7 +27,12 @@ pub(super) fn status(thread: &Thread) -> String {
 }
 
 pub(in crate::cli) fn summary(thread: &Thread) -> String {
-    let mut line = format!("{}  {}: {}", thread.number, thread.space, thread.one_line());
+    let mut line = format!(
+        "{}  {}: {}",
+        thread.number.thread(),
+        thread.space,
+        thread.one_line()
+    );
     if let Some(post) = thread.last_post() {
         let text = post.post.text.replace(['\n', '\t'], " ");
         line.push_str(&format!("  {}: {text}", post.author()));
@@ -38,7 +43,7 @@ pub(in crate::cli) fn summary(thread: &Thread) -> String {
 pub(super) fn row(thread: &Thread, palette: Palette) -> String {
     let mut lines = vec![format!(
         "{} {} {}: {}",
-        palette.paint(Style::Heading, thread.number),
+        palette.paint(Style::Heading, thread.number.thread()),
         palette.paint(Style::Muted, format_args!("[{}]", status(thread))),
         thread.space,
         thread.one_line()
@@ -82,7 +87,7 @@ pub(super) fn details(thread: &Thread, palette: Palette) -> String {
     row("Kind", kind(thread));
     row("Opened by", thread.party(Side::Opener));
     row("Held by", thread.party(Side::Holder));
-    let heading = format!("Thread {}: {}", thread.number, thread.one_line());
+    let heading = format!("Thread {}: {}", thread.number.thread(), thread.one_line());
     let mut lines = vec![palette.paint(Style::Heading, heading)];
     lines.extend(
         ui::aligned(rows, palette)

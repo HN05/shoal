@@ -73,7 +73,7 @@ pub struct ThreadOpenArgs {
 
 #[derive(Debug, Args)]
 pub struct ThreadForwardArgs {
-    /// Thread number, such as 3.2, or 2 for one of your own space.
+    /// Thread, such as s3/t2, or t2 for one of your own space.
     pub thread: ThreadNumber,
     /// Space, a workspace or chat, to give it to; omit to pass it up.
     #[arg(short = 's', long)]
@@ -92,7 +92,7 @@ pub struct ThreadForwardArgs {
 
 #[derive(Debug, Args)]
 pub struct ThreadResolveArgs {
-    /// Thread number, such as 3.2, or 2 for one of your own space.
+    /// Thread, such as s3/t2, or t2 for one of your own space.
     pub thread: ThreadNumber,
     /// answered (a question), done (a request), fixed, false-positive,
     /// wont-fix or deferred (a review's finding), duplicate or
@@ -108,7 +108,7 @@ pub struct ThreadResolveArgs {
 
 #[derive(Debug, Args)]
 pub struct ThreadSwitchArgs {
-    /// Thread number, such as 3.4, or 4 for one of your own space: an
+    /// Thread, such as s3/t4, or t4 for one of your own space: an
     /// open thread your space takes part in.
     #[arg(conflicts_with = "none")]
     pub thread: Option<ThreadNumber>,
@@ -125,7 +125,7 @@ pub struct ThreadSwitchArgs {
 
 #[derive(Debug, Args)]
 pub struct ThreadAddArgs {
-    /// Thread number, such as 3.4, or 4 for one of your own space.
+    /// Thread, such as s3/t4, or t4 for one of your own space.
     pub thread: ThreadNumber,
     /// Edit numbers, as shoal edits lists them, such as 12, or 3.12
     /// for edit 12 of space 3.
@@ -140,7 +140,7 @@ pub struct ThreadAddArgs {
 
 #[derive(Debug, Args)]
 pub struct ThreadRemoveArgs {
-    /// Thread number, such as 3.4, or 4 for one of your own space.
+    /// Thread, such as s3/t4, or t4 for one of your own space.
     pub thread: ThreadNumber,
     /// Edit numbers, as shoal edits lists them.
     #[arg(required = true)]

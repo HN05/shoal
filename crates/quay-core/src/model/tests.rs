@@ -387,7 +387,10 @@ fn an_accepted_start_shows_the_new_space_in_the_open_drawer_and_panel() {
 #[test]
 fn a_refused_answer_returns_to_its_question_or_else_stays_in_the_notice() {
     let asked = thread("w1", 1, 1, true, vec![post(1, "space", "Which?", 0)]);
-    let question: ItemNumber = "1.1".parse().unwrap();
+    let question = ItemNumber {
+        space: 1.into(),
+        item: 1,
+    };
     let mut model = model_with(vec![
         space(workspace("w1", 1, "fix", 0)),
         Record::Thread(Box::new(asked.clone())),
@@ -472,7 +475,10 @@ fn text_restored_before_its_space_goes_moves_to_a_notice() {
 #[test]
 fn an_answer_restored_before_its_thread_closes_moves_to_a_notice() {
     let asked = thread("w1", 1, 1, true, vec![post(1, "space", "Which?", 0)]);
-    let question: ItemNumber = "1.1".parse().unwrap();
+    let question = ItemNumber {
+        space: 1.into(),
+        item: 1,
+    };
     let records = vec![
         space(workspace("w1", 1, "fix", 0)),
         Record::Thread(Box::new(asked.clone())),

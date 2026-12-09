@@ -33,7 +33,15 @@ fn a_blocker_keeps_its_json_and_refuses_a_url_of_another_kind() {
 #[test]
 fn a_blocker_is_an_issue_by_number_an_item_by_url_or_else_a_space() {
     let parsed = |input: &str| input.parse::<Blocker>().unwrap();
-    assert_eq!(parsed("12"), Blocker::Issue("12".parse().unwrap()));
+    assert_eq!(parsed("i12"), Blocker::Issue("12".parse().unwrap()));
+    assert_eq!(parsed("s4"), Blocker::Space("s4".into()));
+    // Several kinds fit, so a bare number names none.
+    assert!("12".parse::<Blocker>().is_err());
+    // A PR's number resolves to its URL before it blocks.
+    assert!(matches!(
+        NamedBlocker::parse("pr8").unwrap(),
+        NamedBlocker::Resolve(_)
+    ));
     let issue = "https://github.com/team/app/issues/7";
     assert_eq!(parsed(issue), Blocker::Issue(issue.parse().unwrap()));
     let pr = "https://github.com/team/app/pull/8";

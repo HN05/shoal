@@ -143,7 +143,10 @@ impl Coordination {
         let Err(error) = passed.await else {
             return;
         };
-        log!("approval {} not passed on: {error:#}", request.number);
+        log!(
+            "approval {} not passed on: {error:#}",
+            request.number.approval()
+        );
         self.release_to_user(request).await;
         let held = ApprovalRequest {
             decider: None,
@@ -163,7 +166,10 @@ impl Coordination {
         let claim = match self.claim_announcement(&routed.key).await {
             Ok(claim) => claim,
             Err(error) => {
-                log!("approval {number} not announced: {error:#}");
+                log!(
+                    "approval {number} not announced: {error:#}",
+                    number = number.approval()
+                );
                 return None;
             }
         };
@@ -175,7 +181,10 @@ impl Coordination {
             }
             Ok(_) => None,
             Err(error) => {
-                log!("approval {number} not rechecked: {error:#}");
+                log!(
+                    "approval {number} not rechecked: {error:#}",
+                    number = number.approval()
+                );
                 None
             }
         }
@@ -197,7 +206,10 @@ impl Coordination {
             .write(move |tx| give_back(tx, &key, decider.as_ref()))
             .await;
         if let Err(error) = released {
-            log!("approval {} not given back: {error:#}", request.number);
+            log!(
+                "approval {} not given back: {error:#}",
+                request.number.approval()
+            );
         }
     }
 

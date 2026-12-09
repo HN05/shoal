@@ -22,7 +22,7 @@ use shoal_schedule::snapshot::{Space, Steps};
 /// A space as the store records it.
 struct Row {
     id: SpaceId,
-    number: Option<i64>,
+    number: Option<shoal_ids::space_ids::SpaceNumber>,
     name: String,
     priority: Option<Priority>,
     /// Whether an agent has worked in it.
@@ -73,9 +73,9 @@ fn space(db: &Read, row: &Row) -> Result<Space> {
         total: progress.steps.len(),
     });
     Ok(Space {
-        label: row
-            .number
-            .map_or(row.name.clone(), |number| number.to_string()),
+        label: (row.number).map_or(row.name.clone(), |number| {
+            shoal_selectors::Selector::from(number).to_string()
+        }),
         priority: row.priority,
         tier,
         steps: steps.unwrap_or_default(),

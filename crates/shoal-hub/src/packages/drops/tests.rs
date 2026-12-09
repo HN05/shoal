@@ -136,11 +136,11 @@ fn the_alert_says_how_far_behind_each_package_is_and_what_takes_it_over() {
     // Each space with a package names how far behind it is and its
     // restore; one without names none.
     assert!(
-        message.contains("20m 0s") && message.contains("shoal restore 7"),
+        message.contains("20m 0s") && message.contains("shoal restore s7"),
         "{message}"
     );
-    assert!(message.contains("shoal restore 8"), "{message}");
-    assert!(!message.contains("shoal restore 9"), "{message}");
+    assert!(message.contains("shoal restore s8"), "{message}");
+    assert!(!message.contains("shoal restore s9"), "{message}");
     assert!(message.contains(" 2 other"), "{message}");
 }
 

@@ -81,14 +81,7 @@ _clap_complete_shoal shoal i 3; printf '%s\n' "${COMPREPLY[@]}"
     let output = String::from_utf8(output.stdout).unwrap();
     // Readline replaces only what follows `push=`, and `--space=3` before a
     // word is one argument.
-    for expected in [
-        "codex",
-        "--app",
-        "t3",
-        "--discard-agent",
-        "propose",
-        "issue",
-    ] {
+    for expected in ["codex", "--app", "t3", "--discard-agent", "propose", "i"] {
         assert!(
             output.lines().any(|line| line == expected),
             "missing {expected}: {output}"

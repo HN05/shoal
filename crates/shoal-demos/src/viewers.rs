@@ -374,7 +374,7 @@ async fn reserve_viewer_port(daemon: &dyn Daemon, demo: &Running, caller: &Calle
         Reserved::Approval(request) => {
             let message = format!(
                 "the viewer of demo {name} waits for approval {} of its port; open the demo again once it is approved",
-                request.number
+                request.number.approval()
             );
             Err(Refusal::new(Reason::NotReady, message).into())
         }

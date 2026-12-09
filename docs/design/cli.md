@@ -50,6 +50,48 @@ their links, watched PRs, completion, sessions and what waits for the user
 alike. The daemon looks up the PRs on each request and keeps a failed lookup on
 its PR, so one failure leaves the rest of the status.
 
+## Selectors
+
+A selector names one entity: its kind's prefix, then its number, such as
+`s12`. Each prefix has one spelling, and `shoal-selectors` holds the closed
+set of them:
+
+| Prefix | Entity | Numbered |
+|---|---|---|
+| `s` | space | across the hub |
+| `m` | machine | across the hub |
+| `r` | repository | across the hub |
+| `a` | alert | across the hub |
+| `i` | issue | by the forge, per repository |
+| `pr` | PR | by the forge, per repository |
+| `ci` | CI run | by the forge, per repository |
+| `t` | thread | per space |
+| `ap` | approval request | per space |
+
+`/` joins an owner and an item it numbers, and the owner keeps its prefix:
+`r12/pr42`, `s3/t2`, `s3/ap2`. Without its owner, an item takes the owner
+of the space a command acts in: `pr42` is a PR of that space's repository,
+and `t2` a thread of that space.
+
+A position that takes one kind takes a bare number as that kind's, flags
+included: `shoal attach 12`, `--repo 12`, `--issue 42`. A position that
+takes several needs the prefix, such as `shoal view ci2765` or
+`--add-blocker i42`. A selector of a kind the position does not take, a
+kind spelt out such as `space12`, and an owner that does not number the
+item are refused before anything resolves, naming the form that fits.
+A machine's or a repository's name, and an issue, PR or CI run's URL, also
+select it where its kind fits; neither name may have a selector's shape.
+
+Output always prints the prefix. Threads and approval requests share one
+sequence per space, so `s3/t2` and `s3/ap2` never both exist.
+
+The CLI parses a selector as it reads its arguments, and a request carries
+the parsed value, which the daemon parses again. The daemon resolves a
+selector through `shoal-resolver`, which reads each kind's records through
+an interface its subsystem provides and answers only with what the caller
+reads. Each resolved entity comes with its selector as the caller reads
+it: without the owner the caller's space gives.
+
 ## Targets
 
 A command that acts on one space takes an explicit target, then the caller's

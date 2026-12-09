@@ -9,6 +9,7 @@ use shoal_ids::{
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::agent_ends::EndCause;
+use shoal_selectors::Selector;
 use shoal_store::Write;
 use std::collections::{BTreeMap, HashSet};
 
@@ -120,7 +121,7 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
         )?,
         "execution {} has not ended; stop it with shoal stop {} first",
         restore.execution,
-        restore.target.number
+        Selector::from(restore.target.number)
     );
     ensure!(
         restore.state == QueueState::Queued

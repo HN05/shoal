@@ -52,6 +52,16 @@ fn holds(read: &Read<'_>, kind: ItemKind, number: ItemNumber) -> Result<bool> {
     }
 }
 
+/// The kind of the item that holds `number`, if one does.
+pub fn held_kind(read: &Read<'_>, number: ItemNumber) -> Result<Option<ItemKind>> {
+    for kind in [ItemKind::Thread, ItemKind::Approval] {
+        if holds(read, kind, number)? {
+            return Ok(Some(kind));
+        }
+    }
+    Ok(None)
+}
+
 /// The refusal of `number`, which names no item of `kind`: one naming the
 /// right command when it names an item of the other kind, and one naming
 /// the space when no space here has its number, as another joined
@@ -63,8 +73,8 @@ pub fn unknown(read: &Read<'_>, kind: ItemKind, number: ItemNumber) -> Result<an
     };
     let message = match (holds(read, other, number)?, kind) {
         (true, _) => other.misdirected(number),
-        (false, ItemKind::Thread) => format!("unknown thread {number}"),
-        (false, ItemKind::Approval) => format!("unknown approval request {number}"),
+        (false, ItemKind::Thread) => format!("unknown thread {}", number.thread()),
+        (false, ItemKind::Approval) => format!("unknown approval request {}", number.approval()),
     };
     let numbered =
         shoal_store::exists(read, "SELECT 1 FROM spaces WHERE number=?1", [number.space])?;

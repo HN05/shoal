@@ -87,7 +87,7 @@ fn a_workspaces_worker_refuses_what_only_a_new_space_takes() {
         .unwrap_err()
         .to_string();
     assert!(
-        error.contains("shoal link issue 7 assigned --space 3"),
+        error.contains("shoal link i7 assigned --space s3"),
         "{error}"
     );
     let new_space = [

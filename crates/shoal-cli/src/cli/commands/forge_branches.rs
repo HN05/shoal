@@ -2,6 +2,7 @@
 use crate::cli::args::changes::{BranchDeleteArgs, BranchLsArgs};
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
+use shoal_selectors::Selector;
 
 use crate::cli::{args::changes::TargetRepo, commands::items::select_item_target};
 use shoal_protocol::{branches::ListedBranch, space_names::SpaceSelector};
@@ -118,7 +119,11 @@ fn notes(listed: &ListedBranch) -> Vec<String> {
     notes.extend(listed.open_prs.iter().map(|number| format!("PR #{number}")));
     if let Some(space) = &listed.space {
         let (number, name) = (space.number, &space.name);
-        notes.push(format!("space {number} {name} ({})", space.state.as_str()));
+        notes.push(format!(
+            "space {number} {name} ({})",
+            space.state.as_str(),
+            number = Selector::from(number)
+        ));
     }
     notes
 }

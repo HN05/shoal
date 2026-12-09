@@ -55,7 +55,7 @@ fn a_thread_waiting_on_the_user_comes_before_everything_else() {
             ProgramState::Blocked {
                 kind: Waits::Question
             },
-            Some("3.1: Which database?".into())
+            Some("s3/t1: Which database?".into())
         )
     );
     let facts = Facts {
@@ -68,7 +68,7 @@ fn a_thread_waiting_on_the_user_comes_before_everything_else() {
             ProgramState::Blocked {
                 kind: Waits::Permission
             },
-            Some("3.2: push fix-login".into())
+            Some("s3/ap2: push fix-login".into())
         )
     );
     let facts = Facts {

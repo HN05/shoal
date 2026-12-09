@@ -6,6 +6,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 
 use crate::agent::Agent;
 use crate::model::Protection;
@@ -200,10 +201,12 @@ fn exit_text(exit: &Exit<'_>) -> String {
         None => match exit.exit_code {
             Some(code) if exit.complete => format!("{agent} exited with code {code}"),
             Some(code) => format!(
-                "{agent} exited with code {code}, leaving processes behind; stop them with shoal stop {space}"
+                "{agent} exited with code {code}, leaving processes behind; stop them with shoal stop {space}",
+                space = Selector::from(space)
             ),
             None => format!(
-                "{agent} disconnected without reporting; stop what remains of it with shoal stop {space}"
+                "{agent} disconnected without reporting; stop what remains of it with shoal stop {space}",
+                space = Selector::from(space)
             ),
         },
     };
@@ -223,7 +226,7 @@ fn stopped_text(exit: &Exit<'_>, stop: &StopEnd<'_>) -> String {
         |code| format!("with code {code}"),
     );
     let recovery = match stop.recovery_record {
-        true => format!("resume with shoal resume {space} --execution {}", stop.execution),
+        true => format!("resume with shoal resume {space} --execution {}", stop.execution, space = Selector::from(space)),
         false => "recovery record unavailable; inspect the workspace and relaunch the agent's saved session".into(),
     };
     let reconcile = match exit.complete {

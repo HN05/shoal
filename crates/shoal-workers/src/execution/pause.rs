@@ -3,6 +3,7 @@ mod place;
 
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_selectors::Selector;
 use std::{ffi::OsString, io::Write, path::PathBuf};
 
 use anyhow::Result;
@@ -280,7 +281,7 @@ pub(super) async fn record_stopped_command(
         Ok(()) => eprintln!(
             "shoal: command stopped{}; shoal resume {} lists it",
             stop.stated_reason(),
-            link.space_number(plan.space.number)
+            Selector::from(link.space_number(plan.space.number))
         ),
         Err(error) => eprintln!("warning: cannot record stopped command: {error:#}"),
     }
@@ -456,7 +457,10 @@ fn restore_steps(
     if removed {
         format!("restore with shoal restore {workspace}")
     } else {
-        format!("resume with shoal resume {number} --execution {execution}")
+        format!(
+            "resume with shoal resume {number} --execution {execution}",
+            number = Selector::from(number)
+        )
     }
 }
 

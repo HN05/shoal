@@ -2,6 +2,7 @@
 //! which retries it, and what removes the workspace.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use shoal_selectors::Selector;
 use std::sync::Arc;
 
 use shoal_ids::space_ids::SpaceId;
@@ -49,7 +50,8 @@ impl Spaces {
             .or_else(|| workspace.error.clone())
             .unwrap_or_else(|| format!("{:?}", failure.code()));
         let message = format!(
-            "The preparation of {name} failed: {reason}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace"
+            "The preparation of {name} failed: {reason}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace",
+            number = Selector::from(number)
         );
         let about = About::space(name, id);
         let kind = AlertKind::PreparationFailed;

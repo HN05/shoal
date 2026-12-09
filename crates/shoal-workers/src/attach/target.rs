@@ -5,6 +5,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{
     agent::Agent, space_names::SpaceName, space_names::SpaceSelector, status::Inspection,
 };
+use shoal_selectors::Selector;
 
 use crate::{
     client::connection::CommandPaths,
@@ -102,12 +103,12 @@ impl Target {
     /// Why the target shows no session to attach to, where no agent of it
     /// waits to start or restore either.
     pub(super) fn without_sessions(&self) -> String {
-        let space = format!("space {} {}", self.number(), self.name());
+        let space = format!("space {} {}", Selector::from(self.number()), self.name());
         let Some(agent) = self.agent() else {
             return match self {
                 Self::Workspace(_) => format!(
                     "{space} has no agent; shoal start --in {} starts one",
-                    self.number()
+                    Selector::from(self.number())
                 ),
                 Self::Chat(_) => format!("{space} has no agent"),
             };

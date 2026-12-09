@@ -105,7 +105,7 @@ impl Links {
         match self.record_items(id, vec![(Relation::Opened, item)]).await {
             Ok(()) => started.linked = true,
             Err(error) => started.warnings.push(format!(
-                "could not link {url}: {error:#}; link it with shoal link ci {url} opened"
+                "could not link {url}: {error:#}; link it with shoal link {url} opened"
             )),
         }
     }

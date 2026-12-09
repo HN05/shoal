@@ -36,7 +36,7 @@ fn only_a_workspace_at_its_assigned_prs_head_takes_that_head() {
     );
     let unassigned = pull_head_number(&at_commit(pr(), false)).unwrap_err();
     assert!(
-        format!("{unassigned:#}").contains("shoal link pr 9 assigned"),
+        format!("{unassigned:#}").contains("shoal link pr9 assigned"),
         "{unassigned:#}"
     );
     let at_ref = at_commit(Some(MadeFor::Ref("main".into())), true);

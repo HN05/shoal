@@ -2,6 +2,7 @@
 //! other runs, waits or is stopped there, unless it replaces a stopped one.
 //! Its readers never count.
 use anyhow::{Result, bail};
+use shoal_selectors::Selector;
 
 use crate::Agents;
 use crate::daemon::Daemon;
@@ -115,7 +116,8 @@ impl Agents {
             || self.recorded_agent_spaces().await?.contains(&space.id)
         {
             bail!(HasAgent(format!(
-                "space {number} already has a running agent; attach to it with `shoal attach {number}`, restart it with `shoal restart {number}`, stop it with `shoal stop {number}` to replace it, or start a chat beside it with `-m chat`"
+                "space {number} already has a running agent; attach to it with `shoal attach {number}`, restart it with `shoal restart {number}`, stop it with `shoal stop {number}` to replace it, or start a chat beside it with `-m chat`",
+                number = Selector::from(number)
             )));
         }
         let id = space.id.clone();
@@ -125,7 +127,8 @@ impl Agents {
             .await?
         {
             bail!(HasAgent(format!(
-                "space {number} already has an agent in the agent queue; `shoal queue` lists it"
+                "space {number} already has an agent in the agent queue; `shoal queue` lists it",
+                number = Selector::from(number)
             )));
         }
         Ok(())
@@ -195,7 +198,8 @@ impl Agents {
         {
             let space = space.number;
             bail!(HasAgent(format!(
-                "workspace {space} has an agent waiting in the agent queue, which takes its place; `shoal queue` lists it"
+                "workspace {space} has an agent waiting in the agent queue, which takes its place; `shoal queue` lists it",
+                space = Selector::from(space)
             )));
         }
         Ok(gate)
@@ -228,7 +232,8 @@ impl std::error::Error for HasAgent {}
 fn stopped_agent(space: &Space) -> Refusal {
     let number = space.number;
     let message = format!(
-        "space {number} has a stopped agent; resume it with `shoal resume {number}`, or pass `--replace` to discard it and start a new one"
+        "space {number} has a stopped agent; resume it with `shoal resume {number}`, or pass `--replace` to discard it and start a new one",
+        number = Selector::from(number)
     );
     Refusal::new(Reason::StoppedAgent, message)
 }

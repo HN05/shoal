@@ -1,5 +1,6 @@
 //! `shoal stop`.
 use anyhow::{Result, ensure};
+use shoal_selectors::Selector;
 
 use crate::client::output::agents::{SpaceStopped, Stop};
 use crate::{
@@ -135,7 +136,10 @@ async fn stop_one(ctx: &CommandContext<StopArgs>, space: &Space, yes: bool) -> R
         message = format!("{message}. {}", removed_launches(cancelled.len()));
     }
     if saved {
-        message = format!("{message}. {}", continue_hint(&space.number.to_string()));
+        message = format!(
+            "{message}. {}",
+            continue_hint(&Selector::from(space.number).to_string())
+        );
     }
     ctx.emit_styled(
         Style::Success,

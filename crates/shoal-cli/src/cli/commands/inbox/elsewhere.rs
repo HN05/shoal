@@ -53,8 +53,14 @@ pub(super) fn items(view: Option<&HubView>, keeps: impl Fn(&Listed) -> bool) -> 
 
 pub(super) fn kind(need: &Need) -> Cell {
     match need {
-        Need::Thread(thread) => (format!("thread {}", thread.number), Some(Style::Warning)),
-        Need::Approval(request) => (format!("approval {}", request.number), Some(Style::Warning)),
+        Need::Thread(thread) => (
+            format!("thread {}", thread.number.thread()),
+            Some(Style::Warning),
+        ),
+        Need::Approval(request) => (
+            format!("approval {}", request.number.approval()),
+            Some(Style::Warning),
+        ),
         Need::Status(status) => (status.label().into(), Some(status.style())),
     }
 }

@@ -9,7 +9,8 @@ pub(in crate::cli) fn show<C: Prints<ChatMarked>>(
 ) -> Result<i32> {
     let mut message = match &marked.mark {
         ChatMark::Post { thread } => format!(
-            "Write your post as your final message and end your turn; it goes to thread {thread}."
+            "Write your post as your final message and end your turn; it goes to thread {}.",
+            thread.thread()
         ),
         ChatMark::Alert { to } => format!(
             "Write your alert as your final message and end your turn; it goes to {} once the turn ends.",
@@ -17,9 +18,10 @@ pub(in crate::cli) fn show<C: Prints<ChatMarked>>(
         ),
     };
     match &marked.replaced {
-        Some(ChatMark::Post { thread }) => {
-            message.push_str(&format!(" This replaces your post for thread {thread}."))
-        }
+        Some(ChatMark::Post { thread }) => message.push_str(&format!(
+            " This replaces your post for thread {}.",
+            thread.thread()
+        )),
         Some(ChatMark::Alert { to }) => {
             message.push_str(&format!(" This replaces your alert to {}.", to.describe()))
         }

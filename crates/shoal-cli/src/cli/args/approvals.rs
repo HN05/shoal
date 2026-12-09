@@ -6,13 +6,14 @@ use crate::{
     cli::args::{BodyArgs, issue_input},
     forge::items::reference::ItemInput,
 };
-use shoal_protocol::item_numbers::ItemNumber;
+use shoal_protocol::approvals::ApprovalNumber;
 
 #[derive(Debug, Default, Args)]
 pub struct ApprovalsArgs {
-    /// Request number, such as 3.2; omit to choose a request.
+    /// Request, such as s3/ap2, or ap2 for one of your own space; omit to
+    /// choose a request.
     #[arg(conflicts_with = "ItemSpace")]
-    pub number: Option<ItemNumber>,
+    pub number: Option<ApprovalNumber>,
     /// List the requests and grants this space made or proposed, and the
     /// requests it decides.
     #[arg(short = 's', long, conflicts_with_all = ["number", "approval_action"])]
@@ -58,9 +59,9 @@ pub struct ApprovalsArgs {
     )]
     pub duplicate_of: Option<ItemInput>,
     /// Deny an issue proposal as a duplicate of another pending proposal,
-    /// by its number.
+    /// such as s3/ap2.
     #[arg(long, requires = "deny")]
-    pub duplicate_of_approval: Option<ItemNumber>,
+    pub duplicate_of_approval: Option<ApprovalNumber>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -72,8 +73,8 @@ pub enum ApprovalsCommand {
 
 #[derive(Debug, Args)]
 pub struct WithdrawArgs {
-    /// Request number, such as 3.2.
-    pub number: ItemNumber,
+    /// Request, such as s3/ap2, or ap2 for one of your own space.
+    pub number: ApprovalNumber,
 }
 
 /// What a picker key decides.

@@ -271,6 +271,19 @@ pub struct Alert {
     pub machine: Option<crate::hub::Machine>,
 }
 
+/// The selector of the alert numbered `number`: `a7`.
+pub fn selector(number: i64) -> shoal_selectors::Selector {
+    shoal_selectors::Selector::Alert(number.unsigned_abs())
+}
+
+/// The number of the alert `text` names where a position takes only
+/// alerts: `a7`, or `7`.
+pub fn parse_number(text: &str) -> anyhow::Result<i64> {
+    use shoal_selectors::{Kind, Position};
+    let number = Position::of(&[Kind::Alert]).parse(text)?.number();
+    i64::try_from(number).map_err(|_| anyhow::anyhow!("`{text}` names no alert"))
+}
+
 impl Alert {
     /// Its files as a machine other than `machine`, which keeps them, sees
     /// them.

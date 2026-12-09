@@ -2,6 +2,7 @@
 //! record of its space, with its number, its grant, the task as it was
 //! sent and when it entered the pool, and the receipts of the sends
 //! machines made as callers.
+use shoal_selectors::Selector;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -77,7 +78,7 @@ shoal_store::stored_record! {
 /// The pooled task that holds each number.
 const BY_NUMBER: Index<Pooled> = Index {
     name: "by_number",
-    key: |pooled| Some(Key::new(pooled.number.to_string())),
+    key: |pooled| Some(Key::new(pooled.number.get().to_string())),
 };
 
 /// The pooled tasks granted to each machine.
@@ -222,7 +223,13 @@ fn ensure_issues_free(state: &State, task: &PooledTask) -> Result<()> {
         let workers: Vec<String> = (entries.iter())
             .filter(|entry| entry.task.space != task.space && !line.contains(&entry.task.space))
             .filter(|entry| entry.task.issues.contains(issue))
-            .map(|entry| format!("pooled space {} {}", entry.task.number, entry.task.name))
+            .map(|entry| {
+                format!(
+                    "pooled space {} {}",
+                    Selector::from(entry.task.number),
+                    entry.task.name
+                )
+            })
             .collect();
         if !workers.is_empty() {
             let message = format!("{issue} is already worked by {}", workers.join(", "));

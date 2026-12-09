@@ -3,3 +3,5 @@ crate::macros::number!(
     /// from 1.
     CheckpointNumber(u64)
 );
+
+crate::macros::digits_display!(CheckpointNumber);

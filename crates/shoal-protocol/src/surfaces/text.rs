@@ -15,7 +15,7 @@ pub(super) const MAX_DRAWN: usize = 2000;
 
 impl Surface {
     /// The surface as lines of text, then, with `answer`, the command that
-    /// answers it, such as `shoal send 3.2`, its [`action_lines`].
+    /// answers it, such as `shoal send s3/t2`, its [`action_lines`].
     ///
     /// [`action_lines`]: Surface::action_lines
     pub fn text_lines(&self, answer: Option<&str>) -> Vec<String> {

@@ -93,7 +93,7 @@ async fn a_number_of_the_other_kind_names_the_right_command() -> Result<()> {
                 Ok(unknown(&tx.read(), kind, number)?.to_string())
             };
             let refused = refusal(ItemKind::Approval, asked)?;
-            assert!(refused.contains("shoal view thread"), "{refused}");
+            assert!(refused.contains("shoal view s1/t1"), "{refused}");
             let refused = refusal(ItemKind::Thread, requested)?;
             assert!(refused.contains("shoal approvals"), "{refused}");
             let absent = ItemNumber {

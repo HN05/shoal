@@ -11,6 +11,7 @@ mod provide;
 pub(crate) mod records;
 
 use shoal_protocol::agent_ends::EndCause;
+use shoal_selectors::Selector;
 use std::collections::BTreeMap;
 
 use anyhow::{Result, bail};
@@ -327,7 +328,7 @@ impl Demos {
         let name = &start.name;
         let message = format!(
             "Demo {name} is running; open it with shoal demo {name} --workspace {}",
-            space.number
+            Selector::from(space.number)
         );
         daemon
             .alerts()

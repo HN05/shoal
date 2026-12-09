@@ -20,6 +20,7 @@ use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{alerts::AlertKind, files::Attacher};
+use shoal_selectors::Selector;
 use std::{fs, future::Future, time::Duration};
 
 mod admitted_commands;
@@ -1740,9 +1741,10 @@ async fn refused_recovery_finishes_the_stopped_execution_and_retains_manual_reco
         .unwrap();
     assert!(
         exit.message.contains("no longer ready for agent recovery")
-            && exit
-                .message
-                .contains(&format!("shoal resume {}", workspace.number)),
+            && exit.message.contains(&format!(
+                "shoal resume {}",
+                Selector::from(workspace.number)
+            )),
         "{}",
         exit.message
     );

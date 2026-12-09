@@ -2,6 +2,7 @@
 //! repository, this machine's first.
 use anyhow::Result;
 use shoal_protocol::hub::repository_listing::RepositoryEntry as Entry;
+use shoal_selectors::Selector;
 
 use crate::cli::{
     args::repository::RepoLsArgs,
@@ -60,7 +61,7 @@ fn number(entry: &Entry) -> String {
     let here = (entry.here.as_ref()).map(|repository| repository.number);
     let elsewhere = entry.elsewhere.first().map(|other| other.registered.number);
     here.or(elsewhere)
-        .map(|number| number.to_string())
+        .map(|number| Selector::from(number).to_string())
         .unwrap_or_default()
 }
 

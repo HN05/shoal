@@ -2,40 +2,42 @@
 //! a workspace or chat.
 use clap::{Args, Subcommand, ValueEnum};
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Result, bail};
 
 use crate::cli::args::space_arg::SpaceArg;
 use crate::{
     forge::items::{
-        link::{LinkKind, Selection},
-        reference::ItemInput,
+        link::LinkKind,
+        reference::{ItemInput, ItemRef},
     },
     model::Relation,
     reviews::ReviewId,
 };
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_ids::repository_ids::RepositoryNumber;
+use shoal_protocol::{space_names::SpaceSelector, threads::ThreadNumber};
+use shoal_selectors::{Kind, Position, Selector};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum ItemsCommand {
-    /// Link an issue, PR, CI run or thread with a relation: `link 42 assigned`, `link ci 2765 related`.
+    /// Link an issue, PR, CI run or thread with a relation: `link i42 assigned`, `link ci2765 related`.
     ///
     /// Assigned items drive completion and cleanup; opened and related items
     /// are recorded only. A CI run is opened or related, and watches report
     /// each time it finishes until the space is done. A thread you read is related, and its new posts
-    /// reach the space: `link thread 3.2 related`.
+    /// reach the space: `link s3/t2 related`.
     Link(LinkArgs),
     /// Unlink a relation's items, one kind, or a selected item:
-    /// `unlink assigned`, `unlink pr 43 related`, `unlink thread 3.2`.
+    /// `unlink assigned`, `unlink pr43 related`, `unlink s3/t2`.
     Unlink(UnlinkArgs),
-    /// Wait for activity on linked items, one kind, or an explicit item; `watch review` waits for a local review to end.
+    /// Wait for activity on linked items, one kind, such as `watch pr`, or one item; `watch review` waits for a local review to end.
     #[command(group(clap::ArgGroup::new("watching_space").args(["space", "handed_over"])))]
     Watch(WatchArgs),
-    /// Show linked items, one kind, or a selected issue, PR, CI run, review or thread: `view ci 2765`.
+    /// Show linked items, one kind, or a selected issue, PR, CI run, review or thread: `view ci2765`.
     ///
     /// Issues and PRs show their status and discussion, CI runs their jobs,
     /// `view review` the workspace's latest local review with its findings,
-    /// and `view thread 3.2` a thread's posts.
+    /// and `view s3/t2` a thread's posts.
     View(ViewArgs),
     /// Mark linked items, or the space when none are linked, ready for review.
     Ready(ReadyArgs),
@@ -57,7 +59,7 @@ pub struct UnlinkArgs {
 }
 
 #[derive(Debug, Args)]
-#[command(mut_arg("kind_or_url", |arg| arg.value_parser(ItemWords::watched())))]
+#[command(mut_arg("item", |arg| arg.value_parser(ItemWords::watched())))]
 pub struct WatchArgs {
     #[command(flatten)]
     pub items: ItemArgs,
@@ -96,7 +98,7 @@ pub struct ReadyArgs {
 
 #[derive(Debug, Args)]
 #[command(group(clap::ArgGroup::new("viewed_in").args(["space", "repo"])))]
-#[command(mut_arg("kind_or_url", |arg| arg.value_parser(ItemWords::viewed())))]
+#[command(mut_arg("item", |arg| arg.value_parser(ItemWords::viewed())))]
 pub struct ViewArgs {
     #[command(flatten)]
     pub items: ItemArgs,
@@ -118,9 +120,10 @@ pub struct ViewArgs {
 
 #[derive(Debug, Args)]
 pub struct RelationArgs {
-    /// pr/issue/ci/thread, a number or URL, then assigned, opened or
-    /// related; a thread is linked as related.
-    #[arg(required = true, num_args = 1..=3, value_name = "[ITEM] RELATION")]
+    /// An item's selector or URL, such as i42, pr12, ci2765, r12/pr42 or
+    /// s3/t2, or a kind's prefix alone; then assigned, opened or related. A
+    /// thread is linked as related.
+    #[arg(required = true, num_args = 1..=2, value_name = "[ITEM] RELATION")]
     pub args: Vec<String>,
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
@@ -129,15 +132,15 @@ pub struct RelationArgs {
 }
 
 impl RelationArgs {
-    /// Split the trailing relation from the item selection before it.
+    /// Split the trailing relation from the item before it.
     pub fn split(self) -> Result<(ItemArgs, Relation)> {
         let relation = self.relation()?;
-        let mut args = self.args;
-        args.pop();
-        let mut items = args.into_iter();
+        let item = match self.args.as_slice() {
+            [item, _] => Some(ItemWords::linked().word(item)?),
+            _ => None,
+        };
         let items = ItemArgs {
-            kind_or_url: items.next().as_deref().map(str::parse).transpose()?,
-            item: items.next(),
+            item,
             space: self.space,
         };
         Ok((items, relation))
@@ -151,98 +154,189 @@ impl RelationArgs {
     }
 }
 
-/// What an item selection's first argument names.
+/// What an item argument names.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemWord {
-    /// The linked items of one kind, or the one the next argument names.
+    /// The linked items of one kind: its prefix alone, such as `pr`.
     Kind(LinkKind),
-    /// The space's latest local review, or the one the next argument numbers.
-    Review,
-    /// The thread the next argument numbers.
-    Thread,
-    Item(ItemInput),
+    /// The space's latest local review, `review`, or the one `review17`
+    /// names by its ID.
+    Review(Option<ReviewId>),
+    Thread(ThreadNumber),
+    Item(NamedItem),
+}
+
+/// An issue, PR or CI run as its selector or URL names it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NamedItem {
+    pub kind: LinkKind,
+    pub input: ItemInput,
+    /// The repository a selector names before the item, as in `r12/pr42`;
+    /// none for the repository the command acts in, or a URL.
+    pub repository: Option<RepositoryNumber>,
+}
+
+impl NamedItem {
+    /// Its selector, where it is a number.
+    pub fn selector(&self) -> Option<Selector> {
+        let ItemInput::Number(number) = self.input else {
+            return None;
+        };
+        let item = shoal_selectors::RepositoryItem {
+            repository: self.repository,
+            number,
+        };
+        Some(match self.kind {
+            LinkKind::Issue => Selector::Issue(item),
+            LinkKind::Pr => Selector::Pr(item),
+            LinkKind::Ci => Selector::Ci(item),
+        })
+    }
 }
 
 impl ItemWord {
     const REVIEW: &str = "review";
-    const THREAD: &str = "thread";
 }
 
+impl From<ItemRef> for ItemWord {
+    fn from(url: ItemRef) -> Self {
+        Self::Item(NamedItem {
+            kind: url.kind(),
+            input: ItemInput::Url(url),
+            repository: None,
+        })
+    }
+}
+
+/// Text names what `view` takes, the most of any command.
 impl std::str::FromStr for ItemWord {
     type Err = anyhow::Error;
 
     fn from_str(word: &str) -> Result<Self> {
-        match word {
-            Self::REVIEW => return Ok(Self::Review),
-            Self::THREAD => return Ok(Self::Thread),
-            _ => {}
-        }
-        Ok(
-            match LinkKind::ALL.iter().find(|kind| kind.as_str() == word) {
-                Some(kind) => Self::Kind(*kind),
-                None => Self::Item(word.parse()?),
-            },
-        )
+        ItemWords::viewed().word(word)
     }
 }
 
 #[derive(Debug, Args)]
 pub struct ItemArgs {
-    /// A kind to select, an issue or PR number, or an issue, PR or CI run
-    /// URL.
+    /// An item's selector or URL, such as i42, pr12, ci2765 or r12/pr42,
+    /// or a kind's prefix alone, such as pr, for every linked item of it.
     // `view` and `watch` replace the parser, which moves the argument last;
     // the index keeps it first.
     #[arg(index = 1, value_parser = ItemWords::items())]
-    pub kind_or_url: Option<ItemWord>,
-    /// Number or URL when a kind is supplied, a review's ID, or a thread's
-    /// number.
-    #[arg(index = 2, requires = "kind_or_url")]
-    pub item: Option<String>,
+    pub item: Option<ItemWord>,
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
 }
 
-fn item_word(word: &str) -> Result<ItemWord, String> {
-    word.parse().map_err(|error| format!("{error:#}"))
-}
-
-/// Parses an item selection's first word, and offers the kinds a command
-/// selects by, as completion and help list them.
+/// Parses an item argument, and offers the kinds a command takes alone,
+/// as completion and help list them.
 #[derive(Clone)]
 pub(in crate::cli::args) struct ItemWords {
-    kinds: Vec<&'static str>,
+    /// The kinds whose prefix alone names their linked items.
+    kinds: &'static [LinkKind],
+    /// Where a selector of an item goes.
+    position: Position,
+    review: bool,
 }
 
+const ITEMS: &[LinkKind] = &[LinkKind::Issue, LinkKind::Pr, LinkKind::Ci];
+
 impl ItemWords {
-    /// The issue, PR and CI run kinds, which every item selection takes.
+    /// Issues, PRs and CI runs, which every item argument takes.
     pub(in crate::cli::args) fn items() -> Self {
         Self {
-            kinds: LinkKind::ALL.iter().map(|kind| kind.as_str()).collect(),
+            kinds: ITEMS,
+            position: Position::of(&[Kind::Issue, Kind::Pr, Kind::Ci]),
+            review: false,
         }
     }
 
-    /// The item kinds and local reviews, which `watch` takes.
+    /// The items and threads, which `link` and `unlink` take.
+    fn linked() -> Self {
+        Self {
+            position: Position::of(&[Kind::Issue, Kind::Pr, Kind::Ci, Kind::Thread]),
+            ..Self::items()
+        }
+    }
+
+    /// The items and local reviews, which `watch` takes.
     fn watched() -> Self {
-        let mut words = Self::items();
-        words.kinds.push(ItemWord::REVIEW);
-        words
+        Self {
+            review: true,
+            ..Self::items()
+        }
     }
 
-    /// The item kinds, local reviews and threads, which `view` takes.
+    /// The items, local reviews and threads, which `view` takes.
     fn viewed() -> Self {
-        let mut words = Self::watched();
-        words.kinds.push(ItemWord::THREAD);
-        words
+        Self {
+            review: true,
+            ..Self::linked()
+        }
     }
 
-    /// Only the PR kind, for a command that acts on PRs alone.
+    /// Only PRs, for a command that acts on PRs alone, where a bare number
+    /// is a PR's.
     pub(in crate::cli::args) fn prs() -> Self {
         Self {
-            kinds: vec![LinkKind::Pr.as_str()],
+            kinds: &[LinkKind::Pr],
+            position: Position::of(&[Kind::Pr]),
+            review: false,
         }
     }
+
+    /// What `word` names here.
+    fn word(&self, word: &str) -> Result<ItemWord> {
+        if let Some(kind) = self.kinds.iter().find(|kind| prefix(**kind) == word) {
+            return Ok(ItemWord::Kind(*kind));
+        }
+        if self.review
+            && let Some(id) = word.strip_prefix(ItemWord::REVIEW)
+        {
+            return Ok(ItemWord::Review(match id {
+                "" => None,
+                id => Some(id.parse()?),
+            }));
+        }
+        if crate::forge::IssueInput::parse(word) == crate::forge::IssueInput::Url {
+            let url: ItemRef = word.parse()?;
+            if !self.kinds.contains(&url.kind()) {
+                bail!(
+                    "{word} is a {}, which this command does not take",
+                    url.kind().noun()
+                );
+            }
+            return Ok(url.into());
+        }
+        let named = |kind, item: shoal_selectors::RepositoryItem| {
+            ItemWord::Item(NamedItem {
+                kind,
+                input: ItemInput::Number(item.number),
+                repository: item.repository,
+            })
+        };
+        Ok(match self.position.parse(word)? {
+            Selector::Issue(item) => named(LinkKind::Issue, item),
+            Selector::Pr(item) => named(LinkKind::Pr, item),
+            Selector::Ci(item) => named(LinkKind::Ci, item),
+            Selector::Thread(item) => ItemWord::Thread(match item.space {
+                Some(space) => ThreadNumber::Full(shoal_protocol::item_numbers::ItemNumber {
+                    space,
+                    item: item.number,
+                }),
+                None => ThreadNumber::Own(item.number),
+            }),
+            other => bail!("{other} is no item this command takes"),
+        })
+    }
+}
+
+/// The prefix alone that names `kind`'s linked items.
+fn prefix(kind: LinkKind) -> &'static str {
+    super::selector_kind(kind).prefix()
 }
 
 impl clap::builder::TypedValueParser for ItemWords {
@@ -254,73 +348,51 @@ impl clap::builder::TypedValueParser for ItemWords {
         arg: Option<&clap::Arg>,
         value: &std::ffi::OsStr,
     ) -> Result<ItemWord, clap::Error> {
-        item_word.parse_ref(command, arg, value)
+        let text = value.to_str().ok_or_else(|| {
+            clap::Error::new(clap::error::ErrorKind::InvalidUtf8).with_cmd(command)
+        })?;
+        self.word(text).map_err(|error| {
+            let arg = arg.map_or_else(String::new, ToString::to_string);
+            let message = format!("invalid value '{text}' for '{arg}': {error:#}\n");
+            clap::Error::raw(clap::error::ErrorKind::ValueValidation, message).with_cmd(command)
+        })
     }
 
     fn possible_values(
         &self,
     ) -> Option<Box<dyn Iterator<Item = clap::builder::PossibleValue> + '_>> {
-        let kinds = self.kinds.iter().copied();
-        Some(Box::new(kinds.map(clap::builder::PossibleValue::new)))
+        let kinds = self.kinds.iter().map(|kind| prefix(*kind));
+        let review = self.review.then_some(ItemWord::REVIEW);
+        Some(Box::new(
+            kinds.chain(review).map(clap::builder::PossibleValue::new),
+        ))
     }
 }
 
 impl ItemArgs {
-    /// Whether the selection names CI runs, which no number alone does.
+    /// Whether the argument names CI runs.
     pub fn selects_ci(&self) -> bool {
-        matches!(self.kind_or_url, Some(ItemWord::Kind(LinkKind::Ci)))
+        match &self.item {
+            Some(ItemWord::Kind(kind)) => *kind == LinkKind::Ci,
+            Some(ItemWord::Item(item)) => item.kind == LinkKind::Ci,
+            _ => false,
+        }
     }
 
-    /// Whether the selection names a local review, by its ID when it has
-    /// one: `view review 17`.
-    pub fn selects_review(&self) -> bool {
-        matches!(self.kind_or_url, Some(ItemWord::Review))
+    /// The local review it names: the latest for `review`, or by its ID.
+    pub fn review(&self) -> Option<Option<ReviewId>> {
+        match &self.item {
+            Some(ItemWord::Review(id)) => Some(*id),
+            _ => None,
+        }
     }
 
-    /// Whether the selection names a thread: `view thread 3.2`.
-    pub fn selects_thread(&self) -> bool {
-        matches!(self.kind_or_url, Some(ItemWord::Thread))
-    }
-
-    pub fn thread_number(&self) -> Result<shoal_protocol::threads::ThreadNumber> {
-        (self.item.as_deref())
-            .context("name the thread: view thread <S.N>")?
-            .parse()
-    }
-
-    pub fn review_id(&self) -> Result<Option<ReviewId>> {
-        self.item.as_deref().map(str::parse).transpose()
-    }
-
-    /// The issues, PRs or CI runs the arguments select, where a URL gives
-    /// its kind and a bare number leaves it open.
-    pub fn selection(&self) -> Result<Selection> {
-        let input = self.item.as_deref().map(str::parse).transpose()?;
-        Ok(match (&self.kind_or_url, input) {
-            (None, _) => Selection::default(),
-            (Some(ItemWord::Kind(kind)), input) => {
-                ensure!(
-                    input
-                        .as_ref()
-                        .and_then(ItemInput::kind)
-                        .is_none_or(|named| named == *kind),
-                    "link does not match the selected item kind"
-                );
-                Selection {
-                    kind: Some(*kind),
-                    input,
-                }
-            }
-            (Some(ItemWord::Item(item)), None) => Selection {
-                kind: item.kind(),
-                input: Some(item.clone()),
-            },
-            (Some(ItemWord::Item(_)), Some(_)) => {
-                bail!("use a number or URL, or pr/issue/ci followed by one")
-            }
-            (Some(ItemWord::Review), _) => bail!("a review is not an issue, PR or CI run"),
-            (Some(ItemWord::Thread), _) => bail!("a thread is not an issue, PR or CI run"),
-        })
+    /// The thread it names: `view s3/t2`.
+    pub fn thread(&self) -> Option<ThreadNumber> {
+        match &self.item {
+            Some(ItemWord::Thread(number)) => Some(*number),
+            _ => None,
+        }
     }
 }
 

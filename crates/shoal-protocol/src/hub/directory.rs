@@ -409,20 +409,20 @@ impl Directory {
         self.machines.iter().find(|machine| &machine.id == id)
     }
 
-    /// The machine `named` names, by its number, its ID or a name only one
+    /// The machine `named` names, by its ID, its selector or number, or a name only one
     /// machine has, whatever devices are named; else why none is.
     pub fn named_machine(&self, named: &str) -> Result<&Member, String> {
         let machines =
             || (self.machines.iter()).filter(|member| member.kind == super::MemberKind::Machine);
         let unknown = || format!("the network has no machine {named}; shoal network ls lists them");
-        if MemberNumber::selects(named) {
-            let number = named.parse::<MemberNumber>().ok();
+        if let Some(machine) = machines().find(|machine| machine.id.as_str() == named) {
+            return Ok(machine);
+        }
+        if let Some(digits) = shoal_selectors::Kind::Machine.digits(named) {
+            let number = digits.parse::<MemberNumber>().ok();
             return machines()
                 .find(|machine| Some(machine.number) == number)
                 .ok_or_else(unknown);
-        }
-        if let Some(machine) = machines().find(|machine| machine.id.as_str() == named) {
-            return Ok(machine);
         }
         let mut found = machines().filter(|machine| machine.name == named);
         match (found.next(), found.next()) {

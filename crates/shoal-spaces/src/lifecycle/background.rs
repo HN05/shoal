@@ -3,6 +3,7 @@
 //! of a failure later.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use shoal_selectors::Selector;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
@@ -90,7 +91,7 @@ impl Spaces {
         let kind = AlertKind::RemovalFailed;
         let message = format!(
             "removal failed: {error:#}; the space stays, and shoal rm {} tries again",
-            space.number
+            Selector::from(space.number)
         );
         if let Some(requester) = requester {
             let about = About::space(&space.name, &space.id);

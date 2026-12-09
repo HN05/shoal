@@ -1,6 +1,7 @@
 //! Opening removed spaces again from their removal records.
 use crate::cli::args::sessions::RestoreArgs;
 use crate::cli::commands::resume::reports::QueuedExt;
+use shoal_selectors::Selector;
 use shoal_workers::{hosting, reopening};
 
 use anyhow::Result;
@@ -53,7 +54,13 @@ impl Reopening {
     pub(in crate::cli::commands) fn of(reopened: &[Reopened]) -> Self {
         let names = reopened
             .iter()
-            .map(|opened| format!("{} as {}", opened.space.name, opened.space.number))
+            .map(|opened| {
+                format!(
+                    "{} as {}",
+                    opened.space.name,
+                    Selector::from(opened.space.number)
+                )
+            })
             .collect::<Vec<_>>();
         Self((!names.is_empty()).then(|| names.join(", ")))
     }
@@ -118,12 +125,18 @@ impl ReopenedExt for Reopened {
                 .unwrap_or_default(),
             _ if !self.agents_saved => String::new(),
             0 => String::new(),
-            1 => format!("; shoal resume {} resumes its stopped agent", space.number),
-            _ => format!("; shoal resume {} resumes its stopped agents", space.number),
+            1 => format!(
+                "; shoal resume {} resumes its stopped agent",
+                Selector::from(space.number)
+            ),
+            _ => format!(
+                "; shoal resume {} resumes its stopped agents",
+                Selector::from(space.number)
+            ),
         };
         let location = match space.to_workspace() {
             Some(workspace) => super::super::preparation::location_phrase(&workspace),
-            None => format!("as chat {}", space.number),
+            None => format!("as chat {}", Selector::from(space.number)),
         };
         format!(
             "{action} {} {location}{files}{agents}",

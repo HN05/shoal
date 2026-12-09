@@ -1,6 +1,7 @@
 //! What `shoal restore` reopens.
 use crate::cli::{args::sessions::RestoreArgs, context::CommandContext};
 use anyhow::{Result, bail};
+use shoal_selectors::Selector;
 
 use crate::client::output::restore::Restorable;
 use crate::{
@@ -18,7 +19,10 @@ pub(super) async fn removed(
     let spaces = crate::client::spaces::list(&ctx.paths).await?;
     if let Some(space) = names.iter().find_map(|name| spaces.find(name)) {
         let number = space.number;
-        bail!("space {number} is not removed; resume its agent with `shoal resume {number}`");
+        bail!(
+            "space {number} is not removed; resume its agent with `shoal resume {number}`",
+            number = Selector::from(number)
+        );
     }
     let removed = crate::client::removal::removed(&ctx.paths).await?;
     let mut selected = match names.is_empty() {

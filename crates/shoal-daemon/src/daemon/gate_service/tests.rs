@@ -285,7 +285,10 @@ async fn an_allowed_request_that_cannot_be_carried_out_goes_to_the_user() {
         }
         changed.changed().await.unwrap();
     };
-    assert!(asked[0].contains(&request.number.to_string()), "{asked:?}");
+    assert!(
+        asked[0].contains(&request.number.approval().to_string()),
+        "{asked:?}"
+    );
     let message = fixture.message().await;
     assert!(message.contains("carrying it out failed"), "{message}");
     // A restart leaves it to the decider it went to.

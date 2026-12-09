@@ -1,5 +1,6 @@
 //! A returning machine retiring the spaces other machines took over while
 //! it was offline.
+use shoal_selectors::Selector;
 use shoal_store::Write;
 use std::sync::Arc;
 
@@ -136,7 +137,8 @@ async fn found_spaces(daemon: &dyn Daemon, ids: Vec<SpaceId>) -> (Vec<Space>, Ve
 fn diverged_message(space: &Space, opens: &str) -> String {
     let (name, number) = (&space.name, space.number);
     format!(
-        "{name} ({number}) changed on this machine after the package another machine took it over from, so the two diverged; this machine removed its copy, keeping that work: {opens}"
+        "{name} ({number}) changed on this machine after the package another machine took it over from, so the two diverged; this machine removed its copy, keeping that work: {opens}",
+        number = Selector::from(number)
     )
 }
 
@@ -146,7 +148,8 @@ fn diverged_message(space: &Space, opens: &str) -> String {
 fn unretired_message(space: &Space, error: &anyhow::Error) -> String {
     let (name, number) = (&space.name, space.number);
     format!(
-        "{name} ({number}) runs here and on the machine that took it over, since this machine could not remove its copy: {error:#}; shoal rm {number} here removes it, keeping a checkpoint"
+        "{name} ({number}) runs here and on the machine that took it over, since this machine could not remove its copy: {error:#}; shoal rm {number} here removes it, keeping a checkpoint",
+        number = Selector::from(number)
     )
 }
 

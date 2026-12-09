@@ -5,6 +5,7 @@ use crate::forge::items::link::Selection;
 use crate::model::ReadyMarks;
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
+use shoal_selectors::Selector;
 
 use crate::{
     daemon::{
@@ -922,7 +923,7 @@ async fn a_chats_ready_mark_reaches_the_agent_above_it() {
         received,
         [format!(
             "{} review: marked ready for review: {pr}",
-            chat.number
+            Selector::from(chat.number)
         )]
     );
 }

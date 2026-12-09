@@ -11,8 +11,8 @@ shoal start https://forge.example/team/repo/issues/34 -- --model fast
 shoal start --ci 2765                    # Start where a CI run ran
 shoal list                               # Spaces, children below their parent
 shoal inbox                              # What needs you
-shoal status 3                           # One space: state, changes, links, sessions
-shoal status pr 12                       # The spaces assigned or that opened PR 12
+shoal status s3                          # One space: state, changes, links, sessions
+shoal status pr12                        # The spaces assigned or that opened pr12
 shoal status resource devices            # The workspaces that hold a devices lease
 shoal rename 3 "Login retries"           # Name the space in lists and tabs
 shoal rename --request 3                 # Ask its agent to choose the name
@@ -292,8 +292,10 @@ removed, and naming the repository when removing the repository took it.
 
 ## Select a space
 
-Every argument that takes a space selects it by its number or ID, such as
-`shoal attach 3` or `--space 3`, or by `-` for
+Every argument that takes a space selects it by its
+[selector](../design/cli.md#selectors) or ID, such as `shoal attach s3`, or
+`shoal attach 3` and `--space 3`, where the argument takes only spaces, or by
+`-` for
 [the last space](#the-last-space). An issue or PR URL selects the space whose
 own work the item is, as in
 `shoal attach https://git.example.com/owner/repo/pulls/21`, except in the

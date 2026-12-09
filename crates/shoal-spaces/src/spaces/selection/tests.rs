@@ -136,5 +136,5 @@ fn another_machine_s_task_space_is_refused_where_its_spaces_are_found() {
     assert!(super::elsewhere(machine.clone(), listed(None)).is_ok());
     let refused = super::elsewhere(machine, listed(Some("seed_build"))).unwrap_err();
     let refusal = format!("{refused:#}");
-    assert!(refusal.contains("space 9 is a seed build"), "{refusal}");
+    assert!(refusal.contains("space s9 is a seed build"), "{refusal}");
 }

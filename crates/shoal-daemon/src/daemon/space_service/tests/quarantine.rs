@@ -85,7 +85,7 @@ fn quarantined_snapshot() -> Vec<String> {
                 WorkspaceState::Removing => (
                     WorkspaceState::Failed,
                     format!(
-                        "removal stopped when the daemon stopped; shoal rm {number} finishes it"
+                        "removal stopped when the daemon stopped; shoal rm s{number} finishes it"
                     ),
                 ),
                 WorkspaceState::Preparing

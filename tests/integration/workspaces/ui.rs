@@ -26,12 +26,12 @@ fn setup_completion_exempts_only_the_callers_own_execution() {
     };
     // Spaces complete by number, described by their name.
     let own = complete(1);
-    assert!(own.lines().any(|line| line == "1:first"), "{own}");
+    assert!(own.lines().any(|line| line == "s1:first"), "{own}");
     let nested = complete(2);
     assert!(
         nested
             .lines()
-            .any(|line| line.starts_with("1:first:") && line.contains("runs work")),
+            .any(|line| line.starts_with("s1:first:") && line.contains("runs work")),
         "{nested}"
     );
 }
@@ -113,17 +113,17 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     }
     // Spaces complete by number.
     let completions = complete(&["status", ""], fixture.root.path());
-    assert!(completions.contains(&"1".into()), "{completions:?}");
+    assert!(completions.contains(&"s1".into()), "{completions:?}");
     // A command taking several workspaces offers each one once.
     let choices = complete(&["rm", "--wait", "1", ""], fixture.root.path());
-    assert!(choices.contains(&"2".into()), "{choices:?}");
-    assert!(!choices.contains(&"1".into()), "{choices:?}");
+    assert!(choices.contains(&"s2".into()), "{choices:?}");
+    assert!(!choices.contains(&"s1".into()), "{choices:?}");
     for words in [
         vec!["run", "--workspace", ""],
-        vec!["link", "pr", "42", "assigned", "--space", ""],
+        vec!["link", "pr42", "assigned", "--space", ""],
     ] {
         let completions = complete(&words, fixture.root.path());
-        assert!(completions.contains(&"1".into()), "{completions:?}");
+        assert!(completions.contains(&"s1".into()), "{completions:?}");
     }
     let choices = complete(&["repo", "rm", ""], fixture.root.path());
     let target = choices.iter().position(|v| v == "project").unwrap();
@@ -137,7 +137,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     // `--all` comes once, before a scope's workspaces, until it is typed.
     let choices = complete(&["resume", ""], fixture.root.path());
     assert_eq!(choices[0], "--all", "{choices:?}");
-    assert!(choices.contains(&"1".into()), "{choices:?}");
+    assert!(choices.contains(&"s1".into()), "{choices:?}");
     assert_eq!(choices.iter().filter(|v| *v == "--all").count(), 1);
     // Resume describes each workspace by what it would resume.
     let resumable = || {
@@ -153,7 +153,10 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     };
     fixture.save_stopped_command(&first);
     let choices = resumable();
-    assert!(choices.contains("1:first: stopped: 1 command"), "{choices}");
+    assert!(
+        choices.contains("s1:first: stopped: 1 command"),
+        "{choices}"
+    );
     // Other commands name why they would refuse a workspace.
     let described = |args: &[&str]| {
         let mut words = vec!["shoal"];
@@ -196,7 +199,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         "review",
     ]);
     let completions = described(&["release", "hold", "--space", ""]);
-    assert!(completions.contains(&"2:second".into()), "{completions:?}");
+    assert!(completions.contains(&"s2:second".into()), "{completions:?}");
     // A workspace that is not ready shows its state.
     let failed = fixture
         .command()
@@ -215,10 +218,10 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     assert!(
         choices
             .iter()
-            .any(|choice| choice.starts_with("3:broken:") && choice.contains("is failed")),
+            .any(|choice| choice.starts_with("s3:broken:") && choice.contains("is failed")),
         "{choices:?}"
     );
-    assert!(choices.contains(&"2:second".into()), "{choices:?}");
+    assert!(choices.contains(&"s2:second".into()), "{choices:?}");
     fixture.ok(&[
         "release",
         "hold",
@@ -228,7 +231,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         "review",
     ]);
     let completions = described(&["run", "--workspace", ""]);
-    assert!(completions.contains(&"2:second".into()), "{completions:?}");
+    assert!(completions.contains(&"s2:second".into()), "{completions:?}");
     let completions = complete(&["stop", "--all", ""], fixture.root.path());
     assert!(!completions.contains(&"--all".into()), "{completions:?}");
     let cwd = Path::new(first["path"].as_str().unwrap());
@@ -259,7 +262,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     let completions = complete(&["rev"], cwd);
     assert!(completions.contains(&"review".into()), "{completions:?}");
     let completions = complete(&["review", "ls", ""], cwd);
-    assert!(completions.contains(&"1".into()), "{completions:?}");
+    assert!(completions.contains(&"s1".into()), "{completions:?}");
     let completions = complete(&["acquire", "port", "w"], cwd);
     assert!(completions.contains(&"web".into()), "{completions:?}");
     let completions = complete(&["release", "port", "w"], cwd);
@@ -331,8 +334,8 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     );
     let text = String::from_utf8(scoped.stdout).unwrap();
     // Only `first`, the scope's own workspace.
-    assert!(text.lines().any(|line| line == "1"), "{text}");
-    assert!(!text.lines().any(|line| line == "2"), "{text}");
+    assert!(text.lines().any(|line| line == "s1"), "{text}");
+    assert!(!text.lines().any(|line| line == "s2"), "{text}");
     assert!(!fixture.root.path().join("wrong-state").exists());
 }
 
@@ -601,7 +604,7 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
     }
 
     for target in [
-        vec!["pr", "7"],
+        vec!["pr7"],
         vec!["https://forge.example/team/repo/pulls/7/"],
         vec!["resource", "devices"],
         vec!["resource", "signing"],
@@ -612,12 +615,14 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
         assert_eq!(found[0]["id"], fixture.id("summary").as_str(), "{target:?}");
     }
     for target in [
-        vec!["pr", "8"],
-        vec!["issue", "7"],
+        vec!["pr8"],
+        vec!["i7"],
+        vec!["pr", "7"],
+        vec!["7"],
         vec!["https://forge.example/team/other/pulls/7"],
         vec!["resource", "missing"],
         vec!["pr"],
-        vec!["ci", "2765"],
+        vec!["ci2765"],
         vec!["summary", "7"],
     ] {
         let output = fixture.run(&[&["status"], target.as_slice()].concat());
@@ -922,7 +927,7 @@ fn noninteractive_missing_targets_do_not_open_pickers() {
         &["rename"],
         &["stop"],
         &["diff"],
-        &["view", "pr", "12"],
+        &["view", "pr12"],
         &["done"],
         &["check"],
     ] {
@@ -1550,7 +1555,7 @@ esac
         command.arg("inbox").env("PICK", pick);
         fixture.terminal_command(&mut command, "y\n", true)
     };
-    let id = pending["number"].as_str().unwrap();
+    let id = pending["selector"].as_str().unwrap();
     let workspace = agent["id"].as_str().unwrap();
     // A request listed with another creation time is not the one shown.
     let (output, transcript) = decide(&format!("=approval:{workspace}:{id}:1"));
@@ -1617,7 +1622,7 @@ fn resume_picker_describes_what_each_space_would_resume() {
     assert!(rows[0].starts_with(&format!("{gone}\t")), "{rows:?}");
     assert!(
         String::from_utf8_lossy(&output.stdout)
-            .contains(&format!("Stopped commands in {} second", second["number"])),
+            .contains(&format!("Stopped commands in s{} second", second["number"])),
         "{}",
         printed(&output)
     );
@@ -1628,7 +1633,7 @@ fn resume_picker_describes_what_each_space_would_resume() {
     assert_eq!(rows.lines().count(), 1, "{rows}");
     assert!(
         String::from_utf8_lossy(&output.stdout)
-            .contains(&format!("Stopped commands in {} first", first["number"])),
+            .contains(&format!("Stopped commands in s{} first", first["number"])),
         "{}",
         printed(&output)
     );
@@ -1657,7 +1662,7 @@ fn resume_picker_describes_what_each_space_would_resume() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     for workspace in [&first, &second] {
         let label = format!(
-            "{} {}",
+            "s{} {}",
             workspace["number"],
             workspace["name"].as_str().unwrap()
         );
@@ -1956,8 +1961,8 @@ fn inbox_lists_what_needs_the_user_by_kind() {
     let rows: Vec<_> = text.lines().collect();
     assert_eq!(rows.len(), 4, "{text}");
     let (thread, request) = (
-        &items[0]["thread"]["number"],
-        &items[1]["request"]["number"],
+        &items[0]["thread"]["selector"],
+        &items[1]["request"]["selector"],
     );
     assert!(
         rows[0].starts_with(&format!("thread {} ", thread.as_str().unwrap()))
@@ -1971,8 +1976,8 @@ fn inbox_lists_what_needs_the_user_by_kind() {
             && rows[1].contains("serve preview"),
         "{text}"
     );
-    assert_eq!(rows[2].trim_end(), "needs input   waiter");
-    assert_eq!(rows[3].trim_end(), "ready         reviewed", "{text}");
+    assert_eq!(rows[2].trim_end(), "needs input      waiter");
+    assert_eq!(rows[3].trim_end(), "ready            reviewed", "{text}");
     assert!(
         !fixture
             .run(&["inbox", "--repo", "missing"])
@@ -2188,7 +2193,7 @@ fn text_listings_show_numbers_rather_than_ids() {
     let listed = fixture.ok(&["list"]);
     let workspaces = listed.as_array().unwrap_or_else(|| panic!("{listed}"));
     let later = (workspaces.iter()).find(|workspace| workspace["id"] == space);
-    let number = later.unwrap_or_else(|| panic!("{listed}"))["number"].to_string();
+    let number = format!("s{}", later.unwrap_or_else(|| panic!("{listed}"))["number"]);
     let text = |args: &[&str]| {
         let output = fixture.command().arg("--text").args(args).output().unwrap();
         assert!(output.status.success(), "{}", printed(&output));

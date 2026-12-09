@@ -3,6 +3,7 @@
 use crate::cli::{args::space::InboxArgs, context::CommandContext, leaf::LeafCommand};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_selectors::Selector;
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
@@ -417,10 +418,16 @@ impl ItemExt for Item {
     fn kind(&self) -> Cell {
         let (label, style) = match self {
             Self::Thread { thread } => {
-                return (format!("thread {}", thread.number), Some(Style::Warning));
+                return (
+                    format!("thread {}", thread.number.thread()),
+                    Some(Style::Warning),
+                );
             }
             Self::Approval { request } => {
-                return (format!("approval {}", request.number), Some(Style::Warning));
+                return (
+                    format!("approval {}", request.number.approval()),
+                    Some(Style::Warning),
+                );
             }
             Self::NeedsInput { .. } | Self::ChatNeedsInput { .. } => {
                 ("needs input", Style::Warning)
@@ -511,7 +518,8 @@ impl ItemExt for Item {
             Self::ChatAsleep { chat } => ui::wake_now(chat.number),
             Self::StartFailed { number, .. } => {
                 format!(
-                    "start it again with shoal resume {number}, or remove it with shoal rm {number}"
+                    "start it again with shoal resume {number}, or remove it with shoal rm {number}",
+                    number = Selector::from(number)
                 )
             }
             _ => String::new(),

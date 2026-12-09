@@ -919,9 +919,6 @@
     "name": {
       "type": "string"
     },
-    "number": {
-      "type": "string"
-    },
     "opener": {
       "$ref": "#/$defs/Sender"
     },
@@ -951,6 +948,9 @@
         }
       ]
     },
+    "selector": {
+      "type": "string"
+    },
     "space": {
       "$ref": "#/$defs/SpaceName"
     },
@@ -968,7 +968,7 @@
     "id",
     "space_number",
     "item",
-    "number",
+    "selector",
     "space_id",
     "space",
     "kind",

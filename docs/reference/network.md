@@ -125,7 +125,7 @@ A connected machine that has not reported its capacity takes no placed work,
 and `network ls` shows it as `undescribed`, without `capacity` in `--json`. When
 a machine cannot measure its capacity, or cannot build or send its report,
 it tells the hub why apart from that report. `network ls` shows the reason, such
-as `could not report its spaces: approval request 8.1 has an invalid
+as `could not report its spaces: approval request s8/ap1 has an invalid
 record`, until a report with its capacity gets through. `--json` gives it as
 `unreported`: what `failed`, `measure` or `report`, and the `error`.
 
@@ -408,7 +408,7 @@ cannot reach the hub numbers above its own highest number.
 Another machine's space or spares may have held a space's number first, as
 after running out of spares or when a machine joins with spaces of its own.
 The space then takes the smallest number free on the hub, and its threads and
-approval requests follow it as `S.N`. Its machine tells you and the space's
+approval requests follow it, as `s4/t2` and `s4/ap3`. Its machine tells you and the space's
 agent the old and new numbers in a `space_renumbered` alert. The space that
 held the number first keeps it.
 

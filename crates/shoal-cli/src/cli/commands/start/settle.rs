@@ -29,7 +29,8 @@ pub(in crate::cli::commands) async fn start<C: Resumes + Starts>(
     args: StartArgs,
 ) -> Result<i32> {
     arguments::ensure_nothing_dropped(&args)?;
-    let launch = located::launch(ctx, &args)?;
+    let mut launch = located::launch(ctx, &args)?;
+    launch.blockers = super::super::blockers::resolved_texts(ctx, launch.blockers).await?;
     settle(ctx, launch, &StartOptions::of(&args)).await
 }
 

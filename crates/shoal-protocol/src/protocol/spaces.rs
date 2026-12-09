@@ -39,6 +39,14 @@ pub enum SpaceMethod {
     LocateSpace {
         space: SpaceSelector,
     },
+    /// The entity `selector` names that the caller reads, where an item
+    /// without its owner takes the one of the space `space`: its
+    /// repository, or its own threads and approval requests.
+    Resolve {
+        selector: shoal_selectors::Selector,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<SpaceSelector>,
+    },
     /// The spaces `spaces` name, or with `machines` every space of those
     /// machines, with those below each when `below`. Each comes once, after
     /// the space above it, with where it runs.
@@ -192,6 +200,7 @@ impl SpaceMethod {
             | Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }
             | Self::LocateSpace { .. }
+            | Self::Resolve { .. }
             | Self::SelectSpaces { .. }
             | Self::FindSpaces { .. }
             | Self::SpaceStatus { .. }
@@ -221,6 +230,7 @@ impl SpaceMethod {
             | Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }
             | Self::LocateSpace { .. }
+            | Self::Resolve { .. }
             | Self::SelectSpaces { .. }
             | Self::FindSpaces { .. }
             | Self::SpaceStatus { .. }
@@ -260,6 +270,7 @@ impl SpaceMethod {
             | Self::ListSpacesEverywhere { .. }
             | Self::FindSpaces { .. }
             | Self::LocateSpace { .. }
+            | Self::Resolve { .. }
             | Self::SelectSpaces { .. }
             | Self::RenameSpace { .. }
             | Self::ReparentSpace { .. }
@@ -301,6 +312,7 @@ impl SpaceMethod {
             | Self::ListSpacesEverywhere { .. }
             | Self::FindSpaces { .. }
             | Self::LocateSpace { .. }
+            | Self::Resolve { .. }
             | Self::SelectSpaces { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
@@ -331,7 +343,7 @@ impl SpaceMethod {
             | Self::AttachSession { space, .. } => Some(Target::Space(space)),
             Self::SpaceLog { space, .. } => space.as_ref().map(Target::Space),
             // A location is this machine's view of where a space runs.
-            Self::LocateSpace { .. } | Self::SelectSpaces { .. } => None,
+            Self::LocateSpace { .. } | Self::SelectSpaces { .. } | Self::Resolve { .. } => None,
             Self::ListSpaces
             | Self::JudgeSpaces { .. }
             | Self::ListSpacesEverywhere { .. }

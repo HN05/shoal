@@ -8,6 +8,7 @@ use crate::{
     model::WorkspaceRef,
 };
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 
 fn reference(workspace: &crate::model::Workspace) -> WorkspaceRef {
     WorkspaceRef {
@@ -122,7 +123,7 @@ async fn setting_a_base_rejects_cycles_and_other_repositories_and_journals_chang
         ]
     );
     // A base is also named by its space's number.
-    let number = lower.number.to_string();
+    let number = Selector::from(lower.number).to_string();
     let stacked = set(upper, Some(&number)).await.unwrap();
     assert_eq!(stacked.base_workspace, Some(reference(lower)));
 }

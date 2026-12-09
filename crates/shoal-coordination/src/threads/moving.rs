@@ -99,9 +99,9 @@ fn repoint_files(
 /// What the side that stays is told of `before`, which is `after` now that
 /// `absorber` took over the work of `absorbed`.
 fn moved_text(before: &Thread, after: &Thread, absorber: &str, absorbed: &str) -> String {
-    let mut text = format!("Thread {} ({})", before.number, before.one_line());
+    let mut text = format!("Thread {} ({})", before.number.thread(), before.one_line());
     if before.number != after.number {
-        text.push_str(&format!(" is thread {} now", after.number));
+        text.push_str(&format!(" is thread {} now", after.number.thread()));
     }
     if before.holder != after.holder {
         let joiner = if before.number == after.number {

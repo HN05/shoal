@@ -375,7 +375,7 @@ fn gated_tool_secrets_wait_for_the_users_approval() {
         &["acquire", "secret", "TOOL_TOKEN", "--reason", "sign in"],
     ));
     assert_eq!(request["target"], "secret/TOOL_TOKEN");
-    let id = request["number"].as_str().unwrap().to_owned();
+    let id = request["selector"].as_str().unwrap().to_owned();
     let id = id.as_str();
     let (success, _, _) = launch();
     assert!(!success);

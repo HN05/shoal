@@ -1,6 +1,7 @@
 //! What `shoal resume` tells the user.
 use crate::execution::recovery::changes::Change;
 use anyhow::{Result, ensure};
+use shoal_selectors::Selector;
 use std::fmt::Display;
 
 use crate::cli::commands::{restore::reopen::ReopenedExt, space_selection::on_machine};
@@ -226,7 +227,7 @@ fn command_list(
 
 /// The command selects the space by its number, since names select nothing.
 fn rerun(number: SpaceNumber, argv: &[String]) -> String {
-    let number = number.to_string();
+    let number = Selector::from(number).to_string();
     let mut words = vec!["shoal", "run", "--workspace", &number, "--"];
     words.extend(argv.iter().map(String::as_str));
     crate::shell::quote(&words)

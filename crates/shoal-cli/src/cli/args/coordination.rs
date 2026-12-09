@@ -65,7 +65,7 @@ pub enum CoordinationCommand {
 #[derive(Debug, Args)]
 pub struct SendArgs {
     /// The text, such as "Stop the dev server before running tests",
-    /// after a thread's number to post there, such as 3.2 or 2 for one
+    /// after a thread to post there, such as s3/t2 or t2 for one
     /// of your own space. A single argument without --body-file, or an
     /// option only posts take, is an alert's text.
     #[arg(value_name = "[THREAD] TEXT", num_args = 0..=2)]
@@ -152,8 +152,9 @@ pub struct ProgressArgs {
     /// `- [ ] name` or `- [x] name` per line; empty input clears them.
     #[arg(long)]
     pub steps: bool,
-    /// Record what blocks the space, or with --step one step: an issue
-    /// number or URL, a PR or CI run URL, or a space's ID.
+    /// Record what blocks the space, or with --step one step: an issue, PR
+    /// or CI run by its selector, such as i42, or URL, or a space, such as
+    /// s12.
     #[arg(
         long,
         value_name = "BLOCKER",
@@ -339,7 +340,8 @@ pub enum AlertCommand {
 
 #[derive(Debug, Args)]
 pub struct AlertWithdrawArgs {
-    /// Alert number, as shoal send printed it.
+    /// Alert, such as a7, as shoal send printed it.
+    #[arg(value_parser = shoal_protocol::alerts::parse_number)]
     pub id: i64,
     /// Space, a workspace or chat, the alert went to; finds it on the
     /// machine that has that space.
@@ -412,7 +414,7 @@ pub struct EditsClaimArgs {
     /// for edit 12 of space 3.
     #[arg(required = true)]
     pub edits: Vec<shoal_protocol::edits::EditNumber>,
-    /// Thread they are for, such as 3.4, out of any other.
+    /// Thread they are for, such as s3/t4, out of any other.
     #[arg(long)]
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
     /// Space whose edits bare numbers name; defaults to your own.

@@ -297,7 +297,13 @@ pub(super) fn close(
 fn own_request(read: &Read<'_>, space: &Space, number: ItemNumber) -> Result<ApprovalRequest> {
     by_number(read, number)?
         .filter(|request| request.space_id == space.id)
-        .with_context(|| format!("space {} has no approval request {number}", space.name))
+        .with_context(|| {
+            format!(
+                "space {} has no approval request {number}",
+                space.name,
+                number = number.approval()
+            )
+        })
 }
 
 /// [`withdraw`] the request `selected`, taking back its unread notification;
@@ -326,10 +332,18 @@ pub(super) fn record_withdrawal(
 /// number since it was selected is never withdrawn in its place.
 pub fn withdraw(tx: &Write<'_>, selected: &ApprovalRequest) -> Result<ApprovalRequest> {
     let id = selected.number;
-    let gone = || format!("approval request {id} was decided meanwhile");
+    let gone = || {
+        format!(
+            "approval request {id} was decided meanwhile",
+            id = id.approval()
+        )
+    };
     let request = by_key(&tx.read(), &selected.key)?.with_context(gone)?;
     if let Some(url) = &request.url {
-        bail!("approval request {id} already opened {url}");
+        bail!(
+            "approval request {id} already opened {url}",
+            id = id.approval()
+        );
     }
     let withdrawn = DecisionStatus::Withdrawn;
     let moved = match request.target {
@@ -343,7 +357,10 @@ pub fn withdraw(tx: &Write<'_>, selected: &ApprovalRequest) -> Result<ApprovalRe
             ..request
         }),
         Transition::Stale(status) => {
-            bail!("approval request {id} is {status}; only pending requests can be withdrawn")
+            bail!(
+                "approval request {id} is {status}; only pending requests can be withdrawn",
+                id = id.approval()
+            )
         }
         Transition::Gone => bail!(gone()),
     }

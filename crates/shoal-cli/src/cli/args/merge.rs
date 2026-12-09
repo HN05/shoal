@@ -7,20 +7,17 @@ use crate::{
     cli::args::{
         ConfirmationArgs,
         changes::TargetRepo,
-        items::{ItemArgs, ItemWord, ItemWords},
+        items::{ItemWord, ItemWords},
     },
     forge::items::{action::MergeMethod, link::LinkKind, reference::ItemInput},
 };
 
 #[derive(Debug, Args)]
 pub struct MergeArgs {
-    /// pr, then a PR's number or URL, or the number or URL alone; omit to
-    /// merge the space's work.
-    #[arg(value_parser = ItemWords::prs(), value_name = "pr|NUMBER|URL")]
-    pub kind_or_url: Option<ItemWord>,
-    /// The PR's number or URL after pr.
-    #[arg(requires = "kind_or_url", value_name = "NUMBER|URL")]
-    pub item: Option<String>,
+    /// A PR, such as pr12 or 12, or its URL; pr alone for the assigned
+    /// one. Omit to merge the space's work.
+    #[arg(value_parser = ItemWords::prs(), value_name = "pr|PR|URL")]
+    pub pr: Option<ItemWord>,
     /// Space, a workspace or chat, whose work merges, or whose repository a
     /// PR number is in; defaults to the current workspace or chat, or a
     /// picker.
@@ -68,25 +65,24 @@ pub enum Merged {
 impl MergeArgs {
     pub fn merged(&self) -> Result<Merged> {
         self.ensure_one_path()?;
-        let Some(word) = &self.kind_or_url else {
-            ensure!(
-                self.repo.name.is_none(),
-                "--repo names the repository of a PR; pass its number"
-            );
-            return Ok(Merged::Work);
-        };
-        ensure!(*word != ItemWord::Review, "{ONLY_PRS}");
-        let items = ItemArgs {
-            kind_or_url: Some(word.clone()),
-            item: self.item.clone(),
-            space: None,
-        };
-        let selection = items.selection()?;
-        ensure!(
-            selection.kind.is_none_or(|kind| kind == LinkKind::Pr),
-            "{ONLY_PRS}"
-        );
-        Ok(Merged::Pr(selection.input))
+        match &self.pr {
+            None => {
+                ensure!(
+                    self.repo.name.is_none(),
+                    "--repo names the repository of a PR; pass its number"
+                );
+                Ok(Merged::Work)
+            }
+            Some(ItemWord::Kind(LinkKind::Pr)) => Ok(Merged::Pr(None)),
+            Some(ItemWord::Item(item)) if item.kind == LinkKind::Pr => {
+                ensure!(
+                    item.repository.is_none(),
+                    "a merged PR is in the space's repository, or --repo's: name it without its repository, or by its URL"
+                );
+                Ok(Merged::Pr(Some(item.input.clone())))
+            }
+            Some(_) => bail!("{ONLY_PRS}"),
+        }
     }
 
     /// Whether `--push` or `--no-push` overrides `[merge] push`, and how.
@@ -153,7 +149,7 @@ impl MergeArgs {
     }
 }
 
-const ONLY_PRS: &str = "only PRs merge; pass a PR's number or URL";
+const ONLY_PRS: &str = "only PRs merge; pass a PR's selector or URL";
 
 #[cfg(test)]
 mod tests;

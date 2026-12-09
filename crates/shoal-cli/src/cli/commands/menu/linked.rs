@@ -21,8 +21,7 @@ pub(super) async fn view_command(ctx: &Context, space: Option<SpaceSelector>) ->
     let (url, web) = ui::pick_linked(ctx, &items, browse)?;
     Ok(Command::Items(ItemsCommand::View(ViewArgs {
         items: ItemArgs {
-            kind_or_url: Some(ItemWord::Item(url.into())),
-            item: None,
+            item: Some(ItemWord::from(url)),
             space: Some(space.into()),
         },
         repo: Default::default(),

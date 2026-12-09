@@ -112,7 +112,7 @@ const BY_REPOSITORY: Index<StoredRequest> = Index {
 };
 
 fn number_key(number: ItemNumber) -> Key {
-    Key::of(&[&number.space.to_string(), &number.item.to_string()])
+    Key::of(&[&number.space.get().to_string(), &number.item.to_string()])
 }
 
 fn current_key(space: &SpaceId, target: &Target, name: &str) -> Key {
@@ -226,7 +226,12 @@ impl StoredRequest {
     /// The request this keeps, whose space is gone when `space_removed`.
     fn request(&self, space_removed: bool) -> Result<ApprovalRequest> {
         let number = self.number;
-        let invalid = || format!("approval request {number} has an invalid record");
+        let invalid = || {
+            format!(
+                "approval request {number} has an invalid record",
+                number = number.approval()
+            )
+        };
         let gate = (self.gate.clone())
             .map(StoredGate::step)
             .transpose()
@@ -234,8 +239,14 @@ impl StoredRequest {
         Ok(ApprovalRequest {
             number,
             key: self.key.clone(),
-            space_id: (self.space_id.clone().or_else(|| self.proposer_id.clone()))
-                .with_context(|| format!("approval request {number} names no space"))?,
+            space_id: (self.space_id.clone().or_else(|| self.proposer_id.clone())).with_context(
+                || {
+                    format!(
+                        "approval request {number} names no space",
+                        number = number.approval()
+                    )
+                },
+            )?,
             space: self.space.clone(),
             space_removed,
             repository_id: self.repository_id.clone(),

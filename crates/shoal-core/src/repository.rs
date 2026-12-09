@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use futures_util::future::BoxFuture;
+use shoal_selectors::Kind;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -86,8 +87,8 @@ pub async fn select<'a>(
     origins: &Origins,
 ) -> Result<&'a Repository> {
     let selector = selector.into();
-    if RepositoryNumber::selects(selector.value()) {
-        return by_number(repositories, selector.value());
+    if let Some(digits) = Kind::Repository.digits(selector.value()) {
+        return by_number(repositories, selector.value(), digits);
     }
     if let Selector::Id(id) = &selector {
         return repositories
@@ -164,8 +165,12 @@ pub async fn select<'a>(
 
 /// A miss refuses as [`NotRegistered`], so callers can still look for the
 /// number on other machines.
-fn by_number<'a>(repositories: &'a [Repository], selector: &str) -> Result<&'a Repository> {
-    let number = selector.parse::<RepositoryNumber>().ok();
+fn by_number<'a>(
+    repositories: &'a [Repository],
+    selector: &str,
+    digits: &str,
+) -> Result<&'a Repository> {
+    let number = digits.parse::<RepositoryNumber>().ok();
     (repositories.iter())
         .find(|repo| Some(repo.number) == number)
         .ok_or_else(|| {
@@ -200,7 +205,7 @@ impl std::fmt::Display for NotRegistered {
                 self.value, item.kind
             );
         }
-        if RepositoryNumber::selects(&self.value) {
+        if Kind::Repository.digits(&self.value).is_some() {
             return write!(
                 f,
                 "no registered repository has the number {}; see shoal repo ls",

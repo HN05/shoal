@@ -901,7 +901,7 @@ fn resume_refuses_a_failed_setup_naming_setup() {
     assert!(!refused.status.success(), "{}", printed(&refused));
     let failing = &fixture.ok(&["status", &fixture.id("failing")])["workspace"];
     let error = String::from_utf8_lossy(&refused.stderr);
-    let setup = format!("shoal setup {}", failing["number"]);
+    let setup = format!("shoal setup s{}", failing["number"]);
     assert!(error.contains(&setup), "{error}");
     assert_eq!(failing["state"], "failed", "{failing}");
 }
@@ -914,7 +914,10 @@ fn restore_refuses_a_live_workspace_naming_resume() {
     assert!(!refused.status.success(), "{}", printed(&refused));
     let number = fixture.ok(&["status", &fixture.id("failing")])["workspace"]["number"].to_string();
     let error = String::from_utf8_lossy(&refused.stderr);
-    assert!(error.contains(&format!("shoal resume {number}")), "{error}");
+    assert!(
+        error.contains(&format!("shoal resume s{number}")),
+        "{error}"
+    );
     let kept = &fixture.ok(&["status", &fixture.id("failing")])["workspace"];
     assert_eq!(kept["state"], "failed", "{kept}");
 }
@@ -1693,7 +1696,7 @@ fn issue_lookup_errors_never_create_a_workspace() {
                 "--agent",
                 "codex",
             ],
-            "issue number or URL",
+            "is not a selector",
         ),
         (
             vec![
@@ -1925,7 +1928,9 @@ fn interactive_add_picks_an_open_issue_or_pull_request() {
     let add = |choice: &str, item: &str| {
         install_test_script(
             &picker,
-            format!("#!/bin/sh\nawk -F '\\t' '$2 == \"{choice}\" || $2 ~ /^#{item} / {{print}}'\n"),
+            format!(
+                "#!/bin/sh\nawk -F '\\t' '$2 == \"{choice}\" || $2 ~ /^(i|pr){item} / {{print}}'\n"
+            ),
         );
         fixture.interactive_command(
             fixture

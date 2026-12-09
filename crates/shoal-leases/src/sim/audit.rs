@@ -79,7 +79,11 @@ impl CleanRequestExt for CleanRequest {
                 } else {
                     CleanRequestStatus::Busy
                 };
-                self.error = Some(format!("approval {} ({})", request.status, request.number));
+                self.error = Some(format!(
+                    "approval {} ({})",
+                    request.status,
+                    request.number.approval()
+                ));
             }
             Err(error) => {
                 self.status = CleanRequestStatus::Failed;

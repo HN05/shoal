@@ -80,7 +80,7 @@ async fn picked(ctx: &Context, space: &SpaceSelector) -> Result<Option<ThreadNum
 
 fn described(thread: Option<&Thread>) -> String {
     match thread {
-        Some(thread) => format!("thread {}: {}", thread.number, thread.one_line()),
+        Some(thread) => format!("thread {}: {}", thread.number.thread(), thread.one_line()),
         None => "no thread".into(),
     }
 }

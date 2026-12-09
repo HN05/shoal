@@ -10,6 +10,7 @@ use shoal_protocol::hub::{Member, directory::Listed};
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 
 use crate::scope::{Caller, Requester};
 use crate::workspace::base_space::names_space;
@@ -239,7 +240,7 @@ impl Spaces {
         };
         let machine = view.directory.machine(&listed.machine).cloned();
         Ok(machine.map(|machine| Located {
-            space: listed.space.number.to_string(),
+            space: Selector::from(listed.space.number).to_string(),
             machine: Machine::Elsewhere(Box::new(machine)),
             reached: true,
         }))
@@ -307,7 +308,7 @@ impl Spaces {
             )
             .await?;
         Ok(Some(Located {
-            space: workspace.number.to_string(),
+            space: Selector::from(workspace.number).to_string(),
             machine: Machine::Here,
             reached,
         }))

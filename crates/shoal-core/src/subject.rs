@@ -55,7 +55,7 @@ impl Subject {
             text.push_str(&format!("Failed jobs: {}\n", failed.join(", ")));
         }
         text.push_str(&format!(
-            "\n`shoal view ci {run}` shows its jobs with the logs of the failed ones."
+            "\n`shoal view {run}` shows its jobs with the logs of the failed ones."
         ));
         Ok(Self::told(text))
     }

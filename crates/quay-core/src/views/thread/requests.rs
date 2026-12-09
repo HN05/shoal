@@ -118,7 +118,7 @@ fn approval(model: &Model, request: &ApprovalRequest) -> ApprovalCard {
         ],
     };
     ApprovalCard {
-        number: request.number.to_string(),
+        number: shown_number(request.number),
         space: request.space_name().to_owned(),
         title: request.subject(),
         reason: request.reason.clone(),
@@ -155,7 +155,7 @@ fn question(model: &Model, thread: &Thread) -> QuestionCard {
         .then(|| Action::with_role("Answer", Msg::SubmitAnswer(thread.number), Role::Primary));
     QuestionCard {
         thread: thread.number,
-        number: thread.number.to_string(),
+        number: shown_number(thread.number),
         title: thread.name.clone(),
         prompt,
         answer,
@@ -164,4 +164,10 @@ fn question(model: &Model, thread: &Thread) -> QuestionCard {
             .collect(),
         submit,
     }
+}
+
+/// How the app shows a thread's or an approval request's number: its
+/// space's number, then its own, such as `3.2`.
+pub(super) fn shown_number(number: shoal_protocol::item_numbers::ItemNumber) -> String {
+    format!("{}.{}", number.space.get(), number.item)
 }

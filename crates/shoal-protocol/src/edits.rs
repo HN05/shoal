@@ -119,7 +119,7 @@ impl Edit {
     /// `own`.
     pub fn label(&self, own: Option<SpaceNumber>) -> String {
         match self.space.number {
-            Some(space) if Some(space) != own => format!("{space}.{}", self.number),
+            Some(space) if Some(space) != own => format!("{}.{}", space.get(), self.number),
             _ => self.number.to_string(),
         }
     }
@@ -288,7 +288,7 @@ impl EditNumber {
 impl fmt::Display for EditNumber {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Full(number) => number.fmt(f),
+            Self::Full(number) => write!(f, "{}.{}", number.space.get(), number.item),
             Self::Own(number) => number.fmt(f),
         }
     }
@@ -298,15 +298,18 @@ impl FromStr for EditNumber {
     type Err = anyhow::Error;
 
     fn from_str(text: &str) -> Result<Self> {
-        if text.contains('.') {
-            return Ok(Self::Full(text.parse()?));
+        let invalid =
+            || format!("invalid edit {text}: expected NUMBER, or SPACE.NUMBER, such as 3.12");
+        let positive = |part: &str| (part.parse::<u32>().ok()).filter(|number| *number > 0);
+        if let Some((space, item)) = text.split_once('.') {
+            let space = positive(space).with_context(invalid)?;
+            let item = positive(item).with_context(invalid)?;
+            return Ok(Self::Full(ItemNumber {
+                space: SpaceNumber::new(space),
+                item,
+            }));
         }
-        let number = (text.parse::<u32>().ok())
-            .filter(|number| *number > 0)
-            .with_context(|| {
-                format!("invalid edit {text}: expected NUMBER, or SPACE.NUMBER, such as 3.12")
-            })?;
-        Ok(Self::Own(number))
+        Ok(Self::Own(positive(text).with_context(invalid)?))
     }
 }
 

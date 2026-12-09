@@ -157,7 +157,7 @@ async fn a_chat_on_an_issue_waits_for_the_issues_its_forge_records_as_blocking_i
 async fn a_chat_waits_for_the_issue_it_names_until_it_closes() {
     let forge = Forge::new().await;
 
-    let planned = forge.start(|launch| launch.blockers = vec!["41".into()]);
+    let planned = forge.start(|launch| launch.blockers = vec!["i41".into()]);
     let planned = planned.await.unwrap();
 
     let entry = forge.entry(&planned).await;
@@ -189,7 +189,7 @@ async fn a_chat_without_a_repository_names_an_issue_blocker_by_its_url() {
         })
     };
 
-    let error = master("41".into()).await.unwrap_err();
+    let error = master("i41".into()).await.unwrap_err();
     assert!(format!("{error:#}").contains("issue URL"), "{error:#}");
     let master = master(forge.issue(41)).await.unwrap();
 
@@ -293,7 +293,7 @@ async fn a_chat_without_a_repository_starts_once_work_of_two_repositories_is_don
 async fn a_check_leaves_a_numbered_blocker_to_the_repository_a_picker_chooses() {
     let (_temp, manager) = manager().await;
     let launch = Launch {
-        blockers: vec!["41".into()],
+        blockers: vec!["i41".into()],
         ..Launch::default()
     };
 

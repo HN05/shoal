@@ -19,6 +19,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     status::ReportedStatus,
 };
+use shoal_selectors::Selector;
 use shoal_store::{State, Write};
 
 use super::records::{self, Found};
@@ -306,17 +307,24 @@ pub(super) fn ensure_nothing_below(state: &State, space: &SpaceId, checked: Chec
     };
     let below_machines = (listed.iter())
         .filter(|listed| listed.space.parent.as_ref() == Some(space))
-        .map(|listed| format!("{} {}", listed.space.number, listed.space.name));
+        .map(|listed| {
+            format!(
+                "{} {}",
+                Selector::from(listed.space.number),
+                listed.space.name
+            )
+        });
     let pooled = records::entries(state);
     let below_pool = (pooled.iter())
         .filter(|entry| entry.task.parent.as_ref() == Some(space))
-        .map(|entry| format!("{} {}", entry.task.number, entry.task.name));
+        .map(|entry| format!("{} {}", Selector::from(entry.task.number), entry.task.name));
     let below: Vec<String> = below_machines.chain(below_pool).collect();
     if below.is_empty() {
         return Ok(());
     }
-    let number = records::entry_of(state, space)
-        .map_or_else(String::new, |entry| entry.task.number.to_string());
+    let number = records::entry_of(state, space).map_or_else(String::new, |entry| {
+        Selector::from(entry.task.number).to_string()
+    });
     let message = format!(
         "space {number} has spaces below it ({}); remove those first",
         below.join(", ")

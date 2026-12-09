@@ -213,8 +213,9 @@ impl Operation {
     /// that a later request reusing its number, as while its machine is
     /// offline, is refused instead.
     pub fn pin_item(&mut self, approvals: &[ApprovalRequest]) {
-        let approval = |number: &ItemNumber| {
-            (approvals.iter().find(|a| &a.number == number)).map(|a| Box::new(a.clone()))
+        let approval = |number: &crate::approvals::ApprovalNumber| {
+            (approvals.iter().find(|a| number.full() == Some(&a.number)))
+                .map(|a| Box::new(a.clone()))
         };
         match self {
             Self::Approval(

@@ -1,6 +1,7 @@
 //! Spaces, with a worktree or without: the spaces a caller sees and
 //! references to them.
 use super::Workspace;
+use shoal_selectors::Selector;
 
 mod hidden;
 mod record;
@@ -188,6 +189,7 @@ impl SpaceTask {
     /// Why a request for a workspace or a chat refuses the space `number`,
     /// which the task holds.
     pub fn refusal(self, number: SpaceNumber) -> anyhow::Error {
+        let number = Selector::from(number);
         anyhow::anyhow!(
             "space {number} is a {}'s task space, which only shoal status, shoal log and shoal \
              queue act on",

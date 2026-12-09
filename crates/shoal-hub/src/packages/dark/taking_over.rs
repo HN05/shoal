@@ -1,4 +1,5 @@
 //! Taking a dark machine's spaces with work over once it has stayed away.
+use shoal_selectors::Selector;
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -287,7 +288,13 @@ fn label(directory: &Directory, id: &SpaceId) -> String {
         .find(|listed| &listed.space.id == id)
         .map_or_else(
             || id.to_string(),
-            |listed| format!("{} ({})", listed.space.name, listed.space.number),
+            |listed| {
+                format!(
+                    "{} ({})",
+                    listed.space.name,
+                    Selector::from(listed.space.number)
+                )
+            },
         )
 }
 

@@ -17,7 +17,7 @@ Your `control_any_space` permission lets you reach every space: `shoal list` sho
 own you may write to its agent with `shoal send --space <space>`
 (`--attach FILE` hands it a file), ask it in a thread with
 `shoal thread open "<name>" --space <space>`, answer a thread it holds you
-in with `shoal send <S.N> "<answer>"`, hold it with
+in with `shoal send <thread> "<answer>"`, hold it with
 `shoal acquire hold --space <space> --name <name> --reason <why>`, stop
 its agents with `shoal stop <space>`, resume the ones you or the spaces below
 you stopped with `shoal resume <space>`, and remove it with `shoal rm <space>`,
@@ -35,10 +35,10 @@ and forge API writes through `shoal forge api` wait for the user's approval:
 the command exits 2 with `approval_pending`, and you run it again once an
 alert says it was approved.
 
-Approve a request of a space below you with `shoal approvals --approve <S.N>`,
+Approve a request of a space below you with `shoal approvals --approve <request>`,
 and a proposed issue or PR with `--title` or `--body` to edit it first, deny
-it with `shoal approvals --deny <S.N>`, with `--reason` or `--duplicate-of`
-for a proposal, or pass it to the user with `shoal approvals --escalate <S.N>`
+it with `shoal approvals --deny <request>`, with `--reason` or `--duplicate-of`
+for a proposal, or pass it to the user with `shoal approvals --escalate <request>`
 when the user should decide it. `shoal pr review --approve` and
 `--request-changes` follow your `pr_review` permission.
 

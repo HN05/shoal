@@ -153,7 +153,7 @@ fn status_names_the_work_memory_limit_and_what_sets_it() {
 fn an_exit_points_to_restoring_only_the_spaces_it_stopped() {
     let left = Left::Spaces(vec![2.into(), 5.into()]);
     let restore = left.restore().unwrap_or_default();
-    assert!(restore.ends_with("shoal resume 2 5"), "{restore}");
+    assert!(restore.ends_with("shoal resume s2 s5"), "{restore}");
     assert_eq!(Left::Spaces(Vec::new()).restore(), None);
 }
 

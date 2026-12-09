@@ -91,7 +91,10 @@ fn a_question_shows_the_spaces_latest_post_and_the_answer_being_written() {
         space(workspace("w1", 1, "fix", 0)),
         Record::Thread(Box::new(asked)),
     ]);
-    let thread_number = "1.1".parse().unwrap();
+    let thread_number = shoal_protocol::item_numbers::ItemNumber {
+        space: 1.into(),
+        item: 1,
+    };
     model.update(Msg::EditAnswer {
         thread: thread_number,
         text: "Yes".to_owned(),

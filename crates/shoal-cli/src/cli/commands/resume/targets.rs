@@ -1,6 +1,7 @@
 //! What `shoal resume` and `restore --discard-agent` act on.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::Result;
+use shoal_selectors::Selector;
 use std::collections::HashSet;
 
 use crate::client::output::{
@@ -305,7 +306,11 @@ fn print_resumable(resumable: &Resumable) {
     }
     for space in &resumable.spaces {
         let (what, _) = ui::resumable(space);
-        outln!("  {}  {}  {what}", space.space.number, space.space.name);
+        outln!(
+            "  {}  {}  {what}",
+            Selector::from(space.space.number),
+            space.space.name
+        );
     }
 }
 

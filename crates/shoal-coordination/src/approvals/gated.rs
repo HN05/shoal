@@ -90,7 +90,7 @@ fn with_gate(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
     ensure!(
         request.gate_decides(),
         "approval request {} is no longer the gate's to decide",
-        request.number
+        request.number.approval()
     );
     Ok(request)
 }
@@ -156,9 +156,15 @@ pub fn deny(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
     match moved {
         Transition::Moved => {}
         Transition::Stale(status) => {
-            bail!("approval request {number} is {status}: the gate no longer decides it")
+            bail!(
+                "approval request {number} is {status}: the gate no longer decides it",
+                number = number.approval()
+            )
         }
-        Transition::Gone => bail!("approval request {number} no longer exists"),
+        Transition::Gone => bail!(
+            "approval request {number} no longer exists",
+            number = number.approval()
+        ),
     }
     events::record_approval(tx, EventKind::ApprovalDecided, &denied)?;
     Ok(denied)

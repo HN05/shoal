@@ -9,6 +9,7 @@ use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_refs::{BranchName, CommitId};
+use shoal_selectors::Selector;
 use std::path::{Path, PathBuf};
 
 /// A workspace: a space with a worktree of its own in its repository.
@@ -107,6 +108,7 @@ impl PreparationHold<'_> {
     /// Why the agent of the workspace `name`, numbered `number`, cannot
     /// start yet, naming what moves it on.
     pub fn refusal(self, name: &SpaceName, number: SpaceNumber) -> String {
+        let number = Selector::from(number);
         match self {
             Self::Failed => {
                 format!("the setup of {name} failed; retry it with `shoal setup {number}`")

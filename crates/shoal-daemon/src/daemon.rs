@@ -65,6 +65,7 @@ mod repositories;
 mod repository_removals;
 mod request_units;
 mod requests;
+mod resolving;
 pub(crate) mod review_service;
 pub(crate) mod runner_service;
 pub(crate) mod schemas;

@@ -1,3 +1,4 @@
+use shoal_selectors::Selector;
 use std::{sync::Arc, time::Duration};
 
 use shoal_daemon_base::callers::Caller;
@@ -84,7 +85,10 @@ async fn a_space_whose_agent_cannot_restart_is_skipped_with_why() {
     let reason = skipped(&fixture, &workspace).await;
     assert!(reason.contains("critical memory pressure"), "{reason}");
     assert!(
-        reason.contains(&format!("shoal queue start {}", workspace.number)),
+        reason.contains(&format!(
+            "shoal queue start {}",
+            Selector::from(workspace.number)
+        )),
         "{reason}"
     );
 }

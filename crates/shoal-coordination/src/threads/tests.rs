@@ -144,7 +144,7 @@ async fn an_empty_thread_reaches_its_holder_with_its_first_post() {
     let received = alerts(fixture, &tree.parent).await;
     assert_eq!(received.len(), 1, "{received:?}");
     assert!(
-        received[0].contains(&thread.number.to_string()),
+        received[0].contains(&thread.number.thread().to_string()),
         "{}",
         received[0]
     );
@@ -376,7 +376,7 @@ async fn an_opener_passes_its_role_on_and_the_thread_its_number() {
     assert!(
         heard
             .iter()
-            .any(|alert| alert.contains(&moved.number.to_string())),
+            .any(|alert| alert.contains(&moved.number.thread().to_string())),
         "{heard:?}"
     );
 
@@ -1189,7 +1189,11 @@ async fn opening_posting_in_and_resolving_a_thread_reach_its_space_s_log() {
             | SpaceEvent::ThreadPosted { thread }
             | SpaceEvent::ThreadResolved { thread } => format!(
                 "{} {} {:?} {:?} {:?}",
-                thread.number, thread.name, thread.sender, thread.text, thread.outcome
+                thread.number.thread(),
+                thread.name,
+                thread.sender,
+                thread.text,
+                thread.outcome
             ),
             other => format!("{other:?}"),
         })
@@ -1198,11 +1202,18 @@ async fn opening_posting_in_and_resolving_a_thread_reach_its_space_s_log() {
     assert_eq!(
         shown,
         [
-            format!("{number} Which database? None None None"),
             format!(
-                "{number} Which database? Some(\"the user\") Some(\"How far along are you?\") None"
+                "{number} Which database? None None None",
+                number = number.thread()
             ),
-            format!("{number} Which database? None None Some(Answered)"),
+            format!(
+                "{number} Which database? Some(\"the user\") Some(\"How far along are you?\") None",
+                number = number.thread()
+            ),
+            format!(
+                "{number} Which database? None None Some(Answered)",
+                number = number.thread()
+            ),
         ]
     );
 }

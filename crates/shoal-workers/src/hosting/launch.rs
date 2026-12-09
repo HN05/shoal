@@ -3,6 +3,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 use std::{ffi::OsString, path::Path};
 
 use anyhow::{Result, ensure};
@@ -220,7 +221,12 @@ pub async fn run_agent(
                 ..start
             };
             let session = attaches.run_agent(&start, space.owner, &agent.name).await?;
-            report_detach(attaches, &space.number.to_string(), &session).await?
+            report_detach(
+                attaches,
+                &Selector::from(space.number).to_string(),
+                &session,
+            )
+            .await?
         }
         AgentRun::Place(places) => {
             let place = places.open(&start).await?;

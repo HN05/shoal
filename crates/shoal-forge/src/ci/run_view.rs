@@ -64,7 +64,7 @@ fn find_job<'a>(run: &Run, jobs: &'a [RunJob], job: &JobRef) -> Result<&'a RunJo
     match (job, matching.as_slice()) {
         (_, [found]) => Ok(found),
         (JobRef::Name(name), []) => bail!(
-            "run {} has no job {name}; shoal view ci {} lists its jobs' names and IDs",
+            "run {} has no job {name}; shoal view {} lists its jobs' names and IDs",
             run.url,
             run.url
         ),

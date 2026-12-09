@@ -23,8 +23,8 @@ fn each_space_is_a_line_of_aligned_columns_with_its_relation() {
     assert_eq!(
         found_lines(&spaces, Palette::stdout(true)),
         [
-            "52  Declare the follow-ups  mini     working  assigned",
-            " 7  Plan it                 desktop  working  opened",
+            "s52  Declare the follow-ups  mini     working  assigned",
+            "s7   Plan it                 desktop  working  opened",
         ]
     );
 }
@@ -34,7 +34,7 @@ fn a_workspace_that_holds_a_resource_has_no_relation() {
     let spaces = [found(3, "Build", "mini", None)];
     assert_eq!(
         found_lines(&spaces, Palette::stdout(true)),
-        ["3  Build  mini  working"]
+        ["s3  Build  mini  working"]
     );
 }
 
@@ -50,8 +50,8 @@ fn a_picker_shows_the_reason_a_command_refuses_a_space_in_place_of_its_state() {
     assert_eq!(
         judged_found_lines(&spaces, Palette::stdout(true)),
         [
-            "52  Declare  mini  working           assigned",
-            " 7  Plan it  mini  no agent session  opened",
+            "s52  Declare  mini  working           assigned",
+            "s7   Plan it  mini  no agent session  opened",
         ]
     );
 }

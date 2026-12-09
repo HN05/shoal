@@ -245,7 +245,7 @@ fn a_second_sole_claim_of_a_pooled_issue_is_refused() {
         at(20),
     );
     let refused = format!("{:#}", second.unwrap_err());
-    assert!(refused.contains("pooled space 7"), "{refused}");
+    assert!(refused.contains("pooled space s7"), "{refused}");
     let child = working("child", 10, Some("first"), Claim::Sole);
     assert_eq!(
         put(&tx, &member("desk"), &child, at(30)).unwrap(),

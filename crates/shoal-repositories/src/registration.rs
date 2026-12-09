@@ -1,5 +1,6 @@
 //! Registering a repository.
 use shoal_daemon_base::forge_access::ForgeAccess;
+use shoal_selectors::Kind;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -10,7 +11,7 @@ use rusqlite::params;
 use shoal_core::{config, repository};
 use shoal_forge::repo::fork::ForkRequests;
 use shoal_git as git;
-use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::Repository, validate};
 use shoal_store as store;
 use uuid::Uuid;
@@ -93,7 +94,7 @@ impl Repositories {
             // Digits select by number alone, so a number nothing holds names no path.
             Err(error)
                 if repository::NotRegistered::refused(&error)
-                    && !RepositoryNumber::selects(source.value()) =>
+                    && Kind::Repository.digits(source.value()).is_none() =>
             {
                 source.source()?.to_owned()
             }
@@ -235,7 +236,7 @@ async fn contribution_fork(forges: &ForgeAccess, source: &str) -> Result<Option<
 fn names_itself(existing: &Repository, selector: &repository::Selector) -> bool {
     let value = selector.value();
     // Digits select by number alone, so a repository they select is the one they name.
-    RepositoryNumber::selects(value)
+    Kind::Repository.digits(value).is_some()
         || existing.id == value
         || existing.source == value
         || existing.display_name() == value

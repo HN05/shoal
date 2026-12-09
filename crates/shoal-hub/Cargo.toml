@@ -32,6 +32,7 @@ serde_json.workspace = true
 sha2 = "0.11"
 shoal-git.workspace = true
 shoal-http.workspace = true
+shoal-selectors.workspace = true
 shoal-text.workspace = true
 tempfile.workspace = true
 shoal-core.workspace = true

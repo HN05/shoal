@@ -10,6 +10,7 @@ use shoal_protocol::hub::{
     directory::SpaceOwner,
     link::{Call, Reply},
 };
+use shoal_selectors::Selector;
 
 use super::{membership, session};
 use crate::{Hub, daemon::Daemon, log};
@@ -66,7 +67,8 @@ impl Hub {
             }) => {
                 let name = &machine.name;
                 bail!(
-                    "space {number} runs on machine {name}; to have it here, run shoal move {number} --machine with this machine's name, or keep it there and copy it as a new space with shoal start --copy {number}"
+                    "space {number} runs on machine {name}; to have it here, run shoal move {number} --machine with this machine's name, or keep it there and copy it as a new space with shoal start --copy {number}",
+                    number = Selector::from(number)
                 )
             }
         }

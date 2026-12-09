@@ -1,3 +1,4 @@
+use shoal_selectors::Selector;
 use std::{fs, path::Path};
 
 use shoal_core::config::repo::local_config_path;
@@ -129,7 +130,8 @@ async fn conflicting_workspaces_each_hear_once_of_the_other_and_the_paths() {
     assert_eq!((to_older.len(), to_younger.len()), (1, 1));
     let named = format!(
         "space {} ({}), branch younger: tracked",
-        younger.number, younger.name
+        Selector::from(younger.number),
+        younger.name
     );
     assert!(to_older[0].contains(&named), "{}", to_older[0]);
     assert!(
@@ -137,7 +139,7 @@ async fn conflicting_workspaces_each_hear_once_of_the_other_and_the_paths() {
         "{}",
         to_older[0]
     );
-    let stack = format!("`shoal branch base set {}`", older.number);
+    let stack = format!("`shoal branch base set {}`", Selector::from(older.number));
     assert!(to_younger[0].contains(&stack), "{}", to_younger[0]);
 
     assert_eq!(outcomes(&check(&fixture).await), [Outcome::Unchanged; 2]);

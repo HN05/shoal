@@ -13,10 +13,10 @@ fn an_items_line_shows_its_labels_then_its_assignees() {
         milestone: None,
         pr: None,
     };
-    assert_eq!(item_line(&item, 2), "#7   open    Bug  [bug]  @ann  @bob");
+    assert_eq!(item_line(&item, 2), "i7  open    Bug  [bug]  @ann  @bob");
     let unassigned = Item {
         assignees: Vec::new(),
         ..item
     };
-    assert_eq!(item_line(&unassigned, 1), "#7  open    Bug  [bug]");
+    assert_eq!(item_line(&unassigned, 1), "i7  open    Bug  [bug]");
 }

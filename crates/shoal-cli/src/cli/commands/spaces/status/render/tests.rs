@@ -144,7 +144,7 @@ fn a_workspace_shows_its_record() {
     }]));
     let text = shown(&view);
     assert_eq!(text.lines().next(), Some("fix-login  ready"), "{text}");
-    assert_eq!(field(&text, "Number:"), Some("7"));
+    assert_eq!(field(&text, "Number:"), Some("s7"));
     assert_eq!(field(&text, "Mode:"), Some("worker"));
     assert_eq!(field(&text, "Path:"), Some("/work/fix-login"));
     assert_eq!(field(&text, "Branch:"), Some("fix-login"));
@@ -297,7 +297,7 @@ fn a_ci_job_workspace_shows_its_job_run_and_error() {
     let text = shown(&view);
     assert_eq!(field(&text, "Disposable:"), Some("yes"));
     let job = field(&text, "Job:").unwrap_or_default();
-    assert!(job.contains("test") && job.contains("#12"), "{text}");
+    assert!(job.contains("test") && job.contains("pr12"), "{text}");
     assert_eq!(field(&text, "Run:"), Some(run));
     assert_eq!(field(&text, "Error:"), Some("runner went away"));
 }
@@ -342,7 +342,7 @@ fn a_chat_shows_its_agent_mode_and_reads_without_a_worktree_s_sections() {
     let text = shown(&view);
     let heading = text.lines().next().unwrap_or_default();
     assert!(heading.starts_with("notes  "), "{text}");
-    assert_eq!(field(&text, "Number:"), Some("8"));
+    assert_eq!(field(&text, "Number:"), Some("s8"));
     assert_eq!(field(&text, "Agent:"), Some("claude"));
     assert_eq!(field(&text, "Mode:"), Some("plan"));
     assert_eq!(field(&text, "Reads:"), Some("fix-login"));
@@ -387,7 +387,7 @@ fn a_task_space_shows_its_task_without_an_agent_s_sections() {
     let mut view = chat_view();
     chat_space(&mut view).instead.task = Some(SpaceTask::SeedBuild);
     let text = shown(&view);
-    assert_eq!(field(&text, "Number:"), Some("8"));
+    assert_eq!(field(&text, "Number:"), Some("s8"));
     assert_eq!(field(&text, "Task:"), Some("seed build"));
     for absent in ["Mode:", "Sessions:", "Holds:", "Permissions:"] {
         assert_eq!(field(&text, absent), None, "{text}");
@@ -595,7 +595,7 @@ fn an_asleep_agent_shows_how_to_wake_it_and_what_it_keeps() {
     let text = shown(&view);
     let asleep = field(&text, "Asleep:").unwrap_or_default();
     assert!(
-        asleep.contains("an update arrives for it") && asleep.contains("shoal attach 7"),
+        asleep.contains("an update arrives for it") && asleep.contains("shoal attach s7"),
         "{text}"
     );
     let keeps = field(&text, "Keeps:").unwrap_or_default();
@@ -980,7 +980,7 @@ fn status_shows_each_state() {
             "needs input  ready | Agent state:   needs input",
             "waiting  ready | Agent state:   waiting",
             "idle asleep  ready | Agent state:   waiting",
-            "stopped asleep  ready | Agent state:   none | Asleep:        idle while the user is away; wakes once an update arrives for it; wake it now with shoal attach 8 or shoal queue start 8",
+            "stopped asleep  ready | Agent state:   none | Asleep:        idle while the user is away; wakes once an update arrives for it; wake it now with shoal attach s8 or shoal queue start s8",
             "ready  ready | Agent state:   waiting",
             "blocked  ready | Agent state:   waiting",
             "finished  ready | Agent state:   waiting",
@@ -1000,7 +1000,7 @@ fn status_shows_each_state() {
             "chat stopped  stopped",
             "chat finished  finished",
             "chat blocked  blocked",
-            "chat asleep  asleep | Asleep:        idle while the user is away; wakes once an update arrives for it; wake it now with shoal attach 28 or shoal queue start 28",
+            "chat asleep  asleep | Asleep:        idle while the user is away; wakes once an update arrives for it; wake it now with shoal attach s28 or shoal queue start s28",
         ]
     );
 }

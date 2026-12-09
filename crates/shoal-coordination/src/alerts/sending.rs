@@ -441,7 +441,8 @@ impl Coordination {
         };
         ensure!(
             !alert.read,
-            "alert {id} was already read; send a correction with shoal send"
+            "alert {} was already read; send a correction with shoal send",
+            shoal_protocol::alerts::selector(id)
         );
         withdraw_elsewhere(daemon, &machine.id, id, None, caller)
             .await
@@ -479,10 +480,11 @@ impl Withdrawn {
             params![id, sender, space, recipient, seq],
         )?
         .pop()
-        .with_context(|| format!("you sent no alert {id}"))?;
+        .with_context(|| format!("you sent no alert {}", shoal_protocol::alerts::selector(id)))?;
         ensure!(
             !alert.read,
-            "alert {id} was already read; send a correction with shoal send"
+            "alert {} was already read; send a correction with shoal send",
+            shoal_protocol::alerts::selector(id)
         );
         shoal_daemon_base::alerts::retract_unread(
             tx,

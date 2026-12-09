@@ -272,7 +272,6 @@
         "item": 4,
         "kind": "question",
         "name": "laptop",
-        "number": "4.4",
         "opener": "space",
         "opener_space": {
           "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
@@ -445,6 +444,7 @@
           "outcome": "withdrawn",
           "resolved_at": 1795900060
         },
+        "selector": "s4/t4",
         "space": "laptop",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
         "space_number": 4
@@ -459,8 +459,8 @@
         "item": 5,
         "kind": "request",
         "name": "Plan",
-        "number": "5.5",
         "opener": "shoal",
+        "selector": "s5/t5",
         "space": "Plan",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
         "space_number": 5,
@@ -479,7 +479,6 @@
         "item": 6,
         "kind": "review",
         "name": "fix-login",
-        "number": "6.6",
         "opener": "user",
         "resolution": {
           "by": "user",
@@ -487,6 +486,7 @@
           "outcome": "closed",
           "resolved_at": 1795900180
         },
+        "selector": "s6/t6",
         "space": "fix-login",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
         "space_number": 6
@@ -504,7 +504,6 @@
         "item": 7,
         "kind": "request",
         "name": "laptop",
-        "number": "7.7",
         "opener": "space",
         "resolution": {
           "by": "space",
@@ -512,6 +511,7 @@
           "reason": "reason 4",
           "resolved_at": 1795900240
         },
+        "selector": "s7/t7",
         "space": "laptop",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
         "space_number": 7
@@ -529,7 +529,6 @@
         "item": 8,
         "kind": "review",
         "name": "Plan",
-        "number": "8.8",
         "opener": "shoal",
         "resolution": {
           "by": "shoal",
@@ -537,6 +536,7 @@
           "outcome": "deferred",
           "resolved_at": 1795900300
         },
+        "selector": "s8/t8",
         "space": "Plan",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
         "space_number": 8
@@ -550,7 +550,6 @@
         "item": 9,
         "kind": "question",
         "name": "fix-login",
-        "number": "9.9",
         "opener": "user",
         "resolution": {
           "by": "user",
@@ -562,6 +561,7 @@
           "outcome": "duplicate",
           "resolved_at": 1795900360
         },
+        "selector": "s9/t9",
         "space": "fix-login",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
         "space_number": 9
@@ -576,13 +576,13 @@
         "item": 10,
         "kind": "request",
         "name": "laptop",
-        "number": "10.10",
         "opener": "space",
         "resolution": {
           "by": "space",
           "outcome": "answered",
           "resolved_at": 1795900420
         },
+        "selector": "s10/t10",
         "space": "laptop",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
         "space_number": 10
@@ -596,13 +596,13 @@
         "item": 11,
         "kind": "review",
         "name": "Plan",
-        "number": "11.11",
         "opener": "shoal",
         "resolution": {
           "by": "shoal",
           "outcome": "done",
           "resolved_at": 1795900480
         },
+        "selector": "s11/t11",
         "space": "Plan",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
         "space_number": 11
@@ -627,13 +627,13 @@
         "item": 4,
         "kind": "request",
         "name": "laptop",
-        "number": "4.4",
         "opener": "space",
         "resolution": {
           "by": "space",
           "outcome": "fixed",
           "resolved_at": 1795900060
         },
+        "selector": "s4/t4",
         "space": "laptop",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
         "space_number": 4
@@ -647,7 +647,6 @@
         "item": 5,
         "kind": "review",
         "name": "Plan",
-        "number": "5.5",
         "opener": "shoal",
         "resolution": {
           "by": "shoal",
@@ -655,6 +654,7 @@
           "reason": "reason 2",
           "resolved_at": 1795900120
         },
+        "selector": "s5/t5",
         "space": "Plan",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
         "space_number": 5
@@ -669,7 +669,6 @@
         "item": 6,
         "kind": "question",
         "name": "fix-login",
-        "number": "6.6",
         "opener": "user",
         "resolution": {
           "by": "user",
@@ -677,6 +676,7 @@
           "reason": "reason 3",
           "resolved_at": 1795900180
         },
+        "selector": "s6/t6",
         "space": "fix-login",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
         "space_number": 6
@@ -690,7 +690,6 @@
         "item": 7,
         "kind": "request",
         "name": "laptop",
-        "number": "7.7",
         "opener": "space",
         "resolution": {
           "by": "space",
@@ -698,6 +697,7 @@
           "outcome": "closed",
           "resolved_at": 1795900240
         },
+        "selector": "s7/t7",
         "space": "laptop",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
         "space_number": 7

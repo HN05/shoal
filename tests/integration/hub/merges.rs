@@ -106,7 +106,7 @@ fn a_coordinator_merges_its_child_on_another_machine_once_approved() {
     let pending: Value = serde_json::from_slice(&pending.stdout).unwrap();
     assert_eq!(pending["request"]["target"], "merge", "{pending}");
     assert_eq!(pending["request"]["specification"]["head"], head.trim());
-    let number = pending["request"]["number"].as_str().unwrap();
+    let number = pending["request"]["selector"].as_str().unwrap();
     hub.ok(&["approvals", "--approve", number]);
     let merged = merge();
     assert!(merged.status.success(), "{}", printed(&merged));

@@ -44,7 +44,8 @@ pub(in crate::cli::commands) async fn view<C>(
 where
     C: Prints<crate::forge::ci::checks::CheckLog> + Prints<RunView> + Prints<Vec<String>>,
 {
-    let run = (items.selection()?.input).context("view ci needs a run's number or URL")?;
+    let selection = crate::cli::commands::links::selection(ctx, &items).await?;
+    let run = (selection.input).context("view ci needs a run's selector or URL, such as ci2765")?;
     let reading = {
         let run = run.clone();
         crate::cli::commands::items::in_context(move |target| {

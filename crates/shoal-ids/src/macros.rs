@@ -190,12 +190,6 @@ macro_rules! number {
             }
         }
 
-        impl std::fmt::Display for $name {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                self.0.fmt(f)
-            }
-        }
-
         impl std::str::FromStr for $name {
             type Err = std::num::ParseIntError;
 
@@ -245,3 +239,17 @@ macro_rules! number {
 }
 
 pub(crate) use number;
+
+/// Prints `$name`, a [`number`], as its digits, for a number that no
+/// selector names.
+macro_rules! digits_display {
+    ($name:ident) => {
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+    };
+}
+
+pub(crate) use digits_display;

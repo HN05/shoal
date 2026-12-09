@@ -34,16 +34,25 @@ manages, acts on the workspace of its directory, without scope or lifecycle
 tracking. `shoal list` shows each workspace's `path`. Leases need a workspace
 Shoal manages.
 
+Commands name entities by selectors: a kind's prefix and a number, such as
+`s12` for a space, `m1` a machine, `r12` a repository, `a7` an alert, `i42`
+an issue, `pr42` a PR and `ci2765` a CI run. A thread or approval request
+follows its space: `s3/t2`, `s3/ap4`. An issue, PR or run of another
+registered repository follows it: `r12/pr42`. Output prints the prefix. Where
+an argument takes one kind, a bare number is that kind's: `shoal attach 12`,
+`--repo 12`, `--issue 42`. Where several fit, such as `view`, `link` and
+`--add-blocker`, give the prefix. A wrong kind or a spelt-out kind, such as
+`space12`, is refused with the form that fits.
+
 Every space has a number, which `shoal list` and `shoal status` show. Select a
-space by its number or its ID, as in `shoal attach 3` or `--space 3`. An issue
+space by its selector or its ID, as in `shoal attach s3` or `--space 3`. An issue
 or PR selects the space it is assigned to or that opened it: its URL as the
 space, or `--pr` or `--issue` with its number or URL, as in
 `shoal attach --pr 21`. Several such spaces open a picker on a terminal and
 are refused elsewhere. A command whose `--pr` or `--issue` names the item it
 acts on, such as `start` or `ci ls`, keeps that meaning. A name
 never selects a space. A removed workspace has no number, so select it by its
-ID. Approval requests and threads are numbered `S.N`: the number of their
-space, then their own, such as `3.2`.
+ID.
 
 A space may read other spaces' worktrees: `shoal read <space>...` and
 `shoal start --read <space>` make it a reader, and `shoal unread <space>...`
@@ -70,7 +79,7 @@ shoal contribute https://github.com/other/repo/issues/12 --agent claude
 
 `shoal start` takes a registered repository and a branch, or the URL of an
 issue, PR, CI run or branch. A repository is selected by its number, which
-`shoal repo ls` shows, or its name, as in `--repo 3`. `--pr` takes a PR's number or URL, and `--ci` a
+`shoal repo ls` shows, or its name, as in `--repo r3`. `--pr` takes a PR's number or URL, and `--ci` a
 run's. The agent's first message is the issue, else the run, else the PR,
 followed by its mode's instructions. An issue or PR comes whole, with its
 comments, reviews and checks as `shoal view` shows them, and Shoal reports
@@ -151,9 +160,10 @@ space's priority, at most your own space's. `priority --recursive` sets the
 spaces below it too.
 
 `--add-blocker <space|queued agent|issue>`, repeatable, holds the agent, in a
-workspace or a chat, until that work is done. A bare number is an issue; a
-chat without a repository takes an issue's URL. Select a space by its ID and a
-queued agent by its entry's ID. An issue's agent also waits for the issues its
+workspace or a chat, until that work is done: a space or issue by its
+selector, such as `s12` or `i42`, a PR or CI run by its selector or URL, and
+a queued agent by its entry's ID. A chat without a repository takes an
+issue's URL. An issue's agent also waits for the issues its
 forge records as blocking it, unless it has a task of its own. A new workspace
 waits without a worktree, listed as `preparation blocked`. A blocker only
 holds the agent: the new branch starts from the default branch, or from
@@ -241,7 +251,7 @@ hears, as one line, only when an assigned PR merges or closes unmerged.
 
 ```sh
 shoal send --space <child> "<text>"   # --body-file F, --attach FILE
-shoal send <S.N> "<answer>"           # In a thread it holds you in
+shoal send <thread> "<answer>"           # In a thread it holds you in
 shoal stop <child>                  # --skip-children stops only the child
 shoal stop --interrupt <child>      # Cancel its agent's turn, keeping it running
 shoal restart <child>               # Its agent, a workspace's or a chat's
@@ -289,16 +299,16 @@ would lose, unless `--force` leaves that code behind.
 ### Decide the requests of spaces below
 
 A child's approval request goes to its coordinator first.
-`shoal approvals --approve <S.N>` approves a request to hold a workspace
+`shoal approvals --approve <request>` approves a request to hold a workspace
 below you. It approves a request that a [permission](#permitted-actions)
 governs, such as a proposal, a push or a merge, only where your own value for
 that permission is `direct`. `--title` and `--body` edit a proposal first. It
 approves any other request only where you hold an approved grant for it, or
 your `decide` permission is `direct`.
 
-`--deny <S.N>` denies a request, with `--reason`. For an issue proposal,
+`--deny <request>` denies a request, with `--reason`. For an issue proposal,
 `--duplicate-of` or `--duplicate-of-approval` denies it as a duplicate.
-`--escalate <S.N>` passes a request to the next party above that may decide
+`--escalate <request>` passes a request to the next party above that may decide
 it.
 
 ## Follow progress
@@ -306,7 +316,7 @@ it.
 ```sh
 shoal list            # Spaces, children below their parent; --chats, --hidden
 shoal inbox           # Threads, approvals, waiting or failed spaces, ready marks
-shoal status 3
+shoal status s3
 shoal log 3           # Its log; --all for every event, --follow
 shoal alert list      # Your alerts; --unread, --space S, --all
 ```
@@ -360,7 +370,7 @@ the name. The branch and the worktree directory keep their own names.
 shoal progress "Reproduced; the cause is the query limit"  # "" clears it
 shoal progress [--space S]          # Show the status line and steps
 shoal progress --steps < plan.md    # `- [ ] name` / `- [x] name` per line
-shoal progress --add-blocker 1468 --reason "CI runner is down" [--step 3]
+shoal progress --add-blocker i1468 --reason "CI runner is down" [--step 3]
 shoal progress --remove-blocker 1468 [--step 3] [--space S]
 ```
 
@@ -372,8 +382,8 @@ status line and steps, until it leaves draft. Progress changes notify nobody;
 a coordinator reads its children's progress when it needs it.
 
 `--add-blocker` records what blocks the space, or with `--step` one step, as
-`shoal progress` numbers them. A blocker is an issue by number or URL, a PR or
-CI run by URL, or a space by its ID. Give it a one-line `--reason`. A step's
+`shoal progress` numbers them. A blocker is an issue, PR or CI run by its
+selector or URL, or a space by its selector or ID. Give it a one-line `--reason`. A step's
 blocker goes away with the step when the plan drops it.
 
 A space is blocked while it has a blocker of its own, or while every step not
@@ -516,7 +526,7 @@ methods go only to the space's own repository, as its `api_writes` permission
 allows. `direct` sends them, `propose` asks for an approval bound to the
 method, path and body, and `deny` refuses them.
 
-Read a CI run with `shoal view ci <run-url>`, and list runs with `shoal ci ls`,
+Read a CI run with `shoal view ci2765` or its URL, and list runs with `shoal ci ls`,
 rather than through `shoal forge api`. On Forgejo, the number in a run's URL
 is not the ID that the API's `actions/runs/{id}` takes, so that path with the
 URL's number reads another run.
@@ -554,7 +564,7 @@ until `pr open` runs again. A chat proposes issues, never PRs.
 
 When the `push` permission requires approval, `pr open` pushes nothing. It
 proposes the PR together with the push, or only the push for an open PR. Plain
-`git push` reports the push as rejected and `waits for approval <S.N>`;
+`git push` reports the push as rejected and `waits for approval <request>`;
 `--force-with-lease` works the same way. On approval, Shoal pushes the
 approved commit and opens the PR that waited for it. A new commit outdates the
 request until the next push or `pr open`. A pending push keeps the workspace.
@@ -596,9 +606,9 @@ rest.
 
 ```sh
 shoal approvals
-shoal approvals --approve <S.N>
-shoal approvals --deny <S.N>
-shoal approvals withdraw <S.N>
+shoal approvals --approve <request>
+shoal approvals --deny <request>
+shoal approvals withdraw <request>
 ```
 
 A command that needs approval returns `approval_pending` with the request
@@ -612,10 +622,10 @@ Unscoped callers decide any request. Approving a resource reserves no capacity.
 ## Links and watches
 
 ```sh
-shoal link pr <number-or-url> assigned
-shoal link ci <run-url> related
-shoal unlink pr [<number-or-url>] assigned
-shoal view [pr <number> | <url>] [--no-comments] [--check '<name>']
+shoal link pr12 assigned               # Or i42, ci2765, r12/pr7 or a URL
+shoal link <run-url> related
+shoal unlink [pr | pr12] assigned
+shoal view [pr12 | <url>] [--no-comments] [--check '<name>']
 shoal watch pr [--timeout <seconds>]
 ```
 
@@ -627,7 +637,8 @@ A link names its relation last:
 
 Each item has one relation. Assigning an item replaces its opened or related
 link. An assigned item refuses another relation until it is unlinked.
-`unlink` without a number unlinks every assigned item of the kind.
+`unlink` with a kind's prefix alone, such as `pr`, unlinks every item of the
+kind under the relation.
 
 A space can have several assigned issues. The first names a new branch and
 gives a new PR its title. Commands that act on the assigned issue need its
@@ -685,14 +696,14 @@ whether Shoal retargeted the PR and gives the rebase command.
 
 ```sh
 shoal ci ls [--pr N]
-shoal view ci <run-url> [--job '<name or ID>']
+shoal view ci2765 [--job '<name or ID>']   # Or the run's URL
 shoal ci rerun [--check '<name>'] [--pr N]
 shoal ci rerun <run-url> [--failed]
 shoal ci cancel [--check '<name>' | <run-url>]
 shoal ci run <workflow> [--input NAME=VALUE] [--branch B]
 ```
 
-`view ci` lists a run's jobs with the log tails of the failed ones. `--job`
+`view ci2765` lists a run's jobs with the log tails of the failed ones. `--job`
 prints one job's whole log, by its name or listed ID, whatever its result.
 
 `ci rerun --check` reruns a failed check on the linked PR's current head.
@@ -717,16 +728,16 @@ approval instead of checks. `shoal view` lists them in `waiting_runs`.
 ```sh
 shoal review request                # Or a space's number or ID, a PR URL, --pr N; --agent A
 shoal review ls                     # Reviews, newest first, with unresolved findings
-shoal view review [<id>]
-shoal watch review [<id>]
+shoal view review[<id>]             # review17, or review for the latest
+shoal watch review[<id>]
 shoal review cancel [<id>]
-shoal thread switch 3.1             # Your edits from now on fix finding 3.1
-shoal send 3.6 "Only on empty input?"  # The reviewer answers in the thread
-shoal thread resolve 3.1 fixed
-shoal thread resolve 3.2 false-positive --reason "The caller checks the length"
-shoal thread resolve 3.3 wont-fix --reason "..."
-shoal thread resolve 3.4 deferred --issue 1240
-shoal thread resolve 3.5 duplicate --of 3.2
+shoal thread switch s3/t1           # Your edits from now on fix finding s3/t1
+shoal send s3/t6 "Only on empty input?"  # The reviewer answers in the thread
+shoal thread resolve s3/t1 fixed
+shoal thread resolve s3/t2 false-positive --reason "The caller checks the length"
+shoal thread resolve s3/t3 wont-fix --reason "..."
+shoal thread resolve s3/t4 deferred --issue 1240
+shoal thread resolve s3/t5 duplicate --of s3/t2
 ```
 
 `review request` asks a reviewer for a review of the committed HEAD.
@@ -798,7 +809,7 @@ shoal send "<text>" [--attach FILE]   # Up: to your coordinator
 shoal send --space <child> "<text>"   # Down: to the agent of a space below
 shoal send --in-chat [--space S] [--attach FILE]  # Your turn's final message
 shoal alert list [--unread]           # Your space's alerts
-shoal alert withdraw <number>         # Take back one you sent, until it is read
+shoal alert withdraw a7               # Take back one you sent, until it is read
 ```
 
 An alert is a one-way notice. It tells someone something without asking, and
@@ -834,9 +845,9 @@ shoal thread forward <thread> [--space <space>] [--note "<text>"] [--unlink]
 shoal thread resolve <thread> answered   # A request: done; any: duplicate --of, withdrawn --reason
 shoal thread resolve <thread> --undo
 shoal thread list [--space <space>] [--state open|resolved|all]
-shoal view thread <thread>
-shoal link thread <S.N> related
-shoal unlink thread <S.N>
+shoal view <thread>
+shoal link s3/t2 related
+shoal unlink s3/t2
 ```
 
 A thread is a conversation between its opener and its holder, the side asked
@@ -850,8 +861,9 @@ opening post is the body, else the thread's name, with the references.
 Nobody hears of an empty thread.
 
 Each post reaches the other side as an alert, which wakes an idle agent, and
-reaches the user as one line. Inside a space, a bare number names a thread of
-that space; give others their full `S.N`.
+reaches the user as one line. Inside a space, `t2`, or a bare `2` where only a
+thread fits, names a thread of that space; give others with their space, as
+`s3/t2`.
 
 You post on the side you took part on, such as the opener's or an earlier
 holder's, and your post reaches that side's current party too. Any other space
@@ -877,7 +889,7 @@ one it replaced.
 `--code`, repeatable, points a post at a file, or some of its lines. The file
 is in the worktree of a space in your scope, or of one your space reads. `--attach` sends a copy instead. The other side receives each
 reference with the lines' snippet. Shoal follows the code as it changes:
-`view thread` shows each reference where its lines are now, or marks it
+`view <thread>` shows each reference where its lines are now, or marks it
 `changed` or `outdated`.
 
 The opener or the holder forwards its role in a thread, down to a space it
@@ -894,7 +906,7 @@ The opener resolves its thread:
 - `withdrawn`, which takes back the holder's unread alerts of the thread.
 
 A space reads the threads it, or a space below it, took part in.
-`link thread` delivers a thread's new posts to your space. A thread that waits
+`link <thread> related` delivers a thread's new posts to your space. A thread that waits
 for its holder keeps the space that opened it from cleanup. The user's
 waiting threads fill the inbox. `shoal done`, and removal, close the threads
 the space opened or holds, and tell the other side. `done --undo` and a
@@ -926,9 +938,9 @@ After a command, Shoal lists the mixed edits it left. `claim` makes edits
 yours, with `--thread` for that thread. `unclaim` makes them someone else's,
 for no thread.
 
-`view thread` shows the edits made for a thread between its posts. A post's
+`view <thread>` shows the edits made for a thread between its posts. A post's
 alert sums up the edits since the sender's last post. `diff --thread`
-prints them, and `--since` those since a post, as `view thread` numbers them.
+prints them, and `--since` those since a post, as `view <thread>` numbers them.
 `send --edits` points a post at edits, as `--code` points at code.
 
 ## Files
@@ -1064,7 +1076,7 @@ shoal branch ls [--merged | --unmerged] [-r REPO]
 shoal branch delete <branch>... [--force] [-r REPO]
 shoal refresh [<workspace>]
 shoal merge [-s <space>]
-shoal merge [pr] <number-or-url> [-X merge|squash|rebase] [--message M] [--auto] [--delete-branch]
+shoal merge [pr | pr12 | <url>] [-X merge|squash|rebase] [--message M] [--auto] [--delete-branch]
 shoal unmerge [-s <workspace>]
 ```
 
@@ -1118,8 +1130,8 @@ default branch lacks.
 `merge` merges a space's work. It merges the one open PR linked as assigned or
 opened, on the forge. Without one, it merges a workspace's committed branch
 into the default branch, locally. Several open PRs, or a chat without one,
-refuse it; closing the PR lets a workspace merge locally. A number, a PR URL
-or `pr` merges that PR, and `pr` alone the assigned one.
+refuse it; closing the PR lets a workspace merge locally. A PR, such as pr12
+or 12, or its URL merges that PR, and `pr` alone the assigned one.
 
 A PR merges by `-X`, else by `[merge] method`, else by the repository's
 default. `--message` sets a squash merge's commit message. `--auto` merges the

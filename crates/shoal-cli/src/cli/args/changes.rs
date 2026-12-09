@@ -8,7 +8,9 @@ use crate::cli::args::space_arg::SpaceArg;
 use crate::forge::numbers::CommentId;
 use crate::{
     agent::Agent,
-    cli::args::{AgentParser, BodyArgs, ConfirmationArgs, ModelArgs, item_input, pull_input},
+    cli::args::{
+        AgentParser, BodyArgs, ConfirmationArgs, ModelArgs, issue_input, item_input, pull_input,
+    },
     reviews::ReviewId,
 };
 use shoal_protocol::protocol::NewBranch;
@@ -210,7 +212,7 @@ pub struct DiffArgs {
     pub workspace: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
-    /// Show the changes made for this thread instead, such as 3.4.
+    /// Show the changes made for this thread instead, such as s3/t4.
     #[arg(long, conflicts_with_all = ["workspace", "ItemSpace"])]
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
     /// Only those made since this post of the thread, numbered as shoal
@@ -381,6 +383,7 @@ pub struct PrRevertArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrEditArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -389,12 +392,14 @@ pub struct PrEditArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrReviewersArgs {
     #[command(flatten)]
     pub item: ItemSelector,
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrCommentArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -408,6 +413,7 @@ pub struct PrCommentArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrReviewArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -416,6 +422,7 @@ pub struct PrReviewArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrReactArgs {
     #[command(flatten)]
     pub reaction: ReactArgs,
@@ -424,6 +431,7 @@ pub struct PrReactArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrReplyArgs {
     /// ID of any comment in the thread, as `shoal view` shows it.
     pub comment: CommentId,
@@ -434,6 +442,7 @@ pub struct PrReplyArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrResolveArgs {
     /// ID of any comment in the thread, as `shoal view` shows it.
     pub comment: CommentId,
@@ -446,6 +455,7 @@ pub struct PrResolveArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrUnresolveArgs {
     /// ID of any comment in the thread, as `shoal view` shows it.
     pub comment: CommentId,
@@ -454,18 +464,21 @@ pub struct PrUnresolveArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrCloseArgs {
     #[command(flatten)]
     pub item: ItemSelector,
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrReopenArgs {
     #[command(flatten)]
     pub item: ItemSelector,
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrUpdateArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -526,6 +539,7 @@ pub struct IssueOpenArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(issue_input)))]
 pub struct IssueEditArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -534,6 +548,7 @@ pub struct IssueEditArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(issue_input)))]
 pub struct IssueCommentArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -547,6 +562,7 @@ pub struct IssueCommentArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(issue_input)))]
 pub struct IssueReactArgs {
     #[command(flatten)]
     pub reaction: ReactArgs,
@@ -555,12 +571,14 @@ pub struct IssueReactArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(issue_input)))]
 pub struct IssueCloseArgs {
     #[command(flatten)]
     pub item: ItemSelector,
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(issue_input)))]
 pub struct IssueReopenArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -611,7 +629,8 @@ pub struct ListArgs {
 
 #[derive(Debug, Args)]
 pub struct ItemSelector {
-    /// Number or URL; defaults to the linked one.
+    /// Its selector, such as i42 or pr42, or a bare number, or its URL;
+    /// defaults to the linked one.
     #[arg(value_parser = item_input)]
     pub item: Option<crate::forge::items::reference::ItemInput>,
     /// Space, a workspace or chat, to use; defaults to the current workspace or

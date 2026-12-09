@@ -63,7 +63,7 @@ fn joining_renumbers_a_space_whose_number_the_hub_holds_and_says_so() {
         .unwrap_or_else(|| panic!("no notice of the renumbering: {alerts}"));
     let message = notice["message"].as_str().unwrap();
     assert!(
-        message.contains(&format!("space {renumbered}")) && message.contains("not 1"),
+        message.contains(&format!("space s{renumbered}")) && message.contains("not s1"),
         "{message}"
     );
 }

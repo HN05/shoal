@@ -1,8 +1,9 @@
 //! Approval requests, which a space's agent makes to the user or its
 //! coordinator, and the decisions on them.
+use crate::item_numbers::ItemKind;
 use crate::space_names::SpaceName;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use std::{fmt, str::FromStr};
 
 use anyhow::{Result, bail, ensure};
@@ -362,7 +363,11 @@ pub struct Released {
 pub struct ApprovalRequest {
     /// The number the user decides it by, its space's and its own; reused
     /// once the request is deleted.
-    #[serde(flatten)]
+    #[serde(
+        flatten,
+        serialize_with = "crate::item_numbers::as_approval::serialize"
+    )]
+    #[schemars(schema_with = "crate::item_numbers::as_approval::schema")]
     pub number: ItemNumber,
     /// Stable identity behind the user-facing number, carried through displayed snapshots.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -902,7 +907,7 @@ impl fmt::Display for Undecided {
         write!(
             f,
             "approval {} for {} is {}",
-            self.0.number,
+            self.0.number.approval(),
             self.0.subject(),
             self.0.status
         )
@@ -991,3 +996,58 @@ impl OutsideReach {
 
 #[cfg(test)]
 mod tests;
+
+/// An approval request as a command names it: its selector, `s3/ap2`, or
+/// inside a space `ap2` or a bare `2`, which name the request 2 of the
+/// caller's own space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ApprovalNumber {
+    Full(ItemNumber),
+    Own(u32),
+}
+
+impl ApprovalNumber {
+    /// The request's full number, given the number of the caller's space,
+    /// which an own number needs.
+    pub fn resolve(self, own: Option<SpaceNumber>) -> anyhow::Result<ItemNumber> {
+        match self {
+            Self::Full(number) => Ok(number),
+            Self::Own(item) => ItemKind::Approval.resolve(None, item, own),
+        }
+    }
+
+    /// Its full number, when it gives the space it is numbered in.
+    pub fn full(&self) -> Option<&ItemNumber> {
+        match self {
+            Self::Full(number) => Some(number),
+            Self::Own(_) => None,
+        }
+    }
+}
+
+impl From<ItemNumber> for ApprovalNumber {
+    fn from(number: ItemNumber) -> Self {
+        Self::Full(number)
+    }
+}
+
+impl std::fmt::Display for ApprovalNumber {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Full(number) => number.approval().fmt(f),
+            Self::Own(item) => ItemKind::Approval.named(None, *item).fmt(f),
+        }
+    }
+}
+
+impl std::str::FromStr for ApprovalNumber {
+    type Err = anyhow::Error;
+
+    fn from_str(text: &str) -> anyhow::Result<Self> {
+        Ok(match ItemKind::Approval.parse(text)? {
+            (Some(space), item) => Self::Full(ItemNumber { space, item }),
+            (None, item) => Self::Own(item),
+        })
+    }
+}

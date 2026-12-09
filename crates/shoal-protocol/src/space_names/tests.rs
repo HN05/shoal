@@ -59,11 +59,20 @@ fn digits_select_a_number_and_other_text_an_id() {
     let parse = |text: &str| text.parse::<SpaceSelector>();
     let id = "0b9c3a52-6f4e-4d8a-9c1e-2f7b5d3a1e09";
     assert_eq!(parse("3").unwrap(), SpaceSelector::Number(3.into()));
+    assert_eq!(parse("s3").unwrap(), SpaceSelector::Number(3.into()));
     assert_eq!(parse(id).unwrap(), SpaceSelector::Id(SpaceId::from(id)));
     assert_eq!(parse("-").unwrap(), SpaceSelector::Previous);
     for neither in ["", "fix-login", "3a", "Fix login"] {
         let refused = parse(neither).unwrap_err().to_string();
-        assert!(refused.contains("number or ID"), "{neither}: {refused}");
+        assert!(
+            refused.contains("is not a selector"),
+            "{neither}: {refused}"
+        );
+    }
+    // A selector of another kind, or a kind spelt out, names the right form.
+    for (other, right) in [("pr3", "s3"), ("space3", "s3")] {
+        let refused = parse(other).unwrap_err().to_string();
+        assert!(refused.contains(right), "{other}: {refused}");
     }
     let number = parse("3").unwrap();
     assert!(number.selects(&SpaceId::from(id), 3.into()));
@@ -96,7 +105,9 @@ fn space_zero_is_selected_by_its_number_or_its_id() {
 fn people_read_a_live_space_by_its_number_and_a_removed_one_by_its_id() {
     let id = SpaceId::from("0b9c3a52-6f4e-4d8a-9c1e-2f7b5d3a1e09");
     let live = SpaceSelector::shown(&id, Some(3.into()));
-    assert_eq!(live.to_string(), "3");
+    assert_eq!(live.to_string(), "s3");
+    // A request carries the digits, which a space's position reads alike.
+    assert_eq!(String::from(live.clone()), "3");
     let removed = SpaceSelector::shown(&id, None);
     assert_eq!(removed.to_string(), id.as_str());
 }

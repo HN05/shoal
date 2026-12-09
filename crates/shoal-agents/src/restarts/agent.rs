@@ -2,6 +2,7 @@
 //! what its restart did.
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_selectors::Selector;
 
 use crate::Agents;
 use crate::agent::Agent;
@@ -82,13 +83,16 @@ fn stopped_reason(space: &Space, running: &RunningAgent) -> Option<String> {
         "{agent} is stopped ({}) and resumes once {}; restore it now with shoal queue start {}",
         protection.cause,
         protection.wakes(),
-        space.number
+        Selector::from(space.number)
     ))
 }
 
 /// The agent `running`, of `space`, runs, or why it cannot restart.
 fn restartable(space: &Space, running: &RunningAgent) -> Result<Agent, String> {
-    let manual = format!("use shoal stop {0} and shoal resume {0}", space.number);
+    let manual = format!(
+        "use shoal stop {0} and shoal resume {0}",
+        Selector::from(space.number)
+    );
     match &running.agent {
         None => Err(format!(
             "execution {} is disconnected; {manual}",

@@ -1,6 +1,7 @@
 //! Reading threads: listing and showing them, waiting for a reply,
 //! linking one to receive its new posts, and which threads wait.
 use crate::{Coordination, daemon::Daemon};
+use shoal_selectors::Selector;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -161,7 +162,8 @@ impl Coordination {
         ensure!(
             changed,
             "thread {number} is {}linked already",
-            if linked { "" } else { "not " }
+            if linked { "" } else { "not " },
+            number = number.thread()
         );
         Ok(thread)
     }
@@ -189,17 +191,23 @@ impl Coordination {
                 .store
                 .read_log(move |read| records::by_item(read, &id, item))
                 .await?
-                .with_context(|| format!("{} has no thread {}.{item}", space.name, space.number))?;
+                .with_context(|| {
+                    format!(
+                        "{} has no thread {}.{item}",
+                        space.name,
+                        Selector::from(space.number)
+                    )
+                })?;
             if !checked {
                 ensure!(
                     self.reads(daemon, caller, &thread).await?,
                     "thread {} is not yours to read",
-                    thread.number
+                    thread.number.thread()
                 );
                 checked = true;
             }
             let answered = (thread.replies_to(after))
-                .with_context(|| format!("thread {} has no post {after}", thread.number))?
+                .with_context(|| format!("thread {} has no post {after}", thread.number.thread()))?
                 .next()
                 .is_some();
             if answered || !thread.is_open() {

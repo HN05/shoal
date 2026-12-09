@@ -209,7 +209,7 @@ fn pull_head_number(workspace: &Workspace) -> Result<PullNumber> {
             Ok(*number)
         }
         Some(MadeFor::Pr(number)) => bail!(
-            "PR #{number} is not assigned to workspace {}; shoal link pr {number} assigned assigns it",
+            "pr{number} is not assigned to workspace {}; shoal link pr{number} assigned assigns it",
             workspace.name
         ),
         _ => bail!(

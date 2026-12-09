@@ -2,6 +2,7 @@
 use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts::Started;
 use anyhow::{Context as _, Result, bail};
+use shoal_selectors::Selector;
 
 use crate::{
     model::{QueueEntry, Space},
@@ -25,7 +26,11 @@ pub(in crate::cli::commands) fn report_started<C: Prints<Started>>(
             match entry.state {
                 QueueState::Queued => queued(space, entry, *waiting),
                 QueueState::Starting | QueueState::Failed => {
-                    format!("Starting chat {}, {}", space.number, space.name)
+                    format!(
+                        "Starting chat {}, {}",
+                        Selector::from(space.number),
+                        space.name
+                    )
                 }
             }
         }
@@ -45,7 +50,7 @@ pub(in crate::cli::commands) fn report_started<C: Prints<Started>>(
 fn queued(space: &Space, entry: &QueueEntry, waiting: usize) -> String {
     format!(
         "Queued chat {}, {} at position {} of {waiting}{}",
-        space.number,
+        Selector::from(space.number),
         space.name,
         entry.position.unwrap_or(waiting),
         crate::client::output::queue::blocked_by(entry)
@@ -82,7 +87,11 @@ pub(in crate::cli::commands) fn report_pooled<C: Prints<Started>>(
 ) -> Result<i32> {
     crate::cli::commands::links::print_warnings(&pooled.warnings);
     let space = &pooled.space;
-    let first = format!("Space {} {} {UNPLACED}", space.number, space.name);
+    let first = format!(
+        "Space {} {} {UNPLACED}",
+        Selector::from(space.number),
+        space.name
+    );
     let text = match &pooled.placement {
         Some(decision) => placement_text(first, decision),
         None => first,

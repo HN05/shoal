@@ -9,6 +9,7 @@ mod target;
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_selectors::Selector;
 
 use crate::{
     caller::Caller, client::connection::CommandPaths, model::QueueEntry, terminal::Session,
@@ -56,7 +57,7 @@ pub async fn here(
     };
     let (mut target, mut session) = steps.awake_session(target, session).await?;
     loop {
-        let number = target.number().to_string();
+        let number = Selector::from(target.number()).to_string();
         if crate::terminal::attach(&number, &session, caller.env).await? {
             return Ok(true);
         }

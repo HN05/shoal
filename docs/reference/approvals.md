@@ -32,7 +32,8 @@ Proposals and pushes are the exception, since their approval carries them out:
 - Git reports a held `git push` as rejected, naming the request. Approval
   runs the push.
 
-Each request has a [number](threads.md#numbers) `S.N`, as threads have.
+Each request has a [number](threads.md#numbers) in its space, which its
+selector names: `s3/ap2`.
 
 ### Who decides
 
@@ -45,8 +46,8 @@ its own comes from the coordinator that acts there, so it goes to the parties
 above that coordinator.
 
 The deciding space's agent is told. It decides the request with
-`shoal approvals --approve <S.N>` or `--deny <S.N>`, or passes it up with
-`shoal approvals --escalate <S.N>`. A request passed up goes to the next such
+`shoal approvals --approve <request>` or `--deny <request>`, or passes it up with
+`shoal approvals --escalate <request>`. A request passed up goes to the next such
 party above.
 
 A deciding space approves a request that a permission governs only where its
@@ -91,11 +92,11 @@ On a terminal, `shoal approvals` opens a picker:
   the list. The outcome or error shows above the key hints, and the list
   updates.
 
-`shoal approvals <S.N>` shows one request the same way. The prompt takes `y`
+`shoal approvals <request>` shows one request the same way. The prompt takes `y`
 to approve or `n` to deny, in either case. Any other input cancels. JSON and
 output that is not a terminal print the records without prompting.
 
-`--approve [S.N]` and `--deny [S.N]` decide a request. Without a number, they
+`--approve [request]` and `--deny [request]` decide a request. Without a number, they
 offer the pending requests to pick from, each with its space, reason and
 settings. A decision applies to the request you were shown: when another
 request took its number meanwhile, the decision is refused.
@@ -115,7 +116,7 @@ other request takes its number. Deciding it is refused.
 
 ### Withdraw a request
 
-`shoal approvals withdraw <S.N>` takes back a pending request that the
+`shoal approvals withdraw <request>` takes back a pending request that the
 requesting space no longer needs, as releasing a lease does for a lease
 request. The request stays listed as `withdrawn`, as an outdated one does. A
 withdrawn issue proposal is deleted instead, as a decided one is.
@@ -177,10 +178,10 @@ registration is removed.
 
 ```sh
 shoal approvals                     # proposals show their labels and description
-shoal approvals --approve 3.4 --title "Fix login timeout" --body-file edited.md
-shoal approvals --deny 3.5 --reason "Not a bug"
-shoal approvals --deny 3.6 --duplicate-of 120     # an existing issue's number or URL
-shoal approvals --deny 3.7 --duplicate-of-approval 3.4
+shoal approvals --approve s3/ap4 --title "Fix login timeout" --body-file edited.md
+shoal approvals --deny s3/ap5 --reason "Not a bug"
+shoal approvals --deny s3/ap6 --duplicate-of 120     # an existing issue: i120, 120 or its URL
+shoal approvals --deny s3/ap7 --duplicate-of-approval s3/ap4
 ```
 
 `--approve` opens the item as the space's agent account. `--title`, `--body`
@@ -316,8 +317,8 @@ reaches the remote.
 
 ```sh
 shoal approvals                     # pushes show the ref, commit and remote
-shoal approvals --approve 12        # pushes it, then opens a PR that waited for it
-shoal approvals --deny 12 --reason "Squash the fixups first"
+shoal approvals --approve s3/ap12   # pushes it, then opens a PR that waited for it
+shoal approvals --deny s3/ap12 --reason "Squash the fixups first"
 ```
 
 Approving runs the push in an operation the daemon starts, as a tracked command

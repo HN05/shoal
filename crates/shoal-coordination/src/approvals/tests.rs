@@ -397,7 +397,7 @@ fn decision_messages_name_the_request_target_and_next_step() {
     request.status = DecisionStatus::Denied;
     let denied = request.decision_message();
     assert!(
-        approved.contains("2.7") && approved.contains("port web"),
+        approved.contains("s2/ap7") && approved.contains("port web"),
         "{approved}"
     );
     assert_ne!(approved, denied);

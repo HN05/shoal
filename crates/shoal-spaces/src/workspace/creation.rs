@@ -351,7 +351,8 @@ impl Spaces {
                 (self.fail_creation(&workspace.id, format!("{error:#}"))).await?;
                 let (name, number) = (&workspace.name, workspace.number);
                 bail!(
-                    "creating the worktree of {name} failed: {error:#}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace"
+                    "creating the worktree of {name} failed: {error:#}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace",
+                    number = shoal_selectors::Selector::from(number)
                 );
             }
         }

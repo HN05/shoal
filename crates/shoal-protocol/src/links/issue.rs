@@ -4,6 +4,7 @@ use std::fmt;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_selectors::Selector;
 
 use crate::{forge::items::reference::ItemRef, space_names::SpaceName};
 
@@ -57,13 +58,13 @@ pub struct Worker {
     pub prs: Vec<ItemRef>,
 }
 
-/// As a refusal or an alert names it: `space 27 "Put agent sleep" (PR
+/// As a refusal or an alert names it: `space s27 "Put agent sleep" (PR
 /// <url>)`.
 impl fmt::Display for Worker {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("space ")?;
         if let Some(number) = self.number {
-            write!(f, "{number} ")?;
+            write!(f, "{} ", Selector::from(number))?;
         }
         write!(f, "\"{}\"", self.name)?;
         if let Some(machine) = &self.machine {

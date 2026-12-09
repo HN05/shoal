@@ -13,7 +13,7 @@ use crate::{
     cli::{
         args::{
             BodyArgs,
-            items::RelationArgs,
+            items::{ItemWord, RelationArgs},
             threads::{CodeArg, OutcomeData},
         },
         context::Context,
@@ -117,12 +117,17 @@ pub(super) async fn open(
     let message = match (review, thread.posts.is_empty()) {
         (Some(review), _) => format!(
             "Thread {number} is a comment of your pending review {review} of {holder}, which it \
-             reaches when you submit it with shoal review submit."
+             reaches when you submit it with shoal review submit.",
+            number = number.thread()
         ),
         (None, true) => format!(
-            "Thread {number} opened with {holder}; post in it with shoal send {number} \"<text>\"."
+            "Thread {number} opened with {holder}; post in it with shoal send {number} \"<text>\".",
+            number = number.thread()
         ),
-        (None, false) => format!("Thread {number} opened with {holder}, with its opening post."),
+        (None, false) => format!(
+            "Thread {number} opened with {holder}, with its opening post.",
+            number = number.thread()
+        ),
     };
     ctx.emit(&message, *thread)?;
     Ok(0)
@@ -153,7 +158,7 @@ pub(super) async fn forward(
     ctx.emit(
         &format!(
             "Thread {} forwarded to {}, who {} it now.",
-            thread.number,
+            thread.number.thread(),
             thread.party(side),
             match side {
                 Side::Opener => "opens",
@@ -176,7 +181,10 @@ pub(super) async fn resolve(
         Some(resolution) => resolution.outcome.describe(),
         None => "reopened".into(),
     };
-    ctx.emit(&format!("Thread {} {settled}.", thread.number), thread)?;
+    ctx.emit(
+        &format!("Thread {} {settled}.", thread.number.thread()),
+        thread,
+    )?;
     Ok(0)
 }
 
@@ -199,8 +207,10 @@ pub(super) fn resolving(
     })
 }
 
+/// Whether `items` names a thread, which a space links as related.
 pub(super) fn selects_thread(items: &RelationArgs) -> bool {
-    items.args.first().is_some_and(|word| word == "thread")
+    let first = items.args.first().map(String::as_str).unwrap_or_default();
+    matches!(first.parse(), Ok(ItemWord::Thread(_)))
 }
 
 pub(super) async fn link<C: Prints<Thread>>(
@@ -209,7 +219,7 @@ pub(super) async fn link<C: Prints<Thread>>(
     linked: bool,
 ) -> Result<i32> {
     refuse_workspace_processes(ctx)?;
-    let number = linked_thread(&items.args, linked)?;
+    let number = linked_thread(items.args.clone(), linked)?;
     let space = ui::select_space(
         ctx,
         ui::maybe_space_of(ctx, items.space).await?,
@@ -221,25 +231,37 @@ pub(super) async fn link<C: Prints<Thread>>(
         false => threads::unlink(&ctx.paths, space, number).await?,
     };
     let message = match linked {
-        true => format!("Linked thread {number}; its new posts reach this space."),
-        false => format!("Unlinked thread {number}."),
+        true => format!(
+            "Linked thread {number}; its new posts reach this space.",
+            number = number.thread()
+        ),
+        false => format!("Unlinked thread {number}.", number = number.thread()),
     };
     ctx.emit(&message, thread)?;
     Ok(0)
 }
 
-fn linked_thread(args: &[String], linked: bool) -> Result<ItemNumber> {
-    let (number, relation) = match args {
-        [_, number, relation] => (number, Some(relation)),
-        [_, number] if !linked => (number, None),
-        _ => bail!("name the thread and its relation: thread <S.N> related"),
+fn linked_thread(args: Vec<String>, linked: bool) -> Result<ItemNumber> {
+    let named = match args.as_slice() {
+        [number] if !linked => number.parse()?,
+        [number, _] => {
+            let items = RelationArgs {
+                args: args.clone(),
+                space: None,
+            };
+            let (_, relation) = items.split()?;
+            ensure!(
+                relation == Relation::Related,
+                "a thread is linked as related (got {relation})"
+            );
+            number.parse()?
+        }
+        _ => bail!("name the thread and its relation: link s3/t2 related"),
     };
-    if let Some(relation) = relation {
-        let related = <Relation as clap::ValueEnum>::from_str(relation, false).ok()
-            == Some(Relation::Related);
-        ensure!(related, "a thread is linked as related (got {relation})");
-    }
-    number.parse()
+    let ItemWord::Thread(number) = named else {
+        bail!("name a thread, such as s3/t2");
+    };
+    number.resolve(None)
 }
 
 /// Its name and opener decide nothing of which spaces it reaches.

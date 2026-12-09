@@ -327,25 +327,60 @@ impl From<ItemRef> for Blocker {
     }
 }
 
+/// What a blocker argument names: a blocker, or the selector of a PR, a CI
+/// run or another repository's issue, which names one only once it
+/// resolves to its URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NamedBlocker {
+    Blocker(Blocker),
+    Resolve(shoal_selectors::Selector),
+}
+
+impl NamedBlocker {
+    /// Where a blocker goes, which takes several kinds, so a selector needs
+    /// its prefix.
+    pub const POSITION: shoal_selectors::Position = shoal_selectors::Position::of(&[
+        shoal_selectors::Kind::Space,
+        shoal_selectors::Kind::Issue,
+        shoal_selectors::Kind::Pr,
+        shoal_selectors::Kind::Ci,
+    ]);
+
+    /// What `input` names: an issue, PR or CI run by its URL or selector,
+    /// a space by its selector, such as `s12`, or a space or queued agent by
+    /// its ID. A selector of another kind, or a bare number, is refused.
+    pub fn parse(input: &str) -> Result<Self> {
+        use shoal_selectors::{Refusal, Selector};
+        if crate::forge::IssueInput::parse(input) == crate::forge::IssueInput::Url {
+            return Ok(Self::Blocker(input.parse::<ItemRef>()?.into()));
+        }
+        Ok(match Self::POSITION.parse(input) {
+            Ok(Selector::Space(number)) => {
+                Self::Blocker(Blocker::Space(Selector::Space(number).to_string()))
+            }
+            Ok(Selector::Issue(item)) if item.repository.is_none() => {
+                Self::Blocker(Blocker::Issue(ItemInput::Number(item.number)))
+            }
+            Ok(selector) => Self::Resolve(selector),
+            // Text that is no selector, such as an ID.
+            Err(Refusal::Malformed(_)) => Self::Blocker(Blocker::Space(input.to_owned())),
+            Err(refusal) => return Err(refusal.into()),
+        })
+    }
+}
+
 impl std::str::FromStr for Blocker {
     type Err = anyhow::Error;
 
-    /// The blocker `input` names: an issue by number or URL, a PR or CI run
-    /// by URL, and otherwise a space by its ID. Unlike every other space
-    /// argument, a bare number here is an issue, never a space's number.
-    fn from_str(input: &str) -> anyhow::Result<Self> {
-        use anyhow::Context as _;
-        if crate::forge::IssueInput::parse(input) == crate::forge::IssueInput::Invalid {
-            return Ok(Self::Space(input.to_owned()));
+    /// The blocker `input` names, which a selector of a PR, a CI run or
+    /// another repository's issue does only once it resolves to its URL.
+    fn from_str(input: &str) -> Result<Self> {
+        match NamedBlocker::parse(input)? {
+            NamedBlocker::Blocker(blocker) => Ok(blocker),
+            NamedBlocker::Resolve(selector) => {
+                anyhow::bail!("{selector} names its blocker by number; name it by its URL")
+            }
         }
-        let item = input
-            .parse::<ItemInput>()
-            .context("a blocker is an issue, PR, CI run or space")?;
-        Ok(match item {
-            ItemInput::Url(url) if url.kind() == LinkKind::Pr => Self::Pr(url),
-            ItemInput::Url(url) if url.kind() == LinkKind::Ci => Self::CiRun(url),
-            issue => Self::Issue(issue),
-        })
     }
 }
 

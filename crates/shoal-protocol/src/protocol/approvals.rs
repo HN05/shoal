@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Target};
-use crate::item_numbers::ItemNumber;
+use crate::approvals::ApprovalNumber;
 use crate::space_names::SpaceSelector;
 
 /// Requests about approval requests and their decisions.
@@ -13,12 +13,12 @@ pub enum ApprovalMethod {
         space: Option<SpaceSelector>,
     },
     ShowApproval {
-        number: ItemNumber,
+        number: ApprovalNumber,
     },
     /// `shown` is the request the user was shown, which a later request
     /// reusing its number does not match.
     DecideApproval {
-        number: ItemNumber,
+        number: ApprovalNumber,
         approve: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shown: Option<Box<crate::approvals::ApprovalRequest>>,
@@ -34,7 +34,7 @@ pub enum ApprovalMethod {
     /// to the user.
     EscalateApproval {
         space: SpaceSelector,
-        number: ItemNumber,
+        number: ApprovalNumber,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shown: Option<Box<crate::approvals::ApprovalRequest>>,
     },
@@ -42,7 +42,7 @@ pub enum ApprovalMethod {
     /// `space`, which its agent no longer needs.
     WithdrawApproval {
         space: SpaceSelector,
-        number: ItemNumber,
+        number: ApprovalNumber,
     },
     /// Whether the `push` permission holds back the push of the workspace's
     /// branch that `shoal pr open` would run.
@@ -137,9 +137,10 @@ impl ApprovalMethod {
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
+            // A request of the caller's own space is on its machine.
             Self::ShowApproval { number }
             | Self::DecideApproval { number, .. }
-            | Self::EscalateApproval { number, .. } => Some(Target::Item(number)),
+            | Self::EscalateApproval { number, .. } => number.full().map(Target::Item),
             Self::ListApprovals { space: Some(space) } | Self::WithdrawApproval { space, .. } => {
                 Some(Target::Space(space))
             }

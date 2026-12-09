@@ -1,6 +1,7 @@
 //! What each request requires of the space it acts on. The daemon runs the
 //! check before the request's handler, and a handler that reads the space
 //! again under a lock judges it by the same check, so both refuse alike.
+use shoal_selectors::Selector;
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -207,7 +208,8 @@ fn setup(space: &Space, busy: bool) -> Verdict {
         WorkspaceState::Preparing | WorkspaceState::Ready | WorkspaceState::Failed if busy => {
             let number = space.number;
             Verdict::Refused(anyhow::anyhow!(
-                "workspace {space} runs work; setup runs once it ends, which shoal stop {number} does"
+                "workspace {space} runs work; setup runs once it ends, which shoal stop {number} does",
+                number = Selector::from(number)
             ))
         }
         WorkspaceState::Preparing | WorkspaceState::Ready | WorkspaceState::Failed => {

@@ -116,7 +116,7 @@ async fn a_busy_request_takes_an_asleep_agents_permit_of_no_higher_priority() {
     assert_eq!(fixture.permits().await, []);
     let (taken, _) = taken(&fixture).await;
     assert_eq!(taken.len(), 1, "{taken:?}");
-    assert!(taken[0].contains("given to space 2"), "{}", taken[0]);
+    assert!(taken[0].contains("given to space s2"), "{}", taken[0]);
 }
 
 /// An asleep agent of a higher priority keeps its permit from a space's

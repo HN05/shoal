@@ -36,7 +36,7 @@ fn ok_in(machine: &Base, id: &str, args: &[&str]) -> Value {
 /// thread with its coordinator; the thread's number there.
 fn ask(machine: &Base, id: &str) -> String {
     let opened = ok_in(machine, id, &["thread", "open", "Which database?"]);
-    let number = opened["number"].as_str().unwrap().to_owned();
+    let number = opened["selector"].as_str().unwrap().to_owned();
     ok_in(machine, id, &["send", &number, "Postgres or SQLite?"]);
     number
 }
@@ -468,7 +468,7 @@ fn a_child_s_thread_reaches_its_coordinator_on_another_machine() {
     let number = ask(&laptop, &child);
     assert_eq!(
         number,
-        format!("{}.1", listed_number(&hub, &child)),
+        format!("s{}/t1", listed_number(&hub, &child)),
         "the hub names the thread as its machine does"
     );
     // The agent's text, as an agent on the child's machine reads it, not
@@ -494,13 +494,13 @@ fn a_coordinator_opens_a_thread_with_its_child_on_another_machine() {
     } = tree_across_machines();
     working(&laptop, &child);
     let open = ["thread", "open", "Which database?", "--space", &child];
-    let number = ok_in(&hub, &coordinator, &open)["number"]
+    let number = ok_in(&hub, &coordinator, &open)["selector"]
         .as_str()
         .unwrap()
         .to_owned();
     assert_eq!(
         number,
-        format!("{}.1", listed_number(&hub, &coordinator)),
+        format!("s{}/t1", listed_number(&hub, &coordinator)),
         "the thread is numbered in its opener's space"
     );
     ok_in(
@@ -537,10 +537,10 @@ fn a_coordinator_reviews_its_child_on_another_machine() {
     ];
     let comment = ok_in(&hub, &coordinator, &open);
     assert_eq!(comment["kind"], "review", "{comment}");
-    let number = comment["number"].as_str().unwrap().to_owned();
+    let number = comment["selector"].as_str().unwrap().to_owned();
     assert_eq!(
         number,
-        format!("{}.1", listed_number(&hub, &child)),
+        format!("s{}/t1", listed_number(&hub, &child)),
         "the comment is numbered in the child, whose machine keeps the review"
     );
     ok_in(&hub, &coordinator, &["send", &number, "Call it retries"]);
@@ -575,7 +575,7 @@ fn submitted_comment(tree: &Tree) -> String {
         "--severity",
         "nit",
     ];
-    let number = ok_in(hub, coordinator, &open)["number"]
+    let number = ok_in(hub, coordinator, &open)["selector"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -588,7 +588,7 @@ fn submitted_comment(tree: &Tree) -> String {
 /// The outcome the laptop records for the thread `number`, none while it
 /// is open.
 fn outcome_on(laptop: &Base, number: &str) -> Value {
-    laptop.ok(&["view", "thread", number])["resolution"]["outcome"].clone()
+    laptop.ok(&["view", number])["resolution"]["outcome"].clone()
 }
 
 #[test]
@@ -693,7 +693,7 @@ fn a_space_moved_to_another_machine_keeps_holding_its_threads_there() {
     let moved = tree.hub.ok(&["move", &holder, "--machine", "laptop"]);
     assert_eq!(moved["failed"], json!([]), "{moved}");
     // Its end on the hub is no removal: it holds the thread there still.
-    let thread = tree.laptop.ok(&["view", "thread", &asked]);
+    let thread = tree.laptop.ok(&["view", &asked]);
     assert!(thread["resolution"].is_null(), "{thread}");
     assert_eq!(thread["holder"]["id"], holder.as_str(), "{thread}");
 }
@@ -725,7 +725,7 @@ fn a_removed_writer_s_pending_review_on_another_machine_is_cancelled() {
         "--severity",
         "nit",
     ];
-    let number = ok_in(hub, coordinator, &open)["number"]
+    let number = ok_in(hub, coordinator, &open)["selector"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -738,7 +738,7 @@ fn a_removed_writer_s_pending_review_on_another_machine_is_cancelled() {
     let reviews = laptop.ok(&["review", "ls", &tree.child]);
     let review = &reviews.as_array().unwrap()[0];
     assert_eq!(review["state"], "cancelled", "{reviews}");
-    let gone = laptop.run(&["view", "thread", &number]);
+    let gone = laptop.run(&["view", &number]);
     assert!(!gone.status.success(), "{}", printed(&gone));
 }
 
@@ -749,7 +749,7 @@ fn a_child_on_another_machine_reads_the_files_its_coordinator_posts_to_it() {
     working(laptop, &tree.child);
     let open = ["thread", "open", "Which layout?", "--space", &tree.child];
     let opened = ok_in(hub, &tree.coordinator, &open);
-    let number = opened["number"].as_str().unwrap().to_owned();
+    let number = opened["selector"].as_str().unwrap().to_owned();
     let mock = hub.root.path().join("mock.txt");
     std::fs::write(&mock, "two columns").unwrap();
     let attach = mock.to_str().unwrap();
@@ -793,23 +793,23 @@ fn the_user_opens_and_a_holder_forwards_threads_to_a_space_on_another_machine() 
     working(&laptop, &child);
     let opened = hub.ok(&["thread", "open", "Which port?", "--space", &child]);
     assert_eq!(
-        opened["number"],
-        format!("{}.1", listed_number(&hub, &child)),
+        opened["selector"],
+        format!("s{}/t1", listed_number(&hub, &child)),
         "the user's thread is numbered in the space it is opened with: {opened}"
     );
-    let number = opened["number"].as_str().unwrap();
+    let number = opened["selector"].as_str().unwrap();
     hub.ok(&["send", number, "8080 or 9090?"]);
     message_with(&laptop, &child, "8080 or 9090?");
 
     let asked = hub.ok(&["thread", "open", "Which cache?", "--space", &coordinator]);
-    let asked = asked["number"].as_str().unwrap();
+    let asked = asked["selector"].as_str().unwrap();
     hub.ok(&["send", asked, "Redis or memcached?"]);
     let forward = ["thread", "forward", asked, "--space", &child];
     ok_in(&hub, &coordinator, &forward);
     message_with(&laptop, &child, "Which cache?");
     ok_in(&laptop, &child, &["send", asked, "Redis"]);
     wait_for("the child's answer in the thread", || {
-        let thread = hub.ok(&["view", "thread", asked]);
+        let thread = hub.ok(&["view", asked]);
         let last = thread["posts"].as_array()?.last()?.clone();
         (last["text"] == "Redis" && last["space"]["id"] == child.as_str()).then_some(())
     });

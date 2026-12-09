@@ -1,6 +1,7 @@
 use crate::execution::recovery;
 use crate::protocol::QueuedLaunches;
 use crate::{executions::StopRequest, state::QueueKind::Restore};
+use shoal_selectors::Selector;
 
 use super::*;
 
@@ -513,7 +514,8 @@ async fn disabling_recovery_leaves_a_daemon_started_load_restore_for_shoal_resto
     let blocked = told(&fixture, AlertKind::RecoveryBlocked);
     assert!(
         (blocked.iter())
-            .any(|message| message.contains(&format!("shoal resume {}", loaded.number))),
+            .any(|message| message
+                .contains(&format!("shoal resume {}", Selector::from(loaded.number)))),
         "{blocked:?}"
     );
 }

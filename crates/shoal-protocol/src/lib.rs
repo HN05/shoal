@@ -23,6 +23,7 @@ pub mod demos;
 pub mod diffs;
 pub mod edits;
 pub mod encoding;
+pub mod entities;
 pub mod env;
 pub mod events;
 pub mod executions;

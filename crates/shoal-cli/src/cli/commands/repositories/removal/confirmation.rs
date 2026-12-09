@@ -1,4 +1,5 @@
 //! What `shoal repo rm` asks the user to confirm.
+use shoal_selectors::Selector;
 use std::path::PathBuf;
 
 use anyhow::{Result, bail};
@@ -110,7 +111,7 @@ fn foreign_worktrees(paths: &[PathBuf]) -> Vec<String> {
 }
 
 fn space_line(space: &SpaceWork) -> String {
-    let named = format!("{} {}", space.number, space.space.name);
+    let named = format!("{} {}", Selector::from(space.number), space.space.name);
     let lost = match (space.space.worktree.is_some(), space.work) {
         (false, _) => Vec::new(),
         (true, None) => vec!["work unknown: its worktree cannot be read".to_owned()],

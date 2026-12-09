@@ -179,7 +179,7 @@ fn link_picks_an_omitted_open_issue_or_pull_request() {
             "7",
         ),
         (
-            vec!["link", "issue", "assigned", "--space", &fixture.id("topic")],
+            vec!["link", "i", "assigned", "--space", &fixture.id("topic")],
             "",
             "34",
         ),
@@ -342,14 +342,7 @@ fn pr_cleanup_can_be_disabled_independently() {
     // Linking does not depend on PR cleanup.
     fixture.add_github_origin();
     fixture.script_github(&github_pr(7, "keep"));
-    fixture.ok(&[
-        "link",
-        "pr",
-        "7",
-        "assigned",
-        "--space",
-        &fixture.id("keep"),
-    ]);
+    fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("keep")]);
     assert_eq!(
         fixture.ok(&["status", &fixture.id("keep")])["workspace"]["links"]["prs"],
         serde_json::json!([{"kind": "pr", "url": "https://github.com/team/project/pull/7",
@@ -460,14 +453,7 @@ fn repository_config_sets_pr_cleanup_over_the_global_default() {
 fn pr_watch_checks_github_state_and_commit_and_survives_restart() {
     let mut fixture = Fixture::with_config(Some("[cleanup.auto]\nenabled=false\n"));
     let workspace = fixture.add("watch");
-    let failed = fixture.run(&[
-        "link",
-        "pr",
-        "56",
-        "assigned",
-        "--space",
-        &fixture.id("watch"),
-    ]);
+    let failed = fixture.run(&["link", "pr56", "assigned", "--space", &fixture.id("watch")]);
     assert!(!failed.status.success());
     assert!(fixture.ok(&["status", &fixture.id("watch")])["pr_cleanup"].is_null());
     git(
@@ -481,7 +467,6 @@ fn pr_watch_checks_github_state_and_commit_and_survives_restart() {
     );
     let failed = fixture.run(&[
         "link",
-        "pr",
         "https://github.com/team/repo/pull/56",
         "assigned",
         "--space",
@@ -493,7 +478,6 @@ fn pr_watch_checks_github_state_and_commit_and_survives_restart() {
         !fixture
             .run(&[
                 "link",
-                "pr",
                 "https://github.com/other/repo/pull/56",
                 "assigned",
                 "--space",
@@ -522,7 +506,6 @@ fn pr_watch_checks_github_state_and_commit_and_survives_restart() {
     write_response(&fixture, "open", &head);
     fixture.ok(&[
         "link",
-        "pr",
         "https://github.com/team/repo/pull/56",
         "assigned",
         "--space",
@@ -550,14 +533,7 @@ fn pr_watch_checks_github_state_and_commit_and_survives_restart() {
         assert_eq!(event["link"]["relation"], "assigned");
         assert_eq!(event["link"]["url"], "https://github.com/team/repo/pull/56");
     }
-    fixture.ok(&[
-        "link",
-        "pr",
-        "56",
-        "assigned",
-        "--space",
-        &fixture.id("watch"),
-    ]);
+    fixture.ok(&["link", "pr56", "assigned", "--space", &fixture.id("watch")]);
     fixture.ok(&["unlink", "pr", "assigned", "--space", &fixture.id("watch")]);
     // Scoped callers can omit the workspace and register by number too.
     fixture.ok(&[
@@ -568,8 +544,7 @@ fn pr_watch_checks_github_state_and_commit_and_survives_restart() {
         support::shoal_binary(),
         "--json",
         "link",
-        "pr",
-        "56",
+        "pr56",
         "assigned",
     ]);
     fixture.restart();
@@ -649,8 +624,7 @@ fn pr_watch_checks_forgejo_merge_and_commits_through_the_api() {
     );
     fixture.ok(&[
         "link",
-        "pr",
-        "56",
+        "pr56",
         "assigned",
         "--space",
         &fixture.id("forgejo-watch"),
@@ -676,14 +650,7 @@ fn pr_wait_wakes_for_failed_ci_reviews_and_conflicts_with_own_scope() {
     responses.insert(runs, answer);
     // Linked before its finding, which its watch then reports.
     fixture.script_github(&responses);
-    fixture.ok(&[
-        "link",
-        "pr",
-        "7",
-        "assigned",
-        "--space",
-        &fixture.id("watch"),
-    ]);
+    fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("watch")]);
     responses.insert(
         "GET repos/team/project/pulls/7/comments?per_page=100&page=1".into(),
         serde_json::json!({"body": [{"id":1,"body":"review finding","user":{"login":"bot"}}]}),
@@ -775,14 +742,7 @@ fn a_newer_pr_wait_supersedes_the_older_one_without_taking_its_updates() {
     fixture.script_github(&responses);
     // Lookups after linking hold until released, so the first wait is still polling when
     // the second starts.
-    fixture.ok(&[
-        "link",
-        "pr",
-        "7",
-        "assigned",
-        "--space",
-        &fixture.id("waits"),
-    ]);
+    fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("waits")]);
     responses.insert(
         "GET repos/team/project/issues/7/comments?per_page=100&page=1".into(),
         serde_json::json!({"body": [{"id":1,"node_id":"IC_1","body":"review"}]}),
@@ -855,14 +815,7 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
     };
     // Linked before their comments, which their watches then report.
     write_issue(&fixture, 1, None);
-    fixture.ok(&[
-        "link",
-        "pr",
-        "7",
-        "assigned",
-        "--space",
-        &fixture.id("items"),
-    ]);
+    fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("items")]);
     fixture.ok(&[
         "link",
         "https://github.com/team/project/issues/1",
@@ -887,7 +840,7 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
         filtered["updates"][0]["url"],
         "https://github.com/team/project/pull/7"
     );
-    let issue = fixture.ok(&["watch", "issue", "--space", &fixture.id("items")]);
+    let issue = fixture.ok(&["watch", "i", "--space", &fixture.id("items")]);
     assert_eq!(
         issue["updates"][0]["url"],
         "https://github.com/team/project/issues/1"
@@ -906,14 +859,7 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
     assert_eq!(direct["updates"].as_array().unwrap().len(), 1);
     assert!(
         !fixture
-            .run(&[
-                "unlink",
-                "issue",
-                "2",
-                "assigned",
-                "--space",
-                &fixture.id("items")
-            ])
+            .run(&["unlink", "i2", "assigned", "--space", &fixture.id("items")])
             .status
             .success()
     );
@@ -940,8 +886,7 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
         binary,
         "--json",
         "unlink",
-        "issue",
-        "1",
+        "i1",
         "assigned",
     ]);
     let inspection = fixture.ok(&["status", &fixture.id("items")]);
@@ -951,7 +896,7 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
         "https://github.com/team/project/pull/7"
     );
     write_issue(&fixture, 2, Some("unlinked issue"));
-    let explicit = fixture.ok(&["watch", "issue", "2", "--space", &fixture.id("items")]);
+    let explicit = fixture.ok(&["watch", "i2", "--space", &fixture.id("items")]);
     assert_eq!(
         explicit["updates"][0]["url"],
         "https://github.com/team/project/issues/2"
@@ -960,14 +905,7 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
     assert_eq!(inspection["issues"], serde_json::json!([]));
     assert!(inspection["completion"].is_null());
     write_issue(&fixture, 1, Some("relink"));
-    fixture.ok(&[
-        "link",
-        "issue",
-        "1",
-        "assigned",
-        "--space",
-        &fixture.id("items"),
-    ]);
+    fixture.ok(&["link", "i1", "assigned", "--space", &fixture.id("items")]);
     fixture.ok(&["unlink", "assigned", "--space", &fixture.id("items")]);
     assert_eq!(
         fixture.ok(&["status", &fixture.id("items")])["issues"],
@@ -997,7 +935,7 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
         serde_json::json!({"body": [{"id": 2, "node_id": "IC_2", "body": "PR comment"}]}),
     );
     fixture.script_github(&fork);
-    let explicit = fixture.ok(&["watch", "pr", "7", "--space", &fixture.id("items")]);
+    let explicit = fixture.ok(&["watch", "pr7", "--space", &fixture.id("items")]);
     assert_eq!(explicit["updates"].as_array().unwrap().len(), 1);
     assert!(fixture.ok(&["status", &fixture.id("items")])["pr_cleanup"].is_null());
     assert!(
@@ -1046,7 +984,7 @@ fn watch_explicit_forgejo_fork_pr_without_linking_or_checkout() {
         &format!("repos/team/repo/commits/{sha}/status?limit=50"),
         &serde_json::json!({"total_count": 1, "statuses": [{"context": "rust", "status": "success"}]}),
     );
-    let watched = fixture.ok(&["watch", "pr", "7", "--space", &fixture.id("items")]);
+    let watched = fixture.ok(&["watch", "pr7", "--space", &fixture.id("items")]);
     let updates = watched["updates"].as_array().unwrap();
     assert_eq!(updates.len(), 2);
     assert_eq!(updates[0]["kind"], "comment");
@@ -1101,21 +1039,20 @@ fn watch_forgejo_issue_reports_comments_closure_and_reopening() {
     comments(serde_json::json!([]));
     fixture.ok(&[
         "link",
-        "issue",
-        "8",
+        "i8",
         "assigned",
         "--space",
         &fixture.id("issue-watch"),
     ]);
     comments(serde_json::json!([{"id": 1, "body": "first comment"}]));
-    let first = fixture.ok(&["watch", "issue", "--space", &fixture.id("issue-watch")]);
+    let first = fixture.ok(&["watch", "i", "--space", &fixture.id("issue-watch")]);
     assert_eq!(first["updates"][0]["kind"], "comment");
     state("closed");
     let closed = fixture.ok(&["watch", "--space", &fixture.id("issue-watch")]);
     assert_eq!(closed["updates"].as_array().unwrap().len(), 1);
     assert_eq!(closed["updates"][0]["kind"], "closed");
     state("open");
-    let reopened = fixture.ok(&["watch", "issue", "8", "--space", &fixture.id("issue-watch")]);
+    let reopened = fixture.ok(&["watch", "i8", "--space", &fixture.id("issue-watch")]);
     assert_eq!(reopened["updates"][0]["kind"], "reopened");
     assert!(fixture.ok(&["status", &fixture.id("issue-watch")])["completion"].is_null());
 }
@@ -1155,7 +1092,7 @@ fn pr_wait_reads_forgejo_ci_and_conflicts_from_the_api() {
             {"context": "rust", "status": "failure"}, {"context": "gate", "status": "pending"}
         ]}),
     );
-    fixture.ok(&["link", "pr", "7", "assigned", "--space", &fixture.id("api")]);
+    fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("api")]);
     let watched = fixture.ok(&["watch", "pr", "--space", &fixture.id("api")]);
     let updates = watched["updates"].as_array().unwrap();
     assert_eq!(
@@ -1222,14 +1159,7 @@ fn pr_wait_reports_forgejo_reviews_when_the_ci_lookup_fails() {
     script_api(home, &status, &checks("pending"));
     // Linked before its review, which its watch then reports.
     script_api(home, reviews, &serde_json::json!([]));
-    fixture.ok(&[
-        "link",
-        "pr",
-        "7",
-        "assigned",
-        "--space",
-        &fixture.id("watch"),
-    ]);
+    fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("watch")]);
     script_api(home, reviews, &review("A finding"));
     let first = fixture.ok(&["watch", "pr", "--space", &fixture.id("watch")]);
     // The passing check waits for rust.
@@ -1469,22 +1399,8 @@ fn view_shows_linked_items_with_status_and_discussion() {
     });
     responses.extend(views.as_object().unwrap().clone());
     fixture.script_github(&responses);
-    fixture.ok(&[
-        "link",
-        "issue",
-        "3",
-        "assigned",
-        "--space",
-        &fixture.id("view"),
-    ]);
-    fixture.ok(&[
-        "link",
-        "pr",
-        "7",
-        "assigned",
-        "--space",
-        &fixture.id("view"),
-    ]);
+    fixture.ok(&["link", "i3", "assigned", "--space", &fixture.id("view")]);
+    fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("view")]);
 
     let views = fixture.ok(&["view", "--space", &fixture.id("view")]);
     let views = views.as_array().unwrap();
@@ -1543,10 +1459,10 @@ fn view_shows_linked_items_with_status_and_discussion() {
     assert_eq!(brief.as_array().unwrap().len(), 1);
     assert!(brief[0].get("reviews").is_none());
 
-    let text = fixture.run(&["view", "pr", "7", "--space", &fixture.id("view")]);
+    let text = fixture.run(&["view", "pr7", "--space", &fixture.id("view")]);
     assert!(text.status.success());
     let text = String::from_utf8_lossy(&text.stdout);
-    assert!(text.contains("PR #7: Fix crash"), "{text}");
+    assert!(text.contains("pr7: Fix crash"), "{text}");
     assert!(text.contains("Branch:   view → main"), "{text}");
     assert!(text.contains(", auto-merge (rebase)"), "{text}");
     assert!(
@@ -1574,10 +1490,10 @@ esac
     let rows = fs::read_to_string(root.join("view-rows")).unwrap();
     assert_eq!(rows.lines().count(), 2, "{rows}");
     assert!(
-        rows.contains("Issue") && rows.contains("#3  Crash") && rows.contains("#7"),
+        rows.contains("Issue") && rows.contains("i3   Crash") && rows.contains("pr7"),
         "{rows}"
     );
-    assert!(transcript.contains("PR #7: Fix crash"), "{transcript}");
+    assert!(transcript.contains("pr7: Fix crash"), "{transcript}");
     assert!(!transcript.contains("Same here"), "{transcript}");
 
     // `--web` opens the selected items in the browser and prints each URL,
@@ -1608,14 +1524,7 @@ cat "$HOME/release" > /dev/null
             .unwrap_or(0)
     };
     let mut web = fixture.command();
-    web.args([
-        "view",
-        "issue",
-        "3",
-        "--web",
-        "--space",
-        &fixture.id("view"),
-    ]);
+    web.args(["view", "i3", "--web", "--space", &fixture.id("view")]);
     let (output, transcript) = fixture.terminal_command(&mut web, "", true);
     assert!(output.status.success(), "{transcript}");
     let issue = "https://github.com/team/project/issues/3";
@@ -1626,8 +1535,7 @@ cat "$HOME/release" > /dev/null
     web.args([
         "--json",
         "view",
-        "pr",
-        "7",
+        "pr7",
         "--web",
         "--space",
         &fixture.id("view"),
@@ -1659,14 +1567,7 @@ cat "$HOME/release" > /dev/null
     let missing = fixture
         .command()
         .env("PATH", &nothing)
-        .args([
-            "view",
-            "issue",
-            "3",
-            "--web",
-            "--space",
-            &fixture.id("view"),
-        ])
+        .args(["view", "i3", "--web", "--space", &fixture.id("view")])
         .output()
         .unwrap();
     assert!(!missing.status.success(), "{}", printed(&missing));
@@ -1688,14 +1589,7 @@ cat "$HOME/release" > /dev/null
     assert!(!scoped.status.success());
 
     // An unreadable item reports its error and fails the command.
-    let missing = fixture.run(&[
-        "--json",
-        "view",
-        "issue",
-        "9",
-        "--space",
-        &fixture.id("view"),
-    ]);
+    let missing = fixture.run(&["--json", "view", "i9", "--space", &fixture.id("view")]);
     assert_eq!(missing.status.code(), Some(1));
     let missing: Value = serde_json::from_slice(&missing.stdout).unwrap();
     assert!(
@@ -1779,25 +1673,11 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
     };
     for &(number, head_branch, base) in lower_prs {
         write_pr(number, "Open", head_branch, base);
-        let number = number.to_string();
-        fixture.ok(&[
-            "link",
-            "pr",
-            &number,
-            "assigned",
-            "--space",
-            &fixture.id("lower"),
-        ]);
+        let pull = format!("pr{number}");
+        fixture.ok(&["link", &pull, "assigned", "--space", &fixture.id("lower")]);
     }
     write_pr(2, "Open", "upper", upper_base);
-    fixture.ok(&[
-        "link",
-        "pr",
-        "2",
-        "assigned",
-        "--space",
-        &fixture.id("upper"),
-    ]);
+    fixture.ok(&["link", "pr2", "assigned", "--space", &fixture.id("upper")]);
     fixture.restart();
     assert_eq!(
         fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_workspace"]["name"],
@@ -1913,22 +1793,8 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
         };
     write_pr(&fixture, 1, "open", "lower", "main", head.trim());
     write_pr(&fixture, 2, "open", "upper", "lower", head.trim());
-    fixture.ok(&[
-        "link",
-        "pr",
-        "1",
-        "assigned",
-        "--space",
-        &fixture.id("lower"),
-    ]);
-    fixture.ok(&[
-        "link",
-        "pr",
-        "2",
-        "assigned",
-        "--space",
-        &fixture.id("upper"),
-    ]);
+    fixture.ok(&["link", "pr1", "assigned", "--space", &fixture.id("lower")]);
+    fixture.ok(&["link", "pr2", "assigned", "--space", &fixture.id("upper")]);
     fs::write(
         root.join(".config/shoal/config.toml"),
         "[cleanup.auto]\nenabled=false\n[cleanup.pr]\nenabled=false\n",
@@ -2180,8 +2046,7 @@ fn a_chat_requests_the_review_of_its_linked_pr() {
     assert!(!output.status.success(), "{}", printed(&output));
     let link = [
         "link",
-        "pr",
-        "7",
+        "pr7",
         "assigned",
         "--space",
         &fixture.id("planning"),

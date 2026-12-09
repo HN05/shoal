@@ -118,12 +118,12 @@ impl Row {
     /// last since it holds colons itself; a workspace row is its ID.
     fn id(&self) -> String {
         match self {
-            Self::Thread { number, space } => format!("thread:{space}:{number}"),
+            Self::Thread { number, space } => format!("thread:{space}:{}", row_number(*number)),
             Self::Approval {
                 number,
                 created_at,
                 workspace,
-            } => format!("approval:{workspace}:{number}:{created_at}"),
+            } => format!("approval:{workspace}:{}:{created_at}", row_number(*number)),
             Self::NeedsInput(workspace) => format!("needs-input:{workspace}"),
             Self::Failed(workspace) => format!("failed:{workspace}"),
             Self::Blocked(space) => format!("blocked:{space}"),
@@ -164,7 +164,7 @@ impl Row {
         }
         let (space, detail) = rest.split_once(':').unwrap_or((rest, ""));
         let space = SpaceId::from(space.to_owned());
-        let number = || detail.parse().context("picker returned an invalid row");
+        let number = || parse_row_number(detail).context("picker returned an invalid row");
         Ok(match kind {
             "thread" => Self::Thread {
                 number: number()?,
@@ -174,7 +174,7 @@ impl Row {
                 let (number, created_at) = detail.split_once(':').unwrap_or((detail, ""));
                 let invalid = || anyhow::anyhow!("picker returned an invalid row");
                 Self::Approval {
-                    number: number.parse().map_err(|_| invalid())?,
+                    number: parse_row_number(number).ok_or_else(invalid)?,
                     created_at: created_at.parse().map_err(|_| invalid())?,
                     workspace: space,
                 }
@@ -353,3 +353,17 @@ async fn elsewhere_rows(ctx: &Context, palette: Palette) -> Entries {
 
 #[cfg(test)]
 mod tests;
+
+/// A thread's or approval request's number in a row's ID: `S.N`, which
+/// [`parse_row_number`] reads back.
+fn row_number(number: ItemNumber) -> String {
+    format!("{}.{}", number.space.get(), number.item)
+}
+
+fn parse_row_number(text: &str) -> Option<ItemNumber> {
+    let (space, item) = text.split_once('.')?;
+    Some(ItemNumber {
+        space: space.parse().ok()?,
+        item: item.parse().ok()?,
+    })
+}

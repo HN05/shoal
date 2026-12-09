@@ -1,5 +1,6 @@
 //! `shoal queue start` and `cancel`.
 use anyhow::{Result, ensure};
+use shoal_selectors::Selector;
 
 use super::selection::{self, Selected, Target};
 use crate::client::output::queue::Granted;
@@ -94,7 +95,9 @@ async fn grant_pooled<C: Prints<Granted>>(
     };
     let message = format!(
         "Starting space {} {} on machine {}",
-        granted.number, granted.name, granted.machine
+        Selector::from(granted.number),
+        granted.name,
+        granted.machine
     );
     ctx.emit(&message, granted)?;
     Ok(0)
@@ -187,7 +190,8 @@ async fn cancel_pooled<C: Prints<PooledEntry>>(
     crate::client::queue::cancel_pooled(&ctx.paths, selector).await?;
     let message = format!(
         "Took space {} {} out of the hub's pool",
-        space.number, space.name
+        Selector::from(space.number),
+        space.name
     );
     ctx.emit(&message, space)?;
     Ok(0)

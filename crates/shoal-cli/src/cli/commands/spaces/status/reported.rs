@@ -3,6 +3,7 @@
 //! it.
 use anyhow::Result;
 use shoal_protocol::{status::ReportedStatus, time::UnixTime};
+use shoal_selectors::Selector;
 
 use crate::cli::{
     args::space::StatusArgs,
@@ -35,7 +36,7 @@ fn text(reported: &ReportedStatus, palette: Palette) -> String {
         true => writeln!(out, "Machine:       none yet, it waits in the hub's pool"),
         false => writeln!(out, "Machine:       {}", reported.machine.label()),
     }
-    writeln!(out, "Number:        {}", space.number);
+    writeln!(out, "Number:        {}", Selector::from(space.number));
     if let Some(repository) = &space.repository {
         writeln!(out, "Repository:    {}", repository.name);
     }
@@ -47,11 +48,16 @@ fn text(reported: &ReportedStatus, palette: Palette) -> String {
     }
     progress::render_section(out, space.progress.as_ref(), palette);
     for thread in &space.threads {
-        writeln!(out, "Thread {}:  {}", thread.number, thread.one_line());
+        writeln!(
+            out,
+            "Thread {}:  {}",
+            thread.number.thread(),
+            thread.one_line()
+        );
     }
     for request in &space.approvals {
         let about = crate::cli::commands::approvals::about(request);
-        writeln!(out, "Approval {}:  {about}", request.number);
+        writeln!(out, "Approval {}:  {about}", request.number.approval());
     }
     let note = match reported.pooled {
         true => POOLED.to_owned(),

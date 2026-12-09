@@ -7,9 +7,9 @@ shoal progress "Reproduced; the cause is the 5-second query limit"  # Set the st
 shoal progress                                                     # Show the status line and steps
 shoal progress --space 4                                           # Another workspace or chat
 shoal progress --steps < plan.md                                   # Replace the steps (empty input clears them)
-shoal progress --add-blocker 1468 --reason "CI runner is down"     # Record what blocks the space
+shoal progress --add-blocker i1468 --reason "CI runner is down"    # Record what blocks the space
 shoal progress --add-blocker <id> --step 3 --reason "Needs the API" # Record what blocks step 3
-shoal progress --add-blocker 12 --issue 42 --reason "Needs the API" # Hold back assigned issue #42
+shoal progress --add-blocker pr12 --issue 42 --reason "Needs the API" # Hold back assigned issue #42
 shoal progress --remove-blocker 1468 [--step 3]                    # Remove one
 ```
 

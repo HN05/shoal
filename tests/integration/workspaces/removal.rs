@@ -150,7 +150,7 @@ fn restore_refuses_a_live_space_and_keeps_its_stopped_work() {
     let refused = fixture.run(&["restore", &fixture.id("stopped")]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     let error = String::from_utf8_lossy(&refused.stderr);
-    let resume = format!("shoal resume {}", stopped["number"]);
+    let resume = format!("shoal resume s{}", stopped["number"]);
     assert!(error.contains(&resume), "{error}");
     let listed = fixture.ok(&["resume"]);
     assert_eq!(listed["spaces"][0]["saved"]["commands"], 1, "{listed}");

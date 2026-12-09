@@ -1106,7 +1106,7 @@ async fn naming_outside_edits_refuses_their_spaces_together() {
     let mut numbers = Vec::new();
     for id in &outside {
         let number = manager.spaces.space_by_id(id).await.unwrap().number;
-        numbers.push(format!("{number}.1").parse().unwrap());
+        numbers.push(format!("{}.1", number.get()).parse().unwrap());
     }
     let named = manager
         .coordination

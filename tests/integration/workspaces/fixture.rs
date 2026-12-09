@@ -612,7 +612,7 @@ pub(crate) fn ask(fixture: &Fixture, workspace: &str, name: &str, post: &[&str])
     let opened = scoped_command(fixture, workspace, &["thread", "open", name]);
     assert!(opened.status.success(), "{}", printed(&opened));
     let opened: Value = serde_json::from_slice(&opened.stdout).unwrap();
-    let number = opened["number"].as_str().unwrap().to_owned();
+    let number = opened["selector"].as_str().unwrap().to_owned();
     let posted = scoped_command(fixture, workspace, &[&["send", &number][..], post].concat());
     assert!(posted.status.success(), "{}", printed(&posted));
     serde_json::from_slice(&posted.stdout).unwrap()

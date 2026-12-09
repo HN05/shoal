@@ -74,7 +74,7 @@ fn the_assigned_issue_lists_each_blocker_once_and_the_blocking_pr_the_issue() {
         [
             (format!("- {}: Needs the API", pr(5)).as_str(), true),
             (
-                "- Space 12 (api &lt;!-- x): Needs the API <!-- shoal:space space-id -->",
+                "- Space s12 (api &lt;!-- x): Needs the API <!-- shoal:space space-id -->",
                 false
             ),
             (

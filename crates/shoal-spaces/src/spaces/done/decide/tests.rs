@@ -96,7 +96,10 @@ fn done_leaves_the_agent_nothing_to_restore() {
 #[test]
 fn done_that_only_closed_threads_names_them_to_the_coordinator() {
     let recorded = Recorded {
-        closed: vec!["4.2".parse().unwrap()],
+        closed: vec![shoal_protocol::item_numbers::ItemNumber {
+            space: 4.into(),
+            item: 2,
+        }],
         ..Recorded::default()
     };
 
@@ -108,7 +111,7 @@ fn done_that_only_closed_threads_names_them_to_the_coordinator() {
     });
     let message = notice.map(|notice| notice.message.as_str());
     assert!(
-        message.is_some_and(|message| message.contains("closed thread 4.2")),
+        message.is_some_and(|message| message.contains("closed thread s4/t2")),
         "{follow_ups:#?}"
     );
 }

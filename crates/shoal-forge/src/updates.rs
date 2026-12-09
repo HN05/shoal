@@ -282,7 +282,7 @@ impl Snapshot {
             (_, state @ (Failed | Finished | Cancelled)) => (
                 UpdateKind::CiCompleted,
                 format!(
-                    "Run {state}{}; read it with shoal view ci {url}",
+                    "Run {state}{}; read it with shoal view {url}",
                     failed_jobs_text(&next.failed_jobs)
                 ),
             ),

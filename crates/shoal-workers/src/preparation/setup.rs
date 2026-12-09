@@ -1,6 +1,7 @@
 //! Running a workspace's setup and post-setup hook in an operation.
 use anyhow::{Result, ensure};
 use shoal_protocol::{hub::Machine, recovery::ReconcileOptions, space_names::SpaceSelector};
+use shoal_selectors::Selector;
 
 use super::{FailedSetup, Frontend, Settling, follow, unsettled, unverified};
 use crate::{
@@ -270,7 +271,8 @@ pub async fn ignore_failure(paths: &CommandPaths, workspace: &Workspace) -> Resu
         reports
             .iter()
             .all(|r| r.workspace.state == WorkspaceState::Ready),
-        "setup of {name} cannot be skipped: {issues}; stop its processes with `shoal stop {number}`, then retry"
+        "setup of {name} cannot be skipped: {issues}; stop its processes with `shoal stop {number}`, then retry",
+        number = Selector::from(number)
     );
     Ok(())
 }

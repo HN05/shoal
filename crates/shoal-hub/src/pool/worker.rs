@@ -3,6 +3,7 @@
 //! have yet to start, gives back the jobs it cannot start, bids for the
 //! starts its admission picked, reads the starts the hub offers its queue,
 //! and claims the next CI job it has room for.
+use shoal_selectors::Selector;
 use std::{collections::HashMap, sync::Arc};
 
 use anyhow::Result;
@@ -461,7 +462,8 @@ impl Hub {
     ) -> Result<()> {
         let message = format!(
             "The pooled start of space {} {} could not start on the machine that claimed it, so it left the hub's pool: {error:#}",
-            task.number, task.name
+            Selector::from(task.number),
+            task.name
         );
         self.tell_above(daemon, task, message).await
     }

@@ -10,7 +10,7 @@ use crate::client::assignments;
 use crate::client::output::items::Registered;
 use crate::{
     cli::{
-        args::items::{ItemArgs, RelationArgs},
+        args::items::{ItemArgs, ItemWord, NamedItem, RelationArgs},
         client,
         context::Context,
         ui::{self, Acting},
@@ -23,14 +23,45 @@ use crate::{
     model::{ReadyMarks, Relation, ReviewMark},
     protocol::{ItemContext, RepoTarget},
 };
-use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
+use shoal_protocol::{entities::Entity, links::issue::Claim, space_names::SpaceSelector};
+
+/// The issues, PRs or CI runs `items` names: one item, the linked items of
+/// a kind, or every linked item when it names none.
+pub(super) async fn selection(ctx: &Context, items: &ItemArgs) -> Result<Selection> {
+    Ok(match &items.item {
+        None => Selection::default(),
+        Some(ItemWord::Kind(kind)) => Selection {
+            kind: Some(*kind),
+            input: None,
+        },
+        Some(ItemWord::Item(item)) => Selection {
+            kind: Some(item.kind),
+            input: Some(item_input(ctx, item).await?),
+        },
+        Some(ItemWord::Review(_)) => bail!("a review is not an issue, PR or CI run"),
+        Some(ItemWord::Thread(_)) => bail!("a thread is not an issue, PR or CI run"),
+    })
+}
+
+/// What names `item` in a request: its number in the repository the
+/// command acts in, else the URL the daemon resolves its selector to.
+pub(super) async fn item_input(ctx: &Context, item: &NamedItem) -> Result<ItemInput> {
+    let (Some(_), Some(selector)) = (item.repository, item.selector()) else {
+        return Ok(item.input.clone());
+    };
+    let resolved = crate::client::spaces::resolve(&ctx.paths, selector, None).await?;
+    match resolved.entity {
+        Entity::Item { url } => Ok(ItemInput::Url(url)),
+        _ => bail!("{selector} names no issue, PR or CI run"),
+    }
+}
 
 pub(super) async fn select(
     ctx: &Context,
     items: ItemArgs,
     acting: &Acting,
 ) -> Result<(SpaceSelector, Selection)> {
-    let selection = items.selection()?;
+    let selection = selection(ctx, &items).await?;
     let space = ui::select_space(
         ctx,
         ui::maybe_space_of(ctx, items.space).await?,
@@ -48,7 +79,7 @@ pub(super) async fn in_context(
     items: ItemArgs,
     repo: Option<String>,
 ) -> Result<(RepoTarget, Selection)> {
-    let selection = items.selection()?;
+    let selection = selection(ctx, &items).await?;
     let input = selection.input.as_ref();
     let reading =
         super::items::in_context(|target| crate::client::forge_reads::number_kind(target, 1));
@@ -136,7 +167,7 @@ pub(super) async fn link(
     yes: bool,
 ) -> Result<i32> {
     let (items, relation) = items.split()?;
-    let selected = items.selection()?;
+    let selected = selection(ctx, &items).await?;
     ensure!(
         selected.input.is_some() || ctx.interactive(),
         "link needs an issue or PR number, or an issue, PR or CI run URL"
@@ -255,7 +286,7 @@ pub(super) async fn watch(
     timeout: Option<u64>,
     resumed: bool,
 ) -> Result<i32> {
-    let selection = items.selection()?;
+    let selection = selection(ctx, &items).await?;
     // An unknown repository is refused before a picker asks for the space.
     let repository = match repo {
         Some(repo) => Some(super::items::named_repository(ctx, &repo).await?.id),

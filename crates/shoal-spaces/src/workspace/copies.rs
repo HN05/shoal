@@ -146,7 +146,7 @@ impl Spaces {
             .with_context(|| {
                 format!(
                     "copying {}'s files into {} again failed; shoal restore {} --checkpoint {} returns it to what it held",
-                    source.name, workspace.name, workspace.number, kept.number
+                    source.name, workspace.name, shoal_selectors::Selector::from(workspace.number), kept.number
                 )
             })?;
         self.record_copy_checkpoint(daemon, workspace, source).await

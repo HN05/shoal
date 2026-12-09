@@ -1,4 +1,5 @@
 //! Requests that launch agents, and what a launch answers.
+use shoal_selectors::Selector;
 use std::path::PathBuf;
 
 use schemars::JsonSchema;
@@ -126,7 +127,7 @@ impl LaunchAnswer {
             Self::Launched(launched) => Ok(*launched),
             Self::Pooled(pooled) => anyhow::bail!(
                 "space {} waits in the hub's pool for a machine to claim it",
-                pooled.space.number
+                Selector::from(pooled.space.number)
             ),
         }
     }

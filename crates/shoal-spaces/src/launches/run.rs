@@ -143,7 +143,7 @@ impl Spaces {
         let space = SpaceSelector::id(id);
         if let Err(error) = daemon.links().link_related_run(&space, &run, caller).await {
             warnings.push(format!(
-                "could not link {run}: {error:#}; link it with shoal link ci {run} related"
+                "could not link {run}: {error:#}; link it with shoal link {run} related"
             ));
         }
     }

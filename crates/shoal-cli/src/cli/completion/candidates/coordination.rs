@@ -3,6 +3,7 @@
 //! attached files, and blockers and what new ones name.
 use anyhow::Result;
 use clap_complete::engine::CompletionCandidate;
+use shoal_selectors::Selector;
 
 use super::super::decorate::Target;
 use crate::client::connection::CommandPaths;
@@ -27,7 +28,7 @@ pub(super) async fn approval_requests(paths: &CommandPaths) -> Result<Vec<Comple
         .iter()
         .filter(|r| r.status == DecisionStatus::Pending)
         .map(|r| {
-            CompletionCandidate::new(r.number.to_string())
+            CompletionCandidate::new(r.number.approval().to_string())
                 .help(Some(crate::cli::commands::approval_summary(r).into()))
         })
         .collect())
@@ -41,7 +42,7 @@ pub(super) async fn threads(paths: &CommandPaths) -> Result<Vec<CompletionCandid
     Ok(threads
         .iter()
         .map(|thread| {
-            CompletionCandidate::new(thread.number.to_string())
+            CompletionCandidate::new(thread.number.thread().to_string())
                 .help(Some(crate::cli::commands::thread_summary(thread).into()))
         })
         .collect())
@@ -190,7 +191,7 @@ pub(in crate::cli::completion) fn blocking_space_candidates(
     (spaces.iter())
         .filter(|space| Some(&space.id) != blocked)
         .map(|space| {
-            let help = format!("{} {}", space.number, space.name);
+            let help = format!("{} {}", Selector::from(space.number), space.name);
             CompletionCandidate::new(space.id.to_string()).help(Some(help.into()))
         })
         .collect()

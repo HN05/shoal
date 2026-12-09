@@ -75,7 +75,9 @@ pub(super) async fn revert(
         .with_context(|| {
             format!(
                 "{} reverts {}, but opening its PR failed; retry with shoal pr open --workspace {}",
-                reverting.name, merged.item.url, reverting.number
+                reverting.name,
+                merged.item.url,
+                shoal_selectors::Selector::from(reverting.number)
             )
         })?;
     finish(ctx, &reverting).await?;

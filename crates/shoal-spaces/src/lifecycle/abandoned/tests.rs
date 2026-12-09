@@ -13,6 +13,7 @@ use crate::{
 use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 use shoal_store::lifecycle::Reservation;
 use shoal_store::test_support::lifecycles::kept;
 use shoal_store::test_support::{migrated_with, seeds, write};
@@ -40,7 +41,7 @@ async fn a_removal_the_daemon_stopped_fails_its_workspace_for_shoal_rm() {
 
     let failed = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(failed.state, WorkspaceState::Failed);
-    let hint = format!("shoal rm {}", workspace.number);
+    let hint = format!("shoal rm {}", Selector::from(workspace.number));
     let error = failed.repository.worktree.error.unwrap();
     assert!(error.contains(&hint), "{error}");
     assert_eq!(
@@ -99,7 +100,7 @@ async fn a_removal_whose_work_ends_early_fails_its_workspace() {
     .unwrap();
 
     assert_eq!(failed.state, WorkspaceState::Failed);
-    let hint = format!("shoal rm {}", workspace.number);
+    let hint = format!("shoal rm {}", Selector::from(workspace.number));
     let error = failed.repository.worktree.error.unwrap();
     assert!(error.contains(&hint), "{error}");
     // It ended before it began its work, which records the start.

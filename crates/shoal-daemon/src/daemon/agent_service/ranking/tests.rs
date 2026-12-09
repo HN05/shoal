@@ -6,6 +6,7 @@ use shoal_links::wait::{background::save_observation, cursor::save_cursor_record
 use shoal_protocol::model::Relation;
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::time::UnixTime;
+use shoal_selectors::Selector;
 use shoal_store::test_support::seeds;
 use std::collections::HashSet;
 
@@ -77,7 +78,7 @@ async fn a_launch_in_a_child_ranks_with_its_finishing_parent_ahead_of_earlier_la
                     priority_from: None,
                     tier: Tier::Finishing,
                     tier_from: Some(InheritedRank {
-                        from: parent.number.to_string(),
+                        from: Selector::from(parent.number).to_string(),
                         dependency: Dependency::Parent,
                     }),
                     shared_areas: Vec::new(),
@@ -631,7 +632,7 @@ async fn a_launch_shares_the_areas_of_existing_workspaces_issues_and_prs() {
         area: area.into(),
         spaces: spaces
             .iter()
-            .map(|space| space.number.to_string())
+            .map(|space| Selector::from(space.number).to_string())
             .collect(),
     };
     assert_eq!(

@@ -4,6 +4,7 @@ use crate::daemon::test_support::{away_on_offline_machine, held_calls, manager};
 use crate::daemon::workspace_files::{FileSource, NewFile};
 use shoal_coordination::alerts::*;
 use shoal_protocol::{alerts::ShownAlert, hub::routing::Queued, space_names::SpaceSelector};
+use shoal_selectors::Selector;
 
 #[tokio::test]
 async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace() {
@@ -452,7 +453,10 @@ async fn files_sent_with_a_message_are_listed_with_it_after_removal_too() {
     let [message] = received.as_slice() else {
         panic!("{received:?}");
     };
-    assert_eq!(message.text(), format!("{} child: Done", child.number));
+    assert_eq!(
+        message.text(),
+        format!("{} child: Done", Selector::from(child.number))
+    );
     let attachments = message.attachments();
     let [copy] = attachments.as_slice() else {
         panic!("{message:?}");

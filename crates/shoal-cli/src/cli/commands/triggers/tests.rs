@@ -94,10 +94,10 @@ fn an_unowned_issue_trigger_lists_each_issue_it_waits_to_fire_for() {
     assert!(rows[0].starts_with("fix-main"), "{rows:?}");
     let fires = UnixTime::from_seconds(600).local_minutes();
     assert!(
-        rows[1].contains("#12") && rows[1].ends_with(&fires),
+        rows[1].contains("i12") && rows[1].ends_with(&fires),
         "{rows:?}"
     );
-    assert!(rows[2].contains("#14"), "{rows:?}");
+    assert!(rows[2].contains("i14"), "{rows:?}");
     assert!(rows[3].starts_with("nightly"), "{rows:?}");
 }
 

@@ -106,7 +106,12 @@ fn thread(
     let resolution = (stored.resolution.as_ref())
         .map(StoredResolution::resolution)
         .transpose()
-        .with_context(|| format!("thread {number} has an invalid outcome"))?;
+        .with_context(|| {
+            format!(
+                "thread {number} has an invalid outcome",
+                number = number.thread()
+            )
+        })?;
     let finding = match (stored.severity, stored.review_id) {
         (None, None) => None,
         (severity, review) => Some(Finding {
@@ -765,7 +770,7 @@ pub(super) fn ensure_fits(thread: &Thread) -> Result<()> {
     anyhow::ensure!(
         posts + MAX_ENTRIES_BYTES <= MAX_THREAD_BYTES,
         "thread {} would take more than {MAX_THREAD_BYTES} bytes; open a new thread to go on",
-        thread.number
+        thread.number.thread()
     );
     Ok(())
 }
@@ -810,7 +815,7 @@ pub(super) fn ensure_held_by(thread: &Thread, seen: &Holder) -> Result<()> {
     anyhow::ensure!(
         id(&thread.holder) == id(seen),
         "thread {} went to {} meanwhile; act on it again if it is still yours",
-        thread.number,
+        thread.number.thread(),
         thread.holder.label()
     );
     Ok(())

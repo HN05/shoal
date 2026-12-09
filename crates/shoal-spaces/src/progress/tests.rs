@@ -9,6 +9,7 @@ use shoal_protocol::progress::ProgressChange;
 use shoal_protocol::progress::StepState;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::test_support::step_number;
+use shoal_selectors::Selector;
 
 use crate::{
     events::{EventItem, EventKind, SpaceEvent},
@@ -566,7 +567,7 @@ async fn a_change_publishes_the_progress_and_becoming_blocked_tells_the_coordina
         kind: crate::notifications::AlertKind::SpaceBlocked,
         message: format!(
             "Space {} (blocked) is blocked by PR https://github.com/team/app/pull/1: Needs it",
-            space.number
+            Selector::from(space.number)
         ),
     };
     let published = || FollowUps::call(FollowUp::PublishProgress(space.id.clone()));

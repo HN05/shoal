@@ -1,6 +1,7 @@
 use super::*;
 use shoal_protocol::model::Checkout;
 use shoal_protocol::test_support;
+use shoal_selectors::Selector;
 
 fn ready() -> Workspace {
     test_support::workspace("api", "repo", "api-branch", "/work/api".as_ref())
@@ -54,7 +55,7 @@ mod named {
             .await
             .unwrap();
         let refused = (manager.spaces)
-            .named_base(&repo.id, &api.number.to_string())
+            .named_base(&repo.id, &Selector::from(api.number).to_string())
             .await
             .unwrap_err();
         assert!(
@@ -100,7 +101,7 @@ mod start_on {
             pending: true,
             ..Default::default()
         };
-        let base = Some(api.number.to_string());
+        let base = Some(Selector::from(api.number).to_string());
         let ui = (manager.spaces)
             .create_workspace_with(&**manager, &repo.id, "ui".into(), base, new)
             .await

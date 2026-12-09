@@ -10,6 +10,7 @@ use crate::{
     state::AgentState,
 };
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 
 /// A repository with a workspace named `worker` and a chat whose process is
 /// this test.
@@ -137,7 +138,7 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
         .unwrap();
     assert_eq!(
         received(&manager, &chat).await,
-        [format!("{} worker: second", worker.number)]
+        [format!("{} worker: second", Selector::from(worker.number))]
     );
     let worker_messages = manager
         .agents
@@ -146,7 +147,7 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
         .unwrap();
     assert_eq!(
         worker_messages[0].text(),
-        format!("{} helper: to the worker", helper.number)
+        format!("{} helper: to the worker", Selector::from(helper.number))
     );
     assert_eq!(
         user(&manager).await,
@@ -178,8 +179,8 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
     assert_eq!(
         received(&manager, &chat).await,
         [
-            format!("{} worker: second", worker.number),
-            format!("{} helper: to the chat", helper.number)
+            format!("{} worker: second", Selector::from(worker.number)),
+            format!("{} helper: to the chat", Selector::from(helper.number))
         ]
     );
 }
@@ -225,7 +226,10 @@ async fn delivery_deletes_chat_messages_and_replaces_a_running_wait() {
     assert!(!woken.superseded);
     assert_eq!(
         woken.alerts[0].text(),
-        format!("{} worker: done with the tests", worker.number)
+        format!(
+            "{} worker: done with the tests",
+            Selector::from(worker.number)
+        )
     );
 
     let ids = woken
@@ -288,7 +292,7 @@ async fn delivery_deletes_chat_messages_and_replaces_a_running_wait() {
         .unwrap();
     assert_eq!(
         delivered.alerts[0].text(),
-        format!("{} worker: next", worker.number)
+        format!("{} worker: next", Selector::from(worker.number))
     );
 }
 
@@ -404,8 +408,8 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
     assert_eq!(
         received(&manager, &chat).await,
         [
-            format!("{} worker: unread", worker.number),
-            format!("{} worker: marked ready", worker.number)
+            format!("{} worker: unread", Selector::from(worker.number)),
+            format!("{} worker: marked ready", Selector::from(worker.number))
         ]
     );
     assert!(user(&manager).await.is_empty());
@@ -415,8 +419,8 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
     assert_eq!(
         received(&manager, &chat).await,
         [
-            format!("{} worker: unread", worker.number),
-            format!("{} worker: marked ready", worker.number)
+            format!("{} worker: unread", Selector::from(worker.number)),
+            format!("{} worker: marked ready", Selector::from(worker.number))
         ]
     );
     assert!(user(&manager).await.is_empty());
@@ -804,11 +808,17 @@ async fn same_named_spaces_reach_their_own_coordinators() {
     }
     assert_eq!(
         received(&manager, &chat).await,
-        [format!("{} Same work: from the worker", worker.number)]
+        [format!(
+            "{} Same work: from the worker",
+            Selector::from(worker.number)
+        )]
     );
     assert_eq!(
         received(&manager, &other_chat).await,
-        [format!("{} Same work: from the other", other.number)]
+        [format!(
+            "{} Same work: from the other",
+            Selector::from(other.number)
+        )]
     );
     assert!(user(&manager).await.is_empty());
 }
@@ -856,8 +866,8 @@ async fn same_named_siblings_send_the_same_message_apart() {
     assert_eq!(
         received(&manager, &chat).await,
         [
-            format!("{} Same work: tests pass", worker.number),
-            format!("{} Same work: tests pass", sibling.number),
+            format!("{} Same work: tests pass", Selector::from(worker.number)),
+            format!("{} Same work: tests pass", Selector::from(sibling.number)),
         ]
     );
 }

@@ -32,10 +32,10 @@ fn tree_rows_list_children_below_their_parent() {
     });
     let rows = workspace_tree_rows(&workspaces, &[], &Statuses::default(), &[], plain, None);
     let expected = [
-        "○ 1  orphan ",
-        "○ 1  parent ",
-        "○ 1  └ child ",
-        "○ 1    └ grandchild ",
+        "○ s1  orphan ",
+        "○ s1  parent ",
+        "○ s1  └ child ",
+        "○ s1    └ grandchild ",
     ];
     assert_eq!(rows.len(), expected.len());
     for (row, start) in rows.iter().zip(expected) {
@@ -80,13 +80,13 @@ fn a_ci_jobs_workspace_lists_under_the_workspace_its_run_links() {
     let job = job_for(&pull);
     let rows = workspace_tree_rows(&[job, pull], &[], &Statuses::default(), &[], plain, None);
     assert_eq!(rows.len(), 2);
-    assert!(rows[0].starts_with("○ 1  pull "), "{rows:?}");
-    assert!(rows[1].starts_with("○ 1  └ ci-rust-4 "), "{rows:?}");
+    assert!(rows[0].starts_with("○ s1  pull "), "{rows:?}");
+    assert!(rows[1].starts_with("○ s1  └ ci-rust-4 "), "{rows:?}");
     assert!(rows[1].contains("250% CPU, 1.5 GiB"), "{rows:?}");
     assert!(
         rows[1]
             .trim_end()
-            .ends_with("CI job ci.yml / rust for PR #12"),
+            .ends_with("CI job ci.yml / rust for pr12"),
         "{rows:?}"
     );
 }
@@ -112,7 +112,7 @@ fn a_ci_jobs_workspace_lists_under_the_system_space_where_that_is_listed() {
         None,
     );
     // No number selects the system space.
-    let system = rows.iter().position(|row| row.starts_with("○    system "));
+    let system = rows.iter().position(|row| row.starts_with("○     system "));
     let job = rows.iter().position(|row| row.contains("└ ci-rust-4 "));
     assert!(
         system
@@ -200,12 +200,12 @@ fn a_queued_agent_shows_as_its_workspaces_status_or_its_own_row() {
     assert_eq!(
         rows,
         [
-            "◐ 3  runs       process running, queued (3)",
-            "◌    starts     starting                                 Add onboarding",
-            "○ 2  waits      queued (2); queued (5), after an update",
-            "○    new        queued (1)                               Add onboarding",
-            "○    elsewhere  queued (4)                               Add onboarding",
-            "○ 1  idle       inactive",
+            "◐ s3  runs       process running, queued (3)",
+            "◌     starts     starting                                 Add onboarding",
+            "○ s2  waits      queued (2); queued (5), after an update",
+            "○     new        queued (1)                               Add onboarding",
+            "○     elsewhere  queued (4)                               Add onboarding",
+            "○ s1  idle       inactive",
         ]
     );
 }
@@ -227,11 +227,11 @@ fn rows_name_the_repository_when_they_span_several() {
     assert_eq!(
         rows(vec![other]),
         [
-            "○    other  docs   queued (1)  Add onboarding",
-            "○ 1  local  shoal  inactive",
+            "○     other  docs   queued (1)  Add onboarding",
+            "○ s1  local  shoal  inactive",
         ]
     );
-    assert_eq!(rows(Vec::new()), ["○ 1  local  inactive"]);
+    assert_eq!(rows(Vec::new()), ["○ s1  local  inactive"]);
 }
 
 #[test]

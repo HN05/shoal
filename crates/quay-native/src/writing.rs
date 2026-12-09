@@ -60,7 +60,7 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
             let details = ProposalDecision::default();
             let decided = approvals::decide(
                 connector,
-                number,
+                number.into(),
                 approve,
                 Some(shown),
                 details,

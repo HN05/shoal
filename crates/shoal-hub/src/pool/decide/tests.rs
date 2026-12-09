@@ -258,7 +258,7 @@ fn a_told_event_goes_past_pooled_spaces_to_the_nearest_recorded_one() {
     assert_eq!(
         super::above_pool(&entries, &id("top")),
         None,
-        "space 0 takes it"
+        "space s0 takes it"
     );
 }
 
@@ -266,7 +266,7 @@ fn a_told_event_goes_past_pooled_spaces_to_the_nearest_recorded_one() {
 fn a_kept_cut_off_space_tells_how_its_agent_starts() {
     use super::kept_notice;
     let notice = kept_notice(7.into(), &"pooled".parse().unwrap());
-    assert!(notice.contains("shoal start --in 7"), "{notice}");
+    assert!(notice.contains("shoal start --in s7"), "{notice}");
 }
 
 /// A cut-off claim stays while the hub still grants its start, which runs

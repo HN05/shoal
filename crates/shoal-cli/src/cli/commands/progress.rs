@@ -17,7 +17,9 @@ use crate::{
 };
 use shoal_protocol::{
     forge::items::reference::ItemInput,
-    progress::{PlanStep, Progress, ProgressChange, RecordedBlocker, StepNumber, StepState},
+    progress::{
+        NamedBlocker, PlanStep, Progress, ProgressChange, RecordedBlocker, StepNumber, StepState,
+    },
     space_names::SpaceSelector,
 };
 
@@ -46,9 +48,12 @@ pub(super) async fn run(
     let blocks = blocker.add.is_some() || blocker.remove.is_some();
     let acting = reporting(status.is_some() || steps || blocks);
     let mut changes = changes(status, steps)?;
-    changes.extend(blocker_change(blocker)?);
+    let blocker = blocker_change(blocker)?;
     let space = ui::maybe_space_of(ctx, space).await?;
     let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&acting)).await?;
+    if let Some(blocker) = blocker {
+        changes.push(blocker.resolve(ctx, &space).await?);
+    }
     let progress = match changes.is_empty() {
         true => progress::get(space).send(&ctx.paths).await?,
         false => apply(ctx, space, changes).await?,
@@ -77,9 +82,23 @@ fn changes(status: Option<String>, steps: bool) -> Result<Vec<ProgressChange>> {
     Ok(changes)
 }
 
+/// A change of the space's blockers, whose blocker may yet resolve.
+enum BlockerChange {
+    Add {
+        blocker: NamedBlocker,
+        step: Option<StepNumber>,
+        reason: String,
+        issue: Option<ItemInput>,
+    },
+    Remove {
+        blocker: NamedBlocker,
+        step: Option<StepNumber>,
+    },
+}
+
 /// An invalid blocker or reason is refused before anything is picked or
 /// changed.
-fn blocker_change(flags: BlockerFlags) -> Result<Option<ProgressChange>> {
+fn blocker_change(flags: BlockerFlags) -> Result<Option<BlockerChange>> {
     let BlockerFlags {
         add,
         reason,
@@ -91,15 +110,15 @@ fn blocker_change(flags: BlockerFlags) -> Result<Option<ProgressChange>> {
         (Some(add), _) => {
             let reason = reason.context("--add-blocker needs --reason")?;
             shoal_protocol::progress::validate_line("blocker reasons", &reason)?;
-            Some(ProgressChange::AddBlocker {
-                blocker: add.parse()?,
+            Some(BlockerChange::Add {
+                blocker: NamedBlocker::parse(&add)?,
                 step,
                 reason,
                 issue,
             })
         }
-        (None, Some(remove)) => Some(ProgressChange::RemoveBlocker {
-            blocker: remove.parse()?,
+        (None, Some(remove)) => Some(BlockerChange::Remove {
+            blocker: NamedBlocker::parse(&remove)?,
             step,
         }),
         (None, None) => {
@@ -110,6 +129,29 @@ fn blocker_change(flags: BlockerFlags) -> Result<Option<ProgressChange>> {
             None
         }
     })
+}
+
+impl BlockerChange {
+    /// The change, with its blocker resolved in the repository of `space`.
+    async fn resolve(self, ctx: &Context, space: &SpaceSelector) -> Result<ProgressChange> {
+        Ok(match self {
+            Self::Add {
+                blocker,
+                step,
+                reason,
+                issue,
+            } => ProgressChange::AddBlocker {
+                blocker: super::blockers::resolved(ctx, blocker, Some(space)).await?,
+                step,
+                reason,
+                issue,
+            },
+            Self::Remove { blocker, step } => ProgressChange::RemoveBlocker {
+                blocker: super::blockers::resolved(ctx, blocker, Some(space)).await?,
+                step,
+            },
+        })
+    }
 }
 
 async fn apply(

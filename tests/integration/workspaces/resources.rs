@@ -2004,7 +2004,7 @@ fn repository_resources_validate_targets_before_claiming_and_bind_approvals() {
     fixture.ok(&[
         "approvals",
         "--approve",
-        pending["number"].as_str().unwrap(),
+        pending["selector"].as_str().unwrap(),
     ]);
     // Reusing the configured name for another registration cannot reuse approval.
     fixture.ok(&["repo", "rm", "server", "--yes"]);
@@ -2049,7 +2049,7 @@ fn repository_resources_validate_targets_before_claiming_and_bind_approvals() {
     fixture.ok(&[
         "approvals",
         "--approve",
-        pending["number"].as_str().unwrap(),
+        pending["selector"].as_str().unwrap(),
     ]);
     let granted = scoped_command(
         &fixture,

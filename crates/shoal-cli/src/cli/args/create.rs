@@ -398,7 +398,8 @@ pub struct StartArgs {
     /// Start the agent now even when max_heavy_agents is reached, instead of queuing it.
     #[arg(long)]
     pub now: bool,
-    /// Queue the agent until this space, queued agent or issue is complete;
+    /// Queue the agent until this work is complete: a space, such as s12,
+    /// an issue, PR or CI run, such as i42, or a queued agent by its ID;
     /// repeat for more. An issue's agent is also blocked by the issues the
     /// forge records as blocking it.
     #[arg(long, value_name = "BLOCKER", conflicts_with_all = ["now", "focus"])]

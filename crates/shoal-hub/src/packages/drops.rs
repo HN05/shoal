@@ -1,5 +1,6 @@
 //! The hub's alert once a machine whose spaces had something to do stays
 //! unreachable.
+use shoal_selectors::Selector;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -199,15 +200,19 @@ fn drop_message(
             (false, _) => "the hub keeps no package of it".to_owned(),
             (true, None) => format!(
                 "its package is current; shoal restore {} takes it over",
-                space.number
+                Selector::from(space.number)
             ),
             (true, Some(since)) => format!(
                 "its package lacks the last {} of changes; shoal restore {} takes it over",
                 elapsed(dropped_at.duration_since(since)),
-                space.number
+                Selector::from(space.number)
             ),
         };
-        message.push_str(&format!(" {} ({}): {package}.", space.name, space.number));
+        message.push_str(&format!(
+            " {} ({}): {package}.",
+            space.name,
+            Selector::from(space.number)
+        ));
     }
     if others > 0 {
         message.push_str(&format!(" {others} other requests wait for it at the hub."));

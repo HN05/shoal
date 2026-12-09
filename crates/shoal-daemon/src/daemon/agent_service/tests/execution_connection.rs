@@ -758,7 +758,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
     );
     assert_eq!(
         status.message,
-        Some(format!("{}: Which database?", thread.number))
+        Some(format!("{}: Which database?", thread.number.thread()))
     );
     protocol::write(
         wrapper_side.get_mut(),

@@ -6,6 +6,7 @@ use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::EndCause;
+use shoal_selectors::Selector;
 use std::{
     io,
     os::unix::fs::MetadataExt,
@@ -501,7 +502,7 @@ async fn stop_executions(
                     AlertKind::AgentStopped,
                     format!(
                         "Stopped tracked commands: {low}; free disk space, then shoal resume {} lists them",
-                        workspace.number
+                        Selector::from(workspace.number)
                     ),
                 )
             }

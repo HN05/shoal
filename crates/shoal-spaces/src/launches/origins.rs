@@ -9,6 +9,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::launches::{Launch, StartTarget};
 use shoal_protocol::repository::{is_remote_url, url_key};
+use shoal_selectors::Kind;
 
 use crate::repository::NotRegistered;
 use crate::scope::Caller;
@@ -115,10 +116,11 @@ pub(super) fn named_repository(launch: &Launch) -> Option<&str> {
 pub(super) fn named_elsewhere<'a>(named: &str, listed: &'a [Listed]) -> Result<Option<&'a Listed>> {
     let key = url_key(named);
     // Digits too many for a number name none, rather than a name.
-    let number = named.parse::<RepositoryNumber>().ok();
-    let names = |listed: &Listed| match RepositoryNumber::selects(named) {
-        true => Some(listed.number) == number,
-        false => listed.name == named || listed.origin.as_deref() == Some(key.as_str()),
+    let digits = Kind::Repository.digits(named);
+    let number = digits.and_then(|digits| digits.parse::<RepositoryNumber>().ok());
+    let names = |listed: &Listed| match digits {
+        Some(_) => Some(listed.number) == number,
+        None => listed.name == named || listed.origin.as_deref() == Some(key.as_str()),
     };
     let named: Vec<&Listed> = (listed.iter())
         .filter(|listed| listed.url.is_some() && names(listed))

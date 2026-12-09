@@ -151,7 +151,7 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         })
         .collect();
     let help = format!("talk ({STOPPED_CHAT})");
-    assert_eq!(offered, [("1".into(), Some(help))]);
+    assert_eq!(offered, [("s1".into(), Some(help))]);
 }
 
 #[test]
@@ -214,9 +214,9 @@ fn a_refused_space_completes_with_its_reason_and_a_lacking_one_not_at_all() {
     };
     assert_eq!(shown(None), Some(None));
     assert_eq!(shown(Some(Offer::Accepted)), Some(None));
-    let reason = "workspace 3 is preparing".to_owned();
+    let reason = "workspace s3 is preparing".to_owned();
     let refused = shown(Some(Offer::Refused { reason }));
-    assert_eq!(refused, Some(Some("fix: workspace 3 is preparing".into())));
+    assert_eq!(refused, Some(Some("fix: workspace s3 is preparing".into())));
     assert_eq!(shown(Some(Offer::Lacking)), None);
 }
 
@@ -750,7 +750,7 @@ fn a_queue_entry_completes_by_its_agents_space_else_its_id() {
     assert_eq!(
         shown(agents::queue_entry_candidates(&entries, &numbers)),
         [
-            described("3", "Fix login (queued)"),
+            described("s3", "Fix login (queued)"),
             described("unlisted", "Fix login (queued)"),
             described("oneshot:1", "Fix login (queued)"),
         ]
@@ -778,11 +778,11 @@ fn a_new_blocker_completes_spaces_by_id_and_queued_agents() {
     let every = shown(coordination::blocking_space_candidates(&spaces, None));
     assert_eq!(
         every,
-        [described("fix", "1 fix"), described("other", "1 other")]
+        [described("fix", "s1 fix"), described("other", "s1 other")]
     );
     // A space cannot block itself.
     let others = coordination::blocking_space_candidates(&spaces, Some(&"fix".into()));
-    assert_eq!(shown(others), [described("other", "1 other")]);
+    assert_eq!(shown(others), [described("other", "s1 other")]);
     let entry = |id: &str, kind: &str| -> QueueEntry {
         record(serde_json::json!({
             "id": id,
@@ -883,14 +883,14 @@ fn an_action_completes_from_the_typed_threads_surface() {
         completion_for(&["send"], "action"),
         Some(Completion::Live(Target::SurfaceActions))
     );
-    let words: Vec<OsString> = "shoal send 3.2 --action "
+    let words: Vec<OsString> = "shoal send s3/t2 --action "
         .split(' ')
         .map(OsString::from)
         .collect();
     let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
     assert_eq!(
         typed.thread.map(|thread| thread.to_string()),
-        Some("3.2".into())
+        Some("s3/t2".into())
     );
     let choices = ["Keep".to_owned(), "Drop".to_owned()];
     let surface = shoal_protocol::surfaces::Surface::choices(&choices, None, None);
@@ -969,10 +969,10 @@ fn a_hub_member_completes_by_its_number_else_its_id() {
         member("new-id", 0, "machine", "new"),
         member("phone-id", 3, "device", "phone"),
     ];
-    let machines = [described("2", "laptop"), described("new-id", "new")];
+    let machines = [described("m2", "laptop"), described("new-id", "new")];
     assert_eq!(shown(machines::member_candidates(&members, true)), machines);
     let everyone = shown(machines::member_candidates(&members, false));
-    assert_eq!(everyone.last(), Some(&described("3", "phone")));
+    assert_eq!(everyone.last(), Some(&described("m3", "phone")));
 }
 
 #[test]
@@ -1176,7 +1176,7 @@ fn edits_complete_in_the_space_their_commands_resolve() {
     );
     assert_eq!(
         space(Some("7"), Some("chat"), Scoping::Scoped),
-        Some("7".into())
+        Some("s7".into())
     );
 }
 
@@ -1189,9 +1189,12 @@ fn a_copys_checkpoint_completes_from_the_workspace_it_copies() {
     };
     assert_eq!(
         copy("shoal create --copy 2 --checkpoint "),
-        Some("2".into())
+        Some("s2".into())
     );
-    assert_eq!(copy("shoal start --copy 3 --checkpoint "), Some("3".into()));
+    assert_eq!(
+        copy("shoal start --copy s3 --checkpoint "),
+        Some("s3".into())
+    );
     // A copy of the current workspace takes its own checkpoints.
     assert_eq!(copy("shoal create --copy --checkpoint "), None);
 }
@@ -1311,7 +1314,7 @@ fn a_space_named_by_an_issue_or_pr_completes_none_of_its_records() {
     assert!(item_target(
         "shoal files rm --space https://github.com/o/r/pull/42 "
     ));
-    assert!(!item_target("shoal files rm --space 3 "));
+    assert!(!item_target("shoal files rm --space s3 "));
     // Lease commands take the flags for every kind, before or after it.
     assert!(item_target("shoal release hold --pr 42 --name "));
     assert!(item_target("shoal release --issue 7 hold --name "));
@@ -1372,7 +1375,7 @@ fn a_launchs_issues_belong_to_the_repository_its_spaces_name() {
         typed("shoal create --parent 2 --issue "),
         (two.clone(), None)
     );
-    assert_eq!(typed("shoal start --in 2 --issue "), (None, two));
+    assert_eq!(typed("shoal start --in s2 --issue "), (None, two));
 }
 
 #[test]
@@ -1528,7 +1531,10 @@ fn a_files_id_completes_from_the_space_it_takes_files_from() {
         Typed::of(&crate::cli::Cli::command(), &words, Default::default())
     };
     let add = typed("shoal files add --from 3 -s 4 --id ");
-    assert_eq!(add.from.as_ref().map(ToString::to_string), Some("3".into()));
+    assert_eq!(
+        add.from.as_ref().map(ToString::to_string),
+        Some("s3".into())
+    );
     assert!(!add.item_target);
     // Only the daemon resolves the space an issue or PR names.
     let item = typed("shoal files add --from https://github.com/o/r/pull/3 -s 4 --id ");
@@ -1537,6 +1543,6 @@ fn a_files_id_completes_from_the_space_it_takes_files_from() {
     assert_eq!(cp.from, None);
     assert_eq!(
         cp.workspace.as_ref().map(ToString::to_string),
-        Some("3".into())
+        Some("s3".into())
     );
 }

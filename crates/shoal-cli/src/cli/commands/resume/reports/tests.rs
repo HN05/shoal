@@ -11,6 +11,6 @@ fn a_stopped_command_reruns_in_its_workspace_by_number() {
     let argv = ["npm".to_owned(), "test".to_owned()];
     assert_eq!(
         rerun(SpaceNumber::new(7), &argv),
-        "shoal run --workspace 7 -- npm test"
+        "shoal run --workspace s7 -- npm test"
     );
 }

@@ -350,7 +350,11 @@ impl Member {
     pub fn label(&self) -> String {
         match self.number.get() {
             0 => self.name.clone(),
-            number => format!("{number} {}", self.name),
+            _ => format!(
+                "{} {}",
+                shoal_selectors::Selector::from(self.number),
+                self.name
+            ),
         }
     }
 

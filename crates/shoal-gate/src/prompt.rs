@@ -1,5 +1,6 @@
 //! The gate's prompt. Its opening is the same for every session of a space,
 //! so a new session reuses the cache.
+use shoal_selectors::Selector;
 use std::fmt::Write as _;
 
 use crate::config::gate::GateRules;
@@ -70,7 +71,9 @@ pub fn opening(rules: &GateRules, space: &Space) -> String {
     let _ = write!(
         text,
         "\n## The space\n\n{} {}, {}",
-        space.kind, space.number, space.name
+        space.kind,
+        Selector::from(space.number),
+        space.name
     );
     if let Some(mode) = space.mode {
         let _ = write!(text, ", in mode {mode}");

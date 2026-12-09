@@ -85,7 +85,7 @@ fn a_space_selector_refuses_several_entries_without_an_agent_entry() {
     };
     let refused = named(&queues, SpaceSelector::Number(3.into())).unwrap_err();
     assert!(
-        refused.to_string().contains("space 3 has several entries"),
+        refused.to_string().contains("space s3 has several entries"),
         "{refused}"
     );
 }

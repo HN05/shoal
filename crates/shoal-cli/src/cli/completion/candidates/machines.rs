@@ -1,6 +1,7 @@
 //! The members of the hub this machine joined.
 use anyhow::Result;
 use clap_complete::engine::CompletionCandidate;
+use shoal_selectors::Selector;
 
 use crate::client::connection::CommandPaths;
 use shoal_ids::member_ids::MemberNumber;
@@ -27,7 +28,7 @@ pub(in crate::cli::completion) fn member_candidates(
         .map(|member| {
             let value = match member.number == MemberNumber::default() {
                 true => member.id.to_string(),
-                false => member.number.to_string(),
+                false => Selector::from(member.number).to_string(),
             };
             CompletionCandidate::new(value).help(Some(member.name.clone().into()))
         })

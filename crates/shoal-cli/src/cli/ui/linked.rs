@@ -39,7 +39,10 @@ fn linked_labels(items: &[LinkedItem]) -> Vec<String> {
         .iter()
         .map(|item| {
             let kind = item.kind().title();
-            let number = format!("#{}", item.url.number().get());
+            let number = shoal_protocol::entities::item_text(
+                item.kind(),
+                &crate::forge::items::reference::ItemInput::Number(item.url.number().get()),
+            );
             [
                 (kind.to_owned(), Some(Style::Heading)),
                 (number, None),

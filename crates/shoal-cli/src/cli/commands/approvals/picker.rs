@@ -53,7 +53,7 @@ pub(in crate::cli::commands) async fn decide_row(
     let approve = decision == Decision::Approve;
     let decided = submit(
         ctx,
-        request.number,
+        request.number.into(),
         approve,
         Some(Box::new(request)),
         ProposalDecision::default(),
@@ -141,7 +141,7 @@ fn picker_rows(requests: &[ApprovalRequest]) -> Result<Entries> {
         .iter()
         .map(|request| {
             [
-                (request.number.to_string(), Some(Style::Muted)),
+                (request.number.approval().to_string(), Some(Style::Muted)),
                 status_cell(request.status),
                 (super::space_label(request), None),
                 (about(request), None),
@@ -169,5 +169,5 @@ fn status_cell(status: DecisionStatus) -> ui::Cell {
 fn row_id(request: &ApprovalRequest) -> Result<String> {
     let record = serde_json::to_vec(&serde_json::to_value(request)?)?;
     let digest = hex::encode(Sha256::digest(record));
-    Ok(format!("{}:{digest}", request.number))
+    Ok(format!("{}:{digest}", request.number.approval()))
 }

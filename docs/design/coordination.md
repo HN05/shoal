@@ -485,7 +485,7 @@ runs, every edit is that command's.
 ### An edit
 
 An edit is one hunk, with its author. Edits are numbered in a sequence of their space's own,
-apart from `S.N`, so an agent can correct one after its turn.
+apart from threads and approval requests, so an agent can correct one after its turn.
 
 A generated, binary or large file is one edit without hunks. It counts in no
 size and is never asked about.
@@ -589,8 +589,9 @@ records no reply, since alerts are one-way.
 
 ## Numbers
 
-Threads and approval requests are numbered `S.N`: the number of the space they
-belong to, then the smallest number no thread or request of that space holds.
+Threads and approval requests share one sequence per space, which their
+selectors name with the space: `s3/t2`, `s3/ap4`. Each takes the smallest
+number no thread or request of that space holds.
 A thread belongs to its opener's space, or to the space the user or Shoal
 opened it with.
 

@@ -198,7 +198,7 @@ repository.
 ```sh
 shoal queue                       # What waits, and what holds each entry
 shoal queue start                 # Start a waiting entry now, regardless of the limits
-shoal start --issue 43 --add-blocker 42   # Start on issue 43 once issue 42 is done
+shoal start --issue 43 --add-blocker i42  # Start on issue 43 once issue 42 is done
 ```
 
 See the [agent queue](docs/reference/queue.md).
@@ -214,14 +214,14 @@ See [triggers](docs/reference/triggers.md).
 
 ```sh
 shoal inbox                   # Threads, approvals, agents needing input, failures, ready work
-shoal status 3                # A space's activity, issue and PR state, changes and resources
+shoal status s3               # A space's activity, issue and PR state, changes and resources
 shoal log 3                   # Its log; --follow keeps printing
 shoal progress --space 3      # Its agent's status line and plan steps
 shoal alert list              # Conflicts, finished agents and removals you missed
 shoal send "Stop the dev server" --space 3      # Alert space 3's agent
 shoal thread open "Which port?" --space 3       # Ask it a question; prints the thread's number
-shoal send 3.2 "Use 8080"     # Post in thread 3.2
-shoal thread resolve 3.2 answered
+shoal send s3/t2 "Use 8080"   # Post in thread s3/t2
+shoal thread resolve s3/t2 answered
 shoal files 3                 # The files its agent handed back
 shoal demo                    # Open a demo an agent started for you to try
 ```
@@ -232,8 +232,8 @@ such as to merge or to use a protected resource, waits in the inbox too:
 
 ```sh
 shoal approvals                     # Pending requests
-shoal approvals --approve 3.2       # Space 3's request 2
-shoal approvals --deny 3.2 --reason "Use the staging server"
+shoal approvals --approve s3/ap2    # Space 3's request 2
+shoal approvals --deny s3/ap2 --reason "Use the staging server"
 ```
 
 See [alerts](docs/reference/alerts.md), [threads](docs/reference/threads.md)
@@ -247,7 +247,7 @@ yourself, in a space or with a number:
 ```sh
 shoal pr open                 # Push, then link the branch's open PR or open one
 shoal view                    # Linked items with their state, comments, reviews and failed CI logs
-shoal view pr 44 --check rust # One failed check's log
+shoal view pr44 --check rust  # One failed check's log
 shoal ci rerun --check rust   # Rerun a failed check on the linked PR
 shoal link 42 assigned        # Assign an issue or PR to this space
 shoal issue ls --label bug flaky   # Search issues; pr ls too

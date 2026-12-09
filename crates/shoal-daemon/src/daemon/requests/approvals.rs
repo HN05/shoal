@@ -15,6 +15,7 @@ use super::super::{
 };
 use crate::protocol::{ApprovalMethod, Body};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::approvals::ApprovalNumber;
 use shoal_protocol::links::BranchPush;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -24,12 +25,15 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
-        ApprovalMethod::WithdrawApproval { space, number } => Body::ApprovalRequest(Box::new(
-            manager
-                .coordination
-                .withdraw_approval(&**manager, &space, number)
-                .await?,
-        )),
+        ApprovalMethod::WithdrawApproval { space, number } => {
+            let number = approval_number(manager, caller, number).await?;
+            Body::ApprovalRequest(Box::new(
+                manager
+                    .coordination
+                    .withdraw_approval(&**manager, &space, number)
+                    .await?,
+            ))
+        }
         ApprovalMethod::ListApprovals { space } => Body::ApprovalRequests(
             manager
                 .coordination
@@ -37,6 +41,7 @@ pub(super) async fn handle(
                 .await?,
         ),
         ApprovalMethod::ShowApproval { number } => {
+            let number = approval_number(manager, caller, number).await?;
             Body::ApprovalRequest(Box::new(show_approval(manager, caller, number).await?))
         }
         ApprovalMethod::DecideApproval {
@@ -45,20 +50,23 @@ pub(super) async fn handle(
             shown,
             details,
             env,
-        } => Body::ApprovalRequest(Box::new(
-            manager
-                .coordination
-                .decide_approval_as(
-                    &**manager,
-                    caller,
-                    number,
-                    approve,
-                    shown.map(|shown| *shown),
-                    details,
-                    env,
-                )
-                .await?,
-        )),
+        } => {
+            let number = approval_number(manager, caller, number).await?;
+            Body::ApprovalRequest(Box::new(
+                manager
+                    .coordination
+                    .decide_approval_as(
+                        &**manager,
+                        caller,
+                        number,
+                        approve,
+                        shown.map(|shown| *shown),
+                        details,
+                        env,
+                    )
+                    .await?,
+            ))
+        }
         ApprovalMethod::BranchPush { workspace } => Body::BranchPush(BranchPush {
             held: manager
                 .links
@@ -118,18 +126,21 @@ pub(super) async fn handle(
             space,
             number,
             shown,
-        } => Body::ApprovalRequest(Box::new(
-            manager
-                .coordination
-                .escalate_approval(
-                    &**manager,
-                    caller,
-                    &space,
-                    number,
-                    shown.map(|shown| *shown),
-                )
-                .await?,
-        )),
+        } => {
+            let number = approval_number(manager, caller, number).await?;
+            Body::ApprovalRequest(Box::new(
+                manager
+                    .coordination
+                    .escalate_approval(
+                        &**manager,
+                        caller,
+                        &space,
+                        number,
+                        shown.map(|shown| *shown),
+                    )
+                    .await?,
+            ))
+        }
     }))
 }
 
@@ -173,11 +184,13 @@ impl Scoped for ApprovalMethod {
         Ok(match self {
             ApprovalMethod::ListApprovals { space } => Some(caller.own_by_default(space)),
             ApprovalMethod::ShowApproval { number } => {
-                show_approval(manager, caller, *number).await?;
+                let number = approval_number(manager, caller, *number).await?;
+                show_approval(manager, caller, number).await?;
                 None
             }
             ApprovalMethod::DecideApproval { number, shown, .. } => {
-                shown.get_or_insert(Box::new(manager.coordination.routed_approval(manager, caller, *number).await?));
+                let number = approval_number(manager, caller, *number).await?;
+                shown.get_or_insert(Box::new(manager.coordination.routed_approval(manager, caller, number).await?));
                 None
             }
             ApprovalMethod::EscalateApproval { space, .. } => Some(
@@ -199,6 +212,22 @@ impl Scoped for ApprovalMethod {
             ApprovalMethod::FinishPush { .. } => return Err(denied()),
         })
     }
+}
+
+/// The whole number of the request `number` names, whose own number
+/// names one of the caller's space.
+async fn approval_number(
+    manager: &Manager,
+    caller: &Caller,
+    number: ApprovalNumber,
+) -> Result<ItemNumber> {
+    let own = match number {
+        ApprovalNumber::Own(_) => {
+            (manager.spaces.find_space(&caller.space_id).await?).map(|space| space.number)
+        }
+        ApprovalNumber::Full(_) => None,
+    };
+    number.resolve(own)
 }
 
 /// Return the snapshot whose owner was checked, including after authorization.

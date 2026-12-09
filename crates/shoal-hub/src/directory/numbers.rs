@@ -70,7 +70,10 @@ const IN_PLACE_OF: Index<KeptNumber> = Index {
     name: "by_reserved",
     key: |kept| {
         let reserved = kept.reserved()?;
-        Some(Key::of(&[kept.member_id.as_str(), &reserved.to_string()]))
+        Some(Key::of(&[
+            kept.member_id.as_str(),
+            &reserved.get().to_string(),
+        ]))
     },
 };
 
@@ -133,11 +136,11 @@ pub(crate) struct Reserved {
 }
 
 fn number_key(number: SpaceNumber) -> Key {
-    Key::new(number.to_string())
+    Key::new(number.get().to_string())
 }
 
 fn reserved_key(member: &MemberId, number: SpaceNumber) -> Key {
-    Key::of(&[member.as_str(), &number.to_string()])
+    Key::of(&[member.as_str(), &number.get().to_string()])
 }
 
 /// The numbers the hub keeps for `member`.

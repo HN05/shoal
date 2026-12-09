@@ -202,7 +202,7 @@ fn a_thread_carries_its_resolution_beside_its_other_fields() {
         resolved_at: crate::time::UnixTime::from_seconds(5),
     });
     let json = serde_json::to_value(&resolved).unwrap();
-    assert_eq!(json["number"], "2.3");
+    assert_eq!(json["selector"], "s2/t3");
     assert_eq!(json["holder"]["kind"], "user");
     assert_eq!(json["posts"][0]["side"], "opener");
     assert_eq!(json["resolution"]["outcome"], "duplicate");
@@ -293,10 +293,13 @@ fn a_bare_thread_number_names_the_caller_s_space() {
     assert_eq!(own, ThreadNumber::Own(4));
     assert_eq!(own.resolve(Some(7.into())).unwrap(), number(7, 4));
     assert!(own.resolve(None).is_err());
-    let full: ThreadNumber = "3.2".parse().unwrap();
+    assert_eq!("t4".parse::<ThreadNumber>().unwrap(), own);
+    let full: ThreadNumber = "s3/t2".parse().unwrap();
     assert_eq!(full.resolve(Some(7.into())).unwrap(), number(3, 2));
-    assert!("0".parse::<ThreadNumber>().is_err());
-    assert!("x".parse::<ThreadNumber>().is_err());
+    assert_eq!(full.to_string(), "s3/t2");
+    for refused in ["0", "x", "3.2", "s3/ap2", "thread2"] {
+        assert!(refused.parse::<ThreadNumber>().is_err(), "{refused}");
+    }
 }
 
 #[test]

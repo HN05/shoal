@@ -109,14 +109,7 @@ fn execution_scope_limits_management_and_expires() {
         vec!["stop", &fixture.id("worker")],
         vec!["run", "--workspace", &fixture.id("other"), "--", "true"],
         vec!["setup", &fixture.id("other")],
-        vec![
-            "link",
-            "pr",
-            "42",
-            "assigned",
-            "--space",
-            &fixture.id("other"),
-        ],
+        vec!["link", "pr42", "assigned", "--space", &fixture.id("other")],
         vec!["unlink", "pr", "assigned", "--space", &fixture.id("other")],
         vec!["done", "--undo", &fixture.id("other")],
         vec!["done", &fixture.id("other"), "--cleanup"],
@@ -192,15 +185,15 @@ fn redirected_requests_are_inspected_without_prompting_or_deciding() {
             "SQLite",
         ],
     );
-    let number = question["number"].as_str().unwrap().to_owned();
+    let number = question["selector"].as_str().unwrap().to_owned();
     install_test_script(fixture.root.path().join("bin/fzf"), "#!/bin/sh\nexit 77\n");
     for args in [
         vec![
             "approvals".to_owned(),
-            pending["number"].as_str().unwrap().to_owned(),
+            pending["selector"].as_str().unwrap().to_owned(),
         ],
         vec!["approvals".into()],
-        vec!["view".into(), "thread".into(), number.clone()],
+        vec!["view".into(), number.clone()],
         vec!["thread".into(), "list".into()],
     ] {
         let (output, transcript) =
@@ -221,21 +214,21 @@ fn redirected_requests_are_inspected_without_prompting_or_deciding() {
         );
     }
     assert_eq!(
-        fixture.ok(&["approvals", pending["number"].as_str().unwrap()])["status"],
+        fixture.ok(&["approvals", pending["selector"].as_str().unwrap()])["status"],
         "pending"
     );
-    let posts = fixture.ok(&["view", "thread", &number])["posts"].clone();
+    let posts = fixture.ok(&["view", &number])["posts"].clone();
     assert_eq!(posts.as_array().unwrap().len(), 1, "{posts}");
     // An explicit decision remains scriptable with redirected output.
     let (output, transcript) = fixture.interactive_command(
         fixture
             .command()
-            .args(["approvals", pending["number"].as_str().unwrap(), "--deny"]),
+            .args(["approvals", pending["selector"].as_str().unwrap(), "--deny"]),
         "",
     );
     assert!(output.status.success(), "{} {transcript}", printed(&output));
     assert_eq!(
-        fixture.ok(&["approvals", pending["number"].as_str().unwrap()])["status"],
+        fixture.ok(&["approvals", pending["selector"].as_str().unwrap()])["status"],
         "denied"
     );
 }
@@ -250,7 +243,7 @@ fn approval_picker_inspects_before_deciding_the_selected_request() {
         "agent",
         &["acquire", "port", "web", "--reason", "serve preview"],
     ));
-    let id = pending["number"].as_str().unwrap().to_owned();
+    let id = pending["selector"].as_str().unwrap().to_owned();
     assert_eq!(fixture.ok(&["approvals", &id])["status"], "pending");
     let (output, rows) = fixture.pick(&["approvals"], &approval_row(&fixture, &pending), "Y\n");
     assert!(output.status.success(), "{}", printed(&output));
@@ -268,7 +261,7 @@ fn approval_prompt_accepts_only_case_insensitive_y_or_n() {
         "agent",
         &["acquire", "port", "web", "--reason", "serve preview"],
     ));
-    let id = pending["number"].as_str().unwrap().to_owned();
+    let id = pending["selector"].as_str().unwrap().to_owned();
     for response in ["yes\n", "x\n", "\n"] {
         let (output, transcript) =
             fixture.terminal_command(fixture.command().args(["approvals", &id]), response, true);
@@ -304,7 +297,7 @@ row=$(head -1 "$HOME/picker-input" | cut -f1)
 for arg in "$@"; do
   case "$arg" in "$SHOAL_TEST_KEY:transform-header("*) bind=${arg#*transform-header(} ;; esac
 done
-header=$(printf '%s' "${bind%%)+reload:*}" | sed "s/{1}/'$row'/")
+header=$(printf '%s' "${bind%%)+reload:*}" | sed "s|{1}|'$row'|")
 sh -c "$header" > "$HOME/picker-header"
 sh -c "${bind#*)+reload:}" > "$HOME/picker-reload"
 exit 130
@@ -324,7 +317,7 @@ exit 130
         let statuses: Vec<_> = pending
             .iter()
             .map(|request| {
-                fixture.ok(&["approvals", request["number"].as_str().unwrap()])["status"].clone()
+                fixture.ok(&["approvals", request["selector"].as_str().unwrap()])["status"].clone()
             })
             .collect();
         let decided = statuses
@@ -332,7 +325,7 @@ exit 130
             .position(|decided| decided == status)
             .unwrap_or_else(|| panic!("{statuses:?} {header}"));
         assert!(statuses.contains(&Value::from("pending")), "{statuses:?}");
-        let id = pending[decided]["number"].as_str().unwrap();
+        let id = pending[decided]["selector"].as_str().unwrap();
         assert!(
             header.starts_with(&format!("Approval {id} {status}")),
             "{header}"
@@ -354,7 +347,7 @@ fn approval_list_shortcuts_refuse_a_request_that_changed_since_it_was_listed() {
         "agent",
         &["acquire", "port", "web", "--reason", "serve preview"],
     ));
-    let id = pending["number"].as_str().unwrap().to_owned();
+    let id = pending["selector"].as_str().unwrap().to_owned();
     let row = approval_row(&fixture, &pending);
     let (shown, _) = row.split_once(':').unwrap();
     // The same number with another record, as a replacement would list.
@@ -401,7 +394,7 @@ fn approval_list_shortcuts_find_requests_of_workspaces_below_the_caller() {
 }
 
 fn latest(fixture: &Fixture, number: &str) -> Value {
-    let posts = fixture.ok(&["view", "thread", number])["posts"].clone();
+    let posts = fixture.ok(&["view", number])["posts"].clone();
     posts.as_array().unwrap().last().unwrap().clone()
 }
 
@@ -423,7 +416,7 @@ fn thread_picker_answers_the_selected_thread_with_the_action_picked() {
             "SQLite",
         ],
     );
-    let id = question["number"].as_str().unwrap().to_owned();
+    let id = question["selector"].as_str().unwrap().to_owned();
     let (output, rows) = fixture.pick(&["thread", "list"], &format!("{id} action:1"), "");
     assert!(output.status.success(), "{}", printed(&output));
     // The recommended action comes first, where the picker starts.
@@ -459,7 +452,7 @@ fn thread_picker_asks_for_the_values_an_action_takes() {
         "Your name?",
         &["What should I call you?", "--ui", form.to_str().unwrap()],
     );
-    let id = question["number"].as_str().unwrap().to_owned();
+    let id = question["selector"].as_str().unwrap().to_owned();
     let (output, _) = fixture.pick(&["thread", "list"], &format!("{id} action:0"), "Ada\n");
     assert!(output.status.success(), "{}", printed(&output));
     let answer = latest(&fixture, &id);
@@ -496,7 +489,7 @@ fn thread_picker_clears_a_prefilled_text_input_with_a_dash() {
         "Note?",
         &["Your note?", "--ui", form.to_str().unwrap()],
     );
-    let id = question["number"].as_str().unwrap().to_owned();
+    let id = question["selector"].as_str().unwrap().to_owned();
     let (output, _) = fixture.pick(&["thread", "list"], &format!("{id} action:0"), "-\n");
     assert!(output.status.success(), "{}", printed(&output));
     let answer = latest(&fixture, &id);
@@ -533,7 +526,7 @@ fn thread_picker_answers_an_options_input_with_none() {
         "Tags?",
         &["Which tags?", "--ui", form.to_str().unwrap()],
     );
-    let id = question["number"].as_str().unwrap().to_owned();
+    let id = question["selector"].as_str().unwrap().to_owned();
     let (output, rows) = fixture.pick(&["thread", "list"], &format!("{id} action:0 none"), "");
     assert!(output.status.success(), "{}", printed(&output));
     assert!(rows.contains("none\t"), "{rows}");
@@ -551,7 +544,7 @@ fn thread_picker_answers_an_options_input_with_none() {
         "Tags again?",
         &["Which tags now?", "--ui", form.to_str().unwrap()],
     );
-    let id = question["number"].as_str().unwrap().to_owned();
+    let id = question["selector"].as_str().unwrap().to_owned();
     fixture.ok(&["send", &id, "--action", "tag", "--value", "tags="]);
     let answer = latest(&fixture, &id);
     assert_eq!(
@@ -567,9 +560,9 @@ fn a_thread_prompt_without_a_surface_posts_text_as_typed() {
     fixture.add("asker");
     for input in ["4", "/cancel"] {
         let asked = ask(&fixture, "asker", &format!("Say {input}?"), &["Which?"]);
-        let id = asked["number"].as_str().unwrap().to_owned();
+        let id = asked["selector"].as_str().unwrap().to_owned();
         let (output, transcript) = fixture.terminal_command(
-            fixture.command().args(["view", "thread", &id]),
+            fixture.command().args(["view", &id]),
             &format!("{input}\n"),
             true,
         );
@@ -599,7 +592,7 @@ fn approval_decisions_pick_an_omitted_pending_request() {
         approval_row(&fixture, &signing),
         approval_row(&fixture, &web),
     );
-    let number = |request: &Value| request["number"].as_str().unwrap().to_owned();
+    let number = |request: &Value| request["selector"].as_str().unwrap().to_owned();
     let (signing, web) = (number(&signing), number(&web));
     let (output, rows) = fixture.pick(&["approvals", "--approve"], &web_row, "");
     assert!(output.status.success(), "{}", printed(&output));
@@ -617,7 +610,7 @@ fn approval_decisions_pick_an_omitted_pending_request() {
         .iter()
         .map(|request| {
             (
-                request["number"].as_str().unwrap().to_owned(),
+                request["selector"].as_str().unwrap().to_owned(),
                 request["status"].clone(),
             )
         })
@@ -639,7 +632,7 @@ fn agents_withdraw_requests_they_no_longer_need() {
         "agent",
         &["acquire", "port", "web", "--reason", "serve preview"],
     ));
-    let id = web["number"].as_str().unwrap().to_owned();
+    let id = web["selector"].as_str().unwrap().to_owned();
     let output = scoped_command(&fixture, "agent", &["approvals", "withdraw", &id]);
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(fixture.ok(&["approvals"])[0]["status"], "withdrawn");
@@ -651,7 +644,7 @@ fn agents_withdraw_requests_they_no_longer_need() {
 /// number and a digest of the record, serialized with sorted keys.
 fn approval_row(fixture: &Fixture, request: &Value) -> String {
     use sha2::Digest;
-    let id = request["number"].as_str().unwrap().to_owned();
+    let id = request["selector"].as_str().unwrap().to_owned();
     let record = serde_json::to_vec(&fixture.ok(&["approvals", &id])).unwrap();
     let digest: String = sha2::Sha256::digest(record)
         .iter()
@@ -757,7 +750,7 @@ fn resource_approvals_require_unscoped_decisions_and_preserve_capacity() {
     fixture.add("human");
     let args = ["acquire", "resource", "signing", "--reason", "sign build"];
     let pending = pending_approval(scoped_command(&fixture, "agent", &args));
-    let id = pending["number"].as_str().unwrap().to_owned();
+    let id = pending["selector"].as_str().unwrap().to_owned();
     let id = id.as_str();
     assert_eq!(pending["space"], "agent");
     assert_eq!(
@@ -771,10 +764,13 @@ fn resource_approvals_require_unscoped_decisions_and_preserve_capacity() {
             .is_none()
     );
     assert_eq!(
-        pending_approval(scoped_command(&fixture, "agent", &args))["number"],
-        pending["number"]
+        pending_approval(scoped_command(&fixture, "agent", &args))["selector"],
+        pending["selector"]
     );
-    assert_eq!(fixture.ok(&["approvals"])[0]["number"], pending["number"]);
+    assert_eq!(
+        fixture.ok(&["approvals"])[0]["selector"],
+        pending["selector"]
+    );
     assert!(
         fixture.ok(&["leases", "resource", "--space", &fixture.id("agent")])["leases"]
             .as_array()
@@ -837,8 +833,8 @@ fn resource_approvals_require_unscoped_decisions_and_preserve_capacity() {
     // Release deleted the decided request, so the new one reuses its number.
     let next = pending_approval(scoped_command(&fixture, "agent", &args));
     assert_eq!(next["status"], "pending");
-    assert_eq!(next["number"], pending["number"]);
-    fixture.ok(&["approvals", "--deny", next["number"].as_str().unwrap()]);
+    assert_eq!(next["selector"], pending["selector"]);
+    fixture.ok(&["approvals", "--deny", next["selector"].as_str().unwrap()]);
     let denied: Value =
         serde_json::from_slice(&scoped_command(&fixture, "agent", &args).stdout).unwrap();
     assert_eq!(denied["code"], "approval_denied");
@@ -874,7 +870,7 @@ fn resource_approvals_bind_a_member_even_when_the_pool_is_busy() {
     ]);
     let args = ["acquire", "resource", "devices", "--reason", "test device"];
     let pending = pending_approval(scoped_command(&fixture, "agent", &args));
-    let id = pending["number"].as_str().unwrap().to_owned();
+    let id = pending["selector"].as_str().unwrap().to_owned();
     let id = id.as_str();
     assert_eq!(pending["specification"]["member"], "alpha");
     assert_eq!(pending["specification"]["mode"], "permit");
@@ -934,7 +930,7 @@ fn workspace_approvals_survive_release_but_do_not_expand_access_modes() {
     fixture.ok(&[
         "approvals",
         "--approve",
-        pending["number"].as_str().unwrap(),
+        pending["selector"].as_str().unwrap(),
     ]);
     assert!(scoped_command(&fixture, "agent", &args).status.success());
     fixture.ok(&[
@@ -970,7 +966,7 @@ fn workspace_approvals_survive_release_but_do_not_expand_access_modes() {
             "rebuild cache",
         ],
     ));
-    assert_ne!(write["number"], pending["number"]);
+    assert_ne!(write["selector"], pending["selector"]);
     fixture.ok(&["rm", "--wait", &fixture.id("agent"), "--yes"]);
     assert!(fixture.ok(&["approvals"]).as_array().unwrap().is_empty());
 }
@@ -992,7 +988,7 @@ fn port_approvals_bind_overrides_and_follow_both_lifetimes() {
                 .unwrap()
                 .is_empty()
         );
-        let id = pending["number"].as_str().unwrap().to_owned();
+        let id = pending["selector"].as_str().unwrap().to_owned();
         let id = id.as_str();
         fixture.ok(&["approvals", "--approve", id]);
         assert!(
@@ -1052,8 +1048,8 @@ fn simulator_approvals_precede_mutations_and_cannot_be_bypassed_by_device_args()
         "test app",
     ];
     assert_eq!(
-        pending_approval(scoped_command(&fixture, "agent", &explicit))["number"],
-        pending["number"]
+        pending_approval(scoped_command(&fixture, "agent", &explicit))["selector"],
+        pending["selector"]
     );
     let events = fs::read_to_string(fixture.root.path().join("sim-events")).unwrap();
     assert!(
@@ -1065,7 +1061,7 @@ fn simulator_approvals_precede_mutations_and_cannot_be_bypassed_by_device_args()
     fixture.ok(&[
         "approvals",
         "--approve",
-        pending["number"].as_str().unwrap(),
+        pending["selector"].as_str().unwrap(),
     ]);
     assert!(scoped_command(&fixture, "agent", &args).status.success());
     fixture.ok(&[
@@ -1095,8 +1091,8 @@ fn simulator_approvals_precede_mutations_and_cannot_be_bypassed_by_device_args()
         "agent",
         &["acquire", "sim", "--clean", "--reason", "isolate app state"],
     ));
-    assert_ne!(clean["number"], pending["number"]);
-    fixture.ok(&["approvals", "--deny", clean["number"].as_str().unwrap()]);
+    assert_ne!(clean["selector"], pending["selector"]);
+    fixture.ok(&["approvals", "--deny", clean["selector"].as_str().unwrap()]);
     let denied: Value = serde_json::from_slice(
         &scoped_command(
             &fixture,
@@ -1144,7 +1140,7 @@ fn simulator_approvals_precede_mutations_and_cannot_be_bypassed_by_device_args()
             .unwrap()
             .iter()
             .find(|r| r["status"] == "pending")
-            .map(|request| request["number"].as_str().unwrap().to_owned())
+            .map(|request| request["selector"].as_str().unwrap().to_owned())
     });
     fixture.ok(&["approvals", "--approve", &id]);
     let output = child.wait_with_output().unwrap();
@@ -1185,7 +1181,7 @@ fn simulator_approval_defaults_layer_per_option_and_release_expires_lease_grants
     fixture.ok(&[
         "approvals",
         "--approve",
-        pending["number"].as_str().unwrap(),
+        pending["selector"].as_str().unwrap(),
     ]);
     assert!(scoped_command(&fixture, "agent", &args).status.success());
     fixture.ok(&[
@@ -1233,7 +1229,7 @@ fn exported_scopes_request_simulator_approval_before_mutations() {
             .unwrap()
     };
     let pending = pending_approval(acquire(&["--reason", "test app"]));
-    fixture.ok(&["approvals", "--deny", pending["number"].as_str().unwrap()]);
+    fixture.ok(&["approvals", "--deny", pending["selector"].as_str().unwrap()]);
     fixture.ok(&[
         "release",
         "sim",
@@ -1272,7 +1268,7 @@ fn releasing_resource_names_clears_requests_from_previous_pool_scopes() {
     fixture.ok(&[
         "approvals",
         "--approve",
-        current["number"].as_str().unwrap(),
+        current["selector"].as_str().unwrap(),
     ]);
     assert!(scoped_command(&fixture, "agent", &args).status.success());
     fixture.ok(&[
@@ -1286,8 +1282,8 @@ fn releasing_resource_names_clears_requests_from_previous_pool_scopes() {
     ]);
     assert!(fixture.ok(&["approvals"]).as_array().unwrap().is_empty());
     assert_ne!(
-        pending_approval(scoped_command(&fixture, "agent", &args))["number"],
-        current["number"]
+        pending_approval(scoped_command(&fixture, "agent", &args))["selector"],
+        current["selector"]
     );
 }
 
@@ -1563,7 +1559,7 @@ fn an_agent_push_waits_for_approval_and_approving_runs_it() {
     let approved = fixture.ok(&[
         "approvals",
         "--approve",
-        request["number"].as_str().unwrap(),
+        request["selector"].as_str().unwrap(),
     ]);
     assert_eq!(approved["status"], "approved", "{approved}");
     assert!(pushed());

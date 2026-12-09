@@ -109,7 +109,9 @@ fn taken_over(absorbed: &Absorbed) -> String {
         ),
         (
             "Its open threads are this space's now",
-            (absorbed.threads.iter()).map(ToString::to_string).collect(),
+            (absorbed.threads.iter())
+                .map(|number| number.thread().to_string())
+                .collect(),
         ),
         (
             "The spaces below it moved up below its parent",

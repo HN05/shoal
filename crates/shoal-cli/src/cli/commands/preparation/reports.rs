@@ -3,6 +3,7 @@
 use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts;
 use anyhow::Result;
+use shoal_selectors::Selector;
 
 use super::prepared;
 use crate::{
@@ -109,7 +110,7 @@ pub(in crate::cli::commands) async fn prepared_on(
             Err(crate::following::error(failure).context(format!(
                 "preparing {}{} failed; `shoal status {number}` shows it, and `shoal setup {number}` retries it",
                 workspace.name,
-                there.unwrap_or_default()
+                there.unwrap_or_default(), number = Selector::from(number)
             )))
         }
     }
@@ -181,7 +182,7 @@ fn recorded_line(workspace: &crate::model::Workspace, name: &str, reused: bool) 
     format!(
         "{} workspace {}, {name}, {}",
         if reused { "Opened" } else { "Created" },
-        workspace.number,
+        Selector::from(workspace.number),
         location_phrase(workspace),
     )
 }
