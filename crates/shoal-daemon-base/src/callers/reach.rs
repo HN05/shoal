@@ -1,10 +1,13 @@
 //! Every answer here is decided from the values passed in, without the
 //! daemon's state.
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::approvals::Grant;
 use shoal_protocol::config::permissions::{Acting, PermissionKey, Permissions};
 use shoal_protocol::hub::routing::VouchedSpace;
 pub use shoal_protocol::reach::Question;
+
+pub mod worktrees;
 
 /// What a caller holds toward one question, whatever space it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,6 +149,19 @@ impl Placement {
     pub fn granted(granted: Option<&Grant>, covers: impl Fn(&[SpaceId]) -> bool) -> Self {
         let covered =
             |question: Question| granted.is_some_and(|grant| covers(grant.spaces(question)));
+        Self {
+            own_subtree: false,
+            read_granted: covered(Question::Read),
+            control_granted: covered(Question::Control),
+        }
+    }
+
+    /// The placement of the worktree `worktree`, which lies in no subtree,
+    /// for a caller whose command `granted` lets take it by its ID.
+    pub fn of_worktree(granted: Option<&Grant>, worktree: &WorktreeId) -> Self {
+        let covered = |question: Question| {
+            granted.is_some_and(|grant| grant.worktrees(question).contains(worktree))
+        };
         Self {
             own_subtree: false,
             read_granted: covered(Question::Read),

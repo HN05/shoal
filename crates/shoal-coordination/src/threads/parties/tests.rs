@@ -52,7 +52,7 @@ async fn a_space_that_proposes_reads_asks_to_read_the_threads_space() {
     let asking = outside.map(|outside| outside.asking.as_slice());
     let expected = Asking {
         question: Question::Read,
-        space: thread.space_id.clone(),
+        reached: thread.space_id.clone().into(),
     };
     assert_eq!(asking, Some([expected].as_slice()), "{refused:#}");
 }

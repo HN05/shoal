@@ -3,7 +3,7 @@
 //! `docs/design/spaces.md#readers`.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -14,7 +14,8 @@ use crate::{
     model::{Access, Reads, SpaceRef, Workspace, WorktreeAccess},
     scope::Caller,
 };
-use shoal_ids::worktree_ids::WorktreeId;
+use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
+use shoal_ids::worktree_ids::{WorktreeId, WorktreeNumber};
 
 impl Spaces {
     /// Give `reader` read access to the worktree of each of `targets`, and
@@ -148,6 +149,20 @@ impl Spaces {
         self.store
             .read(move |db| records::readers(db, &worktree))
             .await
+    }
+
+    /// The number of `worktree`, which must be on this machine.
+    pub async fn worktree_number(&self, worktree: &WorktreeId) -> Result<WorktreeNumber> {
+        let worktree = worktree.clone();
+        self.store
+            .read(move |db| crate::store::spaces::worktree_number(db, &worktree))
+            .await?
+            .context("no such worktree here")
+    }
+
+    /// Each space's access to `worktree`.
+    pub fn worktree_accesses(&self, worktree: &WorktreeId) -> Vec<SpaceAccess> {
+        records::accessors(&self.store.state(), worktree)
     }
 
     /// The spaces with write access to the worktrees `reader` reads.

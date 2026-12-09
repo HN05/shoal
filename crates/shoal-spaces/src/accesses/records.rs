@@ -2,6 +2,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::among::Among;
@@ -178,6 +179,18 @@ pub fn space_ids(state: &State, worktree: &WorktreeId, access: Access) -> Vec<Sp
     (state.find::<AccessKind>(&BY_WORKTREE, &index))
         .filter(|record| record.access == access)
         .map(|record| record.space_id.clone())
+        .collect()
+}
+
+/// Each space's access to `worktree`.
+pub fn accessors(state: &State, worktree: &WorktreeId) -> Vec<SpaceAccess> {
+    let index = Key::new(worktree.as_str());
+    (state.find::<AccessKind>(&BY_WORKTREE, &index))
+        .map(|record| SpaceAccess {
+            space: record.space_id.clone(),
+            access: record.access,
+            hold: record.hold,
+        })
         .collect()
 }
 

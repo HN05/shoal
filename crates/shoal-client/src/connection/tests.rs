@@ -685,7 +685,7 @@ async fn a_refusal_outside_the_scope_stands_where_the_scope_stays() -> Result<()
     let daemon = answering(&paths, vec![outside()])?;
     let error = call(&paths, DaemonMethod::Status).await.unwrap_err();
     let refused = error.downcast_ref::<OutsideReach>();
-    let spaces = refused.map(|outside| (outside.asking.iter()).map(|asking| &asking.space));
+    let spaces = refused.map(|outside| (outside.asking.iter()).filter_map(|asking| asking.space()));
     assert_eq!(
         spaces.map(Vec::from_iter),
         Some(vec![&shoal_ids::space_ids::SpaceId::from("top")])

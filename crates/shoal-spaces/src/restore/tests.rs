@@ -1153,6 +1153,7 @@ async fn a_top_level_chat_restores_only_with_permissions_the_caller_holds() {
             key: None,
             control: vec![SpaceId::root()],
             read: Vec::new(),
+            ..Default::default()
         }),
         ..Caller::of_space(manager.chat("lead", "chat", Some(&repo), None).await.id)
     };
@@ -1414,6 +1415,7 @@ async fn a_workspace_restores_only_with_permissions_the_caller_holds() {
             key: None,
             control: vec![SpaceId::root()],
             read: Vec::new(),
+            ..Default::default()
         }),
         ..Caller::of_space(manager.chat("lead", "chat", Some(&repo), None).await.id)
     };

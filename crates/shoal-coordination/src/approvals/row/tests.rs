@@ -284,5 +284,8 @@ fn specifications() -> Vec<serde_json::Value> {
                 "base": "main", "draft": false, "labels": [], "reviewers": [], "attachments": []},
             "commit": commit, "branch": "pr-9",
         }),
+        serde_json::json!({
+            "action": "shoal read 4, reading worktree 2 (w2)", "worktree": "w2",
+        }),
     ]
 }

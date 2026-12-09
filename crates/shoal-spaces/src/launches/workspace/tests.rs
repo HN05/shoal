@@ -258,7 +258,7 @@ fn outside_spaces(result: anyhow::Result<()>) -> Vec<SpaceId> {
     let refused = result.expect_err("expected a refusal");
     match refused.downcast_ref::<shoal_protocol::approvals::OutsideReach>() {
         Some(outside) => (outside.asking.iter())
-            .map(|asking| asking.space.clone())
+            .filter_map(|asking| asking.space().cloned())
             .collect(),
         None => panic!("expected a refusal to ask to reach: {refused:#}"),
     }

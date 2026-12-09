@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
-    worktree_ids::WorktreeNumber,
+    worktree_ids::{WorktreeId, WorktreeNumber},
 };
 use shoal_protocol::{model::Workspace, space_names::SpaceSelector, state::WorkspaceState};
 
@@ -114,6 +114,17 @@ pub fn free_worktree_number(db: &Connection) -> Result<WorktreeNumber> {
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(WorktreeNumber::smallest_free(held))
+}
+
+/// The number of the worktree `id`, while it exists.
+pub fn worktree_number(db: &Connection, id: &WorktreeId) -> Result<Option<WorktreeNumber>> {
+    Ok(db
+        .query_row(
+            "SELECT worktree_number FROM workspaces WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// The workspace `id`, while it exists.

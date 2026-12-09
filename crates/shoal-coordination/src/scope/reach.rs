@@ -3,14 +3,16 @@
 //! vouches for its own callers' answers.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
+use shoal_daemon_base::callers::reach::worktrees::{AccessedWorktree, Decision};
 use shoal_daemon_base::callers::reach::{Answer, Placement, Question, Stances};
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 
 use super::{Caller, Requester};
 use crate::config::permissions::Acting;
 use crate::model::Space;
 use crate::notifications::Source;
-use shoal_protocol::approvals::OutsideReach;
+use shoal_protocol::approvals::{OutsideReach, Reached};
 use shoal_protocol::threads::ThreadSpace;
 
 impl Coordination {
@@ -62,15 +64,17 @@ impl Coordination {
         let Some(grant) = &caller.granted else {
             return Ok(caller);
         };
-        let granted = |question| !grant.spaces(question).is_empty();
-        if !Question::ALL.into_iter().any(granted) {
+        if !Question::ALL
+            .into_iter()
+            .any(|question| grant.takes_any(question))
+        {
             return Ok(caller);
         }
         let stances = self.stances(daemon, &caller).await?;
         if let Some(grant) = &mut caller.granted {
             for question in Question::ALL {
                 if stances.of(question).key != Acting::Propose {
-                    grant.spaces_mut(question).clear();
+                    grant.drop_taken(question);
                 }
             }
         }
@@ -98,6 +102,85 @@ impl Coordination {
         }
         let elsewhere = self.placement_elsewhere(daemon, caller, id).await;
         Ok(stances.answer(question, here.or(elsewhere)))
+    }
+
+    /// Whether `caller` answers yes to `question` for `reached`: a space,
+    /// or a worktree as [`Self::worktree_decision`] decides.
+    pub async fn reaches_target(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        reached: &Reached,
+        question: Question,
+    ) -> Result<bool> {
+        match reached {
+            Reached::Space { space } => self.reaches(daemon, caller, space, question).await,
+            Reached::Worktree { worktree } => {
+                let decision = self.worktree_decision(daemon, caller, worktree, question);
+                Ok(decision.await? == Decision::Yes)
+            }
+        }
+    }
+
+    /// What `caller` may do with `worktree` for `question`: read it, or
+    /// control it, which write access and holds need.
+    pub async fn worktree_decision(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        worktree: &WorktreeId,
+        question: Question,
+    ) -> Result<Decision> {
+        let accessed = self.accessed_worktree(daemon, caller, worktree).await?;
+        let stances = self.stances(daemon, caller).await?;
+        Ok(match question {
+            Question::Read => stances.reads_worktree(&accessed),
+            Question::Control => stances.controls_worktree(&accessed),
+        })
+    }
+
+    /// Refuse `caller` what needs `worktree`, saying `message`, unless it
+    /// answers yes to `question` for it: as one its command may ask to take,
+    /// by the worktree's ID, where its permission for the question proposes.
+    pub async fn ensure_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        worktree: &WorktreeId,
+        question: Question,
+        message: String,
+    ) -> Result<()> {
+        match self
+            .worktree_decision(daemon, caller, worktree, question)
+            .await?
+        {
+            Decision::Yes => Ok(()),
+            Decision::Ask(asking) => Err(OutsideReach::asked(asking, &message).into()),
+            Decision::No => Err(anyhow::Error::msg(message)),
+        }
+    }
+
+    /// `worktree`, with where each space with access to it lies for
+    /// `caller` and what its command's approvals take of the worktree.
+    pub async fn accessed_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        worktree: &WorktreeId,
+    ) -> Result<AccessedWorktree> {
+        let mut accessors = Vec::new();
+        for access in daemon.spaces().worktree_accesses(worktree).await? {
+            let here = self.placement_here(caller, &access.space).await?;
+            let elsewhere = self
+                .placement_elsewhere(daemon, caller, &access.space)
+                .await;
+            accessors.push(access.at(here.or(elsewhere)));
+        }
+        Ok(AccessedWorktree {
+            id: worktree.clone(),
+            accessors,
+            granted: Placement::of_worktree(caller.granted.as_ref(), worktree),
+        })
     }
 
     /// Where the space `id` lies for `caller` in this machine's tree.

@@ -484,7 +484,11 @@ async fn a_command_reading_one_space_and_controlling_another_waits_for_both() {
         let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
         let space = created.await.unwrap().id;
         let number = manager.spaces.space_by_id(&space).await.unwrap().number;
-        asking.push((Asking { question, space }, number));
+        let reached = space.into();
+        asking.push((
+            Asking { question, reached },
+            format!("space {}", shoal_selectors::Selector::from(number)),
+        ));
     }
     let given = proposing_both();
     let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
@@ -522,7 +526,8 @@ async fn a_command_reading_one_space_and_controlling_another_waits_for_both() {
             .await
             .unwrap()
     };
-    let (read, stopped) = (&asking[0].0.space, &asking[1].0.space);
+    let space = |at: usize| asking[at].0.space().unwrap();
+    let (read, stopped) = (space(0), space(1));
     assert!(answers(read, Question::Read).await);
     assert!(!answers(read, Question::Control).await);
     assert!(answers(stopped, Question::Control).await);
@@ -599,7 +604,7 @@ fn outside(result: anyhow::Result<()>) -> Option<Vec<SpaceId>> {
         refused
             .asking
             .iter()
-            .map(|asking| asking.space.clone())
+            .filter_map(|asking| asking.space().cloned())
             .collect(),
     )
 }
@@ -652,6 +657,7 @@ async fn a_grant_of_space_zero_reaches_every_space() {
             key: None,
             control: vec![SpaceId::root()],
             read: Vec::new(),
+            ..Default::default()
         }),
         ..caller(&SpaceId::from("lead".to_owned()))
     };
@@ -1114,6 +1120,7 @@ async fn control_any_space_is_granted_by_space_never_by_key() {
             key: Some(PermissionKey::ControlAnySpace),
             control: Vec::new(),
             read: Vec::new(),
+            ..Default::default()
         }),
         ..lead
     };
@@ -1180,15 +1187,15 @@ async fn naming_outside_edits_refuses_their_spaces_together() {
 }
 
 /// Each of `spaces`, with its number, as one to ask to control.
-fn controlling(spaces: &[(SpaceId, SpaceNumber)]) -> Vec<(Asking, SpaceNumber)> {
+fn controlling(spaces: &[(SpaceId, SpaceNumber)]) -> Vec<(Asking, String)> {
     let asking = |(space, number): &(SpaceId, SpaceNumber)| {
         let question = Question::Control;
         (
             Asking {
                 question,
-                space: space.clone(),
+                reached: space.clone().into(),
             },
-            *number,
+            format!("space {}", shoal_selectors::Selector::from(*number)),
         )
     };
     spaces.iter().map(asking).collect()

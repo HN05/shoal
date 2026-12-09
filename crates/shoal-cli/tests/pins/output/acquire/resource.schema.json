@@ -76,6 +76,16 @@
               "type": "null"
             }
           ]
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1386,6 +1396,9 @@
           "type": "object"
         }
       ]
+    },
+    "WorktreeId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

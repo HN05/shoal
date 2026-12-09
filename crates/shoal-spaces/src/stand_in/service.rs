@@ -53,6 +53,15 @@ impl shoal_coordination::daemon::Spaces for StandIn {
     fn read_spaces<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
         Box::pin(self.spaces.read_spaces(id))
     }
+
+    fn worktree_accesses<'a>(
+        &'a self,
+        worktree: &'a shoal_ids::worktree_ids::WorktreeId,
+    ) -> BoxFuture<'a, Result<Vec<shoal_daemon_base::callers::reach::worktrees::SpaceAccess>>> {
+        Box::pin(std::future::ready(Ok(self
+            .spaces
+            .worktree_accesses(worktree))))
+    }
 }
 
 impl shoal_coordination::daemon::Holds for StandIn {

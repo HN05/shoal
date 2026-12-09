@@ -323,6 +323,28 @@ and `start --read` ask the read question of the spaces they read.
 `files add --from` asks it of its source, and the control question of the
 space it adds to.
 
+### Reaching a worktree
+
+A worktree lies in no subtree, so the same keys answer for it through the
+spaces with [access](spaces.md#worktree-access) to it. A caller reads a
+worktree when it reads any space with access to it. It controls the
+worktree, which write access and holds need, when it controls a space with
+write access to it. A worktree no space has access to lies outside every
+subtree, so the keys alone answer for it.
+
+A caller gives a space access to a worktree when it controls that space and
+reads the worktree for read access without a hold, or controls the
+worktree for write access or a hold. A space with write access thus passes
+it to any space it controls without asking the worktree's other spaces, and
+access passed on is never wider than the caller's own. Removing a worktree
+for every space needs control of each space that holds it, and is
+otherwise refused naming the others.
+
+Under `"propose"`, an approval to read or control a worktree binds the
+worktree's ID, and one to remove it binds each holder's. One pure decision
+answers each question from the worktree's accesses, where each of those
+spaces lies for the caller, the caller's grants and the two keys.
+
 A parent caps each key as it caps every key, so a child of a space that
 reaches only its subtree never reaches further. Space 0's `root` mode holds
 both keys at `"direct"`, and so does `orchestrate`.

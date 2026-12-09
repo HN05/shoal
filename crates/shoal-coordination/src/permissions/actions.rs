@@ -8,7 +8,6 @@ use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::scope_tokens::ScopeToken;
-use shoal_selectors::Selector;
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -22,8 +21,7 @@ use crate::{
     config::permissions::{Acting, PermissionKey, Permissions},
     scope::Caller,
 };
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_protocol::approvals::{Asking, Grant};
+use shoal_protocol::approvals::{Asking, Grant, Reached};
 
 impl Coordination {
     /// Let `caller` take `action` as its space's permission for the action's
@@ -184,11 +182,12 @@ impl Coordination {
         )
     }
 
-    /// Let `caller`'s command `command` read or control each space
-    /// `asking` names, with its number, outside its subtree, with the
-    /// spaces below it, as its permission for the question allows: at once,
-    /// or with a scope token for the command's requests once a decision
-    /// approves the request it makes for each, which binds the space by ID.
+    /// Let `caller`'s command `command` read or control each space or
+    /// worktree `asking` names, as text for people `shown` names it,
+    /// outside its reach, a space with the spaces below it, as its
+    /// permission for the question allows: at once, or with a scope token
+    /// for the command's requests once a decision approves the request it
+    /// makes for each, which binds the space or worktree by ID.
     /// Every one that waits asks before any approval is used up, so a
     /// command that names several, under either question, waits for them
     /// all and asks for none of them again.
@@ -197,7 +196,7 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: &Caller,
         command: &str,
-        asking: &[(Asking, SpaceNumber)],
+        asking: &[(Asking, String)],
     ) -> Result<Option<ScopeToken>> {
         let taking = self.reaching_actions(daemon, caller, command, asking);
         let taking = taking.await?;
@@ -208,31 +207,38 @@ impl Coordination {
         self.check_actions(daemon, caller, actions).await?;
         let mut grant = caller.granted.clone().unwrap_or_default();
         for (question, action) in taking {
-            grant.spaces_mut(question).extend(action.space.clone());
+            if let Some(reached) = action.reached.clone() {
+                grant.take(question, reached);
+            }
             self.take_action(daemon, caller, action, Use::Take).await?;
         }
         Ok(Some(self.grants.issue(caller, grant)))
     }
 
     /// The action, with its question, that `caller`'s command `command`
-    /// takes for each space `asking` names that it does not answer yes to
-    /// the question for yet.
+    /// takes for each space or worktree `asking` names that it does not
+    /// answer yes to the question for yet.
     async fn reaching_actions(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         command: &str,
-        asking: &[(Asking, SpaceNumber)],
+        asking: &[(Asking, String)],
     ) -> Result<Vec<(Question, Action)>> {
         let mut actions: Vec<(Question, Action)> = Vec::new();
-        for (Asking { question, space }, number) in asking {
-            // A space named twice, by its number and its ID, is one approval.
-            let named = (actions.iter())
-                .any(|(asked, action)| asked == question && action.space.as_ref() == Some(space));
-            if !named && !self.reaches(daemon, caller, space, *question).await? {
-                let action = reaching(*question, command, space, *number);
+        for (Asking { question, reached }, shown) in asking {
+            // One named twice, by its number and its ID, is one approval.
+            let named = (actions.iter()).any(|(asked, action)| {
+                asked == question && action.reached.as_ref() == Some(reached)
+            });
+            if !named
+                && !self
+                    .reaches_target(daemon, caller, reached, *question)
+                    .await?
+            {
+                let action = reaching(*question, command, reached, shown);
                 let action = Action {
-                    space: Some(space.clone()),
+                    reached: Some(reached.clone()),
                     ..Action::new(question.key(), action)
                 };
                 actions.push((*question, action));
@@ -412,18 +418,19 @@ impl Grants {
     }
 }
 
-/// The action of `command` taking `space` for `question`, which names the
-/// space by ID too, so that a request for another space of the same number
-/// is another.
-fn reaching(question: Question, command: &str, space: &SpaceId, number: SpaceNumber) -> String {
+/// The action of `command` taking `reached`, which text for people names
+/// as `shown`, for `question`, which names it by ID too, so that a request
+/// for another of the same number is another.
+fn reaching(question: Question, command: &str, reached: &Reached, shown: &str) -> String {
     let verb = match question {
         Question::Read => "reading",
         Question::Control => "reaching",
     };
-    format!(
-        "{command}, {verb} space {number} ({space})",
-        number = Selector::from(number)
-    )
+    let id = match reached {
+        Reached::Space { space } => space.as_str(),
+        Reached::Worktree { worktree } => worktree.as_str(),
+    };
+    format!("{command}, {verb} {shown} ({id})")
 }
 
 /// The request `caller`'s space makes for `action`, which names the
@@ -437,7 +444,14 @@ fn action_request(caller: &Caller, action: Action) -> ApprovalRequest {
         Specification::Action(ActionSpecification {
             action: action.action.clone(),
             repository: action.repository,
-            space: action.space,
+            space: action.reached.as_ref().and_then(|reached| match reached {
+                Reached::Space { space } => Some(space.clone()),
+                Reached::Worktree { .. } => None,
+            }),
+            worktree: action.reached.and_then(|reached| match reached {
+                Reached::Worktree { worktree } => Some(worktree),
+                Reached::Space { .. } => None,
+            }),
         }),
         Lifetime::Lease,
         Some(&reason),

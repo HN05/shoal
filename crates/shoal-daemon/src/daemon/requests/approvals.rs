@@ -14,10 +14,11 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{ApprovalMethod, Body};
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_protocol::approvals::ApprovalNumber;
+use shoal_ids::space_ids::SpaceNumber;
+use shoal_protocol::approvals::{ApprovalNumber, Reached};
 use shoal_protocol::links::BranchPush;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_selectors::Selector;
 
 pub(super) async fn handle(
     manager: &Arc<Manager>,
@@ -102,8 +103,8 @@ pub(super) async fn handle(
         ApprovalMethod::AuthorizeReach { action, asking } => {
             let mut numbered = Vec::new();
             for asking in asking {
-                let number = reached_number(manager, &asking.space).await?;
-                numbered.push((asking, number));
+                let shown = shown_reached(manager, &asking.reached).await?;
+                numbered.push((asking, shown));
             }
             Body::Granted(
                 manager
@@ -149,18 +150,29 @@ pub(super) async fn handle(
     }))
 }
 
-/// The number of the space `space` a command asks to reach: space 0's, which
-/// no lookup of spaces lists, or that of one here or on another machine.
-async fn reached_number(manager: &Manager, space: &SpaceId) -> Result<SpaceNumber> {
-    if space.is_root() {
-        return Ok(SpaceNumber::new(0));
+/// How text for people names `reached`: a space by its number, wherever it
+/// runs, or a worktree of this machine by its number.
+async fn shown_reached(manager: &Manager, reached: &Reached) -> Result<String> {
+    match reached {
+        Reached::Space { space } => {
+            let number = match space.is_root() {
+                true => SpaceNumber::new(0),
+                false => {
+                    let selector = SpaceSelector::id(space);
+                    manager
+                        .spaces
+                        .space_anywhere(manager, &selector)
+                        .await?
+                        .number()
+                }
+            };
+            Ok(format!("space {}", Selector::from(number)))
+        }
+        Reached::Worktree { worktree } => {
+            let number = manager.spaces.worktree_number(worktree).await?;
+            Ok(format!("worktree {number}"))
+        }
     }
-    let selector = SpaceSelector::id(space);
-    Ok(manager
-        .spaces
-        .space_anywhere(manager, &selector)
-        .await?
-        .number())
 }
 
 impl Checked for ApprovalMethod {

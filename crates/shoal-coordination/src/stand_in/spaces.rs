@@ -93,4 +93,26 @@ impl Spaces for Recorded {
             .collect();
         Box::pin(async { Ok(read) })
     }
+
+    fn worktree_accesses<'a>(
+        &'a self,
+        worktree: &'a shoal_ids::worktree_ids::WorktreeId,
+    ) -> BoxFuture<'a, Result<Vec<shoal_daemon_base::callers::reach::worktrees::SpaceAccess>>> {
+        let spaces = self.0.spaces.lock().unwrap().clone();
+        let accesses = (spaces.into_iter())
+            .flat_map(|space| {
+                let id = space.id;
+                (space.accesses.into_iter())
+                    .filter(|access| access.worktree.id == *worktree)
+                    .map(
+                        move |access| shoal_daemon_base::callers::reach::worktrees::SpaceAccess {
+                            space: id.clone(),
+                            access: access.access,
+                            hold: access.hold,
+                        },
+                    )
+            })
+            .collect();
+        Box::pin(async { Ok(accesses) })
+    }
 }

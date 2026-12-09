@@ -195,6 +195,12 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
             json!({"action": "shoal stop 4, reaching space 4", "space": OTHER_SPACE}),
             json!({}),
         ),
+        request(
+            24,
+            "action/control_any_space",
+            json!({"action": "shoal worktree write, reaching worktree 2", "worktree": "w2"}),
+            json!({}),
+        ),
     ])
 }
 

@@ -65,6 +65,7 @@ async fn a_granted_reach_reaches_the_granted_workspace_s_branch() {
             key: None,
             control: vec![granted.id.clone()],
             read: Vec::new(),
+            ..Default::default()
         }),
         access: Access::Full,
         vouched: None,

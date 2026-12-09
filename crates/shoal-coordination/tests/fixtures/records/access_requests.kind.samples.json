@@ -858,5 +858,28 @@
     },
     "status": "pending",
     "target": "pr_open"
+  },
+  {
+    "active": true,
+    "created_at": 1,
+    "decider": "00000000-0000-0000-0000-000000000000",
+    "key": "request-26",
+    "lifetime": "workspace",
+    "name": "review-26",
+    "number": {
+      "item": 26,
+      "number": "3.26",
+      "space_number": 3
+    },
+    "order": 26,
+    "reason": "keep it for review",
+    "space": "worker",
+    "space_id": "work",
+    "specification": {
+      "action": "shoal read 4, reading worktree 2 (w2)",
+      "worktree": "w2"
+    },
+    "status": "pending",
+    "target": "hold/review-26"
   }
 ]

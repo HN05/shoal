@@ -1,6 +1,8 @@
 //! What coordination needs of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
 use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
+use shoal_ids::worktree_ids::WorktreeId;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
@@ -87,6 +89,12 @@ pub trait Spaces: Send + Sync {
 
     /// The spaces whose worktrees the space `id` reads.
     fn read_spaces<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceId>>>;
+
+    /// Each space's access to `worktree`.
+    fn worktree_accesses<'a>(
+        &'a self,
+        worktree: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Vec<SpaceAccess>>>;
 }
 
 /// The holds that keep spaces from cleanup.

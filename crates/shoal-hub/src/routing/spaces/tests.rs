@@ -146,6 +146,7 @@ fn an_offline_machine_s_report_reaches_a_space_the_caller_s_command_was_granted(
         key: None,
         control: vec![SpaceId::from("stranger".to_owned())],
         read: Vec::new(),
+        ..Default::default()
     }));
     let granted = Vouched::Space(space);
     assert!(reported_to(&granted, 3).is_ok());
@@ -171,7 +172,7 @@ fn an_offline_machine_s_report_outside_the_scope_is_one_to_ask_to_reach() {
     let spaces: Vec<_> = outside
         .asking
         .into_iter()
-        .map(|asking| asking.space)
+        .filter_map(|asking| asking.space().cloned())
         .collect();
     assert_eq!(spaces, [SpaceId::from("stranger".to_owned())]);
 }

@@ -253,7 +253,7 @@ fn outside(spaces: &[&SpaceId]) -> anyhow::Result<()> {
 fn outside_under(question: Question, spaces: &[&SpaceId]) -> anyhow::Result<()> {
     let asking = |space: &&SpaceId| Asking {
         question,
-        space: (*space).clone(),
+        reached: (*space).clone().into(),
     };
     Err(OutsideReach {
         asking: spaces.iter().map(asking).collect(),
@@ -268,7 +268,7 @@ fn spaces(result: anyhow::Result<()>) -> Option<Vec<SpaceId>> {
         refused
             .asking
             .into_iter()
-            .map(|asking| asking.space)
+            .filter_map(|asking| asking.space().cloned())
             .collect(),
     )
 }
@@ -294,7 +294,7 @@ fn outside_refusals_join_under_every_question() {
     let refused = joined.unwrap_err().downcast::<OutsideReach>().unwrap();
     let asked = |question, space: &SpaceId| Asking {
         question,
-        space: space.clone(),
+        reached: space.clone().into(),
     };
     let expected = [
         asked(Question::Read, &a),
@@ -377,4 +377,44 @@ fn a_push_another_party_started_takes_its_request_off_the_gate() {
     };
     allowed.start_push("push".into());
     assert_eq!(allowed.gate, Some(GateStep::Allowed));
+}
+
+/// A space asked for keeps the shape it had before worktrees could be,
+/// and a worktree names itself by its own field.
+#[test]
+fn asking_names_a_space_or_a_worktree_by_its_own_field() {
+    let space = Asking {
+        question: Question::Read,
+        reached: SpaceId::from("s".to_owned()).into(),
+    };
+    let worktree = Asking {
+        question: Question::Control,
+        reached: shoal_ids::worktree_ids::WorktreeId::from("w".to_owned()).into(),
+    };
+    let shown = serde_json::to_value([&space, &worktree]).unwrap();
+    assert_eq!(
+        shown,
+        serde_json::json!([
+            {"question": "read", "space": "s"},
+            {"question": "control", "worktree": "w"},
+        ])
+    );
+    let read: Vec<Asking> = serde_json::from_value(shown).unwrap();
+    assert_eq!(read, [space, worktree]);
+}
+
+/// An approval takes its space or worktree under its own question, and
+/// dropping a question's takes leaves the other's.
+#[test]
+fn a_grant_takes_spaces_and_worktrees_under_each_question() {
+    let worktree = shoal_ids::worktree_ids::WorktreeId::from("w".to_owned());
+    let mut grant = Grant::default();
+    grant.take(Question::Read, worktree.clone().into());
+    grant.take(Question::Control, SpaceId::from("s".to_owned()).into());
+    assert_eq!(grant.worktrees(Question::Read), [worktree]);
+    assert!(grant.worktrees(Question::Control).is_empty());
+    assert!(grant.takes_any(Question::Read) && grant.takes_any(Question::Control));
+    grant.drop_taken(Question::Read);
+    assert!(!grant.takes_any(Question::Read));
+    assert!(grant.takes_any(Question::Control));
 }

@@ -2,6 +2,7 @@ use crate::item_numbers::ItemKind;
 use crate::space_names::SpaceName;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::worktree_ids::WorktreeId;
 use std::{fmt, str::FromStr};
 
 use anyhow::{Result, bail, ensure};
@@ -267,6 +268,11 @@ pub struct ActionSpecification {
     /// space later.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space: Option<SpaceId>,
+    /// The worktree the action reaches, by ID, which a `read_any_space` or
+    /// `control_any_space` approval binds when no space the caller reaches
+    /// has access to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<WorktreeId>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -277,6 +283,14 @@ pub struct Grant {
     pub read: Vec<SpaceId>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub control: Vec<SpaceId>,
+    /// The worktrees it reads, as a `read_any_space` approval bound to each
+    /// lets it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_worktrees: Vec<WorktreeId>,
+    /// The worktrees it controls, as a `control_any_space` approval bound
+    /// to each lets it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub control_worktrees: Vec<WorktreeId>,
 }
 
 impl Grant {
@@ -298,6 +312,46 @@ impl Grant {
         match question {
             Question::Read => &mut self.read,
             Question::Control => &mut self.control,
+        }
+    }
+
+    /// The worktrees it lets the command take for `question`.
+    pub fn worktrees(&self, question: Question) -> &[WorktreeId] {
+        match question {
+            Question::Read => &self.read_worktrees,
+            Question::Control => &self.control_worktrees,
+        }
+    }
+
+    /// Add what an approval for `question` bound to `reached` lets the
+    /// command take.
+    pub fn take(&mut self, question: Question, reached: Reached) {
+        match (reached, question) {
+            (Reached::Space { space }, Question::Read) => self.read.push(space),
+            (Reached::Space { space }, Question::Control) => self.control.push(space),
+            (Reached::Worktree { worktree }, Question::Read) => self.read_worktrees.push(worktree),
+            (Reached::Worktree { worktree }, Question::Control) => {
+                self.control_worktrees.push(worktree)
+            }
+        }
+    }
+
+    /// Whether it takes anything for `question`.
+    pub fn takes_any(&self, question: Question) -> bool {
+        !self.spaces(question).is_empty() || !self.worktrees(question).is_empty()
+    }
+
+    /// Drop what it takes for `question`.
+    pub fn drop_taken(&mut self, question: Question) {
+        match question {
+            Question::Read => {
+                self.read.clear();
+                self.read_worktrees.clear();
+            }
+            Question::Control => {
+                self.control.clear();
+                self.control_worktrees.clear();
+            }
         }
     }
 }
@@ -789,7 +843,39 @@ impl std::error::Error for Undecided {}
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub struct Asking {
     pub question: Question,
-    pub space: SpaceId,
+    #[serde(flatten)]
+    pub reached: Reached,
+}
+
+impl Asking {
+    /// The space it asks for; none for a worktree.
+    pub fn space(&self) -> Option<&SpaceId> {
+        match &self.reached {
+            Reached::Space { space } => Some(space),
+            Reached::Worktree { .. } => None,
+        }
+    }
+}
+
+impl From<SpaceId> for Reached {
+    fn from(space: SpaceId) -> Self {
+        Self::Space { space }
+    }
+}
+
+impl From<WorktreeId> for Reached {
+    fn from(worktree: WorktreeId) -> Self {
+        Self::Worktree { worktree }
+    }
+}
+
+/// What an approval to read or control binds: a space, with the spaces
+/// below it, or a worktree.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Reached {
+    Space { space: SpaceId },
+    Worktree { worktree: WorktreeId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -807,11 +893,21 @@ impl fmt::Display for OutsideReach {
 impl std::error::Error for OutsideReach {}
 
 impl OutsideReach {
-    pub fn asking(question: Question, space: SpaceId, message: &str) -> Self {
+    pub fn asking(question: Question, reached: impl Into<Reached>, message: &str) -> Self {
         let key = question.key();
         Self {
-            asking: vec![Asking { question, space }],
+            asking: vec![Asking {
+                question,
+                reached: reached.into(),
+            }],
             message: format!("{message}; its {key} permission asks approval to reach it"),
+        }
+    }
+
+    pub fn asked(asking: Vec<Asking>, message: &str) -> Self {
+        Self {
+            asking,
+            message: format!("{message}; its permission asks approval to reach it"),
         }
     }
 

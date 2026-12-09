@@ -272,6 +272,7 @@ async fn a_removed_top_level_space_s_files_take_a_grant_of_space_zero() {
             key: None,
             control: vec![shoal_ids::space_ids::SpaceId::root()],
             read: Vec::new(),
+            ..Default::default()
         }),
         ..own
     };
