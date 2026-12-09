@@ -3,26 +3,33 @@ use crate::space_names::SpaceSelector;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Requests about the files attached to spaces.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FileMethod {
-    /// The files attached to a space, oldest first.
-    ListFiles { space: SpaceSelector },
+    ListFiles {
+        space: SpaceSelector,
+    },
     /// The bytes of the file `id` attached to a space, read on the machine
     /// that keeps its copy: answered with
     /// [`super::Body::FileBytes`] frames as the daemon reads the copy, the
     /// last [`crate::files::FileBytes::End`].
-    ReadFile { space: SpaceSelector, id: i64 },
+    ReadFile {
+        space: SpaceSelector,
+        id: i64,
+    },
     /// The record of the file `id` attached to a space, to whoever may read
     /// the file, as a listing of that file alone.
-    FileRecord { space: SpaceSelector, id: i64 },
+    FileRecord {
+        space: SpaceSelector,
+        id: i64,
+    },
     /// The directory, marked as Shoal's, where this machine keeps the
     /// copies a caller here fetches of the files of `space`: in its
     /// repository's directory when this machine has the repository, else
     /// in `root_dir`.
-    FetchedDirectory { space: SpaceSelector },
-    /// Attach copies of files to a space without a message.
+    FetchedDirectory {
+        space: SpaceSelector,
+    },
     AddFiles {
         space: SpaceSelector,
         /// The files by absolute path, which the daemon copies.

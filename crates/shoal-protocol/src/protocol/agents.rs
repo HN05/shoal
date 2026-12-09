@@ -6,7 +6,6 @@ use shoal_ids::execution_ids::ExecutionId;
 
 use super::{Forwarding, Lifetime, Target};
 
-/// Requests between a space's agents and the daemon.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentMethod {
@@ -25,8 +24,6 @@ pub enum AgentMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         made: Option<std::time::SystemTime>,
     },
-    /// Change the space's progress, as its agent or its plan tool's hook
-    /// reports it; answers with the progress after the change.
     SetProgress {
         space: SpaceSelector,
         change: crate::progress::ProgressChange,
@@ -34,9 +31,6 @@ pub enum AgentMethod {
     Progress {
         space: SpaceSelector,
     },
-    /// Let the space's agent sleep as `sleep` says, replacing its timer
-    /// with `timer` when one is given. Without `sleep`, its sleep ends and
-    /// its timer is cancelled.
     Sleep {
         space: SpaceSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -65,12 +59,9 @@ pub enum AgentMethod {
         execution: Option<ExecutionId>,
         #[serde(default, skip_serializing_if = "TurnEnd::is_empty")]
         turn_end: TurnEnd,
-        /// When the hook made the report, as for [`Self::SetAgentState`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         made: Option<std::time::SystemTime>,
     },
-    /// A subagent of the caller's agent started or stopped, or its session
-    /// started, as its hooks report it.
     ReportSubagent {
         space: SpaceSelector,
         change: SubagentChange,
@@ -82,15 +73,10 @@ pub enum AgentMethod {
         space: SpaceSelector,
         execution: ExecutionId,
     },
-    /// The wake hook of the space's agent ended for `ended` without
-    /// starting the agent's turn, which the daemon logs so that a missed
-    /// wake can be traced.
     ReportWakeEnd {
         space: SpaceSelector,
         ended: WakeEnd,
     },
-    /// The retry the proxy of `execution` waits to make, which its wrapper
-    /// reports; `None` once the proxy succeeded or gave up.
     ReportProxyRetry {
         workspace: SpaceSelector,
         execution: ExecutionId,
@@ -116,8 +102,6 @@ pub enum AgentMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         limit: Option<crate::executions::UpstreamLimit>,
     },
-    /// The upstream answered a request of `execution`'s proxy of `key`,
-    /// which its wrapper reports so the limits of that key lift.
     ReportUpstreamAnswered {
         workspace: SpaceSelector,
         execution: ExecutionId,
@@ -149,11 +133,7 @@ pub enum AgentMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hooked: Option<ExecutionId>,
     },
-    /// Connected agents, and executions whose wrapper is gone, which may
-    /// run one, of the spaces the caller reaches.
     ListAgents,
-    /// The agents connected in the space, a workspace or a running chat,
-    /// with their turns and places.
     SpaceAgents {
         space: SpaceSelector,
     },
@@ -171,8 +151,6 @@ pub enum AgentMethod {
         space: SpaceSelector,
         restart: crate::model::AgentRestart,
     },
-    /// Drop the restart the daemon recorded for the agent of `space`,
-    /// answering with the one it dropped, if any.
     CancelRestart {
         space: SpaceSelector,
     },
@@ -180,8 +158,6 @@ pub enum AgentMethod {
         space: SpaceSelector,
         resume: crate::model::AgentResume,
     },
-    /// The session of the space's agent that a fork starts from: the
-    /// caller's own agent there, else its only one.
     AgentSession {
         space: SpaceSelector,
     },
@@ -195,8 +171,6 @@ pub enum AgentMethod {
     WaitAgentUpdates {
         space: SpaceSelector,
     },
-    /// Whether messages that wake an idle agent or item updates a hook
-    /// would deliver wait for the agent of the space, without taking them.
     UpdatesWaiting {
         space: SpaceSelector,
     },
@@ -208,24 +182,18 @@ pub enum AgentMethod {
     AcknowledgePrUpdates {
         space: SpaceSelector,
         deliveries: Vec<String>,
-        /// Alerts the watch printed.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         messages: Vec<crate::alerts::MarkedAlert>,
-        /// The PIDs of the leftovers the hook printed.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         leftovers: Vec<u32>,
     },
 }
 
-/// Whether updates wait for a space's agent, as
-/// [`AgentMethod::UpdatesWaiting`] answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WaitingUpdates {
     pub waiting: bool,
 }
 
-/// Whether the turn a wake hook starts goes ahead: not when a stop of the
-/// agent came first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WokenTurn {
     pub starts: bool,
@@ -236,21 +204,17 @@ pub struct WokenTurn {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WakeEnd {
-    /// The agent's process exited.
     AgentExited,
     /// The agent's process could not be inspected, which counts as exited.
     AgentUnknown,
-    /// A stop of the agent came before the turn the hook would start.
     Stopped,
-    /// `signal` ended the hook.
-    Signalled { signal: String },
+    Signalled {
+        signal: String,
+    },
 }
 
-/// What an agent reports when a turn ends.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TurnEnd {
-    /// How long its prompt cache lives after the turn, as its own settings
-    /// give it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_cache_secs: Option<u64>,
     /// The turn's final message, which is the question when the agent
@@ -260,20 +224,20 @@ pub struct TurnEnd {
 }
 
 impl TurnEnd {
-    /// Whether it reports nothing beyond the turn's end.
     fn is_empty(&self) -> bool {
         *self == Self::default()
     }
 }
 
-/// A change to the subagents an agent runs, as its hooks report it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SubagentChange {
-    /// The subagent its AI tool names `agent_id` started.
-    Started { agent_id: String },
-    /// The subagent its AI tool names `agent_id` stopped.
-    Stopped { agent_id: String },
+    Started {
+        agent_id: String,
+    },
+    Stopped {
+        agent_id: String,
+    },
     /// Its session started, resumed or cleared, which leaves none of the
     /// subagents from before running.
     SessionStarted,

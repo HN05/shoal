@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize};
 use super::{Forwarding, Lifetime, Target};
 use crate::space_names::SpaceSelector;
 
-/// Requests for what a workspace changed against its base and what
-/// conflicts with it, which the daemon reads in its worktree.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DiffMethod {
@@ -49,8 +47,6 @@ impl DiffMethod {
         }
     }
 
-    /// Each reads the worktree on the workspace's machine, a diff's answer
-    /// coming as that machine's Git writes it.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::DiffBase { .. } | Self::Conflicts { .. } => Forwarding::Online,

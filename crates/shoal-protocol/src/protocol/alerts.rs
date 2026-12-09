@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
 
-/// Requests about alerts.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AlertMethod {
@@ -26,12 +25,9 @@ pub enum AlertMethod {
             shoal_ids::member_ids::MemberId,
             Vec<crate::alerts::MarkedAlert>,
         >,
-        /// The machine that keeps `alerts`, none for this one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on: Option<MarkedOn>,
     },
-    /// Deletes every alert to the user this machine knows of, read or not,
-    /// including the other machines'.
     ClearAlerts,
     /// Long-lived: the user's unread alerts on every machine that `after`
     /// has not passed, then new ones as they come, oldest first, each as a
@@ -41,7 +37,6 @@ pub enum AlertMethod {
         keep_unread: bool,
         after: crate::alerts::AlertCursor,
     },
-    /// An alert from the caller, answered with where it went.
     SendAlert {
         to: AlertTarget,
         /// The space the user acts as, as a session in it that Shoal did not
@@ -61,8 +56,6 @@ pub enum AlertMethod {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<crate::files::NewFile>,
     },
-    /// Delete the unread alert `id` the caller sent, to the space `space`
-    /// when it names one, which finds the alert on that space's machine.
     WithdrawAlert {
         id: i64,
         /// Where a list showed the alert, which the withdrawal then takes
@@ -93,30 +86,23 @@ impl AlertMethod {
     }
 }
 
-/// Whose alerts a listing reads.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AlertsFor {
-    /// The user's.
     User,
-    /// Those for the agent of a space.
     Space { space: SpaceSelector },
-    /// The user's, as the caller may read them, and those of every space the
-    /// caller's scope reaches.
     Every,
 }
 
-/// Where an alert goes.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AlertTarget {
     /// Up from the caller's space: to its coordinator, the agent of the
     /// nearest space above with an agent, or else the user.
     Up,
-    /// Down to the agent of a space the caller's scope reaches.
-    Space { space: SpaceSelector },
-    /// Down to every agent the caller's scope reaches but its own, of one
-    /// repository when it names one.
+    Space {
+        space: SpaceSelector,
+    },
     All {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repository: Option<crate::repository::Selector>,

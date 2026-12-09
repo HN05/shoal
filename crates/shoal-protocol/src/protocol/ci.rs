@@ -2,7 +2,6 @@ use super::{Forwarding, Target};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Whose CI runs a list reads.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunsOf {
@@ -10,9 +9,7 @@ pub enum RunsOf {
     /// linked PR's head or else the repository's default branch.
     #[default]
     Branch,
-    /// The head commit of the PR this names.
     Pull(crate::forge::items::reference::ItemInput),
-    /// Every branch.
     EveryBranch,
 }
 
@@ -22,11 +19,9 @@ impl RunsOf {
     }
 }
 
-/// Requests about CI checks and workflow runs of the target repository.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CiMethod {
-    /// The log of a failed check of a PR.
     CheckLog {
         #[serde(flatten)]
         target: super::RepoTarget,
@@ -55,7 +50,6 @@ pub enum CiMethod {
         target: super::RepoTarget,
         run: crate::forge::items::reference::ItemInput,
     },
-    /// A CI workflow run's jobs, sent in pages.
     CiRunJobs {
         #[serde(flatten)]
         target: super::RepoTarget,
@@ -67,7 +61,6 @@ pub enum CiMethod {
         run: crate::forge::items::reference::ItemInput,
         job: crate::forge::ci::run_view::JobRef,
     },
-    /// The newest CI workflow runs of what `of` names, sent in pages.
     ListCiRuns {
         #[serde(flatten)]
         target: super::RepoTarget,
@@ -127,7 +120,6 @@ impl CiMethod {
 }
 
 impl CiMethod {
-    /// Each asks the forge of the space's repository.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::CheckLog { .. }

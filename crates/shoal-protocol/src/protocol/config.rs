@@ -1,4 +1,3 @@
-//! Requests for a repository's config, and the layers they return.
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -6,8 +5,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use super::{Forwarding, Target};
 use crate::space_names::SpaceSelector;
 
-/// Requests for the repository config of a space, a repository or the
-/// global config alone.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConfigMethod {
@@ -82,7 +79,6 @@ impl ConfigMethod {
 }
 
 impl ConfigMethod {
-    /// A space's config is read on its machine.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::TrackedConfig { .. }
@@ -128,8 +124,6 @@ pub enum ConfigTarget {
 }
 
 impl ConfigTarget {
-    /// The config of `chat`: its repository's, or the global config alone
-    /// for a chat without a repository.
     pub fn chat(chat: &crate::model::Space) -> Self {
         match chat.repository_id() {
             Some(id) => Self::Repository(id.clone().into()),
@@ -137,7 +131,6 @@ impl ConfigTarget {
         }
     }
 
-    /// The config of `space`: a workspace's own, or a chat's.
     pub fn space(space: &crate::model::Space) -> Self {
         Self::Space(crate::space_names::SpaceSelector::id(&space.id))
     }

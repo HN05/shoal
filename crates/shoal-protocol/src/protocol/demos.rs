@@ -4,17 +4,13 @@ use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
 
-/// Requests about workspaces' running demos.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DemoMethod {
-    /// Running demos, of one workspace or, unscoped, of every workspace,
-    /// for the caller to do what `purpose` says with them.
     ListDemos {
         workspace: Option<SpaceSelector>,
         purpose: DemoUse,
     },
-    /// Ask a workspace's demos to stop: the one named, or every one.
     StopDemos {
         workspace: SpaceSelector,
         name: Option<String>,

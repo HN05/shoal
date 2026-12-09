@@ -5,7 +5,6 @@ use super::{Forwarding, Target};
 use crate::approvals::ApprovalNumber;
 use crate::space_names::SpaceSelector;
 
-/// Requests about approval requests and their decisions.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ApprovalMethod {
@@ -22,7 +21,6 @@ pub enum ApprovalMethod {
         approve: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shown: Option<Box<crate::approvals::ApprovalRequest>>,
-        /// Edits, a reason or a duplicate, for proposals only.
         #[serde(default)]
         details: crate::approvals::ProposalDecision,
         /// The environment approving a push pushes in, the user's without
@@ -30,27 +28,19 @@ pub enum ApprovalMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         env: Option<std::collections::BTreeMap<String, String>>,
     },
-    /// Pass a request the space `space` decides on to the space above it, or
-    /// to the user.
     EscalateApproval {
         space: SpaceSelector,
         number: ApprovalNumber,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shown: Option<Box<crate::approvals::ApprovalRequest>>,
     },
-    /// Withdraw the pending approval request `number` of the space
-    /// `space`, which its agent no longer needs.
     WithdrawApproval {
         space: SpaceSelector,
         number: ApprovalNumber,
     },
-    /// Whether the `push` permission holds back the push of the workspace's
-    /// branch that `shoal pr open` would run.
     BranchPush {
         workspace: SpaceSelector,
     },
-    /// Push `push` from the workspace at once, or record it for the user's
-    /// approval; `git push` from an agent asks this.
     RequestPush {
         workspace: SpaceSelector,
         push: crate::approvals::PushSpecification,

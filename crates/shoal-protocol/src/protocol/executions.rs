@@ -5,7 +5,6 @@ use super::{Forwarding, Lifetime, Target};
 use crate::space_names::SpaceSelector;
 use crate::{executions::ExecutionKind, processes::Identity};
 
-/// Requests that run tracked commands, agents included, in a space.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[expect(
@@ -25,7 +24,6 @@ pub enum ExecutionMethod {
         model: crate::agent::ModelChoice,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mode: Option<crate::config::modes::ModeName>,
-        /// The permissions `--permission` gives the agent, whatever the mode's.
         #[serde(
             default,
             skip_serializing_if = "crate::config::permissions::PermissionsConfig::is_empty"
@@ -46,33 +44,29 @@ pub enum ExecutionMethod {
         /// reports the signals that stop it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         job: bool,
-        /// It pushes for the workspace, as Shoal's own Git operation.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         publish: bool,
         /// The wrapper keeps its command running when the daemon goes away
         /// and returns with [`Reattachment::Reattach`](super::Reattachment::Reattach).
         #[serde(default)]
         reattach: bool,
-        /// The agent queue entry whose slot this agent takes over.
         #[serde(default)]
         queue_entry: Option<shoal_ids::queue_entry_ids::QueueEntryId>,
-        /// The demo this command runs, recorded with its execution.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         demo: Option<Box<crate::demos::Launch>>,
-        /// Where the wrapper runs in a terminal host.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         origin: Option<Box<crate::sessions::Origin>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         merge: Option<Box<crate::model::MergeOptions>>,
     },
-    /// Verify that this worker belongs to an unscoped caller's merge execution.
     CheckMerge,
-    /// Verify that this worker belongs to an unscoped caller's unmerge execution.
     CheckUnmerge,
     /// `signal` ends the session of the caller's execution, whose wrapper
     /// stops its command once the daemon answers, after the daemon ended
     /// what the command runs elsewhere, such as a CI job's run on its forge.
-    SessionSignalled { signal: SessionSignal },
+    SessionSignalled {
+        signal: SessionSignal,
+    },
 }
 
 /// A signal that ends an execution's session, as closing its terminal,
@@ -121,7 +115,6 @@ impl ExecutionMethod {
 }
 
 impl ExecutionMethod {
-    /// Each is the caller's own execution.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::Execute { .. }

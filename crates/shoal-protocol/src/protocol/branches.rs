@@ -3,7 +3,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::BranchName;
 
-/// Requests about the branches on the forge of the target repository.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BranchMethod {
@@ -47,7 +46,6 @@ impl BranchMethod {
 }
 
 impl BranchMethod {
-    /// Each asks the forge of the space's repository.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::ListForgeBranches { .. } | Self::DeleteForgeBranches { .. } => Forwarding::Online,

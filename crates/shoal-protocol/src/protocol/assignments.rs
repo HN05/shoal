@@ -4,8 +4,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 
-/// Requests about a space's assignment: completion, ready marks and a
-/// workspace's stopped work.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AssignmentMethod {
@@ -46,7 +44,6 @@ pub enum AssignmentMethod {
     },
 }
 
-/// A workspace's stopped agent or last session, by its execution.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedAgent {
     pub workspace: SpaceSelector,
@@ -78,7 +75,6 @@ impl AssignmentMethod {
 }
 
 impl AssignmentMethod {
-    /// Each changes the state of the space it names.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::MarkDone { .. }

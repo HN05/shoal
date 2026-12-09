@@ -26,7 +26,6 @@ pub struct AgentChange {
     pub note: Option<String>,
 }
 
-/// The answer to [`ConversionMethod::ConvertAgent`].
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct AgentSwitch {
     pub space: crate::model::Space,
@@ -36,14 +35,11 @@ pub struct AgentSwitch {
 }
 
 impl AgentChange {
-    /// Whether it changes nothing of the agent.
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
 }
 
-/// Requests that turn a space into the other kind, keeping it with its
-/// number, links and children.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConversionMethod {
@@ -57,7 +53,6 @@ pub enum ConversionMethod {
         branch: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         issue: Option<crate::forge::items::reference::ItemInput>,
-        /// Whether the workspace takes on `issue` while other spaces work it.
         #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
         claim: crate::links::issue::Claim,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -111,7 +106,6 @@ impl ConversionMethod {
 }
 
 impl ConversionMethod {
-    /// A conversion goes to the machine of the space it converts.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::ConvertToWorkspace { .. }

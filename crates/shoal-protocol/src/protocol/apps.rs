@@ -7,8 +7,6 @@ use crate::apps::{
     store::{AppScope, EntryKey, KeyPrefix, Revision, Write},
 };
 
-/// Requests of apps built on Shoal for their settings and their entries in
-/// the app store.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AppMethod {
@@ -64,7 +62,6 @@ pub enum AppMethod {
 }
 
 impl AppMethod {
-    /// Whose entries the request reaches, none for one of none.
     pub fn kept_in(&self) -> Option<AppScope> {
         match self {
             Self::ReadAppConfig { .. } => None,

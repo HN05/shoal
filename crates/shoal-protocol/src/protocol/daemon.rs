@@ -46,7 +46,6 @@ pub struct ExitRequest {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExitWhen {
-    /// At once, whatever runs.
     #[default]
     Now,
     /// Once that work has ended, holding back new work meanwhile.
@@ -61,22 +60,17 @@ pub enum ExitWhen {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Work {
-    /// A workspace in a state its exit would interrupt, such as preparing
-    /// or removing.
     Workspace {
         workspace: WorkPlace,
         state: WorkspaceState,
     },
-    /// An operation's worker, such as a PR's push or a merge.
     Operation {
         workspace: WorkPlace,
         operation: OperationKind,
     },
-    /// A command in the workspace whose wrapper stops with the daemon, such
-    /// as `shoal setup`.
-    Command { workspace: WorkPlace },
-    /// Requests and background passes, such as a cleanup sweep or a sync of
-    /// a checkout, when nothing else runs.
+    Command {
+        workspace: WorkPlace,
+    },
     Other,
 }
 
@@ -94,7 +88,6 @@ impl Work {
         }
     }
 
-    /// Add each piece of `work` to `listed` that it does not list yet.
     pub fn list_new(listed: &mut Vec<Self>, work: impl IntoIterator<Item = Self>) {
         for work in work {
             if !listed.contains(&work) {
@@ -103,7 +96,6 @@ impl Work {
         }
     }
 
-    /// Each piece of `work` named, as `3 api (removing), 5 docs (merging)`.
     pub fn names(work: &[Self]) -> String {
         let names: Vec<_> = work.iter().map(Self::name).collect();
         names.join(", ")
@@ -122,7 +114,6 @@ impl Work {
     }
 }
 
-/// The workspace a piece of [`Work`] works in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkPlace {
     pub id: SpaceId,
@@ -137,13 +128,10 @@ impl WorkPlace {
     }
 }
 
-/// What happens to running work as the daemon exits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Exit {
-    /// Work stops as `shoal stop --all` stops it.
     Stop,
-    /// Work keeps running and reattaches to the next daemon.
     Restart,
 }
 
@@ -161,8 +149,6 @@ pub struct Exited {
 }
 
 impl Exited {
-    /// The spaces whose work the exit stopped and left for `shoal resume`;
-    /// `None` when the daemon left stopped work without naming its spaces.
     pub fn stopped_spaces(self) -> Option<Vec<SpaceNumber>> {
         match self.stopped_work && self.spaces.is_empty() {
             true => None,
