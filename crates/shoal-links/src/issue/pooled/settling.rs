@@ -174,17 +174,11 @@ impl Links {
     }
 }
 
-/// The repository registered here whose origin is `origin`, by the key
-/// machines match repositories by.
 async fn registered(
     daemon: &dyn Daemon,
     origin: &str,
 ) -> Result<Option<shoal_ids::repository_ids::RepositoryId>> {
-    for repository in daemon.repositories().repositories().await? {
-        let identity = shoal_core::repository::identity(&repository.source).await?;
-        if identity.as_deref() == Some(origin) {
-            return Ok(Some(repository.id));
-        }
-    }
-    Ok(None)
+    let repositories = daemon.repositories().repositories().await?;
+    let repository = shoal_core::repository::with_origin(&repositories, origin).await;
+    Ok(repository.map(|repository| repository.id.clone()))
 }
