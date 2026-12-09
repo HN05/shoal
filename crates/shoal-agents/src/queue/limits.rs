@@ -672,7 +672,12 @@ impl Agents {
         (slots.iter())
             .map(|slot| slot.activity)
             .chain(jobs.iter().copied())
-            .chain(self.agent_queue.admitted_oneshots().into_iter().map(oneshot_activity))
+            .chain(
+                self.agent_queue
+                    .admitted_oneshots()
+                    .into_iter()
+                    .map(oneshot_activity),
+            )
             .collect()
     }
 

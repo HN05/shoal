@@ -115,7 +115,12 @@ fn a_count_passes_over_full_repositories_and_memory_starts_one_agent_a_pass() {
     // Without a count, measured memory starts one a pass where it fits,
     // whatever the slots in use.
     assert_eq!(
-        admit(&vec![RepositoryId::from("b"); 9], &queue, &dynamic(free(10 * GIB)), false),
+        admit(
+            &vec![RepositoryId::from("b"); 9],
+            &queue,
+            &dynamic(free(10 * GIB)),
+            false
+        ),
         ["a1"]
     );
 }
@@ -233,7 +238,10 @@ fn the_forge_is_read_while_any_room_is_left_for_a_job() {
     // Less room than an agent needs still fits a job whose runs used less.
     assert!(room_for_a_job(&[], &room(free(1))));
     assert!(!room_for_a_job(&[], &room(free(0))));
-    assert!(!room_for_a_job(&[], &room(capacity::Room::Held(HeldBy::Disk))));
+    assert!(!room_for_a_job(
+        &[],
+        &room(capacity::Room::Held(HeldBy::Disk))
+    ));
     let full = Limits {
         jobs: JobLimits {
             running: 2,
@@ -966,7 +974,11 @@ fn a_pooled_start_waits_out_a_critical_reading_and_the_limits_as_a_launch_does()
         disk_free: Some(u64::MAX),
     };
     let measured = |memory| Limits {
-        room: capacity::room(sample(memory), capacity::Agents::count([]), &Default::default()),
+        room: capacity::room(
+            sample(memory),
+            capacity::Agents::count([]),
+            &Default::default(),
+        ),
         ..limits(None, &[])
     };
     let queue = [pooled("pooled")];

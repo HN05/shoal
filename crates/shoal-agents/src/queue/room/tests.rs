@@ -103,11 +103,20 @@ fn a_machine_held_by_memory_stall_reports_no_room() {
         memory: 32 << 30,
         agent: 2 << 30,
     };
-    assert_eq!(free(stalled.memory, &[None], &fixed(ample.clone())), (0, false));
-    assert_eq!(free(MemoryState::Healthy, &[None], &fixed(ample)), (1, true));
+    assert_eq!(
+        free(stalled.memory, &[None], &fixed(ample.clone())),
+        (0, false)
+    );
+    assert_eq!(
+        free(MemoryState::Healthy, &[None], &fixed(ample)),
+        (1, true)
+    );
     let no_memory = Room::Free {
         memory: 0,
         agent: 2 << 30,
     };
-    assert_eq!(free(MemoryState::Healthy, &[None], &fixed(no_memory)), (0, true));
+    assert_eq!(
+        free(MemoryState::Healthy, &[None], &fixed(no_memory)),
+        (0, true)
+    );
 }
