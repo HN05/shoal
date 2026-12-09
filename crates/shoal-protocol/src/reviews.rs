@@ -271,9 +271,14 @@ impl Review {
         self.state == ReviewState::Finished && judged && self.unresolved().next().is_none()
     }
 
+    /// The threads it opened or reopened.
+    pub fn raised(&self) -> impl Iterator<Item = &Thread> {
+        self.threads.iter().chain(&self.reopened)
+    }
+
     /// The threads it opened or reopened that are open.
     pub fn unresolved(&self) -> impl Iterator<Item = &Thread> {
-        (self.threads.iter().chain(&self.reopened)).filter(|thread| thread.is_open())
+        self.raised().filter(|thread| thread.is_open())
     }
 
     /// The review's state in one line.

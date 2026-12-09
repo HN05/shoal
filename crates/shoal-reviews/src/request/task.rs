@@ -20,6 +20,14 @@ pub(super) fn message(
     reviewer: &Workspace,
     earlier: &[Review],
 ) -> String {
+    let mut message = request(id, subject, reviewer);
+    message.push_str(&earlier_findings(earlier, message.len()));
+    message
+}
+
+/// What review `id` asks of the reviewer in `reviewer`: the work, the
+/// commit and the one it is compared with.
+fn request(id: ReviewId, subject: &Subject, reviewer: &Workspace) -> String {
     let (head, base) = (subject.head.as_str(), subject.base.as_str());
     let work = match (&subject.pull, &subject.reviewed) {
         (Some(pull), _) => format!(
@@ -29,33 +37,38 @@ pub(super) fn message(
         (None, Some(workspace)) => format!("the committed work of {}", workspace.name),
         (None, None) => "this commit".to_owned(),
     };
-    let mut message = format!(
+    format!(
         "Review {id}: review {work}. Your workspace, {path}, has the commit under review, {head}, \
          checked out; compare it with {base}, as `git diff {base}...{head}` does.",
         path = reviewer.path.display(),
-    );
-    let findings: Vec<&Thread> = (earlier.iter())
-        .flat_map(|review| review.threads.iter().chain(&review.reopened))
-        .collect();
-    if !findings.is_empty() {
-        message.push_str("\n\nThe findings of earlier reviews of this work, as resolved:");
-        let room = MAX_AGENT_MESSAGE_LEN / 2;
-        for (listed, thread) in findings.iter().enumerate() {
-            let entry = format!(
-                "\n- {} ({}){}",
-                thread.finding_line(),
-                outcome(thread),
-                details(thread)
-            );
-            if message.len() + entry.len() > room {
-                let left = findings.len() - listed;
-                let _ = write!(message, "\n- {left} more are not listed.");
-                break;
-            }
-            message.push_str(&entry);
-        }
+    )
+}
+
+/// The list of the `earlier` reviews' findings as resolved, which ends
+/// where a message of `written` bytes would pass half an agent message;
+/// empty without findings.
+fn earlier_findings(earlier: &[Review], written: usize) -> String {
+    let findings: Vec<&Thread> = earlier.iter().flat_map(Review::raised).collect();
+    if findings.is_empty() {
+        return String::new();
     }
-    message
+    let mut list = "\n\nThe findings of earlier reviews of this work, as resolved:".to_owned();
+    let room = MAX_AGENT_MESSAGE_LEN / 2;
+    for (listed, thread) in findings.iter().enumerate() {
+        let entry = format!(
+            "\n- {} ({}){}",
+            thread.finding_line(),
+            outcome(thread),
+            details(thread)
+        );
+        if written + list.len() + entry.len() > room {
+            let left = findings.len() - listed;
+            let _ = write!(list, "\n- {left} more are not listed.");
+            break;
+        }
+        list.push_str(&entry);
+    }
+    list
 }
 
 /// What the list of earlier findings adds of `thread` for its recheck,
