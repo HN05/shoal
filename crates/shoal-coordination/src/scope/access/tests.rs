@@ -6,9 +6,11 @@ use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::hub::directory::{Directory, HubView, Listed};
+use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::Queue;
 use crate::model::QueueEntry;
+use crate::protocol::operations::WorkspaceStart;
 use crate::scope::Caller;
 use crate::stand_in::{Fixture, hub::Viewing};
 use shoal_ids::space_ids::SpaceId;
@@ -124,4 +126,23 @@ async fn a_space_reaches_its_own_commands_but_not_its_own_agent_s_starts() {
         .unwrap();
     let reached: Vec<&str> = reached.iter().map(|entry| entry.id.as_str()).collect();
     assert_eq!(reached, ["own-command", "below-restore"]);
+}
+
+/// A start that reopens a workspace takes only that workspace's launch, not
+/// a command of the caller's own space it now reaches.
+#[tokio::test]
+async fn a_reopening_start_takes_no_command_as_its_launch() {
+    let queue = Holding::default();
+    let held = queue.clone();
+    let fixture = Fixture::in_no_hub(|daemon| daemon.queue = Box::new(held)).await;
+    let own = fixture.workspace("own", None).await;
+    *queue.0.lock().unwrap() = vec![entry_in("own-command", "command", &own.id)];
+    let caller = Caller::of_space(own.id.clone());
+    let start = WorkspaceStart::Workspace(SpaceSelector::id(&own.id));
+    let refused = (fixture.coordination)
+        .ensure_own_launch(&*fixture.daemon, &caller, &"own-command".into(), &start)
+        .await
+        .unwrap_err();
+    let refusal = format!("{refused:#}");
+    assert!(refusal.contains("another launch's"), "{refusal}");
 }
