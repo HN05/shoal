@@ -57,6 +57,7 @@ impl Home {
 impl Drop for Home {
     fn drop(&mut self) {
         stop_processes_in(&[self.path().to_owned()]);
+        remove_home(self.path());
     }
 }
 
@@ -138,8 +139,37 @@ fn remove_homes(owned: impl Fn(Pid) -> bool) {
     }
     stop_processes_in(&homes);
     for home in homes {
-        let _ = fs::remove_dir_all(home);
+        remove_home(&home);
     }
+}
+
+/// Remove `home`, with the read-only directories in it, such as a review's
+/// detached checkout, which a removal fails on until they are writable
+/// again. A home that stayed would be swept again by every later test.
+fn remove_home(home: &Path) {
+    if fs::remove_dir_all(home).is_ok() || !home.exists() {
+        return;
+    }
+    let _ = make_directories_writable(home);
+    let _ = fs::remove_dir_all(home);
+}
+
+/// Give the owner write access to `path` and every directory below it,
+/// following no symbolic link.
+fn make_directories_writable(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let metadata = fs::symlink_metadata(path)?;
+    if !metadata.is_dir() {
+        return Ok(());
+    }
+    let mode = metadata.permissions().mode();
+    if mode & 0o700 != 0o700 {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o700))?;
+    }
+    for entry in fs::read_dir(path)? {
+        let _ = make_directories_writable(&entry?.path());
+    }
+    Ok(())
 }
 
 fn owner(name: &str) -> Option<Pid> {

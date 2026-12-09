@@ -72,6 +72,40 @@ fn a_home_stops_the_processes_working_in_or_naming_it() {
     other.wait().unwrap();
 }
 
+/// A read-only directory in `home`, as a review's detached checkout is,
+/// with a file in it.
+fn read_only_checkout(home: &Path) -> PathBuf {
+    let checkout = home.join("shoal/repo/.reviews/run/checkout");
+    fs::create_dir_all(&checkout).unwrap();
+    fs::write(checkout.join("tracked"), "committed\n").unwrap();
+    fs::set_permissions(&checkout, fs::Permissions::from_mode(0o500)).unwrap();
+    checkout
+}
+
+#[test]
+fn a_home_goes_with_the_read_only_checkouts_in_it() {
+    let home = Home::new();
+    let path = home.path().to_owned();
+    read_only_checkout(&path);
+
+    drop(home);
+
+    assert!(!path.exists());
+}
+
+#[test]
+fn an_abandoned_home_goes_with_the_read_only_checkouts_in_it() {
+    let mut ended = Command::new("true").spawn().unwrap();
+    ended.wait().unwrap();
+    let abandoned = Path::new("/tmp").join(format!(".t{}.checkout", ended.id()));
+    fs::create_dir(&abandoned).unwrap();
+    read_only_checkout(&abandoned);
+
+    support::home::remove_abandoned();
+
+    assert!(!abandoned.exists());
+}
+
 /// A home whose test process is gone, as when a signal ended the test
 /// before its drops ran, goes with the processes left in it.
 #[test]
