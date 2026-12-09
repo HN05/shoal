@@ -105,9 +105,11 @@ impl Hub {
             bids: Vec::new(),
         });
         window.bids.retain(|(bid, _)| &bid.machine != machine);
+        // No bid says yet whether its machine must displace running work.
         let bid = Bid {
             machine: machine.clone(),
             capacity,
+            displaces: false,
         };
         window.bids.push((bid, sender));
         (outcome, window.closes)

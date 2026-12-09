@@ -162,6 +162,16 @@ fn bid(machine: &Machine) -> Bid {
     Bid {
         machine: machine.id.clone(),
         capacity: machine.capacity.clone().unwrap(),
+        displaces: false,
+    }
+}
+
+/// The bid of `machine`, which starts the task only by displacing running
+/// work.
+fn displacing(machine: &Machine) -> Bid {
+    Bid {
+        displaces: true,
+        ..bid(machine)
     }
 }
 
@@ -227,6 +237,45 @@ fn a_bidder_starts_the_task_whatever_waits_there() {
     let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk]);
     let ranked = arbitrate(&snapshot, &[bid(&server)], 2, false);
     assert_eq!(ranked, granted("server"));
+}
+
+#[test]
+fn a_bidder_in_free_room_is_granted_over_a_better_ranked_one_that_must_displace() {
+    let server = with_memory(machine("server", 2, 0), 8);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk.clone()]);
+    let bids = [displacing(&server), bid(&desk)];
+    assert_eq!(arbitrate(&snapshot, &bids, 2, false), granted("desk"));
+}
+
+#[test]
+fn free_room_goes_ahead_of_the_preference_for_an_always_on_machine() {
+    let desk = with_memory(machine("desk", 1, 0), 8);
+    let mut laptop = with_memory(machine("laptop", 1, 0), 8);
+    laptop.always_on = false;
+    let snapshot = snapshot(true, Lifetime::Lasting, vec![desk.clone(), laptop.clone()]);
+    let bids = [displacing(&desk), bid(&laptop)];
+    assert_eq!(arbitrate(&snapshot, &bids, 2, true), granted("laptop"));
+}
+
+#[test]
+fn a_bid_that_must_displace_waits_for_the_window_to_close() {
+    // A machine yet to bid may still bid in free room.
+    let server = with_memory(machine("server", 2, 0), 8);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk]);
+    let bids = [displacing(&server)];
+    assert_eq!(arbitrate(&snapshot, &bids, 2, false), Arbitration::Wait);
+    assert_eq!(arbitrate(&snapshot, &bids, 2, true), granted("server"));
+}
+
+#[test]
+fn of_bids_that_must_displace_the_best_ranked_is_granted() {
+    let server = with_memory(machine("server", 2, 0), 8);
+    let desk = with_memory(machine("desk", 1, 0), 2);
+    let snapshot = snapshot(true, Lifetime::Lasting, vec![server.clone(), desk.clone()]);
+    let bids = [displacing(&desk), displacing(&server)];
+    assert_eq!(arbitrate(&snapshot, &bids, 2, true), granted("server"));
 }
 
 #[test]

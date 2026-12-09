@@ -46,6 +46,9 @@ pub fn scarcity(request: &Request, machines: &[Machine]) -> u32 {
 pub struct Bid {
     pub machine: MemberId,
     pub capacity: Capacity,
+    /// Whether the machine starts the task only by displacing running
+    /// work, rather than in free room.
+    pub displaces: bool,
 }
 
 /// What the hub does with the bids for a pooled task.
@@ -53,17 +56,19 @@ pub struct Bid {
 pub enum Arbitration {
     /// Grant the task to this bidder, so every other bid loses.
     Grant(MemberId),
-    /// Wait for the window to close, since a machine `balanced` ranks
-    /// ahead of every bidder may still bid.
+    /// Wait for the window to close, since a machine that has yet to bid
+    /// may still beat every bidder.
     Wait,
 }
 
 /// Which of `bids`, in the order they came, the hub grants the task of
 /// `snapshot`, whose machines are the connected ones as they last
 /// reported, where `scarcity` joined machines fit it and the bids' window
-/// has `closed` or not. It grants at once the only machine that fits the
-/// task, or the one `balanced` ranks first over the bids' capacities;
-/// once the window closes, the bidder it ranks first.
+/// has `closed` or not. A bidder that starts the task in free room goes
+/// ahead of one that must displace running work, then `balanced` ranks
+/// them over the bids' capacities. It grants at once the only machine
+/// that fits the task, or the best bid where no machine yet to bid could
+/// beat it; once the window closes, the best bid.
 pub fn arbitrate(snapshot: &Snapshot, bids: &[Bid], scarcity: u32, closed: bool) -> Arbitration {
     let Some(first) = bids.first() else {
         return Arbitration::Wait;
@@ -71,19 +76,25 @@ pub fn arbitrate(snapshot: &Snapshot, bids: &[Bid], scarcity: u32, closed: bool)
     if scarcity <= 1 {
         return Arbitration::Grant(first.machine.clone());
     }
-    let bidding = |machine: &MemberId| bids.iter().any(|bid| &bid.machine == machine);
     let placement = Balanced.place(&with_bids(snapshot, bids));
-    let mut ranked = placement.ranked.iter().map(|placed| &placed.machine);
-    if let Some(best) = placement.chosen().filter(|best| bidding(&best.machine)) {
-        return Arbitration::Grant(best.machine.clone());
-    }
-    if !closed {
+    let rank = |bid: &Bid| (bid.displaces, placement.rank_of(&bid.machine));
+    let best = bids.iter().min_by_key(|bid| rank(bid)).unwrap_or(first);
+    if !closed && beatable(&placement, bids, best) {
         return Arbitration::Wait;
     }
-    let best_bidder = ranked
-        .find(|machine| bidding(machine))
-        .unwrap_or(&first.machine);
-    Arbitration::Grant(best_bidder.clone())
+    Arbitration::Grant(best.machine.clone())
+}
+
+/// Whether a machine that has yet to bid could beat `best` of `bids`: any
+/// could where `best` must displace, since a bid in free room beats it;
+/// else one `placement` ranks ahead of it.
+fn beatable(placement: &Placement, bids: &[Bid], best: &Bid) -> bool {
+    if best.displaces {
+        return true;
+    }
+    let bidding = |machine: &MemberId| bids.iter().any(|bid| &bid.machine == machine);
+    let ahead = &placement.ranked[..placement.rank_of(&best.machine)];
+    ahead.iter().any(|placed| !bidding(&placed.machine))
 }
 
 /// `snapshot` with each bidder's capacity taken from its bid. A bidder
