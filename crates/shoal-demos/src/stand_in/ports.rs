@@ -1,6 +1,9 @@
-//! Ports the system gives out, each reserved under its name.
+//! Free ports, each reserved under its name.
+use std::collections::BTreeMap;
+
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_core::test_support::ports::free_port;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::space_ids::SpaceId;
 
@@ -19,14 +22,22 @@ impl Ports for Recorded {
         _: &'a Caller,
     ) -> BoxFuture<'a, Result<Reserved>> {
         let mut ports = self.0.ports.lock().unwrap();
-        let port = *ports.entry(name).or_insert_with(|| {
-            request.port.unwrap_or_else(|| {
-                // One the system gave out, so tests running at once do not
-                // reach each other's viewers.
-                let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-                free.local_addr().unwrap().port()
-            })
-        });
+        let port = match ports.get(&name) {
+            Some(&port) => port,
+            None => {
+                let port = request.port.unwrap_or_else(|| unreserved_free_port(&ports));
+                ports.insert(name, port);
+                port
+            }
+        };
         Box::pin(async move { Ok(Reserved::Port(port)) })
     }
+}
+
+/// A loopback port free for a viewer to bind later that no name holds yet.
+fn unreserved_free_port(reserved: &BTreeMap<String, u16>) -> u16 {
+    free_port(|port| {
+        !reserved.values().any(|&taken| taken == port)
+            && std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
+    })
 }
