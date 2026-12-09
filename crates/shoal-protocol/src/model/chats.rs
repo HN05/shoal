@@ -1,8 +1,6 @@
-//! Where a chat, a space without a worktree, runs.
 use super::Repository;
 use shoal_ids::repository_ids::RepositoryId;
 
-/// The mode of a chat recorded without one.
 pub fn chat_mode() -> crate::config::modes::ModeName {
     crate::config::modes::ModeName::CHAT
 }
@@ -15,8 +13,6 @@ impl super::Space {
     }
 }
 
-/// Where a new chat runs: its repository's registered checkout, or for a
-/// chat without a repository, `root_dir`.
 #[derive(Debug, Clone, Copy)]
 pub enum ChatHome<'a> {
     Checkout(&'a Repository),
@@ -24,7 +20,6 @@ pub enum ChatHome<'a> {
 }
 
 impl<'a> ChatHome<'a> {
-    /// The directory the chat's agent runs in.
     pub fn path(self) -> &'a std::path::Path {
         match self {
             Self::Checkout(repository) => &repository.path,
@@ -32,7 +27,6 @@ impl<'a> ChatHome<'a> {
         }
     }
 
-    /// The chat's repository; none at `root_dir`.
     pub fn repository_id(self) -> Option<&'a RepositoryId> {
         match self {
             Self::Checkout(repository) => Some(&repository.id),
@@ -40,9 +34,6 @@ impl<'a> ChatHome<'a> {
         }
     }
 
-    /// The name a new chat here in `mode` takes when neither its start nor
-    /// its issue names it: after the repository whose checkout it runs in
-    /// and its mode, or its mode.
     pub fn chat_name(self, mode: &crate::config::modes::ModeName) -> String {
         match self {
             Self::Checkout(repository) => {

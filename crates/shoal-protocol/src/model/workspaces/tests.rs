@@ -1,8 +1,6 @@
 use super::*;
 use crate::model::{Space, SpaceRepository};
 
-/// A workspace's JSON holds its branch or its starting commit, never both
-/// nor a null branch, and reads back as it was.
 #[test]
 fn a_workspace_serializes_its_head_as_one_of_branch_and_at() {
     let at = StartingCommit {
@@ -91,8 +89,6 @@ fn a_preparation_holds_the_agent_while_it_failed_waits_or_never_started() {
     assert_eq!(workspace.preparation_hold(false), None);
 }
 
-/// A preparation that waits for blockers says it is blocked, not that its
-/// setup failed.
 #[test]
 fn a_refusal_names_what_the_preparation_waits_for() {
     let name = SpaceName::from("work");

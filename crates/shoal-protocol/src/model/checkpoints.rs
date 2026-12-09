@@ -1,4 +1,3 @@
-//! Checkpoints of a workspace's HEAD and unsaved files.
 use super::Workspace;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -8,17 +7,12 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_refs::{BranchName, CommitId};
 
 shoal_states::states!(
-    /// Why a checkpoint was taken.
     CheckpointCause {
         Manual => "manual",
-        /// An agent exited or was stopped.
         AgentStopped => "agent_stopped",
-        /// The state a restore to an earlier checkpoint replaced.
         Restore => "restore",
         Removal => "removal",
-        /// What a copy of another workspace started with.
         Start => "start",
-        /// The state a refresh replaced with its source's files again.
         Refresh => "refresh",
     }
 );
@@ -33,7 +27,6 @@ impl CheckpointCause {
     }
 }
 
-/// A workspace's HEAD and unsaved files, kept until `expires_at`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Checkpoint {
     pub workspace_id: SpaceId,
@@ -42,7 +35,6 @@ pub struct Checkpoint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub cause: CheckpointCause,
-    /// The branch checked out; `None` for a detached HEAD.
     pub branch: Option<BranchName>,
     pub head: CommitId,
     /// HEAD, or a commit on top of it with the unsaved files.
@@ -55,8 +47,6 @@ pub struct Checkpoint {
     pub expires_at: crate::time::UnixTime,
 }
 
-/// A workspace `shoal restore` returned to one of its checkpoints, and the
-/// checkpoint of the state it replaced.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RestoredCheckpoint {
     pub workspace: Workspace,

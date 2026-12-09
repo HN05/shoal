@@ -1,31 +1,24 @@
-//! Ready-for-review marks.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// An agent's statement that it needs the user before it can go on: linked
-/// work is ready for review, or it has a decision or answer to ask for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReviewMark {
-    /// The linked issue or PR; both are absent when the mark covers the
-    /// workspace itself.
     pub kind: Option<crate::forge::items::link::ItemKind>,
     pub url: Option<crate::forge::items::reference::ItemRef>,
     pub created_at: crate::time::UnixTime,
-    /// What the marked item leaves out of the repository's conventions, as
-    /// `shoal ready` reports it; never stored.
+    /// Never stored.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
 
-/// What `shoal ready` marked, and the linked PRs it left unmarked.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReadyMarks {
     pub marks: Vec<ReviewMark>,
     pub skipped: Vec<SkippedPr>,
 }
 
-/// One entry of the reply to `shoal ready`, which the daemon sends as a
-/// list so that it pages like every other list.
+/// The daemon sends the reply as a list so that it pages like every other
+/// list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadyOutcome {
@@ -55,7 +48,6 @@ impl From<Vec<ReadyOutcome>> for ReadyMarks {
     }
 }
 
-/// A linked PR that `shoal ready` left unmarked, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SkippedPr {
     pub url: crate::forge::items::reference::ItemRef,

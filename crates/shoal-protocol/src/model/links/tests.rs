@@ -18,7 +18,6 @@ fn selected_numbers_name_one_kind() {
     assert_eq!(selected.kind_of(remote, 5).unwrap(), Some(LinkKind::Issue));
     assert_eq!(selected.kind_of(remote, 6).unwrap(), Some(LinkKind::Pr));
     assert_eq!(selected.kind_of(remote, 7).unwrap(), None);
-    // An item of another repository is not the workspace's.
     selected
         .items
         .push(item("https://github.com/them/tool/issues/6"));

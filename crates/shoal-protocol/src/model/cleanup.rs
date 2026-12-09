@@ -1,11 +1,9 @@
-//! Why automatic cleanup keeps a space.
 use crate::space_names::SpaceName;
 use crate::state::WorkspaceState;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// The first condition that keeps a space from automatic cleanup, in the
-/// order the daemon checks them, or the idle delay when none does.
+/// The variants go in the order the daemon checks them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum CleanupReason {
@@ -13,27 +11,15 @@ pub enum CleanupReason {
         state: WorkspaceState,
     },
     Held,
-    /// A thread it opened waits for its holder.
     WaitingThread,
-    /// A PR proposal waits for the user's approval.
     PrProposal,
-    /// A push waits for the user's approval.
     PushRequest,
-    /// An agent launch in the workspace waits in the agent queue or is starting.
     QueuedAgent,
-    /// The space's agent runs.
     AgentRunning,
-    /// The space was converted, and its agent restarts in the new place
-    /// once its turn ends.
     Converting,
-    /// The space looks for the default branch's CI runs for the merge
-    /// commit of a PR it watched, or follows one that has not finished.
     MergeRuns,
-    /// The space is a task's, which goes once its task ends.
     Task,
     PrWatch,
-    /// An ancestor finished its assignment with cleanup, which takes this
-    /// workspace too.
     AncestorCompleted {
         workspace: SpaceName,
     },
@@ -42,21 +28,13 @@ pub enum CleanupReason {
         integrated: bool,
     },
     Issue,
-    /// The agent queue restores a stopped agent of the space.
     Recovering,
-    /// A stopped agent or command of the space waits for `shoal resume`,
-    /// since nothing restores it on its own.
     AwaitsResume,
     RunningCommands,
     Permits,
     Simulators,
-    /// Its containers may run: its project is not stopped.
     Containers,
-    /// No agent of its own works there, and the coordinator's agent, which
-    /// does its work, runs.
     ParentAgentRunning,
-    /// A space below it, here or on another machine, would go with it, so
-    /// idle cleanup waits until the spaces below have gone on their own.
     SpacesBelow,
     MissingDirectory,
     Dirty,
@@ -70,7 +48,6 @@ pub enum CleanupReason {
     InspectionFailed {
         error: String,
     },
-    /// Nothing keeps the workspace; idle cleanup removes it after this delay.
     Idle {
         minutes: u64,
     },

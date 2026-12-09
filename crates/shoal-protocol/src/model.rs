@@ -1,4 +1,3 @@
-//! The records the daemon keeps and the protocol carries.
 mod actors;
 mod agents;
 mod chats;

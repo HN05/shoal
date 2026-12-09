@@ -1,4 +1,3 @@
-//! Port reservations, requests and catalogs.
 use super::Workspace;
 use crate::config::repo::{ConflictPolicy, PortDefinition};
 use schemars::JsonSchema;
@@ -30,7 +29,6 @@ pub struct PortOverview {
     pub reserved: Vec<PortReservation>,
 }
 
-/// The port configuration a workspace's reservations draw from.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct PortCatalog {
     pub workspace: Workspace,
@@ -40,8 +38,7 @@ pub struct PortCatalog {
     pub configured: std::collections::BTreeMap<String, PortDefinition>,
 }
 
-/// Caller overrides for a named port; unset fields fall back to the
-/// repository's port definition.
+/// A request's unset fields fall back to the repository's port definition.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct PortRequest {
     pub port: Option<u16>,

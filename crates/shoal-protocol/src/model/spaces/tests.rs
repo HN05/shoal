@@ -3,7 +3,6 @@ use crate::space_names::SpaceSelector;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 
-/// A ready workspace `id` on the branch `id`.
 fn workspace(id: &str) -> Workspace {
     serde_json::from_value(serde_json::json!({
         "id": id,
@@ -21,7 +20,6 @@ fn workspace(id: &str) -> Workspace {
     .unwrap()
 }
 
-/// A chat `id` in the repository's checkout.
 fn chat(id: &str) -> Space {
     serde_json::from_value(serde_json::json!({
         "id": id, "repository_id": "repo", "name": id, "agent": "claude",
@@ -42,8 +40,6 @@ fn a_task_space_is_no_chat() {
     assert_eq!(ids(spaces.into_chats()), [SpaceId::from("notes")]);
 }
 
-/// A space's JSON gives its repository and the worktree's fields beside its
-/// own, and no kind; a workspace reads only a space with both.
 #[test]
 fn a_workspace_and_a_space_without_a_worktree_read_back_as_they_were() {
     let workspace = serde_json::to_value(workspace("w1")).unwrap();
@@ -67,8 +63,6 @@ fn a_workspace_and_a_space_without_a_worktree_read_back_as_they_were() {
     assert_eq!(chat.agent, Some("claude".into()));
 }
 
-/// A worktree that fails to decode, or lacks a field it always gives, is
-/// refused rather than read as a space without one.
 #[test]
 fn a_malformed_worktree_is_refused() {
     let workspace = serde_json::to_value(workspace("w1")).unwrap();
@@ -82,8 +76,6 @@ fn a_malformed_worktree_is_refused() {
     }
 }
 
-/// A space without a repository reads back without one, and a worktree
-/// without a repository is refused.
 #[test]
 fn a_worktree_needs_a_repository() {
     let mut space = chat("root");
@@ -166,8 +158,6 @@ fn the_spaces_below_a_space_include_those_below_them() {
     assert!(spaces.below(&SpaceId::from("other")).is_empty());
 }
 
-/// A reference names the worktree its space owns beside its ID and name,
-/// with the worktree's branch when it has one.
 #[test]
 fn a_space_reference_keeps_its_json() {
     for wire in [
@@ -202,8 +192,6 @@ fn a_listing_carries_each_spaces_offer_through_its_pages() {
     assert_eq!(read.offers, offers.into_iter().collect());
 }
 
-/// A workspace's schema takes only a space with a worktree, and a space's
-/// takes one with or without.
 #[test]
 fn a_workspace_s_schema_refuses_a_chat_and_a_space_s_takes_both() {
     let valid = |schema: serde_json::Value, value: &serde_json::Value| {

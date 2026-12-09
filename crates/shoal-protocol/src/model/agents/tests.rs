@@ -9,8 +9,6 @@ fn asleep(cause: EndCause, between_turns: bool, readings: bool) -> Asleep {
     }
 }
 
-/// An agent asleep without OOM kills shows its cause and what that waits
-/// for.
 #[test]
 fn an_asleep_agent_shows_its_cause_and_what_wakes_it() {
     let load = EndCause::Pressure { load: Load::Memory };
@@ -26,8 +24,6 @@ fn an_asleep_agent_shows_its_cause_and_what_wakes_it() {
     assert_eq!(between.wakes_when(), "an update arrives for it");
 }
 
-/// An agent the OOM killer ended shows its kills and that it also waits for
-/// memory while recovery is on, after its backoff while that lasts.
 #[test]
 fn an_asleep_agent_names_its_kills_and_what_it_waits_for() {
     let until = UnixTime::from_seconds(1_000_000);
@@ -48,7 +44,6 @@ fn an_asleep_agent_names_its_kills_and_what_it_waits_for() {
         mid_turn.wakes_when(),
         format!("memory recovers after {after}")
     );
-    // Without recovery's readings, it waits only for its backoff and its stop.
     let unread = killed(EndCause::OomKill, false, false, 3, Some(until));
     assert_eq!(
         unread.wakes_when(),

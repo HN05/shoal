@@ -1,5 +1,3 @@
-//! Spaces, with a worktree or without: the spaces a caller sees and
-//! references to them.
 use super::Workspace;
 use shoal_selectors::Selector;
 
@@ -13,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_refs::BranchName;
 
-/// Where the space a request names runs, among those the caller sees.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Located {
@@ -40,9 +37,6 @@ impl Located {
     }
 }
 
-/// The spaces the caller sees on every machine, with how the request a
-/// picker offers them for judges each. Without a hub there are only this
-/// machine's.
 #[derive(Debug, Default)]
 pub struct Everywhere {
     pub here: Spaces,
@@ -51,21 +45,20 @@ pub struct Everywhere {
     pub offers: std::collections::HashMap<SpaceId, Offer>,
 }
 
-/// How the request a picker offers spaces for judges one of them. The
-/// daemon of the space's machine decides it with the request's own check.
+/// The daemon of the space's machine decides it with the request's own
+/// check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "offer", rename_all = "snake_case")]
 pub enum Offer {
-    /// The request acts on it.
     Accepted,
-    /// The request refuses it with `reason`, which the command prints.
-    Refused { reason: String },
+    Refused {
+        reason: String,
+    },
     /// It lacks what the request acts on, such as an agent to stop, so a
     /// picker leaves it out.
     Lacking,
 }
 
-/// How the request a picker offers spaces for judges the space `space`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceOffer {
     pub space: SpaceId,
@@ -73,9 +66,6 @@ pub struct SpaceOffer {
     pub offer: Offer,
 }
 
-/// A piece of [`Everywhere`], which a response carries in pages: this
-/// machine's spaces, then the pieces of the hub's view, or why the hub
-/// could not be asked.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[expect(clippy::large_enum_variant, reason = "a page holds a few spaces")]
@@ -87,7 +77,6 @@ pub enum EverywherePart {
 }
 
 impl Everywhere {
-    /// The spaces of `parts`, in the order [`Self::into_parts`] gives them.
     pub fn from_parts(parts: Vec<EverywherePart>) -> anyhow::Result<Self> {
         let (mut here, mut view, mut unreachable) = (Vec::new(), Vec::new(), None);
         let mut offers = std::collections::HashMap::new();
@@ -109,7 +98,6 @@ impl Everywhere {
         })
     }
 
-    /// The listing in pieces, this machine's spaces first.
     pub fn into_parts(self) -> Vec<EverywherePart> {
         let here = (self.here.0.into_iter()).map(EverywherePart::Here);
         let view = self
@@ -124,27 +112,20 @@ impl Everywhere {
     }
 }
 
-/// Another space a record refers to, with its current name, and its
-/// worktree's branch when it has one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceRef {
     pub id: SpaceId,
     pub name: SpaceName,
-    /// The worktree its space owns; none for a space without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<RefWorktree>,
 }
 
-/// What a [`SpaceRef`] tells of the worktree its space has.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RefWorktree {
-    /// None for a workspace at a commit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<BranchName>,
 }
 
-/// The worktree of another space that a space reads, which its agent tool
-/// gets as a readable directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReadWorktree {
     pub id: SpaceId,
@@ -155,14 +136,12 @@ pub struct ReadWorktree {
 }
 
 impl ReadWorktree {
-    /// Its number with its name, as text that names it does.
     pub fn label(&self) -> String {
         crate::space_names::label(self.number, &self.name)
     }
 }
 
 impl SpaceRef {
-    /// The branch of a workspace on one.
     pub fn branch(&self) -> Option<&BranchName> {
         self.worktree.as_ref()?.branch.as_ref()
     }
@@ -178,7 +157,6 @@ shoal_states::states!(
 );
 
 impl SpaceTask {
-    /// What text for people calls a space of the task.
     pub fn label(self) -> &'static str {
         match self {
             Self::SeedBuild => "seed build",
@@ -186,8 +164,6 @@ impl SpaceTask {
         }
     }
 
-    /// Why a request for a workspace or a chat refuses the space `number`,
-    /// which the task holds.
     pub fn refusal(self, number: SpaceNumber) -> anyhow::Error {
         let number = Selector::from(number);
         anyhow::anyhow!(
@@ -198,16 +174,12 @@ impl SpaceTask {
     }
 }
 
-/// The mode an agent of a space started in, which resolves for the space
-/// `space` describes.
 #[derive(Debug, Clone, Copy)]
 pub struct SpaceMode<'a> {
     pub name: &'a crate::config::modes::ModeName,
     pub space: ModeSpace,
 }
 
-/// What a space has that decides how a mode resolves there: the setup
-/// mode takes its base from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModeSpace {
     pub worktree: bool,
@@ -215,34 +187,27 @@ pub struct ModeSpace {
 }
 
 impl ModeSpace {
-    /// A workspace's, which has a worktree in its repository.
     pub const WORKSPACE: Self = Self {
         worktree: true,
         repository: true,
     };
 }
 
-/// A space after it took a new name, with the name it had before, which
-/// the places shown for it may still show.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct RenamedSpace {
     pub space: Space,
     pub previous_name: SpaceName,
 }
 
-/// A space that `shoal reparent` moved, with the spaces below it, and its
-/// parent before and after; none stands for the top level.
+/// A parent of none stands for the top level.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Reparented {
     pub space: SpaceRef,
     pub from: Option<SpaceRef>,
     pub to: Option<SpaceRef>,
-    /// False when the space was already below the parent asked for.
     pub changed: bool,
 }
 
-/// What a rename renamed: a machine's space, or a start that waits in the
-/// hub's pool.
 #[derive(Debug)]
 pub enum Renamed {
     Space(Box<RenamedSpace>),
@@ -261,27 +226,23 @@ impl TryFrom<crate::protocol::Body> for Renamed {
     }
 }
 
-/// A space as `shoal read` or `shoal unread` left it, whose `reads` lists
-/// the worktrees it reads.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Reads {
     pub reader: Box<Space>,
 }
 
-/// Something a space links or a workspace holds, for finding that space.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpaceTarget {
-    /// An issue, PR or CI run number or URL.
     Item {
         kind: crate::forge::items::link::LinkKind,
         input: crate::forge::items::reference::ItemInput,
     },
-    /// A resource pool or member with a lease.
-    Resource { name: String },
+    Resource {
+        name: String,
+    },
 }
 
-/// The spaces a caller sees, workspaces and chats, running or stopped.
 #[derive(Debug, Clone, Default)]
 pub struct Spaces(pub Vec<Space>);
 
@@ -300,29 +261,24 @@ impl FromIterator<Space> for Spaces {
 }
 
 impl Spaces {
-    /// The space `selector` names, by number or ID.
     pub fn find(&self, selector: &SpaceSelector) -> Option<Space> {
         (self.iter())
             .find(|space| selector.selects(&space.id, space.number))
             .cloned()
     }
 
-    /// The workspaces among them.
     pub fn workspaces(&self) -> Vec<Workspace> {
         (self.iter().cloned())
             .filter_map(|space| space.into_workspace().ok())
             .collect()
     }
 
-    /// Those among them that a list showing `hidden` shows.
     pub fn shown(self, hidden: HiddenSpaces) -> Self {
         let mut spaces = self.0;
         hidden.retain(&mut spaces);
         Self(spaces)
     }
 
-    /// The spaces among them without a worktree: the chats and tasks'
-    /// spaces.
     pub fn without_worktree(&self) -> Vec<Space> {
         (self.iter())
             .filter(|space| space.worktree().is_none())
@@ -330,7 +286,6 @@ impl Spaces {
             .collect()
     }
 
-    /// The chats among them.
     pub fn chats(&self) -> Vec<Space> {
         (self.iter())
             .filter(|space| space.is_chat())
@@ -338,35 +293,30 @@ impl Spaces {
             .collect()
     }
 
-    /// The workspaces among them, given up.
     pub fn into_workspaces(self) -> Vec<Workspace> {
         (self.0.into_iter())
             .filter_map(|space| space.into_workspace().ok())
             .collect()
     }
 
-    /// The chats among them, running or stopped, given up.
     pub fn into_chats(self) -> Vec<Space> {
         let mut chats = self.0;
         chats.retain(Space::is_chat);
         chats
     }
 
-    /// The chats among them that are [live](crate::space_state::SpaceState::live), given up.
     pub fn into_running_chats(self) -> Vec<Space> {
         let mut chats = self.into_chats();
         chats.retain(|chat| chat.space_state.live());
         chats
     }
 
-    /// The spaces right below the space `id`.
     fn children(&self, id: &SpaceId) -> Vec<SpaceRef> {
         (self.iter().find(|space| space.id == *id))
             .map(|space| space.children.clone())
             .unwrap_or_default()
     }
 
-    /// The spaces below the space `id`, nearest first.
     pub fn below(&self, id: &SpaceId) -> Vec<SpaceRef> {
         let mut below = self.children(id);
         let mut next = 0;
