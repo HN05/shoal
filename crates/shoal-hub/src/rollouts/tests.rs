@@ -41,11 +41,24 @@ fn a_cancelled_rollout_names_the_state_too_new_for_its_release() {
 
 #[test]
 fn the_latest_release_asks_for_a_rollout_only_once_it_is_newer() {
+    let fresh = ("1.0.0", None);
     assert_eq!(
-        asked(&Target::Latest, "1.1.0", "1.0.0").unwrap(),
+        asked(&Target::Latest, "1.1.0", fresh).unwrap(),
         Some("1.1.0")
     );
-    assert_eq!(asked(&Target::Latest, "1.0.0", "1.0.0").unwrap(), None);
+    assert_eq!(asked(&Target::Latest, "1.0.0", fresh).unwrap(), None);
     let running = Target::Exact("1.0.0".into());
-    assert_eq!(asked(&running, "1.0.0", "1.0.0").unwrap(), Some("1.0.0"));
+    assert_eq!(asked(&running, "1.0.0", fresh).unwrap(), Some("1.0.0"));
+}
+
+#[test]
+fn only_naming_a_cancelled_release_rolls_it_out_again() {
+    let cancelled = ("1.0.0", Some("1.1.0"));
+    assert_eq!(asked(&Target::Latest, "1.1.0", cancelled).unwrap(), None);
+    assert_eq!(
+        asked(&Target::Latest, "1.2.0", cancelled).unwrap(),
+        Some("1.2.0")
+    );
+    let named = Target::Exact("1.1.0".into());
+    assert_eq!(asked(&named, "1.1.0", cancelled).unwrap(), Some("1.1.0"));
 }

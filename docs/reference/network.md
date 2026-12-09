@@ -206,7 +206,9 @@ gets the notice then. Each machine reports one of these stages:
   development build.
 - `can't read its state`: the release is older than the state that machine's
   release migrated. This stops the rollout before any machine switches, and
-  an alert names the machine.
+  an alert names the machine. Only `shoal update --version` naming that
+  release rolls it out again; the hourly check and a bare `shoal update`
+  leave it.
 
 The stage ends once every connected machine reported, apart from one that
 waits for `brew upgrade`, or after 30 minutes. The hub then installs the

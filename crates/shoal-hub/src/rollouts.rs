@@ -76,12 +76,13 @@ impl Hub {
         }
         let suffix = format!("-{}", platform()?);
         let release = Release::find(&self.http, RELEASES, &target, &suffix).await?;
-        match asked(&target, release.version(), OWN_VERSION)? {
+        let current = record::get(&self.store.state()).cloned();
+        let cancelled = (current.as_ref())
+            .filter(|rollout| matches!(rollout.end, Some(End::Cancelled { .. })))
+            .map(|rollout| rollout.target.as_str());
+        match asked(&target, release.version(), (OWN_VERSION, cancelled))? {
             Some(version) => self.roll_out_version(version).await,
-            None => {
-                let rollout = record::get(&self.store.state()).cloned();
-                Ok(self.update_view(rollout))
-            }
+            None => Ok(self.update_view(current)),
         }
     }
 
@@ -435,11 +436,20 @@ impl Hub {
 const OWN_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The release to roll out for `target`, whose lookup `found`, on a hub
-/// that runs `running`. The latest release asks for nothing unless it is
-/// newer, so the hourly check never ends a stage of an older one.
-fn asked<'a>(target: &Target, found: &'a str, running: &str) -> Result<Option<&'a str>> {
+/// that runs `running`, whose last rollout, of `cancelled`, a machine
+/// cancelled. The latest release asks for nothing unless it is newer, so
+/// the hourly check never ends a stage of an older one, nor unless another
+/// than the one a machine cancelled, so it never stages that one again and
+/// again. Naming the release asks for it again.
+fn asked<'a>(
+    target: &Target,
+    found: &'a str,
+    (running, cancelled): (&str, Option<&str>),
+) -> Result<Option<&'a str>> {
     match target {
-        Target::Latest if !update::is_newer(found, running)? => Ok(None),
+        Target::Latest if !update::is_newer(found, running)? || cancelled == Some(found) => {
+            Ok(None)
+        }
         Target::Latest | Target::Exact(_) => Ok(Some(found)),
     }
 }

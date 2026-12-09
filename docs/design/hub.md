@@ -330,6 +330,9 @@ rather than ahead of it. A machine whose state the release is too old to read
 reports so, which cancels the rollout before the switch. The hub then tells
 the user which machine refused and why, and each notified machine lets the
 notice go.
+The hub's hourly check, and `shoal update` without `--version`, then leave
+that release alone, so the same machine does not cancel it, and alert the
+user, every hour. Naming the release rolls it out again.
 
 The stage ends once every connected machine that follows has reported, or
 after a fixed 30 minutes. A Homebrew machine still waiting for its upgrade has
