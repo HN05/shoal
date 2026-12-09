@@ -234,8 +234,13 @@ impl Limits {
     /// Note the account of `key` as the one `tool`'s proxy sends.
     pub fn learn_account(&mut self, tool: Option<&Agent>, key: &Key) {
         if let (Some(tool), Route::Account(account)) = (tool, &key.route) {
-            self.accounts.insert(tool.clone(), account.clone());
+            self.learn_sent_account(tool, account.clone());
         }
+    }
+
+    /// Note `account` as the one `tool`'s proxy sends.
+    pub fn learn_sent_account(&mut self, tool: &Agent, account: UpstreamAccount) {
+        self.accounts.insert(tool.clone(), account);
     }
 
     /// Forget the limits `execution`'s proxy met, which is gone, returning

@@ -1226,16 +1226,16 @@ async fn an_upstream_limit_holds_the_queued_agents_of_its_key_while_others_start
 }
 
 /// Take the news that machine `fedora` of the hub reports `limit` and
-/// `lift` of claude's opus through the gateway.
+/// `lift` of `key`.
 async fn heard_from_fedora(
     fixture: &Fixture,
+    key: shoal_protocol::executions::LimitKey,
     limit: Option<shoal_protocol::hub::upstream_limits::ReportedLimit>,
     lift: Option<shoal_protocol::hub::upstream_limits::ReportedLift>,
 ) {
     use shoal_protocol::hub::upstream_limits::{
         KeyReport, LimitNews, LimitsReport, MachineLimits, SharedKey,
     };
-    let key = gateway_key("opus");
     let report = KeyReport {
         key: SharedKey {
             account: key.account.unwrap(),
@@ -1268,7 +1268,7 @@ async fn a_limit_another_machine_met_holds_its_keys_entries_here_before_they_sta
         reported: now,
         api: None,
     };
-    heard_from_fedora(&fixture, Some(limit), None).await;
+    heard_from_fedora(&fixture, gateway_key("opus"), Some(limit), None).await;
     let claude = add(&fixture, "claude").await;
     assert!(!admitted(&claude));
     let claude = claude.entry.unwrap();
@@ -1286,6 +1286,27 @@ async fn a_limit_another_machine_met_holds_its_keys_entries_here_before_they_sta
     );
 }
 
+/// Before any report of its proxy, an agent's account is the one its
+/// proxy's key names, so another account's limit at the same upstream
+/// leaves it to start.
+#[tokio::test]
+async fn a_limit_another_machine_met_on_another_account_holds_nothing_here() {
+    use shoal_protocol::executions::ServiceLimit;
+    let fixture = Fixture::new().await;
+    proxy_claude(&fixture);
+    let now = crate::time::UnixTime::now();
+    let mut other = gateway_key("opus");
+    other.account.as_mut().unwrap().account = shoal_core::accounts::fingerprint("sk-other");
+    let limit = shoal_protocol::hub::upstream_limits::ReportedLimit {
+        limit: ServiceLimit::Exhausted,
+        until: now + Duration::from_secs(3600),
+        reported: now,
+        api: None,
+    };
+    heard_from_fedora(&fixture, other, Some(limit), None).await;
+    assert!(admitted(&add(&fixture, "claude").await));
+}
+
 #[tokio::test]
 async fn a_probes_answer_on_another_machine_admits_its_keys_held_entries_here() {
     let fixture = Fixture::new().await;
@@ -1297,7 +1318,7 @@ async fn a_probes_answer_on_another_machine_admits_its_keys_held_entries_here() 
         at: crate::time::UnixTime::now(),
         by: shoal_protocol::hub::upstream_limits::LiftedBy::Probe,
     };
-    heard_from_fedora(&fixture, None, Some(lift)).await;
+    heard_from_fedora(&fixture, gateway_key("opus"), None, Some(lift)).await;
     dispatch(&fixture).await;
     assert!(started(&claude.id));
 }

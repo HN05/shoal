@@ -308,8 +308,10 @@ A queued agent waits on the limits of the key it would send:
 1. a restore whose agent last met a limit of a named model, on that key alone;
 2. otherwise, its model through its tool's proxy: for a restore, the one its
    agent ran with, and for a launch, its `--model`; else the tool's configured
-   `model`. For a keyed proxy the account is the one
-   its reports last named, and before any report, any account of its upstream;
+   `model`. For a keyed proxy the account is the one its reports last
+   named. Before any report, it is the one the proxy's key names, which the
+   daemon reads while a limit stands, and any account of the upstream when
+   the key does not resolve;
 3. otherwise none. It starts, and once its proxy meets a limit it is held by it.
 
 A launch model may be an alias of the model its requests name, such as `opus`
