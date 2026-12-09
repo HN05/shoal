@@ -1,4 +1,3 @@
-//! A locked copy of a release bundle, created when missing.
 use std::{
     fs::{self, File},
     io,
@@ -10,21 +9,15 @@ use sha2::{Digest as _, Sha256};
 
 use super::{LOCK, Releases, TEMPORARY};
 
-/// A copy of a release that this process holds the shared lock of, so the
-/// sweep keeps it while the lock stays open.
 pub(crate) struct Lease {
     pub(crate) lock: File,
-    /// The copy's main program.
     pub(crate) executable: PathBuf,
 }
 
-/// How often a lease creates its copy again when the sweep removed it before
-/// it was locked.
+/// The sweep may remove a copy before it is locked.
 const ATTEMPTS: usize = 3;
 
 impl Releases {
-    /// A locked copy of the bundle whose main program `executable`, or the
-    /// file it links to, is; none for a program outside a bundle.
     pub(crate) fn lease(&self, executable: &Path) -> io::Result<Option<Lease>> {
         let Some(release) = Release::of(executable)? else {
             return Ok(None);
@@ -47,9 +40,8 @@ impl Releases {
         )))
     }
 
-    /// Clone `bundle` to `copy` with its lock file, through a temporary
-    /// directory so the copy appears whole; one another process put there
-    /// meanwhile serves as well.
+    /// Through a temporary directory, so the copy appears whole; one another
+    /// process put there meanwhile serves as well.
     fn create(&self, bundle: &Path, copy: &Path) -> io::Result<()> {
         fs::DirBuilder::new()
             .recursive(true)
@@ -76,18 +68,13 @@ impl Releases {
     }
 }
 
-/// A release bundle, and where a copy of it goes.
 pub(super) struct Release {
     bundle: PathBuf,
-    /// The main program's path in a copy.
     program: PathBuf,
-    /// The copy's name in the directory of the release copies.
     pub(super) name: String,
 }
 
 impl Release {
-    /// The release whose main program `executable`, or the file it links
-    /// to, is; none for a program outside a bundle.
     pub(super) fn of(executable: &Path) -> io::Result<Option<Self>> {
         let executable = fs::canonicalize(executable)?;
         let Some(bundle) = crate::fsutil::executables::app_bundle(&executable) else {
@@ -103,15 +90,13 @@ impl Release {
     }
 }
 
-/// Whether `executable`, or the file it links to, is the main program of an
-/// app bundle.
 pub(super) fn in_bundle(executable: &Path) -> bool {
     fs::canonicalize(executable)
         .is_ok_and(|executable| crate::fsutil::executables::app_bundle(&executable).is_some())
 }
 
-/// The copy's name: the bundle's version and the start of its main program's
-/// SHA-256, so two builds of one version never share a copy.
+/// Holds the start of the main program's SHA-256, so two builds of one
+/// version never share a copy.
 fn copy_name(bundle: &Path, executable: &Path) -> io::Result<String> {
     let info =
         plist::Value::from_file(bundle.join("Contents/Info.plist")).map_err(io::Error::other)?;
@@ -125,8 +110,6 @@ fn copy_name(bundle: &Path, executable: &Path) -> io::Result<String> {
     Ok(format!("{version}-{hash}"))
 }
 
-/// The lock of `copy`, held shared, while the copy is still at its name; none
-/// once the sweep removed it.
 fn lock_shared(copy: &Path) -> io::Result<Option<File>> {
     let path = copy.join(LOCK);
     let lock = match File::open(&path) {

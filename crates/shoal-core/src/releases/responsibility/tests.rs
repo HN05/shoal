@@ -63,7 +63,6 @@ fn disclaimed_process_is_responsible_for_what_it_starts() {
     assert_eq!(responsible, Some(pid));
 }
 
-/// The first process `parent` starts, waiting as long as a slow machine could need.
 fn child_of(parent: RawPid) -> Option<RawPid> {
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {

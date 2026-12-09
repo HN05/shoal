@@ -3,8 +3,6 @@ use std::{fs, path::Path, time::SystemTime};
 use super::*;
 use crate::releases::sweep::tests::sweep_away;
 
-/// The main program of a bundle of version `version` in `directory`, holding
-/// `build`.
 pub(in crate::releases) fn bundle(directory: &Path, version: &str, build: &str) -> PathBuf {
     let contents = directory.join("Shoal.app/Contents");
     fs::create_dir_all(contents.join("MacOS")).unwrap();

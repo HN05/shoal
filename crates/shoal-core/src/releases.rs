@@ -3,11 +3,9 @@
 //! responsible for it, and denies them once the release the wrapper runs is
 //! gone, as when Homebrew removes the previous version after an upgrade. A
 //! wrapper therefore runs from a copy of its bundle under the state
-//! directory, at `<version>-<hash>/`, and holds a shared lock on the copy's
-//! `lock` file while it runs. The lock sits beside the bundle, since a file
-//! added inside it breaks its signature. The daemon's sweep removes a copy it
-//! can lock exclusively, unless it is the installed release's, which the next
-//! wrapper runs, or a process runs a program in it.
+//! directory, and holds a shared lock on the copy's `lock` file while it runs.
+//! The lock sits beside the bundle, since a file added inside it breaks its
+//! signature.
 use std::{ffi::OsString, io, os::fd::AsFd as _, path::PathBuf};
 
 use crate::process::executable::Invoked;
@@ -21,18 +19,13 @@ mod sweep;
 pub use inherited::take as take_inherited;
 use lease::Lease;
 
-/// The file each copy's users hold a shared lock on.
 const LOCK: &str = "lock";
-/// The prefix of directories being created or removed, which no wrapper runs
-/// from.
 const TEMPORARY: &str = ".tmp-";
 
-/// Whether this process runs from a release copy it holds the lock of.
 pub fn holds_locks() -> bool {
     inherited::locks().next().is_some()
 }
 
-/// The directory of the release copies.
 pub struct Releases {
     root: PathBuf,
 }
@@ -43,9 +36,6 @@ impl Releases {
     }
 }
 
-/// What a wrapper replaces itself with: a locked copy of a release, and the
-/// variables that hand it the path the wrapper was started through and every
-/// release lock the wrapper holds.
 pub struct Replacement {
     pub program: PathBuf,
     pub variables: Vec<(&'static str, OsString)>,

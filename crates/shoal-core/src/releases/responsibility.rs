@@ -9,14 +9,10 @@
 use super::Releases;
 use crate::env::Environment;
 
-/// Make this process responsible for itself and everything it starts, by
-/// replacing it with a copy of its release in `releases`, or with its own
-/// binary when the copy fails, started without its starter's responsibility.
 /// Grants for an ad-hoc signed build last only as long as that build, so such
 /// builds keep their starter's. Only for processes that never replace
 /// themselves with another program, which would take over the responsibility
-/// and ask for its own grants. The replacement starts with `env`, the
-/// environment this process inherited.
+/// and ask for its own grants.
 ///
 /// # Safety
 /// Call before any other thread exists.
@@ -56,8 +52,6 @@ mod macos {
         eprintln!("warning: macOS privacy access follows the app that started Shoal: {error}");
     }
 
-    /// Replace this process with a copy of its release, responsible for
-    /// itself. Returns only on failure.
     fn replace(releases: Option<&Releases>, env: &Environment) -> io::Error {
         let replacement = crate::process::executable::running_executable().and_then(|executable| {
             let invoked = Invoked::at(crate::process::executable::invoked_executable()?);
@@ -81,16 +75,12 @@ mod macos {
         ) -> c_int;
     }
 
-    /// Whether this process, which inherited `env`, is the image an earlier
-    /// claim replaced it with. What it starts goes without the marker, so
-    /// it claims again where it must.
+    /// What a claimed process starts goes without the marker, so it claims
+    /// again where it must.
     fn is_claimed(env: &Environment) -> bool {
         env.is_set(RESPONSIBILITY_CLAIMED)
     }
 
-    /// The replacement's program with this process's arguments, the
-    /// environment it inherited with the replacement's variables in place of
-    /// those a replaced process handed it, marked as claimed.
     pub(super) struct Image {
         pub(super) program: CString,
         pub(super) args: Vec<CString>,
@@ -127,8 +117,6 @@ mod macos {
             })
         }
 
-        /// Replace this process with the image, responsible for itself.
-        /// Returns only on failure.
         fn replace_disclaimed(&self) -> io::Error {
             match Attributes::disclaiming(libc::POSIX_SPAWN_SETEXEC)
                 .and_then(|attributes| attributes.spawn(self))
@@ -139,7 +127,6 @@ mod macos {
         }
     }
 
-    /// Spawn attributes that start a process responsible for itself.
     pub(super) struct Attributes(libc::posix_spawnattr_t);
 
     impl Attributes {
@@ -156,7 +143,6 @@ mod macos {
             Ok(attributes)
         }
 
-        /// Start `image` with these attributes, returning its process ID.
         pub(super) fn spawn(&self, image: &Image) -> io::Result<rustix::process::RawPid> {
             let args = null_terminated(&image.args);
             let vars = null_terminated(&image.vars);

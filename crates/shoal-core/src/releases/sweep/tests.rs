@@ -2,7 +2,6 @@ use std::{fs, path::Path, time::SystemTime};
 
 use super::*;
 
-/// A copy named `name` in `root` with its lock file.
 fn copy(root: &Path, name: &str) -> std::path::PathBuf {
     let copy = root.join(name);
     fs::create_dir_all(copy.join("Shoal.app/Contents/MacOS")).unwrap();
@@ -11,7 +10,6 @@ fn copy(root: &Path, name: &str) -> std::path::PathBuf {
     copy
 }
 
-/// What keeps no copy.
 fn nothing() -> Result<Kept> {
     Ok(Kept {
         current: Ok(None),

@@ -1,4 +1,3 @@
-//! Removing the release copies no wrapper runs from.
 use std::{
     fs::{self, File, TryLockError},
     io,
@@ -10,12 +9,8 @@ use anyhow::{Context as _, Result, ensure};
 
 use super::{LOCK, Releases, TEMPORARY, kept::Kept};
 
-/// How old a temporary directory gets before the sweep takes it for one an
-/// interrupted copy or removal left behind.
 const ABANDONED: Duration = Duration::from_secs(60 * 60);
 
-/// A copy this process holds the exclusive lock of, which no wrapper runs
-/// from as long as it does.
 struct Unlocked {
     name: String,
     path: PathBuf,
@@ -23,15 +18,10 @@ struct Unlocked {
 }
 
 impl Releases {
-    /// Remove every copy whose lock no process holds, except the installed
-    /// release's and those a process runs a program of, and the temporary
-    /// directories older than [`ABANDONED`] at `now`, returning the names of
-    /// the removed copies. A failure with one entry does not skip the others.
     pub fn sweep(&self, now: SystemTime) -> Result<Vec<String>> {
         self.sweep_keeping(now, Kept::now)
     }
 
-    /// [`Self::sweep`], keeping what `kept` names, read once a copy could go.
     pub(super) fn sweep_keeping(
         &self,
         now: SystemTime,
@@ -62,10 +52,8 @@ impl Releases {
         Ok(removed)
     }
 
-    /// Remove the copies of `unlocked` that `kept` does not keep, returning
-    /// their names; none when what keeps them is unknown. A copy of the
-    /// installed release that could not be named goes, since the next
-    /// wrapper copies it again.
+    /// A copy of the installed release that could not be named goes, since
+    /// the next wrapper copies it again.
     fn remove_unkept(
         &self,
         unlocked: Vec<Unlocked>,
@@ -93,9 +81,7 @@ impl Releases {
             .collect()
     }
 
-    /// The name and path of each entry of the directory, by its resolved
-    /// path, which the programs processes run are named by; none while the
-    /// directory is missing.
+    /// Keyed by resolved path, which the programs processes run are named by.
     fn entries(&self) -> Result<Option<Vec<(String, PathBuf)>>> {
         let root = match fs::canonicalize(&self.root) {
             Ok(root) => root,
@@ -118,7 +104,6 @@ impl Releases {
             .with_context(|| format!("list {}", root.display()))
     }
 
-    /// Remove `copy`, whose `lock` this process holds exclusively.
     fn remove(&self, copy: PathBuf, lock: File) -> io::Result<()> {
         // Moved aside while locked, so a wrapper waiting for the lock finds
         // its copy gone instead of locking one being deleted.
@@ -131,7 +116,6 @@ impl Releases {
     }
 }
 
-/// The lock of `copy`, held exclusively; none while a process holds it.
 fn lock_unused(copy: &Path) -> io::Result<Option<File>> {
     let lock = match File::open(copy.join(LOCK)) {
         Ok(lock) => lock,
@@ -145,13 +129,10 @@ fn lock_unused(copy: &Path) -> io::Result<Option<File>> {
     }
 }
 
-/// The entries a sweep failed with, which it reports once it went through
-/// the others.
 #[derive(Default)]
 struct Failures(Vec<String>);
 
 impl Failures {
-    /// The value of `result`, or none after noting its failure with `name`.
     fn note<T>(&mut self, name: &str, result: io::Result<T>) -> Option<T> {
         result.map_err(|error| self.push(name, &error)).ok()
     }
@@ -166,7 +147,6 @@ impl Failures {
     }
 }
 
-/// Remove the temporary directory `path` once it is older than [`ABANDONED`].
 fn remove_abandoned(path: &Path, now: SystemTime) -> io::Result<()> {
     let modified = fs::symlink_metadata(path)?.modified()?;
     if now.duration_since(modified).unwrap_or_default() < ABANDONED {
