@@ -198,7 +198,7 @@ impl Hub {
             }
             Call::Pool { task } => {
                 ensure_machine(member)?;
-                Reply::Pooled(self.record_pooled(&member.id, *task).await?)
+                Reply::Pooled(self.record_pooled(&**daemon, &member.id, *task).await?)
             }
             Call::Claimable => {
                 ensure_machine(member)?;
@@ -235,7 +235,7 @@ impl Hub {
             }
             Call::Confirm { space, recorded } => {
                 ensure_machine(member)?;
-                self.record_confirmed(&member.id, &space, recorded).await?;
+                (self.record_confirmed(&**daemon, &member.id, &space, recorded)).await?;
                 Reply::Delivered
             }
             Call::Sent { space } => {

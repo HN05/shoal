@@ -152,6 +152,13 @@ A restored space, or one moved to another machine, assigns its issues again as
 before. It also takes back the user's login that Shoal added there. The space's
 JSON lists these assignments under `links.assignees`.
 
+A start that waits in the hub's pool counts as a space whose agent waits in the
+queue. The hub's machine assigns its issue under its own `[issue] assign` for
+the start's repository. The machine that claims the start takes these
+assignees over, as a moved space's machine does, and its own removal or
+`shoal done` takes them off. A start cancelled or removed from the pool has
+them taken off, unless another space on the hub's machine works the issue.
+
 ### CI runs
 
 A run is linked only as opened or related. Its workflow is its title.

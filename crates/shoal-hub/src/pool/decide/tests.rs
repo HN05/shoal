@@ -279,9 +279,29 @@ fn the_hub_holds_the_grants_it_lists() {
         SpaceId::from("listed".to_owned()),
         SpaceId::from("other".to_owned()),
     );
-    let grants = Grants([listed.clone()].into());
+    let grants = Grants([(listed.clone(), Vec::new())].into());
     assert!(grants.hold(&listed));
     assert!(!grants.hold(&other), "a grant the hub dropped");
+}
+
+/// A claim that settles takes on the logins its grant carries, and none
+/// once the hub dropped the grant.
+#[test]
+fn a_grant_carries_its_assignees_to_its_settling() {
+    use super::Grants;
+    use shoal_protocol::model::{Actor, IssueAssignee};
+    let (listed, other) = (
+        SpaceId::from("listed".to_owned()),
+        SpaceId::from("other".to_owned()),
+    );
+    let carried = vec![IssueAssignee {
+        url: "https://forge.example/team/repo/issues/7".parse().unwrap(),
+        account: Actor::User,
+        added: true,
+    }];
+    let grants = Grants([(listed.clone(), carried.clone())].into());
+    assert_eq!(grants.carried(&listed), carried);
+    assert!(grants.carried(&other).is_empty());
 }
 
 #[test]

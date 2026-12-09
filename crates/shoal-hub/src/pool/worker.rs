@@ -14,6 +14,7 @@ use shoal_protocol::{
         routing::{Forwarded, Told, ToldAbout, ToldRecord},
     },
     launches::PooledSpace,
+    model::IssueAssignee,
     protocol::{LaunchMethod, Method, Operation},
 };
 use tokio::time::Instant;
@@ -104,7 +105,7 @@ impl Hub {
         self.settle_bids(daemon).await?;
         let room = daemon.queue().queue_room().await?;
         let held = (self.grants(daemon).await?.into_iter())
-            .map(|entry| entry.task.space)
+            .map(|entry| (entry.task.space, entry.task.assignees))
             .collect();
         self.settle_claims(daemon, &Grants(held)).await?;
         self.settle_jobs(daemon, decide::admits(&room), jobs)
@@ -252,7 +253,8 @@ impl Hub {
             Settle::Forget if grants.hold(&claimed.space) => Ok(()),
             Settle::Forget => self.forget_claim(&claimed.space).await,
             Settle::Settled { recorded } => {
-                self.settle_forgotten(daemon, &claimed.space, recorded)
+                let carried = grants.carried(&claimed.space);
+                self.settle_forgotten(daemon, (&claimed.space, carried), recorded)
                     .await
             }
         }
@@ -416,6 +418,8 @@ impl Hub {
             }
             Record::Run => return self.start_granted(daemon, task).await,
         }
+        self.take_on_assignees(daemon, space, &task.assignees)
+            .await?;
         self.confirm_task(daemon, space, true).await
     }
 
@@ -426,6 +430,7 @@ impl Hub {
         match self.run_claimed(daemon, task.clone()).await? {
             Ran::Started => {
                 self.set_claim_step(task, Step::Recorded).await?;
+                (self.take_on_assignees(daemon, &task.space, &task.assignees)).await?;
                 self.confirm_task(daemon, &task.space, true).await
             }
             Ran::Refused(error) => self.give_up_grant(daemon, task, &error).await,
@@ -469,7 +474,8 @@ impl Hub {
     async fn keep_cut_off(&self, daemon: &dyn Daemon, task: &PooledTask) -> Result<()> {
         let message = decide::kept_notice(task.number, &task.name);
         self.tell_above(daemon, task, message).await?;
-        self.settle_forgotten(daemon, &task.space, true).await
+        self.settle_forgotten(daemon, (&task.space, &task.assignees), true)
+            .await
     }
 
     /// Tell the space above the pooled start of `task`, or the user,
@@ -617,16 +623,20 @@ impl Hub {
     /// dropped its grant: a grant still outstanding would find no claim
     /// here and run its start again, undoing a cancel. A confirmation the
     /// hub already has changes nothing. The space is `recorded` here still,
-    /// or a removal took it.
+    /// or a removal took it; one recorded here takes on the user's logins
+    /// its grant `carried` first.
     async fn settle_forgotten(
         &self,
         daemon: &dyn Daemon,
-        space: &SpaceId,
+        (space, carried): (&SpaceId, &[IssueAssignee]),
         recorded: bool,
     ) -> Result<()> {
         // Read again as it goes: a confirmation that keeps a number for a
         // space a removal took since would keep it for no space.
         let recorded = recorded && daemon.spaces().find_space(space).await?.is_some();
+        if recorded {
+            self.take_on_assignees(daemon, space, carried).await?;
+        }
         self.confirm_task(daemon, space, recorded).await?;
         self.forget_claim(space).await
     }

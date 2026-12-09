@@ -56,6 +56,7 @@ async fn pooled(fixture: &Fixture, job: QueuedJob, (space, number): (&str, u32))
         priority: None,
         queued_at: UnixTime::now(),
         work: PooledWork::CiJob { job: Box::new(job) },
+        assignees: Vec::new(),
     }
 }
 

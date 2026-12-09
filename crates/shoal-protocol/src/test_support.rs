@@ -247,5 +247,6 @@ pub fn pooled_task(
             launch: Box::default(),
             caller: crate::hub::routing::Vouched::User,
         },
+        assignees: Vec::new(),
     }
 }

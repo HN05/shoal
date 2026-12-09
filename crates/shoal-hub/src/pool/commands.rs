@@ -22,6 +22,7 @@ use shoal_store::{State, Write};
 
 use super::records::{self, Found};
 use crate::{
+    daemon::{LeftPool, LinkRecords},
     refusal::{Reason, Refusal},
     tree::reaches_in,
 };
@@ -151,23 +152,27 @@ fn ensure_gives(caller: &Vouched, priority: shoal_schedule::priority::Priority) 
 }
 
 /// The answer to `command` on the pooled space `space`, which the hub's
-/// machine `hub` keeps.
+/// machine `hub` keeps, with what a start that left the pool leaves `links`
+/// to take back off the forge.
 pub(super) fn answer(
     tx: &Write<'_>,
-    hub: &Member,
+    (hub, links): (&Member, &dyn LinkRecords),
     space: &shoal_ids::space_ids::SpaceId,
     command: Command,
-) -> Result<Body> {
+) -> Result<(Body, Option<LeftPool>)> {
     let entry = match records::entry_of(&tx.state(), space) {
         Some(entry) => entry,
-        None => return waiting(Ok(Found::Absent)).map(|_| Body::Ok),
+        None => return waiting(Ok(Found::Absent)).map(|_| (Body::Ok, None)),
     };
     if entry.task.job().is_some() {
         ensure_takes_a_job(&command, entry.task.number)?;
     }
+    if let Command::Remove { answer, alone } = command {
+        return remove(tx, links, &entry, (answer, alone));
+    }
     let listed =
         |task: &shoal_protocol::hub::pool::PooledTask| task.listed(&hub.id, entry.pooled_at);
-    Ok(match command {
+    let body = match command {
         Command::Status => Body::ReportedStatus(Box::new(ReportedStatus {
             space: listed(&entry.task),
             machine: hub.clone(),
@@ -203,32 +208,44 @@ pub(super) fn answer(
         Command::StartNow { .. } => {
             anyhow::bail!("a start of space {space} now is no change of its pool's record")
         }
-        Command::Remove { answer, alone } => {
-            // A removal of the space above took the spaces below first, and
-            // the machines' reports of those may lag, so it checks the
-            // pool's alone.
-            let checked = if alone {
-                Checked::Everywhere
-            } else {
-                Checked::Pool
-            };
-            ensure_nothing_below(&tx.state(), space, checked)?;
-            match entry.task.job() {
-                Some(_) => take_job(tx, &entry)?,
-                None => drop(waiting(records::take(tx, space))?),
-            }
-            match answer {
-                Removed::Started => Body::Ok,
-                Removed::Result => Body::RemovalResult(RemovalResult {
-                    removed: true,
-                    branch: None,
-                    branch_outcome: BranchOutcome::NotAttempted,
-                    hook_error: None,
-                    children: Vec::new(),
-                }),
-            }
-        }
-    })
+        Command::Remove { .. } => anyhow::bail!("a removal of space {space} answers apart"),
+    };
+    Ok((body, None))
+}
+
+/// Take the pooled space of `entry` out of the pool, answering as `answer`
+/// says, `alone` where no removal of a space above takes the spaces below
+/// it first, with what its start leaves `links` to take back off the forge.
+fn remove(
+    tx: &Write<'_>,
+    links: &dyn LinkRecords,
+    entry: &PoolEntry,
+    (answer, alone): (Removed, bool),
+) -> Result<(Body, Option<LeftPool>)> {
+    let space = &entry.task.space;
+    // A removal of the space above took the spaces below first, and the
+    // machines' reports of those may lag, so it checks the pool's alone.
+    let checked = if alone {
+        Checked::Everywhere
+    } else {
+        Checked::Pool
+    };
+    ensure_nothing_below(&tx.state(), space, checked)?;
+    let left = match entry.task.job() {
+        Some(_) => take_job(tx, entry).map(|()| None)?,
+        None => links.release_issues(tx, &waiting(records::take(tx, space))?)?,
+    };
+    let body = match answer {
+        Removed::Started => Body::Ok,
+        Removed::Result => Body::RemovalResult(RemovalResult {
+            removed: true,
+            branch: None,
+            branch_outcome: BranchOutcome::NotAttempted,
+            hook_error: None,
+            children: Vec::new(),
+        }),
+    };
+    Ok((body, left))
 }
 
 /// Refuse `command` on a pooled CI job's space numbered `number`, which is
@@ -350,4 +367,4 @@ pub(super) fn ensure_reached(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

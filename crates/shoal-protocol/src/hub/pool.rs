@@ -21,7 +21,7 @@ use crate::{
     forge::items::reference::ItemRef,
     launches::Launch,
     list_status::ListStatus,
-    model::{QueuedJob, SpaceTask},
+    model::{IssueAssignee, QueuedJob, SpaceTask},
     space_names::SpaceName,
     time::UnixTime,
 };
@@ -53,6 +53,11 @@ pub struct PooledTask {
     /// When it was first queued, which ranks it as an entry's arrival.
     pub queued_at: UnixTime,
     pub work: PooledWork,
+    /// The user's logins the hub added to its issues' assignees, which its
+    /// grant carries for the claimer to take on, as a moved space's
+    /// package carries them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assignees: Vec<IssueAssignee>,
 }
 
 impl PooledTask {

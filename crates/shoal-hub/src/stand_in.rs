@@ -24,9 +24,9 @@ use crate::{
     Hub,
     daemon::{
         Agents, AlertRecords, Approvals, Apps, CutOffJobs, Daemon, Dispatch, Files, GlobalConfig,
-        Links, Messages, OpenItemReads, Packages, PooledJobs, Queue, QueueView, Records,
-        Registrations, Saved, Scopes, Settings, Signals, SpacePermissions, SpaceRecords, Spaces,
-        Threads,
+        LinkRecords, Links, Messages, OpenItemReads, Packages, PooledJobs, Queue, QueueView,
+        Records, Registrations, Saved, Scopes, Settings, Signals, SpacePermissions, SpaceRecords,
+        Spaces, Threads,
     },
 };
 
@@ -36,7 +36,7 @@ mod approvals;
 mod cut_off_jobs;
 mod files;
 mod global_config;
-mod links;
+pub(crate) mod links;
 mod messages;
 mod packages;
 mod queue;
@@ -485,5 +485,9 @@ impl Records for SuppliedRecords {
 
     fn alerts(&self) -> &dyn AlertRecords {
         &alert_records::Stored
+    }
+
+    fn links(&self) -> &dyn LinkRecords {
+        &links::NoPooledIssues
     }
 }

@@ -11,8 +11,9 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     test_support::pooled_task,
 };
+use shoal_store::Write;
 
-use super::{Command, Removed, answer, command, ensure_reached};
+use super::{Command, Removed, command, ensure_reached};
 use crate::{
     pool::{
         jobs::records::{self as jobs, PooledJob},
@@ -21,7 +22,18 @@ use crate::{
     time::UnixTime,
 };
 
-fn hub() -> Member {
+/// [`super::answer`] where no pooled start links an issue.
+pub(in crate::pool) fn answer(
+    tx: &Write<'_>,
+    hub: &Member,
+    space: &SpaceId,
+    command: Command,
+) -> anyhow::Result<Body> {
+    let links = crate::stand_in::links::NoPooledIssues;
+    super::answer(tx, (hub, &links), space, command).map(|(body, _)| body)
+}
+
+pub(in crate::pool) fn hub() -> Member {
     serde_json::from_value(json!({
         "id": "desk", "number": 1, "kind": "machine", "name": "desk", "version": null,
         "joined_at": 1, "last_seen": null, "connected": true, "hub": true,
@@ -422,4 +434,50 @@ fn a_pooled_rename_refuses_a_name_no_space_takes() {
         });
         assert!(command(&rename, &space, &caller).is_err(), "{name:?}");
     }
+}
+
+/// A start removed from the pool leaves the links of the hub's machine to
+/// take its assignees back off the forge.
+#[test]
+fn removing_a_waiting_start_releases_its_issues() {
+    use crate::daemon::{LeftPool, LinkRecords};
+    use shoal_protocol::model::IssueAssignee;
+
+    /// Links that hold each released start's issues.
+    struct Released;
+
+    impl LinkRecords for Released {
+        fn pool_issues(&self, _: &Write<'_>, _: &PooledTask) -> anyhow::Result<()> {
+            Ok(())
+        }
+
+        fn grant_issues(&self, _: &Write<'_>, _: &SpaceId) -> anyhow::Result<Vec<IssueAssignee>> {
+            Ok(Vec::new())
+        }
+
+        fn hand_over_issues(&self, _: &Write<'_>, _: &SpaceId) -> anyhow::Result<()> {
+            panic!("a removal hands nothing over")
+        }
+
+        fn release_issues(
+            &self,
+            _: &Write<'_>,
+            task: &PooledTask,
+        ) -> anyhow::Result<Option<LeftPool>> {
+            Ok(Some(LeftPool {
+                space: task.space.clone(),
+                name: task.name.clone(),
+                logins: Vec::new(),
+                issues: Vec::new(),
+                origin: None,
+            }))
+        }
+    }
+
+    let mut db = crate::test_support::with_machines(&["desk", "laptop"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let laptop = MemberId::from("laptop".to_owned());
+    put(&tx, &laptop, &task(), UnixTime::from_seconds(10)).unwrap();
+    let (_, left) = super::answer(&tx, (&hub(), &Released), &task().space, remove()).unwrap();
+    assert_eq!(left.map(|left| left.space), Some(task().space));
 }

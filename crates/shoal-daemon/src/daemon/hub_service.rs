@@ -134,13 +134,6 @@ impl Daemon for Manager {
     }
 }
 
-impl Links for Manager {
-    fn awaiting_activity(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        let awaiting = shoal_links::wait::followed::awaiting_activity(&self.store.state());
-        Box::pin(std::future::ready(awaiting))
-    }
-}
-
 impl Spaces for Manager {
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
         Box::pin(self.spaces.space_by_id(id))
@@ -623,6 +616,10 @@ impl Records for HubRecords {
     fn alerts(&self) -> &dyn AlertRecords {
         self
     }
+
+    fn links(&self) -> &dyn shoal_hub::daemon::LinkRecords {
+        self
+    }
 }
 
 impl SpaceRecords for HubRecords {
@@ -713,6 +710,7 @@ impl AlertRecords for HubRecords {
     }
 }
 
+mod links;
 pub(crate) mod sending;
 mod socket;
 #[cfg(test)]

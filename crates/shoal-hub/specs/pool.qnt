@@ -22,6 +22,9 @@ module pool {
   pure val DEST = "dest"
   // No answer: a machine heard none on its link yet.
   pure val UNHEARD = -1
+  // The hub's machine, which assigns the start's issue as it keeps the
+  // start and owns that assignee until a claim hands it over.
+  pure val HUB = "hub"
 
   // The pool's row of the start (`hub_pool`).
   type Row = NoRow | Waiting | Granted(str)
@@ -77,11 +80,13 @@ module pool {
     // Something keeps the space on its machine: a hold, a done mark or a
     // space below (`kept_here`).
     kept: str -> bool,
-    // Whether the start's issue has its assignee, and the machine whose
-    // start added it, which owns it: a start that finds it there adds none
-    // and owns none.
+    // Whether the start's issue has its assignee, and the machines whose
+    // records own it, which take it off as their start ends: the hub's
+    // machine, which added it as it kept the start, the claimer that took
+    // it on from the grant, and a machine whose start added it. A start
+    // that finds it there adds none and owns none.
     assigned: bool,
-    assignedBy: str,
+    owners: Set[str],
     // The caller has yet to tell the hub it sends the start no more.
     callerSending: bool,
     // `queue cancel` took the start out of the pool.
@@ -137,8 +142,8 @@ module pool {
       launch: MACHINES.mapBy(_ => NoLaunch),
       paused: MACHINES.mapBy(_ => false),
       kept: MACHINES.mapBy(_ => false),
-      assigned: false,
-      assignedBy: NONE,
+      assigned: true,
+      owners: Set(HUB),
       callerSending: true,
       cancelled: false,
       refused: false,
@@ -185,21 +190,27 @@ module pool {
 
   // A start that runs on `m` adds the issue's assignee where it has none.
   def assignedOn(s: State, m: str): State =
-    if (s.assigned) s else { ...s, assigned: true, assignedBy: m }
+    if (s.assigned) s else { ...s, assigned: true, owners: Set(m) }
 
-  // Removing the space on `m` removes the assignee its start added.
+  // Ending the start on `m` removes the assignee `m` owns.
   def unassignedOn(s: State, m: str): State =
-    if (s.assignedBy == m) { ...s, assigned: false, assignedBy: NONE } else s
+    if (s.owners.contains(m)) { ...s, assigned: false, owners: s.owners.exclude(Set(m)) }
+    else s
+
+  // Whether the claimer `m` took on the assignee the hub's machine owns,
+  // as it must before it confirms that it recorded the space.
+  def tookOn(s: State, m: str): bool = s.owners.contains(HUB) implies s.owners.contains(m)
 
   // ---- The hub (`records.rs`)
 
   // `confirm`: the row granted to `m` goes. Where `m` recorded the space,
   // the hub keeps its number for `m` and counts `m`'s claim, while `m`
-  // still holds it, from the next revision; where it did not, `m`'s claim
-  // goes.
+  // still holds it, from the next revision, and hands the assignee over to
+  // `m`; where it did not, `m`'s claim goes and the hub's machine takes the
+  // assignee off (`assignees::confirmed`).
   def confirmed(s: State, m: str, recorded: bool): State =
     if (s.row != Granted(m)) s
-    else { ...s,
+    else { ...if (recorded) { ...s, owners: s.owners.exclude(Set(HUB)) } else unassignedOn(s, HUB),
       row: NoRow,
       receipts: s.receipts.exclude(Set(m)),
       keptFor: if (recorded) m else s.keptFor,
@@ -240,10 +251,11 @@ module pool {
       { ...s, claimFor: NONE, keptFor: if (s.keptFor == m) NONE else s.keptFor }
     else s
 
-  // `queue cancel` takes a waiting start out of the pool.
+  // `queue cancel` takes a waiting start out of the pool, and the hub's
+  // machine takes its assignee off.
   action cancel = all {
     st.row == Waiting,
-    st' = { ...st, row: NoRow, cancelled: true },
+    st' = { ...unassignedOn(st, HUB), row: NoRow, cancelled: true },
   }
 
   // The hub grants the waiting start to `m`, as a won bid or as `shoal
@@ -445,7 +457,20 @@ module pool {
     st.space.get(m),
     st.launch.get(m) == NoLaunch,
     st.kept.get(m),
+    tookOn(st, m),
     st' = { ...confirmed(st, m, true), step: st.step.set(m, NoClaim) },
+  }
+
+  // The claimer takes on the assignee its grant carries, once it recorded
+  // the space, before it confirms (`take_on_assignees`); a crash after it
+  // leaves both machines owning it until the confirmation.
+  action takeOn(m: str): bool = all {
+    grantedTo(m),
+    st.space.get(m),
+    or { st.step.get(m) == Recorded, st.launch.get(m) != NoLaunch, st.kept.get(m) },
+    st.owners.contains(HUB),
+    not(st.owners.contains(m)),
+    st' = { ...st, owners: st.owners.union(Set(m)) },
   }
 
   // The claim records that its launch was queued, also once a crash cut
@@ -462,6 +487,7 @@ module pool {
   action confirmRecorded(m: str): bool = all {
     grantedTo(m),
     st.step.get(m) == Recorded,
+    tookOn(st, m),
     st' = confirmed(st, m, true),
   }
 
@@ -578,6 +604,7 @@ module pool {
   // the two leaves the claim to settle again.
   action settleConfirm(m: str): bool = all {
     settles(m),
+    not(st.space.get(m)) or tookOn(st, m),
     st' = confirmed(st, m, st.space.get(m)),
   }
 
@@ -616,6 +643,7 @@ module pool {
       runStart(m, answered),
       runAgain(m),
       recordRecorded(m),
+      takeOn(m),
       confirmRecorded(m),
       refuse(m),
       admit(m),
@@ -668,9 +696,24 @@ module pool {
     MACHINES.exists(m => st.step.get(m) != NoClaim or st.space.get(m)),
   }
 
-  // A start that waits or runs on a machine keeps its issue's assignee.
-  val assignedWhileOn = MACHINES.forall(m =>
-    (st.space.get(m) and st.launch.get(m) != NoLaunch) implies st.assigned)
+  // A start that waits in the pool, or waits or runs on a machine, keeps
+  // its issue's assignee.
+  val assignedWhileOn = and {
+    st.row == Waiting implies st.assigned,
+    MACHINES.forall(m => (st.space.get(m) and st.launch.get(m) != NoLaunch) implies st.assigned),
+  }
+
+  // A machine owns the assignee: the one whose records end it takes it off.
+  val assigneeOwned = st.assigned implies st.owners.size() > 0
+
+  // The hub's machine keeps no assignee of a start that left the pool
+  // without a claim: it took it off, unless a claimer took it on.
+  val leftReleases = or { st.cancelled, st.refused } implies not(st.owners.contains(HUB))
+
+  // Once the claimer confirms it recorded the space, the hub's machine
+  // keeps no record of the assignee.
+  val handedOver = MACHINES.forall(m =>
+    (st.space.get(m) and st.row == NoRow) implies not(st.owners.contains(HUB)))
 
   // A start the user ended where it ran never runs again, nor waits in the
   // pool, save one ended before its claim recorded the launch (#4587).
@@ -708,6 +751,9 @@ module pool {
     endStands,
     neverLost,
     assignedWhileOn,
+    assigneeOwned,
+    leftReleases,
+    handedOver,
   }
 
   // ---- Scenarios
@@ -720,9 +766,26 @@ module pool {
       .then(recordClaim("m1"))
       .then(runStart("m1", true))
       .then(recordRecorded("m1"))
+      .then(takeOn("m1"))
       .then(confirmRecorded("m1"))
       .then(admit("m1"))
-      .expect(st.row == NoRow and st.launch.get("m1") == Admitted)
+      .expect(st.row == NoRow and st.launch.get("m1") == Admitted and st.owners == Set("m1"))
+
+  // A cancelled start's assignee goes with it.
+  run aCancelledStartTakesItsAssigneeOffTest =
+    init
+      .then(cancel)
+      .expect(not(st.assigned))
+
+  // A claimer that refuses the start leaves the hub to take its assignee
+  // off.
+  run aRefusedStartTakesItsAssigneeOffTest =
+    init
+      .then(bid("m1"))
+      .then(grant("m1"))
+      .then(recordClaim("m1"))
+      .then(refuse("m1"))
+      .expect(not(st.assigned) and st.owners == Set())
 
   // A launch the user cancels before the grant is confirmed stays
   // cancelled: the grant only confirms.
@@ -734,6 +797,7 @@ module pool {
       .then(runStart("m1", true))
       .then(recordRecorded("m1"))
       .then(endHere("m1"))
+      .then(takeOn("m1"))
       .then(confirmRecorded("m1"))
       .then(settleForget("m1"))
       .expect(st.row == NoRow and st.launch.get("m1") == NoLaunch)
@@ -747,6 +811,7 @@ module pool {
       .then(recordClaim("m1"))
       .then(runStart("m1", false))
       .then(keep("m1"))
+      .then(takeOn("m1"))
       .then(keepCutOff("m1"))
       .expect(st.space.get("m1") and st.row == NoRow and st.step.get("m1") == NoClaim)
 
@@ -760,6 +825,7 @@ module pool {
       .then(recordClaim("m1"))
       .then(runStart("m1", true))
       .then(recordRecorded("m1"))
+      .then(takeOn("m1"))
       .then(confirmRecorded("m1"))
       .then(endHere("m1"))
       .then(endHere("m1"))
@@ -786,6 +852,7 @@ module pool {
       .then(readSpaces("m1"))
       .then(runStart("m1", true))
       .then(recordRecorded("m1"))
+      .then(takeOn("m1"))
       .then(confirmRecorded("m1"))
       .then(takeReport("m1", true))
       .expect(st.keptFor == "m1" and st.claimFor == "m1")
@@ -805,6 +872,7 @@ module pool {
       .then(readSpaces("m1"))
       .then(runStart("m1", true))
       .then(recordRecorded("m1"))
+      .then(takeOn("m1"))
       .then(confirmRecorded("m1"))
       .then(endHere("m1"))
       .then(takeReport("m1", true))
@@ -826,6 +894,7 @@ module pool {
       .then(recordRecorded("m1"))
       .expect(used(st, "m1") == 1)
       .then(admit("m1"))
+      .then(takeOn("m1"))
       .then(confirmRecorded("m1"))
       .expect(used(st, "m1") == 1 and st.row == NoRow)
 

@@ -82,9 +82,9 @@ fn a_confirmation_drops_the_task_only_for_its_claimer() {
     let tx = crate::test_support::write(&mut db).unwrap();
     put(&tx, &member("laptop"), &task(), at(20)).unwrap();
     claim(&tx, &task().space, &member("server"), at(30)).unwrap();
-    confirm(&tx, &task().space, &member("desk"), true).unwrap();
+    assert!(!confirm(&tx, &task().space, &member("desk"), true).unwrap());
     assert_eq!(entries(&tx.state()).len(), 1);
-    confirm(&tx, &task().space, &member("server"), true).unwrap();
+    assert!(confirm(&tx, &task().space, &member("server"), true).unwrap());
     assert!(entries(&tx.state()).is_empty());
 }
 

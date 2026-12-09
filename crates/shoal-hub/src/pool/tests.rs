@@ -7,7 +7,7 @@ use shoal_protocol::{
 
 use super::{
     claims,
-    commands::{Command, answer},
+    commands::{Command, tests::answer},
     decide::{self, Record},
     records::{claim, confirm, entries, granted, put, unrecorded},
 };

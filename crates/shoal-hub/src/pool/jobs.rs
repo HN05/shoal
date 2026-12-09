@@ -366,6 +366,7 @@ fn add(
         work: PooledWork::CiJob {
             job: Box::new(job.clone()),
         },
+        assignees: Vec::new(),
     };
     super::records::keep_job(tx, &task, now)?;
     let key = JobKey {

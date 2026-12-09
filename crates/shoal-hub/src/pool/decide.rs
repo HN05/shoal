@@ -14,6 +14,7 @@ use shoal_protocol::hub::{
     pool::{Claimable, Offer, PoolEntry},
     routing::Vouched,
 };
+use shoal_protocol::model::IssueAssignee;
 use shoal_protocol::space_names::SpaceName;
 use shoal_schedule::placement::{
     Balanced, Placer,
@@ -42,14 +43,21 @@ pub(super) enum Settle {
     Settled { recorded: bool },
 }
 
-/// What this machine knows of the grants the hub holds for it.
-pub(super) struct Grants(pub(super) HashSet<SpaceId>);
+/// What this machine knows of the grants the hub holds for it: each
+/// granted space, with the user's logins its grant carries.
+pub(super) struct Grants(pub(super) HashMap<SpaceId, Vec<IssueAssignee>>);
 
 impl Grants {
     /// Whether the hub still grants this machine the start of `space`,
     /// which then runs again here.
     pub(super) fn hold(&self, space: &SpaceId) -> bool {
-        self.0.contains(space)
+        self.0.contains_key(space)
+    }
+
+    /// The user's logins the grant of `space` carries, none where the hub
+    /// holds no grant of it.
+    pub(super) fn carried(&self, space: &SpaceId) -> &[IssueAssignee] {
+        self.0.get(space).map_or(&[], Vec::as_slice)
     }
 }
 

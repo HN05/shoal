@@ -162,17 +162,23 @@ impl Hub {
         Ok(records::entry_of(&self.store.state(), space))
     }
 
-    /// Grant `machine` the pooled start of `space`, returning its task;
-    /// none where another machine has it or it left the pool.
+    /// Grant `machine` the pooled start of `space`, returning its task,
+    /// which carries the user's logins the hub added to its issues; none
+    /// where another machine has it or it left the pool.
     pub(super) async fn grant_pooled(
         &self,
         space: &SpaceId,
         machine: &MemberId,
     ) -> Result<Option<shoal_protocol::hub::pool::PooledTask>> {
+        let _held = self.hold_assignees(space).await?;
         let (space, machine) = (space.clone(), machine.clone());
         let now = UnixTime::now();
+        let others = self.records.clone();
         let granted = (self.store)
-            .write(move |tx| records::claim(tx, &space, &machine, now))
+            .write(move |tx| {
+                let task = records::claim(tx, &space, &machine, now)?;
+                (task.map(|task| super::assignees::carry(tx, others.links(), task))).transpose()
+            })
             .await?;
         self.pool_changed();
         Ok(granted)

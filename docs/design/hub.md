@@ -1310,7 +1310,8 @@ stay with the machine of the work they wait for.
 A pooled start has one record, in the pool, until a machine claims it.
 Two copies of one space, one on the caller's machine and one on its
 claimer, must otherwise be kept in step, and each way they disagree loses a
-rename, an assignee or the start itself.
+rename or the start itself. The links of the hub's machine record the
+assignees it adds for the start in the transactions that write the record.
 
 The caller's machine names the space, numbers it from its spares and sends
 the start to the hub, keeping nothing. The record holds the space's number,
@@ -1341,9 +1342,20 @@ until a machine records the space. While the hub cannot be reached, they
 fail, as for an offline machine's spaces.
 
 A pooled space counts as working its issue, both in the check for another
-space working it and for `unowned_issue` triggers. The record keeps the
-issue's link only: the claimer adds the assignees the start asks for and
-owns them, as any start does, so the hub makes no forge writes.
+space working it and for `unowned_issue` triggers. The hub is an ordinary
+Shoal machine, so it also assigns the issue on the forge while the start
+waits, under its own `[issue] assign` for the start's repository, as for a
+space of that repository started there with its agent queued. It owns that
+assignment until a claim hands it over, as a [move](moves.md) hands a space's
+assignees to the machine it went to: the grant carries the user's logins the
+hub added, the claimer takes them on as it records the space, and the hub
+forgets them once it confirms. A grant holds the issue's assignee changes, so
+the hub adds no login that the grant misses. The claimer then settles the
+assignees under its own config, as it resolves the mode and agent the caller
+left open. A removal or `queue cancel`, and a claimer that refuses the start,
+take the assignees off as a removed space's go, unless another space on the
+hub's machine works the issue.
+[Assignees on the forge](links.md#assignees-on-the-forge) says how.
 
 A child of a pooled space starts as any child does, since it needs neither
 the parent's machine nor its worktree. Removing a space takes the pooled

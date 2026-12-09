@@ -20,6 +20,7 @@ use shoal_protocol::{
     approvals::ApprovalRequest,
     config::permissions::Permissions,
     files::{Attacher, SentFile},
+    forge::items::reference::ItemRef,
     hub::{
         Member,
         directory::{KeptRemoved, UnfinishedBranch},
@@ -29,7 +30,7 @@ use shoal_protocol::{
         reruns::{CutOffJob, CutOffRerun},
         routing::ChainedMode,
     },
-    model::{QueueEntry, QueuedJob, RemovedSpace, Repository, RunningAgent, Space},
+    model::{IssueAssignee, QueueEntry, QueuedJob, RemovedSpace, Repository, RunningAgent, Space},
     protocol::{AppMethod, Request},
     saved::SavedSummary,
     space_names::{SpaceName, SpaceSelector},
@@ -177,6 +178,43 @@ pub trait Links: Send + Sync {
     /// open PR or a CI run that has not finished, or the runs their own
     /// merge started.
     fn awaiting_activity(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
+
+    /// As the hub: put the accounts its `[issue] assign` names on the
+    /// issues of the pooled start of `space`, named `name`, which the pool
+    /// just kept. Each failure alerts the user.
+    fn settle_pooled_assignees<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        name: &'a SpaceName,
+    ) -> BoxFuture<'a, ()>;
+
+    /// As the hub: take back off the forge what the pooled start `left`
+    /// names kept there, once it left the pool without a claim. Each
+    /// failure alerts the user.
+    fn release_pooled_assignees(&self, left: LeftPool) -> BoxFuture<'_, ()>;
+
+    /// Take on the user's assignments `assignees` says Shoal added, which
+    /// the grant of the pooled start of `space` carries, once this machine
+    /// recorded the space, so its removal takes them back.
+    fn claim_assignees<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        assignees: Vec<IssueAssignee>,
+    ) -> BoxFuture<'a, Result<()>>;
+}
+
+/// What a pooled start that left the pool without a claim leaves the hub's
+/// machine to take back off the forge, as the links' records held it.
+#[derive(Debug, Clone)]
+pub struct LeftPool {
+    pub space: SpaceId,
+    pub name: SpaceName,
+    /// The user's logins it stood for, each with its issue's URL.
+    pub logins: Vec<(String, String)>,
+    /// The issues it linked as assigned.
+    pub issues: Vec<ItemRef>,
+    /// The origin of its repository, whose config settles them.
+    pub origin: Option<String>,
 }
 
 /// The settings of the repositories launches start in.
@@ -537,6 +575,30 @@ pub trait CutOffJobs: Send + Sync {
 pub trait Records: Send + Sync {
     fn spaces(&self) -> &dyn SpaceRecords;
     fn alerts(&self) -> &dyn AlertRecords;
+    fn links(&self) -> &dyn LinkRecords;
+}
+
+/// The links' records of the issues pooled starts link as assigned, which
+/// the pool's transactions keep in step with its records.
+#[interface]
+pub trait LinkRecords: Send + Sync {
+    /// Record that the pooled start of `task` links its issues, in the
+    /// repository of its origin.
+    fn pool_issues(&self, tx: &Write<'_>, task: &PooledTask) -> Result<()>;
+
+    /// Record that the hub granted the pooled start of `space`, returning
+    /// the user's logins Shoal added to its issues, which the grant
+    /// carries.
+    fn grant_issues(&self, tx: &Write<'_>, space: &SpaceId) -> Result<Vec<IssueAssignee>>;
+
+    /// Hand the assignees of the pooled start of `space` to the machine
+    /// that recorded it, forgetting them without taking them off the forge.
+    fn hand_over_issues(&self, tx: &Write<'_>, space: &SpaceId) -> Result<()>;
+
+    /// Forget the issues of the pooled start of `task`, which left the pool
+    /// without a claim, returning what to take back off the forge, if
+    /// anything.
+    fn release_issues(&self, tx: &Write<'_>, task: &PooledTask) -> Result<Option<LeftPool>>;
 }
 
 /// The spaces' records.

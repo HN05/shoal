@@ -30,6 +30,7 @@ use shoal_schedule::placement::{
 
 use crate::{Hub, daemon::Daemon, log, placement::placed_machines, time::UnixTime};
 
+mod assignees;
 pub(crate) mod bids;
 pub(crate) mod claims;
 mod commands;
@@ -117,7 +118,7 @@ impl Hub {
     async fn send_to_pool(&self, daemon: &dyn Daemon, task: PooledTask) -> Result<SpaceNumber> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
-            return self.record_pooled(&own, task).await;
+            return self.record_pooled(daemon, &own, task).await;
         }
         match self
             .through_hub(Call::Pool {
@@ -222,7 +223,7 @@ impl Hub {
     ) -> Result<()> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
-            return self.record_confirmed(&own, space, recorded).await;
+            return self.record_confirmed(daemon, &own, space, recorded).await;
         }
         let call = Call::Confirm {
             space: space.clone(),
@@ -267,25 +268,32 @@ impl Hub {
     }
 
     /// As the hub: keep `task`, which `sender` sends, in the pool, under
-    /// the number the hub keeps for its space, which it returns. A task
-    /// another machine claimed meanwhile stays as that machine was granted
-    /// it.
+    /// the number the hub keeps for its space, which it returns, and settle
+    /// the assignees of the issues it links. A task another machine claimed
+    /// meanwhile stays as that machine was granted it.
     pub(crate) async fn record_pooled(
         &self,
+        daemon: &dyn Daemon,
         sender: &MemberId,
         mut task: PooledTask,
     ) -> Result<SpaceNumber> {
         let sender = sender.clone();
         let now = UnixTime::now();
-        let number = (self.store)
+        let others = self.records.clone();
+        let (number, kept) = (self.store)
             .write(move |tx| {
                 task.number =
                     crate::directory::take_number_for_pool(tx, &sender, &task.space, task.number)?;
-                records::put(tx, &sender, &task, now)?;
-                Ok(task.number)
+                let put = records::put(tx, &sender, &task, now)?;
+                if put != records::Put::Kept {
+                    return Ok((task.number, None));
+                }
+                others.links().pool_issues(tx, &task)?;
+                Ok((task.number, Some(task)))
             })
             .await?;
         self.pool_changed();
+        self.settle_kept(daemon, kept).await;
         Ok(number)
     }
 
@@ -317,18 +325,22 @@ impl Hub {
     }
 
     /// As the hub: drop the task of `space` granted to `machine`, which
-    /// recorded its space.
+    /// `recorded` its space or refused it, and hand its assignees over to
+    /// that machine, or take them back.
     pub(crate) async fn record_confirmed(
         &self,
+        daemon: &dyn Daemon,
         machine: &MemberId,
         space: &SpaceId,
         recorded: bool,
     ) -> Result<()> {
         let (machine, space) = (machine.clone(), space.clone());
-        (self.store)
-            .write(move |tx| records::confirm(tx, &space, &machine, recorded))
+        let others = self.records.clone();
+        let left = (self.store)
+            .write(move |tx| assignees::confirm(tx, others.links(), (&space, &machine), recorded))
             .await?;
         self.pool_changed();
+        self.release_left(daemon, left).await;
         Ok(())
     }
 
@@ -391,10 +403,12 @@ impl Hub {
         let own = self.own_member().await?;
         let hub = (directory.machine(&own).cloned()).context("the hub lists its own machine")?;
         let space = entry.task.space.clone();
-        let answer = (self.store)
-            .write(move |tx| commands::answer(tx, &hub, &space, command))
+        let others = self.records.clone();
+        let (answer, left) = (self.store)
+            .write(move |tx| commands::answer(tx, (&hub, others.links()), &space, command))
             .await?;
         self.pool_changed();
+        self.release_left(daemon, left).await;
         Ok(Some(answer))
     }
 

@@ -378,15 +378,16 @@ pub(super) fn ungrant(tx: &Write<'_>, space: &SpaceId, machine: &MemberId) -> bo
 /// it lists the space, so no other space takes it meanwhile; a refused
 /// start recorded nothing to keep a number for.
 /// A CI job stays in the pool while the forge lists it, as
-/// [`super::jobs::confirm`] settles it.
+/// [`super::jobs::confirm`] settles it. Returns whether it dropped a
+/// start's record.
 pub(super) fn confirm(
     tx: &Write<'_>,
     space: &SpaceId,
     machine: &MemberId,
     recorded: bool,
-) -> Result<()> {
+) -> Result<bool> {
     if let Some(job) = super::jobs::records::of_space(&tx.state(), space) {
-        return super::jobs::confirm(tx, job, machine, recorded);
+        return super::jobs::confirm(tx, job, machine, recorded).map(|()| false);
     }
     let key = Key::new(space.as_str());
     let number = (tx.state().get::<PoolKind>(&key))
@@ -410,6 +411,17 @@ pub(super) fn confirm(
     }
     // A claimer that sent the start itself, as its caller, sends it no more.
     forget_receipt(tx, space, machine);
+    Ok(number.is_some())
+}
+
+/// Keep `task` as the pool's record of its space holds it now, granted or
+/// not.
+pub(super) fn keep_task(tx: &Write<'_>, task: &PooledTask) -> Result<()> {
+    let key = Key::new(task.space.as_str());
+    if let Some(mut pooled) = tx.state().get::<PoolKind>(&key).cloned() {
+        pooled.task = kept_messages::keep(task)?;
+        tx.put(&PoolWriter::new(), pooled);
+    }
     Ok(())
 }
 
