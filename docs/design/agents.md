@@ -77,10 +77,26 @@ The agent's proxy may learn a reset from its upstream, and a rate limit's error
 may state one. The retry holds until the reset has passed, by whichever of the
 two reports arrives first.
 
-While a retry waits for a known reset, the agent's updates start no turn and
-restore no agent. That turn would fail as the last one did, and each failure
-notifies. The updates arrive with the retry's alert instead. An alert from the
-user still wakes the agent.
+### Waiting for a limit's key
+
+A turn that a limit of a proxy's own `upstream` and `key` ended waits for that
+limit's [key](queue.md#upstream-limits) to lift, instead of its backoff. The
+key lifts at the limit's end. The retry then fires once, on the lift, so the
+conversation holds the original error alone. A later limit of the key, met by
+any agent or a probe, holds the retry past its new end.
+
+The retry's record names the key. Its wait thus outlasts a daemon restart,
+which forgets the limits in memory, and the agent's sleep. A failure reported
+before its proxy's limit takes the key once the limit arrives. A proxy that
+forwards each agent's own login names no account, so its turns back off as
+other failures do.
+
+### Updates wait with the retry
+
+While a retry waits for its key or a known reset, the agent's updates start no
+turn and restore no agent. That turn would fail as the last one did, and each
+failure notifies. The updates arrive with the retry's alert instead. An alert
+from the user still wakes the agent.
 
 ### A retry never competes
 

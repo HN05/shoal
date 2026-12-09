@@ -1,0 +1,132 @@
+use anyhow::Result;
+use shoal_daemon_base::signals::Wake;
+use shoal_ids::execution_ids::ExecutionId;
+use shoal_store::Write;
+
+use super::RESET_MARGIN;
+use super::store::{self, Recorded, StoredRetry, WaitedKey};
+use crate::Agents;
+use crate::follow_ups::FollowUps;
+use crate::log;
+use crate::time::UnixTime;
+use crate::upstream_limits::standing::{Key, Limits, Route};
+
+/// The limit a turn retry waits to lift: its key and when it lifts at the
+/// latest, its named end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waited {
+    pub key: WaitedKey,
+    pub until: UnixTime,
+}
+
+/// The limit a retry of `execution`'s turn waits for at `now`: that of the
+/// key its proxy last met, while it stands. A proxy that forwards each
+/// agent's own login names no key a lift can be told of, so its turns back
+/// off as other failures do.
+pub fn waited(limits: &Limits, execution: &ExecutionId, now: UnixTime) -> Option<Waited> {
+    let key = limits.last(execution)?;
+    let met = limits.standing(now).remove(key)?;
+    Some(Waited {
+        key: WaitedKey::of(key)?,
+        until: met.until,
+    })
+}
+
+impl WaitedKey {
+    /// What a retry waits for to wait for a limit of `key`; none for a key
+    /// of an agent's own login, which names no account.
+    pub fn of(key: &Key) -> Option<Self> {
+        match &key.route {
+            Route::Account(account) => Some(Self {
+                account: account.clone(),
+                model: key.model.clone(),
+            }),
+            Route::Tool(_) => None,
+        }
+    }
+}
+
+impl StoredRetry {
+    /// It waits for `waited` to lift instead of its backoff: until a margin
+    /// past the limit's end.
+    pub fn waiting_for(self, waited: Waited) -> Self {
+        Self {
+            due_at: waited.until + RESET_MARGIN,
+            limit: Some(waited.key),
+            ..self
+        }
+    }
+}
+
+/// What a limit of `key`, standing until `until`, makes of `recorded`, a
+/// pending retry, when it holds it: one that waits for `key`, or the retry
+/// of the turn of `execution`, whose proxy met the limit, recorded before
+/// the limit and so waiting for no key yet. It then waits for `key`, until
+/// past `until` at least.
+fn held(
+    recorded: &Recorded,
+    execution: &ExecutionId,
+    key: &WaitedKey,
+    until: UnixTime,
+) -> Option<StoredRetry> {
+    let holds = match &recorded.retry.limit {
+        Some(waits) => waits == key,
+        None => recorded.execution == *execution,
+    };
+    holds.then(|| {
+        let retry = recorded.retry.clone();
+        let due_at = retry.due_at.max(until + RESET_MARGIN);
+        StoredRetry {
+            due_at,
+            limit: Some(key.clone()),
+            ..retry
+        }
+    })
+}
+
+/// Hold the pending retries a limit of `key`, which `execution`'s proxy
+/// met, holds until past `until`, as [`held`] decides.
+fn hold(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    key: &WaitedKey,
+    until: UnixTime,
+) -> Result<FollowUps> {
+    let mut changed = false;
+    for recorded in store::pending(tx, None)? {
+        let retry = held(&recorded, execution, key, until);
+        if let Some(retry) = retry.filter(|retry| *retry != recorded.retry) {
+            changed = true;
+            store::set(tx, &recorded.space, retry)?;
+        }
+    }
+    Ok(FollowUps::wake_if(changed, Wake::TurnRetry))
+}
+
+impl Agents {
+    /// Hold the pending turn retries that a limit of `key`, met by
+    /// `execution`'s proxy until `until`, holds. A key of an agent's own
+    /// login holds none. Failures only log, since the limit holds the queue
+    /// regardless.
+    pub(crate) async fn hold_limited_retries(
+        &self,
+        execution: &ExecutionId,
+        key: &Key,
+        until: UnixTime,
+    ) {
+        let Some(key) = WaitedKey::of(key) else {
+            return;
+        };
+        let execution = execution.clone();
+        let held = (self.store)
+            .write(move |tx| hold(tx, &execution, &key, until))
+            .await;
+        match held {
+            Ok(follow_ups) => self.follow_up(follow_ups),
+            Err(error) => log!("hold the turn retries of an upstream limit: {error:#}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -117,7 +117,8 @@ impl Agents {
         }
     }
 
-    /// Keep `limit`, standing, for `execution`, logging it when it changed.
+    /// Keep `limit`, standing, for `execution`, holding the turn retries
+    /// it holds, and log it when it changed.
     async fn keep_upstream_limit(
         &self,
         execution: ExecutionId,
@@ -138,6 +139,7 @@ impl Agents {
         if changed {
             log!("{}", Reported(&execution, &key, met));
         }
+        self.hold_limited_retries(&execution, &key, met.until).await;
         Ok(())
     }
 

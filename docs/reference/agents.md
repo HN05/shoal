@@ -391,6 +391,14 @@ Attempts follow one another, with no cap, until a turn ends normally. An outage
 of any length, or a daily or weekly usage limit, thus passes and the agent
 carries on.
 
+### Upstream limits
+
+A turn that an upstream limit ended, through a proxy with its own `upstream`
+and `key`, takes no backoff. Its retry waits for the limit of the
+[key](queue.md#upstream-limits) the refused request belonged to: until half a
+minute past the limit's end. It then fires once. A later limit of the key
+holds it past that limit's end.
+
 ### Known resets
 
 The agent's proxy may learn when the upstream accepts requests again, such as a
@@ -407,8 +415,9 @@ reset too:
 Shoal takes a reset within eight days. Without a known reset, a usage limit is
 checked about hourly.
 
-While a retry waits for a known reset, the agent's alerts and item activity
-start no turn, which the limit would fail, and restore no agent from sleep.
+While a retry waits for its limit's key or a known reset, the agent's alerts
+and item activity start no turn, which the limit would fail, and restore no
+agent from sleep.
 They stay unread and arrive with the retry's message. An alert from the user
 still wakes the agent, and the others arrive with it.
 

@@ -407,6 +407,15 @@ async fn an_outage_is_retried_until_it_ends_without_a_cap() {
     assert!(fixture.recorded.notified.lock().unwrap().is_empty());
 }
 
+/// An attempt at `now` that waits for no limit's key.
+fn unkeyed(now: UnixTime) -> Attempt {
+    Attempt {
+        now,
+        spread: 0.5,
+        waited: None,
+    }
+}
+
 #[tokio::test]
 async fn a_reset_and_a_failure_hold_the_retry_in_either_order() -> Result<()> {
     let (fixture, workspace, execution) = agent("").await;
@@ -426,13 +435,13 @@ async fn a_reset_and_a_failure_hold_the_retry_in_either_order() -> Result<()> {
                 FollowUps::default()
             );
             let failed_at = UnixTime::from_seconds(1000);
-            let recorded = record_failure(tx, &id, &execution, failure.into(), failed_at, 0.5)?;
+            let recorded = record_failure(tx, &id, &execution, failure.into(), unkeyed(failed_at))?;
             assert_eq!(recorded, retrying);
             let first = get(tx, &id)?.context("retry after the reset")?.due_at;
             cancel(tx, &id)?;
             assert_eq!(record_reset(tx, &execution, None)?, FollowUps::default());
             // ... or the failure is recorded first, and the reset holds it.
-            let recorded = record_failure(tx, &id, &execution, failure.into(), failed_at, 0.5)?;
+            let recorded = record_failure(tx, &id, &execution, failure.into(), unkeyed(failed_at))?;
             assert_eq!(recorded, retrying);
             assert!(get(tx, &id)?.context("retry")?.due_at < reset);
             assert_eq!(record_reset(tx, &execution, Some(reset))?, retrying);
@@ -456,7 +465,7 @@ async fn a_postponed_delivery_keeps_a_reset_recorded_after_it_failed() -> Result
         .write(move |tx| {
             let failure = TurnFailure::RateLimited.into();
             let failed_at = UnixTime::from_seconds(1000);
-            let _retrying = record_failure(tx, &id, &execution, failure, failed_at, 0.5)?;
+            let _retrying = record_failure(tx, &id, &execution, failure, unkeyed(failed_at))?;
             // The reset lands between the failed delivery and its postponement.
             let _held = record_reset(tx, &execution, Some(reset))?;
             postpone(tx, &id, failed_at + secs(FIRST_DELAY_SECS))?;
@@ -484,7 +493,7 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
             // Drive the scheduling clock, without sleeping through usage limits.
             while now < start + secs(8 * 24 * 60 * 60) {
                 let _retrying =
-                    record_failure(tx, &id, &scheduling_execution, failure.into(), now, 0.5)?;
+                    record_failure(tx, &id, &scheduling_execution, failure.into(), unkeyed(now))?;
                 let pending = get(tx, &id)?.context("pending usage-limit retry")?;
                 assert!(pending.due_at > now);
                 let delivered = deliver(tx, &*records, &id, pending.due_at)?;
@@ -493,7 +502,7 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
                 now = pending.due_at;
             }
             let _retrying =
-                record_failure(tx, &id, &scheduling_execution, failure.into(), now, 0.5)?;
+                record_failure(tx, &id, &scheduling_execution, failure.into(), unkeyed(now))?;
             get(tx, &id)?.context("retry after eight days")
         })
         .await?;
@@ -904,4 +913,44 @@ fn a_due_retry_is_deliverable_to_its_idle_execution_or_queued_restore() {
         ..snapshot(false, Some((AgentState::Idle, "agent")), true)
     };
     assert!(!deliverable(done));
+}
+
+/// A retry that waits for a limit's key is due a margin past the limit's
+/// end, not after its backoff, and past a later reset the error stated; one
+/// that waits for none backs off.
+#[test]
+fn a_retry_waits_for_its_limit_instead_of_its_backoff() {
+    let at = UnixTime::from_seconds;
+    let execution = ExecutionId::from("agent");
+    let waited = limits::Waited {
+        key: gateway_opus(),
+        until: at(10_000),
+    };
+    let retry = |waited, reset| {
+        let attempt = Attempt {
+            now: at(0),
+            spread: 0.5,
+            waited,
+        };
+        next_retry(None, &execution, TurnFailure::RateLimited, attempt, reset)
+    };
+    let keyed = retry(Some(waited.clone()), None);
+    assert_eq!(
+        (keyed.attempt, keyed.due_at, keyed.limit),
+        (1, at(10_000) + RESET_MARGIN, Some(waited.key.clone()))
+    );
+    let stated = retry(Some(waited), Some(at(20_000)));
+    assert_eq!(stated.due_at, at(20_000) + RESET_MARGIN);
+    let backoff = retry(None, None);
+    assert_eq!((backoff.due_at, backoff.limit), (at(30), None));
+}
+
+fn gateway_opus() -> store::WaitedKey {
+    store::WaitedKey {
+        account: shoal_protocol::executions::UpstreamAccount {
+            upstream: "https://gateway.example".into(),
+            account: shoal_protocol::executions::AccountFingerprint::of_digest("5e8b".into()),
+        },
+        model: Some("opus".into()),
+    }
 }

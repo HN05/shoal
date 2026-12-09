@@ -128,8 +128,9 @@ pub struct Agents {
     overload_recovery: overload_recovery::OverloadRecovery,
     /// The retry each proxied execution's proxy waits to make.
     proxy_retries: std::sync::Mutex<HashMap<ExecutionId, proxy_retries::ProxyRetry>>,
-    /// The limits proxied executions' proxies found their upstreams under.
-    upstream_limits: std::sync::Mutex<upstream_limits::standing::Limits>,
+    /// The limits proxied executions' proxies found their upstreams under,
+    /// which a turn retry's write reads.
+    upstream_limits: Arc<std::sync::Mutex<upstream_limits::standing::Limits>>,
     /// Where admission reads the free space of filesystems.
     free_space: capacity::FreeSpace,
     /// The processes that hold this daemon run's claims on saved work.

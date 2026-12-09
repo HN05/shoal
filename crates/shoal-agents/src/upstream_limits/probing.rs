@@ -166,15 +166,18 @@ impl Agents {
                 failure,
                 wait,
                 retry_after,
-            } => self.keep_probed_limit(chosen, failure, wait, retry_after, now),
+            } => {
+                (self.keep_probed_limit(chosen, failure, wait, retry_after, now)).await;
+            }
             Probed::Failed(failure) => log!("{} failed: {failure:?}", Probe(chosen)),
         }
     }
 
     /// Keep the limit standing that refused the probe `chosen` at `now`
-    /// for `failure`, until `wait` when the upstream named when, and note
-    /// the wait its `Retry-After` asked for.
-    fn keep_probed_limit(
+    /// for `failure`, until `wait` when the upstream named when, holding
+    /// the turn retries it holds, and note the wait its `Retry-After` asked
+    /// for.
+    async fn keep_probed_limit(
         &self,
         chosen: &Chosen,
         failure: shoal_proxy::Failure,
@@ -190,6 +193,7 @@ impl Agents {
         }
         let until = met.until.local_seconds();
         log!("{} refused until {until}", Probe(chosen));
+        (self.hold_limited_retries(&chosen.execution, &chosen.key, met.until)).await;
         self.follow_up(crate::follow_ups::FollowUps::wake_queue());
     }
 
