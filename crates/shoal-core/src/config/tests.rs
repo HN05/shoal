@@ -154,7 +154,7 @@ fn repository_limits_accept_dynamic_fixed_and_unlimited_values() {
 fn load_sets_overload_defaults_on_the_machine_only() {
     let paths = Paths::for_test("/home/test");
     let config = Config::parse(
-        "[machine]\nload = 'light'\n[machine.overload.cpu]\nused_percent = 85",
+        "[machine]\nload = 'light'\n[machine.overload.memory]\nused_percent = 85",
         &paths,
     )
     .unwrap();
@@ -162,8 +162,8 @@ fn load_sets_overload_defaults_on_the_machine_only() {
     let balanced = overload::Overload::default();
     let overload = &config.machine.overload;
     assert!(overload.warning.cpu_used_percent < balanced.warning.cpu_used_percent);
-    assert!(overload.recovery.cpu_used_percent < balanced.recovery.cpu_used_percent);
-    assert_eq!(overload.cpu.used_percent, 85);
+    assert!(overload.recovery.memory_used_percent < balanced.recovery.memory_used_percent);
+    assert_eq!(overload.memory.used_percent, 85);
     assert!(Config::parse("[machine]\nload = 'heavy'", &paths).is_err());
     assert!(Config::parse("load = 'light'", &paths).is_err());
     assert!(crate::config::repo::parse("load = 'full'").is_err());

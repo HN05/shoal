@@ -34,11 +34,13 @@ impl Levels {
 }
 
 impl Load {
-    fn cpu(self) -> Levels {
+    /// The share of busy CPU time, in percent, past which agents hear of it
+    /// and a CI job beside running ones waits.
+    fn cpu_warning(self) -> u8 {
         match self {
-            Self::Light => Levels::new(60, 80, 55),
-            Self::Balanced => Levels::new(80, 90, 75),
-            Self::Full => Levels::new(95, 100, 90),
+            Self::Light => 60,
+            Self::Balanced => 80,
+            Self::Full => 95,
         }
     }
 
@@ -123,22 +125,11 @@ impl Default for Memory {
     }
 }
 
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+/// CPU warnings, which stop nothing: CPU time is a soft resource.
+#[derive(Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Cpu {
     pub enabled: bool,
-    pub used_percent: u8,
-    pub sustained_seconds: u64,
-}
-
-impl Default for Cpu {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            used_percent: Load::default().cpu().stop,
-            sustained_seconds: 300,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Deserialize, Serialize)]
@@ -175,7 +166,6 @@ pub struct Recovery {
     pub enabled: bool,
     pub memory_used_percent: u8,
     pub(crate) memory_stall_percent: u8,
-    pub cpu_used_percent: u8,
     pub sustained_seconds: u64,
 }
 
@@ -185,7 +175,6 @@ impl Default for Recovery {
             enabled: true,
             memory_used_percent: Load::default().memory().recovery,
             memory_stall_percent: Load::default().memory_stall().recovery,
-            cpu_used_percent: Load::default().cpu().recovery,
             sustained_seconds: 60,
         }
     }
@@ -209,7 +198,7 @@ impl Default for Warning {
             enabled: true,
             memory_used_percent: Load::default().memory().warning,
             memory_stall_percent: Load::default().memory_stall().warning,
-            cpu_used_percent: Load::default().cpu().warning,
+            cpu_used_percent: Load::default().cpu_warning(),
             cpu_sustained_seconds: 60,
             disk_free_gib: 10,
             repeat_minutes: 30,
@@ -242,7 +231,7 @@ impl Overload {
         }
     }
 
-    /// Set the CPU and memory thresholds `written`, the `[machine.overload]` table as
+    /// Set the memory thresholds and CPU warning level `written`, the `[machine.overload]` table as
     /// the file spells it, leaves out from `load`.
     pub(crate) fn follow_load(&mut self, load: Load, written: &toml::Table) {
         let unset = |table: &str, key: &str| {
@@ -251,7 +240,7 @@ impl Overload {
                 .and_then(toml::Value::as_table)
                 .is_none_or(|table| !table.contains_key(key))
         };
-        let (cpu, memory, stall) = (load.cpu(), load.memory(), load.memory_stall());
+        let (memory, stall) = (load.memory(), load.memory_stall());
         for (table, key, value, level) in [
             (
                 "memory",
@@ -265,7 +254,6 @@ impl Overload {
                 &mut self.memory.stall_percent,
                 stall.stop,
             ),
-            ("cpu", "used_percent", &mut self.cpu.used_percent, cpu.stop),
             (
                 "warning",
                 "memory_used_percent",
@@ -282,7 +270,7 @@ impl Overload {
                 "warning",
                 "cpu_used_percent",
                 &mut self.warning.cpu_used_percent,
-                cpu.warning,
+                load.cpu_warning(),
             ),
             (
                 "recovery",
@@ -295,12 +283,6 @@ impl Overload {
                 "memory_stall_percent",
                 &mut self.recovery.memory_stall_percent,
                 stall.recovery,
-            ),
-            (
-                "recovery",
-                "cpu_used_percent",
-                &mut self.recovery.cpu_used_percent,
-                cpu.recovery,
             ),
         ] {
             if unset(table, key) {
@@ -323,14 +305,6 @@ impl Overload {
             "machine.overload.memory.sustained_seconds must be between 0 and 86400"
         );
         ensure!(
-            (1..=100).contains(&self.cpu.used_percent),
-            "machine.overload.cpu.used_percent must be between 1 and 100"
-        );
-        validate_seconds(
-            self.cpu.sustained_seconds,
-            "machine.overload.cpu.sustained_seconds",
-        )?;
-        ensure!(
             self.recovery.memory_used_percent > 0
                 && self.recovery.memory_used_percent < self.memory.used_percent,
             "machine.overload.recovery.memory_used_percent must be positive and below machine.overload.memory.used_percent"
@@ -339,11 +313,6 @@ impl Overload {
             self.recovery.memory_stall_percent > 0
                 && self.recovery.memory_stall_percent < self.memory.stall_percent,
             "machine.overload.recovery.memory_stall_percent must be positive and below machine.overload.memory.stall_percent"
-        );
-        ensure!(
-            self.recovery.cpu_used_percent > 0
-                && self.recovery.cpu_used_percent < self.cpu.used_percent,
-            "machine.overload.recovery.cpu_used_percent must be positive and below machine.overload.cpu.used_percent"
         );
         ensure!(
             (1..=MAX_FREE_GIB).contains(&self.disk.stop_free_gib),

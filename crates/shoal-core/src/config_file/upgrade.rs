@@ -1,7 +1,8 @@
 //! Rewriting what an earlier Shoal wrote into a global config file into the
 //! shape this one reads, so each reader parses one shape: `[machine]
-//! keep_awake` took a boolean, `true` meaning `"on"` and `false` `"off"`, and
-//! `auto_update` was a key of `[machine.hub]`.
+//! keep_awake` took a boolean, `true` meaning `"on"` and `false` `"off"`,
+//! `auto_update` was a key of `[machine.hub]`, and `[machine.overload]` held
+//! the thresholds of CPU stops.
 //! A file Shoal may not write, as a development build leaves the user's own
 //! files, or whose edit lock is held, keeps what it says and fails to load
 //! until a later read rewrites it; a reader that holds the lock rewrites it
@@ -47,13 +48,17 @@ pub(crate) fn upgrade_held(path: &Path) -> Result<String> {
 /// `text` with an earlier Shoal's values rewritten, none when it has none
 /// or is no TOML.
 pub(crate) fn upgrade(text: &str) -> Option<String> {
-    if !text.contains("keep_awake") && !text.contains("auto_update") {
+    if !["keep_awake", "auto_update", "cpu"]
+        .iter()
+        .any(|key| text.contains(key))
+    {
         return None;
     }
     let mut document: DocumentMut = text.parse().ok()?;
     let leveled = level_keep_awake(&mut document).is_some();
     let moved = move_auto_update(&mut document).is_some();
-    (leveled || moved).then(|| document.to_string())
+    let dropped = drop_cpu_stops(&mut document);
+    (leveled || moved || dropped).then(|| document.to_string())
 }
 
 /// Rewrite a boolean `[machine] keep_awake` as its level.
@@ -87,6 +92,33 @@ fn move_auto_update(document: &mut DocumentMut) -> Option<()> {
         table.set_implicit(false);
     }
     Some(())
+}
+
+/// Drop the keys of `[machine.overload]` that only set CPU stops, which
+/// Shoal no longer makes, returning whether there were any.
+fn drop_cpu_stops(document: &mut DocumentMut) -> bool {
+    let Some(overload) = document
+        .get_mut("machine")
+        .and_then(|machine| machine.get_mut("overload"))
+        .and_then(|overload| overload.as_table_like_mut())
+    else {
+        return false;
+    };
+    let mut dropped = false;
+    for (table, keys) in [
+        ("cpu", &["used_percent", "sustained_seconds"][..]),
+        ("recovery", &["cpu_used_percent"][..]),
+    ] {
+        if let Some(table) = overload
+            .get_mut(table)
+            .and_then(|table| table.as_table_like_mut())
+        {
+            for key in keys {
+                dropped |= table.remove(key).is_some();
+            }
+        }
+    }
+    dropped
 }
 
 #[cfg(test)]

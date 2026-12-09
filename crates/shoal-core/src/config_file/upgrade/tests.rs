@@ -32,6 +32,18 @@ fn the_hub_tables_auto_update_moves_to_the_machine_table() {
 }
 
 #[test]
+fn the_cpu_stop_thresholds_go_keeping_cpu_warnings() {
+    let text = "[machine.overload.cpu]\nenabled = true\nused_percent = 90 # stop\nsustained_seconds = 300\n\n[machine.overload.recovery]\ncpu_used_percent = 75\nsustained_seconds = 60\n";
+    assert_eq!(
+        upgrade(text).unwrap(),
+        "[machine.overload.cpu]\nenabled = true\n\n[machine.overload.recovery]\nsustained_seconds = 60\n"
+    );
+    let dotted = upgrade("[machine]\noverload.cpu.used_percent = 90\n").unwrap();
+    assert_eq!(dotted, "[machine]\n");
+    assert_eq!(upgrade("[machine.overload.cpu]\nenabled = true\n"), None);
+}
+
+#[test]
 fn loading_the_global_files_saves_them_upgraded() {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::for_test(home.path());

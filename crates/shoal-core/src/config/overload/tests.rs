@@ -9,7 +9,6 @@ fn load_sets_the_thresholds_the_file_leaves_out() {
         let mut settings = Overload::default();
         settings.follow_load(load, &toml::Table::new());
         settings.validate().unwrap();
-        assert!(settings.warning.cpu_used_percent < settings.cpu.used_percent);
         assert!(settings.warning.memory_used_percent < settings.memory.used_percent);
         assert!(settings.warning.memory_stall_percent < settings.memory.stall_percent);
     }
@@ -21,7 +20,6 @@ fn load_sets_the_thresholds_the_file_leaves_out() {
     assert_eq!(settings.warning.memory_stall_percent, 15);
     assert_eq!(settings.memory.used_percent, 96);
     // What the file leaves out follows the load.
-    assert_eq!(settings.cpu.used_percent, Load::Full.cpu().stop);
     assert_eq!(
         settings.recovery.memory_used_percent,
         Load::Full.memory().recovery
@@ -43,11 +41,7 @@ fn settings_are_bounded() {
     for text in [
         "cooldown_seconds = 0",
         "[recovery]\nmemory_used_percent = 95",
-        "[recovery]\ncpu_used_percent = 90",
         "[recovery]\nsustained_seconds = 0",
-        "[cpu]\nused_percent = 0",
-        "[cpu]\nused_percent = 101",
-        "[cpu]\nsustained_seconds = 0",
         "[memory]\nused_percent = 0",
         "[memory]\nused_percent = 100",
         "[memory]\nsustained_seconds = 86401",

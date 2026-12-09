@@ -200,9 +200,7 @@ stall_percent = 7              # Full memory stall; Linux only; 1–99
 sustained_seconds = 10         # How long the stall must hold
 
 [machine.overload.cpu]
-enabled = false                # Opt in with true
-used_percent = 90              # Aggregate busy time across all cores; 1–100
-sustained_seconds = 300        # Five minutes
+enabled = false                # Opt in to CPU warnings with true
 
 [machine.overload.disk]
 enabled = true                 # Opt out with false
@@ -222,18 +220,17 @@ repeat_minutes = 30            # Least time between repeats per signal and works
 enabled = true                 # Applies only with a configured resume command
 memory_used_percent = 80       # Linux; macOS requires normal pressure
 memory_stall_percent = 1       # Some memory stall over a minute; Linux
-cpu_used_percent = 75
 sustained_seconds = 60
 ```
 
 The percentages above are those of `load = "balanced"`. Each `load` sets these
 levels:
 
-| `load` | CPU warning / stop / recovery | Memory used warning / stop / recovery | Memory stall warning / stop / recovery |
+| `load` | CPU warning | Memory used warning / stop / recovery | Memory stall warning / stop / recovery |
 |---|---|---|---|
-| `light` | 60 / 80 / 55 | 75 / 90 / 70 | 1 / 3 / 1 |
-| `balanced` | 80 / 90 / 75 | 85 / 95 / 80 | 3 / 7 / 1 |
-| `full` | 95 / 100 / 90 | 95 / 98 / 90 | 5 / 10 / 2 |
+| `light` | 60 | 75 / 90 / 70 | 1 / 3 / 1 |
+| `balanced` | 80 | 85 / 95 / 80 | 3 / 7 / 1 |
+| `full` | 95 | 95 / 98 / 90 | 5 / 10 / 2 |
 
 Stall does not grow laxer with the load. A thrashing machine finishes less
 work, so `full` stops admitting where throughput starts to fall; what it gives
@@ -254,10 +251,11 @@ Memory percentages apply on Linux; macOS uses its native pressure levels.
   Recovery reads some stall, the time any task waited, over a minute. A kernel
   without it is measured by memory used alone.
 - CPU usage is busy time across all cores, without I/O wait and niced time.
-  Job admission counts niced time, in which jobs run, as busy.
+  Job admission counts niced time, in which jobs run, as busy. CPU use only
+  warns agents and holds back CI jobs: Shoal stops no work for it.
 
-Durations are seconds, at most one day. Polling, cooldown, and the sustained
-CPU and recovery durations must be positive. Each recovery threshold must be
+Durations are seconds, at most one day. Polling, cooldown, and the CPU warning
+and recovery durations must be positive. Each recovery threshold must be
 positive and below its stop threshold. The memory stall warning must be at
 most its stop. [Overload protection](../../../../../../docs/reference/load.md)
 says what each threshold measures and does.
