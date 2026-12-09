@@ -1,3 +1,5 @@
+//! Branch naming, upstream lookup and merges into the default branch for a
+//! registered repository, until #5098 splits them.
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
