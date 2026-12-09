@@ -3,8 +3,7 @@ use shoal_ids::space_ids::SpaceId;
 use super::*;
 use crate::agent::Agent;
 
-/// One target of each kind, with whether it is a proposal. The match makes a
-/// new kind fail to compile until it is listed here.
+/// The match makes a new kind fail to compile until it is listed here.
 fn every_kind() -> Vec<(Target, bool)> {
     let kinds = vec![
         (
@@ -274,7 +273,6 @@ fn spaces(result: anyhow::Result<()>) -> Option<Vec<SpaceId>> {
     )
 }
 
-/// Two checks' refusals of outside spaces are one, naming each space once.
 #[test]
 fn outside_refusals_join_together() {
     let (a, b) = (SpaceId::generate(), SpaceId::generate());
@@ -286,9 +284,6 @@ fn outside_refusals_join_together() {
     );
 }
 
-/// Refusals under both questions are one, so the command asks for every
-/// approval before it uses any up; a space asked under both is asked
-/// under each.
 #[test]
 fn outside_refusals_join_under_every_question() {
     let (a, b) = (SpaceId::generate(), SpaceId::generate());
@@ -309,7 +304,6 @@ fn outside_refusals_join_under_every_question() {
     assert_eq!(refused.asking, expected);
 }
 
-/// A refusal no approval lets through wins over one to ask to reach.
 #[test]
 fn another_refusal_wins_over_outside_spaces() {
     let a = SpaceId::generate();
@@ -322,7 +316,6 @@ fn another_refusal_wins_over_outside_spaces() {
     }
 }
 
-/// A check's value comes once the others pass, and its refusal joins theirs.
 #[test]
 fn a_check_alongside_others_keeps_its_value_or_joins_their_refusals() {
     let (a, b) = (SpaceId::generate(), SpaceId::generate());
@@ -333,8 +326,6 @@ fn a_check_alongside_others_keeps_its_value_or_joins_their_refusals() {
     assert_eq!(spaces(refused.map(drop)), Some(vec![b]));
 }
 
-/// A grant takes its key's actions, but never reach by `read_any_space` or
-/// `control_any_space`.
 #[test]
 fn a_grant_takes_its_key_but_never_reach_as_a_whole() {
     let grant = |key| Grant {

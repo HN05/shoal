@@ -1,5 +1,3 @@
-//! Approval requests, which a space's agent makes to the user or its
-//! coordinator, and the decisions on them.
 use crate::item_numbers::ItemKind;
 use crate::space_names::SpaceName;
 use shoal_ids::repository_ids::RepositoryId;
@@ -33,12 +31,10 @@ states!(DecisionStatus {
     Approved => "approved",
     Denied => "denied",
     Outdated => "outdated",
-    /// The requesting agent no longer needed it.
     Withdrawn => "withdrawn",
 });
 
-/// What a decision authorizes. A space has one active request per target
-/// and name.
+/// A space has one active request per target and name.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Target {
     Resource {
@@ -49,27 +45,17 @@ pub enum Target {
     Simulator,
     /// Fetching a configured secret; the daemon records the grant, never the value.
     Secret(String),
-    /// Merging a workspace branch into the default branch.
     Merge,
-    /// Undoing a workspace branch's local merge into the default branch.
     Unmerge,
     /// Opening an issue a scoped caller proposed; the repository owns the
     /// request, so it outlives the workspace.
     IssueOpen,
-    /// Opening a PR for the workspace branch at one commit.
     PrOpen,
-    /// Pushing one ref to a remote at one commit, named by the ref.
     Push,
-    /// A hold an agent asks to place on its own workspace, which approval
-    /// places.
     Hold(String),
-    /// An action a permission makes wait for approval, which lets the same
-    /// action proceed once.
     Action(PermissionKey),
 }
 
-/// The name of a workspace's single merge request, and of its single
-/// unmerge request.
 pub const MERGE: &str = "branch";
 
 impl fmt::Display for Target {
@@ -143,8 +129,6 @@ impl FromStr for Target {
 text_key!(Target);
 
 impl Target {
-    /// Whether the request proposes a forge write the user may edit before
-    /// approving, rather than granting access.
     pub fn is_proposal(&self) -> bool {
         matches!(self, Self::IssueOpen | Self::PrOpen | Self::Push)
     }
@@ -182,7 +166,6 @@ pub struct ResourceSpecification {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryView>,
     pub definition: Definition,
-    /// The pool member the decision selects.
     pub member: String,
     pub mode: LockMode,
 }
@@ -213,14 +196,9 @@ pub struct SimulatorSpecification {
 pub struct MergeSpecification {
     pub branch: BranchName,
     pub head: CommitId,
-    /// How it merges, so an approved merge commit lets no squash through.
     pub method: crate::forge::items::action::MergeMethod,
-    /// A squash merge's commit message, so another message needs another
-    /// decision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    /// Where the merge pushes the default branch afterwards: the remote and
-    /// the ref there, so another destination needs another decision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub push: Option<crate::model::MergePush>,
     /// The default branch's commit when the push publishes commits of it
@@ -228,15 +206,11 @@ pub struct MergeSpecification {
     /// none otherwise, so a sync of the default branch needs none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unpushed: Option<CommitId>,
-    /// The sensitive files the merge brings to a default branch that changed
-    /// them too, so a warning recorded after the decision needs another.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changed_on_both_sides: Vec<String>,
 }
 
 impl MergeSpecification {
-    /// The merge to decide: `squash fix-login at abc1234 as "Fix login" and
-    /// push to origin/main`.
     fn subject(&self) -> String {
         let (method, branch, head) = (self.method, &self.branch, &self.head);
         let mut subject = format!("{method} {branch} at {head}");
@@ -270,13 +244,10 @@ pub struct UnmergeSpecification {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SecretSpecification {
-    /// The value as [`Value::recorded`](crate::config::value::Value::recorded)
-    /// keeps it.
     pub value: crate::config::value::Value,
     pub tools: Vec<String>,
 }
 
-/// A hold covers its name on the requesting workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HoldSpecification {
@@ -289,8 +260,6 @@ pub struct HoldSpecification {
 #[serde(deny_unknown_fields)]
 pub struct ActionSpecification {
     pub action: String,
-    /// The registered repository the action is in, in whose config a
-    /// space without a repository resolves the permissions of its decision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryId>,
     /// The space outside the requester's subtree the action reaches, by ID,
@@ -300,34 +269,24 @@ pub struct ActionSpecification {
     pub space: Option<SpaceId>,
 }
 
-/// What approvals let a command take without asking again, which the scope
-/// token they granted carries to the command's requests.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Grant {
-    /// The permission whose actions it takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<PermissionKey>,
-    /// The spaces outside the requester's subtree it reads, with the spaces
-    /// below each, as a `read_any_space` approval bound to each lets it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub read: Vec<SpaceId>,
-    /// The spaces outside the requester's subtree it controls, with the
-    /// spaces below each, as a `control_any_space` approval bound to each
-    /// lets it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub control: Vec<SpaceId>,
 }
 
 impl Grant {
-    /// Whether it takes the actions `key` governs. A grant takes a space
-    /// outside the subtree only by its ID in the list of its question,
-    /// never by `read_any_space` or `control_any_space` as a whole.
+    /// A grant takes a space outside the subtree only by its ID in the list of
+    /// its question, never by `read_any_space` or `control_any_space` as a
+    /// whole.
     pub fn takes(&self, key: PermissionKey) -> bool {
         Question::of_key(key).is_none() && self.key == Some(key)
     }
 
-    /// The spaces outside the requester's subtree it lets the command take
-    /// for `question`.
     pub fn spaces(&self, question: Question) -> &[SpaceId] {
         match question {
             Question::Read => &self.read,
@@ -335,7 +294,6 @@ impl Grant {
         }
     }
 
-    /// [`Self::spaces`], to change.
     pub fn spaces_mut(&mut self, question: Question) -> &mut Vec<SpaceId> {
         match question {
             Question::Read => &mut self.read,
@@ -369,20 +327,15 @@ pub struct ApprovalRequest {
     )]
     #[schemars(schema_with = "crate::item_numbers::as_approval::schema")]
     pub number: ItemNumber,
-    /// Stable identity behind the user-facing number, carried through displayed snapshots.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub key: String,
-    /// The space that made the request, a workspace or a chat.
     pub space_id: SpaceId,
     /// The space's name, which the daemon records with the request; none
     /// before it does, and in a record made before requests kept it.
     #[serde(default)]
     pub space: Option<SpaceName>,
-    /// Whether the space is gone, which a proposed issue outlives.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub space_removed: bool,
-    /// The repository that owns a proposed issue, which outlives the
-    /// space that proposed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository_id: Option<RepositoryId>,
     pub target: Target,
@@ -395,38 +348,27 @@ pub struct ApprovalRequest {
     pub decided_at: Option<crate::time::UnixTime>,
     /// False for workspace grants retained after release.
     pub active: bool,
-    /// Whether the request went up the workspace tree to find its decider.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub routed: bool,
-    /// The space whose coordinating agent decides the request, the nearest
-    /// above the requester with an agent; the user decides without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decider: Option<SpaceId>,
-    /// The issue or PR an approved proposal opened, or the issue a denied
-    /// one duplicates; decided proposals are no longer stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<crate::forge::items::reference::ItemRef>,
-    /// What deciding a proposal could not finish, such as attaching the
-    /// files of a duplicate's comment that was posted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
     /// The operation pushing what the user approved, which decides the
     /// request once the push is done; approving again waits until it ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<String>,
-    /// The gate's part in a request a permission of `gate` governs, which
-    /// it decides before anyone else; none for any other request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gate: Option<GateStep>,
 }
 
 states!(
-    /// What the gate made of a request.
     GateVerdict {
         Allow => "allow",
         Deny => "deny",
         Escalate => "escalate",
-        /// No agent returned a verdict, which denied it.
         Failed => "failed",
     }
 );
@@ -439,25 +381,12 @@ states!(
 pub enum GateStep {
     Deciding,
     Allowed,
-    Unapplied {
-        /// Why carrying out the allow failed.
-        error: String,
-    },
-    /// The gate could not judge it, as an issue proposal whose space is
-    /// gone, so it takes the normal route.
-    Unjudged {
-        reason: String,
-    },
-    Escalated {
-        /// Why the gate passed it on.
-        reason: String,
-        /// The `escalate` case it quoted.
-        rule: String,
-    },
+    Unapplied { error: String },
+    Unjudged { reason: String },
+    Escalated { reason: String, rule: String },
 }
 
 states!(
-    /// Which [`GateStep`] a request is at, without what the step says.
     GateState {
         Deciding => "deciding",
         Allowed => "allowed",
@@ -490,7 +419,6 @@ impl ApprovalRequest {
             && !matches!(self.gate, Some(GateStep::Deciding | GateStep::Allowed))
     }
 
-    /// Whether the gate decides it now: it is pending with the gate.
     pub fn gate_decides(&self) -> bool {
         self.status == DecisionStatus::Pending && self.gate == Some(GateStep::Deciding)
     }
@@ -528,7 +456,6 @@ impl ApprovalRequest {
         }
     }
 
-    /// The proposed issue, for an issue proposal.
     pub fn proposed_issue(&self) -> Option<&IssueSpecification> {
         match &self.specification {
             Specification::Issue(issue) => Some(issue),
@@ -536,7 +463,6 @@ impl ApprovalRequest {
         }
     }
 
-    /// The proposed PR, for a PR proposal.
     pub fn proposed_pull(&self) -> Option<&PullSpecification> {
         match &self.specification {
             Specification::Pull(pull) => Some(pull),
@@ -544,8 +470,6 @@ impl ApprovalRequest {
         }
     }
 
-    /// The push approval runs: a push request's, or a PR proposal's that
-    /// pushes the branch first.
     pub fn pending_push(&self) -> Option<&PushSpecification> {
         match &self.specification {
             Specification::Push(push) => Some(push),
@@ -554,7 +478,6 @@ impl ApprovalRequest {
         }
     }
 
-    /// The files the proposal attaches, its duplicates' included.
     pub fn attachments(&self) -> Vec<&Attachment> {
         match &self.specification {
             Specification::Issue(issue) => issue
@@ -568,13 +491,11 @@ impl ApprovalRequest {
         }
     }
 
-    /// The findings of duplicates an issue proposal has yet to post.
     pub fn findings(&self) -> &[Finding] {
         self.proposed_issue()
             .map_or(&[], |issue| issue.duplicates.as_slice())
     }
 
-    /// What is left to do to an item approval posted.
     pub fn follow_up(&self) -> Option<&Edit> {
         match &self.specification {
             Specification::Issue(issue) => issue.follow_up.as_ref(),
@@ -591,7 +512,6 @@ impl ApprovalRequest {
         }
     }
 
-    /// Forget the first finding once it is posted.
     pub fn finding_posted(&mut self) {
         if let Specification::Issue(issue) = &mut self.specification
             && !issue.duplicates.is_empty()
@@ -600,7 +520,6 @@ impl ApprovalRequest {
         }
     }
 
-    /// Apply the user's edits to the proposed title and description.
     pub fn edit(&mut self, decision: &ProposalDecision) {
         let (title, body) = match &mut self.specification {
             Specification::Issue(issue) => (&mut issue.issue.title, &mut issue.issue.body),
@@ -616,49 +535,34 @@ impl ApprovalRequest {
     }
 }
 
-/// The name of a workspace's single PR proposal.
 pub const PR: &str = "branch";
 
-/// The name every issue proposal shares; the repository holds any number.
 pub const ISSUE: &str = "issue";
 
-/// What `shoal issue open` was told, and where it was proposed from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IssueSpecification {
     pub issue: NewIssue,
-    /// The URL of the repository the issue opens in, when it is not the
-    /// workspace's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
-    /// Whether approval also assigns the issue to the space.
     pub link: bool,
-    /// The proposing workspace's HEAD when it proposed; `None` for a chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<ProposedAt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::agent::Agent>,
-    /// Findings of proposals the user marked as duplicates of this one,
-    /// posted as comments once it is opened.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub duplicates: Vec<Finding>,
-    /// What is left to do to the issue once approval posted it, such as
-    /// Forgejo's labels, until it is done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow_up: Option<Edit>,
 }
 
-/// The proposing workspace's HEAD when it proposed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProposedAt {
-    /// None for a detached HEAD, as in a workspace at a commit.
     pub branch: Option<BranchName>,
     pub commit: CommitId,
 }
 
-/// A duplicate proposal's text and files, which become a comment on what it
-/// duplicates.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Finding {
@@ -667,8 +571,6 @@ pub struct Finding {
     pub attachments: Vec<Attachment>,
 }
 
-/// The PR `shoal pr open` would open, bound to the branch commit the user
-/// approves; a newer commit outdates it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PullSpecification {
@@ -680,12 +582,8 @@ pub struct PullSpecification {
     pub branch: BranchName,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::agent::Agent>,
-    /// What is left to do to the PR once approval posted it, such as its
-    /// labels and reviewers, until it is done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow_up: Option<Edit>,
-    /// The push of the branch that approval runs before opening the PR,
-    /// when the `push` permission held it back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub push: Option<PushSpecification>,
 }
@@ -695,16 +593,13 @@ pub struct PullSpecification {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PushSpecification {
-    /// The remote the push goes to, by name or URL.
     pub remote: String,
     /// The one push URL of `remote` the push goes to, when the remote has
     /// several and Git pushed to each on its own; none pushes wherever the
     /// remote does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// The ref it updates there, such as `refs/heads/topic`.
     pub destination: String,
-    /// The object it pushes; none deletes the ref.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<CommitId>,
     /// For a forced push or a deletion, the commit the remote ref had when
@@ -722,8 +617,6 @@ pub struct PushSpecification {
 }
 
 impl PushSpecification {
-    /// Whether `other` makes the same change to the same remote ref,
-    /// whichever agent asked for it.
     pub fn is_same_push(&self, other: &Self) -> bool {
         self.remote == other.remote
             && self.url == other.url
@@ -733,13 +626,10 @@ impl PushSpecification {
             && self.source == other.source
     }
 
-    /// Where the push goes: its one push URL, else the remote.
     pub fn target(&self) -> &str {
         self.url.as_deref().unwrap_or(&self.remote)
     }
 
-    /// The name of its request, one per workspace: the ref, and the push
-    /// URL when the push goes to only one of the remote's.
     pub fn request_name(&self) -> String {
         match &self.url {
             Some(url) => format!("{} {url}", self.destination),
@@ -747,14 +637,12 @@ impl PushSpecification {
         }
     }
 
-    /// The ref's short name, such as `topic` for `refs/heads/topic`.
     pub fn short_destination(&self) -> &str {
         self.destination
             .strip_prefix("refs/heads/")
             .unwrap_or(&self.destination)
     }
 
-    /// What the push does, as the user is asked to approve it.
     pub fn subject(&self) -> String {
         let (destination, remote) = (self.short_destination(), self.target());
         match (&self.commit, self.replaces.as_deref()) {
@@ -769,36 +657,27 @@ impl PushSpecification {
     }
 }
 
-/// What the user decides about a proposal besides yes or no.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct ProposalDecision {
-    /// Replaces the proposed title on approval.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// Replaces the proposed description on approval.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
-    /// Tells the agent why its proposal was denied.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// Denies an issue proposal as a duplicate and adds its finding there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duplicate_of: Option<Duplicate>,
 }
 
-/// What a denied issue proposal duplicates.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Duplicate {
-    /// An issue number or URL in the same repository.
     Issue(crate::forge::items::reference::ItemInput),
-    /// Another pending issue proposal, by its number.
     Approval(ItemNumber),
 }
 
 impl ProposalDecision {
-    /// Refuse details that do not apply to this decision of `target`.
     pub fn validate(&self, target: &Target, approve: bool) -> Result<()> {
         self.check(approve)?;
         ensure!(
@@ -812,8 +691,6 @@ impl ProposalDecision {
         Ok(())
     }
 
-    /// Refuse details that do not apply to an approval or a denial of any
-    /// request, before the request is known.
     pub fn check(&self, approve: bool) -> Result<()> {
         if approve {
             ensure!(
@@ -837,14 +714,10 @@ impl ProposalDecision {
 }
 
 impl ApprovalRequest {
-    /// The name of the space that made it; empty when the record has none.
     pub fn space_name(&self) -> &str {
         self.space.as_deref().unwrap_or_default()
     }
 
-    /// What the user is asked to decide: the access and how long it lasts,
-    /// the branch and commit to merge, the issue or PR to open, or the hold
-    /// to place.
     pub fn subject(&self) -> String {
         match (&self.target, &self.specification) {
             (Target::Merge, Specification::Merge(merge)) => merge.subject(),
@@ -876,8 +749,6 @@ impl ApprovalRequest {
         }
     }
 
-    /// The kind and name of what the request grants access to, and the
-    /// lease name when the agent chose its own.
     fn access(&self) -> String {
         let (kind, name) = match &self.target {
             Target::Resource { pool, .. } => ("resource", Some(pool)),
@@ -898,7 +769,6 @@ impl ApprovalRequest {
     }
 }
 
-/// An operation waiting for, or refused by, the user's decision on a request.
 #[derive(Debug)]
 pub struct Undecided(pub Box<ApprovalRequest>);
 
@@ -916,18 +786,12 @@ impl fmt::Display for Undecided {
 
 impl std::error::Error for Undecided {}
 
-/// A space outside the caller's subtree that a refused request names, which
-/// its command may ask approval to read or to control, as `question` says.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub struct Asking {
     pub question: Question,
-    /// The space by ID, which the approval binds.
     pub space: SpaceId,
 }
 
-/// The refusal of the spaces outside the caller's subtree that a request
-/// names, which the caller's permission for each question, `read_any_space`
-/// or `control_any_space` at `propose`, lets its command ask to take.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OutsideReach {
     pub asking: Vec<Asking>,
@@ -943,8 +807,6 @@ impl fmt::Display for OutsideReach {
 impl std::error::Error for OutsideReach {}
 
 impl OutsideReach {
-    /// The refusal of the space `space`, saying `message`, whose `question`
-    /// the caller's permission for it asks approval to take.
     pub fn asking(question: Question, space: SpaceId, message: &str) -> Self {
         let key = question.key();
         Self {
@@ -953,10 +815,6 @@ impl OutsideReach {
         }
     }
 
-    /// The outcome of the checks of one request: their refusals of outside
-    /// spaces as one, under whichever question each asks, so that its
-    /// command asks for every approval before it uses any up, else another
-    /// refusal, which no approval lets through.
     pub fn together(checks: impl IntoIterator<Item = anyhow::Result<()>>) -> anyhow::Result<()> {
         let mut outside: Option<Self> = None;
         for refused in checks.into_iter().filter_map(Result::err) {
@@ -969,7 +827,6 @@ impl OutsideReach {
         outside.map_or(Ok(()), |outside| Err(outside.into()))
     }
 
-    /// Add what `other` asks to this refusal, once each.
     pub fn join(&mut self, other: Self) {
         for asking in other.asking {
             if !self.asking.contains(&asking) {
@@ -978,8 +835,6 @@ impl OutsideReach {
         }
     }
 
-    /// The value of `check` once the `others` of its request pass too, else
-    /// every refusal joined as [`Self::together`] joins them.
     pub fn alongside<T>(
         check: anyhow::Result<T>,
         others: impl IntoIterator<Item = anyhow::Result<()>>,
@@ -997,9 +852,6 @@ impl OutsideReach {
 #[cfg(test)]
 mod tests;
 
-/// An approval request as a command names it: its selector, `s3/ap2`, or
-/// inside a space `ap2` or a bare `2`, which name the request 2 of the
-/// caller's own space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ApprovalNumber {
@@ -1008,8 +860,6 @@ pub enum ApprovalNumber {
 }
 
 impl ApprovalNumber {
-    /// The request's full number, given the number of the caller's space,
-    /// which an own number needs.
     pub fn resolve(self, own: Option<SpaceNumber>) -> anyhow::Result<ItemNumber> {
         match self {
             Self::Full(number) => Ok(number),
@@ -1017,7 +867,6 @@ impl ApprovalNumber {
         }
     }
 
-    /// Its full number, when it gives the space it is numbered in.
     pub fn full(&self) -> Option<&ItemNumber> {
         match self {
             Self::Full(number) => Some(number),
