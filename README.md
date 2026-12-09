@@ -191,8 +191,8 @@ Ctrl-\ in zmx, or the host's own control elsewhere.
 
 Shoal starts agents and CI jobs one at a time while memory and disk leave
 room. `machine.load` says how hard to push the machine: `"light"`,
-`"balanced"` or `"full"`. `machine.max_heavy_agents` sets a fixed limit on
-the agents of heavy modes, and `agent.max_heavy_running` a limit per
+`"balanced"` or `"full"`. `machine.max_heavy_agents` caps the count of
+agents of heavy modes, and `agent.max_heavy_running` the count per
 repository.
 
 ```sh
