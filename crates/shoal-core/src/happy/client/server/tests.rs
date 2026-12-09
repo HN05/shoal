@@ -3,8 +3,6 @@ use shoal_http::test_support::{Reply, Server as Loopback};
 
 use super::*;
 
-/// A Happy server on a loopback port that answers every request with
-/// `reply`, and the client of an account whose token is `secret`.
 fn happy(reply: fn() -> Reply) -> (Loopback, Server) {
     let loopback = Loopback::start(move |_| reply());
     let http = Client::new(&Default::default()).expect("a client without proxies builds");

@@ -1,4 +1,3 @@
-//! Happy session envelopes, creation schema and reconnect variables.
 use std::{
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
@@ -27,7 +26,6 @@ pub(crate) const RECONNECT_ENV: [&str; 6] = [
     "HAPPY_RECONNECT_AGENT_STATE_VERSION",
 ];
 
-/// A session Shoal created for the agent to attach to.
 pub(crate) struct Session {
     pub(crate) id: String,
     encryption: SessionEncryption,
@@ -37,7 +35,6 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// Environment that makes `happy <agent>` attach to this session.
     pub(crate) fn env(&self) -> Vec<(&'static str, String)> {
         let values = [
             self.id.clone(),
@@ -70,8 +67,6 @@ impl SessionEncryption {
     }
 }
 
-/// Keep the session key, encryption variant and account envelope together
-/// from payload encryption through reconnect response decoding.
 pub(super) struct PreparedSession {
     encryption: SessionEncryption,
     sealed_key: Option<String>,

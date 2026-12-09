@@ -1,8 +1,3 @@
-//! Happy (`happy-coder`) session launches. Happy's daemon starts app-visible
-//! sessions as `happy <agent> --happy-starting-mode remote --started-by
-//! daemon`; Shoal runs the same command detached in a workspace so the session
-//! appears in the Happy app and stays a tracked execution. `client` seeds a
-//! session on Happy's server so agents without a prompt argument still get one.
 pub(crate) mod client;
 mod crypto;
 
@@ -13,7 +8,6 @@ use std::{
 };
 
 states!(
-    /// The agents Happy runs.
     Agent: ValueEnum {
         Claude => "claude",
         Codex => "codex",
@@ -32,12 +26,9 @@ impl std::str::FromStr for Agent {
     }
 }
 
-/// Happy's home directory override and the daemon state file inside it.
 pub(crate) const HOME_ENV: &str = "HAPPY_HOME_DIR";
 pub(crate) const DAEMON_STATE_FILE: &str = "daemon.state.json";
 
-/// Where Happy keeps its state: `$HAPPY_HOME_DIR` in `env`, the
-/// environment this process inherited, or `~/.happy`.
 pub(crate) fn home(user_home: &Path, env: &crate::env::Environment) -> PathBuf {
     env.var_os(HOME_ENV)
         .map(PathBuf::from)
@@ -70,7 +61,6 @@ pub(crate) fn command(agent: Agent, prompt: Option<&str>, args: Vec<OsString>) -
     command
 }
 
-/// Where Happy's daemon records itself, in its home as `env` names it.
 pub(crate) fn daemon_state_path(user_home: &Path, env: &crate::env::Environment) -> PathBuf {
     home(user_home, env).join(DAEMON_STATE_FILE)
 }

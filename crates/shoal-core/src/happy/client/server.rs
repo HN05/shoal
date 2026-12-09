@@ -1,5 +1,3 @@
-//! Happy's server, reached through the process's HTTP client with the
-//! account token only in memory.
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
@@ -11,10 +9,8 @@ const CLIENT_HEADER: (&str, &str) = (
     concat!("shoal/", env!("CARGO_PKG_VERSION")),
 );
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-/// Bounds a response, far above any Happy sends.
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
-/// A Happy server and the account token.
 pub(super) struct Server {
     url: String,
     token: String,
@@ -30,8 +26,6 @@ impl Server {
         self.request(Method::POST, "/v1/sessions", Some(body)).await
     }
 
-    /// The JSON `method` on `path` answers with, or null for an empty
-    /// answer.
     pub(crate) async fn request(
         &self,
         method: Method,

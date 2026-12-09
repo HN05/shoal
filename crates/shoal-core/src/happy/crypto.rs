@@ -1,8 +1,5 @@
-//! The encryption Happy clients apply to session records and messages, as
-//! implemented by happy-cli and its `happy-agent` control-plane client: legacy
-//! accounts encrypt everything with the account secret (NaCl secretbox);
-//! data-key accounts give each session a random AES-256-GCM key sealed to the
-//! account's NaCl box public key.
+//! The encryption of Happy's session records and messages, which must match
+//! happy-cli's byte for byte.
 use aes_gcm::{
     Aes256Gcm,
     aead::{Aead as _, Generate, KeyInit as _},
@@ -14,7 +11,6 @@ use crypto_secretbox::{
     aead::{Aead, AeadCore, KeyInit, OsRng, rand_core::RngCore},
 };
 
-/// How a session's records and messages are encrypted; Happy's wire spelling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Variant {
     Legacy,
@@ -36,11 +32,9 @@ pub(crate) fn random_key() -> [u8; 32] {
     key
 }
 
-/// Encrypt a JSON payload the way Happy expects to decrypt it.
 pub(crate) fn encrypt(key: &[u8], variant: Variant, plaintext: &[u8]) -> Result<Vec<u8>> {
     ensure!(key.len() == 32, "Happy encryption keys are 32 bytes");
     match variant {
-        // nonce(24) || secretbox ciphertext
         Variant::Legacy => {
             let cipher = XSalsa20Poly1305::new_from_slice(key)?;
             let nonce = XSalsa20Poly1305::generate_nonce(&mut OsRng);
@@ -49,7 +43,6 @@ pub(crate) fn encrypt(key: &[u8], variant: Variant, plaintext: &[u8]) -> Result<
                 .context("secretbox encryption failed")?;
             Ok([nonce.as_slice(), ciphertext.as_slice()].concat())
         }
-        // version(1) || nonce(12) || ciphertext || tag(16)
         Variant::DataKey => {
             let cipher = Aes256Gcm::new_from_slice(key)?;
             let nonce = aes_gcm::Nonce::generate();
@@ -61,9 +54,6 @@ pub(crate) fn encrypt(key: &[u8], variant: Variant, plaintext: &[u8]) -> Result<
     }
 }
 
-/// Seal a session key for the account: version(1) || ephemeral public key(32)
-/// || nonce(24) || NaCl box ciphertext, the layout Happy stores as a session's
-/// `dataEncryptionKey`.
 pub(crate) fn seal_for_account(data: &[u8], account_public_key: &[u8]) -> Result<Vec<u8>> {
     let recipient: [u8; 32] = account_public_key
         .try_into()

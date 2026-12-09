@@ -1,12 +1,3 @@
-//! Seed a Happy session on Happy's server and hand the agent its first prompt.
-//!
-//! `happy codex` has no prompt argument; the app delivers the first message
-//! through Happy's server after the session connects. Shoal does the same:
-//! it creates the session with the account credentials happy-cli stores,
-//! launches the CLI attached to that session through the reconnection
-//! variables its daemon uses for resume-in-place, waits for the session to
-//! report alive, and posts the prompt. The account token stays in this
-//! process's memory.
 use std::{path::Path, time::Duration};
 
 use anyhow::{Result, ensure};
@@ -27,17 +18,11 @@ use server::Server;
 use session::PreparedSession;
 pub(crate) use session::{RECONNECT_ENV, Session};
 
-/// A seeded session and the server that holds it.
 pub(crate) struct Seeded {
     server: Server,
     pub(crate) session: Session,
 }
 
-/// Create a session for `agent` in `directory`, on `branch` when it has one,
-/// on Happy's server, encrypted the way happy-cli would have encrypted it for
-/// this account.
-/// The account is the one `inherited`, the environment of this process,
-/// names, and `http` reaches its server.
 pub(crate) async fn seed(
     (paths, inherited, http): (&Paths, &crate::env::Environment, &shoal_http::Client),
     directory: &Path,
@@ -87,8 +72,6 @@ impl Seeded {
         Ok(())
     }
 
-    /// Delete a session nothing will attach to. Best effort: the launch error
-    /// being reported matters more than a cleanup failure.
     pub(crate) async fn discard(self) {
         let path = format!("/v1/sessions/{}", self.session.id);
         if let Err(error) = self.server.request(Method::DELETE, &path, None).await {

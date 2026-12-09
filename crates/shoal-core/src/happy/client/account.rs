@@ -1,4 +1,3 @@
-//! Load Happy's local account and machine context.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -21,8 +20,6 @@ pub(super) struct Account {
 }
 
 impl Account {
-    /// The account of Happy's home under `paths` as `env`, this process's
-    /// environment, names it, whose server `http` reaches.
     pub(crate) fn load(
         paths: &Paths,
         env: &crate::env::Environment,
@@ -48,8 +45,6 @@ fn machine_id(settings: &Value) -> Result<String> {
         .map(str::to_owned)
 }
 
-/// happy-cli's `access.key`: a bearer token plus either the legacy account
-/// secret or the account's box public key for per-session data keys.
 struct Credentials {
     token: String,
     encryption: Encryption,
