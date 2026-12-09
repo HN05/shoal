@@ -1,6 +1,3 @@
-//! What a launch that creates or reopens a workspace decides without Git:
-//! the branch an issue names, what opening a PR from a fork refuses, and
-//! the workspaces of a repository.
 use anyhow::{Result, ensure};
 
 use crate::{

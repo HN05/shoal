@@ -534,8 +534,6 @@ macro_rules! helper_tests {
 
 pub const HANDS_DOWN: &str = "SHOAL_TEST_HANDS_DOWN";
 
-/// Forget the [`crate::env::git::REPOSITORY_ENV`] this test process inherited.
-///
 /// # Safety
 /// Call before any other thread exists.
 pub unsafe fn forget_inherited_repository() {
@@ -545,9 +543,8 @@ pub unsafe fn forget_inherited_repository() {
     }
 }
 
-/// Forget the push gate this test process inherited, as a push Shoal
-/// authorized removes it: a test run from a Shoal agent or a runner's job
-/// would otherwise have its fixtures' Git read the gate's URL rewrites.
+/// A test run from a Shoal agent or a runner's job would otherwise have its
+/// fixtures' Git read the gate's URL rewrites.
 ///
 /// # Safety
 /// Call before any other thread exists.

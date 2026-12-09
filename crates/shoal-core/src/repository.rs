@@ -1,5 +1,3 @@
-//! Resolving repository selectors against the registered repositories, by
-//! the remote identity of their checkouts, which an [`OriginReader`] reads.
 use anyhow::{Context, Result, ensure};
 use futures_util::future::BoxFuture;
 use std::{
@@ -21,18 +19,16 @@ use crate::{
 use shoal_ids::repository_ids::RepositoryNumber;
 pub use shoal_protocol::repository::*;
 
-/// Reads the origin URL of a local checkout, which only Git knows.
 pub trait OriginReader: Send + Sync {
-    /// The URL of the `origin` remote of the checkout at `checkout`, without
-    /// taking its path for a URL; `None` without one.
+    /// A checkout's path never counts as its origin's URL.
     fn origin<'a>(&'a self, checkout: &'a Path) -> BoxFuture<'a, Result<Option<String>>>;
 }
 
 const ORIGIN_READ_LIMIT: Duration = Duration::from_secs(3);
 
-/// The origin URLs of local checkouts, each read through its reader when a
-/// lookup first needs it and kept for the rest of one operation, which may
-/// look up several sources among the same registered repositories.
+/// Each origin is read when a lookup first needs it and kept for the rest of
+/// one operation, which may look up several sources among the same registered
+/// repositories.
 pub struct Origins {
     reader: &'static dyn OriginReader,
     read: Mutex<HashMap<PathBuf, Option<String>>>,
@@ -46,15 +42,12 @@ impl Origins {
         }
     }
 
-    /// The remote identity of `source`: a local checkout's by its origin, a
-    /// clone URL's by itself. No network access is needed.
     pub async fn identity(&self, source: &str) -> Result<Option<String>> {
         Ok(self.source_url(source).await?.map(|url| url_key(&url)))
     }
 
-    /// [`Self::identity`], for a request that must answer while a
-    /// checkout's volume stopped answering: none where the origin cannot be
-    /// read within [`ORIGIN_READ_LIMIT`].
+    /// A request must answer even while a checkout's volume stopped answering,
+    /// so an origin not read within [`ORIGIN_READ_LIMIT`] gives none.
     pub async fn identity_in_time(&self, source: &str) -> Option<String> {
         match tokio::time::timeout(ORIGIN_READ_LIMIT, self.identity(source)).await {
             Ok(Ok(key)) => key,
@@ -62,8 +55,6 @@ impl Origins {
         }
     }
 
-    /// The URL `source` names: an existing checkout's origin, else
-    /// `source` itself as a clone URL.
     pub async fn source_url(&self, source: &str) -> Result<Option<String>> {
         let path = Path::new(source);
         // On the blocking pool, so a checkout on a stalled volume holds no
@@ -89,9 +80,6 @@ impl Origins {
     }
 }
 
-/// The registered repository `selector` names, reading the checkouts'
-/// origins through `origins`, which the caller's operation shares with its
-/// other lookups.
 pub async fn select<'a>(
     repositories: &'a [Repository],
     selector: impl Into<Selector>,
@@ -321,8 +309,6 @@ async fn find_by_origin_path<'a>(
     None
 }
 
-/// The registered repository among `repos` that other machines know by
-/// `origin`, as [`Origins::identity`] reads it, or none.
 pub async fn with_origin<'a>(
     repos: &'a [Repository],
     origin: &str,

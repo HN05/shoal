@@ -2,9 +2,7 @@ use std::ffi::{OsStr, OsString};
 
 use shoal_protocol::env::{UNGATED_GIT_CONFIG_NOSYSTEM, UNGATED_GIT_CONFIG_SYSTEM};
 
-/// The variable that names Git's system config file.
 pub const SYSTEM: &str = "GIT_CONFIG_SYSTEM";
-/// The variable that turns Git's system config file off.
 pub const NO_SYSTEM: &str = "GIT_CONFIG_NOSYSTEM";
 
 /// Each variable that chooses Git's system config file, with the one in
@@ -27,8 +25,6 @@ pub fn record(value: Option<&OsStr>) -> OsString {
     }
 }
 
-/// The selector value `record` holds, as [`record`] wrote it; none where
-/// it holds no such record.
 pub fn recorded(record: &OsStr) -> Option<Option<OsString>> {
     use std::os::unix::ffi::OsStrExt as _;
     match record.as_bytes().split_first()? {
@@ -38,11 +34,11 @@ pub fn recorded(record: &OsStr) -> Option<Option<OsString>> {
     }
 }
 
-/// The variables to set, or remove as `None`, so that a command that sets
-/// those `set` gives over those `inherited` gives chooses its system config
-/// file by the selectors its gate recorded. A gate the command's own
-/// launch set gives way entirely; one it
-/// inherits only where the command sets no selector of its own.
+/// The variables to set, or remove as `None`, so that a command that sets those
+/// `set` gives over those `inherited` gives chooses its system config file by
+/// the selectors its gate recorded. A gate the command's own launch set gives
+/// way entirely; one it inherits only where the command sets no selector of its
+/// own.
 pub fn ungating(
     set: impl Fn(&str) -> Option<Option<OsString>>,
     inherited: impl Fn(&str) -> Option<OsString>,

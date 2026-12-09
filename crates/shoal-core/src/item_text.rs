@@ -1,6 +1,3 @@
-//! The text of an issue or PR as the view read reports it, with the logs of
-//! its failed checks, which `shoal view` prints and an agent's first message
-//! states.
 use std::fmt::Write as _;
 
 use crate::forge::{
@@ -13,7 +10,6 @@ use crate::forge::{
     items::{reaction::Reaction, reference::ItemRef},
 };
 
-/// A part of the text that a terminal may color.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
     Heading,
@@ -23,12 +19,10 @@ pub enum Mark {
     Check(CheckState),
 }
 
-/// How the text shows each [`Mark`]ed part.
 pub trait Paint {
     fn paint(&self, mark: Mark, text: &str) -> String;
 }
 
-/// Text without color, as an agent reads it.
 pub struct Plain;
 
 impl Paint for Plain {
@@ -37,24 +31,17 @@ impl Paint for Plain {
     }
 }
 
-/// Whether the text shows reactions, and as emoji where it can.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reactions {
     Hidden,
     Shown { emoji: bool },
 }
 
-/// What the text of an item shows besides the item itself.
 pub struct Shown<'a> {
-    /// Lines after its URL, such as the relations under which a space links
-    /// it.
     pub notes: &'a [String],
     pub reactions: Reactions,
 }
 
-/// The text of `view`: its heading and URL, the `shown` notes, then what
-/// the forge reports of it, the lookups that failed and the logs of its
-/// failed checks.
 pub fn item(view: &ItemView, shown: &Shown<'_>, paint: &impl Paint) -> String {
     let mut text = Text {
         out: String::new(),
@@ -84,8 +71,6 @@ pub fn item(view: &ItemView, shown: &Shown<'_>, paint: &impl Paint) -> String {
     text.out
 }
 
-/// The text of a failed check's log: where it ran, the step that failed
-/// and the part of the log the forge read.
 pub fn check_log(log: &CheckLog) -> String {
     let mut text = format!("{}: {}\n", log.url, log.name);
     if let Some(job) = &log.job_url {
@@ -104,8 +89,6 @@ pub fn check_log(log: &CheckLog) -> String {
     text
 }
 
-/// The line that says how many CI runs on `pull`'s head wait for approval,
-/// and how to approve them.
 pub fn waiting_runs_line(pull: &ItemRef, waiting: usize) -> String {
     let (runs, them) = match waiting {
         1 => ("1 CI run waits".to_owned(), "it"),
@@ -122,7 +105,6 @@ pub fn waiting_runs_line(pull: &ItemRef, waiting: usize) -> String {
     }
 }
 
-/// The text written so far, with how it is painted.
 struct Text<'a, P> {
     out: String,
     paint: &'a P,
@@ -185,8 +167,6 @@ impl<P: Paint> Text<'_, P> {
         }
     }
 
-    /// The items at the other end of an issue's dependencies of one
-    /// direction, under `heading`, when it has any.
     fn dependents(&mut self, heading: &str, items: &[DependentItem]) {
         if items.is_empty() {
             return;
@@ -267,7 +247,6 @@ impl<P: Paint> Text<'_, P> {
         }
     }
 
-    /// One line with each reaction's count, marking those the viewer made.
     fn reactions(&mut self, reactions: &[Reaction], indent: usize) {
         let Reactions::Shown { emoji } = self.reactions else {
             return;
@@ -302,7 +281,6 @@ fn reactions_text(reactions: &[Reaction], emoji: bool) -> String {
     reactions.join(", ")
 }
 
-/// The emoji of a reaction GitHub names `content`.
 fn reaction_emoji(content: &str) -> Option<&'static str> {
     Some(match content {
         "+1" => "👍",

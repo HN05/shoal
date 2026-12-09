@@ -1,7 +1,6 @@
 use super::*;
 
-/// Reads no checkout's origin: these tests name repositories by URLs and
-/// paths that no checkout holds.
+/// These tests name repositories by URLs and paths that no checkout holds.
 struct NoCheckouts;
 
 impl OriginReader for NoCheckouts {

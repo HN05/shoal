@@ -218,14 +218,12 @@ fn runs(pid: u32, user: u32) -> Result<Option<Runs>> {
     Ok(Runs::of(user, uid, real_uid))
 }
 
-/// Whether a process whose `/proc` directory `owner` owns runs as `user`.
 /// Root owns the directory of every process that is not dumpable, whoever
 /// runs it, so for root the owner settles nothing.
 fn owner_runs_as(owner: u32, user: u32) -> bool {
     owner == user && !rustix::process::Uid::from_raw(user).is_root()
 }
 
-/// The effective and real user of the process whose `status` record this is.
 fn status_users(status: &str) -> Result<(u32, u32)> {
     let users = status
         .lines()

@@ -1,4 +1,3 @@
-//! The text of an issue or PR cut to what one first message holds.
 use crate::{
     forge::activity::view::ItemView,
     item_text::{self, Plain, Reactions, Shown},
@@ -9,11 +8,9 @@ use crate::{
 /// mode's instructions may share the argument.
 pub(super) const ITEM_BYTES: usize = 64 * 1024;
 
-/// What the text of an item leaves out to fit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum LeftOut {
     Nothing,
-    /// This many of its oldest comments.
     OldestComments(usize),
     /// All its comments, this many, and everything past where its text
     /// stops.
@@ -22,10 +19,9 @@ pub(super) enum LeftOut {
     },
 }
 
-/// The text of `view` in at most `limit` bytes: the whole item where it
-/// fits, else without the fewest of its oldest comments that make it fit,
-/// else without its comments and cut at the last line that fits: its
-/// reviews and check logs, the most current part, outrank any comment.
+/// An item's reviews and check logs, the most current part, outrank any
+/// comment, so the oldest comments go first, then all of them before the text
+/// is cut.
 pub(super) fn fitted(view: &ItemView, limit: usize) -> (String, LeftOut) {
     let comments = (view.details.as_ref())
         .and_then(|details| details.comments.as_ref())
@@ -47,7 +43,6 @@ pub(super) fn fitted(view: &ItemView, limit: usize) -> (String, LeftOut) {
     }
 }
 
-/// The text of `view` as an agent reads it, without color or reactions.
 fn text(view: &ItemView) -> String {
     let shown = Shown {
         notes: &[],
@@ -64,8 +59,6 @@ fn without_oldest_comments(view: &ItemView, dropped: usize) -> ItemView {
     view
 }
 
-/// The lines of `text` that fit in `limit` bytes, or the characters that
-/// do when its first line is longer.
 fn cut(text: &str, limit: usize) -> String {
     let mut end = limit.min(text.len());
     while !text.is_char_boundary(end) {

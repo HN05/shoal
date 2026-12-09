@@ -28,10 +28,6 @@ impl Subject {
         Self { text, issue: None }
     }
 
-    /// `view`, an issue or PR as the view read reports it at launch, as an
-    /// agent's subject: the whole item, or as much as a first message holds,
-    /// and that Shoal reports every later change. Refused where the forge
-    /// could not read the item.
     pub fn item(view: &ItemView) -> Result<Self> {
         let Some(details) = &view.details else {
             bail!("could not read {}: {}", view.url, view.errors.join("; "));
@@ -65,9 +61,6 @@ impl Subject {
     }
 }
 
-/// The end of an item's subject: whether it holds the whole item, else
-/// what it lacks and where the rest is, and that Shoal reports every later
-/// change.
 fn item_ending(view: &ItemView, left_out: LeftOut) -> String {
     let kind = view.kind.noun();
     let reports = "Shoal reports each later comment, edit, review and CI result.";

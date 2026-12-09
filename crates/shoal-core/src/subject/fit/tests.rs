@@ -45,7 +45,6 @@ fn issue(body: &str, comments: Vec<String>) -> ItemView {
     }
 }
 
-/// `count` comments, each naming its number.
 fn numbered(count: usize) -> Vec<String> {
     (1..=count)
         .map(|id| format!("Comment {id}: {}", "word ".repeat(40)))
@@ -117,8 +116,6 @@ fn a_cut_inside_a_long_line_ends_on_a_character() {
 proptest! {
     #![proptest_config(config())]
 
-    /// The text never passes its limit, and leaves out comments only when
-    /// the whole item does not fit, and no more of them than it must.
     #[test]
     fn fitted_text_keeps_to_its_limit_and_leaves_out_no_more_than_it_must(
         body in "[a-zé日 \n]{0,600}",

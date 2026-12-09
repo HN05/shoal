@@ -9,7 +9,6 @@ use super::Environment;
 
 pub mod gate;
 
-/// Git's program, which this module asks for its system config file.
 const PROGRAM: &str = "git";
 
 /// The variables that point Git at a repository or its parts, which a Git
@@ -32,18 +31,16 @@ pub const REPOSITORY_ENV: [&str; 12] = [
     "GIT_PREFIX",
 ];
 
-/// Where `search_path` finds Git, for the checks that it is installed.
 pub fn find(search_path: &OsStr) -> Option<PathBuf> {
     crate::fsutil::executables::find_executable(OsStr::new(PROGRAM), search_path)
 }
 
-/// Variables that change where Git finds a repository or how it reads one
-/// in ways gix does not follow: the [`REPOSITORY_ENV`] that Shoal's
-/// Git commands drop and gix would read, those Git reads and gix leaves
-/// out, such as the `-c` settings Git passes on to hooks and aliases or the
-/// one file `git config` reads under `GIT_CONFIG`, and
-/// the ref namespace, which gix applies to every ref it reads and Git only
-/// to what it serves a fetch or push.
+/// Variables that change where Git finds a repository or how it reads one in
+/// ways gix does not follow: the [`REPOSITORY_ENV`] that Shoal's Git commands
+/// drop and gix would read, those Git reads and gix leaves out, such as the
+/// `-c` settings Git passes on to hooks and aliases or the one file `git
+/// config` reads under `GIT_CONFIG`, and the ref namespace, which gix applies
+/// to every ref it reads and Git only to what it serves a fetch or push.
 const DIVERGING_ENV: &[&str] = &[
     "GIT_CONFIG",
     "GIT_CONFIG_PARAMETERS",
@@ -51,25 +48,15 @@ const DIVERGING_ENV: &[&str] = &[
     "GIT_NAMESPACE",
 ];
 
-/// What reads through gix depend on of the environment this process
-/// inherited, which gix reads itself.
 struct Inherited {
-    /// Whether it sets a variable through which gix would read a repository
-    /// otherwise than Git.
     diverges: bool,
-    /// Whether gix reads the system config file [`system_config`] names.
     system_config_applies: bool,
     /// `PATH`, which finds the Git Shoal's commands run.
     search_path: OsString,
-    /// [`system_config`]'s answer a parent handed down, as
-    /// [`HANDED_DOWN_SYSTEM_CONFIG`] holds it.
     handed_down: Option<String>,
-    /// Whether this process hands [`system_config`]'s answer down to the
-    /// processes it starts.
     hands_down: bool,
 }
 
-/// What reads through gix depend on of the environment, kept at startup.
 static INHERITED: OnceLock<Inherited> = OnceLock::new();
 
 /// Keep what reads through gix depend on of `env`, the environment this
@@ -87,8 +74,6 @@ pub fn keep_environment(env: &Environment, hands_down: bool) {
     });
 }
 
-/// What [`keep_environment`] kept, or an environment without variables of
-/// Git's in a process that kept none.
 fn inherited() -> &'static Inherited {
     static NONE: Inherited = Inherited {
         diverges: false,
@@ -100,8 +85,6 @@ fn inherited() -> &'static Inherited {
     INHERITED.get().unwrap_or(&NONE)
 }
 
-/// Whether `GIT_CONFIG_NOSYSTEM` at `no_system` keeps Git from reading any
-/// system config file: where it is true.
 pub fn disables_system_config(no_system: Option<std::ffi::OsString>) -> bool {
     no_system
         .and_then(|value| gix::config::Boolean::try_from(value).ok())
@@ -140,9 +123,6 @@ fn handed_down_system_config(git: Option<&Path>) -> Option<PathBuf> {
     (git == Some(Path::new(named_by)) && !file.is_empty()).then(|| PathBuf::from(file))
 }
 
-/// The system config file of the Git `search_path` finds: the one
-/// [`system_config`] names where that is the Git on this process's `PATH`,
-/// else that Git's answer, asked now.
 pub fn system_config_of_git_on(search_path: &OsStr) -> Option<PathBuf> {
     let git = std::fs::canonicalize(find(search_path)?).ok()?;
     if git_on_path().as_ref() == Some(&git) {
@@ -186,8 +166,6 @@ pub fn system_config_variable() -> Option<(&'static str, OsString)> {
     (inherited.hands_down && inherited.system_config_applies).then(handed_down_value)?
 }
 
-/// [`HANDED_DOWN_SYSTEM_CONFIG`] with the value that hands
-/// [`system_config`]'s answer down.
 pub fn handed_down_value() -> Option<(&'static str, OsString)> {
     let (Some(git), Some(file)) = (git_on_path(), system_config()) else {
         return None;
@@ -203,8 +181,6 @@ pub fn handed_down_value() -> Option<(&'static str, OsString)> {
 /// directory.
 const CONFIG_FILE_ENV: &[&str] = &["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"];
 
-/// Whether `env` sets a variable through which gix would read a repository
-/// otherwise than Shoal's Git commands do.
 fn environment_diverges(env: &Environment) -> bool {
     let set = (REPOSITORY_ENV.iter().chain(DIVERGING_ENV)).any(|name| env.is_set(name));
     let relative = (CONFIG_FILE_ENV.iter())
@@ -212,14 +188,10 @@ fn environment_diverges(env: &Environment) -> bool {
     set || relative
 }
 
-/// Whether the inherited environment sets a variable through which gix
-/// would read a repository otherwise than Git, so reads must run Git.
 pub fn diverges() -> bool {
     inherited().diverges
 }
 
-/// The system config file Git reads, where it reads one and its Git can
-/// name it.
 pub fn read_system_config() -> Option<&'static Path> {
     inherited()
         .system_config_applies

@@ -227,8 +227,9 @@ impl Overload {
         }
     }
 
-    /// Set the memory thresholds and CPU warning level `written`, the `[machine.overload]` table as
-    /// the file spells it, leaves out from `load`.
+    /// Set the memory thresholds and CPU warning level `written`, the
+    /// `[machine.overload]` table as the file spells it, leaves out from
+    /// `load`.
     pub(crate) fn follow_load(&mut self, load: Load, written: &toml::Table) {
         let unset = |table: &str, key: &str| {
             written

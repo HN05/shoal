@@ -1,5 +1,3 @@
-//! What an inspection of a workspace's removal holds, which shoal-spaces
-//! reads from Git, and the processes it finds there.
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 
@@ -59,8 +57,6 @@ pub fn wrappers(restores: &[IdleRestore]) -> Vec<u32> {
         .collect()
 }
 
-/// The first of the `status` lines that fit a [`RemovalCheck`], and how
-/// many it leaves out.
 pub fn changed_files_preview(status: &str) -> (Vec<String>, usize) {
     // Leave room for the rest of RemovalCheck in the 64 KiB protocol frame.
     const MAX_BYTES: usize = 16 * 1024;

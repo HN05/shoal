@@ -98,12 +98,6 @@ pub fn session_sources(
     (sources, warnings)
 }
 
-/// Write the package `manifest` describes, with its agents' session files
-/// `sessions` and the Git bundle files `bundles` of the workspace
-/// checkpoints it bundles, in the order [`packaged_mut`] gives them, to the
-/// new file `path` for `shoal restore --from`, with a warning for each
-/// session left out because a file of it cannot be read; a failure leaves
-/// no partial file and an existing one is never replaced.
 pub async fn export(
     mut manifest: Manifest,
     sessions: Vec<SessionSource>,
@@ -174,8 +168,6 @@ fn open_session_file(source: &SessionSource) -> Result<(std::fs::File, u64)> {
 }
 
 pub trait ManifestExt: Sized {
-    /// The package of the space `removed` records, of the repository whose
-    /// origin is `remote_url` or of none, without its session files.
     fn of(remote_url: Option<String>, removed: RemovedSpace) -> Self;
 
     fn name(&self) -> &SpaceName;

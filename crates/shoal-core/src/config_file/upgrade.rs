@@ -1,8 +1,3 @@
-//! Rewriting what an earlier Shoal wrote into a global config file into the
-//! shape this one reads, so each reader parses one shape: `[machine]
-//! keep_awake` took a boolean, `true` meaning `"on"` and `false` `"off"`,
-//! `auto_update` was a key of `[machine.hub]`, and `[machine.overload]` held
-//! the thresholds of CPU stops.
 //! A file Shoal may not write, as a development build leaves the user's own
 //! files, or whose edit lock is held, keeps what it says and fails to load
 //! until a later read rewrites it; a reader that holds the lock rewrites it
@@ -81,8 +76,6 @@ fn move_auto_update(document: &mut DocumentMut) -> Option<()> {
     Some(())
 }
 
-/// Drop the keys of `[machine.overload]` that only set CPU stops, which
-/// Shoal no longer makes, returning whether there were any.
 fn drop_cpu_stops(document: &mut DocumentMut) -> bool {
     let Some(overload) = document
         .get_mut("machine")
