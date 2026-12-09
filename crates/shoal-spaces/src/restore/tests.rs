@@ -1326,3 +1326,71 @@ async fn a_restore_that_cannot_keep_a_carried_launch_keeps_its_record() {
         .and_then(|kept| kept.launch);
     assert_eq!(kept, removed.launch);
 }
+
+/// Removes a workspace of `repo` whose agents ran in `review`, narrowed to
+/// `given`.
+async fn removed_workspace_with(
+    manager: &Fixture,
+    repo: &crate::model::Repository,
+    given: crate::config::permissions::PermissionsConfig,
+) -> SpaceId {
+    let workspace = manager
+        .create_workspace(&repo.id, "topic".into(), None, None, None)
+        .await
+        .unwrap();
+    let id = workspace.id.clone();
+    let mode = crate::config::modes::ModeName::from("review");
+    (manager.store)
+        .write(move |tx| crate::spaces::records::record_mode(tx, &id, &mode, &given))
+        .await
+        .unwrap();
+    remove(manager, &workspace.id).await;
+    workspace.id
+}
+
+#[tokio::test]
+async fn a_restored_workspace_keeps_its_mode_and_permissions() {
+    let manager = Fixture::new().await;
+    let given = crate::config::permissions::PermissionsConfig {
+        admin: Some(crate::config::permissions::Acting::Deny),
+        ..Default::default()
+    };
+    let repo = manager.repository("repo").await;
+    let id = removed_workspace_with(&manager, &repo, given).await;
+
+    let restored = (manager.spaces)
+        .restore_space(&*manager, &SpaceSelector::id(&id), Caller::root())
+        .await
+        .unwrap();
+    let mode = restored.space.mode.as_ref().map(|mode| mode.as_str());
+    assert_eq!((mode, restored.space.narrowing), (Some("review"), given));
+}
+
+#[tokio::test]
+async fn a_workspace_restores_only_with_permissions_the_caller_holds() {
+    let manager = Fixture::new().await;
+    let given = crate::config::permissions::PermissionsConfig {
+        admin: Some(crate::config::permissions::Acting::Direct),
+        ..Default::default()
+    };
+    let repo = manager.repository("repo").await;
+    let id = removed_workspace_with(&manager, &repo, given).await;
+    let reaching = Caller {
+        granted: Some(shoal_protocol::approvals::Grant {
+            key: None,
+            control: vec![SpaceId::root()],
+            read: Vec::new(),
+        }),
+        ..Caller::of_space(manager.chat("lead", "chat", Some(&repo), None).await.id)
+    };
+
+    let selector = SpaceSelector::id(&id);
+    let restoring = manager
+        .spaces
+        .ensure_restorable_by(&*manager, &selector, &reaching);
+    let refused = restoring.await.unwrap_err();
+    assert!(
+        format!("{refused:#}").contains("permissions"),
+        "{refused:#}"
+    );
+}
