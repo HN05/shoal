@@ -3135,6 +3135,9 @@ fn labelled_pull() -> Fixture {
     // The plan mode's label names a chat, which a PR's workspace cannot be.
     pull["labels"] = serde_json::json!([{"name": "fix-review"}, {"name": "needs-plan"}]);
     script_api(fixture.root.path(), "repos/team/project/pulls/7", &pull);
+    // The agent's first message reads the PR as `shoal view` does.
+    let timeline = "repos/team/project/issues/7/timeline?limit=50&page=1";
+    script_api(fixture.root.path(), timeline, &serde_json::json!([]));
     install_recording_agent(&fixture, "pi");
     fixture
 }
