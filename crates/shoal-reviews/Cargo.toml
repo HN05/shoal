@@ -11,7 +11,8 @@ license.workspace = true
 workspace = true
 
 [features]
-# The `Absent` stand-in of each interface, which the daemon's tests use.
+# The `Absent` stand-in of each interface, which `#[interface]` implements
+# under this feature for tests outside the crate.
 test-support = []
 
 [dependencies]
