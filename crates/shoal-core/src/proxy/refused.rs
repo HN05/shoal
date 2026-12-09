@@ -85,7 +85,7 @@ fn remove_file(path: &Path) -> Result<()> {
     }
 }
 
-/// Named by a hash of the key, which may hold any text.
+/// The file is named by a hash of the key, which may hold any text.
 fn file_of(dir: &Path, execution: &ExecutionId, key: &LimitKey) -> PathBuf {
     let key = serde_json::to_vec(key).unwrap_or_default();
     let name = hex::encode(Sha256::digest(&key));

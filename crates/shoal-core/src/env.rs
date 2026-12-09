@@ -199,7 +199,8 @@ pub fn apply_space_identity(
         .env_remove(SHELL_DIRECTIVE);
 }
 
-/// Applied last, so no configured variable replaces or removes it.
+/// An execution's processes get this environment last, so no configured
+/// variable replaces or removes it.
 pub fn execution_environment(
     space: &ExecutionSpace,
     paths: &Paths,

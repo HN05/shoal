@@ -10,8 +10,8 @@ pub struct Cap {
 }
 
 impl Cap {
-    /// Killed only a twentieth above the limit, so throttling keeps work below
-    /// it and kills are a last resort.
+    /// Work is killed only a twentieth above the limit, so throttling keeps it
+    /// below the limit and kills are a last resort.
     pub fn of(limit: u64) -> Self {
         Self {
             high: limit,

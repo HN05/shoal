@@ -360,8 +360,8 @@ impl Zellij {
         shown_in_any(|| async { Ok(!self.clients(session).await?.is_empty()) }).await
     }
 
-    /// Exited ones included, which Zellij would resurrect rather than create
-    /// under that name.
+    /// Every session's name, exited ones included, which Zellij would
+    /// resurrect rather than create under that name.
     async fn session_names(&self) -> Result<Vec<String>> {
         let mut list = self.command();
         list.args(["list-sessions", "--no-formatting"]);

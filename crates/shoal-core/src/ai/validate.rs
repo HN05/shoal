@@ -38,8 +38,8 @@ pub(crate) fn validate(agents: &Agents) -> Result<()> {
     Ok(())
 }
 
-/// Independent of the other tools, so a single layer can be checked before it
-/// is saved.
+/// The check reads no other tool, so a single layer can be checked before it is
+/// saved.
 pub(crate) fn entry(name: &str, agent: &Agent) -> Result<()> {
     crate::validate::name("AI tool", name)?;
     ensure!(

@@ -29,7 +29,7 @@ pub struct Input {
 pub(crate) struct Request {
     roots: &'static [&'static str],
     listings: &'static [&'static str],
-    /// Random, so the request cannot know it to close the delimiter.
+    /// The ID is random, so the request cannot know it to close the delimiter.
     id: String,
 }
 

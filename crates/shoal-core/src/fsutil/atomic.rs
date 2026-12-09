@@ -18,7 +18,8 @@ pub struct ReplaceOptions {
     pub sync: bool,
 }
 
-/// Beside the destination, so a later persist stays on the same filesystem.
+/// The file is prepared beside the destination, so a later persist stays on the
+/// same filesystem.
 pub(crate) fn prepare_atomic_write(
     path: &Path,
     contents: &[u8],

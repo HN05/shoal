@@ -34,9 +34,9 @@ fn identity() -> [&'static str; 2] {
     AUTHOR.map(|(_, value)| value)
 }
 
-/// One write rather than a `git config` each, since tests create many
-/// repositories. A value must read as written, without quotes, backslashes or
-/// comment characters.
+/// The entries go in one write rather than a `git config` each, since tests
+/// create many repositories. A value must read as written, without quotes,
+/// backslashes or comment characters.
 pub fn set_config(repo: &Path, entries: &[(&str, &str)]) {
     use std::io::Write;
     let mut text = String::new();

@@ -89,8 +89,8 @@ pub fn started() -> &'static Executable {
     STARTED.get_or_init(Executable::current)
 }
 
-/// Read while the binary is still the one at its path, so an upgrade later
-/// shows as its replacement.
+/// The binary is read while it is still the one at its path, so an upgrade
+/// later shows as its replacement.
 pub fn remember_started() {
     started();
 }

@@ -6,7 +6,7 @@ use serde_json::json;
 use super::{input::Input, launch::LaunchKeys, template::Template};
 use crate::span::Span;
 
-/// As long as a PR commonly stays open.
+/// The window lasts as long as a PR commonly stays open.
 pub(crate) const KEY_WINDOW: Span = Span::from_secs(30 * 24 * 3600);
 
 const MATCHED_PR: &str = "{{ pull_request.url }}";

@@ -54,7 +54,7 @@ pub(crate) async fn output(
     }
 }
 
-/// Generous, since the command may wait on a password manager.
+/// The timeout is generous, since the command may wait on a password manager.
 const BOUNDED_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 const MAX_BOUNDED_BYTES: usize = 64 * 1024;

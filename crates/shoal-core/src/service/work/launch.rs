@@ -80,8 +80,8 @@ fn named(launcher: &[OsString], unit: Option<String>) -> Vec<OsString> {
         .collect()
 }
 
-/// Unique, so a command started while an earlier one's scope remains gets its
-/// own.
+/// Each unit's name is unique, so a command started while an earlier one's
+/// scope remains gets its own.
 fn scope_unit(space: &SpaceId) -> Option<String> {
     let id = space.as_str();
     let fits = (id.bytes()).all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');

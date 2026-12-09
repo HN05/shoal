@@ -134,7 +134,7 @@ fn homebrew_installed(path: &Path) -> bool {
         .any(|component| component.as_os_str() == "Cellar")
 }
 
-/// Spelled as in `release-targets.txt`.
+/// The platform is spelled as in `release-targets.txt`.
 pub fn platform() -> Result<String> {
     let os = match std::env::consts::OS {
         os @ ("macos" | "linux") => os,
@@ -337,7 +337,8 @@ impl Release {
     }
 }
 
-/// Beside `target`, so its replacement renames over it on the same filesystem.
+/// The directory sits beside `target`, so its replacement renames over it on
+/// the same filesystem.
 fn staging_directory(target: &Path) -> Result<tempfile::TempDir> {
     let directory = target
         .parent()

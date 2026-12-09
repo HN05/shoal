@@ -40,8 +40,8 @@ impl Releases {
         )))
     }
 
-    /// Through a temporary directory, so the copy appears whole; one another
-    /// process put there meanwhile serves as well.
+    /// The copy goes through a temporary directory, so it appears whole. One
+    /// another process put there meanwhile serves as well.
     fn create(&self, bundle: &Path, copy: &Path) -> io::Result<()> {
         fs::DirBuilder::new()
             .recursive(true)

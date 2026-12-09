@@ -482,8 +482,8 @@ fn moved(removed: RemovedSpace) -> RemovedSpace {
     }
 }
 
-/// Executions of their own, since the original's may still run and each import
-/// is another copy.
+/// A copy's agents run as executions of their own, since the original's may
+/// still run and each import is another copy.
 fn copied_sessions(sessions: Sessions, copied: Copied) -> Sessions {
     let execution = ExecutionId::generate;
     let agents = sessions.agents.into_iter().map(|agent| {

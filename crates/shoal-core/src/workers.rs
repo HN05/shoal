@@ -140,13 +140,13 @@ pub enum Worker<'a> {
     ApprovalDecide {
         decision: Decision,
     },
-    /// For a wrapper of an older release that the upgraded daemon no longer
-    /// speaks to.
+    /// This worker serves a wrapper of an older release that the upgraded
+    /// daemon no longer speaks to.
     ProxyReport {
         /// The JSON of a proxy's report.
         report: &'a str,
     },
-    /// For a place whose host cannot set its environment.
+    /// This worker serves a place whose host cannot set its environment.
     Launch {
         file: &'a Path,
     },

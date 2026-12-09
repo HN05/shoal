@@ -5,7 +5,7 @@ use std::{
 
 pub trait Subvolumes {
     fn is_root(&self, path: &Path) -> bool;
-    /// True when that cannot be read.
+    /// True when Shoal cannot read whether `path` holds subvolumes.
     fn holds_subvolumes(&self, path: &Path) -> bool;
     fn create(&self, path: &Path) -> io::Result<()>;
     fn snapshot(&self, source: &Path, destination: &Path) -> io::Result<()>;

@@ -37,7 +37,7 @@ fn names(path: &Path, link: &Path) -> bool {
     path == link || resolved(path).is_some_and(|path| Some(path) == resolved(link))
 }
 
-/// One rename, so a command never finds the link missing.
+/// The link is replaced in one rename, so a command never finds it missing.
 fn replace(link: &Path, target: &Path) -> io::Result<()> {
     let directory = link.parent().expect("the link is inside a directory");
     fs::create_dir_all(directory)?;

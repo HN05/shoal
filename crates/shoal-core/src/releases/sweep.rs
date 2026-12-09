@@ -81,7 +81,8 @@ impl Releases {
             .collect()
     }
 
-    /// Keyed by resolved path, which the programs processes run are named by.
+    /// Entries are keyed by resolved path, which the programs processes run are
+    /// named by.
     fn entries(&self) -> Result<Option<Vec<(String, PathBuf)>>> {
         let root = match fs::canonicalize(&self.root) {
             Ok(root) => root,

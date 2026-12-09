@@ -26,8 +26,8 @@ pub struct Tool {
     pub(crate) runs_as_agent: bool,
     pub launch: LaunchProfile,
     pub integration: IntegrationKind,
-    /// Nearest first. A launcher is resolved per config layer, so it is looked
-    /// up along them there.
+    /// The bases are listed nearest first. A launcher is resolved per config
+    /// layer, so it is looked up along them there.
     pub(crate) bases: Vec<String>,
     skill_dir: Option<SkillDir>,
     pub retry: bool,

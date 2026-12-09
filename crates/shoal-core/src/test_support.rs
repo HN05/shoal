@@ -260,7 +260,7 @@ pub fn install_test_script(path: impl AsRef<Path>, script: impl AsRef<[u8]>) {
     install_test_script_with_mode(path, script, 0o755);
 }
 
-/// Renamed over any earlier one, which may still be running.
+/// The fixture is renamed over any earlier one, which may still be running.
 pub fn install_test_script_with_mode(path: impl AsRef<Path>, script: impl AsRef<[u8]>, mode: u32) {
     use std::{io::Write as _, os::unix::fs::PermissionsExt as _};
     let path = std::path::absolute(path).unwrap();
@@ -494,13 +494,14 @@ pub fn copy_test_binary(path: &Path) {
     copy_in_child(&std::env::current_exe().unwrap(), path);
 }
 
-/// A copy of this test binary, since its environment stays readable once
-/// launchd adopts it, which a platform binary such as `sleep` hides on macOS.
+/// `program` is a copy of this test binary, since its environment stays
+/// readable once launchd adopts it, which a platform binary such as `sleep`
+/// hides on macOS.
 pub fn runs_until_stopped(program: &Path) -> String {
     format!("'{}' {}", program.display(), RUN_UNTIL_STOPPED.join(" "))
 }
 
-/// Started without a shell, so a survey never finds the shell, whose
+/// The command starts without a shell, so a survey never finds the shell, whose
 /// environment macOS hides, in its place.
 #[cfg(test)]
 pub(crate) fn run_until_stopped_in(dir: &Path) -> tokio::process::Command {
@@ -638,7 +639,8 @@ const IDENTITY: [&str; 3] = [
     crate::env::ONESHOT_RUN,
 ];
 
-/// So tests behave the same inside and outside a workspace.
+/// Tests drop the runner's identity, so they behave the same inside and outside
+/// a workspace.
 fn without_runner_identity(command: &mut Command) {
     let set: Vec<_> = command
         .get_envs()
