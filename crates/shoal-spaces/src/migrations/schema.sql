@@ -11,11 +11,4 @@ CREATE TABLE "checkpoints" (
     PRIMARY KEY(workspace_id, number)
 );
 
-CREATE TABLE "merges" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    method TEXT NOT NULL CHECK(method IN ('merge','rebase','squash')),
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE INDEX checkpoints_expiry ON checkpoints(repository_id, expires_at);

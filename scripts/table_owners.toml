@@ -92,7 +92,6 @@ shoal-runner = [
 ]
 shoal-spaces = [
     "checkpoints",
-    "merges",
     "moving_spaces",
     "removed_space_files",
     "removed_spaces",

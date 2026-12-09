@@ -215,7 +215,8 @@ fn move_dependency_writes(db: &Connection) -> Result<()> {
 pub(super) fn move_second_records(db: &Connection) -> Result<()> {
     move_progress(db)?;
     move_waiting_preparations(db)?;
-    move_removed_operations(db)
+    move_removed_operations(db)?;
+    move_merges(db)
 }
 
 /// Each space's progress, with its blockers in order.
@@ -325,6 +326,26 @@ fn move_last_id(db: &Connection, table: &str) -> Result<()> {
         return Ok(());
     }
     shoal_store::kind_ids::moved(db, table, last)
+}
+
+/// Each local merge, under its ID, with the last ID the table gave, which
+/// the kind goes on from.
+fn move_merges(db: &Connection) -> Result<()> {
+    const KIND: &str = "merges";
+    let mut statement = db.prepare("SELECT id,repository_id,method,record FROM merges")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        let mut merge = object(row, 3)?;
+        merge.insert("id".into(), Value::from(id));
+        merge.insert(
+            "repository_id".into(),
+            Value::from(row.get::<_, String>(1)?),
+        );
+        merge.insert("method".into(), Value::from(row.get::<_, String>(2)?));
+        put_moved(db, KIND, &Key::new(format!("{id:020}")), None, &merge)?;
+    }
+    move_last_id(db, KIND)
 }
 
 /// Append `record` as the record of `kind` that the space `space` keys.

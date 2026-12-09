@@ -4,3 +4,4 @@ DROP TABLE space_blockers;
 DROP TABLE space_progress;
 DROP TABLE waiting_preparations;
 DROP TABLE removed_space_operations;
+DROP TABLE merges;

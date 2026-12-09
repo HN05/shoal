@@ -6,6 +6,17 @@
     "CommitId": {
       "type": "string"
     },
+    "MergeMethod": {
+      "enum": [
+        "merge",
+        "rebase",
+        "squash"
+      ],
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
     "SpaceId": {
       "type": "string"
     },
@@ -22,11 +33,21 @@
     "default_branch": {
       "$ref": "#/$defs/BranchName"
     },
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
     "merged_at": {
       "$ref": "#/$defs/UnixTime"
     },
+    "method": {
+      "$ref": "#/$defs/MergeMethod"
+    },
     "previous_commit": {
       "$ref": "#/$defs/CommitId"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
     },
     "result_commit": {
       "$ref": "#/$defs/CommitId"
@@ -42,6 +63,9 @@
     }
   },
   "required": [
+    "id",
+    "repository_id",
+    "method",
     "default_branch",
     "workspace_id",
     "workspace",

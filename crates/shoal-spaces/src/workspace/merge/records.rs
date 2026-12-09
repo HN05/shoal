@@ -86,7 +86,12 @@ impl Spaces {
             result,
             method: plan.method,
         };
-        self.store.write(move |db| rows::insert(db, &merge)).await?;
+        (self.store)
+            .write(move |db| {
+                rows::insert(db, &merge);
+                Ok(())
+            })
+            .await?;
         let pushed = self.pushed_merges(&plan.repo, default).await?;
         self.forget_merges(pushed).await
     }
@@ -162,23 +167,25 @@ impl Spaces {
         repo: &Repository,
         default: &BranchName,
     ) -> Result<Vec<RecordedMerge>> {
-        let (id, default) = (repo.id.clone(), default.clone());
-        self.store
-            .read(move |db| rows::list(db, &id, &default))
-            .await
+        Ok(rows::list(&self.store.state(), &repo.id, default))
     }
 
     async fn forget_merges(&self, ids: Vec<i64>) -> Result<()> {
         if ids.is_empty() {
             return Ok(());
         }
-        self.store.write(move |db| rows::delete(db, &ids)).await
+        (self.store)
+            .write(move |db| {
+                rows::delete(db, &ids);
+                Ok(())
+            })
+            .await
     }
 
     /// Every recorded merge, oldest first.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn recorded_local_merges(&self) -> Result<Vec<RecordedMerge>> {
-        self.store.read(|db| rows::all(db)).await
+        Ok(rows::all(&self.store.state()))
     }
 }
 
@@ -223,11 +230,11 @@ fn replace_replayed(
     default: &BranchName,
     rewritten: &HashMap<CommitId, CommitId>,
 ) -> Result<()> {
-    rows::delete(tx, &[undone])?;
-    for recorded in rows::list(tx, repository_id, default)? {
+    rows::delete(tx, &[undone]);
+    for recorded in rows::list(&tx.state(), repository_id, default) {
         rows::rewrite(tx, &recorded, rewritten)?;
     }
     Ok(())
 }
 
-mod rows;
+pub(crate) mod rows;

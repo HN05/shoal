@@ -19,6 +19,7 @@ use crate::workspace::checkpoints::numbers::NumberingKind;
 use crate::workspace::conflicts::between_spaces::reported::PairKind;
 use crate::workspace::conflicts::recorded::CheckKind;
 use crate::workspace::kept_branches::records::KeptKind;
+use crate::workspace::merge::records::rows::MergeKind;
 
 mod records;
 
@@ -47,6 +48,7 @@ pub static SCHEMA: Schema = Schema {
         ProgressKind::INFO,
         WaitingKind::INFO,
         RemovedOperations::INFO,
+        MergeKind::INFO,
     ],
     table_references: &[],
 };

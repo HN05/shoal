@@ -1,0 +1,41 @@
+[
+  {
+    "branch": "fix-login",
+    "default_branch": "main",
+    "id": 1,
+    "merged_at": 1,
+    "method": "merge",
+    "previous_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "repository_id": "repo",
+    "result_commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "workspace": "Fix login",
+    "workspace_id": "work"
+  },
+  {
+    "branch": "fix-login",
+    "default_branch": "main",
+    "id": 2,
+    "merged_at": 1,
+    "method": "rebase",
+    "previous_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "repository_id": "repo",
+    "result_commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "workspace": "Fix login",
+    "workspace_id": "work"
+  },
+  {
+    "branch": "fix-login",
+    "default_branch": "main",
+    "id": 3,
+    "merged_at": 1,
+    "method": "squash",
+    "previous_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "repository_id": "repo",
+    "result_commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "workspace": "Fix login",
+    "workspace_id": "work"
+  }
+]
