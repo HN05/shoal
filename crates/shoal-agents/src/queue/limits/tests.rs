@@ -299,7 +299,7 @@ fn the_forge_is_read_while_any_room_is_left_for_a_job() {
 }
 
 #[test]
-fn restores_take_back_their_own_slot_under_fixed_limits() {
+fn restores_take_back_their_own_slot_under_counts() {
     // Restores are named r…; each one's stopped agent holds a slot in `occupied`.
     let queue = waiting(&[("a1", "a"), ("ra", "a"), ("b1", "b")]);
     let occupied = |repositories: &[&str]| -> Vec<RepositoryId> {
@@ -632,7 +632,7 @@ fn work_of_one_band_never_takes_memory_from_running_work() {
 }
 
 #[test]
-fn an_entry_a_fixed_limit_holds_takes_no_memory_from_running_work() {
+fn an_entry_a_count_holds_takes_no_memory_from_running_work() {
     let new = band(Priority::NORMAL, Tier::New);
     let limits = Limits {
         repositories: [("a".into(), Some(1))].into(),
@@ -794,7 +794,7 @@ fn the_first_command_starts_where_reservations_leave_no_budget() {
 }
 
 #[test]
-fn a_job_takes_an_idle_agents_memory_under_a_fixed_agent_limit() {
+fn a_job_takes_an_idle_agents_memory_under_an_agent_count() {
     let idle = Giver {
         work: Giving::Agent("idle".into()),
         band: band(Priority::NORMAL, Tier::New),
@@ -952,7 +952,7 @@ fn an_idle_machine_starts_one_command_whatever_it_needs() {
 }
 
 #[test]
-fn a_command_waits_for_low_disk_under_a_fixed_limit() {
+fn a_command_waits_for_low_disk_under_a_count() {
     let waiting = [command("build", GIB)];
     let fixed = limits(Some(4), &[]);
     assert_eq!(admit(&[], &waiting, &fixed, false), ["build"]);

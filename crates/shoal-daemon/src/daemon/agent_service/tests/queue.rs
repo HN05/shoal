@@ -170,7 +170,7 @@ async fn completed_workspaces_and_registered_agents_release_starting_slots() {
 }
 
 #[tokio::test]
-async fn dynamic_admission_staggers_starts() {
+async fn memory_admission_staggers_starts() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     // Host disk must not decide this test, and a test daemon reads ample

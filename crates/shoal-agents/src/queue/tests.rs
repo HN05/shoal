@@ -759,7 +759,7 @@ async fn restart_keeps_restores_in_order_without_starting_one_twice() {
 }
 
 #[tokio::test]
-async fn dynamic_admission_restores_beside_a_running_agent() {
+async fn a_restore_starts_beside_a_running_agent_without_a_count() {
     let fixture = Fixture::new().await;
     fixture.configure(
         "[machine.overload.memory]\nenabled = false\n[machine.overload.disk]\nenabled = false",
