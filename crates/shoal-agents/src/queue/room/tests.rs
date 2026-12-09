@@ -120,3 +120,26 @@ fn a_machine_held_by_memory_stall_reports_no_room() {
         (0, true)
     );
 }
+
+#[test]
+fn a_machine_without_memory_readings_reports_each_start_its_count_leaves() {
+    // A pass without memory readings starts every launch the count allows.
+    let unpaced = Limits {
+        global: Some(4),
+        paced: false,
+        ..Limits::new(
+            Room::Free {
+                memory: u64::MAX,
+                agent: 2 << 30,
+            },
+            Room::Idle,
+        )
+    };
+    assert_eq!(free(MemoryState::Healthy, &[None], &unpaced), (3, true));
+    // Low disk on an idle machine lets one start through.
+    let low_disk = Limits {
+        room: Room::Idle,
+        ..unpaced
+    };
+    assert_eq!(free(MemoryState::Healthy, &[], &low_disk), (1, true));
+}
