@@ -110,7 +110,7 @@ impl OpenItemFollows {
             queued: manager.agents.queued_items().await?,
             entries: &entries,
             blocking: manager.spaces.blocking_items().await?,
-            every_space: caller.reaches_every_space(),
+            every_space: caller.controls_every_space(),
         };
         Ok(records(&self.current(), &state))
     }

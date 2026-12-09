@@ -112,7 +112,7 @@ impl Coordination {
             (true, Some(writer)) => self.reaches(daemon, caller, writer).await,
             // The user or Shoal writes it, whose comments the user alone
             // reads.
-            (true, None) => Ok(caller.reaches_every_space()),
+            (true, None) => Ok(caller.controls_every_space()),
         }
     }
 

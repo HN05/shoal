@@ -396,7 +396,7 @@ async fn is_live(
 fn reviewer_parent(subject: &Subject, caller: &Caller) -> Option<SpaceId> {
     match &subject.reviewed {
         Some(workspace) => Some(workspace.id.clone()),
-        None if caller.reaches_every_space() => None,
+        None if caller.controls_every_space() => None,
         None => caller.space_id.clone().unless_root(),
     }
 }

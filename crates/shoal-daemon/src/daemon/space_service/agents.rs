@@ -51,7 +51,7 @@ impl shoal_spaces::daemon::Agents for Manager {
             // As an `AgentSession` request is: a scoped caller forks only a
             // space its scope reaches.
             let mut space = space.clone();
-            if !caller.reaches_every_space() {
+            if !caller.controls_every_space() {
                 crate::daemon::scope::confine_target(self, caller, &mut space, true).await?;
             }
             (self.agents)

@@ -64,7 +64,7 @@ impl Spaces {
         // ones too. The copy's source and the parent are refused together,
         // so that the command asks to reach both at once.
         let copied = match &mut creation.copy {
-            Some(copy) if !caller.reaches_every_space() => {
+            Some(copy) if !caller.controls_every_space() => {
                 daemon
                     .coordination()
                     .copy_within(daemon.coordination_daemon(), caller, &mut copy.source)

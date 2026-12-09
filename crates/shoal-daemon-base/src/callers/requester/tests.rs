@@ -24,9 +24,11 @@ fn a_scoped_caller_acts_as_an_agent_and_the_root_as_the_user() {
 }
 
 #[test]
-fn only_the_roots_scope_reaches_every_space_unasked() {
-    assert!(!agent().reaches_every_space());
-    assert!(root().reaches_every_space());
+fn only_the_root_reads_and_controls_every_space_unasked() {
+    assert!(!agent().reads_every_space());
+    assert!(!agent().controls_every_space());
+    assert!(root().reads_every_space());
+    assert!(root().controls_every_space());
 }
 
 /// Each question the root's own act answers otherwise than a scoped

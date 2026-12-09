@@ -22,10 +22,17 @@ pub trait Requester: Copy {
     /// for a scoped caller, else the user.
     fn actor(self) -> Actor;
 
-    /// Whether its scope reaches every space whatever space it acts for:
-    /// the user's does. A scoped caller's reaches what its space reaches,
-    /// which takes the daemon's state to tell.
-    fn reaches_every_space(self) -> bool;
+    /// Whether it reads every space whatever space it acts for: the
+    /// user's does. A scoped caller reads what its space and its
+    /// `read_any_space` permission let it, which takes the daemon's state to
+    /// tell.
+    fn reads_every_space(self) -> bool;
+
+    /// Whether it controls every space whatever space it acts for: the
+    /// user's does. A scoped caller controls what its space and its
+    /// `control_any_space` permission let it, which takes the daemon's
+    /// state to tell.
+    fn controls_every_space(self) -> bool;
 
     /// Whether the terminal that runs its command confirms what the command
     /// does, as the user's does. An agent's command asks the user through
@@ -140,7 +147,11 @@ impl Requester for &Caller {
         }
     }
 
-    fn reaches_every_space(self) -> bool {
+    fn reads_every_space(self) -> bool {
+        self.is_root()
+    }
+
+    fn controls_every_space(self) -> bool {
         self.is_root()
     }
 

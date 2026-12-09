@@ -43,7 +43,7 @@ pub(crate) async fn authorize(
         None => Caller::root().clone(),
     };
     // A scope that reaches every space confines no request.
-    if caller.reaches_every_space() {
+    if caller.controls_every_space() {
         return Ok(caller);
     }
     permitted(caller.access, method)?;

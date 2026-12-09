@@ -203,7 +203,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Option<SpaceId>> {
         let mut parent = launch.parent.clone();
-        if !caller.reaches_every_space() {
+        if !caller.controls_every_space() {
             (daemon.coordination())
                 .parent_below(daemon.coordination_daemon(), caller, &mut parent)
                 .await?;

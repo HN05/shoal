@@ -22,7 +22,7 @@ impl Coordination {
         if let Some(vouched) = &caller.vouched {
             return Ok((!vouched.everywhere).then(|| caller.space_id.clone()));
         }
-        let everywhere = caller.reaches_every_space()
+        let everywhere = caller.controls_every_space()
             || caller.granted_reach().contains(&SpaceId::root())
             || self.control_any_space(daemon, caller).await? == Acting::Direct;
         Ok((!everywhere).then(|| caller.space_id.clone()))
@@ -65,7 +65,7 @@ impl Coordination {
         id: &SpaceId,
     ) -> Result<bool> {
         // Its own subtree first, which takes no permission to reach.
-        if caller.reaches_every_space() || self.within_subtree(&caller.space_id, id).await? {
+        if caller.controls_every_space() || self.within_subtree(&caller.space_id, id).await? {
             return Ok(true);
         }
         for granted in caller.granted_reach() {

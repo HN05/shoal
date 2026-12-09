@@ -70,7 +70,7 @@ impl Spaces {
         let Some(mut copied) = self.launch_copy(daemon, launch, caller).await? else {
             return Ok(None);
         };
-        if !caller.reaches_every_space() {
+        if !caller.controls_every_space() {
             daemon
                 .coordination()
                 .copy_within(

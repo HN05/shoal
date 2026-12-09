@@ -47,7 +47,7 @@ impl Manager {
         since: Option<UnixTime>,
     ) -> Result<Vec<SlowUnit>> {
         let record = &self.slow_record;
-        if caller.reaches_every_space() {
+        if caller.controls_every_space() {
             return Ok(record.read(since, |_| true));
         }
         let visible = self.coordination.visible_spaces(self, caller).await?;

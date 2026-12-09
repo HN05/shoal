@@ -22,7 +22,7 @@ impl Scope for Recorded {
     fn reachable_queue<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<QueueEntry>>> {
         Box::pin(async move {
             anyhow::ensure!(
-                caller.reaches_every_space(),
+                caller.controls_every_space(),
                 "{NOT_HERE}: a scoped caller's queue"
             );
             let daemon = self.daemon();

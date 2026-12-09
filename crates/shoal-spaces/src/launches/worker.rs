@@ -32,7 +32,7 @@ impl Spaces {
         let mut selector = worker_selector(&launch)?;
         let mut workspace = self.workspace(&selector).await?;
         let request = agent_request(&launch, &shape.mode, source);
-        if !caller.reaches_every_space() {
+        if !caller.controls_every_space() {
             let allowed = self
                 .ensure_worker_allowed(daemon, caller, &mut selector, &request)
                 .await;
@@ -62,7 +62,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Workspace> {
         let mut selector = worker_selector(launch)?;
-        if !caller.reaches_every_space() {
+        if !caller.controls_every_space() {
             let (mode, given) = (Some(&shape.mode), &launch.permissions);
             daemon
                 .agents()

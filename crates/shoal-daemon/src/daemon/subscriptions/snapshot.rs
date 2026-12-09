@@ -274,7 +274,7 @@ async fn approvals(manager: &Manager, caller: &Caller, visible: &Visible) -> Res
         .into_iter()
         .filter(|request| {
             request.status == DecisionStatus::Pending
-                && (caller.reaches_every_space() || visible.contains(&request.space_id))
+                && (caller.controls_every_space() || visible.contains(&request.space_id))
         })
         .map(|request| Record::Approval(Box::new(request)))
         .collect())

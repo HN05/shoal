@@ -133,7 +133,7 @@ impl Spaces {
         let start = self.launch_start(&**daemon, launch, placement, follows, &mut profile);
         let mut start = start.await?;
         // A scope that reaches every space confines no copy or reopen.
-        if !caller.reaches_every_space() {
+        if !caller.controls_every_space() {
             ScopeRefusal::of(self.confine_launch(&**daemon, caller, &mut start).await)?;
         }
         self.gates.admit()?;

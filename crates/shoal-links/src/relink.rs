@@ -69,7 +69,7 @@ impl Links {
         caller: &Caller,
     ) -> Vec<String> {
         // A scope that reaches every space has no link to refuse.
-        if caller.reaches_every_space() {
+        if caller.controls_every_space() {
             return match self.record_items(id, recorded(links)).await {
                 Ok(()) => Vec::new(),
                 Err(error) => vec![format!("cannot link opened and related items: {error:#}")],
