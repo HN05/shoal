@@ -62,11 +62,12 @@ column of the schema declared neither as a lifecycle nor as an observation, as
 `scripts/state_columns.toml` lists.
 
 It also runs `scripts/check_typed_columns.py`. It refuses a column of a
-generated schema that is neither a record nor one SQL enforces, as [stored
-JSON](design/daemon.md#stored-json) says, and names each one's schema and
-table. It skips the columns `scripts/typed_columns.toml` lists, refuses an
-entry there that names no such column, and on a PR one that the base's list
-lacks.
+generated schema that is neither a record nor one SQL or a declared
+[reference to a record](design/daemon.md#references-across-the-boundary)
+enforces, as [stored JSON](design/daemon.md#stored-json) says, and names
+each one's schema and table. It skips the columns
+`scripts/typed_columns.toml` lists, refuses an entry there that names no
+such column, and on a PR one that the base's list lacks.
 
 It also runs `scripts/check_table_owners.py`. It refuses a write to a store
 table from production code of a crate other than its owner, a table

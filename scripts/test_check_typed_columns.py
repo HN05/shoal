@@ -61,6 +61,16 @@ class CheckTypedColumnsTests(unittest.TestCase):
         self.write("crates/jobs/src/lifecycle.rs", "")
         self.assertEqual(self.found(listed=["label"]), [(CORE_SCHEMA, 1, "jobs.state")])
 
+    def test_a_column_a_schema_declares_a_record_reference_is_accepted(self):
+        self.write("crates/jobs/src/migrations.rs",
+                   'const TABLE_REFERENCES: &[TableReference] = &[\n'
+                   '    table_reference("jobs", "label", Cascade),\n];\n')
+        self.assertEqual(self.found(), [])
+        self.write("crates/jobs/src/migrations.rs",
+                   'TableReference {\n    table: "jobs",\n    column: "label",\n'
+                   '    kind: "labels",\n    on_remove: OnRemove::Refuse,\n}\n')
+        self.assertEqual(self.found(), [])
+
     def test_a_column_only_a_table_check_names_is_accepted(self):
         self.write(CORE_SCHEMA, SCHEMA.replace(
             "    label TEXT\n", "    label TEXT,\n    CHECK (label IS NULL OR flag = 1)\n"))

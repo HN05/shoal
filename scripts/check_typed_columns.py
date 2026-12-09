@@ -2,7 +2,8 @@
 SQL enforces, as `docs/design/daemon.md`, under Stored JSON, says.
 
 A column passes when it is part of its table's primary key or a foreign key,
-when a `CHECK` or an index names it, the mark `CHECK (json_valid(column))` of
+when its schema declares it a reference to a record kind, which the store
+checks as SQLite checks a foreign key, when a `CHECK` or an index names it, the mark `CHECK (json_valid(column))` of
 a record included, or when it holds a lifecycle that
 `shoal_store::lifecycle!` declares or an observation that
 `scripts/state_columns.toml` lists. An index names the columns it keys on and
@@ -25,6 +26,11 @@ from check_stored_json import call_end, executable, is_schema, sources
 from check_transitions import COLUMNS as STATE_COLUMNS, declarations, named
 
 TYPED = Path(__file__).with_name("typed_columns.toml")
+# A column a schema's `table_references` declares, through shoal-store's
+# `table_reference` or a `TableReference`, as its table and its column.
+TABLE_REFERENCE = re.compile(
+    r'\btable_reference\(\s*"(\w+)"\s*,\s*"(\w+)"'
+    r'|\bTableReference\s*\{\s*table:\s*"(\w+)"\s*,\s*column:\s*"(\w+)"')
 LISTING = f"scripts/{TYPED.name}"
 RULE = ("a typed column is a key, a foreign key, a lifecycle or observation, or part of "
         "a `UNIQUE`, `CHECK` or index, and every other value lives in its table's record; "
@@ -107,6 +113,25 @@ def enforced(db, tables):
             for column in keyed(db, table, columns) | checked(sql[table], columns)}
 
 
+def references(text):
+    """Each `table.column` that the Rust *text* declares a reference to a
+    record kind."""
+    return {named(match.group(1) or match.group(3), match.group(2) or match.group(4))
+            for match in TABLE_REFERENCE.finditer(text)}
+
+
+def declared_references(root, directories):
+    """Each `table.column` that the schema of a package whose *directories*
+    lie under *root* declares in its `src/migrations.rs`, which the sources
+    leave out with the migrations."""
+    found = set()
+    for directory in sorted(set(directories)):
+        declaration = Path(root) / directory / "src/migrations.rs"
+        if declaration.is_file():
+            found |= references(declaration.read_text())
+    return found
+
+
 def table_lines(schema):
     """The line of the *schema* that creates each table, by its lowercase
     name."""
@@ -161,6 +186,7 @@ def problems(root, directories, listing, observations, base=None):
     texts = {path: (root / path).read_text() for path in sources(root, directories)}
     accepted = {column for path, text in texts.items() if path.endswith(".rs")
                 for column, _ in declarations(path, text)}
+    accepted |= declared_references(root, directories)
     accepted |= set(map(str.lower, observations.get("observations", [])))
     listed = listed_columns(listing)
     found, columns, passing = [], set(), set()

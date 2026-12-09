@@ -835,7 +835,8 @@ tables in both directions, and the write's transaction keeps them checked:
   `table_references` instead of a foreign key. A TEMP trigger records each
   reference a write inserts, which the commit checks against the state.
   Removing the record deletes the rows, clears their column or refuses, as
-  the foreign key's `ON DELETE` did.
+  the foreign key's `ON DELETE` did. The column counts as a foreign key under
+  [Stored JSON](#stored-json), since the store enforces it.
 
 The store makes the TEMP tables and triggers on each connection, from the
 kinds and schemas it opens, so no migration writes them.
