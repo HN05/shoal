@@ -8,7 +8,7 @@ use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 16,
+    version: 17,
     floor: 11,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -71,6 +71,11 @@ const MIGRATIONS: &[Migration] = &[
             ),
             FieldEdit::rename("failed_launches", "narrowing", &["limits"], "skip_queue"),
         ])),
+    ),
+    (
+        17,
+        include_str!("migrations/0017_turn_retry_limits.sql"),
+        None,
     ),
 ];
 

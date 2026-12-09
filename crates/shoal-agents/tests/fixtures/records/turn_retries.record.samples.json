@@ -19,5 +19,29 @@
     "attempt": 1,
     "due_at": 1795721037,
     "failure": "other"
+  },
+  {
+    "attempt": 1,
+    "due_at": 1795721037,
+    "failure": "rate_limited",
+    "limit": {
+      "account": {
+        "account": "5e8b",
+        "upstream": "https://gateway.example"
+      },
+      "model": "opus"
+    },
+    "resets_at": 1795720977
+  },
+  {
+    "attempt": 1,
+    "due_at": 1795721037,
+    "failure": "rate_limited",
+    "limit": {
+      "account": {
+        "account": "5e8b",
+        "upstream": "https://gateway.example"
+      }
+    }
   }
 ]

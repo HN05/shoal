@@ -794,6 +794,7 @@ fn a_restore_that_leaves_the_queue_keeps_a_delivered_retry() {
         attempt: 1,
         due_at: UnixTime::from_seconds(1_000),
         resets_at: None,
+        limit: None,
     };
     store::put(&tx, &id, &execution, pending).unwrap();
     store::mark_delivered(&tx, &id).unwrap();
@@ -813,6 +814,7 @@ fn a_retry_held_past_a_reset_keeps_the_later_times() {
         attempt: 1,
         due_at: at(900),
         resets_at: None,
+        limit: None,
     };
     let held = early.held_past(reset);
     assert_eq!(
@@ -824,6 +826,7 @@ fn a_retry_held_past_a_reset_keeps_the_later_times() {
         attempt: 1,
         due_at: at(5_000),
         resets_at: Some(at(2_000)),
+        limit: None,
     };
     let held = later.held_past(reset);
     assert_eq!((held.due_at, held.resets_at), (at(5_000), Some(at(2_000))));
@@ -840,6 +843,7 @@ fn snapshot(delivered: bool, state: Option<(AgentState, &str)>, restored: bool) 
                 attempt: 2,
                 due_at: UnixTime::from_seconds(100),
                 resets_at: None,
+                limit: None,
             },
         },
         state: state.map(|(state, execution)| (state, Some(execution.into()))),

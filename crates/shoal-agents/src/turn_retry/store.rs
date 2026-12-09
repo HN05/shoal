@@ -6,6 +6,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+#[cfg(test)]
+use shoal_protocol::executions::AccountFingerprint;
+use shoal_protocol::executions::UpstreamAccount;
 use shoal_store::Write;
 use shoal_store::records::Json;
 
@@ -15,7 +18,8 @@ use crate::time::UnixTime;
 
 shoal_store::stored_record! {
     /// A space's turn retry: the failure it retries, its attempt, when it is
-    /// due and the reset it waits past.
+    /// due, the reset it waits past and the key of the upstream limit whose
+    /// lift it waits for.
     pub RetryRecord(StoredRetry) in turn_retries.record;
     schema = crate::SCHEMA;
     samples = vec![
@@ -24,36 +28,79 @@ shoal_store::stored_record! {
             attempt: 2,
             due_at: UnixTime::from_seconds(1_795_721_037),
             resets_at: Some(UnixTime::from_seconds(1_795_720_977)),
+            limit: None,
         },
         StoredRetry {
             failure: TurnFailure::Overloaded,
             attempt: 1,
             due_at: UnixTime::from_seconds(1_795_721_037),
             resets_at: None,
+            limit: None,
         },
         StoredRetry {
             failure: TurnFailure::ServerError,
             attempt: 1,
             due_at: UnixTime::from_seconds(1_795_721_037),
             resets_at: None,
+            limit: None,
         },
         StoredRetry {
             failure: TurnFailure::Other,
             attempt: 1,
             due_at: UnixTime::from_seconds(1_795_721_037),
             resets_at: None,
+            limit: None,
+        },
+        StoredRetry {
+            failure: TurnFailure::RateLimited,
+            attempt: 1,
+            due_at: UnixTime::from_seconds(1_795_721_037),
+            resets_at: Some(UnixTime::from_seconds(1_795_720_977)),
+            limit: Some(WaitedKey {
+                account: UpstreamAccount {
+                    upstream: "https://gateway.example".into(),
+                    account: AccountFingerprint::of_digest("5e8b".into()),
+                },
+                model: Some("opus".into()),
+            }),
+        },
+        StoredRetry {
+            failure: TurnFailure::RateLimited,
+            attempt: 1,
+            due_at: UnixTime::from_seconds(1_795_721_037),
+            resets_at: None,
+            limit: Some(WaitedKey {
+                account: UpstreamAccount {
+                    upstream: "https://gateway.example".into(),
+                    account: AccountFingerprint::of_digest("5e8b".into()),
+                },
+                model: None,
+            }),
         },
     ];
 }
 
 /// What a space's retry keeps in its record.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredRetry {
     pub failure: TurnFailure,
     pub attempt: u32,
     pub due_at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resets_at: Option<UnixTime>,
+    /// The key, of a proxy with its own upstream and key, whose limit ended
+    /// the turn: the retry is due once it lifts, instead of after a backoff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<WaitedKey>,
+}
+
+/// The key of an upstream limit a retry waits for: where a proxy with its
+/// own key sent the refused request, and the model the request named.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WaitedKey {
+    pub account: UpstreamAccount,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 
 impl StoredRetry {

@@ -13,6 +13,7 @@ fn retry(failure: TurnFailure, delivered: bool, resets_at: Option<i64>) -> Recor
             attempt: 1,
             due_at: UnixTime::from_seconds(1_000),
             resets_at: resets_at.map(UnixTime::from_seconds),
+            limit: None,
         },
     }
 }

@@ -130,6 +130,7 @@ fn record_failure(
         attempt,
         due_at,
         resets_at: reset,
+        limit: None,
     };
     store::put(tx, space_id, execution, retry)?;
     Ok(FollowUps::wake(Wake::TurnRetry))
@@ -174,7 +175,7 @@ fn record_reset(
     )?;
     let pending = store::pending(tx, Some(execution))?;
     for recorded in &pending {
-        store::set(tx, &recorded.space, recorded.retry.held_past(reset))?;
+        store::set(tx, &recorded.space, recorded.retry.clone().held_past(reset))?;
     }
     Ok(FollowUps::wake_if(!pending.is_empty(), Wake::TurnRetry))
 }

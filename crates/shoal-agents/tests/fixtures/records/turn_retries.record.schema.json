@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "AccountFingerprint": {
+      "type": "string"
+    },
     "TurnFailure": {
       "enum": [
         "rate_limited",
@@ -12,6 +15,38 @@
     "UnixTime": {
       "format": "int64",
       "type": "integer"
+    },
+    "UpstreamAccount": {
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/AccountFingerprint"
+        },
+        "upstream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "upstream",
+        "account"
+      ],
+      "type": "object"
+    },
+    "WaitedKey": {
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/UpstreamAccount"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "account"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -26,6 +61,16 @@
     },
     "failure": {
       "$ref": "#/$defs/TurnFailure"
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WaitedKey"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "resets_at": {
       "anyOf": [
