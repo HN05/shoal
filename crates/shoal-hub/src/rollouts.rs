@@ -77,10 +77,8 @@ impl Hub {
         let suffix = format!("-{}", platform()?);
         let release = Release::find(&self.http, RELEASES, &target, &suffix).await?;
         let current = record::get(&self.store.state()).cloned();
-        let cancelled = (current.as_ref())
-            .filter(|rollout| matches!(rollout.end, Some(End::Cancelled { .. })))
-            .map(|rollout| rollout.target.as_str());
-        match asked(&target, release.version(), (OWN_VERSION, cancelled))? {
+        let unreadable = unreadable(current.as_ref());
+        match asked(&target, release.version(), (OWN_VERSION, unreadable))? {
             Some(version) => self.roll_out_version(version).await,
             None => Ok(self.update_view(current)),
         }
@@ -435,12 +433,27 @@ impl Hub {
 /// The version of the Shoal this daemon runs.
 const OWN_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The release `rollout` rolled out, when a machine cancelled it since it
+/// cannot read that release's state. A failure, as of a download, is no
+/// such release: the next request may succeed.
+fn unreadable(rollout: Option<&HubRollout>) -> Option<&str> {
+    let rollout = rollout?;
+    let cancelled = matches!(
+        rollout.end,
+        Some(End::Cancelled {
+            stage: Stage::CantRead { .. },
+            ..
+        })
+    );
+    cancelled.then_some(rollout.target.as_str())
+}
+
 /// The release to roll out for `target`, whose lookup `found`, on a hub
 /// that runs `running`, whose last rollout, of `cancelled`, a machine
-/// cancelled. The latest release asks for nothing unless it is newer, so
-/// the hourly check never ends a stage of an older one, nor unless another
-/// than the one a machine cancelled, so it never stages that one again and
-/// again. Naming the release asks for it again.
+/// cancelled for its state. The latest release asks for nothing unless it
+/// is newer, so the hourly check never ends a stage of an older one, nor
+/// unless another than the one a machine cannot read, so it never stages
+/// that one again and again. Naming the release asks for it again.
 fn asked<'a>(
     target: &Target,
     found: &'a str,

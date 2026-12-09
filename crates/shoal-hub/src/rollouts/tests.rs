@@ -5,7 +5,8 @@ use shoal_protocol::hub::rollouts::Stage;
 
 use shoal_core::update::Target;
 
-use super::{asked, view, why_cancelled};
+use super::{asked, unreadable, view, why_cancelled};
+use crate::rollouts::record::End;
 use crate::{rollouts::record::HubRollout, time::UnixTime};
 
 #[test]
@@ -61,4 +62,33 @@ fn only_naming_a_cancelled_release_rolls_it_out_again() {
     );
     let named = Target::Exact("1.1.0".into());
     assert_eq!(asked(&named, "1.1.0", cancelled).unwrap(), Some("1.1.0"));
+}
+
+#[test]
+fn only_a_machine_that_cannot_read_the_release_keeps_it_from_the_hourly_check() {
+    let hub = MemberId::from("hub".to_owned());
+    let laptop = MemberId::from("laptop".to_owned());
+    let ended = |member: &MemberId, stage: Stage| HubRollout {
+        target: "1.1.0".into(),
+        schema: Some(10),
+        started_at: UnixTime::from_seconds(1),
+        hub: hub.clone(),
+        machines: BTreeMap::from([(member.clone(), stage.clone())]),
+        end: Some(End::Cancelled {
+            member: member.clone(),
+            stage,
+        }),
+    };
+
+    let unread = ended(&laptop, Stage::CantRead { state: 11 });
+    let failed = ended(
+        &hub,
+        Stage::Failed {
+            error: "download failed".into(),
+        },
+    );
+
+    assert_eq!(unreadable(Some(&unread)), Some("1.1.0"));
+    assert_eq!(unreadable(Some(&failed)), None);
+    assert_eq!(unreadable(None), None);
 }
