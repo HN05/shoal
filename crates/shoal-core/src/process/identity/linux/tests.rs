@@ -36,15 +36,6 @@ fn the_listing_holds_this_users_processes_and_no_other_users() {
 }
 
 #[test]
-fn a_stat_record_s_fields_follow_the_last_parenthesis() {
-    let fields = stat_fields("42 (a (b) c) S 1 42 42 0\n").unwrap();
-
-    assert_eq!(fields, ["S", "1", "42", "42", "0"]);
-    assert_eq!(stat_fields("42 (gone)").unwrap(), Vec::<&str>::new());
-    assert!(stat_fields("42 no name").is_err());
-}
-
-#[test]
 fn a_proc_directory_s_owner_settles_only_a_user_other_than_root() {
     assert!(owner_runs_as(1000, 1000));
     assert!(!owner_runs_as(0, 1000));
@@ -60,6 +51,8 @@ fn a_status_record_gives_the_effective_and_the_real_user() {
     assert_eq!(status_users(status).unwrap(), (0, 1000));
     assert!(status_users("Name:\tlogin\n").is_err());
     assert!(status_users("Uid:\t1000\n").is_err());
+    let invalid = status_users("Uid:\t1000\t-1\t0\t0\n").unwrap_err();
+    assert!(format!("{invalid:#}").contains(r#""-1""#), "{invalid:#}");
 }
 
 #[test]
@@ -69,7 +62,7 @@ fn empty_environment_waits_only_for_a_loading_image() {
         fields[6] = flags;
         fields[48] = env_end;
         let fields: Vec<_> = fields.iter().map(u64::to_string).collect();
-        format!("7 (odd) name) S {}", fields[1..].join(" "))
+        Stat::parse(7, &format!("7 (odd) name) S {}", fields[1..].join(" ")))
     };
     assert!(matches!(stat_image(&stat(0, 0)).unwrap(), Image::Loading));
     assert!(matches!(

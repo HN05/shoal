@@ -1,6 +1,7 @@
 use super::{Identity, Image, Lineage, Listed, Runs};
 use anyhow::{Context, Result, ensure};
 use rustix::io::Errno;
+use stat::{Field, Stat};
 use std::{path::PathBuf, time::Duration};
 
 /// Linux reads the environment of a process whose exec has not published it
@@ -53,12 +54,10 @@ fn proc_lineage(pid: u32, owned: impl Fn(u32) -> bool) -> Result<Option<Lineage>
     if !owned(metadata.uid()) {
         return Ok(None);
     }
-    let Some(stat) = read_process_stat(&format!("{path}/stat"))? else {
+    let Some(stat) = Stat::read(pid)? else {
         return Ok(None);
     };
-    let fields = stat_fields(&stat)?;
-    ensure!(fields.len() > 19, "incomplete process stat");
-    if fields[0] == "Z" || fields[0] == "X" {
+    if stat.exited()? {
         return Ok(None);
     }
     let boot = current_boot().context("read the boot ID")?;
@@ -66,12 +65,12 @@ fn proc_lineage(pid: u32, owned: impl Fn(u32) -> bool) -> Result<Option<Lineage>
     Ok(Some(Lineage {
         identity: Identity {
             pid,
-            birth: format!("{boot}:{}", fields[19]),
+            birth: format!("{boot}:{}", stat.text(Field::Start)?),
             unique: None,
         },
         unique: None,
         parent: None,
-        parent_pid: fields[1].parse()?,
+        parent_pid: stat.number(Field::Parent)?,
         // Linux shows every environment, so nothing depends on how a process
         // came to init. An inventory marks the children of a subreaper.
         adopted: false,
@@ -79,13 +78,12 @@ fn proc_lineage(pid: u32, owned: impl Fn(u32) -> bool) -> Result<Option<Lineage>
 }
 
 pub(super) fn unreaped(identity: &Identity) -> Result<bool> {
-    let Some(stat) = read_process_stat(&format!("/proc/{}/stat", identity.pid))? else {
+    let Some(stat) = Stat::read(identity.pid)? else {
         return Ok(false);
     };
-    let fields = stat_fields(&stat)?;
-    ensure!(fields.len() > 19, "incomplete process stat");
     let boot = current_boot().context("read the boot ID")?;
-    Ok(fields[0] == "Z" && format!("{boot}:{}", fields[19]) == identity.birth)
+    Ok(stat.text(Field::State)? == "Z"
+        && format!("{boot}:{}", stat.text(Field::Start)?) == identity.birth)
 }
 
 pub(super) fn working_directory(pid: u32) -> Option<PathBuf> {
@@ -102,43 +100,27 @@ pub(crate) fn executable(pid: u32) -> Option<PathBuf> {
 }
 
 pub(in crate::process) fn parent(pid: u32) -> Option<u32> {
-    let stat = read_process_stat(&format!("/proc/{pid}/stat")).ok()??;
-    stat_fields(&stat).ok()?.get(1)?.parse().ok()
+    Stat::read(pid).ok()??.number(Field::Parent).ok()
 }
 
 pub(super) fn image(pid: u32) -> Result<Image> {
-    match read_process_stat(&format!("/proc/{pid}/stat"))? {
+    match Stat::read(pid)? {
         Some(stat) => stat_image(&stat),
         None => Ok(Image::Ended),
     }
 }
 
-fn stat_image(stat: &str) -> Result<Image> {
+fn stat_image(stat: &Stat) -> Result<Image> {
     const PF_EXITING: u64 = 0x4;
     const PF_KTHREAD: u64 = 0x0020_0000;
-    let fields = stat_fields(stat)?;
-    // Field 9 is flags and field 51 env_end, which stays 0 until exec
-    // publishes the new environment.
-    ensure!(fields.len() > 48, "incomplete process stat");
-    if fields[6].parse::<u64>()? & (PF_EXITING | PF_KTHREAD) != 0 {
+    if stat.number::<u64>(Field::Flags)? & (PF_EXITING | PF_KTHREAD) != 0 {
         return Ok(Image::Ended);
     }
-    Ok(if fields[48] == "0" {
+    // The environment's end stays 0 until exec publishes the new environment.
+    Ok(if stat.text(Field::EnvironmentEnd)? == "0" {
         Image::Loading
     } else {
         Image::Settled
-    })
-}
-
-/// Fields after the parenthesized command name, starting with the state.
-/// The kernel separates them with one space each. A split on that character
-/// finds them through `memchr`, which unlike a scan for whitespace stays fast
-/// in a build without optimizations, where inventories read every process.
-pub(in crate::process) fn stat_fields(stat: &str) -> Result<Vec<&str>> {
-    let fields = (stat.rsplit_once(')').context("invalid process stat")?.1).trim_ascii();
-    Ok(match fields {
-        "" => Vec::new(),
-        fields => fields.split(' ').collect(),
     })
 }
 
@@ -180,20 +162,18 @@ pub(super) fn listed() -> Result<Vec<Listed>> {
         let Some(runs) = runs(pid, user)? else {
             continue;
         };
-        let Some(stat) = read_process_stat(&format!("/proc/{pid}/stat"))? else {
+        let Some(stat) = Stat::read(pid)? else {
             continue;
         };
-        let fields = stat_fields(&stat)?;
-        ensure!(fields.len() > 2, "incomplete process stat");
         // Zombies cannot execute or hold resources.
-        if fields[0] == "Z" || fields[0] == "X" {
+        if stat.exited()? {
             continue;
         }
         listed.push(Listed {
             pid,
             runs,
-            group: fields[2].parse()?,
-            parent: fields[1].parse()?,
+            group: stat.number(Field::Group)?,
+            parent: stat.number(Field::Parent)?,
         });
     }
     Ok(listed)
@@ -214,7 +194,8 @@ fn runs(pid: u32, user: u32) -> Result<Option<Runs>> {
     let Some(status) = read_process_stat(&format!("/proc/{pid}/status"))? else {
         return Ok(None);
     };
-    let (uid, real_uid) = status_users(&status)?;
+    let (uid, real_uid) = status_users(&status)
+        .with_context(|| format!("read the users of process {pid} from its status record"))?;
     Ok(Runs::of(user, uid, real_uid))
 }
 
@@ -229,7 +210,9 @@ fn status_users(status: &str) -> Result<(u32, u32)> {
         .lines()
         .find_map(|line| line.strip_prefix("Uid:"))
         .context("process status names no user")?;
-    let mut users = users.split_ascii_whitespace().map(str::parse::<u32>);
+    let mut users = users
+        .split_ascii_whitespace()
+        .map(|user| (user.parse::<u32>()).with_context(|| format!("invalid user {user:?}")));
     let (Some(real_uid), Some(uid)) = (users.next(), users.next()) else {
         anyhow::bail!("incomplete process users");
     };
@@ -258,10 +241,10 @@ fn split_command_line(bytes: &[u8]) -> Vec<Vec<u8>> {
 }
 
 pub(super) fn elapsed(pid: u32) -> Result<Option<Duration>> {
-    let Some(fields) = live_stat(pid)? else {
+    let Some(stat) = live_stat(pid)? else {
         return Ok(None);
     };
-    let started: u64 = fields[19].parse().context("invalid process start")?;
+    let started: u64 = stat.number(Field::Start)?;
     let now = rustix::time::clock_gettime(rustix::time::ClockId::Boottime);
     let uptime = Duration::new(now.tv_sec as u64, now.tv_nsec as u32);
     Ok(Some(elapsed_since(started, ticks_per_second()?, uptime)))
@@ -275,12 +258,10 @@ fn elapsed_since(started: u64, ticks_per_second: u64, uptime: Duration) -> Durat
 }
 
 pub(super) fn terminal(pid: u32) -> Result<Option<PathBuf>> {
-    let Some(fields) = live_stat(pid)? else {
+    let Some(stat) = live_stat(pid)? else {
         return Ok(None);
     };
-    Ok(terminal_device(
-        fields[4].parse().context("invalid process terminal")?,
-    ))
+    Ok(terminal_device(stat.number(Field::Terminal)?))
 }
 
 /// The path in `/dev` of a pseudo-terminal or virtual console that `stat`'s
@@ -304,25 +285,18 @@ fn terminal_device(tty_nr: u32) -> Option<PathBuf> {
 }
 
 pub(super) fn foreground_group(pid: u32) -> Result<Option<u32>> {
-    let Some(fields) = live_stat(pid)? else {
+    let Some(stat) = live_stat(pid)? else {
         return Ok(None);
     };
-    let group: i32 = fields[5]
-        .parse()
-        .context("invalid foreground process group")?;
+    let group: i32 = stat.number(Field::ForegroundGroup)?;
     Ok(u32::try_from(group).ok().filter(|group| *group > 0))
 }
 
-fn live_stat(pid: u32) -> Result<Option<Vec<String>>> {
-    let Some(stat) = read_process_stat(&format!("/proc/{pid}/stat"))? else {
+fn live_stat(pid: u32) -> Result<Option<Stat>> {
+    let Some(stat) = Stat::read(pid)? else {
         return Ok(None);
     };
-    let fields = stat_fields(&stat)?;
-    ensure!(fields.len() > 19, "incomplete process stat");
-    if fields[0] == "Z" || fields[0] == "X" {
-        return Ok(None);
-    }
-    Ok(Some(fields.into_iter().map(str::to_owned).collect()))
+    Ok(if stat.exited()? { None } else { Some(stat) })
 }
 
 pub(in crate::process) fn ticks_per_second() -> Result<u64> {
@@ -368,10 +342,10 @@ pub(super) fn children(parent: u32) -> Result<Vec<u32>> {
         else {
             continue;
         };
-        let Some(stat) = read_process_stat(&format!("/proc/{pid}/stat"))? else {
+        let Some(stat) = Stat::read(pid)? else {
             continue;
         };
-        if stat_fields(&stat).is_ok_and(|fields| fields.get(1) == Some(&parent.as_str())) {
+        if stat.text(Field::Parent).is_ok_and(|text| text == parent) {
             children.push(pid);
         }
     }
@@ -405,6 +379,7 @@ pub(super) fn recorded_in(identity: Identity, boot: &str) -> Identity {
     }
 }
 
+pub(in crate::process) mod stat;
 mod subreaper;
 #[cfg(test)]
 mod tests;

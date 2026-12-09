@@ -1,6 +1,8 @@
 //! Native per-process resource readings. A process that ended before it was
 //! read has no reading.
-use anyhow::{Context, Result, ensure};
+#[cfg(target_os = "linux")]
+use super::identity::stat::{Field, Stat};
+use anyhow::{Context, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reading {
@@ -60,7 +62,7 @@ fn swapped(_: u32) -> u64 {
 
 #[cfg(target_os = "linux")]
 pub fn read(pid: u32) -> Result<Option<Reading>> {
-    let Some(stat) = super::identity::read_process_stat(&format!("/proc/{pid}/stat"))? else {
+    let Some(stat) = Stat::read(pid)? else {
         return Ok(None);
     };
     let page_size = rustix::param::page_size() as u64;
@@ -68,25 +70,20 @@ pub fn read(pid: u32) -> Result<Option<Reading>> {
 }
 
 #[cfg(target_os = "linux")]
-fn linux_reading(stat: &str, ticks_per_second: u64, page_size: u64) -> Result<Reading> {
-    let fields = super::identity::stat_fields(stat)?;
-    ensure!(fields.len() > 21, "incomplete process stat");
-    let number = |index: usize| -> Result<u64> {
-        fields[index].parse().context("invalid process usage field")
-    };
-    let nanoseconds = |user: usize| -> Result<u64> {
-        let ticks = number(user)?
-            .checked_add(number(user + 1)?)
+fn linux_reading(stat: &Stat, ticks_per_second: u64, page_size: u64) -> Result<Reading> {
+    let nanoseconds = |user: Field, system: Field| -> Result<u64> {
+        let ticks = (stat.number::<u64>(user)?)
+            .checked_add(stat.number(system)?)
             .context("CPU time overflow")?;
         (u128::from(ticks) * 1_000_000_000 / u128::from(ticks_per_second))
             .try_into()
             .context("CPU time overflow")
     };
     Ok(Reading {
-        parent: fields[1].parse().context("invalid parent process")?,
-        cpu: nanoseconds(11)?,
-        reaped: nanoseconds(13)?,
-        memory: number(21)?
+        parent: stat.number(Field::Parent)?,
+        cpu: nanoseconds(Field::UserTime, Field::SystemTime)?,
+        reaped: nanoseconds(Field::ChildrenUserTime, Field::ChildrenSystemTime)?,
+        memory: (stat.number::<u64>(Field::Resident)?)
             .checked_mul(page_size)
             .context("memory size overflow")?,
     })
@@ -142,7 +139,7 @@ fn mach_nanoseconds(ticks: u64) -> Result<u64> {
     let mut timebase = Timebase { numer: 0, denom: 0 };
     // SAFETY: the call fills the structure it is given.
     let result = unsafe { mach_timebase_info(&mut timebase) };
-    ensure!(
+    anyhow::ensure!(
         result == libc::KERN_SUCCESS && timebase.denom > 0,
         "read CPU timebase: Mach error {result}"
     );
