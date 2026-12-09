@@ -24,7 +24,8 @@ use crate::daemon::{
 impl Host for Manager {
     fn clear_of_overload(&self, paths: &[&Path]) -> bool {
         let overload = &self.config().machine.overload;
-        let memory = (self, self.agents.agent_queue().paused_swap());
+        // Only the state is read, which no reserve changes.
+        let memory = (self, self.agents.agent_queue().paused_swap(), 0);
         let sample = capacity::sample(paths, overload, memory, self.agents.free_space());
         let disk_floor = if overload.warning.enabled {
             overload.warning.disk_free_bytes()

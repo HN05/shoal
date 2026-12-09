@@ -146,6 +146,7 @@ impl Work {
             },
             WaitKind::Command | WaitKind::SeedBuild => Activity::Measured {
                 expected: self.estimate,
+                margin: 0,
                 using: arrival.peak,
             },
         })

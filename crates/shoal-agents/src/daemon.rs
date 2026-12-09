@@ -754,6 +754,11 @@ pub trait Memory: Send + Sync {
     /// that of Shoal's work against its limit, the work's with the swap on
     /// disk that paused commands hold, `set_aside`, unused.
     fn read_memory(&self, levels: &MemoryLevels, set_aside: u64) -> Result<MemoryReading>;
+
+    /// The free swap on disk, which a pause pushes a command's memory to
+    /// and which may hold admission's reserve for mispredictions: none
+    /// beside a zram device, or where it cannot be read.
+    fn disk_swap_free(&self) -> u64;
 }
 
 /// The hub, through which a machine hands its spaces over as its user walks

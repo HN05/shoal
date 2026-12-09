@@ -23,6 +23,11 @@ impl Memory for Recorded {
         Absent.record_scope_memory(id, memory)
     }
 
+    /// No swap on disk, so no test depends on the machine running it.
+    fn disk_swap_free(&self) -> u64 {
+        0
+    }
+
     /// No work slice limits the agents' work.
     fn work_limit(&self) -> Option<WorkLimit> {
         None

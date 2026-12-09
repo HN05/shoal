@@ -83,6 +83,11 @@ task over the last minute. Its recovery part is the rule
 warning, no heavy agent, CI job, command or seed build starts until memory
 reads healthy again, so one quiet sample amid stall starts nothing.
 
+The margins of the running builds' estimates stay free below the warning
+threshold, as a reserve for mispredictions, except where free swap on disk
+holds them, as [`load`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#overload)
+says.
+
 CPU holds back no agent. Only a [CI job](ci.md#job-admission) beside running ones
 waits for it.
 

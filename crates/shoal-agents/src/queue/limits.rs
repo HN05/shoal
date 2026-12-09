@@ -640,6 +640,7 @@ fn oneshot_activity(oneshot: AdmittedOneShot) -> Activity {
         },
         OneShotWork::Measured(measured) => Activity::Measured {
             expected: measured.expected(),
+            margin: measured.margin(),
             using: oneshot.using,
         },
     }
@@ -750,10 +751,21 @@ impl Agents {
     ) -> Result<(capacity::HostSample, capacity::Room)> {
         let paths = self.admission_paths(daemon).await?;
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-        let memory = (daemon.memory(), self.agent_queue.paused_swap());
-        let sample = capacity::sample(&paths, overload, memory, &self.free_space);
         let agents = capacity::Agents::count(activities.iter().copied());
+        let covered = self.covered_reserve(daemon, agents.margins);
+        let memory = (daemon.memory(), self.agent_queue.paused_swap(), covered);
+        let sample = capacity::sample(&paths, overload, memory, &self.free_space);
         Ok((sample, capacity::room(sample, agents, overload)))
+    }
+
+    /// The bytes of the reserve for the running work's mispredictions,
+    /// `margins`, that free swap on disk holds, where `load` lets it.
+    fn covered_reserve(&self, daemon: &dyn Daemon, margins: u64) -> u64 {
+        let covers = self.config.current().machine.swap_covers_reserve();
+        match covers && margins > 0 {
+            true => margins.min(daemon.memory().disk_swap_free()),
+            false => 0,
+        }
     }
 
     /// The machine's busy CPU over the CPU warning's window, against the level

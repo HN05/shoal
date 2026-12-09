@@ -79,6 +79,7 @@ fn slots_count_by_how_far_their_memory_shows() {
             // A command holds no slot and staggers nothing.
             Activity::Measured {
                 expected: Some(4 * GIB),
+                margin: GIB,
                 using: GIB,
             },
         ]),
@@ -95,6 +96,7 @@ fn slots_count_by_how_far_their_memory_shows() {
             job_reservation: GIB + 2 * GIB + GIB / 2,
             commands: 1,
             command_reservation: 3 * GIB,
+            margins: GIB,
             newest: Some(MINUTE),
         }
     );
@@ -389,8 +391,13 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
     };
     let warning = u64::from(settings.warning.memory_used_percent);
     assert_eq!(
-        reading_room(&reading(None), &settings),
+        reading_room(&reading(None), &settings, 0),
         gib(100) * warning / 100 - gib(10)
+    );
+    assert_eq!(
+        reading_room(&reading(None), &settings, gib(3)),
+        gib(100) * warning / 100 - gib(10) + gib(3),
+        "swap on disk that holds the reserve leaves its bytes in RAM"
     );
     let work = load::Memory {
         total: gib(10),
@@ -403,8 +410,10 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
                 stall: None,
             })),
             &settings,
+            gib(3),
         ),
-        gib(10) * warning / 100 - gib(6)
+        gib(10) * warning / 100 - gib(6),
+        "the work's limit counts its swap, so the reserve's swap leaves it nothing"
     );
 }
 
@@ -429,7 +438,7 @@ fn unread_work_admits_nothing() {
         pressure,
     };
     assert_eq!(
-        reading_memory(Ok(reading), &Overload::default()),
+        reading_memory(Ok(reading), &Overload::default(), 0),
         (MemoryState::Unavailable, None)
     );
 }
@@ -496,6 +505,7 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
     );
     let building = Activity::Measured {
         expected: Some(12 * GIB),
+        margin: 0,
         using: 4 * GIB,
     };
     assert_eq!(
@@ -523,6 +533,7 @@ fn a_granted_start_holds_back_starts_but_leaves_its_memory_to_the_target_set() {
 fn a_running_build_without_an_estimate_reserves_an_agent_s_start_less_what_it_holds() {
     let unknown = Activity::Measured {
         expected: None,
+        margin: 0,
         using: GIB,
     };
     let agents = Agents::count([unknown]);

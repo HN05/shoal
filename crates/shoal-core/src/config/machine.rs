@@ -236,6 +236,12 @@ impl Machine {
         self.memory_limit.in_effect(self.load)
     }
 
+    /// Whether free swap on disk may hold admission's reserve for
+    /// mispredictions, rather than RAM, as `load` decides.
+    pub fn swap_covers_reserve(&self) -> bool {
+        self.load.swap_covers_reserve()
+    }
+
     /// `[machine]` of this machine's own global file over the shared
     /// file's, with each `same_as` reference followed and the overload
     /// thresholds the files leave out following `load`.

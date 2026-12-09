@@ -332,7 +332,7 @@ impl Agents {
         self.fail_unadmittable(daemon, &admission.unadmittable)
             .await?;
         self.record_held_back(&work, &admission, published.is_some());
-        self.give_memory_back(&admission.displaced, &admission.claimants);
+        self.give_memory_back(daemon, &admission.displaced, &admission.claimants);
         // The hub granted them, so what they displaced stands as for a
         // granted entry.
         self.agent_queue.claims_admitted(&admission.won);
@@ -460,7 +460,12 @@ impl Agents {
     /// memory back, as admission granted the `claimants`: [`give_back`]
     /// decides how, from what each displaced command holds and the swap on
     /// disk free.
-    fn give_memory_back(&self, displaced: &[Giver], claimants: &[(QueueEntryId, Band)]) {
+    fn give_memory_back(
+        &self,
+        daemon: &dyn Daemon,
+        displaced: &[Giver],
+        claimants: &[(QueueEntryId, Band)],
+    ) {
         let holds: HashMap<QueueEntryId, CommandHold> = (displaced.iter())
             .filter_map(|giver| match &giver.work {
                 Giving::Run(id) => Some((id.clone(), self.agent_queue.measured_hold(id)?)),
@@ -469,7 +474,7 @@ impl Agents {
             .collect();
         let swap = match holds.is_empty() {
             true => 0,
-            false => crate::process::load::disk_swap_free().unwrap_or(0),
+            false => daemon.memory().disk_swap_free(),
         };
         self.apply_give_back(give_back(displaced, &holds, swap, claimants));
     }

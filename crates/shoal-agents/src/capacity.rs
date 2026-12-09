@@ -69,6 +69,10 @@ pub struct Agents {
     /// The memory the commands and seed builds running have yet to use:
     /// what each is expected to use beyond what it holds now.
     pub command_reservation: u64,
+    /// What the estimates of the jobs, commands and seed builds running
+    /// add for how far their predictions miss: admission's reserve for
+    /// mispredictions.
+    pub margins: u64,
     /// Time since the newest agent, job or start began.
     pub newest: Option<Duration>,
 }
@@ -97,11 +101,15 @@ pub enum Activity {
         cost: JobCost,
         memory: Option<u64>,
     },
-    /// A command or seed build expected to use `expected` bytes, none while
-    /// its estimate is unknown, which holds `using` now. Its reservation
-    /// counts its whole expected memory from its start, so it staggers no
-    /// start.
-    Measured { expected: Option<u64>, using: u64 },
+    /// A command or seed build expected to use `expected` bytes, `margin`
+    /// of them for how far its predictions miss, none while its estimate is
+    /// unknown, which holds `using` now. Its reservation counts its whole
+    /// expected memory from its start, so it staggers no start.
+    Measured {
+        expected: Option<u64>,
+        margin: u64,
+        using: u64,
+    },
     /// A command higher-ranked work paused, whose memory in RAM the reading
     /// holds. It reserves nothing and counts as no running command, so the
     /// first command, its resume among them, may start beside it.
@@ -260,8 +268,9 @@ impl Agents {
         if activity == Activity::Paused {
             return;
         }
-        if let Activity::Measured { .. } = activity {
+        if let Activity::Measured { margin, .. } = activity {
             self.commands += 1;
+            self.margins = self.margins.saturating_add(margin);
             return;
         }
         self.total += 1;
@@ -286,8 +295,11 @@ impl Agents {
                 }
                 age
             }
-            Activity::Job { age, .. } => {
+            Activity::Job { age, cost, .. } => {
                 self.jobs += 1;
+                let margin = cost.estimate.and_then(|estimate| estimate.margin);
+                let margin = margin.map_or(0, |margin| margin.memory);
+                self.margins = self.margins.saturating_add(margin);
                 age
             }
             Activity::Measured { .. } | Activity::Paused | Activity::Stopped => return,
@@ -322,9 +334,9 @@ impl Agents {
         activities
             .iter()
             .filter_map(|activity| match *activity {
-                Activity::Measured { expected, using } => {
-                    Some(expected.unwrap_or(agent).saturating_sub(using))
-                }
+                Activity::Measured {
+                    expected, using, ..
+                } => Some(expected.unwrap_or(agent).saturating_sub(using)),
                 _ => None,
             })
             .fold(0, u64::saturating_add)
@@ -355,14 +367,16 @@ impl Agents {
 /// commands hold, `set_aside`, unused in the work's, and the disk sources
 /// overload protection reads. The first path is daemon state; later paths are
 /// workspaces awaiting cleanup. A failed probe never authorizes more work;
-/// deleted workspaces are skipped.
+/// deleted workspaces are skipped. Free swap on disk holds `covered` bytes
+/// of the reserve for mispredictions, which the machine's RAM then leaves
+/// for new work.
 pub fn sample(
     paths: &[&Path],
     settings: &Overload,
-    (memory, set_aside): (&(impl Memory + ?Sized), u64),
+    (memory, set_aside, covered): (&(impl Memory + ?Sized), u64, u64),
     free_space: &FreeSpace,
 ) -> HostSample {
-    let (memory, memory_room) = sample_memory(settings, memory, set_aside);
+    let (memory, memory_room) = sample_memory(settings, memory, (set_aside, covered));
     HostSample {
         memory,
         memory_room,
@@ -375,13 +389,13 @@ pub fn sample(
 fn sample_memory(
     settings: &Overload,
     memory: &(impl Memory + ?Sized),
-    set_aside: u64,
+    (set_aside, covered): (u64, u64),
 ) -> (MemoryState, Option<u64>) {
     if !settings.memory.enabled {
         return (MemoryState::Healthy, Some(u64::MAX));
     }
     let levels = settings.memory_levels();
-    reading_memory(memory.read_memory(&levels, set_aside), settings)
+    reading_memory(memory.read_memory(&levels, set_aside), settings, covered)
 }
 
 /// A reading of a machine with all its memory free, which a test daemon's
@@ -407,11 +421,13 @@ pub fn ample_memory() -> load::MemoryReading {
     }
 }
 
-/// The memory state and room of `reading`: unavailable without room after
-/// a failed reading.
+/// The memory state and room of `reading`, where swap on disk holds
+/// `covered` bytes of the reserve: unavailable without room after a failed
+/// reading.
 fn reading_memory(
     reading: anyhow::Result<load::MemoryReading>,
     settings: &Overload,
+    covered: u64,
 ) -> (MemoryState, Option<u64>) {
     match reading {
         // Work that could not be read admits nothing, as a failed probe.
@@ -420,7 +436,7 @@ fn reading_memory(
         }
         Ok(reading) => (
             memory_state(reading.pressure),
-            Some(reading_room(&reading, settings)),
+            Some(reading_room(&reading, settings, covered)),
         ),
         Err(_) => (MemoryState::Unavailable, None),
     }
@@ -443,16 +459,16 @@ fn memory_state(pressure: load::MemoryPressure) -> MemoryState {
 
 /// The bytes new work may use under `reading`: the least that the
 /// machine's memory, and the work's under its limit, leave below the
-/// warning threshold.
-fn reading_room(reading: &load::MemoryReading, settings: &Overload) -> u64 {
+/// warning threshold. Swap on disk that holds `covered` bytes of the
+/// reserve leaves them in the machine's RAM, but not under the work's
+/// limit, which its swap counts toward.
+fn reading_room(reading: &load::MemoryReading, settings: &Overload, covered: u64) -> u64 {
+    let machine = memory_room(reading.memory, settings).saturating_add(covered);
     let work = match reading.work {
-        Some(load::WorkMemory::Read { memory, .. }) => Some(memory),
+        Some(load::WorkMemory::Read { memory, .. }) => Some(memory_room(memory, settings)),
         Some(load::WorkMemory::Unread) | None => None,
     };
-    (std::iter::once(reading.memory).chain(work))
-        .map(|memory| memory_room(memory, settings))
-        .min()
-        .expect("a reading has the machine's memory")
+    work.map_or(machine, |work| work.min(machine))
 }
 
 /// The bytes new work may use before `memory` in use reaches the warning

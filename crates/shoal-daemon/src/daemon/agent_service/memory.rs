@@ -29,4 +29,12 @@ impl Memory for Manager {
         }
         load::memory(levels, self.work_limit(), set_aside)
     }
+
+    fn disk_swap_free(&self) -> u64 {
+        #[cfg(any(test, feature = "test-support"))]
+        if self.operations.fakes() {
+            return 0;
+        }
+        load::disk_swap_free().unwrap_or(0)
+    }
 }

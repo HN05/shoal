@@ -233,6 +233,11 @@ Admission starts heavy agents, CI jobs and commands only while memory
 reads healthy: past no memory warning, and below both memory recovery levels. Past a memory warning, it
 starts none until then.
 
+Admission keeps the margins of the running builds' estimates free below the
+memory warning, as a reserve for mispredictions. Under `balanced` and `full`,
+free swap on disk holds that reserve instead, up to what is free. Under
+`light`, beside zram and without swap, it stays in RAM.
+
 Memory percentages apply on Linux; macOS uses its native pressure levels.
 
 - Memory used is the share of RAM in use, counting reclaimable cache as free.

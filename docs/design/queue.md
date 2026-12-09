@@ -142,6 +142,16 @@ A light agent starts past a warning too: its memory is small, and the user
 usually starts one to decide something. Critical readings hold it as they
 hold every start.
 
+### The reserve
+
+Each estimate's margin is a reserve for mispredictions, which admission keeps
+free below the warning threshold. Under `balanced` and `full`, free swap on
+disk holds the running work's margins instead, up to what is free, so RAM
+below the threshold fills with what the work is predicted to use. Under
+`light`, a machine the user sits at, Shoal's work never goes to swap by plan,
+so the reserve stays in RAM. So it does beside zram, which holds its pages in
+RAM, and without swap.
+
 ## The target set
 
 The rank decides what holds the machine's memory, not only what starts next.

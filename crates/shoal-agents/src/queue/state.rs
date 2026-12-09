@@ -279,6 +279,12 @@ impl Measured {
     pub fn expected(&self) -> Option<u64> {
         self.estimate.map(|estimate| estimate.memory)
     }
+
+    /// The bytes its estimate adds for how far its predictions miss.
+    pub fn margin(&self) -> u64 {
+        let margin = self.estimate.and_then(|estimate| estimate.margin);
+        margin.map_or(0, |margin| margin.memory)
+    }
 }
 
 /// What a measured run is.

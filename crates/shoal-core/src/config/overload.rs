@@ -31,6 +31,13 @@ impl Levels {
 }
 
 impl Load {
+    /// Whether free swap on disk may hold admission's reserve for
+    /// mispredictions: on a machine the user sits at, Shoal's work never
+    /// goes to swap by plan.
+    pub(super) fn swap_covers_reserve(self) -> bool {
+        self != Self::Light
+    }
+
     /// The share of busy CPU time, in percent, past which agents hear of it
     /// and a CI job beside running ones waits.
     fn cpu_warning(self) -> u8 {
