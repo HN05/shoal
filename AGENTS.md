@@ -344,10 +344,14 @@ current.
 ### Comments
 
 A comment is the last resort: nothing enforces it, and it drifts from the
-code. Before you write or keep one, take these steps in order.
+code. Before you write or keep one, take these steps in order. They apply to
+every file that takes comments, such as config files, scripts and CI
+workflows.
 
 1. Delete a comment that restates the item's name, its signature or what the
-   code plainly does.
+   code plainly does. In a config file, delete one that says what a setting
+   does, which its tool's documentation covers. Delete one that says why the
+   change was made, which its commit message covers.
 2. When a comment explains code that is hard to follow, change the code so it
    says the same thing, then delete the comment. Use a type instead of a bare
    integer, such as a `Duration` or a newtype for a time. Give a value or a
