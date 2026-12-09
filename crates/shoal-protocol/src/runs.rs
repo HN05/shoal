@@ -50,8 +50,8 @@ pub struct Estimate {
     /// Whose runs its central prediction reads.
     pub source: EstimateSource,
     /// What `memory` adds to the central prediction for how far the
-    /// predictions miss, none in a command's run recorded before Shoal kept
-    /// margins.
+    /// predictions miss, none where nothing says how the estimate was made
+    /// up, as for a recorded wait's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub margin: Option<Margin>,
 }
