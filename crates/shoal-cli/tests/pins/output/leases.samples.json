@@ -6020,8 +6020,8 @@
       },
       "path": "/home/user/src/repo-6/path",
       "preparation_waits": {
-        "blocked_by": [],
-        "for": "blockers"
+        "for": "base",
+        "space": "api"
       },
       "progress": {
         "current": 9,

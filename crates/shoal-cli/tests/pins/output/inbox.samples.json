@@ -3287,7 +3287,6 @@
     {
       "entry": {
         "agent": "agent 4",
-        "base": "base 4",
         "blockers": [
           "blockers 4"
         ],
@@ -5400,7 +5399,8 @@
         },
         "path": "/home/user/src/repo-2/path",
         "preparation_waits": {
-          "for": "stopped"
+          "for": "base",
+          "space": "api"
         },
         "progress": {
           "blockers": [
@@ -6609,7 +6609,6 @@
     {
       "entry": {
         "agent": "agent 4",
-        "base": "base 4",
         "blockers": [
           "blockers 4"
         ],

@@ -99,7 +99,6 @@
           },
           {
             "agent": "agent 1",
-            "base": "base 1",
             "blockers": [
               "blockers 1"
             ],
@@ -845,7 +844,6 @@
           },
           {
             "agent": "agent 1",
-            "base": "base 1",
             "blockers": [
               "blockers 1"
             ],
@@ -5789,7 +5787,8 @@
           "parent": null,
           "path": "/home/user/src/repo-6/path",
           "preparation_waits": {
-            "for": "stopped"
+            "for": "base",
+            "space": "api"
           },
           "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
           "setup_skipped": true,
@@ -6708,7 +6707,6 @@
           },
           {
             "agent": "agent 1",
-            "base": "base 1",
             "blockers": [
               "blockers 1"
             ],

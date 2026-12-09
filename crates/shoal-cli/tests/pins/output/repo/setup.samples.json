@@ -975,7 +975,6 @@
         "queued": [
           {
             "agent": "agent 1",
-            "base": "base 1",
             "blockers": [
               "blockers 1"
             ],
@@ -5555,8 +5554,8 @@
       },
       "path": "/home/user/src/repo-0/path",
       "preparation_waits": {
-        "blocked_by": [],
-        "for": "blockers"
+        "for": "base",
+        "space": "api"
       },
       "progress": {
         "blockers": [
@@ -6079,7 +6078,6 @@
         "queued": [
           {
             "agent": "agent 1",
-            "base": "base 1",
             "blockers": [
               "blockers 1"
             ],

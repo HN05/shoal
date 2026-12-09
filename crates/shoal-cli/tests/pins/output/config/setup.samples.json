@@ -953,7 +953,6 @@
   },
   {
     "agent": "agent 2",
-    "base": "base 2",
     "blockers": [
       "blockers 2"
     ],
@@ -5008,8 +5007,8 @@
       },
       "path": "/home/user/src/repo-0/path",
       "preparation_waits": {
-        "blocked_by": [],
-        "for": "blockers"
+        "for": "base",
+        "space": "api"
       },
       "progress": {
         "blockers": [

@@ -170,7 +170,6 @@
   },
   {
     "agent": "agent 3",
-    "base": "base 3",
     "blockers": [
       "blockers 3"
     ],

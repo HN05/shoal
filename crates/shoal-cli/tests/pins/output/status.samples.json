@@ -1450,7 +1450,6 @@
       },
       {
         "agent": "agent 1",
-        "base": "base 1",
         "blockers": [
           "blockers 1"
         ],
@@ -2303,7 +2302,8 @@
         "parent": null,
         "path": "/home/user/src/repo-1/path",
         "preparation_waits": {
-          "for": "disk"
+          "for": "base",
+          "space": "api"
         },
         "progress": {
           "current": 4,
@@ -3389,7 +3389,6 @@
       },
       {
         "agent": "agent 1",
-        "base": "base 1",
         "blockers": [
           "blockers 1"
         ],

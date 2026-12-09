@@ -626,8 +626,8 @@
       },
       "path": "/home/user/src/repo-0/path",
       "preparation_waits": {
-        "blocked_by": [],
-        "for": "blockers"
+        "for": "base",
+        "space": "api"
       },
       "progress": {
         "blockers": [

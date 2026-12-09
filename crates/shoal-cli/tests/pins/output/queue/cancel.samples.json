@@ -73,7 +73,6 @@
   },
   {
     "agent": "agent 1",
-    "base": "base 1",
     "blockers": [
       "blockers 1"
     ],

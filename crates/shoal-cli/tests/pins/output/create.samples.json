@@ -1455,8 +1455,8 @@
     },
     "path": "/home/user/src/repo-9/path",
     "preparation_waits": {
-      "blocked_by": [],
-      "for": "blockers"
+      "for": "base",
+      "space": "api"
     },
     "progress": {
       "current": 12,
@@ -3224,7 +3224,6 @@
   {
     "entry": {
       "agent": "agent 11",
-      "base": "base 11",
       "blockers": [
         "blockers 11"
       ],

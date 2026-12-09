@@ -4203,6 +4203,22 @@
         {
           "properties": {
             "for": {
+              "const": "base",
+              "type": "string"
+            },
+            "space": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "for",
+            "space"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "for": {
               "const": "disk",
               "type": "string"
             }
@@ -4574,12 +4590,6 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/Agent"
-        },
-        "base": {
-          "type": [
-            "string",
-            "null"
-          ]
         },
         "blockers": {
           "items": {
