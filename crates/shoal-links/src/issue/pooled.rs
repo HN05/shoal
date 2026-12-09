@@ -141,8 +141,11 @@ pub fn hand_over(tx: &Write<'_>, space: &SpaceId) {
 /// Take on, for the space `id` that this machine recorded from a grant,
 /// the user's logins `carried` that the hub added: the space stands for
 /// each among its issue's assignees, as Shoal's, whatever this machine's
-/// own config assigns, so its removal takes them back.
-pub fn take_on(tx: &Write<'_>, id: &SpaceId, carried: &[CarriedLogin]) {
+/// own config assigns, so its removal takes them back. Returns the logins
+/// the space does not stand for, as when the user unlinked the issue
+/// meanwhile, to release.
+pub fn take_on(tx: &Write<'_>, id: &SpaceId, carried: &[CarriedLogin]) -> Vec<Dropped> {
+    let mut dropped = Vec::new();
     for CarriedLogin { url, login } in carried {
         let mut stands_for = false;
         details::amend(tx, id, url.url(), |details| {
@@ -151,8 +154,11 @@ pub fn take_on(tx: &Write<'_>, id: &SpaceId, carried: &[CarriedLogin]) {
         });
         if stands_for {
             record_assignment(tx, url.url(), login);
+        } else {
+            dropped.push(unowned(tx, url.url(), login));
         }
     }
+    dropped
 }
 
 /// Forget the issues of the pooled start of `space`, which left the pool
@@ -217,7 +223,7 @@ pub fn stands_for(state: &State, url: &str, login: &str) -> bool {
 /// Record that the pooled start of `space` stands for the user's `login`
 /// among the issue `url`'s assignees, and with `added` that Shoal added it,
 /// unless the hub granted the start meanwhile. A start that left the pool
-/// gives the login back to release.
+/// gives a login Shoal added back to release.
 fn record_assignee(
     tx: &Write<'_>,
     space: &SpaceId,
@@ -225,10 +231,7 @@ fn record_assignee(
     (login, added): (&str, bool),
 ) -> Option<Dropped> {
     let Some(issue) = tx.state().get::<PooledIssueKind>(&key(space, url)).cloned() else {
-        return Some(Dropped {
-            url: url.to_owned(),
-            login: login.to_owned(),
-        });
+        return added.then(|| unowned(tx, url, login));
     };
     if added {
         record_assignment(tx, url, login);
@@ -239,6 +242,17 @@ fn record_assignee(
     };
     tx.put(&PooledIssueWriter::new(), issue);
     None
+}
+
+/// Record that Shoal added the user's `login` to the issue `url`, which no
+/// space here stands for, and give it back to release, so the release
+/// finds Shoal's assignment to take off.
+fn unowned(tx: &Write<'_>, url: &str, login: &str) -> Dropped {
+    record_assignment(tx, url, login);
+    Dropped {
+        url: url.to_owned(),
+        login: login.to_owned(),
+    }
 }
 
 /// Whether the hub has yet to grant the pooled start of `space` that links

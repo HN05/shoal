@@ -173,3 +173,16 @@ async fn a_claimer_that_assigns_no_user_takes_back_the_login_it_took_on() {
     fixture.unlink().await;
     assert_eq!(fixture.changes(), [json!([])]);
 }
+
+#[tokio::test]
+async fn a_claimer_that_no_longer_links_the_issue_releases_the_login() {
+    let fixture = Fixture::start(&["shoal-user"], USER, "").await;
+    let carried = vec![CarriedLogin {
+        url: issue(&fixture),
+        login: "shoal-user".to_owned(),
+    }];
+    let space = fixture.workspace.id.clone();
+    let taken = (fixture.links).take_on_pooled_assignees(&space, carried);
+    taken.await.unwrap();
+    assert_eq!(fixture.changes(), [json!([])]);
+}

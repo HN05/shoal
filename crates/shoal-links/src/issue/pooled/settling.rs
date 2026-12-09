@@ -1,6 +1,9 @@
 use anyhow::Result;
 use shoal_core::config::Effective;
-use shoal_daemon_base::alerts::{About, NewAlert};
+use shoal_daemon_base::{
+    alerts::{About, NewAlert},
+    log,
+};
 use shoal_forge::items::assignment::AssignmentRequests;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
@@ -76,19 +79,21 @@ impl Links {
 
     /// Take on the user's logins `carried` that the grant of the pooled
     /// start of `space` carries, once this machine recorded the space, so
-    /// its removal takes them back.
+    /// its removal takes them back. Releases those the space no longer
+    /// stands for.
     pub async fn take_on_pooled_assignees(
         &self,
         space: &SpaceId,
         carried: Vec<CarriedLogin>,
     ) -> Result<()> {
-        let space = space.to_owned();
-        (self.store)
-            .write(move |tx| {
-                take_on(tx, &space, &carried);
-                Ok(())
-            })
-            .await
+        let id = space.to_owned();
+        let dropped = (self.store)
+            .write(move |tx| Ok(take_on(tx, &id, &carried)))
+            .await?;
+        for warning in self.release_assignees(dropped).await {
+            log!("pooled start {space}: {warning}");
+        }
+        Ok(())
     }
 
     /// Whether the agent of a start that waits in this hub's pool works
