@@ -14,7 +14,6 @@ use crate::{
     process::identity::{self, Identity},
 };
 
-pub mod pins;
 pub mod properties;
 pub mod replay;
 mod repositories;

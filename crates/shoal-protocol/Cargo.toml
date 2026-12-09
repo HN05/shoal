@@ -27,8 +27,8 @@ rusqlite = [
 ]
 # Take typed names as CLI values.
 clap = ["dep:clap", "shoal-states/clap"]
-# Conversions, paths and generators for the tests of crates that use this
-# one.
+# Conversions, paths, generators and pins for the tests of crates that use
+# this one.
 test-support = ["dep:proptest", "shoal-ids/test-support", "shoal-refs/test-support"]
 
 [dependencies]

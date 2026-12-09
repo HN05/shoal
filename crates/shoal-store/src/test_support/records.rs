@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
-use shoal_core::test_support::pins::pin_in;
+use shoal_protocol::test_support::pins::pin_in;
 
 use super::schemas::{checked, created, owned, package_dir};
 use crate::kinds::Kind;

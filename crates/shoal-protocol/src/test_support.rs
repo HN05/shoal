@@ -1,4 +1,5 @@
-//! Values other crates' tests build their spaces from.
+//! Values other crates' tests build their spaces from, and the pins of
+//! types' JSON shapes.
 use std::path::Path;
 
 use crate::model::{Completion, Space, Workspace};
@@ -6,6 +7,7 @@ use crate::progress::StepNumber;
 
 pub mod end_causes;
 pub mod generators;
+pub mod pins;
 pub mod states;
 
 /// The step numbered `number`, as `shoal progress` shows it.

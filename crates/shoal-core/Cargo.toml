@@ -12,7 +12,7 @@ workspace = true
 
 [features]
 # Fixtures for the tests of crates that use this one.
-test-support = ["dep:gix-index", "dep:itf", "dep:jsonschema", "dep:proptest", "dep:schemars"]
+test-support = ["dep:gix-index", "dep:itf", "dep:proptest"]
 
 [dependencies]
 aes-gcm = "0.11"
@@ -31,16 +31,12 @@ ignore = "0.4"
 # The replays read the traces of Quint specs.
 itf = { version = "0.4", optional = true }
 jiff = "1"
-# The pins read a type's schema and check samples against it.
-jsonschema = { workspace = true, optional = true }
 libc.workspace = true
 percent-encoding.workspace = true
 plist = "1"
 # The configuration every property test runs with.
 proptest = { workspace = true, optional = true }
 rustix = { workspace = true, features = ["fs", "param", "process", "pty", "stdio", "system", "termios", "time"] }
-# The pins read a type's schema and check samples against it.
-schemars = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
@@ -66,10 +62,8 @@ uuid = { workspace = true, features = ["serde", "v4"] }
 [dev-dependencies]
 gix-index = "0.59"
 itf = "0.4"
-jsonschema.workspace = true
 proptest.workspace = true
 rustix = { workspace = true, features = ["fs"] }
-schemars.workspace = true
 shoal-forge = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-protocol = { workspace = true, features = ["test-support"] }

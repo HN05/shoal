@@ -8,7 +8,7 @@ use anyhow::{Context as _, Result};
 use clap::CommandFactory;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use shoal_core::test_support::pins::pin;
+use shoal_protocol::test_support::pins::pin;
 
 use super::LeafCommand;
 use crate::cli::{
