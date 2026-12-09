@@ -273,10 +273,10 @@ names its responsibility.
 
 ### Command line
 
-- Interactive input lives in `cli::ui`, whose module doc lists what it offers.
-  Commands prompt and pick through its operations, never through fzf or the
-  terminal directly. A new kind of prompt or picker goes there, built on the
-  existing ones, so every command looks and behaves the same.
+- Interactive input lives in `cli::ui`. Commands prompt and pick through its
+  operations, never through fzf or the terminal directly. A new kind of prompt
+  or picker goes there, built on the existing ones, so every command looks and
+  behaves the same.
 - Give each command, flag and value one name: no clap aliases, and a rename
   drops the old name. A flag people type often gets a short form, a letter
   that stands for that long flag in every command that defines it and for no
