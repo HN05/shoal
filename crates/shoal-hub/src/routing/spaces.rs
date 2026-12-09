@@ -7,7 +7,6 @@ use anyhow::{Context as _, Result};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     approvals::OutsideReach,
-    config::permissions::{Acting, PermissionKey},
     hub::{
         Member, MemberKind,
         directory::{Directory, Keeps, Listed},
@@ -18,6 +17,8 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     status::ReportedStatus,
 };
+
+use shoal_daemon_base::callers::reach::{Answer, Placement, Question, Stances};
 
 use crate::{
     Hub,
@@ -323,9 +324,9 @@ fn forwardable(
 }
 
 /// What the offline `machine` last reported of the space `space` names, as
-/// `directory` lists it in `listed`. The scope of the space's process that
-/// `caller` vouches for must reach it, as the owning machine would check,
-/// which refuses it as one the command may ask to reach where its
+/// `directory` lists it in `listed`. The space's process that `caller`
+/// vouches for must control it, as the owning machine would check, which
+/// refuses it as one the command may ask to control where its
 /// `control_any_space` permission is `propose`.
 fn reported(
     directory: &Directory,
@@ -334,22 +335,25 @@ fn reported(
     space: &SpaceSelector,
     caller: &Vouched,
 ) -> Result<Body> {
-    if let Vouched::Space(vouched) = caller
-        && !vouched.everywhere
-        && !reaches_in(directory, &vouched.space, &listed.space.id)
-        && !(vouched.granted.iter().flat_map(|grant| &grant.reach))
-            .any(|granted| reaches_in(directory, granted, &listed.space.id))
-    {
+    if let Vouched::Space(vouched) = caller {
+        let id = &listed.space.id;
+        let placement = Placement {
+            own_subtree: reaches_in(directory, &vouched.space, id),
+            ..Placement::granted(vouched.granted.as_deref(), |spaces| {
+                spaces
+                    .iter()
+                    .any(|granted| reaches_in(directory, granted, id))
+            })
+        };
         let message = format!("space {space} is outside this space's scope");
-        if vouched.permissions.acting(PermissionKey::ControlAnySpace) == Acting::Propose {
-            return Ok(Body::OutsideReach(OutsideReach {
-                spaces: vec![listed.space.id.clone()],
-                message: format!(
-                    "{message}; its control_any_space permission asks approval to reach it"
-                ),
-            }));
+        match Stances::vouched(vouched).answer(Question::Control, placement) {
+            Answer::Yes => {}
+            Answer::Ask(_) => {
+                let asking = OutsideReach::asking(Question::Control, id.clone(), &message);
+                return Ok(Body::OutsideReach(asking));
+            }
+            Answer::No => return Err(Refusal::new(Reason::NotFound, message).into()),
         }
-        return Err(Refusal::new(Reason::NotFound, message).into());
     }
     Ok(Body::ReportedStatus(Box::new(ReportedStatus {
         space: listed.clone(),

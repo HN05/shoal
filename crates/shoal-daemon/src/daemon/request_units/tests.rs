@@ -109,7 +109,8 @@ async fn a_refused_forwarded_request_acts_for_its_vouched_callers_space() {
     let space = SpaceId::generate();
     let vouched = Vouched::Space(VouchedSpace {
         space: space.clone(),
-        everywhere: false,
+        reads_every_space: false,
+        controls_every_space: false,
         permissions: Permissions::of_mode(PermissionsConfig::KEY_DEFAULTS),
         granted: None,
         read_only: false,

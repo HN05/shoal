@@ -1,5 +1,6 @@
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::hub::alerts::AlertMarks;
@@ -211,8 +212,9 @@ impl crate::daemon::Hub for SilentHub {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
+        question: Question,
     ) -> BoxFuture<'a, Result<bool>> {
-        Alone.reaches_elsewhere(caller, id)
+        Alone.reaches_elsewhere(caller, id, question)
     }
 
     fn deciders_elsewhere<'a>(

@@ -2,6 +2,7 @@
 //! at most one thread, an open one its space takes part in.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::{
@@ -154,7 +155,7 @@ impl Coordination {
                 space.name
             );
             checks.push(
-                self.ensure_reaches_named(daemon, caller, &space.id, message)
+                self.ensure_reaches_named(daemon, caller, &space.id, message, Question::Control)
                     .await,
             );
             named.push((space.id, number));

@@ -55,7 +55,12 @@ impl Supervision for Granting {
 
     fn waiting_for_restart(&self) {}
 
-    fn reach<'a>(&'a self, _: &'a Paths, _: Option<ScopeToken>, _: &'a [SpaceId]) -> Reaching<'a> {
+    fn reach<'a>(
+        &'a self,
+        _: &'a Paths,
+        _: Option<ScopeToken>,
+        _: &'a OutsideReach,
+    ) -> Reaching<'a> {
         Box::pin(async { Ok(Some(ScopeToken::from("reached"))) })
     }
 }

@@ -1,5 +1,6 @@
 //! The daemon's answers to [`ItemMethod`] requests, who may send them, and what
 //! each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::{callers::Requester, permitted_actions};
 use std::sync::Arc;
 
@@ -541,7 +542,7 @@ pub(super) async fn reached_change_context(
     let space = change_context_space(manager, caller, context).await?;
     manager
         .coordination
-        .ensure_selected_reached(manager, caller, Some(space))
+        .ensure_selected_reached(manager, caller, Some(space), Question::Control)
         .await?;
     let space = manager.links.context_space(manager, context).await?;
     Ok(space.repository_id().clone())

@@ -1,5 +1,6 @@
 //! The daemon's answers to [`FileMethod`] requests, who may send them, and what
 //! each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
 use anyhow::{Result, bail, ensure};
@@ -155,7 +156,7 @@ impl Scoped for FileMethod {
             // to reach both at once.
             FileMethod::AddFilesFrom { space, to, .. } => {
                 let reached = (manager.coordination)
-                    .reached_space(manager, caller, to)
+                    .reached_space(manager, caller, to, Question::Control)
                     .await;
                 // Only read, so a chat adds the files of the workspace it
                 // runs in.
@@ -223,21 +224,25 @@ async fn narrow_to_removed(
         Some(parent) => {
             manager
                 .coordination
-                .reaches(manager, caller, parent)
+                .reaches(manager, caller, parent, Question::Control)
                 .await?
         }
         None => {
             let root = SpaceId::root();
-            manager.coordination.reaches(manager, caller, &root).await?
+            manager
+                .coordination
+                .reaches(manager, caller, &root, Question::Control)
+                .await?
         }
     };
     if !below {
         // Reaching the space it was below reaches its results.
         let above = space.parent_id.clone().unwrap_or_else(SpaceId::root);
         let refusal = crate::daemon::scope::unreached(&space.id);
-        let refused = manager
-            .coordination
-            .outside_scope(manager, caller, &above, refusal);
+        let refused =
+            manager
+                .coordination
+                .outside_scope(manager, caller, &above, refusal, Question::Control);
         return Err(refused.await?);
     }
     *workspace = SpaceSelector::id(&space.id);

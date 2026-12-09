@@ -2,6 +2,7 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::config::permissions::Permissions;
 use shoal_protocol::hub::directory::HubView;
@@ -35,8 +36,9 @@ impl Hub for Alone {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
+        question: Question,
     ) -> BoxFuture<'a, Result<bool>> {
-        Absent.reaches_elsewhere(caller, id)
+        Absent.reaches_elsewhere(caller, id, question)
     }
 
     fn deciders_elsewhere<'a>(&'a self, _: &'a SpaceId, _: bool) -> BoxFuture<'a, Vec<SpaceId>> {
@@ -101,8 +103,9 @@ impl Hub for Viewing {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
+        question: Question,
     ) -> BoxFuture<'a, Result<bool>> {
-        Alone.reaches_elsewhere(caller, id)
+        Alone.reaches_elsewhere(caller, id, question)
     }
 
     fn deciders_elsewhere<'a>(&'a self, id: &'a SpaceId, up: bool) -> BoxFuture<'a, Vec<SpaceId>> {

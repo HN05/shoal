@@ -15,7 +15,12 @@ impl Supervision for RecordedOwner {
 
     fn waiting_for_restart(&self) {}
 
-    fn reach<'a>(&'a self, _: &'a Paths, _: Option<ScopeToken>, _: &'a [SpaceId]) -> Reaching<'a> {
+    fn reach<'a>(
+        &'a self,
+        _: &'a Paths,
+        _: Option<ScopeToken>,
+        _: &'a OutsideReach,
+    ) -> Reaching<'a> {
         Box::pin(async { Ok(None) })
     }
 }
@@ -662,10 +667,11 @@ fn answering(
 }
 
 fn outside() -> Body {
-    Body::OutsideReach(OutsideReach {
-        spaces: vec![SpaceId::from("top")],
-        message: "space 4 is outside this space's scope".into(),
-    })
+    Body::OutsideReach(OutsideReach::asking(
+        shoal_protocol::reach::Question::Control,
+        shoal_ids::space_ids::SpaceId::from("top"),
+        "space 4 is outside this space's scope",
+    ))
 }
 
 /// Where asking to reach the space leaves the scope as it was, the refusal
@@ -679,8 +685,11 @@ async fn a_refusal_outside_the_scope_stands_where_the_scope_stays() -> Result<()
     let daemon = answering(&paths, vec![outside()])?;
     let error = call(&paths, DaemonMethod::Status).await.unwrap_err();
     let refused = error.downcast_ref::<OutsideReach>();
-    let spaces = refused.map(|outside| outside.spaces.as_slice());
-    assert_eq!(spaces, Some([SpaceId::from("top")].as_slice()));
+    let spaces = refused.map(|outside| (outside.asking.iter()).map(|asking| &asking.space));
+    assert_eq!(
+        spaces.map(Vec::from_iter),
+        Some(vec![&shoal_ids::space_ids::SpaceId::from("top")])
+    );
     daemon.await??;
     Ok(())
 }

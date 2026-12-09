@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use crate::execution::recovery::{Copied, LastSession, SavedEntry, SavedValue, StoppedAgent};
 use crate::follow_ups::{FollowUp, FollowUps};
 use crate::opened_elsewhere::Followed;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::transcripts::CarriedSessionFile;
@@ -201,7 +202,11 @@ impl Spaces {
         };
         let here = self.find_space(&parent.id).await?;
         if here.is_none() && daemon.hub().space_elsewhere(&parent.id).await.is_some() {
-            return match daemon.hub().reaches_elsewhere(caller, &parent.id).await? {
+            return match daemon
+                .hub()
+                .reaches_elsewhere(caller, &parent.id, Question::Control)
+                .await?
+            {
                 true => Ok(None),
                 false => {
                     let outside = outside_parent(name, &parent.name);
@@ -234,12 +239,18 @@ impl Spaces {
     ) -> Result<Option<anyhow::Error>> {
         let coordination = daemon.coordination();
         if coordination
-            .reaches(daemon.coordination_daemon(), caller, id)
+            .reaches(daemon.coordination_daemon(), caller, id, Question::Control)
             .await?
         {
             return Ok(None);
         }
-        let refused = coordination.outside_scope(daemon.coordination_daemon(), caller, id, message);
+        let refused = coordination.outside_scope(
+            daemon.coordination_daemon(),
+            caller,
+            id,
+            message,
+            Question::Control,
+        );
         Ok(Some(refused.await?))
     }
 

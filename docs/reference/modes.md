@@ -292,9 +292,10 @@ apply only under a condition:
 
 - `pr_review` binds the PR's head commit and the review's text.
 - `triggers` binds the [trigger](triggers.md) and the action.
-- `control_any_space` binds the command and the ID of the space outside the
-  agent's subtree that it names. The approved command reaches that space and those
-  below it, on any machine, without asking again. Lists show only the
+- `read_any_space` and `control_any_space` bind the command, the key and the
+  ID of the space outside the agent's subtree that it names. The approved
+  command reads, or controls, that space and those below it, on any machine,
+  without asking again. Control lets it read them too. Lists show only the
   agent's subtree.
 - `skip_queue` covers `--now`, `--focus`, `queue start` and the queue picker's
   start.

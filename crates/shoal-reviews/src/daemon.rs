@@ -317,8 +317,8 @@ pub trait Links: Send + Sync {
 /// The scope of callers.
 #[interface]
 pub trait Scope: Send + Sync {
-    /// Whether `caller`'s scope reaches the space `id`.
-    fn reaches<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+    /// Whether `caller` controls the space `id`.
+    fn controls<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 }
 
 /// The permissions of spaces.

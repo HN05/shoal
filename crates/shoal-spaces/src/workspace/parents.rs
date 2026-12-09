@@ -4,6 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::tree::Parent;
 use anyhow::{Result, bail, ensure};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
@@ -137,7 +138,12 @@ impl Spaces {
         let space = crate::model::Space::from(workspace.clone());
         daemon
             .coordination()
-            .ensure_reaches(daemon.coordination_daemon(), caller, &space)
+            .ensure_reaches(
+                daemon.coordination_daemon(),
+                caller,
+                &space,
+                Question::Control,
+            )
             .await
     }
 

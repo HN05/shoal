@@ -1,5 +1,6 @@
 //! The daemon's answers to [`RecoveryMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -110,7 +111,7 @@ impl Scoped for RecoveryMethod {
         if let RecoveryMethod::Reconcile { workspace, .. } = self {
             manager
                 .coordination
-                .ensure_selected_reached(manager, caller, workspace.as_mut())
+                .ensure_selected_reached(manager, caller, workspace.as_mut(), Question::Control)
                 .await?;
             let repository = match workspace {
                 Some(workspace) => {

@@ -1,6 +1,9 @@
 //! Every answer here is decided from the values passed in, without the
 //! daemon's state.
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::approvals::Grant;
 use shoal_protocol::config::permissions::{Acting, PermissionKey, Permissions};
+use shoal_protocol::hub::routing::VouchedSpace;
 pub use shoal_protocol::reach::Question;
 
 /// What a caller holds toward one question, whatever space it names.
@@ -33,6 +36,15 @@ impl Stances {
             read: stance(Question::Read),
             control: stance(Question::Control),
         }
+    }
+
+    /// The stances of a space's process that another machine vouches for,
+    /// with the answers that machine gives.
+    pub fn vouched(vouched: &VouchedSpace) -> Self {
+        Self::new(&vouched.permissions, |question| match question {
+            Question::Read => vouched.reads_every_space,
+            Question::Control => vouched.controls_every_space,
+        })
     }
 
     /// What the caller holds toward `question`.
@@ -80,6 +92,26 @@ pub struct Placement {
 }
 
 impl Placement {
+    /// The placement of a space outside the caller's subtree, which
+    /// `granted` lets its command take for each question whose list of
+    /// spaces `covers` the space.
+    pub fn granted(granted: Option<&Grant>, covers: impl Fn(&[SpaceId]) -> bool) -> Self {
+        let covered =
+            |question: Question| granted.is_some_and(|grant| covers(grant.spaces(question)));
+        Self {
+            own_subtree: false,
+            read_granted: covered(Question::Read),
+            control_granted: covered(Question::Control),
+        }
+    }
+
+    /// The placement of space 0, whose subtree is every space, for a caller
+    /// whose command `granted` lets take spaces.
+    pub fn of_root(granted: Option<&Grant>) -> Self {
+        let root = SpaceId::root();
+        Self::granted(granted, |spaces| spaces.contains(&root))
+    }
+
     /// Whether the space lies where the caller answers yes to `question`
     /// whatever it holds: in its own subtree, or below a space an approval
     /// lets its command take for the question, or control, which reading

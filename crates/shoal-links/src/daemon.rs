@@ -296,12 +296,12 @@ pub trait Routing: Send + Sync {
 /// The spaces a scoped caller reaches.
 #[interface]
 pub trait Scope: Send + Sync {
-    /// The topmost space `caller` reaches, or none for one that reaches
+    /// The topmost space `caller` controls, or none for one that controls
     /// every space.
-    fn reach_root<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<SpaceId>>>;
+    fn control_root<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<SpaceId>>>;
 
-    /// Whether `caller` reaches the space `id`, here or on another machine.
-    fn reaches<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+    /// Whether `caller` controls the space `id`, here or on another machine.
+    fn controls<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 }
 
 /// The permissions callers act with.

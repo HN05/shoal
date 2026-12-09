@@ -95,12 +95,13 @@ fn directory() -> Directory {
     .unwrap()
 }
 
-/// The process of the space `space`, whose scope reaches every space when
-/// `everywhere`.
+/// The process of the space `space`, which reads and controls every space
+/// when `everywhere`.
 fn vouched(space: &str, everywhere: bool) -> Vouched {
     Vouched::Space(shoal_protocol::hub::routing::VouchedSpace {
         space: SpaceId::from(space.to_owned()),
-        everywhere,
+        reads_every_space: everywhere,
+        controls_every_space: everywhere,
         permissions: shoal_protocol::config::permissions::Permissions::of_mode(
             shoal_protocol::config::permissions::PermissionsConfig::KEY_DEFAULTS,
         ),
@@ -141,10 +142,11 @@ fn an_offline_machine_s_report_reaches_a_space_the_caller_s_command_was_granted(
     let Vouched::Space(mut space) = vouched("coordinator", false) else {
         unreachable!("a space's process")
     };
-    space.granted = Some(shoal_protocol::approvals::Grant {
+    space.granted = Some(Box::new(shoal_protocol::approvals::Grant {
         key: None,
-        reach: vec![SpaceId::from("stranger".to_owned())],
-    });
+        control: vec![SpaceId::from("stranger".to_owned())],
+        read: Vec::new(),
+    }));
     let granted = Vouched::Space(space);
     assert!(reported_to(&granted, 3).is_ok());
     assert!(reported_to(&granted, 9).is_err());
@@ -159,14 +161,19 @@ fn an_offline_machine_s_report_outside_the_scope_is_one_to_ask_to_reach() {
     };
     space.permissions = shoal_protocol::config::permissions::Permissions::of_mode(
         shoal_protocol::config::permissions::PermissionsConfig {
-            control_any_space: Some(Acting::Propose),
+            control_any_space: Some(shoal_protocol::config::permissions::Acting::Propose),
             ..shoal_protocol::config::permissions::PermissionsConfig::KEY_DEFAULTS
         },
     );
     let Body::OutsideReach(outside) = reported_to(&Vouched::Space(space), 3).unwrap() else {
         panic!("expected a space to ask to reach");
     };
-    assert_eq!(outside.spaces, [SpaceId::from("stranger".to_owned())]);
+    let spaces: Vec<_> = outside
+        .asking
+        .into_iter()
+        .map(|asking| asking.space)
+        .collect();
+    assert_eq!(spaces, [SpaceId::from("stranger".to_owned())]);
 }
 
 #[test]

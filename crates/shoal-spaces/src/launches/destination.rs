@@ -4,6 +4,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::forge::items::reference::ItemInput;
 use shoal_protocol::hub::{Member, directory::Listed};
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
@@ -173,7 +174,7 @@ impl Spaces {
     ) -> Result<Option<Located>> {
         if let Some(id) = self.held_space_id(selector).await? {
             let reached = (daemon.coordination())
-                .reaches(daemon.coordination_daemon(), caller, &id)
+                .reaches(daemon.coordination_daemon(), caller, &id, Question::Control)
                 .await?;
             return Ok(Some(Located {
                 space: named.to_owned(),
@@ -184,7 +185,10 @@ impl Spaces {
         let Ok(Some((machine, listed))) = daemon.hub().machine_of(selector).await else {
             return Ok(None);
         };
-        let reached = (daemon.hub().reaches_elsewhere(caller, &listed.space.id)).await?;
+        let reached = (daemon
+            .hub()
+            .reaches_elsewhere(caller, &listed.space.id, Question::Control))
+        .await?;
         Ok(Some(Located {
             space: named.to_owned(),
             machine: Machine::Elsewhere(Box::new(machine)),
@@ -295,7 +299,12 @@ impl Spaces {
             return Ok(None);
         };
         let reached = (daemon.coordination())
-            .reaches(daemon.coordination_daemon(), caller, &workspace.id)
+            .reaches(
+                daemon.coordination_daemon(),
+                caller,
+                &workspace.id,
+                Question::Control,
+            )
             .await?;
         Ok(Some(Located {
             space: workspace.number.to_string(),

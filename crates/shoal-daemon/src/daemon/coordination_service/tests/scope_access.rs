@@ -1,5 +1,6 @@
 use crate::daemon::scope::Access;
 use serde_json::json;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::progress::Blocker;
 
 use crate::config::permissions::{Acting, PermissionKey, PermissionsConfig};
@@ -13,8 +14,11 @@ use crate::model::{QueueRequest, Repository, Workspace};
 use crate::protocol::{AlertMethod, AlertsFor};
 use crate::state::{QueueKind, QueueState};
 use shoal_agents::queue::store::seeds;
-use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::approvals::OutsideReach;
+use shoal_ids::{
+    queue_entry_ids::QueueEntryId,
+    space_ids::{SpaceId, SpaceNumber},
+};
+use shoal_protocol::approvals::{Asking, OutsideReach};
 use shoal_protocol::space_names::SpaceSelector;
 
 fn caller(space: &SpaceId) -> Caller {
@@ -265,6 +269,15 @@ fn control_any_space(value: Acting) -> PermissionsConfig {
     }
 }
 
+/// Permissions that ask to read, and to control, any space outside the
+/// subtree.
+fn proposing_both() -> PermissionsConfig {
+    PermissionsConfig {
+        read_any_space: Some(Acting::Propose),
+        ..control_any_space(Acting::Propose)
+    }
+}
+
 /// A scope reaches beyond its subtree as its `control_any_space` permission
 /// says, whether its chat has a repository or not.
 #[tokio::test]
@@ -288,7 +301,7 @@ async fn control_any_space_decides_whether_a_scope_reaches_beyond_its_subtree() 
     let reaches = async |space: &SpaceId, target: &SpaceId| {
         (manager
             .coordination
-            .reaches(&*manager, &caller(space), target))
+            .reaches(&*manager, &caller(space), target, Question::Control))
         .await
         .unwrap()
     };
@@ -321,7 +334,7 @@ async fn proposing_control_any_space_grants_a_command_reach_to_the_approved_spac
     let target = [(top.id.clone(), number)];
     let grant = async || {
         (manager.coordination)
-            .grant_reach(&*manager, &lead, "shoal stop", &target)
+            .grant_reach(&*manager, &lead, "shoal stop", &controlling(&target))
             .await
     };
     let request = undecided(grant().await);
@@ -349,9 +362,11 @@ async fn proposing_control_any_space_grants_a_command_reach_to_the_approved_spac
         .expect("a scope token for the command");
     let granted = scope::caller_of(&manager, &token).await.unwrap();
     let reaches = async |id: &SpaceId| {
-        (manager.coordination.reaches(&*manager, &granted, id))
-            .await
-            .unwrap()
+        (manager
+            .coordination
+            .reaches(&*manager, &granted, id, Question::Control))
+        .await
+        .unwrap()
     };
     assert!(reaches(&top.id).await);
     assert!(!reaches(&other.id).await);
@@ -383,7 +398,7 @@ async fn a_command_reaching_several_spaces_uses_no_approval_until_all_are_approv
     let lead = caller(&lead.id);
     let grant = async || {
         (manager.coordination)
-            .grant_reach(&*manager, &lead, "shoal stop", &targets)
+            .grant_reach(&*manager, &lead, "shoal stop", &controlling(&targets))
             .await
     };
     let decide = async |request: &crate::daemon::approvals::ApprovalRequest| {
@@ -413,11 +428,74 @@ async fn a_command_reaching_several_spaces_uses_no_approval_until_all_are_approv
     let granted = scope::caller_of(&manager, &token).await.unwrap();
     for (id, _) in &targets {
         assert!(
-            (manager.coordination.reaches(&*manager, &granted, id))
-                .await
-                .unwrap()
+            (manager
+                .coordination
+                .reaches(&*manager, &granted, id, Question::Control))
+            .await
+            .unwrap()
         );
     }
+}
+
+/// A command that asks to read one space and to control another waits for
+/// both approvals before it uses either up, and its grant reads the one
+/// and controls the other.
+#[tokio::test]
+async fn a_command_reading_one_space_and_controlling_another_waits_for_both() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let mut asking = Vec::new();
+    for (name, question) in [("read", Question::Read), ("stopped", Question::Control)] {
+        let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
+        let space = created.await.unwrap().id;
+        let number = manager.spaces.space_by_id(&space).await.unwrap().number;
+        asking.push((Asking { question, space }, number));
+    }
+    let given = proposing_both();
+    let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
+    let lead = caller(&lead.id);
+    let grant = async || {
+        (manager.coordination)
+            .grant_reach(&*manager, &lead, "shoal start --read", &asking)
+            .await
+    };
+    let decide = async |request: &crate::daemon::approvals::ApprovalRequest| {
+        (manager.coordination.decide_approval(
+            &*manager,
+            request.number,
+            true,
+            None,
+            Default::default(),
+            None,
+        ))
+        .await
+        .unwrap();
+    };
+    let first = undecided(grant().await);
+    decide(&first).await;
+    let second = undecided(grant().await);
+    assert_ne!(second.target, first.target);
+    decide(&second).await;
+    let token = grant()
+        .await
+        .unwrap()
+        .expect("a scope token for the command");
+    let granted = scope::caller_of(&manager, &token).await.unwrap();
+    let answers = async |space: &SpaceId, question| {
+        (manager.coordination)
+            .reaches(&*manager, &granted, space, question)
+            .await
+            .unwrap()
+    };
+    let (read, stopped) = (&asking[0].0.space, &asking[1].0.space);
+    assert!(answers(read, Question::Read).await);
+    assert!(!answers(read, Question::Control).await);
+    assert!(answers(stopped, Question::Control).await);
 }
 
 /// Under `control_any_space = "propose"`, a request or a lookup that names a
@@ -474,7 +552,14 @@ async fn proposing_control_any_space_refuses_an_outside_space_as_one_to_reach() 
 /// The space `result`'s refusal names as one to ask to reach.
 fn outside(result: anyhow::Result<()>) -> Option<Vec<SpaceId>> {
     let error = result.err()?;
-    Some(error.downcast_ref::<OutsideReach>()?.spaces.clone())
+    let refused = error.downcast_ref::<OutsideReach>()?;
+    Some(
+        refused
+            .asking
+            .iter()
+            .map(|asking| asking.space.clone())
+            .collect(),
+    )
 }
 
 /// A space named twice, by its number and by its ID, takes one approval,
@@ -498,7 +583,7 @@ async fn a_space_named_twice_takes_one_approval() {
     let twice = [(top.id.clone(), number), (top.id.clone(), number)];
     let grant = async || {
         (manager.coordination)
-            .grant_reach(&*manager, &lead, "shoal stop", &twice)
+            .grant_reach(&*manager, &lead, "shoal stop", &controlling(&twice))
             .await
     };
     let request = undecided(grant().await);
@@ -523,13 +608,16 @@ async fn a_grant_of_space_zero_reaches_every_space() {
     let granted = Caller {
         granted: Some(shoal_protocol::approvals::Grant {
             key: None,
-            reach: vec![SpaceId::root()],
+            control: vec![SpaceId::root()],
+            read: Vec::new(),
         }),
         ..caller(&SpaceId::from("lead".to_owned()))
     };
-    let root = (manager.coordination.reach_root(&*manager, &granted))
-        .await
-        .unwrap();
+    let root = (manager
+        .coordination
+        .reach_root(&*manager, &granted, Question::Control))
+    .await
+    .unwrap();
     assert_eq!(root, None);
 }
 
@@ -710,7 +798,7 @@ async fn denying_control_any_space_revokes_a_granted_reach() {
     let target = [(top.id.clone(), number)];
     let grant = async || {
         (manager.coordination)
-            .grant_reach(&*manager, &lead, "shoal stop", &target)
+            .grant_reach(&*manager, &lead, "shoal stop", &controlling(&target))
             .await
     };
     let request = undecided(grant().await);
@@ -733,9 +821,11 @@ async fn denying_control_any_space_revokes_a_granted_reach() {
     let operation = manager.operations.issue(&granted);
     let reaches = async |token| {
         let granted = scope::caller_of(&manager, token).await.unwrap();
-        (manager.coordination.reaches(&*manager, &granted, &top.id))
-            .await
-            .unwrap()
+        (manager
+            .coordination
+            .reaches(&*manager, &granted, &top.id, Question::Control))
+        .await
+        .unwrap()
     };
     assert!(reaches(&token).await && reaches(&operation).await);
     (manager.write_local_config(&repo.id, Some(modes("deny"))))
@@ -954,7 +1044,8 @@ async fn control_any_space_is_granted_by_space_never_by_key() {
     let keyed = Caller {
         granted: Some(shoal_protocol::approvals::Grant {
             key: Some(PermissionKey::ControlAnySpace),
-            reach: Vec::new(),
+            control: Vec::new(),
+            read: Vec::new(),
         }),
         ..lead
     };
@@ -964,10 +1055,8 @@ async fn control_any_space_is_granted_by_space_never_by_key() {
         .await
         .unwrap()
         .number;
-    let target = [(outside[0].clone(), number)];
-    let grant = manager
-        .coordination
-        .grant_reach(&*manager, &keyed, "shoal stop", &target);
+    let target = controlling(&[(outside[0].clone(), number)]);
+    let grant = (manager.coordination).grant_reach(&*manager, &keyed, "shoal stop", &target);
     undecided(grant.await);
 }
 
@@ -1020,4 +1109,19 @@ async fn naming_outside_edits_refuses_their_spaces_together() {
         .coordination
         .named_edits(&*manager, &lead, None, &numbers);
     assert_eq!(outside_set(named.await.map(drop)), Some(sorted(outside)));
+}
+
+/// Each of `spaces`, with its number, as one to ask to control.
+fn controlling(spaces: &[(SpaceId, SpaceNumber)]) -> Vec<(Asking, SpaceNumber)> {
+    let asking = |(space, number): &(SpaceId, SpaceNumber)| {
+        let question = Question::Control;
+        (
+            Asking {
+                question,
+                space: space.clone(),
+            },
+            *number,
+        )
+    };
+    spaces.iter().map(asking).collect()
 }

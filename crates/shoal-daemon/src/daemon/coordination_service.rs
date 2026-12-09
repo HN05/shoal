@@ -1,5 +1,6 @@
 //! What `shoal-coordination` needs of the rest of the daemon, which the
 //! daemon implements here.
+use shoal_daemon_base::callers::reach::Question;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
@@ -314,8 +315,9 @@ impl Hub for Manager {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
+        question: Question,
     ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.hub.reaches_elsewhere(self, caller, id))
+        Box::pin(self.hub.reaches_elsewhere(self, caller, id, question))
     }
 
     fn deciders_elsewhere<'a>(

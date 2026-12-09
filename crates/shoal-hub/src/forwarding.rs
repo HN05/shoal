@@ -1,5 +1,6 @@
 //! A machine's side of a request for a space another joined machine owns,
 //! which it forwards there through the hub.
+use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::callers::{Access, Caller, Requester};
 use std::sync::Arc;
 
@@ -446,14 +447,17 @@ impl Hub {
     }
 
     /// What this machine vouches for `caller`: the user, or a space's
-    /// process with the reach of its scope and its effective permissions.
+    /// process with whether it reads and controls every space and its
+    /// effective permissions.
     pub async fn vouch(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vouched> {
         // The root, whose processes carry no token, is vouched for as the
         // user.
         if !caller.carries_token() {
             return Ok(Vouched::User);
         }
-        let everywhere = daemon.scopes().reach_root(caller).await?.is_none();
+        let scopes = daemon.scopes();
+        let reads_every_space = scopes.reach_root(caller, Question::Read).await?.is_none();
+        let controls_every_space = (scopes.reach_root(caller, Question::Control).await?).is_none();
         let space = daemon.spaces().space(&caller.space_id).await?;
         let repository = space.repository_id();
         let permissions = daemon
@@ -468,9 +472,10 @@ impl Hub {
         };
         Ok(Vouched::Space(VouchedSpace {
             space: caller.space_id.clone(),
-            everywhere,
+            reads_every_space,
+            controls_every_space,
             permissions,
-            granted: caller.granted.clone(),
+            granted: caller.granted.clone().map(Box::new),
             // A review's or answer's run writes only on its own machine.
             read_only: caller.access != Access::Full,
             priority,

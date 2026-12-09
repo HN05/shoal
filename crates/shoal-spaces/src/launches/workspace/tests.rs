@@ -229,7 +229,9 @@ async fn outside_of_proposing_chat(
 fn outside_spaces(result: anyhow::Result<()>) -> Vec<SpaceId> {
     let refused = result.expect_err("expected a refusal");
     match refused.downcast_ref::<shoal_protocol::approvals::OutsideReach>() {
-        Some(outside) => outside.spaces.clone(),
+        Some(outside) => (outside.asking.iter())
+            .map(|asking| asking.space.clone())
+            .collect(),
         None => panic!("expected a refusal to ask to reach: {refused:#}"),
     }
 }

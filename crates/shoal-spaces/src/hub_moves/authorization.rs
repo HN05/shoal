@@ -7,6 +7,7 @@
 //! own would open beside it, where a scoped caller creates nothing.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use shoal_daemon_base::callers::reach::Question;
 use std::path::Path;
 
 use anyhow::Result;
@@ -62,7 +63,11 @@ impl Spaces {
                 Ok(space) => {
                     let coordination = daemon.coordination();
                     let at = daemon.coordination_daemon();
-                    checks.push(coordination.ensure_reaches(at, caller, &space).await);
+                    checks.push(
+                        coordination
+                            .ensure_reaches(at, caller, &space, Question::Control)
+                            .await,
+                    );
                     spaces.push(space);
                 }
                 Err(_) => checks.push(self.ensure_restorable_by(daemon, &selector, caller).await),

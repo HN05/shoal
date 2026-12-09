@@ -2,6 +2,7 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::permissions::Permissions;
@@ -35,8 +36,9 @@ impl shoal_coordination::daemon::Hub for Alone {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
+        question: Question,
     ) -> BoxFuture<'a, Result<bool>> {
-        shoal_coordination::daemon::Hub::reaches_elsewhere(&Absent, caller, id)
+        shoal_coordination::daemon::Hub::reaches_elsewhere(&Absent, caller, id, question)
     }
 
     fn deciders_elsewhere<'a>(&'a self, _: &'a SpaceId, _: bool) -> BoxFuture<'a, Vec<SpaceId>> {

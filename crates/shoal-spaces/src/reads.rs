@@ -4,6 +4,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -60,7 +61,9 @@ impl Spaces {
         let coordination = daemon.coordination();
         let mut checked = Vec::new();
         for target in targets {
-            let reached = coordination.reached_space(daemon.coordination_daemon(), caller, target);
+            let coordination_daemon = daemon.coordination_daemon();
+            let reached =
+                coordination.reached_space(coordination_daemon, caller, target, Question::Control);
             let id = SpaceSelector::id(&reached.await?);
             self.readable_worktree(daemon, &id).await?;
             checked.push(id);

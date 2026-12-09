@@ -22,13 +22,13 @@ pub struct Caller {
     pub execution: Option<ScopedExecution>,
     /// What approvals let this caller's command take, which the requests
     /// that command sends take without asking again: the actions of a
-    /// permission, and the spaces outside its subtree it reaches.
+    /// permission, and the spaces outside its subtree it reads and controls.
     pub granted: Option<Grant>,
     /// What it may change of what its scope reaches.
     pub access: Access,
     /// What another machine vouches for this caller, a process of a space
-    /// there, with the request it forwarded: the reach of its scope and its
-    /// permissions, which decide that request and no other.
+    /// there, with the request it forwarded: what it reads and controls, and
+    /// its permissions, which decide that request and no other.
     pub vouched: Option<Arc<VouchedSpace>>,
 }
 
@@ -95,9 +95,21 @@ impl Caller {
     }
 
     /// The spaces outside its subtree that approvals of its command let it
-    /// reach, with the spaces below each.
-    pub fn granted_reach(&self) -> &[SpaceId] {
-        self.granted.as_ref().map_or(&[], |grant| &grant.reach)
+    /// take for `question`, with the spaces below each.
+    pub fn granted_spaces(&self, question: reach::Question) -> &[SpaceId] {
+        (self.granted.as_ref()).map_or(&[], |grant| grant.spaces(question))
+    }
+
+    /// The spaces outside its subtree whose subtrees approvals of its
+    /// command let it take for `question`: those granted for it, and for a
+    /// read those granted for control, which reading follows.
+    pub fn granted_roots(&self, question: reach::Question) -> impl Iterator<Item = &SpaceId> {
+        let read = match question {
+            reach::Question::Read => self.granted_spaces(reach::Question::Read),
+            reach::Question::Control => &[],
+        };
+        read.iter()
+            .chain(self.granted_spaces(reach::Question::Control))
     }
 
     /// Whether `selector` names this caller's own space where another

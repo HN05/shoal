@@ -135,7 +135,8 @@ fn forwarded_method(caller: Vouched, space: Option<&str>, method: serde_json::Va
 fn vouched(space: &str) -> Vouched {
     Vouched::Space(VouchedSpace {
         space: SpaceId::from(space),
-        everywhere: false,
+        reads_every_space: false,
+        controls_every_space: false,
         permissions: Permissions::of_mode(PermissionsConfig::KEY_DEFAULTS),
         granted: None,
         read_only: false,

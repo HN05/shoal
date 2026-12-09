@@ -1,5 +1,6 @@
 //! The daemon's answers to [`WorkspaceMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::permitted_actions::Action;
 use std::sync::Arc;
 
@@ -402,7 +403,7 @@ async fn administer<'a>(
     };
     manager
         .coordination
-        .ensure_selected_reached(manager, caller, administered(method))
+        .ensure_selected_reached(manager, caller, administered(method), Question::Control)
         .await?;
     let repository = match (administered(method), repository) {
         (Some(space), None) => {

@@ -1,6 +1,7 @@
 //! What reviews need of the rest of the daemon, which [`Manager`] gives
 //! them.
 use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::hub::Member;
 use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::protocol::Launched;
@@ -159,8 +160,11 @@ impl Spaces for Manager {
 }
 
 impl Scope for Manager {
-    fn reaches<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.coordination.reaches(self, caller, id))
+    fn controls<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(
+            self.coordination
+                .reaches(self, caller, id, Question::Control),
+        )
     }
 }
 

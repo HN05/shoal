@@ -157,7 +157,8 @@ async fn another_machine_s_caller_reads_a_launch_s_items_through_the_checkout() 
     let space = SpaceId::generate();
     let vouched = VouchedSpace {
         space: space.clone(),
-        everywhere: false,
+        reads_every_space: false,
+        controls_every_space: false,
         permissions: permissions.await.unwrap(),
         granted: None,
         read_only: false,

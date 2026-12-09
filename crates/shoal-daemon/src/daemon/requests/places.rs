@@ -1,5 +1,6 @@
 //! The daemon's answers to [`PlaceMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -99,7 +100,13 @@ impl Scoped for PlaceMethod {
             | PlaceMethod::UnwatchPlace { workspace, .. } => {
                 let message = "workspace processes act only on the places of their own space and those below it";
                 (manager.coordination)
-                    .ensure_reaches_named(manager, caller, workspace, message.to_owned())
+                    .ensure_reaches_named(
+                        manager,
+                        caller,
+                        workspace,
+                        message.to_owned(),
+                        Question::Control,
+                    )
                     .await?;
                 None
             }

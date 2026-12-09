@@ -3,6 +3,7 @@
 use crate::approvals::ApprovalRequestExt;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::config::repo::Lifetime;
@@ -21,7 +22,7 @@ use crate::{
     scope::Caller,
 };
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_protocol::approvals::Grant;
+use shoal_protocol::approvals::{Asking, Grant};
 
 impl Coordination {
     /// Let `caller` take `action` as its space's permission for the action's
@@ -48,8 +49,23 @@ impl Coordination {
         caller: &Caller,
         actions: Vec<Action>,
     ) -> Result<()> {
+        self.check_actions(daemon, caller, actions.clone()).await?;
+        for action in actions {
+            self.authorize_action(daemon, caller, action).await?;
+        }
+        Ok(())
+    }
+
+    /// Check that `caller` may take each of `actions`: every one that
+    /// waits asks for its decision, and none is taken.
+    async fn check_actions(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        actions: Vec<Action>,
+    ) -> Result<()> {
         let mut undecided = None;
-        for action in actions.iter().cloned() {
+        for action in actions {
             match self.check_action(daemon, caller, action).await {
                 Ok(()) => {}
                 Err(error) if error.is::<Undecided>() => {
@@ -58,13 +74,7 @@ impl Coordination {
                 Err(error) => return Err(error),
             }
         }
-        if let Some(undecided) = undecided {
-            return Err(undecided);
-        }
-        for action in actions {
-            self.authorize_action(daemon, caller, action).await?;
-        }
-        Ok(())
+        undecided.map_or(Ok(()), Err)
     }
 
     /// Let `caller` `start` an agent, a command or a job in `repository`
@@ -157,12 +167,13 @@ impl Coordination {
         action: Action,
     ) -> Result<Option<ScopeToken>> {
         ensure!(
-            action.key != PermissionKey::ControlAnySpace,
-            "a command asks to reach each space outside its subtree by ID, never for control_any_space as a whole"
+            Question::of_key(action.key).is_none(),
+            "a command asks to reach each space outside its subtree by ID, never for {} as a whole",
+            action.key
         );
         let grant = Grant {
             key: Some(action.key),
-            reach: caller.granted_reach().to_vec(),
+            ..caller.granted.clone().unwrap_or_default()
         };
         Ok(
             match self.take_action(daemon, caller, action, Use::Take).await? {
@@ -172,58 +183,61 @@ impl Coordination {
         )
     }
 
-    /// Let `caller`'s command `command` reach `spaces`, each named with its
-    /// number, outside its subtree, with the spaces below each, as its
-    /// `control_any_space` permission allows: at once, or with a scope token
-    /// for the command's requests once a decision approves the request it makes
-    /// for each, which binds the space by ID. Every one that waits asks before
-    /// any approval is used up, so a command that names several waits for them
+    /// Let `caller`'s command `command` read or control each space
+    /// `asking` names, with its number, outside its subtree, with the
+    /// spaces below it, as its permission for the question allows: at once,
+    /// or with a scope token for the command's requests once a decision
+    /// approves the request it makes for each, which binds the space by ID.
+    /// Every one that waits asks before any approval is used up, so a
+    /// command that names several, under either question, waits for them
     /// all and asks for none of them again.
     pub async fn grant_reach(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         command: &str,
-        spaces: &[(SpaceId, SpaceNumber)],
+        asking: &[(Asking, SpaceNumber)],
     ) -> Result<Option<ScopeToken>> {
-        let mut actions: Vec<Action> = Vec::new();
-        for (space, number) in spaces {
-            // A space named twice, by its number and its ID, is one approval.
-            let named = actions
-                .iter()
-                .any(|action| action.space.as_ref() == Some(space));
-            if !named && !self.reaches(daemon, caller, space).await? {
-                actions.push(Action {
-                    space: Some(space.clone()),
-                    ..Action::new(
-                        PermissionKey::ControlAnySpace,
-                        reaching(command, space, *number),
-                    )
-                });
-            }
-        }
-        if actions.is_empty() {
+        let taking = self.reaching_actions(daemon, caller, command, asking);
+        let taking = taking.await?;
+        if taking.is_empty() {
             return Ok(None);
         }
-        let mut undecided = None;
-        for action in actions.iter().cloned() {
-            match self.check_action(daemon, caller, action).await {
-                Ok(()) => {}
-                Err(error) if error.is::<Undecided>() => {
-                    undecided.get_or_insert(error);
-                }
-                Err(error) => return Err(error),
-            }
-        }
-        if let Some(undecided) = undecided {
-            return Err(undecided);
-        }
+        let actions = taking.iter().map(|(_, action)| action.clone()).collect();
+        self.check_actions(daemon, caller, actions).await?;
         let mut grant = caller.granted.clone().unwrap_or_default();
-        for action in actions {
-            grant.reach.extend(action.space.clone());
+        for (question, action) in taking {
+            grant.spaces_mut(question).extend(action.space.clone());
             self.take_action(daemon, caller, action, Use::Take).await?;
         }
         Ok(Some(self.grants.issue(caller, grant)))
+    }
+
+    /// The action, with its question, that `caller`'s command `command`
+    /// takes for each space `asking` names that it does not answer yes to
+    /// the question for yet.
+    async fn reaching_actions(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        command: &str,
+        asking: &[(Asking, SpaceNumber)],
+    ) -> Result<Vec<(Question, Action)>> {
+        let mut actions: Vec<(Question, Action)> = Vec::new();
+        for (Asking { question, space }, number) in asking {
+            // A space named twice, by its number and its ID, is one approval.
+            let named = (actions.iter())
+                .any(|(asked, action)| asked == question && action.space.as_ref() == Some(space));
+            if !named && !self.reaches(daemon, caller, space, *question).await? {
+                let action = reaching(*question, command, space, *number);
+                let action = Action {
+                    space: Some(space.clone()),
+                    ..Action::new(question.key(), action)
+                };
+                actions.push((*question, action));
+            }
+        }
+        Ok(actions)
     }
 
     /// Refuse `caller` the actions `key` governs in `repository` where its
@@ -397,10 +411,15 @@ impl Grants {
     }
 }
 
-/// The action of `command` reaching `space`, which names the space by ID
-/// too, so that a request for another space of the same number is another.
-fn reaching(command: &str, space: &SpaceId, number: SpaceNumber) -> String {
-    format!("{command}, reaching space {number} ({space})")
+/// The action of `command` taking `space` for `question`, which names the
+/// space by ID too, so that a request for another space of the same number
+/// is another.
+fn reaching(question: Question, command: &str, space: &SpaceId, number: SpaceNumber) -> String {
+    let verb = match question {
+        Question::Read => "reading",
+        Question::Control => "reaching",
+    };
+    format!("{command}, {verb} space {number} ({space})")
 }
 
 /// The request `caller`'s space makes for `action`, which names the

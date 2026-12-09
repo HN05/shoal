@@ -1,6 +1,7 @@
 //! The tree of spaces across joined machines, whose parent may run on
 //! another machine.
 use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::reach::Question;
 use std::collections::HashMap;
 
 use anyhow::{Result, bail, ensure};
@@ -119,22 +120,24 @@ impl Hub {
         }
     }
 
-    /// Whether `caller`'s scope reaches the space `id`, which another
-    /// machine runs: it is below the scope's space, or is it, as the hub
-    /// lists the tree.
+    /// Whether `caller` answers yes to `question` for the space `id`, which
+    /// another machine runs: it is below the caller's space or a space its
+    /// command was granted for the question, or is one, as the hub lists the
+    /// tree.
     pub async fn reaches_elsewhere(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         id: &SpaceId,
+        question: Question,
     ) -> Result<bool> {
-        let Some(root) = daemon.scopes().reach_root(caller).await? else {
+        let Some(root) = daemon.scopes().reach_root(caller, question).await? else {
             return Ok(true);
         };
         let Some((_, directory)) = self.directory_or_known(daemon).await? else {
             return Ok(false);
         };
-        let mut roots = std::iter::once(&root).chain(caller.granted_reach());
+        let mut roots = std::iter::once(&root).chain(caller.granted_roots(question));
         Ok(roots.any(|root| reaches_in(&directory, root, id)))
     }
 

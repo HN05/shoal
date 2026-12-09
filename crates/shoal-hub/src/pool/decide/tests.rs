@@ -201,7 +201,8 @@ fn a_replay_vouches_for_the_priority_the_pool_gave_its_start() {
     use shoal_protocol::hub::routing::{Vouched, VouchedSpace};
     let caller = Vouched::Space(VouchedSpace {
         space: "coordinator".to_owned().into(),
-        everywhere: false,
+        reads_every_space: false,
+        controls_every_space: false,
         permissions: shoal_protocol::config::permissions::Permissions::of_mode(
             shoal_protocol::config::permissions::PermissionsConfig::KEY_DEFAULTS,
         ),

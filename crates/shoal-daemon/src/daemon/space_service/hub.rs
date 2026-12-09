@@ -1,5 +1,6 @@
 //! The hub, for the spaces: the spaces of other machines, moves and
 //! takeovers, and the packages the hub keeps.
+use shoal_daemon_base::callers::reach::Question;
 use std::path::Path;
 
 use anyhow::Result;
@@ -129,8 +130,9 @@ impl shoal_spaces::daemon::Hub for Manager {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
+        question: Question,
     ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.hub.reaches_elsewhere(self, caller, id))
+        Box::pin(self.hub.reaches_elsewhere(self, caller, id, question))
     }
 }
 

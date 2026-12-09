@@ -2,6 +2,7 @@
 //! records yet: it answers them from the pool's record, as the machine of a
 //! space would, for a caller whose scope reaches the space.
 use anyhow::{Result, ensure};
+use shoal_daemon_base::callers::reach::{Answer, Placement, Question, Stances};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     approvals::OutsideReach,
@@ -134,13 +135,13 @@ fn ensure_ahead_of_queue(caller: &Vouched) -> Result<()> {
 }
 
 /// Refuse a `priority` above the caller's own space's, which its machine
-/// vouches for, as a space's own machine refuses it. A scope that reaches
+/// vouches for, as a space's own machine refuses it. A caller that controls
 /// every space gives any.
 fn ensure_gives(caller: &Vouched, priority: shoal_protocol::priority::Priority) -> Result<()> {
     let Vouched::Space(vouched) = caller else {
         return Ok(());
     };
-    if vouched.everywhere {
+    if vouched.controls_every_space {
         return Ok(());
     }
     ensure!(
@@ -323,10 +324,10 @@ pub(super) fn ensure_nothing_below(state: &State, space: &SpaceId, checked: Chec
     Err(Refusal::new(Reason::UnsavedWork, message).into())
 }
 
-/// Refuse a caller whose scope does not reach the pooled space of `entry`:
-/// a space's process reaches it only through the space above it.
-/// A caller whose `control_any_space` permission is `propose` is answered with
-/// the reach it may ask approval for, as a space's own machine answers it.
+/// Refuse a caller that does not control the pooled space of `entry`: a
+/// space's process controls it only through the space above it. A caller
+/// whose `control_any_space` permission is `propose` is answered with the
+/// control it may ask approval for, as a space's own machine answers it.
 pub(super) fn ensure_reached(
     directory: &Directory,
     entry: &PoolEntry,
@@ -347,20 +348,21 @@ pub(super) fn ensure_reached(
     let reaches = |root: &shoal_ids::space_ids::SpaceId| {
         root == pooled || (through.iter()).any(|above| reaches_in(directory, root, above))
     };
-    let granted = (vouched.granted.iter().flat_map(|grant| &grant.reach)).any(reaches);
-    if vouched.everywhere || reaches(&vouched.space) || granted {
-        return Ok(None);
-    }
+    let placement = Placement {
+        own_subtree: reaches(&vouched.space),
+        ..Placement::granted(vouched.granted.as_deref(), |spaces| {
+            spaces.iter().any(reaches)
+        })
+    };
     let message = format!("space {space} is outside this space's scope");
-    if vouched.permissions.acting(PermissionKey::ControlAnySpace) == Acting::Propose {
-        return Ok(Some(Body::OutsideReach(OutsideReach {
-            spaces: vec![pooled.clone()],
-            message: format!(
-                "{message}; its control_any_space permission asks approval to reach it"
-            ),
-        })));
+    match Stances::vouched(vouched).answer(Question::Control, placement) {
+        Answer::Yes => Ok(None),
+        Answer::Ask(_) => {
+            let asking = OutsideReach::asking(Question::Control, pooled.clone(), &message);
+            Ok(Some(Body::OutsideReach(asking)))
+        }
+        Answer::No => Err(Refusal::new(Reason::NotFound, message).into()),
     }
-    Err(Refusal::new(Reason::NotFound, message).into())
 }
 
 #[cfg(test)]

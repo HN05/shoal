@@ -1,5 +1,6 @@
 //! The operations a request names, as its caller may reach them, and the
 //! reports of their workers, which the agents and spaces act on.
+use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
 use anyhow::{Result, ensure};
@@ -25,7 +26,13 @@ pub(in crate::daemon) async fn operation(
     if !entry.started_by(caller) {
         let message = "scoped processes can only follow operations their space started or that work in their own space or one below it";
         (manager.coordination)
-            .ensure_reaches_named(manager, caller, &entry.workspace, message.to_owned())
+            .ensure_reaches_named(
+                manager,
+                caller,
+                &entry.workspace,
+                message.to_owned(),
+                Question::Control,
+            )
             .await?;
     }
     Ok(entry)

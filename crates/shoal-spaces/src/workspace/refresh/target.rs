@@ -2,6 +2,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result, bail};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_refs::CommitId;
 
 use crate::workspace::copies::Source;
@@ -121,7 +122,14 @@ impl Spaces {
                 );
                 let coordination = daemon.coordination();
                 let at = daemon.coordination_daemon();
-                (coordination.ensure_reaches_named(at, caller, &source.id, message)).await?;
+                (coordination.ensure_reaches_named(
+                    at,
+                    caller,
+                    &source.id,
+                    message,
+                    Question::Control,
+                ))
+                .await?;
                 Ok(Target::Copy(source.id.clone()))
             }
             (None, None) => match self.removed_source_name(&workspace.id).await? {

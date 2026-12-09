@@ -5,6 +5,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::launches::{Launch, SpaceChoice, settling::SpacePurpose};
@@ -28,16 +29,18 @@ impl Spaces {
         launch: &Launch,
         caller: &Caller,
     ) -> Result<()> {
+        let in_workspace = launch.in_workspace.as_ref();
+        let fork_from = launch.fork_from.as_ref();
         let mut checks = vec![
-            named_space_reached(daemon, launch.in_workspace.as_ref(), caller).await,
+            named_space_reached(daemon, in_workspace, caller, Question::Control).await,
             self.named_copy_reached(daemon, launch, caller).await,
             named_parent_reached(daemon, launch, caller).await,
-            named_space_reached(daemon, launch.fork_from.as_ref(), caller).await,
+            named_space_reached(daemon, fork_from, caller, Question::Control).await,
         ];
         // The new space reads only spaces the caller reaches.
         for read in &launch.reads {
             let read = SpaceChoice::Space(read.clone());
-            checks.push(named_space_reached(daemon, Some(&read), caller).await);
+            checks.push(named_space_reached(daemon, Some(&read), caller, Question::Control).await);
         }
         OutsideReach::together(checks.into_iter().map(outside_only))
     }
@@ -107,7 +110,9 @@ impl Spaces {
         let visible = (coordination.visible_spaces(daemon.coordination_daemon(), caller)).await?;
         // A chat sees the workspace it is hosted in, which its scope does
         // not reach, so it starts in, copies and forks none of it.
-        let reached = (coordination.reached_spaces(daemon.coordination_daemon(), caller)).await?;
+        let reached =
+            (coordination.reached_spaces(daemon.coordination_daemon(), caller, Question::Control))
+                .await?;
         let spaces: Vec<_> = (visible.into_iter())
             .filter(|space| {
                 reached
@@ -225,17 +230,18 @@ async fn named_parent_reached(daemon: &dyn Daemon, launch: &Launch, caller: &Cal
     (coordination.parent_below(daemon.coordination_daemon(), caller, &mut parent)).await
 }
 
-/// Refuses the space `choice` names unless `caller`'s scope reaches it; a
-/// bare flag names one the start was made in.
+/// Refuses the space `choice` names unless `caller` answers yes to
+/// `question` for it; a bare flag names one the start was made in.
 async fn named_space_reached(
     daemon: &dyn Daemon,
     choice: Option<&SpaceChoice>,
     caller: &Caller,
+    question: Question,
 ) -> Result<()> {
     let Some(named) = choice.and_then(SpaceChoice::named) else {
         return Ok(());
     };
     let coordination = daemon.coordination();
-    let reached = coordination.reached_space(daemon.coordination_daemon(), caller, named);
+    let reached = coordination.reached_space(daemon.coordination_daemon(), caller, named, question);
     reached.await.map(drop)
 }

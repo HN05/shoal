@@ -1,7 +1,9 @@
-//! The spaces a scope reaches. Another machine vouches for its own callers'
-//! reach.
+//! Whether a caller reads and whether it controls a space, as
+//! [`Stances::answer`] decides from the daemon's state. Another machine
+//! vouches for its own callers' answers.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
+use shoal_daemon_base::callers::reach::{Answer, Placement, Question, Stances};
 use shoal_ids::space_ids::SpaceId;
 
 use super::{Caller, Requester};
@@ -10,39 +12,65 @@ use crate::model::Space;
 use shoal_protocol::approvals::OutsideReach;
 
 impl Coordination {
-    /// The space whose subtree `caller`'s scope reaches; none when it
-    /// reaches every space, as space 0's does, one whose `control_any_space`
-    /// permission is `direct`, and one whose command an approval let reach
+    /// What `caller` holds toward each question: the answers its machine
+    /// vouches for, else its `Requester` answers and its space's
+    /// permissions, which its mode resolves in the global config for a chat
+    /// without a repository.
+    pub async fn stances(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Stances> {
+        if let Some(vouched) = &caller.vouched {
+            return Ok(Stances::vouched(vouched));
+        }
+        let permissions = self.caller_permissions(daemon, caller, None).await?;
+        Ok(Stances::new(&permissions, |question| match question {
+            Question::Read => caller.reads_every_space(),
+            Question::Control => caller.controls_every_space(),
+        }))
+    }
+
+    /// The space whose subtree `caller` takes for `question`; none when it
+    /// takes every space, as space 0 does, one whose permission for the
+    /// question is `direct`, and one whose command an approval let take
     /// space 0, whose subtree is every space.
     pub async fn reach_root(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
+        question: Question,
     ) -> Result<Option<SpaceId>> {
-        if let Some(vouched) = &caller.vouched {
-            return Ok((!vouched.everywhere).then(|| caller.space_id.clone()));
+        let root = Placement::of_root(caller.granted.as_ref());
+        // A grant takes the spaces whatever the caller's permissions, which
+        // its space need not still hold.
+        if root.within(question) {
+            return Ok(None);
         }
-        let everywhere = caller.controls_every_space()
-            || caller.granted_reach().contains(&SpaceId::root())
-            || self.control_any_space(daemon, caller).await? == Acting::Direct;
+        let stances = self.stances(daemon, caller).await?;
+        let everywhere = stances.answer(question, root) == Answer::Yes;
         Ok((!everywhere).then(|| caller.space_id.clone()))
     }
 
-    /// `caller` without the spaces an approval let its command reach once its
-    /// `control_any_space` permission no longer proposes, as a config change
-    /// may revoke an approval's actions while its command runs.
+    /// `caller` without the spaces an approval let its command take for a
+    /// question once that question's permission no longer proposes, as a
+    /// config change may revoke an approval's actions while its command
+    /// runs.
     pub(super) async fn honoring_reach(
         &self,
         daemon: &dyn Daemon,
         mut caller: Caller,
     ) -> Result<Caller> {
-        if caller.granted_reach().is_empty()
-            || self.control_any_space(daemon, &caller).await? == Acting::Propose
-        {
+        let Some(grant) = &caller.granted else {
+            return Ok(caller);
+        };
+        let granted = |question| !grant.spaces(question).is_empty();
+        if !Question::ALL.into_iter().any(granted) {
             return Ok(caller);
         }
+        let stances = self.stances(daemon, &caller).await?;
         if let Some(grant) = &mut caller.granted {
-            grant.reach.clear();
+            for question in Question::ALL {
+                if stances.of(question).key != Acting::Propose {
+                    grant.spaces_mut(question).clear();
+                }
+            }
         }
         Ok(caller)
     }
@@ -54,113 +82,155 @@ impl Coordination {
         Ok(permissions.acting(PermissionKey::ControlAnySpace))
     }
 
-    /// Whether `caller`'s scope reaches the space `id`, through the spaces
-    /// above it on other machines too: below its own space, below a space
-    /// an approval of its command let it reach, or anywhere as its
-    /// `control_any_space` permission allows.
+    /// The answer to `question` for `caller` and the space `id`, through
+    /// the spaces above it on other machines too.
+    pub async fn answer(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        id: &SpaceId,
+        question: Question,
+    ) -> Result<Answer> {
+        // Its own subtree and its grants first, which take no permission.
+        let here = self.placement_here(caller, id).await?;
+        if here.within(question) {
+            return Ok(Answer::Yes);
+        }
+        let stances = self.stances(daemon, caller).await?;
+        let answer = stances.answer(question, here);
+        if answer == Answer::Yes {
+            return Ok(answer);
+        }
+        let elsewhere = self.placement_elsewhere(daemon, caller, id).await;
+        Ok(stances.answer(question, here.or(elsewhere)))
+    }
+
+    /// Where the space `id` lies for `caller` in this machine's tree.
+    async fn placement_here(&self, caller: &Caller, id: &SpaceId) -> Result<Placement> {
+        let mut placement = Placement {
+            own_subtree: self.within_subtree(&caller.space_id, id).await?,
+            ..Placement::default()
+        };
+        for question in Question::ALL {
+            for granted in caller.granted_spaces(question) {
+                if self.within_subtree(granted, id).await? {
+                    match question {
+                        Question::Read => placement.read_granted = true,
+                        Question::Control => placement.control_granted = true,
+                    }
+                }
+            }
+        }
+        Ok(placement)
+    }
+
+    /// Where the space `id` lies for `caller` through the spaces above it on
+    /// other machines.
+    async fn placement_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        id: &SpaceId,
+    ) -> Placement {
+        let ancestors = daemon.hub().ancestors_elsewhere(id).await;
+        Placement {
+            own_subtree: ancestors.contains(&caller.space_id),
+            ..Placement::granted(caller.granted.as_ref(), |spaces| {
+                spaces.iter().any(|granted| ancestors.contains(granted))
+            })
+        }
+    }
+
+    /// Whether `caller` answers yes to `question` for the space `id`.
     pub async fn reaches(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         id: &SpaceId,
+        question: Question,
     ) -> Result<bool> {
-        // Its own subtree first, which takes no permission to reach.
-        if caller.controls_every_space() || self.within_subtree(&caller.space_id, id).await? {
-            return Ok(true);
-        }
-        for granted in caller.granted_reach() {
-            if self.within_subtree(granted, id).await? {
-                return Ok(true);
-            }
-        }
-        let Some(root) = self.reach_root(daemon, caller).await? else {
-            return Ok(true);
-        };
-        let ancestors = daemon.hub().ancestors_elsewhere(id).await;
-        let mut roots = std::iter::once(&root).chain(caller.granted_reach());
-        Ok(roots.any(|root| ancestors.contains(root)))
+        Ok(self.answer(daemon, caller, id, question).await? == Answer::Yes)
     }
 
-    /// Refuse `caller` the space `selector` names unless its scope reaches
-    /// it, before it asks approval for an action there; none names no space.
+    /// Refuse `caller` the space `selector` names unless it answers yes to
+    /// `question` for it, before it asks approval for an action there; none
+    /// names no space.
     pub async fn ensure_selected_reached(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         selector: Option<&mut shoal_protocol::space_names::SpaceSelector>,
+        question: Question,
     ) -> Result<()> {
         match selector {
             Some(selector) => {
-                self.ensure_reaches(daemon, caller, &daemon.spaces().space(selector).await?)
-                    .await
+                let space = daemon.spaces().space(selector).await?;
+                self.ensure_reaches(daemon, caller, &space, question).await
             }
             None => Ok(()),
         }
     }
 
-    /// Refuse `caller` the `space` its scope does not reach.
+    /// Refuse `caller` the `space` it does not answer yes to `question` for.
     pub async fn ensure_reaches(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         space: &Space,
+        question: Question,
     ) -> Result<()> {
         let message = unreached(&space.label());
-        self.ensure_reaches_named(daemon, caller, &space.id, message)
+        self.ensure_reaches_named(daemon, caller, &space.id, message, question)
             .await
     }
 
     /// Refuse `caller` what needs the space `id`, saying `message`, unless
-    /// its scope reaches it: as one its command may ask to reach where its
-    /// `control_any_space` permission proposes.
+    /// it answers yes to `question` for it: as one its command may ask to
+    /// take where its permission for the question proposes.
     pub async fn ensure_reaches_named(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         id: &SpaceId,
         message: String,
+        question: Question,
     ) -> Result<()> {
-        match self.reaches(daemon, caller, id).await? {
-            true => Ok(()),
-            false => Err(self.outside_scope(daemon, caller, id, message).await?),
+        match self.answer(daemon, caller, id, question).await? {
+            Answer::Yes => Ok(()),
+            refused => Err(refusal(refused, question, id, message)),
         }
     }
 
-    /// The refusal, saying `message`, of what needs the space `id`, which
-    /// `caller`'s scope does not reach: one its command may ask to reach,
-    /// naming the space by ID, where its `control_any_space` permission is
-    /// `propose`.
+    /// The refusal, saying `message`, of what needs the space `id`, for
+    /// which `caller` does not answer yes to `question`: one its command
+    /// may ask to take, naming the space by ID, where its permission for
+    /// the question is `propose`.
     pub async fn outside_scope(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         id: &SpaceId,
         message: String,
+        question: Question,
     ) -> Result<anyhow::Error> {
-        Ok(match self.control_any_space(daemon, caller).await? {
-            Acting::Propose => OutsideReach {
-                spaces: vec![id.clone()],
-                message: format!(
-                    "{message}; its control_any_space permission asks approval to reach it"
-                ),
-            }
-            .into(),
-            Acting::Deny | Acting::Direct => anyhow::Error::msg(message),
-        })
+        let answer = self.answer(daemon, caller, id, question).await?;
+        Ok(refusal(answer, question, id, message))
     }
 
-    /// The IDs of this machine's spaces `caller`'s scope reaches, through
-    /// spaces on other machines too; none when it reaches every space.
+    /// The IDs of this machine's spaces for which `caller` answers yes to
+    /// `question`, through spaces on other machines too; none when it
+    /// answers yes for every space.
     pub async fn reached_spaces(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
+        question: Question,
     ) -> Result<Option<Vec<SpaceId>>> {
-        let Some(root) = self.reach_root(daemon, caller).await? else {
+        let Some(root) = self.reach_root(daemon, caller, question).await? else {
             return Ok(None);
         };
         let mut reached = Vec::new();
-        for root in std::iter::once(&root).chain(caller.granted_reach()) {
+        for root in std::iter::once(&root).chain(caller.granted_roots(question)) {
             reached.extend(self.subtree(root).await?);
             // This machine's spaces below it through spaces elsewhere.
             for below in daemon.hub().reached_through_elsewhere(root).await {
@@ -168,6 +238,15 @@ impl Coordination {
             }
         }
         Ok(Some(reached))
+    }
+}
+
+/// The refusal `answer` gives to `question` for the space `id`, saying
+/// `message`.
+fn refusal(answer: Answer, question: Question, id: &SpaceId, message: String) -> anyhow::Error {
+    match answer {
+        Answer::Ask(_) => OutsideReach::asking(question, id.clone(), &message).into(),
+        Answer::Yes | Answer::No => anyhow::Error::msg(message),
     }
 }
 

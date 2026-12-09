@@ -2,6 +2,8 @@ use super::*;
 use crate::config::permissions::{Acting, PermissionKey, PermissionsConfig};
 use crate::daemon::approvals::{Specification, Target, Undecided};
 use crate::daemon::test_support::{given_chat, manager, repository};
+use shoal_daemon_base::callers::reach::Question;
+use shoal_protocol::approvals::Asking;
 
 /// Space 0, which no lookup of spaces lists, is a space a command asks to
 /// reach as any other, as a top-level start or restore needs.
@@ -21,7 +23,10 @@ async fn a_command_asks_to_reach_space_zero() {
     let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
     let method = ApprovalMethod::AuthorizeReach {
         action: "shoal start --parent 0".into(),
-        spaces: vec![SpaceId::root()],
+        asking: vec![Asking {
+            question: Question::Control,
+            space: SpaceId::root(),
+        }],
     };
     let asked = handle(&manager, method, &Caller::of_space(lead.id)).await;
     let Err(error) = asked else {

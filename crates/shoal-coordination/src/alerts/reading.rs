@@ -1,5 +1,6 @@
 //! Reading and clearing alerts.
 use crate::{Coordination, daemon::Daemon};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::notifications::{chosen, merged};
 use shoal_daemon_base::permitted_actions::Action;
 use std::collections::{BTreeMap, HashSet};
@@ -49,8 +50,10 @@ impl Coordination {
             AlertsFor::Every => self.store.read(move |db| listed(db, None, unread_only)),
         };
         let user = self.reads_users_alerts(daemon, caller).await;
-        let reached: Option<HashSet<SpaceId>> =
-            (self.reached_spaces(daemon, caller).await?).map(|spaces| spaces.into_iter().collect());
+        let reached: Option<HashSet<SpaceId>> = (self
+            .reached_spaces(daemon, caller, Question::Control)
+            .await?)
+            .map(|spaces| spaces.into_iter().collect());
         let readable = |alert: &Alert| match &alert.recipient {
             None => user,
             Some(recipient) => reached
@@ -140,7 +143,8 @@ impl Coordination {
         }
         for space in spaces.keys() {
             ensure!(
-                self.reaches(daemon, caller, space).await?,
+                self.reaches(daemon, caller, space, Question::Control)
+                    .await?,
                 "scoped processes read only the alerts of their own space and those below it"
             );
         }

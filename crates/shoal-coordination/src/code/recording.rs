@@ -1,6 +1,7 @@
 //! Making a code reference from a path in a worktree, which the caller's
 //! scope must reach.
 use crate::{Coordination, daemon::Daemon};
+use shoal_daemon_base::callers::reach::Question;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
@@ -61,7 +62,7 @@ impl Coordination {
         caller: &Caller,
         id: &SpaceId,
     ) -> Result<bool> {
-        if self.reaches(daemon, caller, id).await? {
+        if self.reaches(daemon, caller, id, Question::Control).await? {
             return Ok(true);
         }
         Ok(daemon

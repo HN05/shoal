@@ -3,6 +3,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::launches::SpaceRepository;
 use shoal_daemon_base::Absent;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::Member;
@@ -105,7 +106,8 @@ impl Hub for Alone {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
+        question: Question,
     ) -> BoxFuture<'a, Result<bool>> {
-        Hub::reaches_elsewhere(&Absent, caller, id)
+        Hub::reaches_elsewhere(&Absent, caller, id, question)
     }
 }

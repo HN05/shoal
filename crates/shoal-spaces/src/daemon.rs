@@ -1,6 +1,7 @@
 //! What the spaces need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
 use shoal_core::execution::recovery::{Carried, LastSession, SavedEntry, StoppedAgent};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_store::among::Among;
 use shoal_store::{Read, State, Write};
@@ -963,6 +964,7 @@ pub trait Hub: Send + Sync {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
+        question: Question,
     ) -> BoxFuture<'a, Result<bool>>;
 }
 

@@ -91,17 +91,19 @@ pub async fn authorize(
     request(daemon, method).await
 }
 
-/// Let this process's command `action` reach the spaces `spaces`, outside
-/// its subtree, as its `control_any_space` permission allows: at once, after
-/// approval of each, or not at all. While an approval is pending, it fails
-/// with a request. The approvals return a scope token for the process's
-/// later requests, which reach those spaces.
+/// Let this process's command `action` read or control each space `asking`
+/// names, outside its subtree, as its permission for the question,
+/// `read_any_space` or `control_any_space`, allows: at once, after approval of each, or not
+/// at all. While an approval is pending, it fails with a request. The
+/// approvals return a scope token for the process's later requests, which
+/// reach those spaces.
 pub async fn authorize_reach(
     daemon: &impl Daemon,
     action: String,
-    spaces: Vec<shoal_ids::space_ids::SpaceId>,
+    asking: Vec<shoal_protocol::approvals::Asking>,
 ) -> Result<Option<shoal_protocol::scope_tokens::ScopeToken>> {
-    request(daemon, ApprovalMethod::AuthorizeReach { action, spaces }).await
+    let method = ApprovalMethod::AuthorizeReach { action, asking };
+    request(daemon, method).await
 }
 
 /// Whether the `push` permission holds back the push of `workspace`'s branch.

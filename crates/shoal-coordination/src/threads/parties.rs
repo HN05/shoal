@@ -1,6 +1,7 @@
 //! Who takes part in a thread and what each may do.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, ensure};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     space_names::SpaceSelector,
@@ -71,7 +72,10 @@ impl Coordination {
         parties.push(thread.space_id.clone());
         parties.extend(thread.opener_id().cloned());
         for party in &parties {
-            if self.reaches(daemon, caller, party).await? {
+            if self
+                .reaches(daemon, caller, party, Question::Control)
+                .await?
+            {
                 return Ok(true);
             }
         }
@@ -109,7 +113,10 @@ impl Coordination {
     ) -> Result<bool> {
         match (thread.held, thread.opener_id()) {
             (false, _) => Ok(true),
-            (true, Some(writer)) => self.reaches(daemon, caller, writer).await,
+            (true, Some(writer)) => {
+                self.reaches(daemon, caller, writer, Question::Control)
+                    .await
+            }
             // The user or Shoal writes it, whose comments the user alone
             // reads.
             (true, None) => Ok(caller.controls_every_space()),
@@ -132,7 +139,10 @@ impl Coordination {
             return Ok(Some(Side::Opener));
         }
         let reaches_holder = match &thread.holder {
-            Holder::Space(holder) => self.reaches(daemon, caller, &holder.id).await?,
+            Holder::Space(holder) => {
+                self.reaches(daemon, caller, &holder.id, Question::Control)
+                    .await?
+            }
             Holder::User => false,
         };
         if holds(caller, thread) || reaches_holder {

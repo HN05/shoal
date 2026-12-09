@@ -248,15 +248,30 @@ fn a_push_from_another_workspace_branch_is_another_push() {
 }
 
 fn outside(spaces: &[&SpaceId]) -> anyhow::Result<()> {
+    outside_under(Question::Control, spaces)
+}
+
+fn outside_under(question: Question, spaces: &[&SpaceId]) -> anyhow::Result<()> {
+    let asking = |space: &&SpaceId| Asking {
+        question,
+        space: (*space).clone(),
+    };
     Err(OutsideReach {
-        spaces: spaces.iter().map(|&id| id.clone()).collect(),
+        asking: spaces.iter().map(asking).collect(),
         message: "outside".into(),
     }
     .into())
 }
 
 fn spaces(result: anyhow::Result<()>) -> Option<Vec<SpaceId>> {
-    Some(result.err()?.downcast::<OutsideReach>().ok()?.spaces)
+    let refused = result.err()?.downcast::<OutsideReach>().ok()?;
+    Some(
+        refused
+            .asking
+            .into_iter()
+            .map(|asking| asking.space)
+            .collect(),
+    )
 }
 
 /// Two checks' refusals of outside spaces are one, naming each space once.
@@ -269,6 +284,29 @@ fn outside_refusals_join_together() {
         spaces(OutsideReach::together([Ok(()), outside(&[&a])])),
         Some(vec![a])
     );
+}
+
+/// Refusals under both questions are one, so the command asks for every
+/// approval before it uses any up; a space asked under both is asked
+/// under each.
+#[test]
+fn outside_refusals_join_under_every_question() {
+    let (a, b) = (SpaceId::generate(), SpaceId::generate());
+    let joined = OutsideReach::together([
+        outside_under(Question::Read, &[&a]),
+        outside_under(Question::Control, &[&b, &a]),
+    ]);
+    let refused = joined.unwrap_err().downcast::<OutsideReach>().unwrap();
+    let asked = |question, space: &SpaceId| Asking {
+        question,
+        space: space.clone(),
+    };
+    let expected = [
+        asked(Question::Read, &a),
+        asked(Question::Control, &b),
+        asked(Question::Control, &a),
+    ];
+    assert_eq!(refused.asking, expected);
 }
 
 /// A refusal no approval lets through wins over one to ask to reach.
@@ -295,16 +333,18 @@ fn a_check_alongside_others_keeps_its_value_or_joins_their_refusals() {
     assert_eq!(spaces(refused.map(drop)), Some(vec![b]));
 }
 
-/// A grant takes its key's actions, but never reach by `control_any_space`.
+/// A grant takes its key's actions, but never reach by `read_any_space` or
+/// `control_any_space`.
 #[test]
-fn a_grant_takes_its_key_but_never_control_any_space() {
+fn a_grant_takes_its_key_but_never_reach_as_a_whole() {
     let grant = |key| Grant {
         key: Some(key),
-        reach: Vec::new(),
+        ..Grant::default()
     };
     assert!(grant(PermissionKey::Merge).takes(PermissionKey::Merge));
     assert!(!grant(PermissionKey::Merge).takes(PermissionKey::Admin));
     assert!(!grant(PermissionKey::ControlAnySpace).takes(PermissionKey::ControlAnySpace));
+    assert!(!grant(PermissionKey::ReadAnySpace).takes(PermissionKey::ReadAnySpace));
 }
 
 #[test]

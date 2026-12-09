@@ -66,13 +66,14 @@ pub enum ApprovalMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repository: Option<crate::repository::Selector>,
     },
-    /// Let the caller's command `action` reach the spaces `spaces`,
-    /// outside the caller's subtree, with the spaces below each, as its
-    /// `control_any_space` permission allows. Once every one is approved, the
+    /// Let the caller's command `action` read or control each space
+    /// `asking` names, outside the caller's subtree, with the spaces below
+    /// it, as its permission for the question, `read_any_space` or
+    /// `control_any_space`, allows. Once every one is approved, the
     /// approvals grant a scope token for the requests the command sends.
     AuthorizeReach {
         action: String,
-        spaces: Vec<shoal_ids::space_ids::SpaceId>,
+        asking: Vec<crate::approvals::Asking>,
     },
     /// The push approval `key` started in `operation` has ended, failed
     /// with `failure` or done; a done push decides the request.

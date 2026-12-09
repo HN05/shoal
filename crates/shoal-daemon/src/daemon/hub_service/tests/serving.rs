@@ -35,7 +35,8 @@ async fn concurrent_forwarded_requests_of_one_space_are_each_decided_by_their_ow
         let given = PermissionsConfig::assigned(&[format!("push={push}")]);
         Vouched::Space(VouchedSpace {
             space: space.clone(),
-            everywhere: false,
+            reads_every_space: false,
+            controls_every_space: false,
             permissions: permissions.given(&given.unwrap()),
             granted: None,
             read_only: false,
@@ -104,7 +105,8 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
     let repository = Some(&daemon.repository.id);
     let caller = Vouched::Space(VouchedSpace {
         space: workspace.id.clone(),
-        everywhere: false,
+        reads_every_space: false,
+        controls_every_space: false,
         permissions: manager
             .coordination
             .space_permissions(&**manager, &workspace.id, repository)

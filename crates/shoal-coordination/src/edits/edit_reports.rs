@@ -2,6 +2,7 @@
 //! which make an edit an agent's command made to the same file while it
 //! ran mixed, since either may have made it.
 use crate::{Coordination, daemon::Daemon};
+use shoal_daemon_base::callers::reach::Question;
 use std::path::PathBuf;
 
 use anyhow::{Result, ensure};
@@ -27,7 +28,8 @@ impl Coordination {
                 continue;
             };
             ensure!(
-                self.reaches(daemon, caller, &workspace.id).await?,
+                self.reaches(daemon, caller, &workspace.id, Question::Control)
+                    .await?,
                 "{} is in workspace {}, which your scope does not reach",
                 path.display(),
                 workspace.name

@@ -63,7 +63,8 @@ async fn a_granted_reach_reaches_the_granted_workspace_s_branch() {
         execution: None,
         granted: Some(shoal_protocol::approvals::Grant {
             key: None,
-            reach: vec![granted.id.clone()],
+            control: vec![granted.id.clone()],
+            read: Vec::new(),
         }),
         access: Access::Full,
         vouched: None,

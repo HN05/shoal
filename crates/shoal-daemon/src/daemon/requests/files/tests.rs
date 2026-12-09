@@ -268,7 +268,8 @@ async fn a_removed_top_level_space_s_files_take_a_grant_of_space_zero() {
     let granted = Caller {
         granted: Some(shoal_protocol::approvals::Grant {
             key: None,
-            reach: vec![shoal_ids::space_ids::SpaceId::root()],
+            control: vec![shoal_ids::space_ids::SpaceId::root()],
+            read: Vec::new(),
         }),
         ..own
     };

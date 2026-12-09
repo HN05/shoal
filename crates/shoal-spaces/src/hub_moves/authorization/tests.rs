@@ -37,7 +37,8 @@ async fn vouched_admin(manager: &Fixture, like: &SpaceId, admin: Acting) -> Call
     let space = SpaceId::generate();
     let vouched = VouchedSpace {
         space: space.clone(),
-        everywhere: true,
+        reads_every_space: true,
+        controls_every_space: true,
         permissions: permissions.given(&admin),
         granted: None,
         read_only: false,

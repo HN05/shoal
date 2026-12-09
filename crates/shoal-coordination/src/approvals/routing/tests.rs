@@ -1,3 +1,4 @@
+use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
@@ -39,8 +40,9 @@ impl Hub for Far {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
+        question: Question,
     ) -> BoxFuture<'a, Result<bool>> {
-        Alone.reaches_elsewhere(caller, id)
+        Alone.reaches_elsewhere(caller, id, question)
     }
 
     fn deciders_elsewhere<'a>(

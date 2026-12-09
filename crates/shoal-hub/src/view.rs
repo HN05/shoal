@@ -1,5 +1,6 @@
 //! What a machine's callers see of the hub's directory.
 use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::reach::Question;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, anyhow};
@@ -24,13 +25,17 @@ impl Hub {
         // Callers list live spaces; only routing reads where removed ones'
         // records and files are kept.
         directory.kept.clear();
-        if let Some(root) = daemon.scopes().reach_root(caller).await? {
+        if let Some(root) = daemon
+            .scopes()
+            .reach_root(caller, Question::Control)
+            .await?
+        {
             let reached = daemon.spaces().spaces_within(Some(&root)).await?;
             let mut reached: HashSet<SpaceId> = reached.into_iter().map(|space| space.id).collect();
             // The spaces an approval of its command let it reach, wherever
             // they run, with this machine's below them, through which the
             // other machines' below those are reached.
-            for granted in caller.granted_reach() {
+            for granted in caller.granted_roots(Question::Control) {
                 reached.insert(granted.clone());
                 let below = daemon.spaces().spaces_within(Some(granted)).await?;
                 reached.extend(below.into_iter().map(|space| space.id));

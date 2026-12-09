@@ -63,7 +63,8 @@ fn task() -> PooledTask {
 fn vouched(space: &str) -> Vouched {
     Vouched::Space(VouchedSpace {
         space: SpaceId::from(space.to_owned()),
-        everywhere: false,
+        reads_every_space: false,
+        controls_every_space: false,
         permissions: shoal_protocol::config::permissions::Permissions::of_mode(
             shoal_protocol::config::permissions::PermissionsConfig::KEY_DEFAULTS,
         ),
@@ -233,7 +234,7 @@ fn a_scoped_caller_gives_a_pooled_space_at_most_its_own_priority() {
 /// A master session's scope reaches every space, so it gives any priority,
 /// as it does to a recorded space.
 #[test]
-fn a_scope_that_reaches_every_space_gives_a_pooled_space_any_priority() {
+fn a_caller_that_controls_every_space_gives_a_pooled_space_any_priority() {
     use shoal_protocol::priority::Priority;
     let space = SpaceSelector::Number(7.into());
     let set = Operation::Queue(QueueMethod::SetPriority {
@@ -243,7 +244,7 @@ fn a_scope_that_reaches_every_space_gives_a_pooled_space_any_priority() {
     let Vouched::Space(mut master) = vouched("master") else {
         unreachable!()
     };
-    master.everywhere = true;
+    master.controls_every_space = true;
     let given = command(&set, &space, &Vouched::Space(master));
     assert!(matches!(
         given,

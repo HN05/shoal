@@ -269,27 +269,48 @@ an action only where it holds that action's key at `"direct"`. A key an
 
 ### Reaching any space
 
-Reaching spaces outside a space's own subtree is the key
-`control_any_space`, which any mode can hold. Scope is then no special case beside the tree: what a space
-reaches follows from its place and its permissions, never from its kind.
+The daemon asks two questions of a caller and a space: whether the caller
+reads it, seeing the space and what it holds, and whether it controls it,
+acting on the space and changing it. A caller reads and controls its own
+subtree. A caller that controls a space reads it. Beyond its subtree, a key
+answers each question, and any mode can hold either. Scope is then no special
+case beside the tree: what a space reads and controls follows from its place
+and its permissions, never from its kind.
 
-- `"direct"` lets the space act on every space as it acts on those below it.
-- `"propose"` lets a command ask to reach the space outside its subtree that
-  it names, as every key's approval binds a command.
-- `"deny"`, the default, keeps it to its subtree.
+- `read_any_space` decides what it reads. It is `"direct"` in every mode,
+  space 0's `root` included, and `"deny"` only in the `system` mode, which
+  holds every key at its narrowest.
+- `control_any_space` decides what it controls. It is `"deny"` by default.
+
+Each key takes the same values:
+
+- `"direct"` lets the space read, or act on, every space as those below it.
+- `"propose"` lets a command ask to read, or to control, the space outside its
+  subtree that it names, as every key's approval binds a command.
+- `"deny"` keeps it to its subtree.
+
+One pure decision answers both questions from where the space lies, the
+caller's grants, the keys' values and whether the caller, as the root does,
+reads or controls every space. The machine that owns a space answers a
+request another machine forwards with the same decision, from the answers and
+grants that machine vouches for.
 
 Under `"propose"`, the daemon refuses a request or a lookup that names such
-spaces as ones to ask to reach, naming each by ID. The CLI then asks to reach
-them with its command line. Each approval binds that command and one space's
-ID, never its number, which may name another space later. A request that names
-several such spaces uses up no approval until each is approved, so a rerun
-never asks again for one of them. Together they grant a scope token whose
-requests reach those spaces and the spaces below them, on any machine, while
-`control_any_space` still proposes, and the refused request goes again under it. Lists show only the subtree, since a list names no space to ask about.
+spaces as ones to ask about, naming each by ID and the key it asks under. The
+CLI then asks under that key with its command line. Each approval binds that
+command, the key and one space's ID, never its number, which may name another
+space later. A request that names several such spaces uses up no approval
+until each is approved, so a rerun never asks again for one of them. Together
+they grant a scope token whose requests read, or control, those spaces and the
+spaces below them, on any machine, while the key still proposes, and the
+refused request goes again under it. Lists show only the subtree, since a list
+names no space to ask about.
 
-A parent caps it as it caps every key, so a child of a space that reaches only
-its subtree never reaches further. Space 0's `root` mode holds it at
-`"direct"`, and so does `orchestrate`.
+Every check of an existing request asks the control question.
+
+A parent caps each key as it caps every key, so a child of a space that
+reaches only its subtree never reaches further. Space 0's `root` mode holds
+both keys at `"direct"`, and so does `orchestrate`.
 
 ### Where the checks run
 

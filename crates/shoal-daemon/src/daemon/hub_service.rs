@@ -1,5 +1,6 @@
 //! What the hub needs of the rest of the daemon, which [`Manager`] gives
 //! it.
+use shoal_daemon_base::callers::reach::Question;
 use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -205,8 +206,12 @@ impl Signals for Manager {
 }
 
 impl Scopes for Manager {
-    fn reach_root<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Box::pin(self.coordination.reach_root(self, caller))
+    fn reach_root<'a>(
+        &'a self,
+        caller: &'a Caller,
+        question: Question,
+    ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
+        Box::pin(self.coordination.reach_root(self, caller, question))
     }
 }
 

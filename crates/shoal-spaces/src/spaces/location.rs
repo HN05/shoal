@@ -2,6 +2,7 @@
 //! where those a request names run.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use shoal_daemon_base::callers::reach::Question;
 use std::collections::{HashSet, VecDeque};
 
 use anyhow::{Context as _, Result};
@@ -115,7 +116,13 @@ impl Spaces {
         let Ok(space) = self.space(selector).await else {
             return Ok(None);
         };
-        let refused = coordination.outside_scope(at, caller, &space.id, unreached(selector));
+        let refused = coordination.outside_scope(
+            at,
+            caller,
+            &space.id,
+            unreached(selector),
+            Question::Control,
+        );
         Ok(Some(refused.await?))
     }
 
@@ -137,7 +144,14 @@ impl Spaces {
         let Ok(found) = self.space_anywhere(daemon, selector).await else {
             return Ok(self.missing_space(selector).await);
         };
-        (coordination.outside_scope(at, caller, found.id(), unreached(selector))).await
+        (coordination.outside_scope(
+            at,
+            caller,
+            found.id(),
+            unreached(selector),
+            Question::Control,
+        ))
+        .await
     }
 
     /// With `machines`, every space of those joined machines. With `below`,
@@ -187,7 +201,7 @@ impl Spaces {
             match self.locate_space(daemon, caller, selector).await {
                 Ok(space) => located.push(space),
                 Err(error) => match (error.downcast::<OutsideReach>(), &mut outside) {
-                    (Ok(refused), Some(all)) => all.spaces.extend(refused.spaces),
+                    (Ok(refused), Some(all)) => all.join(refused),
                     (Ok(refused), None) => outside = Some(refused),
                     (Err(error), _) => return Err(error),
                 },

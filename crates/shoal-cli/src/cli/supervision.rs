@@ -4,7 +4,7 @@ use crate::{
     client::connection::{CommandPaths, Reaching, Supervision},
     daemon_owner,
 };
-use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::{paths::Paths, processes::Identity, scope_tokens::ScopeToken};
 
 pub struct Command;
@@ -28,12 +28,13 @@ impl Supervision for Command {
         &'a self,
         paths: &'a Paths,
         scope: Option<ScopeToken>,
-        spaces: &'a [SpaceId],
+        outside: &'a OutsideReach,
     ) -> Reaching<'a> {
         Box::pin(async move {
             let paths = CommandPaths::new(paths.clone(), scope);
             let command = crate::cli::commands::authorization::command_line();
-            crate::client::approvals::authorize_reach(&paths, command, spaces.to_vec()).await
+            let asking = outside.asking.clone();
+            crate::client::approvals::authorize_reach(&paths, command, asking).await
         })
     }
 }

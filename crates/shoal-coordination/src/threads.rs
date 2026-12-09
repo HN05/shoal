@@ -5,6 +5,7 @@ use crate::{
     daemon::{Daemon, Records},
 };
 use anyhow::{Context as _, Result, bail, ensure};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::Member,
@@ -101,7 +102,9 @@ impl Coordination {
                 }
                 // A severity starts a review only of a space the caller's
                 // scope reaches, whose work it may review.
-                let reached = self.reaches(daemon, caller, located.id()).await?;
+                let reached = self
+                    .reaches(daemon, caller, located.id(), Question::Control)
+                    .await?;
                 let target = ThreadSpace::located(located);
                 Opened {
                     upward: !reached,

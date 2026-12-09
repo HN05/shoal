@@ -1,5 +1,6 @@
 //! The daemon's answers to [`ThreadMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
@@ -272,7 +273,7 @@ impl Scoped for ThreadMethod {
                 *to = SpaceSelector::id(
                     &manager
                         .coordination
-                        .reached_space(manager, caller, to)
+                        .reached_space(manager, caller, to, Question::Control)
                         .await?,
                 );
                 None

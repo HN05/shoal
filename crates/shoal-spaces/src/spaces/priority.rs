@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
@@ -105,7 +106,7 @@ impl Spaces {
     ) -> Result<Option<Priority>> {
         let Some(root) = daemon
             .coordination()
-            .reach_root(daemon.coordination_daemon(), caller)
+            .reach_root(daemon.coordination_daemon(), caller, Question::Control)
             .await?
         else {
             return Ok(priority);

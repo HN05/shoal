@@ -1,5 +1,6 @@
 //! The branches whose CI runs a scoped caller acts on.
 use anyhow::{Context, Result, ensure};
+use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_git::{self as git, default_branch::DefaultBranchLookup};
 use shoal_ids::repository_ids::RepositoryId;
@@ -35,18 +36,18 @@ impl Links {
 }
 
 /// Whether `branch` of `repository` is its default branch or the branch of
-/// a workspace there that `caller`'s scope reaches, a space an approval of
-/// its command let it reach among them.
+/// a workspace there that `caller` controls, a space an approval of its
+/// command let it control among them.
 pub async fn branch_in_reach(
     daemon: &dyn Daemon,
     caller: &Caller,
     repository: &RepositoryId,
     branch: &str,
 ) -> Result<bool> {
-    let root = daemon.scope().reach_root(caller).await?;
+    let root = daemon.scope().control_root(caller).await?;
     let mut workspaces = daemon.spaces().workspaces_within(root.as_ref()).await?;
     if root.is_some() {
-        for granted in caller.granted_reach() {
+        for granted in caller.granted_roots(Question::Control) {
             workspaces.extend(daemon.spaces().workspaces_within(Some(granted)).await?);
         }
     }

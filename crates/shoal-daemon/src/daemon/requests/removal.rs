@@ -1,5 +1,6 @@
 //! The daemon's answers to [`RemovalMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
+use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -500,7 +501,12 @@ impl Scoped for RemovalMethod {
             // the command asks to reach both at once.
             RemovalMethod::AbsorbSpace(absorb) => {
                 let into = (manager.coordination)
-                    .ensure_selected_reached(manager, caller, absorb.into.as_mut())
+                    .ensure_selected_reached(
+                        manager,
+                        caller,
+                        absorb.into.as_mut(),
+                        Question::Control,
+                    )
                     .await;
                 const ABSORB: &str = "scoped processes absorb only the spaces below their own";
                 let absorbed = (manager.coordination)
@@ -700,7 +706,7 @@ async fn administer<'a>(
     };
     manager
         .coordination
-        .ensure_selected_reached(manager, caller, administered(method))
+        .ensure_selected_reached(manager, caller, administered(method), Question::Control)
         .await?;
     let repository = match (administered(method), repository) {
         (Some(space), None) => {

@@ -93,7 +93,7 @@ async fn refusal(
     }
     if let Some(space) = &branch.space
         && space.state == SpaceWork::Active
-        && !daemon.scope().reaches(caller, &space.id).await?
+        && !daemon.scope().controls(caller, &space.id).await?
     {
         let (number, space) = (space.number, &space.name);
         return Ok(Some(format!(

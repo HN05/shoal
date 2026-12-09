@@ -22,6 +22,7 @@ use crate::{
         create::{NewIssue, NewPull},
     },
     item_numbers::ItemNumber,
+    reach::Question,
     resources::{Definition, LockMode, RepositoryView, Scope},
     sim::Profile,
 };
@@ -305,18 +306,40 @@ pub struct Grant {
     /// The permission whose actions it takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<PermissionKey>,
-    /// The spaces outside the requester's subtree it reaches, with the spaces
-    /// below each, as a `control_any_space` approval bound to each lets it.
+    /// The spaces outside the requester's subtree it reads, with the spaces
+    /// below each, as a `read_any_space` approval bound to each lets it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub reach: Vec<SpaceId>,
+    pub read: Vec<SpaceId>,
+    /// The spaces outside the requester's subtree it controls, with the
+    /// spaces below each, as a `control_any_space` approval bound to each
+    /// lets it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub control: Vec<SpaceId>,
 }
 
 impl Grant {
-    /// Whether it takes the actions `key` governs. A grant reaches a space
-    /// outside the subtree only by its ID in `reach`, never by
-    /// `control_any_space`.
+    /// Whether it takes the actions `key` governs. A grant takes a space
+    /// outside the subtree only by its ID in the list of its question,
+    /// never by `read_any_space` or `control_any_space` as a whole.
     pub fn takes(&self, key: PermissionKey) -> bool {
-        key != PermissionKey::ControlAnySpace && self.key == Some(key)
+        Question::of_key(key).is_none() && self.key == Some(key)
+    }
+
+    /// The spaces outside the requester's subtree it lets the command take
+    /// for `question`.
+    pub fn spaces(&self, question: Question) -> &[SpaceId] {
+        match question {
+            Question::Read => &self.read,
+            Question::Control => &self.control,
+        }
+    }
+
+    /// [`Self::spaces`], to change.
+    pub fn spaces_mut(&mut self, question: Question) -> &mut Vec<SpaceId> {
+        match question {
+            Question::Read => &mut self.read,
+            Question::Control => &mut self.control,
+        }
     }
 }
 
@@ -888,13 +911,21 @@ impl fmt::Display for Undecided {
 
 impl std::error::Error for Undecided {}
 
-/// The refusal of the spaces outside the caller's subtree that a request names,
-/// which its `control_any_space` permission of `propose` lets its command ask
-/// to reach.
+/// A space outside the caller's subtree that a refused request names, which
+/// its command may ask approval to read or to control, as `question` says.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub struct Asking {
+    pub question: Question,
+    /// The space by ID, which the approval binds.
+    pub space: SpaceId,
+}
+
+/// The refusal of the spaces outside the caller's subtree that a request
+/// names, which the caller's permission for each question, `read_any_space`
+/// or `control_any_space` at `propose`, lets its command ask to take.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OutsideReach {
-    /// The spaces, by ID, each of which an approval binds.
-    pub spaces: Vec<SpaceId>,
+    pub asking: Vec<Asking>,
     pub message: String,
 }
 
@@ -907,23 +938,39 @@ impl fmt::Display for OutsideReach {
 impl std::error::Error for OutsideReach {}
 
 impl OutsideReach {
+    /// The refusal of the space `space`, saying `message`, whose `question`
+    /// the caller's permission for it asks approval to take.
+    pub fn asking(question: Question, space: SpaceId, message: &str) -> Self {
+        let key = question.key();
+        Self {
+            asking: vec![Asking { question, space }],
+            message: format!("{message}; its {key} permission asks approval to reach it"),
+        }
+    }
+
     /// The outcome of the checks of one request: their refusals of outside
-    /// spaces as one, so that its command asks to reach every such space
-    /// together, else another refusal, which no approval lets through.
+    /// spaces as one, under whichever question each asks, so that its
+    /// command asks for every approval before it uses any up, else another
+    /// refusal, which no approval lets through.
     pub fn together(checks: impl IntoIterator<Item = anyhow::Result<()>>) -> anyhow::Result<()> {
         let mut outside: Option<Self> = None;
         for refused in checks.into_iter().filter_map(Result::err) {
             let refused = refused.downcast::<Self>()?;
             match &mut outside {
-                Some(all) => {
-                    let new = refused.spaces.into_iter();
-                    let new: Vec<_> = new.filter(|space| !all.spaces.contains(space)).collect();
-                    all.spaces.extend(new);
-                }
+                Some(all) => all.join(refused),
                 None => outside = Some(refused),
             }
         }
         outside.map_or(Ok(()), |outside| Err(outside.into()))
+    }
+
+    /// Add what `other` asks to this refusal, once each.
+    pub fn join(&mut self, other: Self) {
+        for asking in other.asking {
+            if !self.asking.contains(&asking) {
+                self.asking.push(asking);
+            }
+        }
     }
 
     /// The value of `check` once the `others` of its request pass too, else

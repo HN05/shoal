@@ -387,7 +387,7 @@ async fn is_live(
     }
     // A PR's reviewer may lie outside a scoped caller's scope, which
     // never wakes or moves it.
-    daemon.scope().reaches(caller, &row.reviewer).await
+    daemon.scope().controls(caller, &row.reviewer).await
 }
 
 /// The space a new reviewer of `subject` goes below: the workspace whose
@@ -431,7 +431,7 @@ async fn subject(daemon: &dyn Daemon, caller: &Caller, target: &RequestTarget) -
     let reviewed = daemon.spaces().pull_owner(&repository, &pull).await?;
     if let Some(owner) = &reviewed {
         ensure!(
-            daemon.scope().reaches(caller, &owner.id).await?,
+            daemon.scope().controls(caller, &owner.id).await?,
             "{} owns PR {}, which your scope does not reach; ask its coordinator for its review",
             owner.name,
             pull.number

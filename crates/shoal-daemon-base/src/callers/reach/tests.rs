@@ -175,3 +175,34 @@ fn an_answer_asks_only_under_its_own_questions_key_where_that_key_proposes() {
         }
     }
 }
+
+/// Whether `stances` answers yes to `question` for every space, which
+/// `granted` may let the command take through space 0.
+fn everywhere(stances: Stances, question: Question, granted: Option<&Grant>) -> bool {
+    stances.answer(question, Placement::of_root(granted)) == Answer::Yes
+}
+
+#[test]
+fn a_grant_of_space_zero_answers_yes_everywhere_for_its_question() {
+    let stances = scoped(Acting::Propose, Acting::Propose);
+    let read = Grant {
+        read: vec![SpaceId::root()],
+        ..Grant::default()
+    };
+    assert!(everywhere(stances, Question::Read, Some(&read)));
+    assert!(!everywhere(stances, Question::Control, Some(&read)));
+    let control = Grant {
+        control: vec![SpaceId::root()],
+        ..Grant::default()
+    };
+    assert!(everywhere(stances, Question::Read, Some(&control)));
+    assert!(everywhere(stances, Question::Control, Some(&control)));
+    assert!(!everywhere(stances, Question::Read, None));
+}
+
+#[test]
+fn a_direct_key_answers_yes_everywhere_for_its_question() {
+    let stances = scoped(Acting::Direct, Acting::Deny);
+    assert!(everywhere(stances, Question::Read, None));
+    assert!(!everywhere(stances, Question::Control, None));
+}

@@ -265,10 +265,11 @@ discarded has none, until another starts there.
 
 ### Scope through the tree
 
-A scope reaches its space and every space below it. Space 0's, the root's,
-reaches every space, and so does one whose
-[`control_any_space`](permissions.md#reaching-any-space) permission is
-`direct`. One operation names the spaces a scope reaches, for every check.
+A space's process reads and controls its space and every space below it.
+Space 0's, the root's, reads and controls every space. Beyond its subtree,
+the [`read_any_space`](permissions.md#reaching-any-space) permission decides
+what it reads, and `control_any_space` what it controls. One decision answers
+both questions for every check, here and on the machine that owns a space.
 
 The CLI resolves a scoped command, a workspace's or a chat's, to the workspace
 below whose directory it runs in, else to its own space. A chat's agent that

@@ -1,5 +1,6 @@
 //! The logs requests read, a space's or Shoal's own, within the caller's
 //! scope.
+use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::permitted_actions::Action;
 
 use anyhow::Result;
@@ -71,11 +72,20 @@ impl Manager {
             .nearest_existing(&id)
             .await?
             .unwrap_or_else(SpaceId::root);
-        if !self.coordination.reaches(self, caller, &reached).await? {
+        if !self
+            .coordination
+            .reaches(self, caller, &reached, Question::Control)
+            .await?
+        {
             let refusal =
                 "workspace processes can only read the logs of their own space and those below it";
-            let refused =
-                (self.coordination).outside_scope(self, caller, &reached, refusal.to_owned());
+            let refused = (self.coordination).outside_scope(
+                self,
+                caller,
+                &reached,
+                refusal.to_owned(),
+                Question::Control,
+            );
             return Err(refused.await?);
         }
         *selector = SpaceSelector::id(&id);

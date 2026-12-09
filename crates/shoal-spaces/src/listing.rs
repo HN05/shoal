@@ -3,6 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
@@ -69,7 +70,7 @@ impl Spaces {
     ) -> Result<Vec<Space>> {
         if daemon
             .coordination()
-            .reach_root(daemon.coordination_daemon(), caller)
+            .reach_root(daemon.coordination_daemon(), caller, Question::Control)
             .await?
             .is_some()
         {

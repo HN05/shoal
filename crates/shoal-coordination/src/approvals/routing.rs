@@ -3,6 +3,7 @@
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::Connection;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_store::transitions::Transition;
 use shoal_store::tree::TrackedAgents;
@@ -359,7 +360,9 @@ impl Coordination {
     ) -> Result<bool> {
         if request.space_id == caller.space_id
             || request.space_removed
-            || !self.reaches(daemon, caller, &request.space_id).await?
+            || !self
+                .reaches(daemon, caller, &request.space_id, Question::Control)
+                .await?
         {
             return Ok(false);
         }
@@ -504,7 +507,7 @@ impl Coordination {
     ) -> Result<()> {
         let original = self.show_approval(number).await?;
         ensure!(
-            self.reaches(daemon, coordinator, &original.space_id)
+            self.reaches(daemon, coordinator, &original.space_id, Question::Control)
                 .await?,
             "approval request {number} is not this space's or below it; deny the duplicate with --reason or pass it up"
         );

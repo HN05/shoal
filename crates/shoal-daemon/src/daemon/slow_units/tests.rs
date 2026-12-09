@@ -61,7 +61,8 @@ async fn vouched_for(manager: &Manager, id: &SpaceId) -> Caller {
         .unwrap();
     let vouched = VouchedSpace {
         space: id.clone(),
-        everywhere: false,
+        reads_every_space: false,
+        controls_every_space: false,
         permissions,
         granted: None,
         read_only: false,

@@ -7,6 +7,7 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::Requester;
+use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
@@ -88,7 +89,11 @@ pub(in crate::daemon) async fn confine_target(
     }
     let space = manager.spaces.space(target).await?;
     let id = space.id.to_owned();
-    if !manager.coordination.reaches(manager, caller, &id).await? {
+    if !manager
+        .coordination
+        .reaches(manager, caller, &id, Question::Control)
+        .await?
+    {
         let read = manager.spaces.read_spaces(&caller.space_id).await?;
         let refusal = match (read.contains(&id), reads) {
             (true, true) => None,
@@ -96,9 +101,13 @@ pub(in crate::daemon) async fn confine_target(
             (false, _) => Some(unreached(&space.label())),
         };
         if let Some(refusal) = refusal {
-            let refused = manager
-                .coordination
-                .outside_scope(manager, caller, &id, refusal);
+            let refused = manager.coordination.outside_scope(
+                manager,
+                caller,
+                &id,
+                refusal,
+                Question::Control,
+            );
             return Err(refused.await?);
         }
     }
@@ -208,6 +217,6 @@ pub(super) async fn inspect_owner(
 ) -> Result<()> {
     let message = format!("workspace processes inspect only {kind} in their workspace tree");
     (manager.coordination)
-        .ensure_reaches_named(manager, caller, workspace, message)
+        .ensure_reaches_named(manager, caller, workspace, message, Question::Control)
         .await
 }

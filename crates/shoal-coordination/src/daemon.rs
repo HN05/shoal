@@ -1,5 +1,6 @@
 //! What coordination needs of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
+use shoal_daemon_base::callers::reach::Question;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
@@ -236,6 +237,7 @@ pub trait Hub: Send + Sync {
         &'a self,
         caller: &'a Caller,
         id: &'a SpaceId,
+        question: Question,
     ) -> BoxFuture<'a, Result<bool>>;
 
     /// The spaces on the machines above that decide the requests of the

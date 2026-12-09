@@ -22,21 +22,25 @@ pub enum Vouched {
 }
 
 /// A space's process whose request its machine forwards, with what the
-/// owning machine needs to decide it as that space's: the reach of its
-/// scope and its effective permissions there.
+/// owning machine needs to decide it as that space's: what it reads and
+/// controls, and its effective permissions there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct VouchedSpace {
     pub space: SpaceId,
-    /// Whether its scope reaches every space, as one's whose
-    /// `control_any_space` permission is `direct` does.
-    pub everywhere: bool,
+    /// Whether it reads every space, as one whose `read_any_space`
+    /// permission is `direct` does.
+    pub reads_every_space: bool,
+    /// Whether it controls every space, as one whose `control_any_space`
+    /// permission is `direct` does.
+    pub controls_every_space: bool,
     /// Its effective permissions, as its machine computes them in its own
     /// repository, or for a chat without one in the global config.
     pub permissions: Permissions,
     /// What approvals let its command take: the actions of a permission,
-    /// and the spaces outside its subtree it reaches.
+    /// and the spaces outside its subtree it reads and controls.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub granted: Option<crate::approvals::Grant>,
+    /// Boxed, as it keeps [`Vouched`] small.
+    pub granted: Option<Box<crate::approvals::Grant>>,
     /// It only reads, as the gate's runs do.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read_only: bool,

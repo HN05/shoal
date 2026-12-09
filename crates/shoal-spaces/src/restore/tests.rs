@@ -1097,7 +1097,8 @@ async fn a_top_level_chat_restores_only_with_permissions_the_caller_holds() {
     let reaching = Caller {
         granted: Some(shoal_protocol::approvals::Grant {
             key: None,
-            reach: vec![SpaceId::root()],
+            control: vec![SpaceId::root()],
+            read: Vec::new(),
         }),
         ..Caller::of_space(manager.chat("lead", "chat", Some(&repo), None).await.id)
     };

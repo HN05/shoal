@@ -1,5 +1,6 @@
 //! What the hub needs of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
+use shoal_daemon_base::callers::reach::Question;
 use shoal_store::{Write, tree::OwnAgents};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -127,8 +128,13 @@ pub trait Signals: Send + Sync {
 /// The scopes of the callers whose requests the hub forwards.
 #[interface]
 pub trait Scopes: Send + Sync {
-    /// The space whose tree `caller`'s scope covers, none for the user.
-    fn reach_root<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<SpaceId>>>;
+    /// The space whose subtree `caller` takes for `question`, none for one
+    /// that takes every space, as the user does.
+    fn reach_root<'a>(
+        &'a self,
+        caller: &'a Caller,
+        question: Question,
+    ) -> BoxFuture<'a, Result<Option<SpaceId>>>;
 }
 
 /// The agents of this machine.
