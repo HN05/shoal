@@ -46,13 +46,14 @@ With swap, the kernel keeps `MemAvailable` just short of any threshold while
 swap fills and the machine thrashes. A threshold on it thus triggers with the
 OOM kill, if at all.
 
-Pressure stall information is the main signal. Memory in use, RAM and swap on
-disk together, is the backstop. It catches an allocation too fast to stall
-first, and it serves kernels without stall information.
+Pressure stall information is the main signal. RAM in use is the backstop. It
+catches an allocation too fast to stall first, and it serves kernels without
+stall information.
 
-Zram swap is no capacity, since RAM holds its compressed pages. Counting it as
-memory would put the backstop's level past the point where the machine stops
-responding.
+Swap is no room for new work. Work planned into swap runs only by evicting its
+own working set, and a larger swap file would admit more of it. Memory in use,
+and the room admission reads from it, are therefore RAM's alone, whatever swap
+the machine has.
 
 The warning and the stop read full stall, the time every task waited for
 memory, since that time is throughput lost. Some stall, the time any task

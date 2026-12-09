@@ -263,9 +263,10 @@ reconnects thaws its command, which admission pauses again should
 higher-ranked work still need the memory.
 
 A paused command counts only what stays in RAM, and as no running command, so
-the first command, its own resume among them, may start beside it. The swap it holds counts as
-available memory for admission and protection alike, and leaves the work
-slice's working set, since those pages wait for its resume.
+the first command, its own resume among them, may start beside it. The swap it
+holds leaves the work slice's working set, since those pages wait for its
+resume. The machine's reading needs no such step: it reads RAM, which those
+pages have left.
 
 Shoal needs no knowledge of which commands can pause. A command that exits
 with a failure after a pause runs again, as a stopped command does, and counts

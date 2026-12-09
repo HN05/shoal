@@ -117,8 +117,8 @@ const HELD: &str = "Under dynamic admission, new heavy agents, CI jobs and comma
 /// that of Shoal's work against its memory limit.
 pub fn memory(settings: &Overload, limited: bool) -> Warning {
     let used = match limited {
-        true => "RAM and disk swap, or Shoal's work against its memory limit,",
-        false => "RAM and disk swap",
+        true => "RAM, or Shoal's work against its memory limit,",
+        false => "RAM",
     };
     let level = if cfg!(target_os = "macos") && !limited {
         "Memory pressure is high: macOS reports warning pressure, and Shoal stops an agent at critical pressure.".to_owned()

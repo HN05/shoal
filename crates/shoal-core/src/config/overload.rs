@@ -42,8 +42,8 @@ impl Load {
         }
     }
 
-    /// The share of RAM and disk swap in use. Only Linux reads these; macOS uses
-    /// native pressure.
+    /// The share of RAM in use. Only Linux reads these; macOS uses native
+    /// pressure.
     fn memory(self) -> Levels {
         match self {
             Self::Light => Levels::new(75, 90, 70),

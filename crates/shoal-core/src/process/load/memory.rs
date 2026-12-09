@@ -8,7 +8,8 @@ mod work;
 pub use work::{SampledWork, WorkLimit};
 
 /// Memory in bytes: all of it, and what new work can use without pushing
-/// other memory out. On Linux the machine's both count swap on disk.
+/// other memory out. On Linux the machine's is RAM alone, so swap never
+/// counts as room for new work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Memory {
     pub total: u64,
@@ -19,14 +20,6 @@ impl Memory {
     pub fn used_percent(self) -> f64 {
         let used = self.total.saturating_sub(self.available);
         used as f64 * 100.0 / self.total.max(1) as f64
-    }
-
-    /// It with `bytes` more available, up to all of it.
-    fn setting_aside(self, bytes: u64) -> Self {
-        Self {
-            available: self.available.saturating_add(bytes).min(self.total),
-            ..self
-        }
     }
 
     fn used_at_least(self, percent: u8) -> bool {
@@ -110,22 +103,15 @@ pub enum WorkMemory {
 /// work's against its limit, which counts as the machine's own: pressure is
 /// past a level where either is. Work that cannot be read leaves the
 /// machine's pressure to act on, but nothing safe to recover on.
-/// `set_aside` is the swap on disk that paused commands hold, which both
-/// count as available: those pages wait for their command's resume.
+/// `set_aside` is the swap on disk that paused commands hold, which the
+/// work's reading counts as unused: those pages wait for their command's
+/// resume. The machine's needs no such help, since pages in swap leave RAM.
 pub fn memory(
     levels: &MemoryLevels,
     work: Option<WorkLimit>,
     set_aside: u64,
 ) -> Result<MemoryReading> {
-    let read = machine(levels)?;
-    let machine = MemoryReading {
-        memory: read.memory.setting_aside(set_aside),
-        pressure: match set_aside {
-            0 => read.pressure,
-            _ => pressure(read.memory.setting_aside(set_aside), read.stall, levels),
-        },
-        ..read
-    };
+    let machine = machine(levels)?;
     let Some(work) = work else {
         return Ok(machine);
     };
@@ -149,12 +135,11 @@ pub fn memory(
     })
 }
 
-/// Read memory in use with swap on disk, and the stall where the kernel
-/// reports it.
+/// Read RAM in use, and the stall where the kernel reports it.
 #[cfg(target_os = "linux")]
 fn machine(levels: &MemoryLevels) -> Result<MemoryReading> {
     let text = std::fs::read_to_string("/proc/meminfo").context("read memory availability")?;
-    let memory = linux_memory(&text, &read_swaps()?)?;
+    let memory = linux_memory(&text)?;
     let stall = read_stall("/proc/pressure/memory".as_ref())?;
     Ok(MemoryReading {
         memory,
@@ -218,7 +203,7 @@ fn pausable_swap(text: &str) -> Result<u64> {
         .skip(1)
         .filter_map(|line| line.split_whitespace().next());
     let zram = names.into_iter().any(is_zram);
-    Ok(if zram { 0 } else { disk_swap(text)?.available })
+    Ok(if zram { 0 } else { disk_swap_free_in(text)? })
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -237,10 +222,10 @@ fn read_swaps() -> Result<String> {
     }
 }
 
-/// The total and available memory, RAM and swap on disk together, that
-/// `/proc/meminfo`'s `meminfo` and `/proc/swaps`'s `swaps` report.
+/// The total and available RAM that `/proc/meminfo`'s `meminfo` reports.
+/// `MemAvailable` counts reclaimable cache as free.
 #[cfg(any(target_os = "linux", test))]
-fn linux_memory(meminfo: &str, swaps: &str) -> Result<Memory> {
+fn linux_memory(meminfo: &str) -> Result<Memory> {
     let read = |name: &str| meminfo_bytes(meminfo, name);
     let total = read("MemTotal:")?;
     let available = read("MemAvailable:")?;
@@ -248,25 +233,14 @@ fn linux_memory(meminfo: &str, swaps: &str) -> Result<Memory> {
         total > 0 && available <= total,
         "invalid memory availability"
     );
-    let swap = disk_swap(swaps)?;
-    Ok(Memory {
-        total: total
-            .checked_add(swap.total)
-            .context("memory reading overflow")?,
-        available: available.saturating_add(swap.available),
-    })
+    Ok(Memory { total, available })
 }
 
-/// The swap on disk that `/proc/swaps`'s `text` lists, as [`Memory`]. A zram
-/// device keeps what it swaps in RAM, compressed, so it counts as neither:
-/// RAM already counts what it holds, and a full zram device comes only long
-/// after the machine has stopped responding.
+/// The bytes free on the swap on disk that `/proc/swaps`'s `text` lists,
+/// leaving out zram devices, which keep what they swap in RAM.
 #[cfg(any(target_os = "linux", test))]
-fn disk_swap(text: &str) -> Result<Memory> {
-    let mut swap = Memory {
-        total: 0,
-        available: 0,
-    };
+fn disk_swap_free_in(text: &str) -> Result<u64> {
+    let mut free = 0u64;
     // The first line names the columns.
     for line in text.lines().skip(1).filter(|line| !line.trim().is_empty()) {
         let mut fields = line.split_whitespace();
@@ -284,13 +258,11 @@ fn disk_swap(text: &str) -> Result<Memory> {
         if is_zram(name) {
             continue;
         }
-        swap.total = swap
-            .total
-            .checked_add(size)
+        free = free
+            .checked_add(size - used)
             .context("swap reading overflow")?;
-        swap.available += size - used;
     }
-    Ok(swap)
+    Ok(free)
 }
 
 /// Whether the swap `name` is a zram device, `/dev/zram0` and on.

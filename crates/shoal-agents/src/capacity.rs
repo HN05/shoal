@@ -318,8 +318,8 @@ impl Agents {
 }
 
 /// Probe the memory `memory` reads, with the swap on disk that paused
-/// commands hold, `set_aside`, available, and the disk sources overload
-/// protection reads. The first path is daemon state; later paths are
+/// commands hold, `set_aside`, unused in the work's, and the disk sources
+/// overload protection reads. The first path is daemon state; later paths are
 /// workspaces awaiting cleanup. A failed probe never authorizes more work;
 /// deleted workspaces are skipped.
 pub fn sample(

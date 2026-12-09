@@ -273,8 +273,8 @@ impl Readings {
 }
 
 /// This sample's memory reading against the configured levels, the
-/// machine's with that of Shoal's work against its `work` limit, each with
-/// the swap on disk that paused commands hold, `set_aside`, available;
+/// machine's with that of Shoal's work against its `work` limit, the work's
+/// with the swap on disk that paused commands hold, `set_aside`, unused;
 /// `None` with memory protection off or a failed reading, which is logged.
 fn memory_reading(
     settings: &crate::config::overload::Overload,

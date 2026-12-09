@@ -27,7 +27,7 @@ Protection does not guarantee that the OS never reaches its OOM limit.
 
 On Linux, memory pressure is critical when either of these holds:
 
-- Memory in use passes `memory.used_percent`. This acts at once.
+- RAM in use passes `memory.used_percent`. This acts at once.
 - Every task has stalled waiting for memory for at least
   `memory.stall_percent` of the last ten seconds, and that has held for
   `memory.sustained_seconds`. Only a reading below `memory.stall_percent`
@@ -179,7 +179,7 @@ space is past its `[machine.overload.warning]` threshold, and that protection
 is on, the daemon queues an [alert](alerts.md) for each space with a running
 agent. The alert names the threshold.
 
-- On Linux, memory warns when memory in use passes `memory_used_percent`, or
+- On Linux, memory warns when RAM in use passes `memory_used_percent`, or
   when every task has stalled waiting for memory for `memory_stall_percent` of
   the last ten seconds.
 - CPU warns once it stays above its threshold for `cpu_sustained_seconds`.
