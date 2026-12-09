@@ -483,12 +483,14 @@ async fn a_ci_jobs_runner_awaiting_reattachment_holds_no_agent_slot() {
 }
 
 #[tokio::test]
-async fn low_disk_holds_fixed_limits() {
+async fn low_disk_holds_starts_below_a_count() {
     let fixture = Fixture::new().await;
     // No disk has this much free space, so the host reads low or critical;
-    // either holds every start after the first below the fixed limit.
+    // either holds every start after the first below the count. Without
+    // memory readings no stagger holds the second start instead.
     fixture.configure(
-        "[machine]\nmax_heavy_agents = 3\n[machine.overload.warning]\ndisk_free_gib = 1048576",
+        "[machine]\nmax_heavy_agents = 3\n[machine.overload.warning]\ndisk_free_gib = 1048576\n\
+         [machine.overload.memory]\nenabled = false",
     );
     add(&fixture, "first").await;
     assert!(!admitted(&add(&fixture, "second").await));
