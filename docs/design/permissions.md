@@ -310,10 +310,10 @@ A request to control a space the caller reads but does not control is refused,
 naming who coordinates that space, such as "space 12 is outside this space's
 scope; space 4 coordinates it".
 
-Each request states the question its check asks of the space it targets.
-One that only reads it, such as `shoal status`, asks the read question, and
-every other one the control question. `shoal read` and `start --read` ask
-the read question of the spaces they read.
+Each request names the question its check asks of the space it targets.
+`shoal status` names the read question, and a request that names none asks
+the control question. `shoal read` and `start --read` ask the read question
+of the spaces they read.
 
 A parent caps each key as it caps every key, so a child of a space that
 reaches only its subtree never reaches further. Space 0's `root` mode holds
