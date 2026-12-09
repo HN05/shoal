@@ -91,15 +91,23 @@ fn a_machine_held_by_memory_stall_reports_no_room() {
     };
     let agents = crate::capacity::Agents::count([running]);
     let room = crate::capacity::room(stalled, agents, &Default::default());
-    let dynamic = Limits {
-        room: Some(room),
-        ..Limits::default()
-    };
+    let dynamic = Limits::new(room.clone(), room);
     assert_eq!(free(stalled.memory, &[None], &dynamic), (0, false));
-    let fixed = Limits {
+    // A count with slots to spare starts one heavy agent a pass, where
+    // memory leaves room.
+    let fixed = |room| Limits {
         global: Some(4),
-        ..Limits::default()
+        ..Limits::new(room, Room::Idle)
     };
-    assert_eq!(free(stalled.memory, &[None], &fixed), (0, false));
-    assert_eq!(free(MemoryState::Healthy, &[None], &fixed), (3, true));
+    let ample = Room::Free {
+        memory: 32 << 30,
+        agent: 2 << 30,
+    };
+    assert_eq!(free(stalled.memory, &[None], &fixed(ample.clone())), (0, false));
+    assert_eq!(free(MemoryState::Healthy, &[None], &fixed(ample)), (1, true));
+    let no_memory = Room::Free {
+        memory: 0,
+        agent: 2 << 30,
+    };
+    assert_eq!(free(MemoryState::Healthy, &[None], &fixed(no_memory)), (0, true));
 }

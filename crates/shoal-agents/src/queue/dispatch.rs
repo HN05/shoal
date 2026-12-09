@@ -521,21 +521,13 @@ impl Agents {
             .occupied_slots(daemon, &work.dormant(), &work.light)
             .await?;
         let jobs = daemon.jobs().job_activities().await?;
-        let limits = self
+        let mut limits = self
             .agent_limits(daemon, repositories, &slots, &jobs)
             .await?;
-        let mut limits = limits;
         limits.won = work.won(&slots);
         if let Some(budget) = limits.budget {
             let now = UnixTime::now();
-            let mut givers = self.memory_givers(daemon, now, budget.agent).await?;
-            // Under a fixed agent limit commands start without measuring
-            // memory, so one that gave its memory back would take it again
-            // at once.
-            if limits.measured.is_none() {
-                givers.retain(|giver| !matches!(giver.work, Giving::Run(_)));
-            }
-            limits.givers = givers;
+            limits.givers = self.memory_givers(daemon, now, budget.agent).await?;
         }
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(admit(&occupied, &work.admissible(), &limits, recovered))

@@ -62,7 +62,7 @@ Its launch waits on it.
 ## One-shot runs
 
 A one-shot run, such as the gate's, is short and holds no slot. No count
-limits such runs. Its memory still counts toward dynamic admission, and it
+limits such runs. Its memory still counts toward memory admission, and it
 waits for memory and disk as a start does. A reviewer is an agent, which the
 queue admits as any light agent.
 
@@ -78,8 +78,8 @@ a global default like any other option, so one name never means both limits.
 `dynamic` is machine-wide, so a repository's `dynamic` adds no limit.
 
 The machine's limits take no `none`. A machine that should run no heavy agents
-or no CI jobs, such as a hub box, sets 0. One that wants no limit sets a large
-number, which still keeps the disk rule.
+or no CI jobs, such as a hub box, sets 0. One that wants no count sets
+`dynamic`.
 
 A heavy launch on a machine whose limit is 0 would wait for good, and its
 coordinator would hear nothing unless it polled the queue. So `shoal start`
@@ -89,14 +89,17 @@ skips the queue, or that waits in the hub's [pool](hub.md#the-pool) for
 another machine, never waits there. A restore of a heavy agent there keeps
 waiting, since only a launch has a failed state.
 
-A fixed limit keeps dynamic admission's disk rule. An agent started on a nearly
-full disk is soon stopped by disk protection.
+Every limit admits through [memory admission](#memory-admission). A number
+caps the count on top of it, and `dynamic`, the default, sets no cap. A count
+says nothing of what each start uses. A start a count allows on a machine
+without the memory for it would only be stopped by protection soon after, and
+one on a nearly full disk by disk protection. Only light agents and starts
+that `--now` forces skip the measuring.
 
-## Dynamic admission
+## Memory admission
 
-`dynamic`, the default, admits from measured memory and disk instead of a slot
-count. The machine thus runs as many agents as it can without running out of
-either.
+Admission starts work from measured memory and disk. The machine thus runs as
+much as it can without running out of either.
 
 CPU reserves nothing. Builds and tests use every free core, so a run's peak CPU
 is not its cost. More work on a busy CPU only runs slower. Memory and disk do
@@ -126,8 +129,9 @@ of starts onto a thrashing machine. The one-minute average that recovery reads
 settles only once the stall has. Between healthy and the stop level, room is
 nothing.
 
-An idle machine admits one agent, and the first command or seed build starts
-whatever its estimate, only while memory is healthy. Critical readings admit
+An idle machine admits one agent, and the first job, command or seed build
+where none of them runs starts whatever its estimate, only while memory is
+healthy. Critical readings admit
 none.
 
 A light agent starts past a warning too: its memory is small, and the user
@@ -160,9 +164,9 @@ every band.
 
 The budget holds whatever lets a start through an idle machine or the stagger,
 so idle agents give memory back while no command runs too. Reservations that
-pass what is free count against what the givers hold. The first command
-where none runs, or the first job or agent on an idle machine, takes all that
-is left when it does not fit, and starts even where reservations leave nothing, as it
+pass what is free count against what the givers hold. The first job, command
+or seed build where none of them runs, or the first agent on an idle machine,
+takes all that is left when it does not fit, and starts even where reservations leave nothing, as it
 starts whatever its estimate. Every giver below its band then gives its memory
 back, those an earlier claim kept included.
 
@@ -172,16 +176,13 @@ higher-ranked work could not start in the memory it took.
 Waiting work that does not fit the budget takes none of it, so lower-ranked
 work fills memory that higher-ranked work cannot use yet. It gives that memory
 back on the first pass where the higher-ranked work fits. Nothing keeps the
-machine idle for work that waits. An entry that a fixed limit, the CPU or a
-reading holds claims no memory either.
+machine idle for work that waits. An entry that a count, the CPU or a reading
+holds claims no memory either.
 
 The rule holds machine-wide, since memory is the machine's, and for every
 entry, launches a coordinator queues included, since it decides who takes the
-machine's resources, not what work would conflict. It applies under dynamic
-admission, which measures memory, of agents and commands or of CI jobs alone.
-Work a fixed limit admits without measuring memory claims none of it. Slots
-and permits keep the rank without it: a later start that would take one finds
-none free either.
+machine's resources, not what work would conflict. It applies under every
+limit, since every start but a light agent's measures memory.
 
 ### Work that gives memory back
 
@@ -250,10 +251,6 @@ stop, should higher-ranked work still need it.
 A pause lasts at most ten minutes, a fixed value. A paused command may hold
 what the work it gave way to waits for, such as a file lock, and only its stop
 frees that. It then stops, and runs again once it fits.
-
-Under a fixed agent limit commands start without measuring memory, so a
-command that gave its memory back would take it again at once. There commands
-give none back, and idle agents alone make room.
 
 A paused command's resume ranks with what it still holds in RAM, so it never
 displaces that, nor the running command it gave way to.
@@ -365,9 +362,10 @@ entry names its [task space](spaces.md#task-spaces), whose priority it never
 takes. On a machine joined to a hub, a job waits in the hub's
 [pool](runner.md#the-hub-pools-the-jobs) until a machine claims it, which
 queues it there.
-`machine.max_jobs` limits them apart from agents. No count limits jobs by
+`machine.max_jobs` caps their count apart from agents'. No count caps jobs by
 default, since the memory reservation already admits a job only where its whole
-expected memory fits. A job takes the one staggered start an agent would.
+expected memory fits. A job takes the pass's one start, as an agent does, and
+its start staggers the next agent's.
 [Job admission](../reference/ci.md#job-admission) gives the rules.
 
 ### Expected memory
@@ -422,6 +420,14 @@ What the workspace uses is read as its peaks are, from its scopes' working
 set. A usage sample counts no page cache, so a job at its peak would still
 reserve its active cache, which the slice's reading already holds.
 
+### Jobs start as commands do
+
+A job meets the rules of a [command](#reservation-of-a-command). It reserves
+its whole expected memory from its start, so it waits for no stagger. With no
+job, command or seed build running and memory healthy, one starts whatever its
+estimate. The agents beside it free no memory by its waiting, so on a machine
+that always runs agents a job larger than its free memory would wait for good.
+
 ### Busy CPU
 
 A job beside running ones waits while the CPU has stayed at or above the CPU
@@ -431,8 +437,9 @@ job down. The reading includes niced time, since jobs run niced.
 The first job never waits for the CPU, so agents' load cannot starve jobs.
 Agents never wait for it.
 
-The reading comes from the overload monitor's samples, taken while dynamic job
-admission applies. No second sampler runs.
+Only `dynamic` reads the CPU; a number caps the count instead. The reading
+comes from the overload monitor's samples, taken while `machine.max_jobs` is
+`dynamic`. No second sampler runs.
 
 ## Commands and seed builds
 
@@ -479,8 +486,8 @@ builds fits every machine.
 With no job, command or seed build running, one starts whatever its estimate.
 The agents beside it free no memory by its waiting, so it would wait for good.
 
-Low disk holds back every command and seed build, the first too, under a fixed
-limit as well. A build writes much of what it uses to disk.
+Low disk holds back every job, command and seed build, the first too. A build
+writes much of what it uses to disk.
 
 ### Waiting commands
 
@@ -575,10 +582,9 @@ recovered. Later stops do not take back an update's admission.
 ### Restores that wait for healthy readings
 
 A restore of an agent stopped mid-turn that waits in its wrapper for healthy
-readings keeps the agent's slot. A fixed limit thus lets it take that slot back
+readings keeps the agent's slot. A count thus lets it take that slot back
 rather than counting it twice, which would deadlock a full machine of stopped
-agents. Dynamic admission
-measures its memory as it does a new start's. Disabling recovery leaves the
+agents. Admission measures its memory as it does a new start's. Disabling recovery leaves the
 agent for `shoal resume`.
 
 Admission binds the recovery epoch. A stop, an OOM kill, a reload or a reading
@@ -590,7 +596,7 @@ admitted on healthy readings, an OOM-killed agent's among them.
 
 An entry that waits for anything besides a slot, such as healthy readings, an
 update or a blocker, keeps its place. It holds back no work queued behind it.
-The stopped agent's slot still counts, and dynamic admission measures memory.
+The stopped agent's slot still counts, and admission measures memory.
 The limits, not the order, thus keep new starts from undoing the protection.
 
 ### Who carries a restore out

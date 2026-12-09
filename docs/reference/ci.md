@@ -371,9 +371,13 @@ cancel that fails sends a `runner_failed` alert.
 ### Job admission
 
 [`machine.max_jobs`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
-limits the jobs that run at once. Under `dynamic`, jobs start through the
-admission that starts [agents](queue.md). The spacing between starts counts a
-job's start and an agent's alike.
+caps the jobs that run at once, and `dynamic` sets no cap. Under every value,
+jobs start through the [memory admission](queue.md#memory-admission) that
+starts agents. A job's start delays the next agent's by the spacing between
+starts, but a job waits for no spacing, since it reserves its whole expected
+memory from its start. With no job, command or seed build running and memory
+healthy, one starts whatever it is expected to use, since the agents beside it
+free no memory by its waiting. Low disk holds back every job, the first too.
 
 A job is expected to use the 95th percentile of the resident memory its latest
 30 whole runs reached, by repository, workflow and job name:
@@ -393,7 +397,7 @@ its workspace holds now. On Linux that is the working set of the scopes its
 work runs in, as its peaks count it. Elsewhere, and where it runs in no scope,
 it is the latest usage sample. Before either reading it reserves all of it.
 
-Shoal reserves no CPU for a job. Instead, a job beside running ones waits
+Shoal reserves no CPU for a job. Instead, under `dynamic`, a job beside running ones waits
 while the machine's CPU has been busy at or above `[machine.overload.warning]
 cpu_used_percent`, on average over its `cpu_sustained_seconds`, niced time
 included. It also waits while the CPU has not been read that long. The first

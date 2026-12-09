@@ -557,18 +557,6 @@ fn free_room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
     }
 }
 
-/// The machine-wide limit free disk space sets beside a fixed limit, for
-/// `total` slots in use: none below the stop threshold or without a reading,
-/// the slots in use below the warning threshold but one when none is used,
-/// and no limit otherwise.
-pub fn disk_limit(free: Option<u64>, total: u32, settings: &Overload) -> Option<u32> {
-    match disk(free, settings) {
-        Disk::Healthy => None,
-        Disk::Low => Some(total.max(1)),
-        Disk::Critical => Some(0),
-    }
-}
-
 /// Whether `free` disk space holds back new starts: below the warning
 /// threshold, or unread.
 pub fn disk_low(free: Option<u64>, settings: &Overload) -> bool {

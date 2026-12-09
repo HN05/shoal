@@ -297,18 +297,6 @@ fn memory_disk_and_the_stagger_stop_starts_and_critical_readings_block_even_the_
 }
 
 #[test]
-fn low_disk_holds_fixed_limits_and_critical_disk_starts_none() {
-    let settings = Overload::default();
-    let warning = settings.warning.disk_free_bytes();
-    let stop = settings.disk.stop_free_bytes();
-    assert_eq!(disk_limit(Some(warning), 3, &settings), None);
-    assert_eq!(disk_limit(Some(warning - 1), 3, &settings), Some(3));
-    assert_eq!(disk_limit(Some(stop), 0, &settings), Some(1));
-    assert_eq!(disk_limit(Some(stop - 1), 0, &settings), Some(0));
-    assert_eq!(disk_limit(None, 0, &settings), Some(0));
-}
-
-#[test]
 fn memory_stall_holds_starts_as_memory_in_use_does() {
     let calm = load::MemoryPressure {
         critical: false,

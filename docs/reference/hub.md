@@ -609,7 +609,7 @@ its spaces, which `hub ls --json` shows as `capacity`:
   and its heavy agents waiting in the queue, in `heavy_waiting`;
 - its `max_heavy_agents`, the heavy agents its admission would start now,
   and whether it would start a light one; it reports neither while its
-  memory does not read [healthy](queue.md#dynamic-admission), so placement
+  memory does not read [healthy](queue.md#memory-admission), so placement
   sends work elsewhere;
 - the memory new work may use;
 - the heavy agents waiting in its queue;

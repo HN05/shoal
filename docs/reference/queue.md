@@ -32,8 +32,10 @@ An agent of a
 mode takes a heavy slot while it runs.
 [`machine.max_heavy_agents`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
 limits the heavy slots of the machine. It takes `dynamic`, the default, or a
-number from 0. A fixed number counts every heavy agent on the machine. 0
-starts heavy agents only with `--now`. `shoal start` refuses any other heavy
+number from 0. Every value admits through [memory
+admission](#memory-admission). A number also caps the count of heavy agents on
+the machine, and `dynamic` sets no cap. 0 starts heavy agents only with
+`--now`. `shoal start` refuses any other heavy
 agent there, with the reason. A heavy launch already waiting there, such as
 after the limit changed, [fails](#failed-starts).
 
@@ -67,9 +69,9 @@ mode holds no slot. It starts at once, whatever the agent limits and the
 memory in use, past a memory warning too. Critical or missing readings and low
 disk still hold it back, as they hold every start.
 
-## Dynamic admission
+## Memory admission
 
-Under `dynamic`, agents start one at a time, at least 10 seconds apart. Each
+Under every limit, agents start one at a time, at least 10 seconds apart. Each
 start needs memory to read healthy, and room below the memory and disk
 thresholds of [`[machine.overload.warning]`](load.md#warnings), which
 [`load`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine) sets.
@@ -115,10 +117,6 @@ seed. With free disk below `[machine.overload.warning] disk_free_gib`, no agent
 starts beside running work. Turning memory or disk protection off ignores its
 readings here.
 
-A fixed limit keeps the disk rules. Below `[machine.overload.warning]
-disk_free_gib`, an agent starts only when no agent holds a heavy slot. Below
-`machine.overload.disk.stop_free_gib`, or without a reading, none starts.
-
 ## Reviews
 
 A [reviewer](reviews.md#the-reviewer) is an agent of the light `review` mode,
@@ -141,7 +139,6 @@ use of that.
 - With no CI job, command or seed build running and memory healthy, one
   starts whatever it needs, since the agents beside it free no memory by its
   waiting.
-- Under a fixed `machine.max_heavy_agents`, they start at once.
 - A waiting command ranks with its workspace.
 - A seed build ranks ahead of every other entry, whatever its priority, since
   CI jobs and new workspaces start from the seed. Seed builds go in the order
@@ -264,8 +261,7 @@ Before an agent starts in an existing workspace, its branch may move, as
 
 ### Memory and rank
 
-Under dynamic admission, each pass gives the machine's memory to the
-highest-ranked work that fits, running and waiting alike. It counts the memory
+Each pass gives the machine's memory to the highest-ranked work that fits, running and waiting alike. It counts the memory
 free below the warning threshold, plus what idle agents and `shoal run`
 commands hold, since those give it back. It takes running work and waiting
 entries in [rank order](#queue-order), running work first within one priority
@@ -286,7 +282,7 @@ to take its memory.
 
 These never give memory back: a working agent itself, an agent you are engaged
 with, a light agent, an agent with a running agent below it, a demo, a review,
-a seed build and a CI job. A waiting entry that a fixed limit, the CPU or a
+a seed build and a CI job. A waiting entry that a count, the CPU or a
 reading holds back takes no memory from running work. An entry outside the
 target waits with `memory`, whose `left` is what the work ranked above it
 leaves.
@@ -434,8 +430,8 @@ does not wait for healthy readings.
 A restore that waits for healthy readings keeps its place without holding back
 the entries behind it. While its wrapper waits, it keeps the agent's slot:
 
-- Under a fixed limit, it takes that slot back on a full machine.
-- Under `dynamic`, it still needs room for its load.
+- On a machine its count fills, it takes that slot back.
+- It still needs room for its load.
 - A lowered limit holds it until other agents leave.
 
 A stop, a reload or an unhealthy reading before the restored agent starts

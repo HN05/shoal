@@ -1499,9 +1499,9 @@ A machine's room is what its admission would start now: the heavy agents,
 and whether a light one. It follows the readings admission reads, so memory
 counts its working set, active page cache included.
 
-While its memory does not read [healthy](queue.md#dynamic-admission), a
+While its memory does not read [healthy](queue.md#memory-admission), a
 machine reports no room, even where its admission would still start a light
-agent or fill a fixed limit. New work there would slow what already runs, so
+agent. New work there would slow what already runs, so
 the hard rules send lasting work to another `always_on` machine with room.
 
 A change in room sends a report at once. Spare memory sends one only once it
@@ -1632,7 +1632,7 @@ shows what it read. The stages, in order:
    ranks as average, and the noise of medians leaves the choice to room.
 8. A heavy start goes where the most memory is spare, then where the least
    heavy work waits. A light start goes where it takes the least from heavy
-   agents, since dynamic admission gives them the same memory: first to a
+   agents, since memory admission gives them the same memory: first to a
    machine that runs no heavy agents, then to one where no heavy work waits,
    by spare memory, then to the one where the least heavy work waits.
 

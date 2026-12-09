@@ -149,10 +149,9 @@ pub struct Capacity {
     /// heavy agents; none under dynamic admission.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_heavy_agents: Option<u32>,
-    /// The heavy agents its admission would start now: the slots left
-    /// under a fixed limit, under dynamic admission one while measured
-    /// memory fits another and none otherwise. None while its memory reads
-    /// anything but healthy.
+    /// The heavy agents its admission would start now: one while measured
+    /// memory fits another and its count has a slot left, and none
+    /// otherwise. None while its memory reads anything but healthy.
     pub heavy_free: u32,
     /// Whether its admission would start a light agent now, which only a
     /// critical or missing reading or low disk holds back. False while its

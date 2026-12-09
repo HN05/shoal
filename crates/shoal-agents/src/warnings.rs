@@ -109,9 +109,10 @@ async fn running_agent_spaces(agents: &Agents) -> Vec<(SpaceId, bool)> {
 /// machine's load without asking the agent to change its work.
 const HEADS_UP: &str = "This is information only; it needs no action from you.";
 
-/// What a memory warning tells the agent of dynamic admission, which opens
-/// again only once memory reads safe. Fixed limits read no memory.
-const HELD: &str = "Under dynamic admission, new heavy agents, CI jobs and commands wait to start until memory is healthy again.";
+/// What a memory warning tells the agent of admission, which opens again
+/// only once memory reads safe.
+const HELD: &str =
+    "New heavy agents, CI jobs and commands wait to start until memory is healthy again.";
 
 /// The warning of memory pressure, the machine's or, where `limited`,
 /// that of Shoal's work against its memory limit.

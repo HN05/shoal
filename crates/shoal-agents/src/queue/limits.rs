@@ -27,29 +27,25 @@ use crate::model::HeldBy;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::rank::Band;
 
-/// The machine's agent limits and each repository's.
-#[derive(Debug, Default)]
+/// The machine's agent limits and each repository's. Every start but a
+/// light agent's fits what measured memory and disk leave; a number caps
+/// the count on top of that.
+#[derive(Debug)]
 pub struct Limits {
-    /// The machine's fixed slot count.
+    /// `machine.max_heavy_agents` when a number.
     pub global: Option<u32>,
-    /// What measured memory and disk leave for an agent's start, under
-    /// dynamic admission.
-    pub room: Option<capacity::Room>,
-    /// What measured memory and disk leave for a command's or seed build's
-    /// start, under dynamic admission.
-    pub measured: Option<capacity::Room>,
+    /// What measured memory and disk leave for an agent's start.
+    pub room: capacity::Room,
+    /// What measured memory and disk leave for a job's, a command's or a
+    /// seed build's start.
+    pub measured: capacity::Room,
     pub repositories: HashMap<RepositoryId, Option<u32>>,
-    /// The machine-wide limit free disk space sets while a fixed limit applies.
-    pub disk: Option<u32>,
-    /// The admitted one-shot runs, which hold no slot but count toward the disk
-    /// limit.
-    pub oneshots: usize,
     pub jobs: JobLimits,
     /// The running work that gives its memory back to higher-ranked work,
-    /// in stop order, under dynamic admission.
+    /// in stop order.
     pub givers: Vec<Giver>,
-    /// The memory the target set fills, under dynamic admission where
-    /// readings leave a number of bytes free.
+    /// The memory the target set fills, where readings leave a number of
+    /// bytes free.
     pub budget: Option<capacity::Budget>,
     /// The pooled starts the hub granted this machine that have yet to
     /// start, each with its band, which take an agent's start of the
@@ -64,19 +60,30 @@ pub struct Limits {
 pub struct JobLimits {
     /// The jobs starting or running.
     pub running: u32,
-    /// `machine.max_jobs` when fixed.
+    /// `machine.max_jobs` when a number.
     pub fixed: Option<u32>,
-    /// The limit free disk space sets while `machine.max_jobs` is fixed.
-    pub disk: Option<u32>,
-    /// What measured memory and disk leave for a job's start, under dynamic
-    /// admission.
-    pub room: Option<capacity::Room>,
     /// The machine's busy CPU against the level a further job waits at,
-    /// under dynamic admission.
+    /// under `dynamic`.
     pub cpu: Option<capacity::Cpu>,
 }
 
 impl Limits {
+    /// Limits that cap no count, where measured memory and disk leave `room`
+    /// for an agent's start and `measured` for a job's, a command's or a
+    /// seed build's.
+    pub fn new(room: capacity::Room, measured: capacity::Room) -> Self {
+        Self {
+            global: None,
+            room,
+            measured,
+            repositories: HashMap::new(),
+            jobs: JobLimits::default(),
+            givers: Vec::new(),
+            budget: None,
+            won: Vec::new(),
+        }
+    }
+
     fn repository(&self, id: &RepositoryId) -> Option<u32> {
         self.repositories.get(id).copied().flatten()
     }
@@ -241,8 +248,6 @@ pub fn admit(
     mut recovered: bool,
 ) -> Admission {
     let mut total = occupied.len();
-    // What the disk limit counts: the slots and the one-shot runs.
-    let mut writing = total + limits.oneshots;
     // Whether this pass admitted an agent or a job. Measured memory admits
     // nothing beside it, since the sample predates it.
     let mut started = false;
@@ -270,52 +275,33 @@ pub fn admit(
             if after_stop && !recovered {
                 continue;
             }
-            // A fixed limit keeps dynamic admission's disk rule, under which
-            // low disk holds back every command.
-            if measured.is_none() && limits.disk.is_some() {
-                admission.hold(entry, Some(HeldBy::Disk));
-                continue;
-            }
-            // A fixed limit admits commands without measuring memory.
-            let claimed = measured
-                .is_some()
-                .then(|| target.claim(entry, Some(expected)));
-            if let Some(held) = claimed.flatten() {
+            if let Some(held) = target.claim(entry, Some(expected)) {
                 admission.hold(entry, Some(held));
                 continue;
             }
-            if measured.is_some() && unmeasured {
+            if unmeasured {
                 continue;
             }
-            if let Some(room) = &measured
-                && let Err(held) = room.fits_measured(expected)
-            {
+            if let Err(held) = measured.fits_measured(expected) {
                 admission.hold(entry, held);
                 continue;
             }
-            measured = measured.map(|room| room.after_measured(expected));
+            measured = measured.after_measured(expected);
             started = true;
             recovered &= !after_stop;
             admission.admitted.push(entry.id.clone());
             continue;
         }
         if let Work::Job { cost } = entry.work {
-            if let Some(held) = full_job_limit(&limits.jobs, jobs) {
+            if let Some(held) = job_hold(&limits.jobs, jobs) {
                 admission.hold(entry, Some(held));
                 continue;
             }
-            if let Some(Err(held)) = limits.jobs.cpu.map(|cpu| cpu.fits_job(jobs)) {
+            if let Some(held) = target.claim(entry, cost.memory) {
                 admission.hold(entry, Some(held));
                 continue;
             }
-            // A fixed `machine.max_jobs` admits jobs without measuring memory.
-            let claimed = (limits.jobs.room.is_some()).then(|| target.claim(entry, cost.memory));
-            if let Some(held) = claimed.flatten() {
-                admission.hold(entry, Some(held));
-                continue;
-            }
-            let room = limits.jobs.room.as_ref();
-            if let Err(held) = measured_fit(room, started, |room| room.fits_job(cost)) {
+            if let Err(held) = measured_fit(&measured, started, |room| room.fits_job(cost)) {
                 admission.hold(entry, held);
                 continue;
             }
@@ -341,12 +327,9 @@ pub fn admit(
             Work::Restore { holds_slot, .. } => usize::from(holds_slot),
         };
         if entry.light {
-            match light_hold(limits, writing) {
+            match light_hold(&limits.room) {
                 Some(held) => admission.hold(entry, Some(held)),
-                None => {
-                    writing += 1;
-                    admission.admitted.push(entry.id.clone());
-                }
+                None => admission.admitted.push(entry.id.clone()),
             }
             continue;
         }
@@ -356,22 +339,18 @@ pub fn admit(
         }
         let repository = entry.repository.as_ref();
         let in_repository = repository.map_or(0, |id| used.get(id.as_str()).copied().unwrap_or(0));
-        // A one-shot run, such as a review, holds no heavy slot, so of the
-        // fixed limits only the disk's applies to it.
-        let full = match entry.work {
-            Work::OneShot { .. } => full_disk(limits, writing),
-            _ => full_limit(limits, repository, [total, writing, in_repository], own),
-        };
-        // An entry a fixed limit holds takes no memory from other work, and
-        // waits for a slot, which making room frees whatever memory holds
+        // A one-shot run, such as a review, holds no heavy slot, so no count
+        // limits it. An entry a count holds takes no memory from other work,
+        // and waits for a slot, which making room frees whatever memory holds
         // it too.
-        if let Some(held) = full {
+        if !matches!(entry.work, Work::OneShot { .. })
+            && let Some(held) = full_limit(limits, repository, [total, in_repository], own)
+        {
             admission.hold(entry, Some(held));
             continue;
         }
-        // An entry admitted without measuring memory takes none either.
         let claimed = match entry.work {
-            _ if limits.room.is_none() || admission.won.contains(&entry.id) => Ok(false),
+            _ if admission.won.contains(&entry.id) => Ok(false),
             Work::Pooled => target.bid(entry),
             _ => target.claim(entry, None).map_or(Ok(false), Err),
         };
@@ -382,7 +361,7 @@ pub fn admit(
                 continue;
             }
         };
-        if let Err(held) = measured_fit(limits.room.as_ref(), started, capacity::Room::fits_agent) {
+        if let Err(held) = measured_fit(&limits.room, started, capacity::Room::fits_agent) {
             admission.hold(entry, held);
             continue;
         }
@@ -392,7 +371,6 @@ pub fn admit(
             }
             total += 1 - own;
         }
-        writing += 1 - own;
         (started, unmeasured) = (true, true);
         // Each healthy interval restarts one stopped agent or one-shot run.
         recovered &= !entry.work.waits_for_recovery();
@@ -413,13 +391,10 @@ struct Target {
     budget: Option<Budget>,
     /// What an agent's start is expected to use.
     agent: u64,
-    /// Whether a command or seed build that does not fit takes all that is
-    /// left, as the first one starts whatever its estimate while no job or
-    /// command runs.
+    /// Whether a job, command or seed build that does not fit takes all
+    /// that is left, as the first one starts whatever its estimate while no
+    /// job, command or seed build runs.
     first_measured: bool,
-    /// Whether a job that does not fit takes all that is left, as the first
-    /// one starts on an idle machine.
-    first_job: bool,
     /// Whether an agent's start that does not fit takes all that is left,
     /// as an idle machine admits one agent whatever its memory.
     first_agent: bool,
@@ -429,7 +404,7 @@ struct Target {
 
 impl Target {
     fn new(limits: &Limits) -> Self {
-        let idle = |room: Option<&capacity::Room>| room == Some(&capacity::Room::Idle);
+        let idle = |room: &capacity::Room| *room == capacity::Room::Idle;
         let budget = limits.budget.map(|budget| {
             let givers = limits.givers.clone();
             (
@@ -440,9 +415,8 @@ impl Target {
         Self {
             agent: budget.as_ref().map_or(0, |(_, agent)| *agent),
             budget: budget.map(|(budget, _)| budget),
-            first_measured: idle(limits.measured.as_ref()),
-            first_job: idle(limits.jobs.room.as_ref()),
-            first_agent: idle(limits.room.as_ref()),
+            first_measured: idle(&limits.measured),
+            first_agent: idle(&limits.room),
             claimants: Vec::new(),
         }
     }
@@ -452,22 +426,20 @@ impl Target {
     /// target set.
     fn claim(&mut self, entry: &Waiting, memory: Option<u64>) -> Option<HeldBy> {
         let needed = memory.unwrap_or(self.agent);
-        let first = match entry.work {
-            Work::Measured { .. } => self.first_measured,
-            Work::Job { .. } => self.first_job,
-            Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } | Work::Pooled => {
-                self.first_agent
-            }
+        let measures = matches!(entry.work, Work::Measured { .. } | Work::Job { .. });
+        let first = match measures {
+            true => self.first_measured,
+            false => self.first_agent,
         };
         let budget = self.budget.as_mut()?;
         let claimed = budget.claim(entry.band, needed);
-        // A start that takes memory, or the exception, uses up the exceptions
-        // of an idle machine; one that does neither leaves them to the next.
-        // Only a command or job uses up the commands' own, which holds while
-        // no command or job runs, beside agents too. Either is a claimant.
+        // A start that takes memory, or the exception, uses up the idle
+        // machine's exception; one that does neither leaves it to the next.
+        // Only a job, command or seed build uses up their own, which holds
+        // while none of them runs, beside agents too. Either is a claimant.
         if claimed.is_ok() || first {
-            (self.first_job, self.first_agent) = (false, false);
-            if matches!(entry.work, Work::Measured { .. } | Work::Job { .. }) {
+            self.first_agent = false;
+            if measures {
                 self.first_measured = false;
             }
             self.claimants.push((entry.id.clone(), entry.band));
@@ -494,7 +466,7 @@ impl Target {
         {
             return Err(HeldBy::Memory { needed, left });
         }
-        (self.first_job, self.first_agent) = (false, false);
+        self.first_agent = false;
         // An idle machine's exception displaces nothing, as nothing runs.
         Ok(!budget.claim_free(needed) && !first)
     }
@@ -525,55 +497,44 @@ fn never_admits(limits: &Limits, work: Work) -> Option<Unadmittable> {
     none.then_some(Unadmittable::NoHeavyAgents)
 }
 
-/// What holds back a light agent: only a critical or missing reading, or disk
-/// past the limit it sets beside the `writing` slots and one-shot runs.
-fn light_hold(limits: &Limits, writing: usize) -> Option<HeldBy> {
-    if let Some(capacity::Room::Held(held)) = &limits.room {
-        return Some(held.clone());
+/// What holds back a light agent in `room`: only a critical or missing
+/// reading, or low disk beside running work.
+fn light_hold(room: &capacity::Room) -> Option<HeldBy> {
+    match room {
+        capacity::Room::Held(held) => Some(held.clone()),
+        _ => None,
     }
-    full_disk(limits, writing)
 }
 
-/// The disk limit a start beside the `writing` slots and one-shot runs
-/// would exceed.
-fn full_disk(limits: &Limits, writing: usize) -> Option<HeldBy> {
-    let full = limits.disk.is_some_and(|limit| writing >= limit as usize);
-    full.then_some(HeldBy::Disk)
-}
-
-/// Whether a start fits what measured memory and disk leave, under dynamic
-/// admission. None fits beside one this pass `started` already.
+/// Whether a start fits what measured memory and disk leave in `room`. None
+/// fits beside one this pass `started` already.
 fn measured_fit(
-    room: Option<&capacity::Room>,
+    room: &capacity::Room,
     started: bool,
     fits: impl FnOnce(&capacity::Room) -> Result<(), Unfit>,
 ) -> Result<(), Unfit> {
-    match room {
-        None => Ok(()),
-        Some(_) if started => Err(None),
-        Some(room) => fits(room),
+    match started {
+        true => Err(None),
+        false => fits(room),
     }
 }
 
-/// The fixed limit a job's start beside `running` jobs would exceed.
-fn full_job_limit(limits: &JobLimits, running: u32) -> Option<HeldBy> {
-    let full = |limit: Option<u32>| limit.is_some_and(|limit| running >= limit);
-    if full(limits.fixed) {
-        Some(HeldBy::MaxJobs)
-    } else if full(limits.disk) {
-        Some(HeldBy::Disk)
-    } else {
-        None
+/// What holds back a job's start beside `running` jobs before memory: the
+/// count of `machine.max_jobs`, or else under `dynamic` the busy CPU.
+fn job_hold(limits: &JobLimits, running: u32) -> Option<HeldBy> {
+    if limits.fixed.is_some_and(|limit| running >= limit) {
+        return Some(HeldBy::MaxJobs);
     }
+    limits.cpu.and_then(|cpu| cpu.fits_job(running).err())
 }
 
-/// The fixed limit an agent's start in `repository` would exceed. `own` of the
+/// The count an agent's start in `repository` would exceed. `own` of the
 /// repository's `used` slots are the entry's own already. A chat without a
-/// repository meets the machine's limits alone.
+/// repository meets the machine's limit alone.
 fn full_limit(
     limits: &Limits,
     repository: Option<&RepositoryId>,
-    [total, writing, used]: [usize; 3],
+    [total, used]: [usize; 2],
     own: usize,
 ) -> Option<HeldBy> {
     let full = |count: usize, limit: Option<u32>| {
@@ -581,8 +542,6 @@ fn full_limit(
     };
     if full(total, limits.global) {
         Some(HeldBy::MaxHeavyAgents)
-    } else if full(writing, limits.disk) {
-        Some(HeldBy::Disk)
     } else if full(used, repository.and_then(|id| limits.repository(id))) {
         Some(HeldBy::RepositoryLimit)
     } else {
@@ -590,9 +549,9 @@ fn full_limit(
     }
 }
 
-/// Whether `limits` admit some job beside the `occupied` slots: one under
-/// any fixed limit, and under dynamic admission one that needs no more than
-/// whatever room is left, since a waiting job's cost may be that small.
+/// Whether `limits` admit some job beside the `occupied` slots: one that
+/// needs no more than whatever room is left, since a waiting job's cost may
+/// be that small.
 pub fn room_for_a_job(occupied: &[Option<RepositoryId>], limits: &Limits) -> bool {
     let probe = [Waiting {
         id: QueueEntryId::from(String::new()),
@@ -635,9 +594,8 @@ fn repository_limit(limit: RunLimit) -> Option<u32> {
 }
 
 impl Agents {
-    /// The global limits given the agents' `slots` and the `jobs` in use,
-    /// each named repository's effective limit, and the disk limit when any
-    /// of them is fixed. A repository without its own value inherits the
+    /// The limits given the agents' `slots` and the `jobs` in use, with each
+    /// named repository's. A repository without its own value inherits the
     /// global one, which the machine limit already covers.
     pub async fn agent_limits(
         &self,
@@ -646,41 +604,34 @@ impl Agents {
         slots: &[Slot],
         jobs: &[Activity],
     ) -> Result<Limits> {
+        let (_, limits) = (self.measured_limits(daemon, repositories, slots, jobs)).await?;
+        Ok(limits)
+    }
+
+    /// The reading [`Agents::agent_limits`] measures with the limits it
+    /// gives, so what reads both goes by one reading.
+    pub async fn measured_limits(
+        &self,
+        daemon: &dyn Daemon,
+        repositories: Vec<RepositoryId>,
+        slots: &[Slot],
+        jobs: &[Activity],
+    ) -> Result<(capacity::HostSample, Limits)> {
         let config = self.config.current();
         let overload = &config.machine.overload;
-        let global = config.machine.max_heavy_agents;
-        let max_jobs = config.machine.max_jobs;
-        let (activities, oneshots) = self.activities(slots, jobs);
-        let readings = match [global, max_jobs].contains(&MachineLimit::Dynamic) {
-            true => Some(self.measure(daemon, overload, &activities).await?),
-            false => None,
-        };
+        let activities = self.activities(slots, jobs);
+        let (sample, room) = self.measure(daemon, overload, &activities).await?;
         let counted = || capacity::Agents::count(activities.iter().copied());
-        let dynamic = (readings.as_ref()).filter(|_| global == MachineLimit::Dynamic);
-        let commands =
-            dynamic.map(|(sample, _)| capacity::measured_room(*sample, counted(), overload));
-        // Dynamic job admission fills the target too, under a fixed agent
-        // limit.
-        let budget = (readings.as_ref())
-            .and_then(|(sample, _)| capacity::budget(*sample, counted(), overload));
-        let measured = readings.map(|(_, room)| room);
+        let max_jobs = config.machine.max_jobs;
         let mut limits = Limits {
-            global: global.fixed(),
-            room: measured.clone().filter(|_| global == MachineLimit::Dynamic),
-            measured: commands,
-            repositories: HashMap::new(),
-            disk: None,
-            oneshots,
+            global: config.machine.max_heavy_agents.fixed(),
             jobs: JobLimits {
                 running: jobs.len().try_into().unwrap_or(u32::MAX),
                 fixed: max_jobs.fixed(),
-                disk: None,
-                room: measured.filter(|_| max_jobs == MachineLimit::Dynamic),
                 cpu: (max_jobs == MachineLimit::Dynamic).then(|| self.job_cpu(overload)),
             },
-            givers: Vec::new(),
-            budget,
-            won: Vec::new(),
+            budget: capacity::budget(sample, counted(), overload),
+            ..Limits::new(room, capacity::measured_room(sample, counted(), overload))
         };
         for id in repositories {
             if limits.repositories.contains_key(&id) {
@@ -692,13 +643,7 @@ impl Agents {
                 .repositories
                 .insert(id, repository_limit(resolved.agent.max_heavy_running));
         }
-        if global.fixed().is_some() || limits.repositories.values().any(Option::is_some) {
-            limits.disk = self.disk_limit(daemon, overload, slots.len()).await?;
-        }
-        if limits.jobs.fixed.is_some() {
-            limits.jobs.disk = self.disk_limit(daemon, overload, jobs.len()).await?;
-        }
-        Ok(limits)
+        Ok((sample, limits))
     }
 
     /// Whether some CI job could start now beside the agents and jobs in
@@ -720,22 +665,19 @@ impl Agents {
     }
 
     /// What the agents' `slots`, the `jobs` and the admitted one-shot runs
-    /// do to measured memory, with how many one-shot runs are admitted.
-    pub fn activities(&self, slots: &[Slot], jobs: &[Activity]) -> (Vec<Activity>, usize) {
+    /// do to measured memory.
+    fn activities(&self, slots: &[Slot], jobs: &[Activity]) -> Vec<Activity> {
         // A one-shot run holds no slot, but uses the machine's memory.
-        let admitted = self.agent_queue.admitted_oneshots();
-        let oneshots = admitted.len();
-        let activities = (slots.iter())
+        (slots.iter())
             .map(|slot| slot.activity)
             .chain(jobs.iter().copied())
-            .chain(admitted.into_iter().map(oneshot_activity))
-            .collect();
-        (activities, oneshots)
+            .chain(self.agent_queue.admitted_oneshots().into_iter().map(oneshot_activity))
+            .collect()
     }
 
     /// A reading of the machine's memory and disk, and what it leaves
     /// beside the slots `activities` use.
-    pub async fn measure(
+    async fn measure(
         &self,
         daemon: &dyn Daemon,
         overload: &Overload,
@@ -771,22 +713,6 @@ impl Agents {
         let overload = &config.machine.overload;
         Ok(capacity::disk_low(
             self.free_space.least(&paths, overload),
-            overload,
-        ))
-    }
-
-    /// The limit free disk space sets for `used` slots beside a fixed limit.
-    async fn disk_limit(
-        &self,
-        daemon: &dyn Daemon,
-        overload: &Overload,
-        used: usize,
-    ) -> Result<Option<u32>> {
-        let paths = self.admission_paths(daemon).await?;
-        let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-        Ok(capacity::disk_limit(
-            self.free_space.least(&paths, overload),
-            used.try_into().unwrap_or(u32::MAX),
             overload,
         ))
     }

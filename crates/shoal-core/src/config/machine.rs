@@ -79,7 +79,7 @@ pub enum MachineLimit {
 }
 
 impl MachineLimit {
-    /// The fixed limit, none under dynamic admission.
+    /// The cap on the count, none under `dynamic`.
     pub fn fixed(self) -> Option<u32> {
         match self {
             Self::Dynamic => None,

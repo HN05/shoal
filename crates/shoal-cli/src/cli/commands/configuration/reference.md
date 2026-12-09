@@ -119,9 +119,10 @@ installs the hub's release instead. Off, the installed release stays until
 `max_heavy_agents` limits how many agents of
 [`heavy` modes](#modes-and-rules) run at once on the machine. `max_jobs`
 limits the [CI jobs](../../../../../../docs/reference/ci.md#runner). For both,
-`dynamic` starts one at a time while memory is healthy, past no warning and
-below its [recovery thresholds](#overload), and disk stays above its warning.
-A number is a fixed limit, and 0 starts none. Under a `max_heavy_agents` of 0,
+every value starts work while memory is healthy, past no warning and below its
+[recovery thresholds](#overload), where the memory left fits it and disk stays
+above its warning. A number also caps the count, and 0 starts none. `dynamic`
+sets no cap. Under a `max_heavy_agents` of 0,
 `shoal start` refuses a heavy agent unless `--now` starts it, and a heavy
 launch already waiting fails.
 See the [agent queue](../../../../../../docs/reference/queue.md).
@@ -227,7 +228,7 @@ Stall does not grow laxer with the load. A thrashing machine finishes less
 work, so `full` stops admitting where throughput starts to fall; what it gives
 Shoal is more memory and CPU.
 
-Dynamic admission starts heavy agents, CI jobs and commands only while memory
+Admission starts heavy agents, CI jobs and commands only while memory
 reads healthy: past no memory warning, and below both memory recovery levels. Past a memory warning, it
 starts none until then.
 

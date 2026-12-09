@@ -188,7 +188,7 @@ What a warning asks depends on its signal:
   no action. A CPU warning says that work runs slower and that nothing stops
   for it. A memory warning names its levels, and says that heavy work waits
   to start until memory is healthy again, as
-  [dynamic admission](queue.md#dynamic-admission) holds it.
+  [memory admission](queue.md#memory-admission) holds it.
 - A disk warning asks a workspace's agent to free space in its own worktree.
   The agent deletes a build's output whole or not at all, and leaves other
   worktrees and Shoal's directories beside them to Shoal.
@@ -286,7 +286,7 @@ no limit.
 
 ### Protection under a limit
 
-With memory protection on, protection and [dynamic admission](queue.md#dynamic-admission) count
+With memory protection on, protection and [memory admission](queue.md#memory-admission) count
 the limit as the machine's memory too. Shoal then warns agents, holds back
 starts and stops work before the kernel throttles it.
 

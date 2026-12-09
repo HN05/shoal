@@ -366,19 +366,13 @@ impl Machine {
                 .count()
         };
         Limits {
-            room: Some(room.clone()),
-            measured: Some(capacity::measured_room(sample, counted(), &overload)),
-            oneshots: running(|work| {
-                matches!(work.arrival.kind, WaitKind::Review) || work.measured()
-            }),
             jobs: JobLimits {
                 running: running(|work| work.arrival.kind == WaitKind::Job) as u32,
-                room: Some(room),
                 ..JobLimits::default()
             },
             givers: self.givers(stops),
             budget: capacity::budget(sample, counted(), &overload),
-            ..Limits::default()
+            ..Limits::new(room, capacity::measured_room(sample, counted(), &overload))
         }
     }
 

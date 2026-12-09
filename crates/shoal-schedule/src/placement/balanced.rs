@@ -277,7 +277,7 @@ fn heavy_room(capacity: &Capacity) -> Option<(RoomKey, Reason)> {
 }
 
 /// How a light start ranks on a machine of `capacity`, by how little heavy
-/// capacity it costs there, since dynamic admission gives heavy agents the
+/// capacity it costs there, since memory admission gives heavy agents the
 /// same memory. None where admission holds light agents back.
 fn light_room(capacity: &Capacity) -> Option<(RoomKey, Reason)> {
     if !capacity.light_free {

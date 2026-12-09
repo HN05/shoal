@@ -18,9 +18,6 @@ use crate::capacity::MemoryState;
 use crate::capacity::Room;
 use crate::daemon::Daemon;
 
-/// The most heavy starts the report counts, however high a fixed limit is.
-const COUNTED: u32 = 64;
-
 impl Agents {
     /// What this machine's queue has room for now, without its
     /// repositories, which the hub's reports read on their own.
@@ -29,14 +26,7 @@ impl Agents {
         let light = self.light(daemon).await?;
         let slots = self.occupied_slots(daemon, &HashSet::new(), &light).await?;
         let jobs = daemon.jobs().job_activities().await?;
-        let mut limits = self.agent_limits(daemon, Vec::new(), &slots, &jobs).await?;
-        let (activities, _) = self.activities(&slots, &jobs);
-        let overload = &config.machine.overload;
-        let (sample, room) = self.measure(daemon, overload, &activities).await?;
-        // The heavy slot and the memory free go by one reading.
-        if limits.room.is_some() {
-            limits.room = Some(room.clone());
-        }
+        let (sample, limits) = (self.measured_limits(daemon, Vec::new(), &slots, &jobs)).await?;
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         let (heavy_free, light_free) = free(sample.memory, &occupied, &limits);
         Ok(Capacity {
@@ -45,7 +35,7 @@ impl Agents {
             max_heavy_agents: config.machine.max_heavy_agents.fixed(),
             heavy_free,
             light_free,
-            memory_free: memory_free(sample, room),
+            memory_free: memory_free(sample, &limits.room),
             heavy_waiting: self.heavy_waiting(daemon, &light).await?,
             away: self.agent_queue.held_away(),
             paused: self.agent_queue.paused_since(),
@@ -119,8 +109,8 @@ fn waits_for_room(wake: Wake) -> bool {
 
 /// The heavy launches and whether a light one `limits` would admit beside
 /// the `occupied` slots, none while `memory` reads anything but healthy:
-/// admission may still start a light agent or fill a fixed limit then, but
-/// placement sends new work to a machine whose memory does.
+/// admission may still start a light agent then, but placement sends new
+/// work to a machine whose memory does.
 fn free(
     memory: MemoryState,
     occupied: &[Option<shoal_ids::repository_ids::RepositoryId>],
@@ -132,18 +122,14 @@ fn free(
     (heavy_free(occupied, limits), light_free(occupied, limits))
 }
 
-/// The heavy launches `limits` would admit beside the `occupied` slots, up
-/// to [`COUNTED`]: under dynamic admission at most one, as one pass starts.
+/// The heavy launches `limits` would admit beside the `occupied` slots: at
+/// most one, as one pass starts.
 fn heavy_free(
     occupied: &[Option<shoal_ids::repository_ids::RepositoryId>],
     limits: &Limits,
 ) -> u32 {
-    let probes = limits.global.unwrap_or(1).min(COUNTED);
-    let probes: Vec<Waiting> = (0..probes).map(|index| probe(index, false)).collect();
-    let admitted = limits::admit(occupied, &probes, limits, false)
-        .admitted
-        .len();
-    admitted.try_into().unwrap_or(u32::MAX)
+    let admitted = limits::admit(occupied, &[probe(false)], limits, false).admitted;
+    u32::from(!admitted.is_empty())
 }
 
 /// Whether `limits` would admit a light launch beside the `occupied`
@@ -152,13 +138,13 @@ fn light_free(
     occupied: &[Option<shoal_ids::repository_ids::RepositoryId>],
     limits: &Limits,
 ) -> bool {
-    !(limits::admit(occupied, &[probe(0, true)], limits, false).admitted).is_empty()
+    !(limits::admit(occupied, &[probe(true)], limits, false).admitted).is_empty()
 }
 
 /// A launch admission weighs, `light` or heavy, in no repository.
-fn probe(index: u32, light: bool) -> Waiting {
+fn probe(light: bool) -> Waiting {
     Waiting {
-        id: QueueEntryId::from(format!("probe-{index}")),
+        id: QueueEntryId::from("probe".to_owned()),
         repository: None,
         work: Work::Launch { at_once: false },
         light,
@@ -170,8 +156,8 @@ fn probe(index: u32, light: bool) -> Waiting {
 /// none where a reading is critical or missing or disk holds new work back,
 /// all the reading leaves while nothing runs, and unknown while a start is
 /// too recent to count.
-fn memory_free(sample: HostSample, room: Room) -> Option<u64> {
-    match room {
+fn memory_free(sample: HostSample, room: &Room) -> Option<u64> {
+    match *room {
         Room::Free { memory, .. } => Some(memory),
         Room::Held(_) => Some(0),
         Room::Staggered => None,
