@@ -479,7 +479,7 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
         ..sample(20 * GIB)
     };
     assert_eq!(
-        measured_room(unhealthy, Agents::count(agents), &settings).fits_measured(GIB),
+        measured_room(unhealthy, Agents::count(agents), &settings).fits_measured(Some(GIB)),
         Err(Some(HeldBy::Memory {
             needed: GIB,
             left: 0,

@@ -1192,7 +1192,7 @@ fn a_won_start_of_the_running_works_band_displaces_nothing() {
 }
 
 #[test]
-fn a_build_without_an_estimate_starts_while_no_other_build_runs() {
+fn a_build_without_an_estimate_starts_as_the_first_whatever_it_needs() {
     let limits = Limits {
         measured: capacity::Room::Idle,
         ..limits(None, &[])
@@ -1208,15 +1208,23 @@ fn a_build_without_an_estimate_starts_while_no_other_build_runs() {
 }
 
 #[test]
-fn a_build_without_an_estimate_waits_beside_a_running_build() {
-    let limits = Limits {
+fn a_build_without_an_estimate_counts_at_an_agent_s_start_beside_others() {
+    let roomy = Limits {
         measured: free(30 * GIB),
-        builds: 1,
         ..limits(None, &[])
     };
+    assert_eq!(admit(&[], &[unestimated("new")], &roomy, false), ["new"]);
+    let tight = Limits {
+        measured: free(GIB),
+        ..limits(None, &[])
+    };
+    let needs = HeldBy::Memory {
+        needed: 2 * GIB,
+        left: GIB,
+    };
     assert_eq!(
-        held(&[], &[unestimated("new")], &limits),
-        [("new".into(), HeldBy::Unestimated)]
+        held(&[], &[unestimated("new")], &tight),
+        [("new".into(), needs)]
     );
 }
 
@@ -1232,32 +1240,25 @@ fn a_build_without_an_estimate_never_passes_one_that_waits_ahead() {
 }
 
 #[test]
-fn a_build_without_an_estimate_waits_for_one_the_same_pass_starts() {
-    let limits = Limits {
-        measured: free(30 * GIB),
-        paced: false,
-        ..limits(None, &[])
-    };
-    let waiting = [command("small", GIB), unestimated("new")];
-    assert_eq!(
-        held(&[], &waiting, &limits),
-        [("new".into(), HeldBy::Unestimated)]
-    );
-}
-
-#[test]
 fn builds_ranked_below_one_without_an_estimate_wait_until_it_starts() {
     let limits = Limits {
-        measured: free(30 * GIB),
-        builds: 1,
+        measured: free(GIB),
         ..limits(None, &[])
     };
-    let waiting = [unestimated("new"), command("small", GIB), job("ci", GIB)];
+    let waiting = [
+        unestimated("new"),
+        command("small", GIB / 2),
+        job("ci", GIB / 2),
+    ];
+    let needs = HeldBy::Memory {
+        needed: 2 * GIB,
+        left: GIB,
+    };
     assert_eq!(
         held(&[], &waiting, &limits),
         [
             ("ci".into(), HeldBy::BehindUnestimated),
-            ("new".into(), HeldBy::Unestimated),
+            ("new".into(), needs),
             ("small".into(), HeldBy::BehindUnestimated),
         ]
     );

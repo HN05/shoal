@@ -43,7 +43,9 @@ pub fn held_by_label(held: &HeldBy) -> String {
             size_label(needed),
             size_label(left)
         ),
-        HeldBy::Unestimated => "other builds, since it has no estimate yet".into(),
+        HeldBy::Unestimated => {
+            "a waiting build ranked above it, since it has no estimate yet".into()
+        }
         HeldBy::BehindUnestimated => "a build without an estimate ranked above it".into(),
         HeldBy::Disk => "low disk space".into(),
         HeldBy::MaxHeavyAgents => "machine.max_heavy_agents".into(),

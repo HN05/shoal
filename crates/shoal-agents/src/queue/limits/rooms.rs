@@ -40,7 +40,7 @@ impl Rooms {
         self.measured.fits_job(cost)
     }
 
-    pub(super) fn fits_command(&self, expected: u64) -> Result<(), Unfit> {
+    pub(super) fn fits_command(&self, expected: Option<u64>) -> Result<(), Unfit> {
         if self.paced && self.unmeasured {
             return Err(None);
         }

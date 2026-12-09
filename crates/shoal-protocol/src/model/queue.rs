@@ -88,11 +88,11 @@ pub enum HeldBy {
     /// work that outranks it has taken its share, is `left` bytes, no more
     /// than the `needed` bytes the entry is expected to use.
     Memory { needed: u64, left: u64 },
-    /// The job, command or seed build has no estimate yet, so it starts
-    /// only while no other one runs or waits ahead of it.
+    /// The job, command or seed build has no estimate yet, and one ranked
+    /// above it waits, which it never starts ahead of.
     Unestimated,
     /// A job, command or seed build ranked above it waits without an
-    /// estimate for the running ones to end, which no build starts before.
+    /// estimate, which no build starts before.
     BehindUnestimated,
     /// Free disk space is below the warning threshold.
     Disk,

@@ -409,14 +409,15 @@ with fewer than 10 errors of its own borrows its repository's: those of every
 key of the repository, each against its own earlier runs.
 
 A key without errors of its own or borrowed counts as unknown, as does one
-that has not run. It starts only while no job, command or seed build runs, and
-never ahead of one that waits ranked above it. Its run then measures it alone,
-where nothing it could not predict can pile onto others. While it waits, the
-builds ranked below it wait too, so the running ones end and it starts: a
-steady stream of builds with estimates would otherwise keep it waiting for
-good. `shoal queue` names
-each waiting build's estimate, its margin, and whose runs and errors set them,
-or says that it waits for other builds without one.
+that has not run. It counts at what an agent's start counts at, the size of
+work nobody has measured, and as the first build it starts whatever it needs.
+It never starts ahead of a build that waits ranked above it, whose estimate
+says what it needs where its own cannot. While it waits, the builds ranked
+below it wait too, so a steady stream of builds with estimates cannot keep it
+waiting for good. Waiting for every running build to end instead would never
+end beside a long-lived build, such as a server run through `shoal run`.
+`shoal queue` names each waiting build's estimate, its margin, and whose runs
+and errors set them.
 
 A stop is a misprediction. A run that protection stopped, or whose process the
 kernel's OOM killer killed, needed more than it reached, so its peak is a
@@ -520,8 +521,8 @@ instead.
 A command's margin reads its own errors once it has 10, else its family's,
 else its repository's. A family's arguments share a program and so err alike,
 which a new filter's own few runs cannot yet show. A command or seed build
-without errors of its own or borrowed is unknown, as a job is, and starts only
-while no other build runs or waits ahead of it. `shoal log` and a waiting
+without errors of its own or borrowed is unknown, and waits as an unknown job
+does. `shoal log` and a waiting
 command's message name its estimate, its margin, and whose runs and errors set
 them.
 

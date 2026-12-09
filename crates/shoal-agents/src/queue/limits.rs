@@ -58,8 +58,6 @@ pub struct Limits {
     /// while memory protection reads memory. Otherwise each start takes its
     /// share of the rooms, and the rest of the pass fills what is left.
     pub paced: bool,
-    /// The jobs, commands and seed builds starting or running.
-    pub builds: u32,
 }
 
 /// The machine's limits on CI jobs, which agents' limits do not count.
@@ -89,7 +87,6 @@ impl Limits {
             budget: None,
             won: Vec::new(),
             paced: true,
-            builds: 0,
         }
     }
 
@@ -273,10 +270,7 @@ pub fn admit(
         target.claim_won(id, *band);
         admission.won.push(id.clone());
     }
-    let mut builds = Builds {
-        running: limits.builds,
-        ..Builds::default()
-    };
+    let mut builds = Builds::default();
     for entry in waiting {
         if let Work::Measured {
             expected,
@@ -292,8 +286,7 @@ pub fn admit(
                 builds.held(expected);
                 continue;
             }
-            rooms.start(Some(expected.unwrap_or(0)), false);
-            builds.running += 1;
+            rooms.start(expected, false);
             recovered &= !after_stop;
             admission.admitted.push(entry.id.clone());
             continue;
@@ -314,7 +307,6 @@ pub fn admit(
             }
             rooms.start(cost.memory(), true);
             jobs += 1;
-            builds.running += 1;
             admission.admitted.push(entry.id.clone());
             continue;
         }
@@ -393,25 +385,23 @@ pub fn admit(
     admission
 }
 
-/// The jobs, commands and seed builds as one admission pass sees them.
+/// The jobs, commands and seed builds waiting as one admission pass
+/// weighs them.
 #[derive(Default)]
 struct Builds {
-    /// How many start or run, those the pass admits included.
-    running: u32,
     /// Whether one the pass weighed waits.
     waiting: bool,
-    /// Whether one the pass weighed waits without an estimate, for the
-    /// running ones to end.
+    /// Whether one the pass weighed waits without an estimate.
     unestimated_waits: bool,
 }
 
 impl Builds {
     /// What holds back a build expected to use `memory`: while its estimate
-    /// is unknown, any build that runs, or that ranks ahead of it and
-    /// waits; and any build ranked below one that waits without an
-    /// estimate, so the running builds end and that one starts.
+    /// is unknown, a build that ranks ahead of it and waits; and any build
+    /// ranked below one that waits without an estimate, so that one starts
+    /// once room for it frees.
     fn fits(&self, memory: Option<u64>) -> Result<(), Unfit> {
-        if memory.is_none() && (self.running > 0 || self.waiting) {
+        if memory.is_none() && self.waiting {
             return Err(Some(HeldBy::Unestimated));
         }
         match self.unestimated_waits {
@@ -428,8 +418,7 @@ impl Builds {
 }
 
 /// What holds back the command or seed build `entry`, expected to use
-/// `expected` bytes, none while its estimate is unknown, which counts at
-/// nothing.
+/// `expected` bytes, or an agent's start while its estimate is unknown.
 fn measured_fit(
     builds: &Builds,
     target: &mut Target,
@@ -438,9 +427,8 @@ fn measured_fit(
     expected: Option<u64>,
 ) -> Result<(), Unfit> {
     builds.fits(expected)?;
-    let memory = expected.unwrap_or(0);
-    claimed(target, entry, Some(memory))?;
-    rooms.fits_command(memory)
+    claimed(target, entry, expected)?;
+    rooms.fits_command(expected)
 }
 
 /// What holds back the CI job `entry`, expected to use `cost`, beside
@@ -702,7 +690,6 @@ impl Agents {
             },
             budget: capacity::budget(sample, counted(), overload),
             paced: overload.memory.enabled,
-            builds: counted().jobs + counted().commands,
             ..Limits::new(room, capacity::measured_room(sample, counted(), overload))
         };
         for id in repositories {

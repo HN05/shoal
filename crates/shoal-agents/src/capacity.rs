@@ -197,9 +197,10 @@ impl Room {
         self.fits(cost.memory())
     }
 
-    /// Whether a command or seed build expected to use `expected` fits.
-    pub fn fits_measured(&self, expected: u64) -> Result<(), Unfit> {
-        self.fits(Some(expected))
+    /// Whether a command or seed build expected to use `expected`, or an
+    /// agent's start while its estimate is unknown, fits.
+    pub fn fits_measured(&self, expected: Option<u64>) -> Result<(), Unfit> {
+        self.fits(expected)
     }
 
     /// What is left once a start expected to use `memory`, or an agent's

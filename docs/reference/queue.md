@@ -131,9 +131,9 @@ A [`shoal run` command](run.md#waiting-for-memory) and a repository's
 [seed build](setup.md#seed-builds) hold no slot either. Each waits until the
 memory its earlier runs used fits: a central prediction and a margin its
 prediction errors set, as for a [CI job](ci.md#job-admission). One without an
-estimate starts only while no other CI job, command or seed build runs or
-waits ahead of it. Until it ends, it holds what it has yet to use of its
-estimate.
+estimate counts at what a starting agent counts at, and never starts ahead of
+a CI job, command or seed build that waits ranked above it. Until it ends, it
+holds what it has yet to use of its estimate.
 
 - It does not wait the 10 seconds between starts, since it counts at its whole
   estimate from its start. An agent or job admitted beside it waits for the
@@ -559,7 +559,8 @@ What holds an entry back is one of:
 
 - memory, with what the entry needs and what is left,
 - memory kept for a higher-ranked entry, which it names,
-- other builds, for a CI job, command or seed build without an estimate,
+- a waiting build ranked above it, for a CI job, command or seed build without
+  an estimate,
 - a build without an estimate ranked above it, for a CI job, command or seed
   build,
 - low disk space,

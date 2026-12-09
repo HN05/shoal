@@ -30,8 +30,8 @@ pub enum WaitReason {
     /// Memory below the warning threshold, once the work ranked above it
     /// took its share.
     Memory,
-    /// Other builds, while its estimate, or that of one ranked above it,
-    /// was unknown.
+    /// A waiting build, while its estimate, or that of one ranked above
+    /// it, was unknown.
     Unestimated,
     Disk,
     MaxHeavyAgents,

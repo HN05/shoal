@@ -71,7 +71,7 @@ fn queue_status_names_the_work_a_launch_waits_for() {
     entry.held_by = Some(HeldBy::Unestimated);
     assert_eq!(
         queue_status_cell(&entry).0,
-        "queued, position 2, held by other builds, since it has no estimate yet"
+        "queued, position 2, held by a waiting build ranked above it, since it has no estimate yet"
     );
     entry.held_by = None;
     let margin = shoal_protocol::runs::Margin {
