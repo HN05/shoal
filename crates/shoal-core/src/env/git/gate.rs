@@ -25,6 +25,8 @@ pub fn record(value: Option<&OsStr>) -> OsString {
     }
 }
 
+/// The selector value `record` holds, as [`record`] wrote it: `None` where it
+/// holds no record, and `Some(None)` for a selector recorded as unset.
 pub fn recorded(record: &OsStr) -> Option<Option<OsString>> {
     use std::os::unix::ffi::OsStrExt as _;
     match record.as_bytes().split_first()? {
