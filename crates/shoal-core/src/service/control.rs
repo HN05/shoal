@@ -1,4 +1,3 @@
-//! Subprocess calls to the per-user service manager.
 use crate::{protocol::timing, tools::Tool};
 use anyhow::{Context, Result};
 use std::{process::Output, time::Duration};
@@ -9,8 +8,6 @@ pub(super) const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 /// spaces over once its work stopped, which the service's stop timeout
 /// leaves it besides the drain.
 pub const HANDOVER_TIMEOUT: Duration = Duration::from_secs(15);
-/// Give the OS time to finish a daemon drain, and a hand-over before it,
-/// before forcing termination.
 pub(super) const SERVICE_STOP_TIMEOUT: Duration = timing::WORKSPACE_STOP_TIMEOUT
     .saturating_add(COMMAND_TIMEOUT)
     .saturating_add(HANDOVER_TIMEOUT);

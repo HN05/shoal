@@ -1,4 +1,3 @@
-//! Service definition paths, rendering and ownership checks.
 use super::{LABEL, Platform, UNIT, control::SERVICE_STOP_TIMEOUT};
 use crate::paths::StateFiles;
 use crate::process::work_slice::SHOAL_SLICE;
@@ -79,15 +78,12 @@ fn systemd_quote(value: &str, exec: bool) -> Result<String> {
     Ok(format!("\"{value}\""))
 }
 
-/// What a service definition starts: the daemon's executable and the
-/// `PATH` it gives it.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Launch {
     pub(super) executable: PathBuf,
     pub(super) search_path: String,
 }
 
-/// The definition that runs `executable` with [`search_path`].
 pub fn definition(paths: &Paths, executable: &Path, platform: Platform) -> Result<Definition> {
     let launch = Launch {
         executable: executable.to_owned(),
@@ -96,7 +92,6 @@ pub fn definition(paths: &Paths, executable: &Path, platform: Platform) -> Resul
     render(paths, &launch, platform)
 }
 
-/// The `PATH` a definition this process writes gives the daemon: its own.
 pub fn search_path() -> String {
     let own = crate::env::inherited_path()
         .to_str()
@@ -104,7 +99,6 @@ pub fn search_path() -> String {
     own.unwrap_or("/usr/bin:/bin").to_owned()
 }
 
-/// The definition at `paths`' service file that starts `launch`.
 pub(super) fn render(paths: &Paths, launch: &Launch, platform: Platform) -> Result<Definition> {
     let search_path = &launch.search_path;
     let args = [
@@ -148,7 +142,6 @@ pub(super) fn render(paths: &Paths, launch: &Launch, platform: Platform) -> Resu
     })
 }
 
-/// What the service definition `content` starts, as [`render`] wrote it.
 pub(super) fn launch(content: &str, platform: Platform) -> Result<Launch> {
     match platform {
         Platform::Mac => plist_launch(content),
@@ -192,7 +185,6 @@ fn unit_launch(content: &str) -> Result<Launch> {
     })
 }
 
-/// The first value of `line`, quoted as [`systemd_quote`] quotes it.
 fn systemd_unquote(line: &str, exec: bool) -> Result<String> {
     let mut chars = line
         .strip_prefix('"')
@@ -223,8 +215,6 @@ pub(super) fn state_dir_matches(paths: &Paths, path: &Path, platform: Platform) 
     names_state_dir(paths, &fs::read_to_string(path)?, platform)
 }
 
-/// Whether the service definition `content` runs the daemon of `paths`'
-/// state directory.
 pub(super) fn names_state_dir(paths: &Paths, content: &str, platform: Platform) -> Result<bool> {
     let expected = match platform {
         Platform::Mac => format!(

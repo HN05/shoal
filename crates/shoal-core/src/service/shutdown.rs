@@ -1,4 +1,3 @@
-//! Drain the running daemon before starting an OS-enforced service stop.
 use super::{
     LABEL, Platform, UNIT,
     control::{SERVICE_STOP_TIMEOUT, command, domain, stop_command},

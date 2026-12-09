@@ -1,4 +1,3 @@
-//! Refuse state-directory changes while the existing service can still run.
 use super::{
     LABEL, Platform, UNIT,
     control::{command, domain, query},

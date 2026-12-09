@@ -1,8 +1,6 @@
 use super::*;
 use crate::service::definition::Launch;
 
-/// What `shoal daemon install` chose for the unit the tests install, other
-/// than what the daemon running the tests has.
 fn installed_launch() -> Launch {
     Launch {
         executable: "/opt/a b/%n/$shoal".into(),
@@ -10,7 +8,6 @@ fn installed_launch() -> Launch {
     }
 }
 
-/// The unit this release renders for `launch`, at `path`.
 fn unit(paths: &Paths, launch: &Launch, path: &Path) -> Definition {
     Definition {
         path: path.to_owned(),
@@ -18,8 +15,6 @@ fn unit(paths: &Paths, launch: &Launch, path: &Path) -> Definition {
     }
 }
 
-/// `unit` with the line systemd's OOM policy takes left out, as Shoal
-/// installed it before it set one.
 fn without_oom_policy(unit: &str) -> String {
     unit.lines()
         .filter(|line| !line.starts_with("OOMPolicy="))

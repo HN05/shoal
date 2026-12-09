@@ -55,8 +55,6 @@ while not Path('release').exists():
             }
         })
         .await?;
-        // The fake manager remains blocked on an explicit release while virtual
-        // time passes. No real delay or process scheduling speed is asserted.
         tokio::time::pause();
         tokio::time::advance(timing::WORKSPACE_STOP_TIMEOUT).await;
         tokio::task::yield_now().await;

@@ -1,4 +1,3 @@
-//! Install, start and stop the daemon through its per-user service manager.
 use crate::{paths::Paths, tools::Tool};
 use anyhow::{Result, bail, ensure};
 use std::path::Path;
@@ -40,9 +39,6 @@ impl Platform {
     }
 }
 
-/// Install and start the service for `executable`, returning whether it
-/// changed the definition. A daemon it was told to `preserve_running`
-/// keeps the settings it started with until it restarts.
 pub async fn setup(paths: &Paths, executable: &Path, preserve_running: bool) -> Result<bool> {
     let platform = Platform::current()?;
     let definition = definition(paths, executable, platform)?;
@@ -102,7 +98,6 @@ pub async fn stop(paths: &Paths) -> Result<()> {
     shutdown::stop(paths, platform).await
 }
 
-/// Whether the OS service runs the daemon of this state directory.
 pub fn installed(paths: &Paths) -> bool {
     Platform::current().is_ok_and(|platform| {
         let path = file(paths, platform);
