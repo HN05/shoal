@@ -248,7 +248,7 @@ An approval's answer is yes or no.
 
 A thread is a conversation between its opener and its holder. The opener is the
 user, a space or Shoal. The holder, whoever is asked now, is the user or a
-space. Both sides post, and so may any other space that reads the thread. A
+space. Both sides post, and so may a space above one that took part. A
 question can thus be discussed before it is settled, asked downward by the user
 or a parent, and passed on to another agent.
 
@@ -289,7 +289,8 @@ its opener. It posts on the holder's side as its holder, a space above the
 holder or an earlier holder, so a coordinator that passed a question on still
 answers it.
 
-Any other space that reads the thread posts as a participant, on neither side.
+A space above one that took part posts as a participant, on neither side. A
+space that only reads the thread does not post in it.
 A participant's post leaves the turn where it was. It offers no surface and
 answers none. It links the thread for its space, so that space hears the
 replies.
@@ -379,10 +380,12 @@ resolution once it has heard of the thread.
 
 ### Reading and linking
 
-A space reads a thread it took part in: as the space the thread is numbered
-in, or as its opener or holder, now or earlier. It also reads one a space its
-scope reaches took part in. A space that reads a thread may link it to receive
-its new posts. Reading delivers nothing.
+A space took part in a thread as the space the thread is numbered in, or as
+its opener or holder, now or earlier. A space reads a thread that a space it
+reads took part in, as its
+[`read_any_space`](permissions.md#reaching-any-space) permission allows. A
+space that reads a thread may link it to receive its new posts. Reading
+delivers nothing.
 
 ### Waiting threads
 
