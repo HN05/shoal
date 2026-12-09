@@ -75,18 +75,36 @@ impl Coordination {
             .store
             .read_log(move |read| records::known(read, number))
             .await?;
-        ensure!(
-            self.reads(daemon, caller, &thread).await?,
-            "thread {number} is not yours to read: a space reads the threads it or a space below it took part in",
-            number = number.thread()
-        );
+        if !self.reads(daemon, caller, &thread).await? {
+            return Err(self.unread_thread(daemon, caller, &thread).await?);
+        }
         Ok(thread)
     }
 
-    /// Whether `caller` reads `thread`: those that a space its scope
-    /// reaches took part in, as the space it is numbered in, its opener or
-    /// holder, now or earlier, except a pending review's comment, which
-    /// only its writer's side reads.
+    /// The refusal of `thread` to `caller`, which does not read it: one
+    /// its command may ask to read the space the thread is numbered in,
+    /// unless it is a pending review's comment, which only its writer's
+    /// side reads.
+    pub(super) async fn unread_thread(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        thread: &Thread,
+    ) -> Result<anyhow::Error> {
+        let message = format!(
+            "thread {} is not yours to read: a space reads the threads that a space it reads took part in",
+            thread.number.thread()
+        );
+        if thread.held {
+            return Ok(anyhow::Error::msg(message));
+        }
+        self.outside_scope(daemon, caller, &thread.space_id, message, Question::Read)
+            .await
+    }
+
+    /// Whether `caller` reads `thread`: those that a space it reads took
+    /// part in, except a pending review's comment, which only its writer's
+    /// side reads.
     pub(super) async fn reads(
         &self,
         daemon: &dyn Daemon,
@@ -96,14 +114,25 @@ impl Coordination {
         if thread.held {
             return self.reads_held(daemon, caller, thread).await;
         }
+        self.reaches_party(daemon, caller, thread, Question::Read)
+            .await
+    }
+
+    /// Whether `caller` answers yes to `question` for a space that took
+    /// part in `thread`, as the space it is numbered in, its opener or
+    /// holder, now or earlier.
+    async fn reaches_party(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        thread: &Thread,
+        question: Question,
+    ) -> Result<bool> {
         let mut parties = records::earlier_parties(&self.store.state(), thread.id);
         parties.push(thread.space_id.clone());
         parties.extend(thread.opener_id().cloned());
         for party in &parties {
-            if self
-                .reaches(daemon, caller, party, Question::Control)
-                .await?
-            {
+            if self.reaches(daemon, caller, party, question).await? {
                 return Ok(true);
             }
         }
@@ -183,8 +212,9 @@ impl Coordination {
     /// The side `caller` posts on in `thread`, which it reads: its own
     /// side as the current opener or holder; else the opener's for an
     /// earlier opener, the holder's for a space above the holder, the user
-    /// acting for it, or an earlier holder; else none, as a participant.
-    /// Nobody but the opener's side posts in a thread that holds its posts.
+    /// acting for it, or an earlier holder; else none, as a participant,
+    /// which controls a space that took part. Nobody but the opener's side
+    /// posts in a thread that holds its posts.
     pub(super) async fn posting_side(
         &self,
         daemon: &dyn Daemon,
@@ -205,7 +235,28 @@ impl Coordination {
         if side != Some(Side::Opener) {
             ensure_reached(thread)?;
         }
+        if side.is_none() {
+            self.ensure_participates(daemon, caller, thread).await?;
+        }
         Ok(side)
+    }
+
+    /// Refuse `caller` a participant's post in `thread`, which it reads,
+    /// unless it controls a space that took part in it: a space posts only
+    /// in the threads it, or a space below it, takes part in.
+    async fn ensure_participates(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        thread: &Thread,
+    ) -> Result<()> {
+        ensure!(
+            (self.reaches_party(daemon, caller, thread, Question::Control)).await?,
+            "you read thread {} but take no part in it: a space posts in the threads it or a space \
+             below it took part in",
+            thread.number.thread()
+        );
+        Ok(())
     }
 
     /// The side of `thread` whose current party `caller` acts for, which
@@ -297,3 +348,6 @@ fn ensure_reached(thread: &Thread) -> Result<()> {
     );
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

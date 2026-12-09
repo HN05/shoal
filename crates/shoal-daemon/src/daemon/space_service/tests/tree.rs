@@ -2170,6 +2170,10 @@ async fn routed_decisions_preserve_the_displayed_and_authorized_request() {
 async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
     use crate::daemon::approvals::{ApprovalRequest, Specification, Target};
     let (temp, manager) = manager().await;
+    // Threads outside the subtree stay unread where the caller reads only
+    // its subtree.
+    let reads_its_subtree = "[permissions]\nread_any_space = 'deny'\n";
+    crate::daemon::test_support::configure(&manager, reads_its_subtree).await;
     let checkout = repository(temp.path(), "repo");
     let repo = manager
         .repositories

@@ -304,6 +304,30 @@ impl Scoped for ThreadMethod {
             }
         })
     }
+
+    fn question(&self) -> Question {
+        match self {
+            ThreadMethod::ListThreads { .. }
+            | ThreadMethod::ShowThread { .. }
+            | ThreadMethod::AnsweredOffer { .. }
+            | ThreadMethod::AwaitPost { .. } => Question::Read,
+            ThreadMethod::OpenThread { .. }
+            | ThreadMethod::OpenComment { .. }
+            | ThreadMethod::CloseOpened { .. }
+            | ThreadMethod::ReopenOpened { .. }
+            | ThreadMethod::Post { .. }
+            | ThreadMethod::PostInChat { .. }
+            | ThreadMethod::RepliedInChat { .. }
+            | ThreadMethod::ForwardThread { .. }
+            | ThreadMethod::ResolveThread { .. }
+            | ThreadMethod::LinkThread { .. }
+            | ThreadMethod::UnlinkThread { .. }
+            | ThreadMethod::SwitchThread { .. }
+            | ThreadMethod::CurrentThread { .. }
+            | ThreadMethod::AddEdits { .. }
+            | ThreadMethod::RemoveEdits { .. } => Question::Control,
+        }
+    }
 }
 
 /// Where a thread request goes: to the review its caller writes as a
@@ -362,3 +386,6 @@ fn writes_review(method: &ThreadMethod) -> bool {
     );
     opens || posts
 }
+
+#[cfg(test)]
+mod tests;

@@ -870,8 +870,8 @@ thread fits, names a thread of that space; give others with their space, as
 `s3/t2`.
 
 You post on the side you took part on, such as the opener's or an earlier
-holder's, and your post reaches that side's current party too. Any other space
-that reads the thread posts as a participant. A participant's post reaches
+holder's, and your post reaches that side's current party too. A space above
+one that took part posts as a participant. A participant's post reaches
 both sides and takes no turn. A participant neither offers nor answers a
 surface, and hears the replies from then on.
 
@@ -909,7 +909,8 @@ The opener resolves its thread:
 - `duplicate --of <thread>`;
 - `withdrawn`, which takes back the holder's unread alerts of the thread.
 
-A space reads the threads it, or a space below it, took part in.
+A space reads the threads of every space it reads, and posts only in those
+it, or a space below it, took part in.
 `link <thread> related` delivers a thread's new posts to your space. A thread that waits
 for its holder keeps the space that opened it from cleanup. The user's
 waiting threads fill the inbox. `shoal done`, and removal, close the threads

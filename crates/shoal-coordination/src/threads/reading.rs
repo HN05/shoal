@@ -199,11 +199,9 @@ impl Coordination {
                     )
                 })?;
             if !checked {
-                ensure!(
-                    self.reads(daemon, caller, &thread).await?,
-                    "thread {} is not yours to read",
-                    thread.number.thread()
-                );
+                if !self.reads(daemon, caller, &thread).await? {
+                    return Err(self.unread_thread(daemon, caller, &thread).await?);
+                }
                 checked = true;
             }
             let answered = (thread.replies_to(after))

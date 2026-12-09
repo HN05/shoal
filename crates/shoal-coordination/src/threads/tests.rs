@@ -60,6 +60,13 @@ pub(crate) fn caller(workspace: &Workspace) -> Caller {
     Caller::of_space(workspace.id.clone())
 }
 
+/// The caller of a top-level chat whose `read_any_space` is `value`.
+pub(crate) async fn reading(fixture: &Fixture, value: &str) -> Caller {
+    let chat = fixture.chat("reader", "chat", None, None).await;
+    fixture.give(&chat.id, &[&format!("read_any_space={value}")]);
+    Caller::of_space(chat.id)
+}
+
 pub(crate) fn post(text: &str) -> NewPost {
     NewPost {
         text: text.into(),
@@ -191,8 +198,9 @@ async fn the_user_asks_a_space_and_hears_its_reply() {
         told.iter().any(|alert| alert.contains("Halfway")),
         "{told:?}"
     );
-    // A space outside the thread neither reads it nor posts in it.
-    let outsider = caller(&tree.child);
+    // A space outside the thread that reads only its subtree neither reads
+    // it nor posts in it.
+    let outsider = reading(fixture, "deny").await;
     assert!(
         fixture
             .coordination
@@ -861,14 +869,14 @@ async fn a_space_that_linked_a_thread_receives_its_new_posts() {
     let fixture = &tree.fixture;
     let thread = open(fixture, Caller::root(), Some(&tree.child)).await;
     let watcher = SpaceSelector::id(&tree.beside.id);
-    // A space reads the threads below it, so it links them.
-    let parent = caller(&tree.parent);
-    let beside = caller(&tree.beside);
+    // A space links the threads it reads, which one that reads only its
+    // subtree does not.
+    let narrow = reading(fixture, "deny").await;
+    let own = SpaceSelector::id(&narrow.space_id);
     let outside =
-        fixture
-            .coordination
-            .link_thread(&**fixture, &beside, &watcher, thread.number, true);
+        (fixture.coordination).link_thread(&**fixture, &narrow, &own, thread.number, true);
     assert!(outside.await.is_err());
+    let parent = caller(&tree.parent);
     (fixture.coordination.link_thread(
         &**fixture,
         &parent,

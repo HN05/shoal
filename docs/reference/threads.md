@@ -79,7 +79,7 @@ A space posts on the side it took part on:
 - on the holder's side as its holder, a space above the holder or an earlier
   holder.
 
-Any other space that reads the thread posts as a participant, on neither side.
+A space above one that took part posts as a participant, on neither side.
 A participant's post leaves the turn where it was. It offers no surface and
 answers none. It also links the thread for that space.
 
@@ -341,8 +341,10 @@ of the [network](network.md).
 
 ## Read and link
 
-A space reads a thread it opened, holds or held, and one that a space its
-scope reaches did. You read every thread. Reading delivers nothing.
+A space reads a thread that a space it reads opened, holds or held, as its
+[`read_any_space`](modes.md#permitted-actions) permission allows. It posts only
+in a thread it, or a space below it, took part in. You read every thread.
+Reading delivers nothing.
 
 A space that reads a thread may `link <thread> related` to it. The
 thread's new posts then reach that space as alerts, until `unlink <thread>`.
