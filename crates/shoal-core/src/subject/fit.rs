@@ -15,31 +15,35 @@ pub(super) enum LeftOut {
     Nothing,
     /// This many of its oldest comments.
     OldestComments(usize),
-    /// Everything past where its text stops.
-    Rest,
+    /// All its comments, this many, and everything past where its text
+    /// stops.
+    Rest {
+        comments: usize,
+    },
 }
 
 /// The text of `view` in at most `limit` bytes: the whole item where it
 /// fits, else without the fewest of its oldest comments that make it fit,
-/// else cut at the last line that fits.
+/// else without its comments and cut at the last line that fits: its
+/// reviews and check logs, the most current part, outrank any comment.
 pub(super) fn fitted(view: &ItemView, limit: usize) -> (String, LeftOut) {
-    let whole = text(view);
-    if whole.len() <= limit {
-        return (whole, LeftOut::Nothing);
-    }
     let comments = (view.details.as_ref())
         .and_then(|details| details.comments.as_ref())
         .map_or(0, Vec::len);
     // Fewer comments never make the text longer, so the counts that fit
     // follow those that do not.
-    let counts: Vec<usize> = (1..=comments).collect();
+    let counts: Vec<usize> = (0..=comments).collect();
     let fits = |dropped: usize| text(&without_oldest_comments(view, dropped)).len() <= limit;
     match counts.get(counts.partition_point(|&dropped| !fits(dropped))) {
+        Some(&0) => (text(view), LeftOut::Nothing),
         Some(&dropped) => (
             text(&without_oldest_comments(view, dropped)),
             LeftOut::OldestComments(dropped),
         ),
-        None => (cut(&whole, limit), LeftOut::Rest),
+        None => (
+            cut(&text(&without_oldest_comments(view, comments)), limit),
+            LeftOut::Rest { comments },
+        ),
     }
 }
 

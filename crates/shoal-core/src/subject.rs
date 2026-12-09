@@ -82,14 +82,27 @@ fn item_ending(view: &ItemView, left_out: LeftOut) -> String {
         LeftOut::Nothing => {
             format!("This is the whole {kind} as it is now, so it needs no `shoal view`: {reports}")
         }
-        LeftOut::OldestComments(count) => format!(
-            "This is the {kind} as it is now without its {count} oldest comments, which \
-             `shoal view {url}` shows. {reports}"
-        ),
-        LeftOut::Rest => format!(
-            "This {kind} is longer than a first message holds, so its text stops here: \
-             `shoal view {url}` shows the rest. {reports}"
-        ),
+        LeftOut::OldestComments(count) => {
+            let comments = match count {
+                1 => "its oldest comment".to_owned(),
+                count => format!("its {count} oldest comments"),
+            };
+            format!(
+                "This is the {kind} as it is now without {comments}, which \
+                 `shoal view {url}` shows. {reports}"
+            )
+        }
+        LeftOut::Rest { comments } => {
+            let comments = match comments {
+                0 => String::new(),
+                1 => "it leaves out its comment and ".into(),
+                count => format!("it leaves out its {count} comments and "),
+            };
+            format!(
+                "This {kind} is longer than a first message holds, so {comments}its \
+                 text stops here: `shoal view {url}` shows the rest. {reports}"
+            )
+        }
     }
 }
 
