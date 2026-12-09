@@ -71,6 +71,15 @@ impl Worktree {
     pub fn at(&self) -> Option<&StartingCommit> {
         self.head.at()
     }
+
+    /// Whether its preparation waits for the blockers of the agent that
+    /// opens it.
+    pub fn waits_for_blockers(&self) -> bool {
+        matches!(
+            self.preparation_waits,
+            Some(PreparationWait::Blockers { .. })
+        )
+    }
 }
 
 /// Whether Git created a workspace's worktree, with what its creation

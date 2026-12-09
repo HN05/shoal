@@ -1,6 +1,6 @@
 //! The status lists show for a space or a queued agent.
 use crate::{
-    model::{QueueEntry, RepositoryPart, Space},
+    model::{QueueEntry, RepositoryPart, Space, Worktree},
     space_state::{AgentStage, Presence},
     state::{AgentState, QueueKind, QueueState, Sleep},
 };
@@ -32,7 +32,8 @@ shoal_states::states! {
         /// A move to another machine carries it.
         Moving => "moving",
         Queued => "queued",
-        /// Its progress records what blocks it.
+        /// Its progress records what blocks it, or its preparation waits
+        /// for the blockers of the agent that opens it.
         Blocked => "blocked",
         Waiting => "waiting",
         /// An agent Shoal stopped and brings back on its own, or an idle
@@ -49,6 +50,9 @@ impl ListStatus {
     pub fn of<W: RepositoryPart>(space: &Space<W>) -> Self {
         match space.space_state.presence {
             Presence::Ready => Self::of_ready(space),
+            Presence::Preparing if space.worktree().is_some_and(Worktree::waits_for_blockers) => {
+                Self::Blocked
+            }
             Presence::Preparing => Self::Preparing,
             Presence::Stopping => Self::Stopping,
             Presence::Updating => Self::Updating,

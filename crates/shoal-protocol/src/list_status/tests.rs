@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::ReviewMark;
+use crate::model::{PreparationWait, ReviewMark};
 use crate::space_state::{AgentRecords, PendingStart, SpaceSnapshot, SpaceState, StartKind};
 use crate::state::{ExecutionState, WorkspaceState};
 use crate::transfer::MovePhase;
@@ -202,4 +202,27 @@ fn value_names_spell_the_labels() {
     for status in ListStatus::ALL {
         assert_eq!(status.as_str(), status.label().replace(' ', "-"));
     }
+}
+
+/// A workspace whose preparation waits for its agent's blockers is
+/// blocked; one that waits for anything else still prepares.
+#[test]
+fn a_preparation_waiting_for_blockers_shows_blocked() {
+    let preparing = |waits: Option<PreparationWait>| {
+        let path = std::path::Path::new("/child");
+        let mut workspace = crate::test_support::workspace("child", "repo", "child", path);
+        workspace.preparation_waits = waits;
+        workspace.space_state =
+            SpaceState::of(&SpaceSnapshot::workspace(WorkspaceState::Preparing));
+        ListStatus::of(&workspace)
+    };
+    let blockers = PreparationWait::Blockers {
+        blocked_by: vec!["api".into()],
+    };
+    assert_eq!(preparing(Some(blockers)), ListStatus::Blocked);
+    assert_eq!(
+        preparing(Some(PreparationWait::Disk)),
+        ListStatus::Preparing
+    );
+    assert_eq!(preparing(None), ListStatus::Preparing);
 }
