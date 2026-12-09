@@ -362,6 +362,31 @@ impl Scoped for WorkspaceMethod {
             }
         })
     }
+
+    fn question(&self) -> Question {
+        match self {
+            WorkspaceMethod::InspectWorkspace { .. } => Question::Read,
+            WorkspaceMethod::OpenBranch { .. }
+            | WorkspaceMethod::CreateWorkspace { .. }
+            | WorkspaceMethod::ReopenWorkspace { .. }
+            | WorkspaceMethod::AdoptWorkspace { .. }
+            | WorkspaceMethod::CreateChild { .. }
+            | WorkspaceMethod::CreateCommitWorkspace { .. }
+            | WorkspaceMethod::OpenPullHead { .. }
+            | WorkspaceMethod::RenameBranch { .. }
+            | WorkspaceMethod::CreateBranch { .. }
+            | WorkspaceMethod::UntrackedWorktrees
+            | WorkspaceMethod::SetBaseWorkspace { .. }
+            | WorkspaceMethod::CopyOrigin { .. }
+            | WorkspaceMethod::VerifyWorkspace { .. }
+            | WorkspaceMethod::FastForwardWorkspace { .. }
+            | WorkspaceMethod::RevertMerge { .. }
+            | WorkspaceMethod::RefreshWorkspace { .. }
+            | WorkspaceMethod::KeepAgentEnvironment { .. }
+            | WorkspaceMethod::CreatePendingWorktree { .. }
+            | WorkspaceMethod::WorkspaceHook { .. } => Question::Control,
+        }
+    }
 }
 
 /// Let `caller` send `method`, which the `admin` permission governs, in its

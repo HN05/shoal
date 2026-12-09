@@ -3,12 +3,13 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use shoal_daemon_base::callers::reach::Question;
 use tokio::net::UnixStream;
 
 use super::super::{
     Manager,
     answer::{Answer, OperationGuard},
-    scope::{Caller, Scoped, confine_read, confine_target, denied},
+    scope::{Caller, Need, Scoped, confine_read, confine_target, denied},
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{self, Body, ErrorCode, Response, SpaceMethod};
@@ -342,6 +343,35 @@ impl Scoped for SpaceMethod {
             }
         })
     }
+
+    fn question(&self) -> Question {
+        match self {
+            SpaceMethod::SpaceStatus { .. } => Question::Read,
+            SpaceMethod::ListSpaces
+            | SpaceMethod::JudgeSpaces { .. }
+            | SpaceMethod::ListSpacesEverywhere { .. }
+            | SpaceMethod::FindSpaces { .. }
+            | SpaceMethod::LocateSpace { .. }
+            | SpaceMethod::SelectSpaces { .. }
+            | SpaceMethod::SpaceLog { .. }
+            | SpaceMethod::RenameSpace { .. }
+            | SpaceMethod::ReparentSpace { .. }
+            | SpaceMethod::ReadWorktrees { .. }
+            | SpaceMethod::UnreadWorktrees { .. }
+            | SpaceMethod::IssueScope { .. }
+            | SpaceMethod::RevokeScope { .. }
+            | SpaceMethod::SpaceEnvironment { .. }
+            | SpaceMethod::EnterSpace { .. }
+            | SpaceMethod::SpaceSessions { .. }
+            | SpaceMethod::FollowSession { .. }
+            | SpaceMethod::FollowSessionEvents { .. }
+            | SpaceMethod::ReadSessionPage { .. }
+            | SpaceMethod::ReadSessionBody { .. }
+            | SpaceMethod::ReadSessionFile { .. }
+            | SpaceMethod::WatchSpaceEvents { .. }
+            | SpaceMethod::AttachSession { .. } => Question::Control,
+        }
+    }
 }
 
 /// Confine a reparent of `caller` to a space below its own, which its scope
@@ -361,7 +391,7 @@ async fn confine_reparent(
         .workspace_below(manager, caller, space, REFUSAL)
         .await
     {
-        Ok(space) => confine_target(manager, caller, space, false).await,
+        Ok(space) => confine_target(manager, caller, space, Need::CONTROL).await,
         Err(error) => Err(error),
     };
     OutsideReach::together([moved, placed])

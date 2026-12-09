@@ -10,7 +10,7 @@ use super::super::{
     Manager,
     answer::{Answer, OperationGuard},
     moves::MoveStart,
-    scope::{Caller, Scoped, confine_target},
+    scope::{Caller, Need, Scoped, confine_target},
     starts::{Child, Opening, Preparing},
     target_checks::{Checked, TargetCheck},
     workspace::NewWorkspace,
@@ -263,7 +263,7 @@ impl Scoped for OperationMethod {
                     }
                     None => Ok(()),
                 };
-                let placed = confine_target(manager, caller, parent, false).await;
+                let placed = confine_target(manager, caller, parent, Need::CONTROL).await;
                 OutsideReach::together([copied, placed])?;
                 Some(parent)
             }

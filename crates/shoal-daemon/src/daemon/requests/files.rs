@@ -8,7 +8,7 @@ use anyhow::{Result, bail, ensure};
 use super::super::{
     Manager,
     answer::Answer,
-    scope::{Caller, Scoped, confine_target},
+    scope::{Caller, Need, Scoped, confine_target},
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{Body, FileMethod};
@@ -161,7 +161,9 @@ impl Scoped for FileMethod {
                 // Only read, so a chat adds the files of the workspace it
                 // runs in.
                 let read = match narrow_files(manager, caller, space).await {
-                    Ok(Some(source)) => confine_target(manager, caller, source, true).await,
+                    Ok(Some(source)) => {
+                        confine_target(manager, caller, source, Need::READS_CONTROLLED).await
+                    }
                     Ok(None) => Ok(()),
                     Err(error) => Err(error),
                 };

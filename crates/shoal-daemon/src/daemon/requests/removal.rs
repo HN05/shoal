@@ -13,7 +13,7 @@ use super::super::{
     cleanup,
     hub_moves::Receiving,
     restore::PackageInput,
-    scope::{Caller, Scoped, confine_target},
+    scope::{Caller, Need, Scoped, confine_target},
     spaces::MovePacking,
     target_checks::{Checked, TargetCheck},
 };
@@ -513,7 +513,7 @@ impl Scoped for RemovalMethod {
                     .workspace_below(manager, caller, &mut absorb.space, ABSORB)
                     .await;
                 let absorbed = match absorbed {
-                    Ok(space) => confine_target(manager, caller, space, false)
+                    Ok(space) => confine_target(manager, caller, space, Need::CONTROL)
                         .await
                         .map(|()| space),
                     Err(error) => Err(error),

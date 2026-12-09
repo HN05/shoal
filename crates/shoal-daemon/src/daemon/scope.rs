@@ -48,9 +48,9 @@ pub(crate) async fn authorize(
         return Ok(caller);
     }
     permitted(caller.access, method)?;
-    let reads_only = method.reads_space();
+    let need = method.need();
     if let Some(target) = method.scope(manager, &caller).await? {
-        confine_target(manager, &caller, target, reads_only).await?;
+        confine_target(manager, &caller, target, need).await?;
     }
     Ok(caller)
 }
@@ -73,43 +73,87 @@ fn permitted(access: Access, method: &impl Scoped) -> Result<()> {
 /// Why a space may not change a space whose worktree it reads.
 const READER_READS: &str = "a reader changes nothing in the space whose worktree it reads";
 
-/// Refuse a `target` outside `caller`'s scope, except a space whose worktree
-/// the caller's space reads for a request that only `reads` it, and name it
-/// by ID. A
-/// caller's own space on another machine, which vouches for it, is its
-/// own.
+/// What a request needs of the space it targets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Need {
+    /// The question its caller must answer yes to for the space.
+    pub question: Question,
+    /// Whether it only reads the space, which a space whose worktree the
+    /// caller's space reads also allows.
+    pub reads: bool,
+}
+
+impl Need {
+    /// What a request that changes the space it targets needs.
+    pub const CONTROL: Self = Self {
+        question: Question::Control,
+        reads: false,
+    };
+
+    /// What a request that only reads the space it targets needs while it
+    /// still asks the control question.
+    pub const READS_CONTROLLED: Self = Self {
+        question: Question::Control,
+        reads: true,
+    };
+}
+
+/// Why a request may not go on in the space it targets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Refused {
+    /// The space is one whose worktree the caller's space reads, which the
+    /// request would change.
+    Reader,
+    /// The space is outside what the caller's answer to the question reaches.
+    Outside,
+}
+
+/// Whether a request that needs `need` of a space goes on: where its caller
+/// `answered` yes to the question for it, and where it only reads a space
+/// whose worktree the caller's space `reads_worktree`.
+fn refused(need: Need, answered: bool, reads_worktree: bool) -> Option<Refused> {
+    match (answered, reads_worktree, need.reads) {
+        (true, _, _) | (false, true, true) => None,
+        (false, true, false) => Some(Refused::Reader),
+        (false, false, _) => Some(Refused::Outside),
+    }
+}
+
+/// Refuse a `target` for which `caller` does not answer yes to `need`'s
+/// question, except a space whose worktree the caller's space reads for a
+/// request that only reads it, and name it by ID. A caller's own space on
+/// another machine, which vouches for it, is its own.
 pub(in crate::daemon) async fn confine_target(
     manager: &Manager,
     caller: &Caller,
     target: &mut SpaceSelector,
-    reads: bool,
+    need: Need,
 ) -> Result<()> {
     if caller.names_vouched_own(target) {
         return Ok(());
     }
     let space = manager.spaces.space(target).await?;
     let id = space.id.to_owned();
-    if !manager
-        .coordination
-        .reaches(manager, caller, &id, Question::Control)
-        .await?
-    {
-        let read = manager.spaces.read_spaces(&caller.space_id).await?;
-        let refusal = match (read.contains(&id), reads) {
-            (true, true) => None,
-            (true, false) => Some(READER_READS.to_owned()),
-            (false, _) => Some(unreached(&space.label())),
-        };
-        if let Some(refusal) = refusal {
-            let refused = manager.coordination.outside_scope(
-                manager,
-                caller,
-                &id,
-                refusal,
-                Question::Control,
-            );
-            return Err(refused.await?);
-        }
+    let answered = (manager.coordination)
+        .reaches(manager, caller, &id, need.question)
+        .await?;
+    let reads_worktree = match answered {
+        true => false,
+        false => manager
+            .spaces
+            .read_spaces(&caller.space_id)
+            .await?
+            .contains(&id),
+    };
+    let refusal = match refused(need, answered, reads_worktree) {
+        None => None,
+        Some(Refused::Reader) => Some(READER_READS.to_owned()),
+        Some(Refused::Outside) => Some(unreached(&space.label())),
+    };
+    if let Some(refusal) = refusal {
+        let refused =
+            (manager.coordination).outside_scope(manager, caller, &id, refusal, need.question);
+        return Err(refused.await?);
     }
     *target = SpaceSelector::id(&id);
     Ok(())
@@ -148,6 +192,20 @@ pub(crate) trait Scoped {
     /// may do in one whose worktree it reads.
     fn reads_space(&self) -> bool {
         false
+    }
+
+    /// The question whose answer lets the caller target a space: whether
+    /// it reads the space, or whether it controls it.
+    fn question(&self) -> Question {
+        Question::Control
+    }
+
+    /// What the request needs of the space it targets.
+    fn need(&self) -> Need {
+        Need {
+            question: self.question(),
+            reads: self.reads_space(),
+        }
     }
 
     /// Whether the request changes nothing at all, which a read-only scope
@@ -207,6 +265,51 @@ impl Scoped for Operation {
         }
     }
 
+    fn question(&self) -> Question {
+        match self {
+            Operation::Daemon(method) => method.question(),
+            Operation::Repository(method) => method.question(),
+            Operation::Workspace(method) => method.question(),
+            Operation::Space(method) => method.question(),
+            Operation::Place(method) => method.question(),
+            Operation::Permission(method) => method.question(),
+            Operation::Config(method) => method.question(),
+            Operation::Diff(method) => method.question(),
+            Operation::Merging(method) => method.question(),
+            Operation::Removal(method) => method.question(),
+            Operation::Recovery(method) => method.question(),
+            Operation::Execution(method) => method.question(),
+            Operation::Assignment(method) => method.question(),
+            Operation::Agent(method) => method.question(),
+            Operation::Chat(method) => method.question(),
+            Operation::Conversion(method) => method.question(),
+            Operation::Launch(method) => method.question(),
+            Operation::Queue(method) => method.question(),
+            Operation::Hold(method) => method.question(),
+            Operation::Demo(method) => method.question(),
+            Operation::File(method) => method.question(),
+            Operation::Item(method) => method.question(),
+            Operation::Ci(method) => method.question(),
+            Operation::Branch(method) => method.question(),
+            Operation::Alert(method) => method.question(),
+            Operation::Operations(method) => method.question(),
+            Operation::Thread(method) => method.question(),
+            Operation::Edit(method) => method.question(),
+            Operation::Review(method) => method.question(),
+            Operation::Approval(method) => method.question(),
+            Operation::Port(method) => method.question(),
+            Operation::Secret(method) => method.question(),
+            Operation::Resource(method) => method.question(),
+            Operation::Simulator(method) => method.question(),
+            Operation::Container(method) => method.question(),
+            Operation::Subscription(method) => method.question(),
+            Operation::Trigger(method) => method.question(),
+            Operation::Hub(method) => method.question(),
+            Operation::App(method) => method.question(),
+            Operation::Machine(method) => method.question(),
+        }
+    }
+
     /// The requests that only read state, and the selection of a space's
     /// items to look up, which may record what a forge host serves but
     /// changes nothing of the space.
@@ -238,3 +341,6 @@ pub(super) async fn inspect_owner(
         .ensure_reaches_named(manager, caller, workspace, message, Question::Control)
         .await
 }
+
+#[cfg(test)]
+mod tests;
