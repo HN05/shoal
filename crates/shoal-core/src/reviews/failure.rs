@@ -4,10 +4,8 @@
 use serde_json::Value;
 use shoal_protocol::reviews::FailureReason;
 
-/// The most of a text or diagnostic stream that is read.
 pub(super) const SCAN_LIMIT: usize = 64 * 1024;
 
-/// The failure a backend's message names, if it names a known one.
 pub(crate) fn classify_text(text: &str) -> Option<FailureReason> {
     let text = head(text, SCAN_LIMIT).to_lowercase().replace('’', "'");
     if usage_limit(&text) {
@@ -23,8 +21,6 @@ pub(crate) fn classify_text(text: &str) -> Option<FailureReason> {
     }
 }
 
-/// The failure in a result's error fields, or in a Claude result's text
-/// when it carries no structured review; never the review's own text.
 pub(crate) fn classify_envelope(raw: &Value) -> Option<FailureReason> {
     let raw = raw.as_object()?;
     let mut fields: Vec<&Value> = ["error", "errors"]
@@ -51,8 +47,6 @@ pub(crate) fn classify_envelope(raw: &Value) -> Option<FailureReason> {
     })
 }
 
-/// The failure a CLI's diagnostic output names in its error lines and error
-/// events, ignoring echoed prompts and tool output.
 pub(crate) fn classify_diagnostic(text: &str) -> Option<FailureReason> {
     text.lines().find_map(|line| {
         let line = strip_escapes(line);
@@ -170,9 +164,6 @@ fn authentication_failed(text: &str) -> bool {
     })
 }
 
-/// Whether the `429` at `index` of `text` is an HTTP status: a whole word
-/// after `(`, or after `http`, `http error`, `status` or `status code` and
-/// separators.
 fn status_429(text: &str, index: usize) -> bool {
     let after = text[index + 3..].chars().next();
     if after.is_some_and(|c| c.is_alphanumeric() || c == '_') {
@@ -192,8 +183,6 @@ fn status_429(text: &str, index: usize) -> bool {
             .is_some_and(|rest| rest.ends_with("status") || rest.ends_with("status code"))
 }
 
-/// Whether a diagnostic line, after an optional timestamp, opens the way
-/// CLIs report errors and unavailability.
 fn reports_error(line: &str) -> bool {
     let line = line.to_lowercase();
     let line = without_timestamp(&line);
@@ -229,7 +218,6 @@ fn reports_error(line: &str) -> bool {
                 .is_some_and(|index| status_429(line, index)))
 }
 
-/// `line` without a leading `YYYY-…` timestamp and the space after it.
 fn without_timestamp(line: &str) -> &str {
     let bytes = line.as_bytes();
     let stamped = bytes.len() > 5 && bytes[..4].iter().all(u8::is_ascii_digit) && bytes[4] == b'-';
@@ -242,8 +230,6 @@ fn without_timestamp(line: &str) -> &str {
     }
 }
 
-/// `line` without its CSI and OSC escape sequences, such as colors, cursor
-/// moves and hyperlinks. Any other or unfinished sequence stays as it is.
 fn strip_escapes(line: &str) -> String {
     let mut plain = String::with_capacity(line.len());
     let mut rest = line;
@@ -263,8 +249,6 @@ fn strip_escapes(line: &str) -> String {
     plain
 }
 
-/// The length of the whole CSI or OSC sequence that `sequence` holds after
-/// its `ESC`, if it holds one.
 fn escape_length(sequence: &[u8]) -> Option<usize> {
     let (introducer, body) = sequence.split_first()?;
     let length = match introducer {
@@ -275,7 +259,6 @@ fn escape_length(sequence: &[u8]) -> Option<usize> {
     length.map(|length| length + 1)
 }
 
-/// A CSI body: parameter bytes, then intermediate bytes, then a final byte.
 fn csi_length(body: &[u8]) -> Option<usize> {
     let parameters = body
         .iter()
@@ -313,7 +296,6 @@ pub(super) fn truthy(value: &Value) -> bool {
     }
 }
 
-/// The first `limit` bytes of `text`, cut at a character boundary.
 pub(super) fn head(text: &str, limit: usize) -> &str {
     let mut end = text.len().min(limit);
     while !text.is_char_boundary(end) {
@@ -322,12 +304,10 @@ pub(super) fn head(text: &str, limit: usize) -> &str {
     &text[..end]
 }
 
-/// The last `limit` bytes of `bytes`, as text.
 pub(super) fn tail(bytes: &[u8], limit: usize) -> String {
     String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(limit)..]).into_owned()
 }
 
-/// Every phrase made of one choice from each part, in order.
 fn product(parts: &[&[&str]]) -> Vec<String> {
     parts.iter().fold(vec![String::new()], |phrases, choices| {
         phrases

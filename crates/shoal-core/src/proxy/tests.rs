@@ -24,7 +24,6 @@ fn tools_and_their_profiles_reach_the_upstream_of_the_proxy_they_name() {
         upstream("claude-fast").as_deref(),
         Some("http://127.0.0.1:8317")
     );
-    // A proxy without an upstream only retries.
     assert!(parse("[machine.proxies.retry]\n[machine.agents.codex]\nproxy = 'retry'\n").is_ok());
     assert!(!routes.contains_key("codex"));
     for text in [
@@ -98,7 +97,6 @@ async fn a_proxy_key_is_written_out_read_from_the_agents_environment_or_fetched(
         crate::value::resolve(&key("cmd"), set).await.unwrap(),
         "sk-cmd"
     );
-    // A key as written never shows in what Shoal prints.
     let printed = format!("{:?}", config.machine.proxies["raw"]);
     assert!(!printed.contains("sk-raw"), "{printed}");
 }

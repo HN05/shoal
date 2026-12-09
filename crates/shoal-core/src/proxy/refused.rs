@@ -1,6 +1,4 @@
-//! The requests an agent's proxy kept after a limit refused them, one for
-//! each execution and limit key, which the daemon sends again to probe the
-//! limit. A directory only the user reads holds them, since a request
+//! A directory only the user reads holds the kept requests, since a request
 //! carries the agent's conversation, though never its credentials.
 use std::{
     fs,
@@ -15,9 +13,6 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::executions::LimitKey;
 use shoal_proxy::StoredRequest;
 
-/// Keep `request`, which a limit of `key` refused for `execution`, in
-/// `dir`, the state directory's [`crate::paths::StateFiles::refused_requests`],
-/// in place of the one kept before.
 pub fn keep(
     dir: &Path,
     execution: &ExecutionId,
@@ -39,7 +34,6 @@ pub fn keep(
     Ok(())
 }
 
-/// The request kept in `dir` for `execution` and `key`, if any.
 pub fn read(dir: &Path, execution: &ExecutionId, key: &LimitKey) -> Result<Option<StoredRequest>> {
     let path = file_of(dir, execution, key);
     match fs::read(&path) {
@@ -51,13 +45,10 @@ pub fn read(dir: &Path, execution: &ExecutionId, key: &LimitKey) -> Result<Optio
     }
 }
 
-/// Whether `dir` keeps a request for `execution` and `key`.
 pub fn kept(dir: &Path, execution: &ExecutionId, key: &LimitKey) -> bool {
     file_of(dir, execution, key).is_file()
 }
 
-/// Remove the requests of `key` that every execution kept, once its limit
-/// lifted.
 pub fn remove_key(dir: &Path, key: &LimitKey) -> Result<()> {
     for execution in executions(dir)? {
         remove_file(&file_of(dir, &execution, key))?;
@@ -65,7 +56,6 @@ pub fn remove_key(dir: &Path, key: &LimitKey) -> Result<()> {
     Ok(())
 }
 
-/// Remove every request `execution` kept, once its records are gone.
 pub fn remove_execution(dir: &Path, execution: &ExecutionId) -> Result<()> {
     match fs::remove_dir_all(dir.join(execution.as_str())) {
         Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
@@ -73,7 +63,6 @@ pub fn remove_execution(dir: &Path, execution: &ExecutionId) -> Result<()> {
     }
 }
 
-/// The executions that kept requests in `dir`.
 pub fn executions(dir: &Path) -> Result<Vec<ExecutionId>> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -96,8 +85,7 @@ fn remove_file(path: &Path) -> Result<()> {
     }
 }
 
-/// The file of `execution`'s request of `key`, named by a hash of the key,
-/// which may hold any text.
+/// Named by a hash of the key, which may hold any text.
 fn file_of(dir: &Path, execution: &ExecutionId, key: &LimitKey) -> PathBuf {
     let key = serde_json::to_vec(key).unwrap_or_default();
     let name = hex::encode(Sha256::digest(&key));

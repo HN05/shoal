@@ -55,7 +55,6 @@ fn claude_envelopes_carry_the_result_or_an_error() {
     assert_eq!(read(&failed), Err(FailureReason::ExecutionFailed));
     let limited = json!({"type": "result", "is_error": true, "result": "You've hit your limit"});
     assert_eq!(read(&limited), Err(FailureReason::UsageLimit));
-    // A plain usage-limit reply with exit status zero.
     assert_eq!(
         run_as(
             &CLAUDE,

@@ -11,26 +11,18 @@ pub use shoal_protocol::removal::{
 #[cfg(test)]
 mod tests;
 
-/// A queued restore of an agent stopped between turns with every process,
-/// waiting for an update that has not arrived: nothing runs for it until
-/// then, so it keeps the workspace from no cleanup.
+/// Nothing runs for an idle restore until its update arrives, so it keeps the
+/// workspace from no cleanup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IdleRestore {
     pub execution: ExecutionId,
-    /// The wrapper waiting to restore the agent, which may use the
-    /// workspace directory; none when the daemon starts the restore.
     pub wrapper: Option<u32>,
 }
 
-/// A [`RemovalCheck`] with the daemon state that keeps the removal decision
-/// consistent with the inspection, which the protocol leaves out.
 #[derive(Debug)]
 pub struct Inspection {
     pub check: RemovalCheck,
-    /// The default branch the inspection used, when it could be resolved.
     pub default_branch: Option<String>,
-    /// The restores of idle agents, which `running_commands` and
-    /// `processes` leave out.
     pub idle_restores: Vec<IdleRestore>,
 }
 
@@ -49,8 +41,6 @@ impl std::ops::DerefMut for Inspection {
 }
 
 impl Inspection {
-    /// The processes `users` finds active in the worktree, besides the
-    /// wrappers waiting to restore idle agents.
     pub async fn load_directory_processes(
         &mut self,
         users: &process::DirectoryUsers,
@@ -62,8 +52,6 @@ impl Inspection {
     }
 }
 
-/// The wrappers waiting to restore the idle agents, which may use the
-/// workspace directory without using the workspace.
 pub fn wrappers(restores: &[IdleRestore]) -> Vec<u32> {
     restores
         .iter()
@@ -95,7 +83,6 @@ pub fn changed_files_preview(status: &str) -> (Vec<String>, usize) {
     (files, omitted)
 }
 
-/// Whether a removal inspection includes processes using the directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InspectionPolicy {
     GitOnly,

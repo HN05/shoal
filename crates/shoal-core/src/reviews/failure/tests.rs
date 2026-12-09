@@ -74,7 +74,6 @@ fn envelopes_are_read_from_their_error_fields_only() {
         classify_envelope(&json!({"api_error_status": 429, "result": "{}"})),
         Some(FailureReason::RateLimit)
     );
-    // A review that discusses rate limits is a review.
     let review = json!({"summary": "Handle the rate limit", "findings": []});
     assert_eq!(
         classify_envelope(&json!({"result": review.to_string(), "structured_output": null})),
@@ -184,7 +183,6 @@ proptest! {
         prop_assert_eq!(strip_escapes(&line), line);
     }
 
-    /// Sequences between the pieces of a line leave the line itself.
     #[test]
     fn strip_escapes_leaves_the_line_between_sequences(
         pieces in vec((plain_text(), prop_oneof![csi(), osc()]), 0..6),

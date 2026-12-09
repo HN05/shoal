@@ -1,13 +1,9 @@
-//! The arguments a long-running command hands to the installed release
-//! after an upgrade changes the daemon protocol.
 use std::ffi::OsString;
 
 pub fn arguments() -> Vec<OsString> {
     std::env::args_os().skip(1).collect()
 }
 
-/// This command's arguments, with `option` set to any `value` in place of the
-/// one it was given.
 pub fn arguments_with(option: &str, value: Option<impl ToString>) -> Vec<OsString> {
     match value {
         Some(value) => replace_option(arguments(), option, &value.to_string()),
@@ -25,8 +21,6 @@ pub fn replace_option(
     replaced
 }
 
-/// `arguments` without `option` and the value it was given, where `option`
-/// is a long (`--space`) or short (`-s`) spelling.
 pub fn without_option(
     arguments: impl IntoIterator<Item = OsString>,
     option: &str,
@@ -52,7 +46,6 @@ pub fn without_option(
     kept
 }
 
-/// `arguments` with `flag` added unless they already have it.
 pub fn with_flag(mut arguments: Vec<OsString>, flag: &str) -> Vec<OsString> {
     if !arguments.iter().any(|argument| argument == flag) {
         arguments.push(flag.into());
