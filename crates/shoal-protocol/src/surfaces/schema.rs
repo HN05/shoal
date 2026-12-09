@@ -42,7 +42,6 @@ static VALIDATOR: LazyLock<Validator> = LazyLock::new(|| {
         .expect("vendored schema builds")
 });
 
-/// The component types of the basic catalog.
 static COMPONENTS: LazyLock<Vec<String>> = LazyLock::new(|| {
     let catalog: Value = serde_json::from_str(BASIC_CATALOG).expect("vendored catalog parses");
     (catalog["components"].as_object().into_iter())
@@ -50,15 +49,12 @@ static COMPONENTS: LazyLock<Vec<String>> = LazyLock::new(|| {
         .collect()
 });
 
-/// The schema's complaints about `message`, each with where in it, at most
-/// `limit` of them.
 pub(super) fn violations(message: &Value, limit: usize) -> Vec<String> {
     (VALIDATOR.iter_errors(message).take(limit))
         .map(|error| format!("{} at {}", error, error.instance_path()))
         .collect()
 }
 
-/// The component types a surface may use.
 pub(super) fn components() -> &'static [String] {
     &COMPONENTS
 }

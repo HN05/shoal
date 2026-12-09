@@ -2,7 +2,6 @@ use serde_json::{Value, json};
 
 use super::*;
 
-/// A surface of `components` with the data model `data`.
 fn surface(components: Value, data: Value) -> Surface {
     Surface::new(json!({
         "version": "1.0",
@@ -10,8 +9,6 @@ fn surface(components: Value, data: Value) -> Surface {
     }))
 }
 
-/// A form that asks for a name and a size, with a button that submits
-/// both and one that cancels.
 fn form() -> Surface {
     surface(
         json!([
@@ -244,7 +241,6 @@ fn an_answer_is_refused_for_what_the_surface_does_not_take() {
     assert!(reason.contains("not \"xl\""), "{reason}");
     let reason = refused("submit", &[("size", json!(["s", "l"]))]);
     assert!(reason.contains("takes one of"), "{reason}");
-    // Empty text, as `--value size=` gives it, selects no option.
     let cleared = form()
         .resolve("submit", values(&[("size", json!(""))]))
         .unwrap();
@@ -487,14 +483,12 @@ fn images_by_reference_name_attached_files_too() {
         lines[0],
         "See [image: chart, attached file https://example.com/a.png] and [image: Map, attached file map.png]"
     );
-    // A character reference decodes into no control character shown.
     let escaped = surface(
         json!([{"id": "root", "component": "Text", "text": "![&#x1b;&#91;31m](chart.png)"}]),
         json!({}),
     );
     let lines = escaped.checked(&["chart.png"]).unwrap().layout_lines();
     assert_eq!(lines[0], "[image: [31m, attached file chart.png]");
-    // Brackets nest, and a backslash escapes one, in an image's text.
     let nested = surface(
         json!([{"id": "root", "component": "Text",
             "text": "![a [b]](https://example.com/x.png) ![c \\]](https://example.com/y.png)"}]),
@@ -510,7 +504,6 @@ fn images_by_reference_name_attached_files_too() {
         refused.contains("image https://example.com/y.png"),
         "{refused}"
     );
-    // A definition's target may stand on the next line.
     let below = surface(
         json!([{"id": "root", "component": "Text",
             "text": "![chart][ref]\n\n[ref]:\n  https://example.com/chart.png"}]),
@@ -521,7 +514,6 @@ fn images_by_reference_name_attached_files_too() {
         refused.contains("image https://example.com/chart.png"),
         "{refused}"
     );
-    // Labels match with their whitespace trimmed and collapsed.
     let spaced = surface(
         json!([{"id": "root", "component": "Text",
             "text": "![chart][ Latency  Chart ]\n\n[latency chart]: https://example.com/c.png"}]),
@@ -532,7 +524,6 @@ fn images_by_reference_name_attached_files_too() {
         refused.contains("image https://example.com/c.png"),
         "{refused}"
     );
-    // A code block defines nothing, fenced or indented.
     for code in ["```\n[ref]: shown.png\n```", "    [ref]: shown.png"] {
         let text = format!("![chart][ref]\n\n{code}\n\n[ref]: https://example.com/d.png");
         let coded = surface(
@@ -545,7 +536,6 @@ fn images_by_reference_name_attached_files_too() {
             "{refused}"
         );
     }
-    // A quote or a list item defines what it holds.
     for container in [
         "> [ref]: https://example.com/e.png",
         "- [ref]: https://example.com/e.png",
@@ -561,7 +551,6 @@ fn images_by_reference_name_attached_files_too() {
             "{refused}"
         );
     }
-    // A bracket without a definition is text, not an image.
     let plain = surface(
         json!([{"id": "root", "component": "Text", "text": "![not an image]"}]),
         json!({}),
@@ -611,7 +600,6 @@ fn images_a_text_function_takes_are_checked_too() {
     let split = formatted("![chart](${/url}");
     let refused = refusal(split, &[]);
     assert!(refused.contains("part of an image"), "{refused}");
-    // Data the function joins counts as its parts too.
     let joined = surface(
         json!([{"id": "root", "component": "Text", "text": {"@call": "formatString",
             "args": {"value": "${/prefix}${/suffix}"}}}]),
@@ -619,7 +607,6 @@ fn images_a_text_function_takes_are_checked_too() {
     );
     let refused = refusal(joined, &[]);
     assert!(refused.contains("part of an image"), "{refused}");
-    // So does data a template the function binds interpolates.
     let templated = surface(
         json!([{"id": "root", "component": "Text", "text": {"@call": "formatString",
             "args": {"value": {"@path": "/template"}}}}]),
@@ -628,8 +615,6 @@ fn images_a_text_function_takes_are_checked_too() {
     );
     let refused = refusal(templated, &[]);
     assert!(refused.contains("part of an image"), "{refused}");
-    // An image whose file a function interpolates is one too, whatever is
-    // attached.
     let interpolated = surface(
         json!([{"id": "root", "component": "Text", "text": {"@call": "formatString",
             "args": {"value": "![chart](${url})"}}}]),
@@ -637,7 +622,6 @@ fn images_a_text_function_takes_are_checked_too() {
     );
     let refused = refusal(interpolated, &["${url}"]);
     assert!(refused.contains("part of an image"), "{refused}");
-    // An object's keys show when a function formats it.
     let keyed = surface(
         json!([{"id": "root", "component": "Text", "text": {"@call": "formatString",
             "args": {"value": "${/obj}"}}}]),
@@ -648,7 +632,6 @@ fn images_a_text_function_takes_are_checked_too() {
         refused.contains("image https://example.com/x.png"),
         "{refused}"
     );
-    // So does an image that only serializing bound data unescapes.
     let serialized = surface(
         json!([{"id": "root", "component": "Text", "text": {"@path": "/obj"}}]),
         json!({"obj": {"x": "\\![x](https://example.com/x.png)"}}),
@@ -658,7 +641,6 @@ fn images_a_text_function_takes_are_checked_too() {
         refused.contains("image https://example.com/x.png"),
         "{refused}"
     );
-    // However far past what Shoal places the item that shows it lies.
     let mut items = vec![json!({}); 2000];
     items.push(json!({"obj": {"x": "\\![x](https://example.com/x.png)"}}));
     let listed = surface(
@@ -724,7 +706,6 @@ fn nested_list_items_give_their_buttons_ids_of_their_own() {
         .map(|action| action.id)
         .collect();
     assert_eq!(ids, ["done#1.1", "done#2.1", "done#2.2"]);
-    // An inner list over absolute data repeats in each outer item.
     let mut shared = nested.clone();
     shared.0["createSurface"]["components"][1]["children"]["path"] = json!("/tasks");
     shared.0["createSurface"]["dataModel"]["tasks"] = json!([{"id": 4}]);
@@ -775,9 +756,7 @@ fn an_answer_that_fails_its_checks_is_refused() {
     assert!(refused.contains("Name is required."), "{refused}");
     assert!(answer("Adalovelace", true).is_err());
     assert!(answer("ada", true).is_err());
-    // The button's own check reads the entered data too.
     assert!(answer("Ada", false).is_err());
-    // A check only a renderer runs passes.
     answer("Ada", true).unwrap();
 }
 
@@ -803,13 +782,11 @@ fn a_check_fails_on_known_data_of_the_wrong_kind_and_reads_validation_results() 
         |surface: &Surface, value: &str| surface.resolve("go", values(&[("count", json!(value))]));
     assert!(answer(&form, "abc").is_err());
     answer(&form, "3").unwrap();
-    // A validation result counts as its validity inside a logical function.
     let and = json!({"@call": "and", "args": {"values": [{"@path": "/check"}, true]}});
     let not = json!({"@call": "not", "args": {"value": {"@path": "/check"}}});
     let invalid = json!({"count": "", "check": {"valid": false}});
     assert!(answer(&checked(and, invalid.clone()), "3").is_err());
     answer(&checked(not, invalid), "3").unwrap();
-    // A condition of the wrong kind fails.
     for allowed in [json!("false"), json!({"valid": "yes"})] {
         let wrong = json!({"count": "", "allowed": allowed});
         assert!(answer(&checked(json!({"@path": "/allowed"}), wrong), "3").is_err());
@@ -839,27 +816,22 @@ fn a_regex_check_reads_its_pattern_as_ecmascript_does() {
         |surface: &Surface, value: &str| surface.resolve("go", values(&[("code", json!(value))]));
     let digits = pattern(r"^\d+$");
     assert!(answer(&digits, "١٢").is_err());
-    // A context records a check's validation result as the catalog returns it.
     let resolved = answer(&digits, "12").unwrap();
     assert_eq!(resolved["known"], json!({"valid": true}));
     assert!(answer(&pattern(r"^\w+$"), "é").is_err());
     assert!(answer(&pattern(r"^a.b$"), "a\u{2028}b").is_err());
     answer(&pattern(r"^[\d_]+$"), "1_2").unwrap();
-    // Lookahead and word boundaries work as ECMAScript's do.
     let named = pattern(r"^(?!admin$)[a-z]+$");
     assert!(answer(&named, "admin").is_err());
     answer(&named, "ada").unwrap();
     let unspaced = pattern(r"^\S+$");
     assert!(answer(&unspaced, "a\u{FEFF}b").is_err());
     answer(&pattern(r"^[\s\d]+$"), "1 2").unwrap();
-    // A character escape means its code point, in a class or out of one.
     assert!(answer(&pattern(r"^[^\cJ]+$"), "a\nb").is_err());
     answer(&pattern(r"^\x41\u0042\u{43}[\u{44}\x45]\0?$"), "ABCD").unwrap();
-    // A surrogate pair is the one code point it encodes.
     let smile = pattern(r"^\uD83D\uDE00$");
     assert!(answer(&smile, "plain").is_err());
     answer(&smile, "😀").unwrap();
-    // A class holds its members as ECMAScript reads them.
     assert!(answer(&pattern(r"^[^a&&b]+$"), "a").is_err());
     let ranged = pattern(r"^[^--0]+$");
     assert!(answer(&ranged, ".").is_err());
@@ -897,7 +869,6 @@ fn every_control_of_an_answer_s_value_checks_it() {
     twice
         .resolve("save", values(&[("name", json!("Ada"))]))
         .unwrap();
-    // Each holds the value to its own bounds too.
     let day = json!({"@path": "/day"});
     let dated = surface(
         json!([
@@ -1039,7 +1010,6 @@ fn data_may_hold_a_catalog_id_key() {
         json!({"catalogId": "products"}),
     );
     shop.clone().checked(&[]).unwrap();
-    // A function call in a context names a catalog like any other.
     let mut custom = shop.clone();
     custom.0["createSurface"]["components"][0]["action"]["event"]["context"]["label"] =
         json!({"@call": "formatString", "catalogId": "custom", "args": {"value": "x"}});
@@ -1089,14 +1059,12 @@ fn a_button_outside_a_list_takes_an_input_inside_it() {
         ]),
         json!({"items": [{"name": "Ada"}, {"name": "Grace"}]}),
     );
-    // A button outside the list takes a value for an input inside it.
     let save = listed.action("save").unwrap();
     assert_eq!(save.inputs.len(), 1);
     let resolved = listed
         .resolve("save", values(&[("first", json!("Ann"))]))
         .unwrap();
     assert_eq!(Value::Object(resolved), json!({"first": "Ann"}));
-    // An item's button records its index as @index computes it.
     let resolved = listed.resolve("pick#2", serde_json::Map::new()).unwrap();
     assert_eq!(Value::Object(resolved), json!({"index": 2}));
 }
@@ -1137,7 +1105,6 @@ fn an_input_in_an_empty_list_is_no_input() {
         json!({"items": [], "shared": "all"}),
     );
     assert!(empty.action("save").unwrap().inputs.is_empty());
-    // Nor one in a list over absolute data inside an empty list.
     let nested = surface(
         json!([
             {"id": "root", "component": "Column", "children": ["groups", "save"]},
@@ -1181,8 +1148,6 @@ fn a_list_input_bound_absolutely_is_an_action_s_input() {
     );
 }
 
-/// A booking list whose date input binds `/day` absolutely, with each
-/// slot's own minimum.
 fn booking() -> Surface {
     surface(
         json!([
@@ -1220,17 +1185,13 @@ fn an_input_s_bound_reads_the_value_the_answer_gives_its_data() {
             values(&[("start", json!(start)), ("end", json!(end))]),
         )
     };
-    // The end may fall before the start the surface began with.
     answer("2026-12-01", "2026-12-05").unwrap();
-    // It may not fall before the start the answer gives.
     assert!(answer("2026-12-20", "2026-12-15").is_err());
-    // Nor may the end it keeps, when it gives only the start.
     let mut booked = range.clone();
     booked.0["createSurface"]["dataModel"] = json!({"start": "2026-12-01", "end": "2026-12-05"});
     let start_only = |start: &str| booked.resolve("book", values(&[("start", json!(start))]));
     assert!(start_only("2026-12-20").is_err());
     start_only("2026-12-02").unwrap();
-    // An answer gives that start where the surface holds no data.
     let mut empty = range.clone();
     let body = empty.0["createSurface"].as_object_mut().unwrap();
     body.remove("dataModel");
@@ -1298,7 +1259,6 @@ fn a_date_bound_a_function_gives_applies_where_shoal_runs_it() {
         assert!(answer(&surface, "2026-12-01").is_err());
         answer(&surface, "2026-12-10").unwrap();
     }
-    // A bound only a renderer can work out bounds nothing.
     let unknown = bounded(json!({"@call": "formatDate",
         "args": {"value": {"@path": "/start"}, "format": "yyyy-MM-dd"}}));
     answer(&unknown, "2026-12-01").unwrap();
@@ -1349,14 +1309,12 @@ fn a_context_s_format_string_reads_the_entered_data() {
         .resolve("greet", values(&[("name", json!("Ada"))]))
         .unwrap();
     assert_eq!(resolved["greeting"], json!("Hello Ada, ${kept} !"));
-    // A call only a renderer can run stays as written.
     assert_eq!(
         resolved["dated"],
         call("${formatDate(value:${/when}, format:'MM-dd')}")
     );
 }
 
-/// A surface whose one text field enters `path`, with `data`.
 fn entering(path: &str, data: Value) -> Surface {
     surface(
         json!([
@@ -1433,13 +1391,11 @@ fn a_number_field_may_stay_empty_where_a_slider_may_not() {
 
 #[test]
 fn an_answer_s_value_is_entered_only_where_a_pointer_reads_it() {
-    // A pointer reads no array item by an index with a leading zero.
     let padded = entering("/people/00/name", json!({"people": [{"name": "Grace"}]}));
     let refused = (padded.resolve("save", values(&[("name", json!("Ada"))])))
         .unwrap_err()
         .to_string();
     assert!(refused.contains("/people/00/name cannot hold"), "{refused}");
-    // A path of slashes alone names the whole model, read or written.
     let root = entering("/", json!({}));
     let resolved = root
         .resolve("save", values(&[("name", json!("Ada"))]))

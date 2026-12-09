@@ -1,40 +1,30 @@
-//! The actions a surface offers, each the agent event of one of its
-//! buttons, with the inputs whose values it takes, and how an answer's
-//! values resolve its context.
 use anyhow::{Context as _, Result, bail, ensure};
 use serde_json::{Map, Value};
 
 use super::{Component, Placed, Surface, array_index, binding, dates::Dates, scoped};
 
-/// An action a surface offers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SurfaceAction {
     /// Its id, which an answer names: the name of the event its button
     /// dispatches, and in a list's item, `#` and the item's number from 1,
     /// each list's joined by `.` in nested lists, such as `done#2.1`.
     pub id: String,
-    /// The name of the event its button dispatches.
     pub event: String,
     /// The data path its context's relative bindings read under: its list
     /// item's, or the root's.
     pub scope: String,
-    /// What its button says.
     pub label: String,
-    /// Whether the surface recommends it, as its primary button.
     pub recommended: bool,
     /// The values it takes, one for each key of its context that binds the
     /// data of an input component, in the order those components render.
     pub inputs: Vec<Input>,
 }
 
-/// A value an action takes, by its context's key.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Input {
     pub key: String,
     pub kind: InputKind,
-    /// The value the surface starts with, from its data model.
     pub initial: Option<Value>,
-    /// The absolute data path its component enters.
     pub path: String,
     /// Each component that enters it, with the scope it is placed in,
     /// where its checks read; the first, in render order, says what it
@@ -42,11 +32,9 @@ pub struct Input {
     pub(super) controls: Vec<(String, String)>,
 }
 
-/// What an input takes, as the component bound to its data enters it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputKind {
     Text,
-    /// A number field's text: a number, or left empty, as its field may be.
     NumberText,
     /// A slider's number, from `min` to `max`, and on a `step` from `min`
     /// where the slider snaps to its divisions.
@@ -56,8 +44,6 @@ pub enum InputKind {
         step: Option<f64>,
     },
     Boolean,
-    /// One of the options' values, or with `multiple` several; each
-    /// option is its value and its label.
     Options {
         options: Vec<(String, String)>,
         multiple: bool,
@@ -66,7 +52,6 @@ pub enum InputKind {
 }
 
 impl Surface {
-    /// Its actions, in the order its components render from the root.
     pub fn actions(&self) -> Vec<SurfaceAction> {
         (self.placed().iter())
             .filter_map(|placed| self.action_of(placed))
@@ -130,7 +115,6 @@ impl Surface {
         lists
     }
 
-    /// The recommended action's label.
     pub fn recommendation(&self) -> Option<String> {
         (self.actions().into_iter())
             .find(|action| action.recommended)
@@ -180,9 +164,6 @@ impl Surface {
         Ok(entered.dispatched(&action))
     }
 
-    /// The surface with `values` entered into the data of `action`'s
-    /// inputs, each as its input reads it where it can, so bounds bound to
-    /// that data read what the answer gives.
     fn entered(&self, action: &SurfaceAction, values: &Map<String, Value>) -> Surface {
         let mut entered = self.clone();
         for (key, given) in values {
@@ -193,8 +174,6 @@ impl Surface {
         entered
     }
 
-    /// The context `action`'s event carries: each bound entry read from
-    /// the data model, each literal one as [`Self::evaluated`] gives it.
     fn dispatched(&self, action: &SurfaceAction) -> Map<String, Value> {
         (self.context(&action.event).into_iter())
             .map(|(key, entry)| {
@@ -249,7 +228,6 @@ impl Surface {
         Ok(())
     }
 
-    /// The action of `placed`, a button that dispatches an agent event.
     fn action_of(&self, placed: &Placed<'_>) -> Option<SurfaceAction> {
         let component = placed.component;
         let event = component.event()?.get("name")?.as_str()?.to_owned();
@@ -273,7 +251,6 @@ impl Surface {
         })
     }
 
-    /// The context the event `id` carries, by key.
     fn context(&self, id: &str) -> Vec<(&String, &Value)> {
         let event = (self.components())
             .filter_map(|component| component.event())
@@ -386,8 +363,6 @@ impl Surface {
         Some(scope)
     }
 
-    /// What the component `id` says, as a button's label: a `Text`'s
-    /// text, its data read under `base`, or an `Icon`'s name.
     pub(super) fn label(&self, id: &str, base: &str) -> Option<String> {
         let component = self.component(id)?;
         match component.kind {
@@ -403,21 +378,18 @@ impl SurfaceAction {
         self.inputs.iter().any(|input| input.key == key)
     }
 
-    /// Its input `key`, which it takes.
     fn input(&self, key: &str) -> &Input {
         (self.inputs.iter())
             .find(|input| input.key == key)
             .expect("the action takes the value")
     }
 
-    /// The keys of its inputs, as a refusal lists them.
     fn keys(&self) -> String {
         let keys: Vec<&str> = self.inputs.iter().map(|input| input.key.as_str()).collect();
         keys.join(", ")
     }
 }
 
-/// The component types that enter data, which their `value` binds.
 const INPUTS: &[&str] = &[
     "TextField",
     "CheckBox",
@@ -426,8 +398,6 @@ const INPUTS: &[&str] = &[
     "ChoicePicker",
 ];
 
-/// Whether `placed` is an input that enters the data at `path`, an
-/// absolute one.
 fn entering(placed: &Placed<'_>, path: &str) -> bool {
     let component = placed.component;
     let binds = |bound: &str| scoped(&placed.scope, bound) == path;
@@ -435,8 +405,6 @@ fn entering(placed: &Placed<'_>, path: &str) -> bool {
 }
 
 impl Surface {
-    /// What `placed`, one of its inputs, enters into the data its value
-    /// binds.
     pub(super) fn entry(&self, placed: &Placed<'_>) -> Option<InputKind> {
         let component = placed.component;
         let number = |field| component.get(field).and_then(Value::as_f64);
@@ -513,7 +481,6 @@ impl InputKind {
         }
     }
 
-    /// What it takes, in a few words.
     pub fn describe(&self) -> String {
         match self {
             Self::Text => "text".into(),
@@ -554,14 +521,11 @@ fn number(key: &str, given: &Value) -> Result<serde_json::Number> {
     .with_context(|| format!("{key} takes a number, not {given}"))
 }
 
-/// Whether `value` lies a whole number of `step`s from `min`, within the
-/// rounding of a division.
 fn on_step(value: f64, min: f64, step: f64) -> bool {
     let steps = (value - min) / step;
     (steps - steps.round()).abs() < 1e-9
 }
 
-/// The number `text` spells, an integer where it is one.
 fn parsed(text: &str) -> Option<serde_json::Number> {
     match text.parse::<i64>() {
         Ok(integer) => Some(integer.into()),
@@ -599,7 +563,6 @@ fn selection(
     Ok(Value::Array(picked))
 }
 
-/// The values of `options`, as `--value` takes them.
 fn values(options: &[(String, String)]) -> String {
     let values: Vec<&str> = options.iter().map(|(value, _)| value.as_str()).collect();
     values.join("|")

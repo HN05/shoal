@@ -1,5 +1,3 @@
-//! What a `DateTimeInput` takes: an ISO 8601 date, time or both, as it
-//! enables them, within its bounds.
 use std::cmp::Ordering;
 
 use anyhow::{Result, bail, ensure};
@@ -7,27 +5,18 @@ use serde_json::Value;
 
 use super::{Component, Surface};
 
-/// The values a date input takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dates {
     pub form: DateForm,
-    /// The earliest value it takes, as the input writes it, from its data
-    /// where it binds the bound.
     pub min: Option<String>,
-    /// The latest value it takes.
     pub max: Option<String>,
 }
 
-/// Which parts of a moment a date input enters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DateForm {
-    /// A date, such as `2026-11-26`.
     Date,
-    /// A time, such as `14:30`, with seconds and a zone where given.
     Time,
-    /// A date and time, such as `2026-11-26T14:30:00Z`.
     DateTime,
-    /// Any of these, for an input that enables neither part.
     Any,
 }
 
@@ -51,10 +40,7 @@ impl Dates {
         }
     }
 
-    /// `text` as the value of the input `key`, refused unless it is empty,
-    /// unset, or has the input's form and lies within its bounds.
     pub(super) fn accept(&self, key: &str, text: &str) -> Result<Value> {
-        // An unset date is empty, as the input starts.
         if text.is_empty() {
             return Ok(Value::String(String::new()));
         }
@@ -73,7 +59,6 @@ impl Dates {
         Ok(Value::String(text.to_owned()))
     }
 
-    /// What it takes, in a few words.
     pub fn describe(&self) -> String {
         let form = match self.form {
             DateForm::Date => "a date such as 2026-11-26",
@@ -100,7 +85,6 @@ fn earlier(value: &str, bound: &str) -> bool {
     value.compare(bound) == Some(Ordering::Less)
 }
 
-/// An ISO 8601 date, time or both, reduced to what orders it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Moment {
     /// Days since 1970-01-01.
@@ -134,7 +118,6 @@ impl Moment {
         }
     }
 
-    /// How it orders against `other`, none for moments of no common kind.
     fn compare(self, other: Self) -> Option<Ordering> {
         let day = |seconds: f64| (seconds / 86_400.0).floor() as i64;
         match (self, other) {
@@ -149,7 +132,6 @@ impl Moment {
     }
 }
 
-/// The days since 1970-01-01 of the calendar date `text`, `YYYY-MM-DD`.
 fn days(text: &str) -> Option<i64> {
     let mut parts = text.split('-');
     let (Some(year), Some(month), Some(day), None) =
@@ -213,7 +195,6 @@ fn seconds(text: &str) -> Option<f64> {
     Some(minute_of_day(hours, minutes)? * 60.0 + seconds - offset)
 }
 
-/// The minute of the day `hours` and `minutes` name.
 fn minute_of_day(hours: &str, minutes: &str) -> Option<f64> {
     let (hours, minutes) = (number(hours, 2)?, number(minutes, 2)?);
     (hours <= 23 && minutes <= 59).then(|| f64::from(hours * 60 + minutes))
@@ -230,7 +211,6 @@ fn second(text: &str) -> Option<f64> {
         .flatten()
 }
 
-/// `text` as a number of exactly `digits` decimal digits.
 fn number(text: &str, digits: usize) -> Option<u32> {
     (text.len() == digits && text.bytes().all(|b| b.is_ascii_digit()))
         .then(|| text.parse().ok())

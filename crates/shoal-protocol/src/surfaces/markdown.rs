@@ -1,11 +1,7 @@
-//! The images a surface's Markdown shows, found as a CommonMark renderer
-//! finds them, which the image check and the text renderer read.
 use std::ops::Range;
 
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
-/// An image of Markdown text: the text that writes it, what it shows and
-/// what it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Image<'a> {
     pub(super) source: &'a str,

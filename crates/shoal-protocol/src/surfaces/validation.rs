@@ -1,5 +1,3 @@
-//! The checks an answer must pass, as a renderer holds an input to its
-//! bounds and disables a button whose check fails.
 use anyhow::{Result, bail};
 use serde_json::Value;
 
@@ -27,9 +25,6 @@ impl Surface {
         Ok(())
     }
 
-    /// Refuse a value of `action`, as the entered data holds it, that a
-    /// component entering it does not accept with the bounds that data
-    /// sets.
     fn check_values(&self, action: &SurfaceAction) -> Result<()> {
         for input in &action.inputs {
             let Some(value) = self.data(&input.path).filter(|value| !value.is_null()) else {
@@ -52,8 +47,6 @@ impl Surface {
         Ok(())
     }
 
-    /// The message of the first of `component`'s checks that fails where
-    /// it is placed in `scope`.
     fn failed_check(&self, component: Component<'_>, scope: &str) -> Option<String> {
         let rules = component.get("@checks")?.as_array()?;
         rules.iter().find_map(|rule| {

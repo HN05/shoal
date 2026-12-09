@@ -1,6 +1,3 @@
-//! What Shoal checks of a surface when a post brings one: that it is one
-//! static surface of the pinned spec and catalog, whose references name
-//! its own components and whose images name the post's attached files.
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,7 +6,6 @@ use serde_json::Value;
 
 use super::{CATALOG_ID, Component, MAX_SURFACE_BYTES, Surface, VERSION, markdown, schema};
 
-/// Most schema complaints a refusal lists.
 const MAX_VIOLATIONS: usize = 3;
 
 impl Surface {
@@ -38,8 +34,6 @@ impl Surface {
         Ok(())
     }
 
-    /// Refuse anything but one `createSurface` message of [`VERSION`] that
-    /// carries its components, which a static surface needs.
     fn check_shape(&self) -> Result<()> {
         let version = self.0.get("version").and_then(Value::as_str);
         ensure!(
@@ -66,8 +60,6 @@ impl Surface {
         }
     }
 
-    /// Refuse another catalog, for the surface, a component or a function,
-    /// and a component type the basic catalog lacks.
     fn check_catalog(&self) -> Result<()> {
         if let Some(other) = other_catalog(&self.0) {
             bail!("a surface uses only A2UI's basic catalog, {CATALOG_ID}, not {other}");
@@ -260,25 +252,17 @@ pub(super) fn check_characters(value: &Value) -> Result<()> {
     check_text(value, Text::Surface)
 }
 
-/// [`check_characters`] for `value`, data such as an answer's values,
-/// whose keys name nothing a command prints as a word.
 pub(super) fn check_data(value: &Value) -> Result<()> {
     check_text(value, Text::Data)
 }
 
-/// What a text of a surface is, which decides the characters it takes.
 #[derive(Clone, Copy, PartialEq)]
 enum Text {
-    /// Part of the surface's own structure.
     Surface,
-    /// A name, such as a component's id or an action's.
     Name,
-    /// Data, the data model's or a context's, whatever its keys.
     Data,
 }
 
-/// [`check_characters`] for `value`, a text of the kind `text` or holding
-/// such texts.
 fn check_text(value: &Value, text: Text) -> Result<()> {
     match value {
         Value::String(string) => ensure!(
@@ -316,8 +300,6 @@ fn check_text(value: &Value, text: Text) -> Result<()> {
     Ok(())
 }
 
-/// Whether `text` holds no control characters, but newlines where
-/// `newlines` allows them.
 pub(super) fn plain(text: &str, newlines: bool) -> bool {
     !text
         .chars()
@@ -348,8 +330,6 @@ fn other_catalog(value: &Value) -> Option<&str> {
     }
 }
 
-/// The first catalog other than the basic one that a function call among
-/// the entries of `context` names.
 fn context_catalog(context: &Value) -> Option<&str> {
     (context.as_object().into_iter())
         .flat_map(|entries| entries.values())
@@ -373,7 +353,6 @@ fn data_images(value: &Value) -> Vec<Cow<'_, str>> {
         .collect()
 }
 
-/// Every object and list in `value`, itself included.
 fn containers(value: &Value) -> Vec<&Value> {
     let below: Vec<&Value> = match value {
         Value::Array(values) => values.iter().flat_map(containers).collect(),
@@ -383,9 +362,6 @@ fn containers(value: &Value) -> Vec<&Value> {
     std::iter::once(value).chain(below).collect()
 }
 
-/// The images `component` shows by name: an `Image`'s URL, or the targets
-/// of the Markdown images in a `Text`'s text, its literal or any text a
-/// function that builds it takes.
 fn images(component: Component<'_>) -> Vec<Cow<'_, str>> {
     match component.kind {
         "Image" => (component.literal("url").into_iter())
@@ -439,7 +415,6 @@ fn image_part(fragment: &str) -> bool {
     rest.contains(['[', ']'])
 }
 
-/// The paths the `${...}` of `text` interpolate.
 fn interpolated(text: &str) -> Vec<&str> {
     let mut paths = Vec::new();
     let mut rest = text;
@@ -454,7 +429,6 @@ fn interpolated(text: &str) -> Vec<&str> {
     paths
 }
 
-/// The data paths `@path` names anywhere in `value`.
 fn bound_paths(value: &Value) -> Vec<&str> {
     match value {
         Value::Object(fields) => (fields.get("@path").and_then(Value::as_str).into_iter())
@@ -465,8 +439,6 @@ fn bound_paths(value: &Value) -> Vec<&str> {
     }
 }
 
-/// Every text `value` holds, however deep: its strings and its objects'
-/// keys, which formatting an object shows too.
 fn strings(value: &Value) -> Vec<&str> {
     match value {
         Value::String(text) => vec![text.as_str()],
@@ -478,7 +450,6 @@ fn strings(value: &Value) -> Vec<&str> {
     }
 }
 
-/// What the Markdown images of `text` name.
 fn targets(text: &str) -> Vec<Cow<'_, str>> {
     (markdown::images(text).into_iter())
         .map(|image| Cow::Owned(image.target))

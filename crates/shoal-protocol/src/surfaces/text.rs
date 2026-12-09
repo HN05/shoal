@@ -1,11 +1,9 @@
-//! A surface as text, which the terminal and agents read.
 use std::collections::BTreeSet;
 
 use serde_json::Value;
 
 use super::{Component, Surface, SurfaceAction};
 
-/// How far a nested block is indented.
 const INDENT: usize = 2;
 
 /// Most components one drawing visits. A component may be named more than
@@ -14,18 +12,12 @@ const INDENT: usize = 2;
 pub(super) const MAX_DRAWN: usize = 2000;
 
 impl Surface {
-    /// The surface as lines of text, then, with `answer`, the command that
-    /// answers it, such as `shoal send s3/t2`, its [`action_lines`].
-    ///
-    /// [`action_lines`]: Surface::action_lines
     pub fn text_lines(&self, answer: Option<&str>) -> Vec<String> {
         let mut lines = self.layout_lines();
         lines.extend(answer.map_or_else(Vec::new, |answer| self.action_lines(answer)));
         lines
     }
 
-    /// Its components drawn from the root, layout as indented blocks.
-    /// It stops after [`MAX_DRAWN`] components with a line that says so.
     pub fn layout_lines(&self) -> Vec<String> {
         let mut drawing = Drawing {
             surface: self,
@@ -42,9 +34,6 @@ impl Surface {
         drawing.lines
     }
 
-    /// A line for each action, under a heading, naming the values it takes
-    /// and the command that answers it, which starts with `answer`; none
-    /// without actions.
     pub fn action_lines(&self, answer: &str) -> Vec<String> {
         let actions = self.actions();
         if actions.is_empty() {
@@ -63,13 +52,10 @@ struct Drawing<'a> {
     surface: &'a Surface,
     lines: Vec<String>,
     drawn: BTreeSet<&'a str>,
-    /// How many components it visited, which [`MAX_DRAWN`] bounds.
     visits: usize,
 }
 
 impl<'a> Drawing<'a> {
-    /// Draw the component `id` at `indent`, its relative data paths read
-    /// under `base`, the data of a list's item.
     fn draw(&mut self, id: &'a str, indent: usize, base: &str) {
         self.visits += 1;
         if self.visits > MAX_DRAWN {
@@ -110,8 +96,6 @@ impl<'a> Drawing<'a> {
         }
     }
 
-    /// Draw a list's template once for each item of the data it repeats
-    /// over.
     fn repeat(&mut self, template: &'a serde_json::Map<String, Value>, indent: usize, base: &str) {
         let (Some(id), Some(path)) = (
             template.get("componentId").and_then(Value::as_str),
@@ -147,7 +131,6 @@ impl<'a> Drawing<'a> {
         }
     }
 
-    /// The lines of a component that holds no others.
     fn leaf(&self, component: Component<'a>, base: &str) -> Vec<String> {
         let text = |field| (component.get(field)).and_then(|value| self.text(value, base));
         let label = text("label").unwrap_or_default();
@@ -167,7 +150,6 @@ impl<'a> Drawing<'a> {
         }
     }
 
-    /// A slider's label, its value and its range.
     fn slider(&self, component: Component<'a>, label: &str, base: &str) -> String {
         let shown = |value: Option<&Value>, none: &str| value.map_or(none.into(), Value::to_string);
         format!(
@@ -178,7 +160,6 @@ impl<'a> Drawing<'a> {
         )
     }
 
-    /// A choice picker's label, then each option, marked when selected.
     fn choice_picker(&self, component: Component<'a>, label: &str, base: &str) -> Vec<String> {
         let selected = self
             .value(component, "value", base)
@@ -205,14 +186,12 @@ impl<'a> Drawing<'a> {
             .collect()
     }
 
-    /// What a button says: its child's text, else its action's id.
     fn button_label(&self, component: Component<'a>, base: &str) -> String {
         let label = (component.literal("child")).and_then(|id| self.surface.label(id, base));
         let event = (component.event()).and_then(|event| event.get("name")?.as_str());
         label.or(event.map(str::to_owned)).unwrap_or_default()
     }
 
-    /// The data the property `field` binds under `base`, or its literal.
     fn value(&self, component: Component<'a>, field: &str, base: &str) -> Option<&'a Value> {
         self.surface.value(component.get(field)?, base)
     }
@@ -230,7 +209,6 @@ impl<'a> Drawing<'a> {
     }
 }
 
-/// Markdown text as lines, each image shown as its alt text and file.
 fn markdown(text: &str) -> Vec<String> {
     let mut shown = text.to_owned();
     for found in super::markdown::images(text) {
@@ -241,13 +219,11 @@ fn markdown(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// A text field's or date's label and value, an ellipsis while empty.
 fn field(label: &str, value: Option<String>) -> String {
     let value = value.filter(|value| !value.is_empty());
     format!("{label}: {}", value.unwrap_or_else(|| "…".into()))
 }
 
-/// A checkbox, checked when its value is `true`.
 fn checkbox(label: &str, value: Option<&Value>) -> String {
     let mark = if value == Some(&Value::Bool(true)) {
         "x"
@@ -257,7 +233,6 @@ fn checkbox(label: &str, value: Option<&Value>) -> String {
     format!("[{mark}] {label}")
 }
 
-/// An image as text: what it shows and the attached file that holds it.
 fn image(alt: &str, file: &str) -> String {
     let (alt, file) = (uncontrolled(alt), uncontrolled(file));
     match alt.as_str() {
@@ -273,8 +248,6 @@ fn uncontrolled(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect()
 }
 
-/// An action's line: its id, its label unless that is its id, whether it
-/// is recommended, the values it takes, and the command that answers it.
 fn action_line(action: &SurfaceAction, answer: &str) -> String {
     let mut line = action.id.clone();
     if action.label != action.id {
@@ -295,8 +268,6 @@ fn action_line(action: &SurfaceAction, answer: &str) -> String {
     format!("{line}: {answer} --action {}{values}", quoted(&action.id))
 }
 
-/// `word` as a shell reads it back: as it is when it holds nothing a shell
-/// treats specially, else in single quotes.
 fn quoted(word: &str) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "-_.,:/@%+=".contains(c);
     match !word.is_empty() && word.chars().all(plain) {

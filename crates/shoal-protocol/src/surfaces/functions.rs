@@ -7,9 +7,6 @@ use serde_json::{Value, json};
 use super::{Surface, scoped};
 
 impl Surface {
-    /// A literal context `entry` of an action placed in `scope` as its
-    /// event carries it: a call Shoal runs as [`Self::called`] gives it,
-    /// and any other entry as written.
     pub(super) fn evaluated(&self, entry: &Value, scope: &str) -> Value {
         self.called(entry, scope).unwrap_or_else(|| entry.clone())
     }
@@ -63,9 +60,6 @@ impl Surface {
         }
     }
 
-    /// What the argument `value` gives in `scope` where Shoal can work it
-    /// out: [`Self::dynamic`]'s value, with missing data as null; none for
-    /// a call only a renderer runs.
     pub(super) fn known(&self, value: &Value, scope: &str) -> Option<Value> {
         match value.get("@call") {
             Some(_) => self.called(value, scope),
@@ -73,9 +67,6 @@ impl Surface {
         }
     }
 
-    /// What `combine` makes of the booleans `values` give in `scope`, each
-    /// as [`truth`] reads it; none where one of them is none Shoal can work
-    /// out.
     fn logical(&self, values: &Value, scope: &str, combine: fn(&[bool]) -> bool) -> Option<Value> {
         let values: Option<Vec<bool>> = (values.as_array()?.iter())
             .map(|value| Some(truth(&self.known(value, scope)?)))
@@ -140,13 +131,10 @@ pub(super) fn truth(value: &Value) -> bool {
     }
 }
 
-/// The validation result a check gives, as the catalog's check
-/// functions return it.
 fn validation(valid: bool) -> Value {
     json!({ "valid": valid })
 }
 
-/// Whether `value` is set and not empty, as `required` checks.
 fn filled(value: &Value) -> bool {
     match value {
         Value::Null => false,
@@ -157,12 +145,10 @@ fn filled(value: &Value) -> bool {
     }
 }
 
-/// Whether `value` lies within `min` and `max`, each where given.
 fn within(value: f64, min: Option<f64>, max: Option<f64>) -> bool {
     min.is_none_or(|min| value >= min) && max.is_none_or(|max| value <= max)
 }
 
-/// The number `value` is or spells.
 fn numeric(value: &Value) -> Option<f64> {
     match value {
         Value::Number(number) => number.as_f64(),
@@ -199,7 +185,6 @@ fn regex(pattern: &str) -> Option<fancy_regex::Regex> {
         .ok()
 }
 
-/// Most steps a regex check's match may backtrack.
 const MAX_BACKTRACKS: usize = 100_000;
 
 /// ECMAScript's whitespace and line terminators, which its `\s` matches,
@@ -268,8 +253,6 @@ fn class(characters: &mut Characters<'_>) -> String {
     spelled
 }
 
-/// The class member `character` starts, the rest of an escape taken from
-/// `characters`, spelled for Rust: escaped where it is punctuation.
 fn member(character: char, characters: &mut Characters<'_>) -> String {
     match character {
         '\\' => escape(characters, true),
@@ -278,7 +261,6 @@ fn member(character: char, characters: &mut Characters<'_>) -> String {
     }
 }
 
-/// The characters of a pattern, read one after another.
 type Characters<'a> = std::iter::Peekable<std::str::Chars<'a>>;
 
 /// What the escape whose `\\` `characters` follow means in ECMAScript,
@@ -364,19 +346,15 @@ const MAX_NESTED_CALLS: usize = 4;
 /// can make it build near what a post's text may hold.
 const MAX_FORMATTED_BYTES: usize = 8 * 1024;
 
-/// Text built up to [`MAX_FORMATTED_BYTES`].
 #[derive(Default)]
 struct Bounded(String);
 
 impl Bounded {
-    /// Add `piece`, or none once the text would outgrow its bound.
     fn push(&mut self, piece: &str) -> Option<()> {
         (self.0.len() + piece.len() <= MAX_FORMATTED_BYTES).then(|| self.0.push_str(piece))
     }
 }
 
-/// How deeply calls nest in `value`: 0 for none, 1 for a call whose
-/// arguments call nothing.
 fn nesting(value: &Value) -> usize {
     let below = |values: &mut dyn Iterator<Item = &Value>| values.map(nesting).max().unwrap_or(0);
     match value {
