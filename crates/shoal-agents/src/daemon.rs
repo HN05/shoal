@@ -62,7 +62,7 @@ use crate::{
     capacity::Activity,
     execution_connection::RecordChange,
     model::QueuedJob,
-    queue::pooled::{PoolClaim, PooledOffer},
+    queue::pooled::{ClaimedWork, PoolClaim, PooledOffer},
 };
 
 /// The rest of the daemon, which each operation that reaches beyond the
@@ -859,20 +859,21 @@ pub trait Elsewhere: Send + Sync {
     fn reaches_other_machines(&self) -> bool;
 }
 
-/// The hub's pool of unplaced starts, whose starts this machine's queue
-/// admits beside its own entries.
+/// The hub's pool of unplaced starts and CI jobs, which this machine's
+/// queue admits beside its own entries.
 #[interface]
 pub trait Pool: Send + Sync {
-    /// The pooled starts the hub last offered this machine that it has not
-    /// bid for.
+    /// The pooled starts and CI jobs the hub last offered this machine that
+    /// it has not bid for.
     fn pooled_offers(&self) -> BoxFuture<'_, Result<Vec<PooledOffer>>>;
 
-    /// Hold a slot for the pooled start `offer`, which admission picked,
-    /// and bid for it, saying whether this machine starts it only by
-    /// displacing running work, as it `displaces`.
+    /// Hold room for `claimed`, the pooled task `offer`, which admission
+    /// picked, and bid for it, saying whether this machine starts it only
+    /// by displacing running work, as it `displaces`.
     fn hold_pooled<'a>(
         &'a self,
         offer: &'a PooledOffer,
+        claimed: ClaimedWork,
         displaces: bool,
     ) -> BoxFuture<'a, Result<()>>;
 }
@@ -932,10 +933,11 @@ pub trait UsageRecords: Send + Sync {
     );
 }
 
-/// The claims of pooled starts this machine records.
+/// The claims of pooled starts and CI jobs this machine records.
 #[interface]
 pub trait PoolRecords: Send + Sync {
-    /// Every claim of a pooled start this machine holds.
+    /// Every claim of a pooled start or CI job this machine holds, but for
+    /// the CI jobs it queued itself, whose entries count them.
     fn pool_claims(&self, state: &shoal_store::State) -> Vec<PoolClaim>;
 }
 

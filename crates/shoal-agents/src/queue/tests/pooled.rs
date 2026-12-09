@@ -3,7 +3,7 @@
 use shoal_protocol::priority::Priority;
 
 use super::*;
-use crate::queue::pooled::{ClaimStep, PoolClaim, PooledOffer};
+use crate::queue::pooled::{ClaimStep, ClaimedWork, PoolClaim, PooledOffer};
 
 /// Have the hub offer this machine the pooled start of `space`, in the
 /// fixture's repository, which `scarcity` machines fit.
@@ -21,6 +21,7 @@ async fn offer(fixture: &Fixture, space: &str, priority: Option<Priority>, scarc
             priority,
             queued_at: crate::time::UnixTime::now(),
             scarcity,
+            job: None,
         });
 }
 
@@ -113,6 +114,7 @@ async fn a_claim_counts_toward_its_repositorys_limit() {
             space: "won".to_owned().into(),
             repository: Some(repository.id.clone()),
             step: ClaimStep::Bidding,
+            work: ClaimedWork::Start,
         });
     let local = add(&fixture, "local").await;
     assert!(!admitted(&local));

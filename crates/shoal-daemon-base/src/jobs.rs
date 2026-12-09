@@ -5,7 +5,7 @@ use shoal_protocol::protocol::SessionSignal;
 
 /// What a CI job is expected to use, as its earlier runs estimate it,
 /// `None` while its estimate is unknown.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JobCost {
     pub estimate: Option<shoal_protocol::runs::Estimate>,
 }

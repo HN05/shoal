@@ -5,7 +5,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::{
     daemon::{Pool, PoolRecords},
-    queue::pooled::{ClaimStep as PooledStep, PoolClaim, PooledOffer},
+    queue::pooled::{ClaimStep as PooledStep, ClaimedWork, PoolClaim, PooledOffer},
 };
 use shoal_hub::ClaimStep;
 
@@ -35,6 +35,7 @@ impl Manager {
                 }
                 None => None,
             };
+            let job = task.job().cloned();
             pooled.push(PooledOffer {
                 space: task.space,
                 name: task.name.to_string(),
@@ -42,6 +43,7 @@ impl Manager {
                 priority: task.priority,
                 queued_at: task.queued_at,
                 scarcity: offer.scarcity,
+                job,
             });
         }
         Ok(pooled)
@@ -56,6 +58,7 @@ impl Pool for Manager {
     fn hold_pooled<'a>(
         &'a self,
         offer: &'a PooledOffer,
+        _claimed: ClaimedWork,
         displaces: bool,
     ) -> BoxFuture<'a, Result<()>> {
         let repository = offer.repository.clone();
@@ -71,6 +74,7 @@ impl PoolRecords for AgentRecords {
                     step: start_step(claimed.step)?,
                     space: claimed.space,
                     repository: claimed.repository,
+                    work: ClaimedWork::Start,
                 })
             })
             .collect()

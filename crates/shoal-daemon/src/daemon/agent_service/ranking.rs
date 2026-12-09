@@ -7,7 +7,7 @@ use crate::{
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Ranking;
-use shoal_agents::queue::state::WaitingOneShot;
+use shoal_agents::queue::{pooled::PooledOffer, state::WaitingOneShot};
 use shoal_forge_types::ci::runner::JobRun;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_schedule::snapshot::Snapshot;
@@ -21,7 +21,8 @@ mod spaces;
 
 impl Manager {
     /// What ranking reads now: this machine's own entries and the pooled
-    /// starts the hub offers it, which its queue ranks among them.
+    /// starts and CI jobs the hub offers it, which its queue ranks among
+    /// them.
     pub(super) async fn ranking_snapshot(&self) -> Result<Snapshot> {
         let jobs = self.runner.waiting_job_spaces(self).await?;
         let pooled = self.pooled_offers().await?;
@@ -30,7 +31,7 @@ impl Manager {
         let (mut snapshot, labelled, areas) = (self.store)
             .read(move |tx| {
                 Ok((
-                    snapshot(tx, &jobs, &oneshots, &leases)?,
+                    snapshot(tx, (&jobs, &pooled), &oneshots, &leases)?,
                     spaces::labelled(tx)?,
                     areas::labels(tx)?,
                 ))
@@ -43,10 +44,6 @@ impl Manager {
         let priorities = spaces::label_priorities(labelled, &settings);
         spaces::prioritize(&mut snapshot.spaces, priorities);
         areas::place(&mut snapshot, areas, &settings);
-        let arrived = snapshot.entries.len();
-        let pooled =
-            (pooled.iter().enumerate()).map(|(index, offer)| offer.ranked(arrived + index));
-        snapshot.entries.extend(pooled);
         Ok(snapshot)
     }
 
@@ -74,17 +71,24 @@ impl Manager {
 type Settings = HashMap<RepositoryId, Option<Effective>>;
 
 /// What ranking reads now, with the spaces each waiting job serves now by
-/// its entry's ID in `jobs`, the `oneshots` waiting for admission and the
-/// spaces waiting for the `leases` they queue for.
+/// its entry's ID in `jobs`, the `pooled` offers after this machine's own
+/// entries, the `oneshots` waiting for admission and the spaces waiting
+/// for the `leases` they queue for.
 fn snapshot(
     tx: &Read<'_>,
-    jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
+    (jobs, pooled): (&HashMap<QueueEntryId, Vec<SpaceId>>, &[PooledOffer]),
     oneshots: &[WaitingOneShot],
     leases: &[(Target, SpaceId)],
 ) -> Result<Snapshot> {
     let conflicting = |run: &JobRun| conflicting(tx.state(), run);
+    let mut entries =
+        shoal_agents::queue::ranking::entries::waiting(tx, jobs, &conflicting, oneshots)?;
+    let arrived = entries.len();
+    for (index, offer) in pooled.iter().enumerate() {
+        entries.push(offer.ranked(arrived + index, &conflicting)?);
+    }
     Ok(Snapshot {
-        entries: shoal_agents::queue::ranking::entries::waiting(tx, jobs, &conflicting, oneshots)?,
+        entries,
         spaces: spaces::ranked(tx)?,
         edges: edges::waits(tx, leases)?,
         occupied: HashMap::new(),

@@ -145,13 +145,24 @@ fn work(
     Ok(match (kind, space) {
         (QueueKind::Job, _) => {
             let job = job.context("a job's entry names no job")?;
-            Work::Job {
-                tier: job_tier(&job, conflicting)?,
-                spaces: linked.cloned().unwrap_or(job.space_ids),
-            }
+            let spaces = linked.cloned().unwrap_or_else(|| job.space_ids.clone());
+            job_work(&job, spaces, conflicting)?
         }
         (QueueKind::Restore, Some(space)) => Work::Restore { space },
         (_, space) => Work::Launch { space },
+    })
+}
+
+/// What a waiting `job` for `spaces` starts, whose run `conflicting` says
+/// is on a PR head that conflicts with its base.
+pub fn job_work(
+    job: &QueuedJob,
+    spaces: Vec<SpaceId>,
+    conflicting: Conflicting<'_>,
+) -> Result<Work> {
+    Ok(Work::Job {
+        tier: job_tier(job, conflicting)?,
+        spaces,
     })
 }
 

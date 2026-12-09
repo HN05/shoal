@@ -50,12 +50,11 @@ pub struct Limits {
     /// The memory the target set fills, where readings leave a number of
     /// bytes free.
     pub budget: Option<capacity::Budget>,
-    /// The pooled starts the hub granted this machine that have yet to
-    /// start, each with its band, which take an agent's start of the
-    /// target set ahead of the waiting entries, so running work below
-    /// their band makes room for them. One whose launch waits among the
-    /// entries goes by that launch's ID, which then claims nothing more.
-    pub won: Vec<(QueueEntryId, Band)>,
+    /// The pooled starts and CI jobs the hub granted this machine that
+    /// have yet to start, which take their memory of the target set ahead
+    /// of the waiting entries, so running work below their band makes room
+    /// for them.
+    pub won: Vec<Won>,
     /// Whether a pass waits for the next reading after a start, as it does
     /// while memory protection reads memory. Otherwise each start takes its
     /// share of the rooms, and the rest of the pass fills what is left.
@@ -64,6 +63,18 @@ pub struct Limits {
     pub timeline: Timeline,
     /// What admission counts a build's memory at most at.
     pub cap: MachineCap,
+}
+
+/// A pooled start or CI job the hub granted this machine, which has yet to
+/// start. One whose launch or job waits among the entries goes by that
+/// entry's ID, which then claims nothing more.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Won {
+    pub id: QueueEntryId,
+    pub band: Band,
+    /// What a CI job is expected to use; none for a start, which takes an
+    /// agent's start.
+    pub job: Option<capacity::JobCost>,
 }
 
 /// The machine's limits on CI jobs, which agents' limits do not count.
@@ -145,6 +156,10 @@ pub enum Work {
     /// bid takes only memory no running work holds, so it displaces
     /// nothing until the hub grants it.
     Pooled,
+    /// A CI job the hub's pool offers this machine, expected to use
+    /// `cost`, which admission weighs as a job and holds a job's room for
+    /// while the machine bids, displacing nothing as [`Work::Pooled`] does.
+    PooledJob { cost: capacity::JobCost },
 }
 
 impl Work {
@@ -164,14 +179,14 @@ impl Work {
                 };
                 (work, cap.caps(expected))
             }
-            Work::Job { cost } => {
+            Work::Job { cost } | Work::PooledJob { cost } => {
                 let capped = cost.memory().is_some_and(|memory| cap.caps(memory));
-                (
-                    Work::Job {
-                        cost: cap.cost(cost),
-                    },
-                    capped,
-                )
+                let cost = cap.cost(cost);
+                let work = match self {
+                    Work::PooledJob { .. } => Work::PooledJob { cost },
+                    _ => Work::Job { cost },
+                };
+                (work, capped)
             }
             work => (work, false),
         }
@@ -183,7 +198,9 @@ impl Work {
     fn runs_for(self) -> Option<Duration> {
         match self {
             Work::Measured { runs_for, .. } => runs_for,
-            Work::Job { cost } => cost.estimate.and_then(|estimate| estimate.runs_for()),
+            Work::Job { cost } | Work::PooledJob { cost } => {
+                cost.estimate.and_then(|estimate| estimate.runs_for())
+            }
             Work::Launch { .. } | Work::OneShot { .. } | Work::Restore { .. } | Work::Pooled => {
                 None
             }
@@ -348,15 +365,28 @@ pub fn admit(
     recovered: bool,
 ) -> Admission {
     let mut pass = AdmissionPass::new(occupied, limits, recovered);
-    for entry in waiting {
+    for entry in admission_order(waiting, &limits.won) {
         match entry.work {
-            Work::Measured { .. } | Work::Job { .. } => pass.admit_build(entry),
+            Work::Measured { .. } | Work::Job { .. } | Work::PooledJob { .. } => {
+                pass.admit_build(entry)
+            }
             Work::Launch { .. } | Work::OneShot { .. } | Work::Restore { .. } | Work::Pooled => {
                 pass.admit_agent(entry)
             }
         }
     }
     pass.finish()
+}
+
+/// The entries of `waiting` in the order a pass weighs them: the CI jobs
+/// the hub granted this machine, among `won`, first, since they waited
+/// their turn as offers already, then the others in queue order.
+fn admission_order<'a>(waiting: &'a [Waiting], won: &[Won]) -> impl Iterator<Item = &'a Waiting> {
+    let won_job = |entry: &&Waiting| {
+        matches!(entry.work, Work::Job { .. }) && won.iter().any(|won| won.id == entry.id)
+    };
+    let (first, rest): (Vec<&Waiting>, Vec<&Waiting>) = waiting.iter().partition(won_job);
+    first.into_iter().chain(rest)
 }
 
 /// One admission pass as it weighs the waiting entries in rank order: the
@@ -370,6 +400,8 @@ struct AdmissionPass<'a> {
     jobs: u32,
     rooms: Rooms,
     target: Target,
+    /// What holds back each won job its claim found no room for.
+    won_held: HashMap<QueueEntryId, HeldBy>,
     builds: Builds<'a>,
     /// Whether healthy readings let one stopped run start this pass.
     recovered: bool,
@@ -384,9 +416,12 @@ impl<'a> AdmissionPass<'a> {
         }
         let mut target = Target::new(limits);
         let mut admission = Admission::default();
-        for (id, band) in &limits.won {
-            target.claim_won(id, *band);
-            admission.won.push(id.clone());
+        let mut won_held = HashMap::new();
+        for won in &limits.won {
+            if let Err(held) = target.claim_won(won) {
+                won_held.insert(won.id.clone(), held);
+            }
+            admission.won.push(won.id.clone());
         }
         Self {
             limits,
@@ -395,6 +430,7 @@ impl<'a> AdmissionPass<'a> {
             jobs: limits.jobs.running,
             rooms: Rooms::new(limits.room.clone(), limits.measured.clone(), limits.paced),
             target,
+            won_held,
             builds: Builds::new(&limits.timeline, limits.jobs.gates_jobs_beside()),
             recovered,
             admission,
@@ -425,34 +461,43 @@ impl<'a> AdmissionPass<'a> {
                 after_stop,
                 ..
             } => (expected, after_stop, false),
-            Work::Job { cost } => (cost.memory(), false, true),
+            Work::Job { cost } | Work::PooledJob { cost } => (cost.memory(), false, true),
             _ => return Ok(()),
         };
         if after_stop && !self.recovered {
             return Ok(());
         }
-        let pass =
+        let (pass, displaces) =
             (self.build_fit(entry)).map_err(|held| self.builds.held((memory, slotted), *held))?;
         self.builds.passed(pass);
         self.rooms.start(memory, slotted);
-        self.jobs += u32::from(slotted);
+        // A won job's claim counted it already.
+        let won = self.admission.won.contains(&entry.id);
+        self.jobs += u32::from(slotted && !won);
+        if displaces {
+            self.admission.displacing.insert(entry.id.clone());
+        }
         self.recovered &= !after_stop;
         self.admission.admit_build(entry, pass);
         Ok(())
     }
 
-    /// What holds back the build `entry`, or how it passes a booking.
-    fn build_fit(&mut self, entry: &Waiting) -> Result<Option<Pass>, Box<Held>> {
+    /// What holds back the build `entry`, or how it passes a booking and
+    /// whether it starts only by displacing running work.
+    fn build_fit(&mut self, entry: &Waiting) -> Result<(Option<Pass>, bool), Box<Held>> {
         let (builds, target, rooms) = (&self.builds, &mut self.target, &self.rooms);
         match entry.work {
             Work::Measured {
                 expected, runs_for, ..
-            } => measured_fit(builds, target, rooms, entry, (expected, runs_for)),
-            Work::Job { cost } => {
+            } => measured_fit(builds, target, rooms, entry, (expected, runs_for))
+                .map(|pass| (pass, false)),
+            Work::Job { cost } | Work::PooledJob { cost } => {
+                let won = (self.admission.won.contains(&entry.id))
+                    .then(|| self.won_held.get(&entry.id).cloned());
                 let jobs = (&self.limits.jobs, self.jobs);
-                job_fits(builds, target, rooms, jobs, entry, cost)
+                job_fits((builds, target, rooms), jobs, (entry, cost), won)
             }
-            _ => Ok(None),
+            _ => Ok((None, false)),
         }
     }
 
@@ -500,7 +545,7 @@ impl<'a> AdmissionPass<'a> {
             } => None,
             Work::Restore { .. } if !self.recovered => None,
             Work::Restore { holds_slot, .. } => Some(usize::from(holds_slot)),
-            Work::Job { .. } | Work::Measured { .. } => None,
+            Work::Job { .. } | Work::PooledJob { .. } | Work::Measured { .. } => None,
         }
     }
 
@@ -523,7 +568,7 @@ impl<'a> AdmissionPass<'a> {
         }
         let displaces = match entry.work {
             _ if won => false,
-            Work::Pooled => self.target.bid(entry).map_err(Some)?,
+            Work::Pooled => self.target.bid(entry, None).map_err(Some)?,
             _ => match self.target.claim(entry, None) {
                 Some(held) => return Err(Some(held)),
                 None => false,
@@ -782,25 +827,50 @@ fn measured_fit(
 }
 
 /// What holds back the CI job `entry`, expected to use `cost`, beside
-/// `running` jobs under `limits`, or how it passes a booking.
+/// `running` jobs under `limits`, or how it passes a booking and whether
+/// it starts only by displacing running work. A job the hub granted this
+/// machine is `won`, with what held back the claim of its memory before
+/// the pass, if anything: its claim counted it under `machine.max_jobs` and
+/// the CPU rule already, and it waited its turn as an offer, so only room
+/// holds it back. An offer's bid displaces nothing.
 fn job_fits(
-    builds: &Builds,
-    target: &mut Target,
-    rooms: &Rooms,
+    (builds, target, rooms): (&Builds, &mut Target, &Rooms),
     (limits, running): (&JobLimits, u32),
+    (entry, cost): (&Waiting, capacity::JobCost),
+    won: Option<Option<HeldBy>>,
+) -> Result<(Option<Pass>, bool), Box<Held>> {
+    let (pass, displaces) = match won {
+        Some(Some(held)) => return Err(target.held_after_claim(Some(held))),
+        Some(None) => (None, false),
+        None => {
+            let build = Build {
+                memory: cost.memory(),
+                runs_for: cost.estimate.and_then(|estimate| estimate.runs_for()),
+                job: true,
+            };
+            let pass = builds.fits(build)?;
+            job_fit(limits, running)?;
+            (pass, claim_job(target, entry, cost)?)
+        }
+    };
+    (rooms.fits_job(cost)).map_err(|unfit| target.held_after_claim(unfit))?;
+    Ok((pass, displaces))
+}
+
+/// Take the memory of the CI job `entry`, expected to use `cost`, from the
+/// target set, returning whether it starts only by displacing running
+/// work, or what holds it back.
+fn claim_job(
+    target: &mut Target,
     entry: &Waiting,
     cost: capacity::JobCost,
-) -> Result<Option<Pass>, Box<Held>> {
-    let build = Build {
-        memory: cost.memory(),
-        runs_for: cost.estimate.and_then(|estimate| estimate.runs_for()),
-        job: true,
-    };
-    let pass = builds.fits(build)?;
-    job_fit(limits, running)?;
-    claimed(target, entry, cost.memory())?;
-    (rooms.fits_job(cost)).map_err(|unfit| target.held_after_claim(unfit))?;
-    Ok(pass)
+) -> Result<bool, Box<Held>> {
+    match entry.work {
+        Work::PooledJob { .. } => {
+            (target.bid(entry, cost.memory())).map_err(|held| target.held_short(held))
+        }
+        _ => claimed(target, entry, cost.memory()).map(|()| false),
+    }
 }
 
 /// What holds back `entry` from `target`'s claim of `memory`, or else an
@@ -808,10 +878,7 @@ fn job_fits(
 /// work that keeps its memory.
 fn claimed(target: &mut Target, entry: &Waiting, memory: Option<u64>) -> Result<(), Box<Held>> {
     match target.claim(entry, memory) {
-        Some(held) => Err(Box::new(Held {
-            unfit: Some(held),
-            target: (target.kept_free()).map_or(InTarget::Unweighed, InTarget::Short),
-        })),
+        Some(held) => Err(target.held_short(held)),
         None => Ok(()),
     }
 }
@@ -857,27 +924,19 @@ impl Target {
     /// target set.
     fn claim(&mut self, entry: &Waiting, memory: Option<u64>) -> Option<HeldBy> {
         let needed = memory.unwrap_or(self.agent);
-        let measures = matches!(entry.work, Work::Measured { .. } | Work::Job { .. });
-        let first = match measures {
-            true => self.first_measured,
-            false => self.first_agent,
-        };
+        let first = self.first(entry.work);
         let budget = self.budget.as_mut()?;
         let claimed = budget.claim_guarded(entry.band, needed, entry.work.runs_for());
-        // A start that takes memory, or the exception, uses up the idle
-        // machine's exception; one that does neither leaves it to the next.
-        // Only a job, command or seed build uses up their own, which holds
-        // while none of them runs, beside agents too. Either is a claimant.
+        // A start that takes memory, or the exception, uses up the exceptions
+        // of an idle machine; one that does neither leaves them to the next.
+        // Either is a claimant.
         if claimed.is_ok() || first {
-            self.first_agent = false;
-            if measures {
-                self.first_measured = false;
-            }
+            self.use_up_exceptions(entry.work);
             self.claimants.push((entry.id.clone(), entry.band));
         }
         let left = claimed.err()?;
         if first {
-            budget.claim_all(entry.band);
+            self.budget.as_mut()?.claim_all(entry.band);
             return None;
         }
         Some(HeldBy::Memory {
@@ -887,16 +946,45 @@ impl Target {
         })
     }
 
-    /// Take an agent's start for the pooled start `entry` bids for, from
-    /// what no running work holds, so the bid displaces nothing. Returns
-    /// whether the start, once won, must displace running work to fit, or
-    /// what holds it back where even that leaves no room.
-    fn bid(&mut self, entry: &Waiting) -> Result<bool, HeldBy> {
-        let (needed, first) = (self.agent, self.first_agent);
-        let Some(budget) = self.budget.as_mut() else {
+    /// Whether `work` that does not fit takes all that is left, as the
+    /// first of its kind on an idle machine does.
+    fn first(&self, work: Work) -> bool {
+        match work {
+            Work::Measured { .. } | Work::Job { .. } | Work::PooledJob { .. } => {
+                self.first_measured
+            }
+            Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } | Work::Pooled => {
+                self.first_agent
+            }
+        }
+    }
+
+    /// Use up the exceptions of an idle machine for a start of `work`. Only
+    /// a job, command or seed build uses up their own, which holds while
+    /// none of them runs, beside agents too.
+    fn use_up_exceptions(&mut self, work: Work) {
+        self.first_agent = false;
+        if matches!(
+            work,
+            Work::Measured { .. } | Work::Job { .. } | Work::PooledJob { .. }
+        ) {
+            self.first_measured = false;
+        }
+    }
+
+    /// Take what the pooled start or CI job `entry` bids for is expected to
+    /// use, `memory` or else an agent's start, from what no running work
+    /// holds, so the bid displaces nothing. Returns whether the task, once
+    /// won, must displace running work to fit, or what holds it back where
+    /// even that leaves no room.
+    fn bid(&mut self, entry: &Waiting, memory: Option<u64>) -> Result<bool, HeldBy> {
+        let (needed, first) = (memory.unwrap_or(self.agent), self.first(entry.work));
+        let Some(budget) = self.budget.as_ref() else {
             return Ok(false);
         };
-        if let Err(left) = budget.clone().claim_guarded(entry.band, needed, None)
+        if let Err(left) = budget
+            .clone()
+            .claim_guarded(entry.band, needed, entry.work.runs_for())
             && !first
         {
             return Err(HeldBy::Memory {
@@ -905,29 +993,55 @@ impl Target {
                 whole_machine: false,
             });
         }
-        self.first_agent = false;
+        self.use_up_exceptions(entry.work);
+        let free = self
+            .budget
+            .as_mut()
+            .is_some_and(|budget| budget.claim_free(needed));
         // An idle machine's exception displaces nothing, as nothing runs.
-        Ok(!budget.claim_free(needed) && !first)
+        Ok(!free && !first)
     }
 
-    /// Take an agent's start for the pooled start `id` the hub granted
-    /// this machine, of `band`, which starts whatever is left: the running
-    /// work below its band that it needs falls out.
-    fn claim_won(&mut self, id: &QueueEntryId, band: Band) {
+    /// Take what the pooled start or CI job `won` the hub granted this
+    /// machine is expected to use, in its band: the running work below its
+    /// band that it needs falls out. One that does not fit even so takes
+    /// all that is left, and returns what holds it back.
+    fn claim_won(&mut self, won: &Won) -> Result<(), HeldBy> {
+        let needed = won.job.and_then(|cost| cost.memory()).unwrap_or(self.agent);
+        let runs_for = (won.job)
+            .and_then(|cost| cost.estimate)
+            .and_then(|estimate| estimate.runs_for());
         let Some(budget) = self.budget.as_mut() else {
-            return;
+            return Ok(());
         };
-        if budget.claim_guarded(band, self.agent, None).is_err() {
-            budget.guard(None);
-            budget.claim_all(band);
-        }
-        self.claimants.push((id.clone(), band));
+        self.claimants.push((won.id.clone(), won.band));
+        budget
+            .claim_guarded(won.band, needed, runs_for)
+            .map_err(|left| {
+                budget.guard(runs_for);
+                budget.claim_all(won.band);
+                HeldBy::Memory {
+                    needed,
+                    left,
+                    whole_machine: false,
+                }
+            })
     }
 
     /// What the budget leaves free beside the running work that keeps
     /// its memory, none without one.
     fn kept_free(&self) -> Option<i128> {
         self.budget.as_ref().map(Budget::kept_free)
+    }
+
+    /// What holds back a build the budget, if any, found no room for, as
+    /// `held` says, with what it leaves free beside the running work that
+    /// keeps its memory.
+    fn held_short(&self, held: HeldBy) -> Box<Held> {
+        Box::new(Held {
+            unfit: Some(held),
+            target: (self.kept_free()).map_or(InTarget::Unweighed, InTarget::Short),
+        })
     }
 
     /// What holds back a build that the budget, if any, let take its
@@ -1102,7 +1216,8 @@ impl Agents {
         }
         let light = self.light(daemon).await?;
         let slots = self.occupied_slots(daemon, &HashSet::new(), &light).await?;
-        let jobs = daemon.jobs().job_activities().await?;
+        let held = self.held_jobs().await?;
+        let jobs = self.job_activities(daemon, &held).await?;
         let limits = self.agent_limits(daemon, Vec::new(), &slots, &jobs).await?;
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(room_for_a_job(&occupied, &limits))

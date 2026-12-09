@@ -28,8 +28,9 @@ impl Ranking for Recorded {
                 .await?;
             let offers = self.pool_offers.lock().unwrap().clone();
             let arrived = entries.len();
-            let pooled =
-                (offers.iter().enumerate()).map(|(index, offer)| offer.ranked(arrived + index));
+            let pooled = (offers.iter().enumerate())
+                .map(|(index, offer)| offer.ranked(arrived + index, &|_| Ok(false)));
+            let pooled: Vec<_> = pooled.collect::<Result<_>>()?;
             let entries = entries.into_iter().chain(pooled).collect();
             Ok(Snapshot {
                 entries,

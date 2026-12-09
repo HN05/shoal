@@ -1111,6 +1111,34 @@ fn a_pooled_start_waits_out_a_critical_reading_and_the_limits_as_a_launch_does()
     assert!(admit(&["a".into()], &queue, &repository_full, false).is_empty());
 }
 
+/// A pooled start the hub granted this machine, of `band`.
+fn won_start(id: &str, band: Band) -> Won {
+    Won {
+        id: id.into(),
+        band,
+        job: None,
+    }
+}
+
+/// A pooled CI job the hub granted this machine, of `band`, expected to
+/// use `memory`.
+fn won_job(id: &str, band: Band, memory: u64) -> Won {
+    Won {
+        job: Some(capacity::JobCost::counted_at(memory)),
+        ..won_start(id, band)
+    }
+}
+
+/// A pooled CI job the hub offers, in repository `a`, expected to use
+/// `memory`.
+fn pooled_job(id: &str, memory: u64) -> Waiting {
+    let cost = capacity::JobCost::counted_at(memory);
+    Waiting {
+        work: Work::PooledJob { cost },
+        ..job(id, memory)
+    }
+}
+
 /// Limits whose target set has 1 GiB free beside `givers`, where an agent
 /// counts at 2 GiB, and whose readings leave room for an agent.
 fn room_beside(givers: Vec<Giver>) -> Limits {
@@ -1188,7 +1216,7 @@ fn a_won_start_displaces_lower_ranked_running_work() {
     let new = band(Priority::NORMAL, Tier::New);
     let urgent = band(Priority::URGENT, Tier::New);
     let limits = Limits {
-        won: vec![("pooled-won".into(), urgent)],
+        won: vec![won_start("pooled-won", urgent)],
         ..room_beside(vec![command_giver("build", new, 4 * GIB)])
     };
     let pass = super::admit(&[], &[], &limits, false);
@@ -1202,7 +1230,7 @@ fn a_won_start_whose_launch_waits_claims_its_memory_once() {
     let new = band(Priority::NORMAL, Tier::New);
     let urgent = band(Priority::URGENT, Tier::New);
     let limits = Limits {
-        won: vec![("won".into(), urgent)],
+        won: vec![won_start("won", urgent)],
         ..room_beside(vec![
             command_giver("build", new, 3 * GIB / 2),
             command_giver("test", new, 3 * GIB / 2),
@@ -1226,7 +1254,7 @@ fn a_won_start_whose_launch_waits_claims_its_memory_once() {
 fn a_won_start_keeps_its_room_from_the_waiting_entries() {
     let urgent = band(Priority::URGENT, Tier::New);
     let limits = Limits {
-        won: vec![("pooled-won".into(), urgent)],
+        won: vec![won_start("pooled-won", urgent)],
         ..room_beside(Vec::new())
     };
     let queue = [ranked(job("small", GIB / 4), Priority::URGENT, Tier::New)];
@@ -1238,7 +1266,7 @@ fn a_won_start_keeps_its_room_from_the_waiting_entries() {
 fn a_won_start_of_the_running_works_band_displaces_nothing() {
     let new = band(Priority::NORMAL, Tier::New);
     let limits = Limits {
-        won: vec![("pooled-won".into(), new)],
+        won: vec![won_start("pooled-won", new)],
         ..room_beside(vec![command_giver("build", new, 4 * GIB)])
     };
     let pass = super::admit(&[], &[], &limits, false);
@@ -1340,6 +1368,112 @@ fn a_job_a_limit_of_its_kind_holds_holds_back_no_build_without_an_estimate() {
     assert_eq!(
         held(&[], &waiting, &limits),
         [("ci".into(), HeldBy::MaxJobs)]
+    );
+}
+
+/// Limits whose readings leave 6 GiB for jobs and whose target set has
+/// 2 GiB free beside `givers`, with `running` jobs under a
+/// `machine.max_jobs` of `max_jobs`.
+fn jobs_beside(givers: Vec<Giver>, (running, max_jobs): (u32, Option<u32>)) -> Limits {
+    Limits {
+        jobs: JobLimits {
+            running,
+            fixed: max_jobs,
+            ..JobLimits::default()
+        },
+        givers,
+        budget: Some(capacity::Budget {
+            free: 2 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+        }),
+        ..dynamic(free(6 * GIB))
+    }
+}
+
+#[test]
+fn a_pooled_job_bid_displaces_nothing_and_says_so() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = jobs_beside(vec![command_giver("build", new, 4 * GIB)], (0, None));
+    let queue = [ranked(
+        pooled_job("pooled", 4 * GIB),
+        Priority::URGENT,
+        Tier::New,
+    )];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["pooled"]);
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
+    assert!(pass.claimants.is_empty(), "{:?}", pass.claimants);
+    assert_eq!(pass.displacing, ["pooled".into()].into());
+}
+
+#[test]
+fn a_pooled_job_bid_waits_for_the_job_limits() {
+    let queue = [pooled_job("pooled", GIB)];
+    let full = jobs_beside(Vec::new(), (1, Some(1)));
+    let pass = super::admit(&[], &queue, &full, false);
+    assert_eq!(pass.held.get("pooled"), Some(&HeldBy::MaxJobs));
+    let room = jobs_beside(Vec::new(), (0, Some(1)));
+    assert_eq!(admit(&[], &queue, &room, false), ["pooled"]);
+}
+
+#[test]
+fn a_won_job_goes_first_past_the_job_limits_its_claim_counted() {
+    // Its claim counts as the one running job, so the other job waits.
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = Limits {
+        won: vec![won_job("won", new, GIB)],
+        ..jobs_beside(Vec::new(), (1, Some(1)))
+    };
+    let queue = [
+        ranked(job("urgent", GIB), Priority::URGENT, Tier::New),
+        job("won", GIB),
+    ];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["won"]);
+    assert_eq!(pass.held.get("urgent"), Some(&HeldBy::MaxJobs));
+}
+
+#[test]
+fn a_won_job_displaces_lower_ranked_running_work_and_starts() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let urgent = band(Priority::URGENT, Tier::New);
+    let limits = Limits {
+        won: vec![won_job("won", urgent, 4 * GIB)],
+        ..jobs_beside(vec![command_giver("build", new, 4 * GIB)], (1, None))
+    };
+    let queue = [ranked(job("won", 4 * GIB), Priority::URGENT, Tier::New)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
+    assert_eq!(pass.admitted, ["won"]);
+}
+
+#[test]
+fn a_won_job_whose_entry_is_not_queued_yet_keeps_its_room() {
+    let urgent = band(Priority::URGENT, Tier::New);
+    let limits = Limits {
+        won: vec![won_job("pooled-won", urgent, 6 * GIB)],
+        ..jobs_beside(Vec::new(), (1, None))
+    };
+    let queue = [job("small", GIB)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    assert_eq!(pass.claimants, [("pooled-won".into(), urgent)]);
+}
+
+#[test]
+fn a_won_job_its_machine_has_no_room_for_waits_there() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = Limits {
+        won: vec![won_job("won", new, 8 * GIB)],
+        ..jobs_beside(vec![command_giver("build", new, 4 * GIB)], (1, None))
+    };
+    let pass = super::admit(&[], &[job("won", 8 * GIB)], &limits, false);
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    assert!(
+        matches!(pass.held.get("won"), Some(HeldBy::Memory { .. })),
+        "{:?}",
+        pass.held
     );
 }
 

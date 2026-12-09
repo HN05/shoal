@@ -5,13 +5,14 @@ use shoal_ids::space_ids::SpaceId;
 
 use super::claimed_slots;
 use crate::capacity::Activity;
-use crate::queue::pooled::{ClaimStep, PoolClaim};
+use crate::queue::pooled::{ClaimStep, ClaimedWork, PoolClaim};
 
 fn claim(space: &str, step: ClaimStep) -> PoolClaim {
     PoolClaim {
         space: space.to_owned().into(),
         repository: None,
         step,
+        work: ClaimedWork::Start,
     }
 }
 

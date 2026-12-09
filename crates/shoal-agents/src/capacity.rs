@@ -95,6 +95,11 @@ pub enum Activity {
     Running { age: Duration, memory: Option<u64> },
     /// An agent awaiting reattachment or resume, which runs nothing here.
     Stopped,
+    /// A pooled CI job the hub granted this machine, which has yet to
+    /// start. It counts as a job, but the target set claims its memory in
+    /// its band rather than reserving it, so running work makes room for
+    /// it, and it staggers nothing.
+    GrantedJob,
     /// A CI job admitted this long ago, expected to use `cost`, whose
     /// workspace holds `memory` now, as its peaks count it, `None` where it
     /// cannot be read, `outlasting` of it what its end frees no RAM of, its
@@ -282,6 +287,10 @@ impl Agents {
             return;
         }
         self.total += 1;
+        if activity == Activity::GrantedJob {
+            self.jobs += 1;
+            return;
+        }
         let age = match activity {
             Activity::Starting(age) => {
                 self.warming += 1;
@@ -310,7 +319,10 @@ impl Agents {
                 self.margins = self.margins.saturating_add(margin);
                 age
             }
-            Activity::Measured { .. } | Activity::Paused | Activity::Stopped => return,
+            Activity::Measured { .. }
+            | Activity::Paused
+            | Activity::Stopped
+            | Activity::GrantedJob => return,
         };
         self.newest = Some(self.newest.map_or(age, |newest| newest.min(age)));
     }

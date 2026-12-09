@@ -286,7 +286,7 @@ fn a_won_start_ranks_with_its_spaces_launch_once_recorded() {
     };
     let launch = ("launch".into(), urgent);
     let work = WaitingWork {
-        launches: HashMap::from([("recorded".to_owned().into(), launch)]),
+        spaced: HashMap::from([("recorded".to_owned().into(), launch)]),
         ..WaitingWork::default()
     };
     let slots = [
@@ -295,10 +295,10 @@ fn a_won_start_ranks_with_its_spaces_launch_once_recorded() {
         claim_slot(None),
     ];
     assert_eq!(
-        work.won(&slots),
+        work.won(&slots, &[]),
         [
-            ("pooled-recorded".into(), urgent),
-            ("pooled-claimed".into(), Band::Unranked),
+            won_start("pooled-recorded", urgent),
+            won_start("pooled-claimed", Band::Unranked),
         ]
     );
 }
@@ -312,11 +312,56 @@ fn a_won_start_whose_launch_admission_may_start_goes_by_that_launch() {
     let launch = waiting("launch", Work::Launch { at_once: true });
     let work = WaitingWork {
         entries: vec![launch.clone()],
-        launches: HashMap::from([("recorded".to_owned().into(), (launch.id, urgent))]),
+        spaced: HashMap::from([("recorded".to_owned().into(), (launch.id, urgent))]),
         ..WaitingWork::default()
     };
     assert_eq!(
-        work.won(&[claim_slot(Some("recorded"))]),
-        [("launch".into(), urgent)]
+        work.won(&[claim_slot(Some("recorded"))], &[]),
+        [won_start("launch", urgent)]
     );
+}
+
+fn won_start(id: &str, band: Band) -> Won {
+    Won {
+        id: id.into(),
+        band,
+        job: None,
+    }
+}
+
+#[test]
+fn a_won_job_goes_by_its_queued_entry_and_a_bid_wins_nothing() {
+    let urgent = Band::Ranked {
+        priority: shoal_protocol::priority::Priority::URGENT,
+        tier: shoal_protocol::rank::Tier::New,
+    };
+    let job = waiting("job", Work::Job { cost: cost() });
+    let work = WaitingWork {
+        entries: vec![job.clone()],
+        spaced: HashMap::from([("won".to_owned().into(), (job.id, urgent))]),
+        ..WaitingWork::default()
+    };
+    let held = [
+        HeldJob {
+            space: "won".to_owned().into(),
+            cost: cost(),
+            won: true,
+        },
+        HeldJob {
+            space: "bid".to_owned().into(),
+            cost: cost(),
+            won: false,
+        },
+    ];
+    assert_eq!(
+        work.won(&[], &held),
+        [Won {
+            job: Some(cost()),
+            ..won_start("job", urgent)
+        }]
+    );
+}
+
+fn cost() -> crate::capacity::JobCost {
+    crate::capacity::JobCost::counted_at(1 << 30)
 }

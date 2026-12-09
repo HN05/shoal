@@ -16,8 +16,9 @@ use super::{
     Grant, blockers,
     carrier::Carrier,
     expiry,
-    limits::{Admission, Waiting, Wake, Work, admit},
-    pooled::PooledOffer,
+    held_jobs::HeldJob,
+    limits::{Admission, Waiting, Wake, Won, Work, admit},
+    pooled::{ClaimedWork, PooledOffer},
     slots::Slot,
     state::{OneShotWork, WaitingOneShot},
     store::{QueuedRow, queued_rows},
@@ -130,11 +131,12 @@ struct WaitingWork {
     /// The entries a caller holds to start itself, or that wait for their
     /// chat's attach, which the pass leaves out.
     kept_out: Vec<QueueEntryId>,
-    /// The pooled starts the hub offers this machine, by entry ID.
+    /// The pooled starts and CI jobs the hub offers this machine, by
+    /// entry ID.
     pooled: HashMap<QueueEntryId, PooledOffer>,
-    /// Each space's waiting launch, blocked ones included, with the band
-    /// that ranks the pooled start the hub granted this machine there.
-    launches: HashMap<SpaceId, (QueueEntryId, Band)>,
+    /// Each space's waiting launch or job, blocked ones included, with the
+    /// band that ranks the pooled task the hub granted this machine there.
+    spaced: HashMap<SpaceId, (QueueEntryId, Band)>,
 }
 
 impl WaitingWork {
@@ -158,19 +160,40 @@ impl WaitingWork {
     }
 
     /// The pooled starts the hub granted this machine whose claims hold
-    /// `slots`, each with the band of its space's launch, or unranked
-    /// before its space records the launch. A start whose launch admission
-    /// may start now goes by that launch, so the pass claims its memory
-    /// once.
-    fn won(&self, slots: &[Slot]) -> Vec<(QueueEntryId, Band)> {
-        (slots.iter())
+    /// `slots`, and the won CI jobs among the `held` ones.
+    fn won(&self, slots: &[Slot], held: &[HeldJob]) -> Vec<Won> {
+        let starts = (slots.iter())
             .filter_map(|slot| slot.granted.as_ref())
-            .map(|space| match self.launches.get(space) {
-                Some((launch, band)) if self.is_admissible(launch) => (launch.clone(), *band),
-                Some((_, band)) => (super::pooled::entry_id(space), *band),
-                None => (super::pooled::entry_id(space), Band::Unranked),
-            })
-            .collect()
+            .map(|space| self.won_in(space, None));
+        let jobs = (held.iter())
+            .filter(|job| job.won)
+            .map(|job| self.won_in(&job.space, Some(job.cost)));
+        starts.chain(jobs).collect()
+    }
+
+    /// The pooled task the hub granted this machine in `space`, a CI job
+    /// expected to use `job` or else a start, with the band of the space's
+    /// launch or job, or unranked before its space records one. A task
+    /// whose entry admission may start now goes by that entry, so the pass
+    /// claims its memory once.
+    fn won_in(&self, space: &SpaceId, job: Option<crate::capacity::JobCost>) -> Won {
+        let (id, band) = match self.spaced.get(space) {
+            Some((entry, band)) if self.is_admissible(entry) => (entry.clone(), *band),
+            Some((_, band)) => (super::pooled::entry_id(space), *band),
+            None => (super::pooled::entry_id(space), Band::Unranked),
+        };
+        Won { id, band, job }
+    }
+
+    /// What the claim of the pooled task `id` admission picked holds room
+    /// for; none for an entry that is no pooled task.
+    fn claimed(&self, id: &QueueEntryId) -> Option<ClaimedWork> {
+        let entry = self.entries.iter().find(|entry| &entry.id == id)?;
+        match entry.work {
+            Work::Pooled => Some(ClaimedWork::Start),
+            Work::PooledJob { cost } => Some(ClaimedWork::Job(cost)),
+            _ => None,
+        }
     }
 
     fn is_admissible(&self, id: &QueueEntryId) -> bool {
@@ -256,7 +279,7 @@ impl WaitingWork {
         let entry = self.entries.iter().find(|entry| entry.id == *id)?;
         let memory = match entry.work {
             Work::Measured { expected, .. } => expected,
-            Work::Job { cost } => cost.memory().or(agent_memory),
+            Work::Job { cost } | Work::PooledJob { cost } => cost.memory().or(agent_memory),
             Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } | Work::Pooled => {
                 agent_memory
             }
@@ -357,10 +380,10 @@ impl Agents {
         self.start_launches(daemon, starts, caller).await
     }
 
-    /// Hold a slot for each pooled start `admission` admitted of `work`,
-    /// for which this machine then bids, returning the other entries it
-    /// admitted. A hold that fails leaves the start in the pool for the
-    /// next pass.
+    /// Hold room for each pooled start and CI job `admission` admitted of
+    /// `work`, for which this machine then bids, returning the other
+    /// entries it admitted. A hold that fails leaves the task in the pool
+    /// for the next pass.
     async fn hold_pooled(
         &self,
         daemon: &dyn Daemon,
@@ -370,15 +393,13 @@ impl Agents {
         let (pooled, admitted): (Vec<_>, Vec<_>) =
             (admission.admitted.iter().cloned()).partition(|id| work.pooled.contains_key(id));
         for id in &pooled {
-            let Some(offer) = work.pooled.get(id) else {
+            let (Some(offer), Some(claimed)) = (work.pooled.get(id), work.claimed(id)) else {
                 continue;
             };
             let displaces = admission.displacing.contains(id);
-            if let Err(error) = daemon.pool().hold_pooled(offer, displaces).await {
+            if let Err(error) = daemon.pool().hold_pooled(offer, claimed, displaces).await {
                 let space = &offer.space;
-                crate::log!(
-                    "could not hold a slot for the pooled start of space {space}: {error:#}"
-                );
+                crate::log!("could not hold room for the pooled task of space {space}: {error:#}");
             }
         }
         admitted
@@ -543,11 +564,12 @@ impl Agents {
         let slots = self
             .occupied_slots(daemon, &work.dormant(), &work.light)
             .await?;
-        let jobs = daemon.jobs().job_activities().await?;
+        let held = self.held_jobs().await?;
+        let jobs = self.job_activities(daemon, &held).await?;
         let mut limits = self
             .agent_limits(daemon, repositories, &slots, &jobs)
             .await?;
-        limits.won = work.won(&slots);
+        limits.won = work.won(&slots, &held);
         let now = UnixTime::now();
         if let Some(budget) = limits.budget {
             let counted = (budget.agent, limits.cap);
@@ -657,7 +679,7 @@ impl Agents {
             .map(|oneshot| oneshot.id.clone())
             .collect();
         let mut waiting = Vec::new();
-        let launch_spaces = launch_spaces(&queued);
+        let entry_spaces = entry_spaces(&queued);
         for row in queued {
             let is_light = light.queued(&row);
             let QueuedRow {
@@ -689,13 +711,16 @@ impl Agents {
                 continue;
             }
             let work = match (kind, execution, workspace) {
-                (QueueKind::Job, ..) => match job_work(daemon, repository.as_ref(), job).await? {
-                    Ok(work) => work,
-                    Err(held) => {
-                        held_out.push((id, held));
-                        continue;
+                (QueueKind::Job, ..) => {
+                    let job = job.context("a job's entry names no job")?;
+                    match job_cost(daemon, repository.as_ref(), &job).await? {
+                        Ok(cost) => Work::Job { cost },
+                        Err(held) => {
+                            held_out.push((id, held));
+                            continue;
+                        }
                     }
-                },
+                }
                 (QueueKind::Restore, Some(execution), Some(workspace)) => {
                     let Some(carrier) = carriers.of(started_here, &execution) else {
                         continue;
@@ -737,9 +762,11 @@ impl Agents {
         });
         waiting.extend(oneshots);
         let pooled = daemon.pool().pooled_offers().await?;
-        waiting.extend(pooled.iter().map(pooled_work));
+        for offer in &pooled {
+            waiting.extend(pooled_work(daemon, offer).await?);
+        }
         let ranks = self.in_rank_order(daemon, &mut waiting).await?;
-        let launches = waiting_launches(launch_spaces, &waiting);
+        let spaced = waiting_in_spaces(entry_spaces, &waiting);
         Ok(WaitingWork {
             entries: waiting,
             restores,
@@ -755,7 +782,7 @@ impl Agents {
             pooled: (pooled.into_iter())
                 .map(|offer| (offer.entry_id(), offer))
                 .collect(),
-            launches,
+            spaced,
         })
     }
 
@@ -935,17 +962,18 @@ impl Agents {
     }
 }
 
-/// The space each launch among `queued` starts its agent in, by entry ID.
-fn launch_spaces(queued: &[QueuedRow]) -> HashMap<QueueEntryId, SpaceId> {
+/// The space each launch among `queued` starts its agent in, and each job
+/// runs in, by entry ID.
+fn entry_spaces(queued: &[QueuedRow]) -> HashMap<QueueEntryId, SpaceId> {
     (queued.iter())
-        .filter(|row| row.kind == QueueKind::Launch)
+        .filter(|row| matches!(row.kind, QueueKind::Launch | QueueKind::Job))
         .filter_map(|row| Some((row.id.clone(), row.workspace.clone()?)))
         .collect()
 }
 
-/// Each of the `waiting` launches in `spaces`, with the band it ranks in,
-/// by its space.
-fn waiting_launches(
+/// Each of the `waiting` launches and jobs in `spaces`, with the band it
+/// ranks in, by its space.
+fn waiting_in_spaces(
     mut spaces: HashMap<QueueEntryId, SpaceId>,
     waiting: &[Waiting],
 ) -> HashMap<SpaceId, (QueueEntryId, Band)> {
@@ -954,34 +982,38 @@ fn waiting_launches(
         .collect()
 }
 
-/// The pooled start `offer` as admission weighs it: a heavy launch in its
-/// repository.
-fn pooled_work(offer: &PooledOffer) -> Waiting {
-    Waiting {
+/// The pooled task `offer` as admission weighs it: a start as a heavy
+/// launch in its repository, a CI job as a job. None for a job its
+/// repository's permits hold back, which this machine bids no more for.
+async fn pooled_work(daemon: &dyn Daemon, offer: &PooledOffer) -> Result<Option<Waiting>> {
+    let work = match &offer.job {
+        None => Work::Pooled,
+        Some(job) => match job_cost(daemon, offer.repository.as_ref(), job).await? {
+            Ok(cost) => Work::PooledJob { cost },
+            Err(_) => return Ok(None),
+        },
+    };
+    Ok(Some(Waiting {
         id: offer.entry_id(),
         repository: offer.repository.clone(),
-        work: Work::Pooled,
+        work,
         light: false,
         band: Band::Unranked,
-    }
+    }))
 }
 
-/// The work of a job entry of `repository` for `job`, its queued job's
-/// JSON, or what holds it back before admission weighs it: its
-/// repository's permits, all held.
-async fn job_work(
+/// What `job` of `repository` is expected to use, or what holds it back
+/// before admission weighs it: its repository's permits, all held.
+async fn job_cost(
     daemon: &dyn Daemon,
     repository: Option<&shoal_ids::repository_ids::RepositoryId>,
-    job: Option<crate::model::QueuedJob>,
-) -> Result<Result<Work, HeldBy>> {
-    let repository = repository.context("a job's entry names no repository")?;
+    job: &crate::model::QueuedJob,
+) -> Result<Result<crate::capacity::JobCost, HeldBy>> {
+    let repository = repository.context("a job names no repository")?;
     if daemon.job_admission().job_permits_busy(repository) {
         return Ok(Err(HeldBy::Permits));
     }
-    let job = job.context("a job's entry names no job")?;
-    Ok(Ok(Work::Job {
-        cost: daemon.job_admission().job_cost(repository, &job).await?,
-    }))
+    Ok(Ok(daemon.job_admission().job_cost(repository, job).await?))
 }
 
 /// Mark the waiting entry `id` starting, recording its `wait`,

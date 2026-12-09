@@ -6,7 +6,7 @@ use futures_util::future::BoxFuture;
 use super::Recorded;
 use crate::{
     daemon::{Pool, PoolRecords},
-    queue::pooled::{ClaimStep, PoolClaim, PooledOffer},
+    queue::pooled::{ClaimStep, ClaimedWork, PoolClaim, PooledOffer},
 };
 
 impl Pool for Recorded {
@@ -24,12 +24,14 @@ impl Pool for Recorded {
     fn hold_pooled<'a>(
         &'a self,
         offer: &'a PooledOffer,
+        claimed: ClaimedWork,
         displaces: bool,
     ) -> BoxFuture<'a, Result<()>> {
         self.pool_claims.lock().unwrap().push(PoolClaim {
             space: offer.space.clone(),
             repository: offer.repository.clone(),
             step: ClaimStep::Bidding,
+            work: claimed,
         });
         (self.pool_bids.lock().unwrap()).insert(offer.space.clone(), displaces);
         Box::pin(async { Ok(()) })

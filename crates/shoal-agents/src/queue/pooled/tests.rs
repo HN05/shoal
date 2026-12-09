@@ -1,12 +1,13 @@
 use std::collections::HashSet;
 
-use super::{ClaimStep, PoolClaim};
+use super::{ClaimStep, ClaimedWork, PoolClaim};
 
 fn claim(step: ClaimStep) -> PoolClaim {
     PoolClaim {
         space: "pooled".to_owned().into(),
         repository: None,
         step,
+        work: ClaimedWork::Start,
     }
 }
 
