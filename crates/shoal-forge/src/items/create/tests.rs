@@ -79,7 +79,8 @@ async fn an_issue_whose_finish_fails_comes_back_with_the_labels_the_forge_kept()
     assert_eq!(created.item.labels, ["bug"]);
     let unfinished = created.unfinished.unwrap();
     assert!(
-        unfinished.contains("did not assign someone"),
+        unfinished.starts_with("i7 was opened")
+            && unfinished.contains("did not assign someone on i7"),
         "{unfinished}"
     );
 }

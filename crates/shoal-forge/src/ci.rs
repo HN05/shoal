@@ -204,7 +204,11 @@ impl ForgeRepo {
         number: PullNumber,
     ) -> Result<CommitId> {
         let pull = self.read(account, ItemKind::Pr, number.get()).await?;
-        ensure!(pull.item.state == ItemState::Open, "#{number} is not open");
+        ensure!(
+            pull.item.state == ItemState::Open,
+            "{} is not open",
+            number.selector()
+        );
         pull.head_sha.context("PR has no head commit")
     }
 }

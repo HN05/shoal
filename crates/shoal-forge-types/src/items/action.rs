@@ -139,8 +139,8 @@ impl Edit {
             None => "no milestone".to_owned(),
         };
         anyhow::bail!(
-            "the forge did not {change} on #{}, which has {has}",
-            item.number
+            "the forge did not {change} on {}, which has {has}",
+            item.selector()
         )
     }
 }
@@ -389,20 +389,16 @@ impl Action {
             return Ok(());
         };
         let labels = [("add", &edit.add_labels), ("remove", &edit.remove_labels)];
-        ensure_set_applied(
-            item.number,
-            "labels",
-            &item.labels,
-            labels,
-            |name, label| same_label(name, label, fold_case),
-        )?;
+        ensure_set_applied(item, "labels", &item.labels, labels, |name, label| {
+            same_label(name, label, fold_case)
+        })?;
         // Logins name the same user whatever their case.
         let assignees = [
             ("assign", &edit.add_assignees),
             ("unassign", &edit.remove_assignees),
         ];
         ensure_set_applied(
-            item.number,
+            item,
             "assignees",
             &item.assignees,
             assignees,
@@ -443,12 +439,12 @@ fn listing(noun: &str, names: &[String]) -> String {
     }
 }
 
-/// Refuse the changes to `set`, item `number`'s `noun` as the forge reports
+/// Refuse the changes to `set`, `item`'s `noun` as the forge reports
 /// them afterwards, that it does not show: the names added first that it
 /// lacks and the names removed second that it has, each change named by its
 /// verb. `same` is whether a name of `set` names the one changed.
 fn ensure_set_applied(
-    number: u64,
+    item: &Item,
     noun: &str,
     set: &[String],
     changes: [(&str, &Vec<String>); 2],
@@ -470,8 +466,9 @@ fn ensure_set_applied(
         return Ok(());
     }
     anyhow::bail!(
-        "the forge {} on #{number}, which has {}",
+        "the forge {} on {}, which has {}",
         problems.join(" and "),
+        item.selector(),
         listing(noun, set)
     )
 }

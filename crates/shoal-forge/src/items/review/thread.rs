@@ -22,7 +22,12 @@ impl ForgeRepo {
         comment: CommentId,
     ) -> Result<Thread> {
         let thread = self.kind().thread(self, account, number, comment).await?;
-        thread.with_context(|| format!("comment {comment} is not in a review thread of #{number}"))
+        thread.with_context(|| {
+            format!(
+                "comment {comment} is not in a review thread of {}",
+                number.selector()
+            )
+        })
     }
 
     /// The requests that reply in `thread` and then change its resolution.

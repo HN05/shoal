@@ -28,7 +28,7 @@ impl ForgeRepo {
         });
         self.act(account, ItemKind::Pr, number.get(), &edit)
             .await
-            .with_context(|| format!("could not retarget PR #{number} to {base}"))?;
+            .with_context(|| format!("could not retarget {} to {base}", number.selector()))?;
         Ok(())
     }
 }

@@ -53,9 +53,10 @@ impl OpenPulls for Bitbucket {
     fn open_pull(&self, repo: &ForgeRepo, value: &Value) -> Result<OpenPull> {
         let number = (value["id"].as_u64()).context("Bitbucket listed a PR without its number")?;
         let branch = |side: &str| {
-            value[side]["branch"]["name"]
-                .as_str()
-                .with_context(|| format!("Bitbucket listed PR #{number} without its {side} branch"))
+            value[side]["branch"]["name"].as_str().with_context(|| {
+                let pull = PullNumber::new(number).selector();
+                format!("Bitbucket listed {pull} without its {side} branch")
+            })
         };
         let head_repository = value["source"]["repository"]["full_name"].as_str();
         Ok(OpenPull {

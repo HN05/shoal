@@ -259,7 +259,7 @@ impl std::fmt::Display for OlderRun {
         write!(
             f,
             "the check's run {} ran on an older commit than the PR's head",
-            self.number
+            self.number.selector()
         )
     }
 }

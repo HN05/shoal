@@ -116,7 +116,8 @@ impl ForgeRepo {
         let pr = pull.item.pr.context("not a PR")?;
         ensure!(
             !pr.head.as_str().is_empty() && !pr.base.as_str().is_empty(),
-            "PR #{number} has no head or base branch"
+            "{} has no head or base branch",
+            number.selector()
         );
         Ok(PullRequest {
             number,

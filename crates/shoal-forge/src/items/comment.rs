@@ -60,15 +60,16 @@ impl ForgeRepo {
         let found = comments(&details).find(|shown| {
             matches!(shown.subject, Subject::Comment(id) | Subject::ReviewComment(id) if id == comment)
         });
+        let item = kind.selector(number);
         match (found, errors.as_slice()) {
             (Some(shown), _) => Ok(Found {
                 subject: shown.subject,
                 author: shown.author.to_owned(),
                 body: shown.body.to_owned(),
             }),
-            (None, []) => bail!("#{number} has no comment {comment}"),
+            (None, []) => bail!("{item} has no comment {comment}"),
             (None, errors) => bail!(
-                "#{number} has no comment {comment} that Shoal could read: {}",
+                "{item} has no comment {comment} that Shoal could read: {}",
                 errors.join("; ")
             ),
         }

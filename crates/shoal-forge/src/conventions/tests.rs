@@ -74,7 +74,8 @@ fn descriptions_are_checked_against_the_forge_templates() {
     .unwrap();
     let warning = template_warning(&forgejo, root.path(), &pr, "Closes #3").unwrap();
     assert!(
-        warning.contains(".forgejo/PULL_REQUEST_TEMPLATE.md: Summary, Testing;"),
+        warning.starts_with("the description of pr12 ")
+            && warning.contains(".forgejo/PULL_REQUEST_TEMPLATE.md: Summary, Testing;"),
         "{warning}"
     );
     let written = "## summary\nFix\n## Testing\ncargo test\n";
@@ -88,9 +89,10 @@ fn descriptions_are_checked_against_the_forge_templates() {
     let issue = item(ItemKind::Issue);
     let warning = template_warning(&forgejo, root.path(), &issue, "Broken").unwrap();
     assert!(
-        warning.contains(
-            "none of the templates .github/ISSUE_TEMPLATE/bug.md, .github/ISSUE_TEMPLATE/idea.md;"
-        ),
+        warning.starts_with("the description of i12 ")
+            && warning.contains(
+                "none of the templates .github/ISSUE_TEMPLATE/bug.md, .github/ISSUE_TEMPLATE/idea.md;"
+            ),
         "{warning}"
     );
     assert_eq!(

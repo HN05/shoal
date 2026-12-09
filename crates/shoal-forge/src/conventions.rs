@@ -177,7 +177,7 @@ fn refusal(kind: ItemKind, missing: &[&str], available: &[Label]) -> String {
 fn missing_warning(item: &Item, missing: &[&str]) -> String {
     format!(
         "{} has no label starting with {}; shoal repo labels lists them and {} adds one",
-        name(item),
+        item.selector(),
         missing.join(", "),
         edit(item, "--add-label")
     )
@@ -187,7 +187,7 @@ fn missing_warning(item: &Item, missing: &[&str]) -> String {
 fn unlabeled_warning(item: &Item) -> String {
     format!(
         "{} has no labels; shoal repo labels lists the repository's labels and {} adds them",
-        name(item),
+        item.selector(),
         edit(item, "--add-label")
     )
 }
@@ -221,7 +221,7 @@ fn unmet_warning(item: &Item, unmet: &[Unmet]) -> String {
     let fix = edit(item, "--body-file");
     format!(
         "the description of {} {}; {fix} rewrites it",
-        name(item),
+        item.selector(),
         unmet_gap(unmet)
     )
 }
@@ -379,10 +379,6 @@ fn headings(text: &str) -> Vec<String> {
         }
     }
     found
-}
-
-fn name(item: &Item) -> String {
-    format!("{} #{}", item.kind.noun(), item.number)
 }
 
 fn edit(item: &Item, flag: &str) -> String {

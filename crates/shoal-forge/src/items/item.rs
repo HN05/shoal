@@ -31,7 +31,8 @@ impl ForgeRepo {
     pub(crate) fn current(&self, kind: ItemKind, number: u64, value: &Value) -> Result<Current> {
         ensure!(
             value[self.kind().number_field()] == number,
-            "the forge returned a different item than #{number}"
+            "the forge returned a different item than {}",
+            kind.selector(number)
         );
         self.kind().current(self, kind, number, value)
     }
@@ -58,7 +59,9 @@ impl ForgeRepo {
     pub async fn item_kind(&self, account: &Account, number: u64) -> Result<ItemKind> {
         ensure!(
             self.kind().numbers_items_together(),
-            "this forge numbers issues and PRs separately; put issue or pr before #{number}"
+            "this forge numbers issues and PRs separately; name {} or {}",
+            ItemKind::Issue.selector(number),
+            ItemKind::Pr.selector(number)
         );
         let value = self.read_value(account, ItemKind::Issue, number).await?;
         issue_read_kind(number, &value)
@@ -70,7 +73,8 @@ impl ForgeRepo {
 pub(crate) fn issue_read_kind(number: u64, value: &Value) -> Result<ItemKind> {
     ensure!(
         value["number"] == number,
-        "the forge returned a different item than #{number}"
+        "the forge returned a different item than {}",
+        ItemKind::Issue.selector(number)
     );
     Ok(if value["pull_request"].is_null() {
         ItemKind::Issue

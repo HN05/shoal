@@ -105,7 +105,6 @@ impl ForgeRepo {
         revert: &NewRevert,
     ) -> Result<Created> {
         self.require_all(revert.needs())?;
-        let number = current.item.number;
         let base = current
             .item
             .pr
@@ -125,7 +124,7 @@ impl ForgeRepo {
             .kind()
             .revert(self, account, current, &posted)
             .await
-            .with_context(|| format!("could not revert PR #{number}"))?;
+            .with_context(|| format!("could not revert {}", current.item.selector()))?;
         let posted = Item {
             kind: ItemKind::Pr,
             number: number.get(),
@@ -153,11 +152,15 @@ impl ForgeRepo {
     pub async fn merged_pull(&self, account: &Account, number: PullNumber) -> Result<MergedPull> {
         let current = self.merged(account, number).await?;
         let merge_commit = current.merge_commit.with_context(|| {
-            format!("the forge did not report the commit PR #{number} merged as")
+            let pull = number.selector();
+            format!("the forge did not report the commit {pull} merged as")
         })?;
-        let head = current
-            .head_sha
-            .with_context(|| format!("the forge did not report PR #{number}'s head commit"))?;
+        let head = current.head_sha.with_context(|| {
+            format!(
+                "the forge did not report {}'s head commit",
+                number.selector()
+            )
+        })?;
         let endpoint = format!("{}/commits", self.item_endpoint(ItemKind::Pr, number.get()));
         let commits = self.pages(account, &endpoint).await?;
         Ok(MergedPull {
@@ -174,7 +177,8 @@ impl ForgeRepo {
         let current = self.read(account, ItemKind::Pr, number.get()).await?;
         ensure!(
             current.item.state == ItemState::Merged,
-            "PR #{number} has not merged, so there is nothing to revert"
+            "{} has not merged, so there is nothing to revert",
+            number.selector()
         );
         Ok(current)
     }

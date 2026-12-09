@@ -96,7 +96,8 @@ impl ForgeRepo {
         let now = self.read(account, ItemKind::Pr, number).await?;
         ensure!(
             now.head_sha == current.head_sha,
-            "PR #{number} gained commits while Shoal read its diff; try again"
+            "{} gained commits while Shoal read its diff; try again",
+            current.item.selector()
         );
         Ok(diff)
     }

@@ -380,8 +380,8 @@ impl ForgeRepo {
             Action::Reopen => {
                 ensure!(
                     item.state == ItemState::Closed,
-                    "#{} is not closed, or was merged",
-                    item.number
+                    "{} is not closed, or was merged",
+                    item.selector()
                 );
                 vec![self.kind().set_state(self, item, ItemState::Open)?]
             }
@@ -437,8 +437,8 @@ fn ensure_merge_head(current: &Current, head: Option<&CommitId>) -> Result<()> {
     // shorter than the one read would name more than one commit.
     ensure!(
         head.as_str().starts_with(read),
-        "the head of #{} moved from {head} to {read} since the merge was asked for; run shoal merge again",
-        current.item.number
+        "the head of {} moved from {head} to {read} since the merge was asked for; run shoal merge again",
+        current.item.selector()
     );
     Ok(())
 }
@@ -462,8 +462,8 @@ fn squash_message<'a>(
 fn ensure_open(item: &Item) -> Result<()> {
     ensure!(
         item.state == ItemState::Open,
-        "#{} is not open",
-        item.number
+        "{} is not open",
+        item.selector()
     );
     Ok(())
 }

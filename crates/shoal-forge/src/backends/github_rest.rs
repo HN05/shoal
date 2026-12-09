@@ -100,7 +100,9 @@ impl<T: GitHubShapes> ItemShapes for T {
         if kind == ItemKind::Issue {
             ensure!(
                 value["pull_request"].is_null(),
-                "#{number} is a PR; use shoal pr"
+                "{} is a PR; name it {}",
+                ItemKind::Issue.selector(number),
+                ItemKind::Pr.selector(number)
             );
         }
         let url = repo.item_url(kind, number)?;
@@ -282,9 +284,10 @@ impl<T: GitHubShapes> OpenPulls for T {
         let number =
             (pull["number"].as_u64()).context("the forge listed a PR without its number")?;
         let branch = |side: &str| {
-            pull[side]["ref"]
-                .as_str()
-                .with_context(|| format!("the forge listed PR #{number} without its {side} branch"))
+            pull[side]["ref"].as_str().with_context(|| {
+                let pull = ItemKind::Pr.selector(number);
+                format!("the forge listed {pull} without its {side} branch")
+            })
         };
         let head_repository = pull["head"]["repo"]["full_name"].as_str();
         Ok(OpenPull {
@@ -360,7 +363,8 @@ pub(crate) fn details(item: &Value, kind: ItemKind, number: u64, owner: &str) ->
         ItemKind::Issue => {
             ensure!(
                 item["pull_request"].is_null(),
-                "#{number} is a PR, not an issue"
+                "{} is a PR, not an issue",
+                ItemKind::Issue.selector(number)
             );
             None
         }

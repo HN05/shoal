@@ -237,7 +237,7 @@ impl ForgeRepo {
         number: u64,
         follow_up: &Edit,
     ) -> Result<Item> {
-        let opened = format!("{} #{number} was opened", kind.noun());
+        let opened = format!("{} was opened", kind.selector(number));
         if *follow_up == Edit::default() {
             let read = self.read(account, kind, number).await;
             return read

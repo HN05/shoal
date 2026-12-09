@@ -267,8 +267,9 @@ fn ensure_failed_rerun(run: &Run, jobs: &[RunJob], head: Option<&CommitId>) -> R
         && checked != head
     {
         bail!(
-            "{} checked {}, an older head of PR #{pull} than {}; only a new run on the head checks the head",
+            "{} checked {}, an older head of {} than {}; only a new run on the head checks the head",
             run.url,
+            pull.selector(),
             checked.short(),
             head.short()
         );
