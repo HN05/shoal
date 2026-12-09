@@ -1,16 +1,10 @@
-// A space's presence on a machine: whether the space exists there and what
-// its worktree does, as docs/design/states.md describes it. The specs of
-// the crates that read a space's state import it.
 module presence {
-  // Where a workspace's preparation stands: waiting for blockers, with
-  // nothing started, or running setup.
   type PrepStage = AwaitingBlockers | SettingUp
 
   // The state a removal replaced, which a failed removal returns to
   // (`release_space`).
   type Prior = WasReady | WasFailed | WasAwaitingBlockers
 
-  // A chat is only ever Ready, Removing, Removed, Moving or Restoring.
   type Presence =
     | Absent
     | Preparing(PrepStage)
@@ -19,7 +13,6 @@ module presence {
     // A lifecycle operation holds the worktree. It carries whether the
     // workspace was failed, the state the operation returns it to.
     | Busy(bool)
-    // A removal holds the space; it carries the state it replaced.
     | Removing(Prior)
     | Removed
     // A move to the named machine is recorded here.

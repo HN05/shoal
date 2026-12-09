@@ -15,7 +15,6 @@ workspace = true
 unnamed-dependencies = ["serde_bytes"]
 
 [features]
-# Store typed names in SQLite columns.
 rusqlite = [
     "dep:rusqlite",
     "shoal-forge-types/rusqlite",
@@ -24,10 +23,7 @@ rusqlite = [
     "shoal-states/rusqlite",
     "shoal-time/rusqlite",
 ]
-# Take typed names as CLI values.
 clap = ["dep:clap", "shoal-states/clap"]
-# Conversions, paths, generators and pins for the tests of crates that use
-# this one.
 test-support = ["dep:proptest", "shoal-ids/test-support", "shoal-refs/test-support"]
 
 [dependencies]
