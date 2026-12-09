@@ -31,6 +31,7 @@ fn a_limit_stands_until_its_named_end_or_for_a_while_without_one() {
     let named = UpstreamLimit {
         limit: ServiceLimit::RateLimited,
         until: Some(UnixTime::from_seconds(5_000)),
+        retry_at: None,
         key: LimitKey::default(),
         api: Some(UpstreamApi::OpenAiResponses),
     };
@@ -41,6 +42,7 @@ fn a_limit_stands_until_its_named_end_or_for_a_while_without_one() {
     );
     let unnamed = UpstreamLimit {
         until: None,
+        retry_at: None,
         ..named
     };
     assert_eq!(Met::of(&unnamed, now, wait).until, now + wait);

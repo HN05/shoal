@@ -180,8 +180,16 @@ async fn drive<T>(clock: &clock::Manual, request: impl std::future::Future<Outpu
     }
 }
 
-/// The events the proxy reported so far.
+/// The events the proxy reported so far, but the requests it kept, which
+/// [`a_refused_request_is_kept_without_the_agents_credentials`] covers.
 pub(crate) fn drain(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
+    (drain_all(events).into_iter())
+        .filter(|event| !matches!(event, Event::Refused { .. }))
+        .collect()
+}
+
+/// Every event the proxy reported so far.
+pub(crate) fn drain_all(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
     std::iter::from_fn(|| events.try_recv().ok()).collect()
 }
 
@@ -325,6 +333,7 @@ async fn an_outage_past_its_budget_reaches_the_agent_at_once() {
             failure: Failure::Overloaded,
             in_stream: false,
             wait: None,
+            retry_after: None,
             subagent: false,
             requested: messages(),
         })
@@ -369,6 +378,7 @@ async fn an_unreachable_upstream_is_retried_then_answers_bad_gateway() {
             failure: Failure::Unreachable,
             in_stream: false,
             wait: None,
+            retry_after: None,
             subagent: false,
             requested: messages(),
         })
@@ -376,7 +386,7 @@ async fn an_unreachable_upstream_is_retried_then_answers_bad_gateway() {
 }
 
 /// A successful stream of `events`.
-fn sse(events: &str) -> Response<Full<Bytes>> {
+pub(crate) fn sse(events: &str) -> Response<Full<Bytes>> {
     let mut response = reply(200, events);
     response
         .headers_mut()
@@ -390,10 +400,11 @@ const ANTHROPIC_OVERLOADED: &str =
     "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}\n\n";
 const ANTHROPIC_CONTENT: &str = "event: content_block_start\ndata: {\"type\":\"content_block_start\"}\n\n\
     event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n";
-const RESPONSE_CREATED: &str = "event: response.created\ndata: {\"type\":\"response.created\"}\n\n";
+pub(crate) const RESPONSE_CREATED: &str =
+    "event: response.created\ndata: {\"type\":\"response.created\"}\n\n";
 const RESPONSE_OVERLOADED: &str = "event: response.failed\ndata: \
     {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_is_overloaded\"}}}\n\n";
-const RESPONSE_CONTENT: &str = "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\"}\n\n\
+pub(crate) const RESPONSE_CONTENT: &str = "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\"}\n\n\
     event: response.completed\ndata: {\"type\":\"response.completed\"}\n\n";
 
 #[tokio::test]
@@ -476,6 +487,7 @@ async fn a_streaming_codex_request_ends_its_turn_once_the_proxy_gives_up() {
             failure: Failure::Overloaded,
             in_stream: true,
             wait: None,
+            retry_after: None,
             subagent: false,
             requested: responses(),
         })
@@ -498,6 +510,7 @@ async fn a_streaming_codex_request_ends_its_turn_once_the_proxy_gives_up() {
             failure: Failure::Overloaded,
             in_stream: true,
             wait: None,
+            retry_after: None,
             subagent: false,
             requested: responses(),
         })
@@ -518,6 +531,7 @@ async fn a_streaming_codex_request_ends_its_turn_once_the_proxy_gives_up() {
             failure: Failure::Overloaded,
             in_stream: false,
             wait: None,
+            retry_after: None,
             subagent: false,
             requested: messages(),
         })
@@ -544,6 +558,7 @@ async fn a_retry_the_upstream_never_answers_gives_up_with_the_outage() {
             failure: Failure::Unreachable,
             in_stream: false,
             wait: None,
+            retry_after: None,
             subagent: false,
             requested: messages(),
         })
@@ -607,6 +622,7 @@ async fn a_stream_that_keeps_ending_early_reaches_the_agent_as_a_failure() {
             failure: Failure::ServerError,
             in_stream: false,
             wait: None,
+            retry_after: None,
             subagent: false,
             requested: messages(),
         })
@@ -625,6 +641,7 @@ async fn a_stream_that_keeps_ending_early_reaches_the_agent_as_a_failure() {
             failure: Failure::ServerError,
             in_stream: true,
             wait: None,
+            retry_after: None,
             subagent: false,
             requested: responses(),
         })
@@ -653,6 +670,7 @@ async fn a_usage_limit_ends_the_turn_at_once_with_the_upstreams_own_error() {
             failure: Failure::RateLimited,
             in_stream: true,
             wait: Some(Duration::from_secs(7200)),
+            retry_after: None,
             subagent: false,
             requested: responses(),
         }]
@@ -681,6 +699,7 @@ async fn a_usage_limit_ends_the_turn_at_once_with_the_upstreams_own_error() {
             failure: Failure::RateLimited,
             in_stream: false,
             wait: Some(Duration::from_secs(7200)),
+            retry_after: Some(Duration::from_secs(7200)),
             subagent: false,
             requested: messages(),
         }]
@@ -721,6 +740,7 @@ async fn a_claude_subscription_limit_waits_for_the_reset_its_headers_name() {
             failure: Failure::RateLimited,
             in_stream: false,
             wait: Some(Duration::from_secs(7200)),
+            retry_after: None,
             subagent: false,
             requested: messages(),
         }]
@@ -831,6 +851,7 @@ async fn a_rate_limit_inside_a_claude_stream_waits_for_the_reset_its_headers_nam
             failure: Failure::RateLimited,
             in_stream: true,
             wait: Some(Duration::from_secs(7200)),
+            retry_after: None,
             subagent: false,
             requested: messages(),
         }]
@@ -855,6 +876,7 @@ async fn a_spent_quota_ends_the_turn_at_once_in_either_form() {
         failure: Failure::Exhausted,
         in_stream: true,
         wait: None,
+        retry_after: None,
         subagent: false,
         requested: responses(),
     };
@@ -923,6 +945,7 @@ async fn a_usage_limit_inside_the_stream_ends_the_turn_at_once() {
             failure: Failure::RateLimited,
             in_stream: true,
             wait: Some(Duration::from_secs(7200)),
+            retry_after: None,
             subagent: false,
             requested: responses(),
         }]
@@ -959,4 +982,50 @@ fn responses() -> Requested {
         model: None,
         api: Some(Protocol::OpenAiResponses),
     }
+}
+
+#[tokio::test]
+async fn a_refused_request_is_kept_without_the_agents_credentials() {
+    let upstream = FakeUpstream::start(|_| {
+        reply(
+            429,
+            r#"{"error":{"type":"usage_limit_reached","resets_in_seconds":7200}}"#,
+        )
+    })
+    .await;
+    let (addr, mut events) = proxy(upstream.url("")).await;
+    let body = r#"{"model":"gpt-5.5","stream":true}"#;
+    let request = Request::post("/responses?x=1")
+        .header("authorization", "Bearer agent-login")
+        .header("x-api-key", "agent-key")
+        .header("x-codex-turn", "7");
+    send(addr, request, body).await;
+    let events = drain_all(&mut events);
+    let Some(Event::Refused { request, requested }) = events.first() else {
+        panic!("no refused request first: {events:?}");
+    };
+    assert_eq!(requested.model.as_deref(), Some("gpt-5.5"));
+    let stored = serde_json::to_value(request).unwrap();
+    let headers = stored["headers"].as_array().unwrap();
+    let names: Vec<_> = headers.iter().map(|header| header[0].as_str()).collect();
+    assert!(names.contains(&Some("x-codex-turn")), "{stored}");
+    for gone in ["authorization", "x-api-key", "host", "content-length"] {
+        assert!(!names.contains(&Some(gone)), "{gone}: {stored}");
+    }
+    assert_eq!(stored["path_and_query"], "/responses?x=1");
+    assert_eq!(stored["body"], body);
+}
+
+#[tokio::test]
+async fn a_request_refused_for_another_reason_is_not_kept() {
+    let upstream = FakeUpstream::start(|_| reply(400, r#"{"error":{"type":"invalid"}}"#)).await;
+    let (addr, mut events) = proxy(upstream.url("")).await;
+    send(addr, Request::post("/responses"), r#"{"stream":true}"#).await;
+    let events = drain_all(&mut events);
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, Event::Refused { .. })),
+        "{events:?}"
+    );
 }

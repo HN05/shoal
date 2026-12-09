@@ -1,6 +1,7 @@
 //! The proxy a tracked agent's wrapper runs.
 use anyhow::Context;
 use anyhow::Result;
+use shoal_core::paths::StateFiles as _;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::{LimitKey, UpstreamAccount, UpstreamApi, UpstreamLimit};
@@ -66,6 +67,7 @@ impl Running {
                 execution: execution.to_owned(),
                 ends_turns,
                 account: self.account.clone(),
+                refused_requests: paths.refused_requests(),
                 sent: Sent::default(),
                 now: UnixTime::now,
             };
@@ -225,12 +227,22 @@ pub(super) struct Reporter {
     pub(super) ends_turns: bool,
     /// The upstream and account the proxy sends its own key to, if any.
     pub(super) account: Option<UpstreamAccount>,
+    /// Where the requests a limit refused are kept.
+    pub(super) refused_requests: std::path::PathBuf,
     /// What the daemon last took, so nothing is cleared that was never
     /// shown and the same reset is not sent again; a report it did not take
     /// goes again with the next event.
     pub(super) sent: Sent,
     /// The time now, which reset and retry times count from.
     pub(super) now: fn() -> UnixTime,
+}
+
+/// What the upstream said of how long it refuses requests: the latest end
+/// it named, and its `Retry-After` alone.
+#[derive(Default)]
+struct Waits {
+    wait: Option<std::time::Duration>,
+    retry_after: Option<std::time::Duration>,
 }
 
 /// What a [`Reporter`] last told the daemon.
@@ -279,7 +291,7 @@ impl Reporter {
                     wait,
                     requested,
                 } => {
-                    self.limited(failure, None, requested).await;
+                    self.limited(failure, Waits::default(), requested).await;
                     self.retrying(turn_failure(failure), attempt, wait).await;
                 }
                 // The reset goes first, so the turn's retry waits past it.
@@ -288,6 +300,7 @@ impl Reporter {
                     failure,
                     in_stream,
                     wait,
+                    retry_after,
                     subagent,
                     requested,
                 } => {
@@ -295,7 +308,8 @@ impl Reporter {
                     if let Some(wait) = wait {
                         self.reset(self.after(wait)).await;
                     }
-                    self.limited(failure, wait, requested).await;
+                    let waits = Waits { wait, retry_after };
+                    self.limited(failure, waits, requested).await;
                     if in_stream && self.ends_turns && !subagent {
                         self.turn_failed(turn_failure(failure)).await;
                     }
@@ -303,6 +317,9 @@ impl Reporter {
                 // An upstream that answers refuses nothing until.
                 Event::Answered(requested) => self.answered(requested).await,
                 Event::SubagentRequest => self.subagent_request().await,
+                Event::Refused { request, requested } => {
+                    self.keep_refused(*request, requested).await;
+                }
             }
         }
     }
@@ -356,14 +373,35 @@ impl Reporter {
         }
     }
 
+    /// Keep `request`, which a limit of the proxy's own key refused for
+    /// what `requested` names, for the daemon to send again while the limit
+    /// holds the agents of its key. A proxy that sends each agent's own
+    /// login keeps none, since the daemon cannot send it. A request it
+    /// fails to keep only goes unprobed.
+    async fn keep_refused(
+        &self,
+        request: shoal_proxy::StoredRequest,
+        requested: shoal_proxy::Requested,
+    ) {
+        if self.account.is_none() {
+            return;
+        }
+        let key = self.key(requested.model);
+        let (dir, execution) = (self.refused_requests.clone(), self.execution.clone());
+        let _ = tokio::task::spawn_blocking(move || {
+            shoal_core::proxy::refused::keep(&dir, &execution, &key, &request)
+        })
+        .await;
+    }
+
     /// Tell the daemon the upstream is under the limit `failure` says, if
-    /// any, for what `requested` names, lifting after `wait` when the
-    /// upstream said when. The same limit goes again only once
+    /// any, for what `requested` names, lifting at the end `waits` names
+    /// when the upstream said when. The same limit goes again only once
     /// [`LIMIT_RESENT_AFTER`] has passed.
     async fn limited(
         &mut self,
         failure: shoal_proxy::Failure,
-        wait: Option<std::time::Duration>,
+        waits: Waits,
         requested: shoal_proxy::Requested,
     ) {
         let Some(limit) = service_limit(failure) else {
@@ -372,7 +410,8 @@ impl Reporter {
         let now = (self.now)();
         let limit = UpstreamLimit {
             limit,
-            until: wait.map(|wait| now + wait),
+            until: waits.wait.map(|wait| now + wait),
+            retry_at: waits.retry_after.map(|wait| now + wait),
             key: self.key(requested.model),
             api: requested.api.map(upstream_api),
         };

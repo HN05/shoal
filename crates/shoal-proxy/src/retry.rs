@@ -40,6 +40,12 @@ impl Failure {
         })
     }
 
+    /// Whether a limit of the account's refused the request, which a
+    /// later request of the same key may find lifted.
+    pub fn limits(self) -> bool {
+        matches!(self, Self::RateLimited | Self::Exhausted)
+    }
+
     /// Whether the same request may succeed once the upstream recovers.
     pub fn retryable(self) -> bool {
         !matches!(self, Self::Exhausted | Self::Other)

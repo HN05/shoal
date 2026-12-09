@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::value::Value;
 
+pub mod refused;
+
 /// A `[machine.proxies.<name>]` table.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

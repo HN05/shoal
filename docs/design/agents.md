@@ -116,6 +116,15 @@ where its API lies under that root. A proxy without an upstream forwards to the
 base URL the agent would use without it, which the integration reads from the
 launch. Such a proxy only adds the retries.
 
+### Refused requests
+
+When a proxy with its own `upstream` and `key` hands a limit's refusal to the
+agent, it keeps the request for the daemon's
+[probes](queue.md#probes): the newest one of each model, in the state
+directory, readable only by the user. It keeps the tool's own headers and
+body, without the agent's credentials. The daemon removes it once the limit
+lifts, or once the execution's records are gone.
+
 ### One outage budget
 
 All of a proxy's requests share one outage budget. The agent's own retries thus

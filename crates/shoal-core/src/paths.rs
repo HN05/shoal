@@ -53,6 +53,12 @@ pub trait StateFiles {
         self.state().join("sources")
     }
 
+    /// The requests proxies kept after a limit refused them, which the
+    /// daemon sends again to probe the limit: a directory per execution.
+    fn refused_requests(&self) -> PathBuf {
+        self.state().join("refused-requests")
+    }
+
     /// The directory of each space's [`Self::space_state`], named by its ID.
     /// It keeps the name it had when only workspaces had one.
     fn spaces_state(&self) -> PathBuf {

@@ -1166,6 +1166,7 @@ async fn limit_claude(fixture: &Fixture) -> (SpaceSelector, crate::time::UnixTim
     let limit = UpstreamLimit {
         limit: ServiceLimit::RateLimited,
         until: Some(until),
+        retry_at: None,
         key: gateway_key("opus"),
         api: None,
     };

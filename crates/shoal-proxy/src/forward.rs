@@ -40,16 +40,20 @@ pub(crate) struct Forwarder {
 }
 
 /// How one attempt at a request ended.
-enum Attempt {
+pub(crate) enum Attempt {
     /// The upstream answered, and the agent gets the answer as it is.
     Answered(Response<Body>),
     Failed(Failed),
 }
 
 /// A failed attempt, with the answer the agent gets if it is the last.
-struct Failed {
-    failure: Failure,
-    retry_after: Option<Duration>,
+pub(crate) struct Failed {
+    pub(crate) failure: Failure,
+    /// How long the upstream said it refuses requests, by any of the
+    /// times it named.
+    pub(crate) wait: Option<Duration>,
+    /// The wait its `Retry-After` alone asked for.
+    pub(crate) retry_after: Option<Duration>,
     /// Whether the failure arrived inside a response stream.
     in_stream: bool,
     /// The error object of an HTTP failure's JSON body, which the agent
@@ -64,6 +68,7 @@ impl Failed {
     fn gateway(failure: Failure, error: &anyhow::Error) -> Self {
         Self {
             failure,
+            wait: None,
             retry_after: None,
             in_stream: false,
             error: None,
@@ -181,7 +186,7 @@ impl Forwarder {
         }
     }
 
-    async fn send(&self, request: &Buffered) -> Attempt {
+    pub(crate) async fn send(&self, request: &Buffered) -> Attempt {
         let sent = match request.to_upstream(&self.upstream) {
             Ok(sent) => self.client.request(sent).await,
             // The upstream never saw it, so it says nothing of the upstream.
@@ -220,7 +225,7 @@ impl Forwarder {
         if !failed.failure.retryable() {
             return None;
         }
-        let wait = self.outage.next_wait(attempt, failed.retry_after)?;
+        let wait = self.outage.next_wait(attempt, failed.wait)?;
         self.report(Event::Retrying {
             failure: failed.failure,
             attempt,
@@ -239,6 +244,14 @@ impl Forwarder {
     fn give_up(&self, failed: Failed, request: &Buffered) -> Response<Body> {
         if failed.failure == Failure::Exhausted {
             self.outage.spent();
+        }
+        if failed.failure.limits()
+            && let Some(stored) = request.to_store()
+        {
+            self.report(Event::Refused {
+                request: Box::new(stored),
+                requested: request.requested.clone(),
+            });
         }
         let other = failed.failure == Failure::Other;
         if other && !failed.in_stream {
@@ -261,7 +274,8 @@ impl Forwarder {
             failure: failed.failure,
             in_stream: failed.in_stream,
             // A failure no retry fixes names no wait to keep to.
-            wait: failed.retry_after.filter(|_| !other),
+            wait: failed.wait.filter(|_| !other),
+            retry_after: failed.retry_after.filter(|_| !other),
             subagent: request.sent_by_subagent(),
             requested: request.requested.clone(),
         });
@@ -305,10 +319,10 @@ async fn failed_status(
         .map(|body| body["error"].clone())
         .filter(serde_json::Value::is_object);
     let failure = failure.of_error(error.as_ref());
-    let retry_after = named_wait(&parts.headers, error.as_ref(), clock);
     Attempt::Failed(Failed {
         failure,
-        retry_after,
+        wait: named_wait(&parts.headers, error.as_ref(), clock),
+        retry_after: retry::retry_after(&parts.headers),
         in_stream: false,
         error,
         response: Response::from_parts(parts, full(body)),
@@ -354,7 +368,8 @@ async fn opened(protocol: Protocol, response: Response<Incoming>, clock: &dyn Cl
         // wait, as an HTTP failure's do.
         Ok(Opening::Failure(failure, error, read)) => Attempt::Failed(Failed {
             failure,
-            retry_after: named_wait(&parts.headers, error.as_ref(), clock),
+            wait: named_wait(&parts.headers, error.as_ref(), clock),
+            retry_after: retry::retry_after(&parts.headers),
             in_stream: true,
             error,
             response: Response::from_parts(parts, full(read)),

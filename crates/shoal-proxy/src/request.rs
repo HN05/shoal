@@ -28,6 +28,18 @@ pub(crate) const HOP_BY_HOP: [&str; 8] = [
 /// replaces.
 const CREDENTIALS: [HeaderName; 2] = [header::AUTHORIZATION, HeaderName::from_static("x-api-key")];
 
+/// An agent request the proxy keeps after a limit refused it, as the
+/// upstream received it but without the agent's credentials, so its owner
+/// can send it again with the proxy's own key. It holds only a request of
+/// an API whose stream the proxy reads, with a UTF-8 body.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StoredRequest {
+    method: String,
+    path_and_query: String,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
 /// An agent request read whole, so the proxy can send it again.
 pub(crate) struct Buffered {
     method: Method,
@@ -63,6 +75,49 @@ impl Buffered {
                 .map_or("/", |path| path.as_str())
                 .to_owned(),
             headers: parts.headers,
+            body,
+        })
+    }
+
+    /// The request read back from `stored`.
+    pub(crate) fn stored(stored: &StoredRequest) -> Result<Self> {
+        let mut headers = HeaderMap::new();
+        for (name, value) in &stored.headers {
+            headers.append(
+                HeaderName::from_bytes(name.as_bytes())?,
+                HeaderValue::from_str(value)?,
+            );
+        }
+        let body = Bytes::from(stored.body.clone());
+        let path = stored.path_and_query.split('?').next().unwrap_or_default();
+        let protocol = Protocol::of(path).context("a stored request speaks a known API")?;
+        Ok(Self {
+            method: stored.method.parse()?,
+            path_and_query: stored.path_and_query.clone(),
+            protocol: Some(protocol),
+            requested: crate::Requested {
+                model: named_model(&body),
+                api: Some(protocol),
+            },
+            headers,
+            body,
+        })
+    }
+
+    /// This request to keep, without the agent's credentials or the
+    /// proxy's key; none for one whose API the proxy does not read, or
+    /// whose body is not text.
+    pub(crate) fn to_store(&self) -> Option<StoredRequest> {
+        self.protocol?;
+        let body = std::str::from_utf8(&self.body).ok()?.to_owned();
+        let headers = (self.headers.iter())
+            .filter(|(name, _)| kept(name) && !CREDENTIALS.contains(name))
+            .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())))
+            .collect();
+        Some(StoredRequest {
+            method: self.method.to_string(),
+            path_and_query: self.path_and_query.clone(),
+            headers,
             body,
         })
     }
@@ -112,12 +167,7 @@ impl Buffered {
         let key = upstream.key();
         for (name, value) in &self.headers {
             let replaced = key.is_some() && CREDENTIALS.contains(name);
-            if forwarded(name)
-                && !replaced
-                && name != crate::CLIENT_KEY_HEADER
-                && name != header::HOST
-                && name != header::CONTENT_LENGTH
-            {
+            if kept(name) && !replaced {
                 headers.append(name, value.clone());
             }
         }
@@ -136,8 +186,14 @@ impl Buffered {
     }
 }
 
-fn forwarded(name: &HeaderName) -> bool {
+/// Whether the upstream gets header `name` as the agent sent it: neither
+/// one of the connection's nor the proxy's own, and none the request's new
+/// address or body sets.
+fn kept(name: &HeaderName) -> bool {
     !HOP_BY_HOP.contains(&name.as_str())
+        && name != crate::CLIENT_KEY_HEADER
+        && name != header::HOST
+        && name != header::CONTENT_LENGTH
 }
 
 /// The model a request's JSON `body` names, read without parsing the rest of

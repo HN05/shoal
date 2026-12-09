@@ -39,6 +39,7 @@ async fn a_reported_limit_stands_until_the_proxy_or_its_execution_ends() {
     let limit = UpstreamLimit {
         limit: ServiceLimit::RateLimited,
         until: Some(UnixTime::from_seconds(5_000)),
+        retry_at: None,
         key: gateway_key(),
         api: None,
     };
@@ -94,6 +95,7 @@ async fn a_chats_agent_reports_its_limit_too() {
     let limit = UpstreamLimit {
         limit: ServiceLimit::Exhausted,
         until: Some(UnixTime::from_seconds(5_000)),
+        retry_at: None,
         key: gateway_key(),
         api: None,
     };
@@ -115,6 +117,7 @@ async fn the_last_limit_of_an_execution_whose_record_is_gone_goes_at_the_next_re
     let limit = UpstreamLimit {
         limit: ServiceLimit::RateLimited,
         until: Some(UnixTime::from_seconds(5_000)),
+        retry_at: None,
         key: gateway_key(),
         api: None,
     };

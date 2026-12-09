@@ -98,6 +98,7 @@ async fn only_an_agent_without_a_failure_hook_has_its_turn_ended_by_the_proxy() 
                 failure: Failure::RateLimited,
                 in_stream: true,
                 wait: Some(std::time::Duration::from_secs(60)),
+                retry_after: None,
                 subagent,
                 requested: Default::default(),
             })
@@ -109,6 +110,7 @@ async fn only_an_agent_without_a_failure_hook_has_its_turn_ended_by_the_proxy() 
             execution: "e".into(),
             ends_turns,
             account: None,
+            refused_requests: paths.refused_requests(),
             sent: Default::default(),
             now: || UnixTime::from_seconds(1_700_000_000),
         };
@@ -133,6 +135,7 @@ async fn only_an_agent_without_a_failure_hook_has_its_turn_ended_by_the_proxy() 
             failure: Failure::Other,
             in_stream: true,
             wait: None,
+            retry_after: None,
             subagent: false,
             requested: Default::default(),
         })
@@ -144,6 +147,7 @@ async fn only_an_agent_without_a_failure_hook_has_its_turn_ended_by_the_proxy() 
         execution: "e".into(),
         ends_turns: true,
         account: None,
+        refused_requests: paths.refused_requests(),
         sent: Default::default(),
         now: || UnixTime::from_seconds(1_700_000_000),
     };
@@ -237,6 +241,7 @@ async fn the_reporter_sends_each_change_once_and_clears_only_what_it_reported() 
         failure: Failure::RateLimited,
         in_stream: false,
         wait: Some(std::time::Duration::from_secs(7200)),
+        retry_after: None,
         subagent: false,
         requested: Default::default(),
     };
@@ -263,6 +268,7 @@ async fn the_reporter_sends_each_change_once_and_clears_only_what_it_reported() 
         execution: "e".into(),
         ends_turns: true,
         account: None,
+        refused_requests: paths.refused_requests(),
         sent: Default::default(),
         now: || UnixTime::from_seconds(1_700_000_000),
     };
@@ -302,6 +308,7 @@ async fn a_rate_limit_or_spent_quota_is_reported_once_until_the_upstream_answers
         failure: Failure::Exhausted,
         in_stream: false,
         wait: None,
+        retry_after: None,
         subagent: false,
         requested: Default::default(),
     };
@@ -320,6 +327,7 @@ async fn a_rate_limit_or_spent_quota_is_reported_once_until_the_upstream_answers
         execution: "e".into(),
         ends_turns: false,
         account: None,
+        refused_requests: paths.refused_requests(),
         sent: Default::default(),
         now: || UnixTime::from_seconds(1_700_000_000),
     };
@@ -354,6 +362,7 @@ async fn a_limit_the_proxy_keeps_meeting_is_sent_again_after_a_while() {
         failure: Failure::Exhausted,
         in_stream: false,
         wait: None,
+        retry_after: None,
         subagent: false,
         requested: Default::default(),
     };
@@ -367,6 +376,7 @@ async fn a_limit_the_proxy_keeps_meeting_is_sent_again_after_a_while() {
         execution: "e".into(),
         ends_turns: false,
         account: None,
+        refused_requests: paths.refused_requests(),
         sent: Default::default(),
         // Each reading is a minute and a second after the last.
         now: || UnixTime::from_seconds(CLOCK.fetch_add(61, Ordering::Relaxed)),
@@ -394,6 +404,7 @@ async fn answers_are_reported_once_a_minute_or_at_once_after_a_limit() {
         failure: Failure::Exhausted,
         in_stream: false,
         wait: None,
+        retry_after: None,
         subagent: false,
         requested: Default::default(),
     };
@@ -413,6 +424,7 @@ async fn answers_are_reported_once_a_minute_or_at_once_after_a_limit() {
         execution: "e".into(),
         ends_turns: false,
         account: None,
+        refused_requests: paths.refused_requests(),
         sent: Default::default(),
         // Each reading is half a minute after the last.
         now: || UnixTime::from_seconds(CLOCK.fetch_add(30, Ordering::Relaxed)),
@@ -446,6 +458,7 @@ async fn an_answer_for_another_model_leaves_a_limit_shown() {
         failure: Failure::Exhausted,
         in_stream: false,
         wait: None,
+        retry_after: None,
         subagent: false,
         requested: model("opus"),
     };
@@ -465,6 +478,7 @@ async fn an_answer_for_another_model_leaves_a_limit_shown() {
         execution: "e".into(),
         ends_turns: false,
         account: None,
+        refused_requests: paths.refused_requests(),
         sent: Default::default(),
         now: || UnixTime::from_seconds(1_700_000_000),
     };
@@ -501,6 +515,7 @@ async fn subagents_requests_are_reported_at_most_once_a_minute() {
         execution: "e".into(),
         ends_turns: false,
         account: None,
+        refused_requests: paths.refused_requests(),
         sent: Default::default(),
         // Each reading is half a minute after the last.
         now: || UnixTime::from_seconds(CLOCK.fetch_add(30, Ordering::Relaxed)),
@@ -527,6 +542,7 @@ async fn a_report_the_daemon_did_not_take_goes_again_with_the_next_event() {
         failure: Failure::RateLimited,
         in_stream: false,
         wait: Some(std::time::Duration::from_secs(7200)),
+        retry_after: None,
         subagent: false,
         requested: Default::default(),
     };
@@ -544,6 +560,7 @@ async fn a_report_the_daemon_did_not_take_goes_again_with_the_next_event() {
         execution: "e".into(),
         ends_turns: false,
         account: None,
+        refused_requests: paths.refused_requests(),
         sent: Default::default(),
         now: || UnixTime::from_seconds(1_700_000_000),
     };
@@ -575,6 +592,7 @@ async fn a_recovery_the_daemon_took_in_part_keeps_what_it_did_not() {
         failure: Failure::RateLimited,
         in_stream: false,
         wait: Some(std::time::Duration::from_secs(7200)),
+        retry_after: None,
         subagent: false,
         requested: Default::default(),
     };
@@ -599,6 +617,7 @@ async fn a_recovery_the_daemon_took_in_part_keeps_what_it_did_not() {
         execution: "e".into(),
         ends_turns: false,
         account: None,
+        refused_requests: paths.refused_requests(),
         sent: Default::default(),
         now: || UnixTime::from_seconds(1_700_000_000),
     };
@@ -786,4 +805,65 @@ async fn a_proxy_without_an_upstream_forwards_where_each_agent_would_send_its_re
         async |launch| reached(&settings, launch, home.path(), &configured, &mut received).await;
     assert_eq!(reach(CLAUDE).await, "/v1/messages");
     assert_eq!(reach(GATEWAY).await, "/v1/responses");
+}
+
+/// What a reporter whose proxy sends `account`'s key keeps of a request a
+/// limit refused, read back by the key it names.
+async fn kept_refused(account: Option<UpstreamAccount>) -> Option<shoal_proxy::StoredRequest> {
+    use shoal_proxy::{Event, Requested};
+    let root = tempfile::tempdir().unwrap();
+    let paths = crate::client::connection::CommandPaths::new(
+        crate::paths::Paths::for_test(root.path()),
+        None,
+    );
+    let request: shoal_proxy::StoredRequest = serde_json::from_value(serde_json::json!({
+        "method": "POST",
+        "path_and_query": "/v1/messages",
+        "headers": [],
+        "body": r#"{"model":"opus"}"#,
+    }))
+    .unwrap();
+    let requested = Requested {
+        model: Some("opus".into()),
+        api: None,
+    };
+    let (sender, events) = tokio::sync::mpsc::unbounded_channel();
+    sender
+        .send(Event::Refused {
+            request: Box::new(request),
+            requested,
+        })
+        .unwrap();
+    drop(sender);
+    let reporter = Reporter {
+        paths: paths.clone(),
+        workspace: "w".into(),
+        execution: "e".into(),
+        ends_turns: true,
+        account: account.clone(),
+        refused_requests: paths.refused_requests(),
+        sent: Default::default(),
+        now: || UnixTime::from_seconds(1_700_000_000),
+    };
+    reporter.run(events).await;
+    let key = LimitKey {
+        account,
+        model: Some("opus".into()),
+    };
+    shoal_core::proxy::refused::read(&paths.refused_requests(), &"e".into(), &key).unwrap()
+}
+
+#[tokio::test]
+async fn a_keyed_proxy_keeps_the_request_a_limit_refused_by_its_key() {
+    let account = UpstreamAccount {
+        upstream: "https://gateway".into(),
+        account: shoal_core::accounts::fingerprint("key"),
+    };
+    let kept = kept_refused(Some(account)).await;
+    assert!(kept.is_some(), "nothing kept");
+}
+
+#[tokio::test]
+async fn a_proxy_of_the_agents_own_login_keeps_no_refused_request() {
+    assert_eq!(kept_refused(None).await, None);
 }

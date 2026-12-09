@@ -3,6 +3,7 @@
 //! agent's own credentials and leaves what its reports mean to its owner.
 mod clock;
 mod forward;
+mod probe;
 mod request;
 mod response;
 mod retry;
@@ -13,6 +14,8 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use tokio::{net::TcpListener, sync::mpsc::UnboundedSender};
 
+pub use probe::{Probed, probe};
+pub use request::StoredRequest;
 pub use retry::Failure;
 pub use stream::Protocol;
 pub use upstream::Upstream;
@@ -30,16 +33,25 @@ pub enum Event {
         wait: Duration,
         requested: Requested,
     },
+    /// A limit of the account's refused `request`, which the agent gets
+    /// the refusal of next: the request kept to send again, without the
+    /// agent's credentials.
+    Refused {
+        request: Box<StoredRequest>,
+        requested: Requested,
+    },
     /// The proxy gave up on a failure it retries, or passed on one inside a
     /// stream that no retry fixes, so the agent gets it;
     /// `in_stream` when it arrives inside a response stream, `wait` when the
     /// upstream said how long it would refuse, such as until a usage limit
     /// resets, and `subagent` when a subagent of the agent's sent the
-    /// request, so its failure ends none of the agent's own turns.
+    /// request, so its failure ends none of the agent's own turns;
+    /// `retry_after` is the wait its `Retry-After` alone asked for.
     Failed {
         failure: Failure,
         in_stream: bool,
         wait: Option<Duration>,
+        retry_after: Option<Duration>,
         subagent: bool,
         requested: Requested,
     },
