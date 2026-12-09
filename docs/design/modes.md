@@ -127,8 +127,24 @@ starts without the arguments that carried them.
 Instructions follow the subject once, in the first message. A restore thus
 never repeats a task the session already has.
 
-The subject, an issue or the prompt given, reads the same in every mode. Modes
-thus differ only in what they add.
+The subject, an issue, a CI run, a PR or the prompt given, reads the same in
+every mode. Modes thus differ only in what they add.
+
+### When an agent learns what
+
+Shoal gives an agent each piece of information when it needs it:
+
+- What concerns its subject goes in the first message. An issue or PR subject
+  is the whole item, read once at launch as `shoal view` reads it, so the agent
+  never reads its own item again. Shoal reports every later change as
+  [activity](links.md#what-a-watch-reports).
+- What one action needs arrives with that action, in its output, refusal or
+  warning.
+- What keeps changing, such as other spaces, leases and permissions, stays on
+  demand, through the commands and alerts that already report it.
+
+The subject leaves out reactions and the other spaces that work the item: the
+first leads to no work, and the second changes while the agent works.
 
 ### Configured text
 

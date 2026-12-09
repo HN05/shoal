@@ -68,8 +68,11 @@ shoal contribute https://github.com/other/repo/issues/12 --agent claude
 `shoal start` takes a registered repository and a branch, or the URL of an
 issue, PR, CI run or branch. A repository is selected by its number, which
 `shoal repo ls` shows, or its name, as in `--repo 3`. `--pr` takes a PR's number or URL, and `--ci` a
-run's. The agent's first message is the issue, else the run, followed by its
-mode's instructions. Text after `--` is the task. A run starts in the
+run's. The agent's first message is the issue, else the run, else the PR,
+followed by its mode's instructions. An issue or PR comes whole, with its
+comments, reviews and checks as `shoal view` shows them, and Shoal reports
+every later change, so the agent needs no `shoal view` of it. Text after `--`
+is the task. A run starts in the
 workspace of its PR or branch. A run on the default branch or a tag starts in
 a chat named after it. The space links the run as related.
 

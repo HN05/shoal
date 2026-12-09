@@ -9,10 +9,15 @@ use crate::{
     agent::Agent,
     agents::HomeRecords,
     caller::Caller,
+    client::output::view::Shown,
     client::{connection::CommandPaths, queue::Hold},
     config::modes::ModeName,
-    forge::items::reference::ItemRef,
+    forge::items::{
+        link::{LinkKind, Selection},
+        reference::{ItemInput, ItemRef},
+    },
     hosting,
+    model::QueuedStart,
     protocol::{ItemContext, operations::QueuedLaunch},
     subject::Subject,
     terminal::{Owner, PlaceName},
@@ -58,18 +63,18 @@ async fn start_entry(
     *scope = SpaceScope::issue(starting, &space).await?;
     let paths = scope.paths(starting);
     let in_space = InSpace { starting, paths };
-    launch_in(&in_space, space, entry, start.launch).await
+    launch_in(&in_space, space, entry, start).await
 }
 
-/// Launch the agent of `launch` in `space`, taking the slot of `entry`.
+/// Launch the agent of `start` in `space`, taking the slot of `entry`.
 async fn launch_in(
     starting: &impl Starting,
     space: HomeRecords,
     entry: &QueueEntryId,
-    launch: QueuedLaunch,
+    start: QueuedStart,
 ) -> Result<i32> {
-    let subject = subject(starting, &space, &launch).await?;
-    self::launch(starting, space, (launch, entry), subject).await
+    let subject = subject(starting, &space, &start).await?;
+    self::launch(starting, space, (start.launch, entry), subject).await
 }
 
 /// Host `space` in the place this process runs in, named as `place_name`
@@ -107,40 +112,64 @@ fn place_label(space: &HomeRecords, place_name: Option<PlaceName>) -> String {
     }
 }
 
-/// What the agent of `launch` in `space` starts on. That is the issue it
-/// names, as [`issue_subject`] reads it. Else it is the CI run it names as
-/// it stands now, else its prompt.
+/// What the agent of `start` in `space` starts on: the issue it names, as
+/// [`issue_subject`] reads it, else the CI run it names as it stands now,
+/// else the PR it links, read as the issue is, else its prompt.
 async fn subject(
     starting: &impl Starting,
     space: &HomeRecords,
-    launch: &QueuedLaunch,
+    start: &QueuedStart,
 ) -> Result<Option<Subject>> {
     let space = SpaceSelector::id(space.home()?.id());
     let paths = starting.caller().paths;
+    let launch = &start.launch;
     if let Some(issue) = &launch.issue {
         return issue_subject(paths, space, &issue.url).await.map(Some);
     }
-    let context = ItemContext::space(space);
     if let Some(run) = &launch.run {
-        let (target, input) = (context.into(), run.clone().into());
+        let (target, input) = (ItemContext::space(space).into(), run.clone().into());
         let view = crate::client::views::run_with_jobs(paths, &target, &input).await?;
         return Subject::run(run, &view).map(Some);
+    }
+    if let Some(pr) = &start.pr {
+        let subject = item_subject(paths, space, LinkKind::Pr, pr.clone());
+        return subject.await.map(Some);
     }
     Ok(launch.prompt.clone().map(Subject::told))
 }
 
-/// The issue `issue` as the subject of an agent of `space`, read as the
-/// space reads it, open or closed, since the work goes on whatever the
-/// issue's state.
+/// The issue `issue` as the subject of an agent of `space`, read as `shoal
+/// view` reads it there, open or closed, since the work goes on whatever
+/// the issue's state.
 pub async fn issue_subject(
     paths: &CommandPaths,
     space: SpaceSelector,
     issue: &ItemRef,
 ) -> Result<Subject> {
-    let context = ItemContext::space(space);
-    let issue =
-        crate::client::forge_reads::linked_issue_details(paths, context, issue.clone().into());
-    Ok(Subject::issue(&issue.await?))
+    item_subject(paths, space, LinkKind::Issue, issue.clone().into()).await
+}
+
+/// The `kind` item `item` names as the subject of an agent of `space`, with
+/// its comments and reviews, read as `shoal view` reads it there.
+async fn item_subject(
+    paths: &CommandPaths,
+    space: SpaceSelector,
+    kind: LinkKind,
+    item: ItemInput,
+) -> Result<Subject> {
+    let target = ItemContext::space(space).into();
+    let selection = Selection {
+        kind: Some(kind),
+        input: Some(item),
+    };
+    let shown = crate::client::views::read(paths, target, selection, true).await?;
+    let view = (shown.into_iter())
+        .find_map(|shown| match shown {
+            Shown::Item(item) => Some(item.view),
+            Shown::Run(_) | Shown::Review(_) => None,
+        })
+        .context("the view read returned no item")?;
+    Subject::item(&view)
 }
 
 /// Launch the agent of `launch` in `space`, starting on `subject`, taking

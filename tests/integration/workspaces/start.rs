@@ -2553,14 +2553,20 @@ fn start_runs_a_repositorys_own_mode_and_records_it() {
     };
     let (workspace, args, status) = start(&["--mode", "triage", "--base", "HEAD"]);
     let branch = workspace["branch"].as_str().unwrap();
-    assert_eq!(
-        args,
-        format!(
-            "--prompt=Triage {branch}\n\nIssue #37: Sort the queue\n\
-             https://github.com/team/project/issues/37\n\nIssue description:\nBody.\n\n\
-             The issue has 2 comments. \
-             `shoal view` shows the issue with its comments and later edits.\n\nLabel #37.\0"
-        )
+    // The rules, then the whole issue as `shoal view` reads it, then the
+    // mode's instructions.
+    let heading = format!(
+        "--prompt=Triage {branch}\n\nIssue #37: Sort the queue\n\
+         URL:      https://github.com/team/project/issues/37\n"
+    );
+    assert!(args.starts_with(&heading), "{args}");
+    assert!(args.contains("\n  Body.\n"), "{args}");
+    assert!(!args.contains("lookup failed"), "{args}");
+    assert!(
+        args.ends_with(
+            "Shoal reports each later comment, edit, review and CI result.\n\nLabel #37.\0"
+        ),
+        "{args}"
     );
     assert_eq!(status["workspace"]["mode"], "triage", "{status}");
     // A mode no config defines is refused before anything is created, also

@@ -1,16 +1,18 @@
 //! What an agent's first message states of its subject, with the fields
 //! of the issue it names that its mode's instructions take.
-use anyhow::Result;
+use anyhow::{Result, bail};
 
 use crate::{
     forge::{
+        activity::view::ItemView,
         ci::{
             JobState,
             run_action::Run,
             run_view::{RunJob, RunView},
         },
-        items::{issue::IssueDetails, reference::ItemRef},
+        items::{link::ItemKind, reference::ItemRef},
     },
+    item_text::{self, Plain, Reactions, Shown},
     model::SpaceLinks,
 };
 
@@ -27,27 +29,29 @@ impl Subject {
         Self { text, issue: None }
     }
 
-    /// `issue` as an agent's subject, worded the same in every mode; the
-    /// body is the issue's description when the agent starts.
-    pub fn issue(issue: &IssueDetails) -> Self {
-        let number = issue.number.get();
-        let mut text = format!("Issue #{number}: {}\n{}\n", issue.title, issue.url);
-        let details = issue.details.trim();
-        if !details.is_empty() {
-            text.push_str(&format!("\nIssue description:\n{details}\n"));
-        }
+    /// `view`, an issue or PR as the view read reports it at launch, as an
+    /// agent's subject: the whole item, and that Shoal reports every later
+    /// change. Refused where the forge could not read the item.
+    pub fn item(view: &ItemView) -> Result<Self> {
+        let Some(details) = &view.details else {
+            bail!("could not read {}: {}", view.url, view.errors.join("; "));
+        };
+        let shown = Shown {
+            notes: &[],
+            reactions: Reactions::Hidden,
+        };
+        let mut text = item_text::item(view, &shown, &Plain);
+        let kind = view.kind.noun();
         text.push_str(&format!(
-            "\n{}`shoal view` shows the issue with its comments and later edits.",
-            comment_count(issue.comments)
+            "\nThis is the whole {kind} as it is now, so it needs no `shoal view`: \
+             Shoal reports each later comment, edit, review and CI result."
         ));
-        Self {
-            text,
-            issue: Some(IssueFields {
-                number,
-                title: issue.title.clone(),
-                url: issue.url.to_string(),
-            }),
-        }
+        let issue = (view.kind == ItemKind::Issue).then(|| IssueFields {
+            number: details.number,
+            title: details.title.clone(),
+            url: view.url.to_string(),
+        });
+        Ok(Self { text, issue })
     }
 
     /// The CI run `run` names, read as `view`, as an agent's subject: its
@@ -85,17 +89,6 @@ fn failed_jobs(jobs: &[RunJob]) -> Vec<&str> {
         .filter(|job| job.state == JobState::Failed)
         .map(|job| job.name.as_str())
         .collect()
-}
-
-/// What an agent's first message says of how many `comments` the issue
-/// has, where the forge says: Shoal reports only those posted later.
-fn comment_count(comments: Option<u64>) -> String {
-    match comments {
-        Some(0) => "The issue has no comments. ".to_owned(),
-        Some(1) => "The issue has 1 comment. ".to_owned(),
-        Some(count) => format!("The issue has {count} comments. "),
-        None => String::new(),
-    }
 }
 
 #[derive(Debug, Clone)]

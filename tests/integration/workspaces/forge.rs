@@ -49,6 +49,8 @@ pub(crate) fn github_issue(number: u64, title: &str, body: &str) -> serde_json::
             "body": body, "labels": [], "comments": 0}},
         format!("GET {issue}/comments?per_page=100&page=1"): {"body": []},
         format!("GET {issue}/dependencies/blocked_by?per_page=100&page=1"): {"body": []},
+        format!("GET {issue}/dependencies/blocking?per_page=100&page=1"): {"body": []},
+        format!("GET {issue}/reactions?per_page=100&page=1"): {"body": []},
     });
     responses.as_object().unwrap().clone()
 }

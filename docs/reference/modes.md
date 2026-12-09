@@ -159,9 +159,16 @@ text starts with it, in any mode, and no layer replaces or suppresses it.
 
 The mode's rules follow the guidance in the system text.
 
-A launch's first message is its subject: an issue, or the prompt it was given.
-The subject reads the same in every mode, and the mode's instructions follow
-it. A launch without a subject has no first message.
+A launch's first message is its subject: an issue, else a CI run, else the PR
+of a `--pr` start, else the prompt it was given. The subject reads the same in
+every mode, and the mode's instructions follow it. A launch without a subject
+has no first message.
+
+An issue or PR subject is the whole item as the launch reads it, as
+[`shoal view`](links.md#what-a-view-shows) shows it, without reactions or the
+other spaces that work it. It ends by saying that the agent needs no
+`shoal view` for it, since Shoal reports every later change. Text after `--`
+follows it as the task.
 
 ### Restores
 

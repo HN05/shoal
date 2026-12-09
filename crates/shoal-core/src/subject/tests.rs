@@ -1,33 +1,69 @@
 use super::*;
 
+fn item(url: &str, kind: crate::forge::items::link::ItemKind) -> ItemView {
+    use crate::forge::{activity::view::Details, items::item::ItemState};
+    ItemView {
+        url: url.parse().unwrap(),
+        kind,
+        details: Some(Details {
+            number: 34,
+            title: "日本語 to the".into(),
+            state: ItemState::Open,
+            author: "ada".into(),
+            created_at: "2026-12-01T09:00:00Z".into(),
+            labels: Vec::new(),
+            assignees: Vec::new(),
+            milestone: None,
+            body: "body".into(),
+            pr: None,
+            comments: Some(Vec::new()),
+            reviews: None,
+            reactions: Vec::new(),
+            dependencies: None,
+        }),
+        check_logs: Vec::new(),
+        errors: Vec::new(),
+    }
+}
+
 #[test]
-fn an_issues_subject_names_it_by_number_title_and_url() {
-    let mut issue = IssueDetails {
-        number: crate::forge::numbers::IssueNumber::new(34),
-        url: "https://forge.example/team/repo/issues/34".parse().unwrap(),
-        title: "日本語 to the".into(),
-        details: "body".into(),
-        labels: Vec::new(),
-        comments: Some(2),
-    };
-    let subject = Subject::issue(&issue);
+fn an_issues_subject_is_the_whole_issue_ending_with_what_shoal_reports() {
+    let url = "https://forge.example/team/repo/issues/34";
+    let subject = Subject::item(&item(url, ItemKind::Issue)).unwrap();
+    let text = &subject.text;
     assert!(
-        (subject.text).contains("#34: 日本語 to the\nhttps://forge.example/team/repo/issues/34\n"),
+        text.starts_with(&format!("Issue #34: 日本語 to the\nURL:      {url}\n")),
+        "{text}"
+    );
+    assert!(text.contains("\n  body\n"), "{text}");
+    assert!(
+        text.ends_with("This is the whole issue as it is now, so it needs no `shoal view`: Shoal reports each later comment, edit, review and CI result."),
+        "{text}"
+    );
+    let fields = subject.issue.unwrap();
+    assert_eq!((fields.number, fields.url.as_str()), (34, url));
+}
+
+#[test]
+fn a_prs_subject_is_the_whole_pr_without_issue_fields() {
+    let url = "https://forge.example/team/repo/pulls/34";
+    let subject = Subject::item(&item(url, ItemKind::Pr)).unwrap();
+    assert!(subject.text.starts_with("PR #34: "), "{}", subject.text);
+    assert!(
+        subject.text.contains("This is the whole PR as it is now"),
         "{}",
         subject.text
     );
-    assert!(
-        (subject.text).contains("Issue description:\nbody\n"),
-        "{}",
-        subject.text
-    );
-    assert!(subject.text.contains("has 2 comments"), "{}", subject.text);
-    assert_eq!(subject.issue.unwrap().number, 34);
-    issue.details = " \n".into();
-    issue.comments = None;
-    let unknown = Subject::issue(&issue).text;
-    assert!(!unknown.contains("Issue description"), "{unknown}");
-    assert!(!unknown.contains("The issue has"), "{unknown}");
+    assert!(subject.issue.is_none());
+}
+
+#[test]
+fn an_unread_item_is_no_subject() {
+    let mut view = item("https://forge.example/team/repo/issues/34", ItemKind::Issue);
+    view.details = None;
+    view.errors = vec!["HTTP 404".into()];
+    let error = Subject::item(&view).unwrap_err().to_string();
+    assert!(error.contains("HTTP 404"), "{error}");
 }
 
 #[test]
