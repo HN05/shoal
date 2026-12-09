@@ -16,13 +16,14 @@ for the agents it launches. Elsewhere, pass `--json`.
 A space is a workspace or a chat. A workspace has its own worktree and branch;
 a chat has neither. Spaces form a tree, and each has at most one parent.
 
-An agent Shoal launches is scoped to its own space and the spaces below it.
-Its `control_any_space` [permission](#permitted-actions) lets it act on the
-other spaces too: `direct` at once, `propose` once an approval of the command
-lets it reach the space it names. Its `read_any_space` permission decides
-the same way which other spaces it reads, such as those `shoal read` makes it
-a reader of. A refusal to act on a space it reads names the space's
-coordinator to ask instead.
+An agent Shoal launches reads every space and controls its own space and the
+spaces below it. Reading takes `status`, `log` and `list`; control takes
+every command that acts on a space or changes it. Its `read_any_space`
+[permission](#permitted-actions) decides which other spaces it reads, and
+`control_any_space` which it acts on: `direct` at once, `propose` once an
+approval of the command lets it reach the space it names, `deny` never. A
+refusal to act on a space it reads names the space's coordinator to ask
+instead.
 Only the user's own terminal is unscoped. A master session is a chat without a
 repository, which `shoal start --mode orchestrate` starts in `root_dir`. That
 mode holds `control_any_space` at `direct`.
@@ -339,8 +340,12 @@ When a removal failed or stopped, the log says where. Select a removed space
 by its ID. Outside a space, `log` lists every space's entries with the
 daemon's.
 
+`list` shows every space you read, your own subtree first, and `--json`
+marks each with `controls`. Pickers offer the spaces a command may act on.
+`inbox` shows what waits in the spaces you control.
+
 On a machine joined to a hub, `list`, `inbox` and `status` also show other
-machines' spaces in your scope, each with its `machine`. Commands reach those
+machines' spaces, each with its `machine`. Commands reach those
 spaces through the hub, except those that need the machine they run on, such
 as leases, which name that machine. While it is offline, an alert, answer,
 approval decision or stop waits until it connects, and other commands fail.
