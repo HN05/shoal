@@ -394,7 +394,9 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
     };
     let reading = |work| load::MemoryReading {
         memory: machine,
+        swap: None,
         stall: None,
+        swap_ins: None,
         work,
         pressure,
     };
@@ -433,7 +435,9 @@ fn unread_work_admits_nothing() {
     };
     let reading = load::MemoryReading {
         memory: machine,
+        swap: None,
         stall: None,
+        swap_ins: None,
         work: Some(load::WorkMemory::Unread),
         pressure,
     };

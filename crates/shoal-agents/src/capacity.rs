@@ -360,7 +360,9 @@ pub fn ample_memory() -> load::MemoryReading {
     };
     load::MemoryReading {
         memory,
+        swap: None,
         stall: None,
+        swap_ins: None,
         work: None,
         pressure: load::MemoryPressure {
             critical: false,

@@ -78,8 +78,14 @@ impl MemoryPressure {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MemoryReading {
     pub memory: Memory,
+    /// The machine's swap, disk and zram together, as `total` and what is
+    /// free of it; none without swap, or off Linux. No level reads it.
+    pub swap: Option<Memory>,
     /// The machine's stall; none without pressure stall information.
     pub stall: Option<Stall>,
+    /// The pages swapped in since boot; none off Linux, or where the
+    /// kernel does not count them.
+    pub swap_ins: Option<u64>,
     /// Shoal's work against the user's limit; none without a limit.
     pub work: Option<WorkMemory>,
     /// The machine's and the work's together.
@@ -135,7 +141,7 @@ pub fn memory(
     })
 }
 
-/// Read RAM in use, and the stall where the kernel reports it.
+/// Read RAM and swap in use, and the stall where the kernel reports it.
 #[cfg(target_os = "linux")]
 fn machine(levels: &MemoryLevels) -> Result<MemoryReading> {
     let text = std::fs::read_to_string("/proc/meminfo").context("read memory availability")?;
@@ -143,7 +149,9 @@ fn machine(levels: &MemoryLevels) -> Result<MemoryReading> {
     let stall = read_stall("/proc/pressure/memory".as_ref())?;
     Ok(MemoryReading {
         memory,
+        swap: linux_swap(&text)?,
         stall,
+        swap_ins: read_swap_ins(),
         work: None,
         pressure: pressure(memory, stall, levels),
     })
@@ -234,6 +242,49 @@ fn linux_memory(meminfo: &str) -> Result<Memory> {
         "invalid memory availability"
     );
     Ok(Memory { total, available })
+}
+
+/// The swap that `/proc/meminfo`'s `meminfo` reports, as [`Memory`]: none
+/// without swap. It counts zram with disk swap, since a full zram device
+/// brings the OOM killer as surely as a full disk.
+#[cfg(any(target_os = "linux", test))]
+fn linux_swap(meminfo: &str) -> Result<Option<Memory>> {
+    let read = |name: &str| meminfo_bytes(meminfo, name);
+    let total = read("SwapTotal:")?;
+    let free = read("SwapFree:")?;
+    ensure!(free <= total, "invalid swap availability");
+    Ok((total > 0).then_some(Memory {
+        total,
+        available: free,
+    }))
+}
+
+/// The pages swapped in since boot, from `/proc/vmstat`. Nothing decides on
+/// them yet, so a failed reading gives none rather than failing the memory
+/// reading.
+#[cfg(target_os = "linux")]
+fn read_swap_ins() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/vmstat").ok()?;
+    vmstat_swap_ins(&text)
+}
+
+/// The `pswpin` count of `/proc/vmstat`'s `text`.
+#[cfg(any(target_os = "linux", test))]
+fn vmstat_swap_ins(text: &str) -> Option<u64> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("pswpin "))?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// The pages swapped in per second between two counts of them, `previous`
+/// and `current`, taken `elapsed` apart: none for a count that fell, as
+/// after a counter reset, or for no time between them.
+pub fn swap_in_rate(previous: u64, current: u64, elapsed: std::time::Duration) -> Option<f64> {
+    let pages = current.checked_sub(previous)?;
+    let seconds = elapsed.as_secs_f64();
+    (seconds > 0.0).then(|| pages as f64 / seconds)
 }
 
 /// The bytes free on the swap on disk that `/proc/swaps`'s `text` lists,
@@ -336,7 +387,9 @@ fn machine(_levels: &MemoryLevels) -> Result<MemoryReading> {
     let level = native_level()?;
     Ok(MemoryReading {
         memory: native_memory()?,
+        swap: None,
         stall: None,
+        swap_ins: None,
         work: None,
         pressure: MemoryPressure {
             critical: level == 4,

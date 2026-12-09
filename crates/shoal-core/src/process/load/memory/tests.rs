@@ -82,6 +82,26 @@ proptest::proptest! {
 }
 
 #[test]
+fn swap_reads_disk_and_zram_together_and_none_without_any() {
+    assert_eq!(
+        linux_swap(&meminfo(500)).unwrap(),
+        Some(Memory {
+            total: 18000 * 1024,
+            available: 18000 * 1024,
+        })
+    );
+    let none = "MemTotal: 10 kB\nMemAvailable: 5 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n";
+    assert_eq!(linux_swap(none).unwrap(), None);
+    for reading in [
+        "SwapTotal: 10 kB\nSwapFree: 11 kB",
+        "SwapTotal: 10 kB",
+        "SwapFree: 10 kB",
+    ] {
+        assert!(linux_swap(reading).is_err(), "{reading}");
+    }
+}
+
+#[test]
 fn only_zram_devices_count_as_zram() {
     assert!(is_zram("/dev/zram0") && is_zram("/dev/zram12"));
     for name in ["/dev/zram", "/dev/zramx", "/dev/sda2", "/swap/zram0"] {
@@ -237,4 +257,21 @@ fn the_work_counts_the_swap_paused_commands_hold_as_unused() {
         panic!("{reading:?}");
     };
     assert_eq!(used.available, 500);
+}
+
+#[test]
+fn swap_ins_come_from_vmstat() {
+    let text = "pgpgout 77\npswpin 1234\npswpout 5678\n";
+    assert_eq!(vmstat_swap_ins(text), Some(1234));
+    assert_eq!(vmstat_swap_ins("pswpout 5678\n"), None);
+    assert_eq!(vmstat_swap_ins("pswpin x\n"), None);
+}
+
+#[test]
+fn the_swap_in_rate_counts_pages_per_second_and_none_for_a_falling_count() {
+    use std::time::Duration;
+    assert_eq!(swap_in_rate(100, 400, Duration::from_secs(2)), Some(150.0));
+    assert_eq!(swap_in_rate(400, 400, Duration::from_secs(2)), Some(0.0));
+    assert_eq!(swap_in_rate(400, 100, Duration::from_secs(2)), None);
+    assert_eq!(swap_in_rate(100, 400, Duration::ZERO), None);
 }

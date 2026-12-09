@@ -43,13 +43,14 @@ pub(super) struct PressureLog {
 }
 
 impl PressureLog {
-    /// Log `reading`, taken at `now`, where it is due.
-    pub(super) fn observe(&mut self, now: Instant, reading: &MemoryReading) {
+    /// Log `reading`, taken at `now` with the pages swapped in per second
+    /// since the previous one, `swap_in`, where it is due.
+    pub(super) fn observe(&mut self, now: Instant, reading: &MemoryReading, swap_in: Option<f64>) {
         if let Some(level) = self.due(now, reading.pressure) {
             log!(
                 "memory past its {} level: {}",
                 level.name(),
-                describe(reading)
+                describe(reading, swap_in)
             );
         }
     }
@@ -72,13 +73,18 @@ impl PressureLog {
     }
 }
 
-/// The figures of `reading` that its pressure stands on.
-fn describe(reading: &MemoryReading) -> String {
-    let mut text = format!(
-        "{:.1}% in use, {}",
-        reading.memory.used_percent(),
-        stall(reading.stall)
-    );
+/// The figures of `reading` that its pressure stands on, with the swap
+/// beside them and the rate of pages swapped in, `swap_in`, where they were
+/// read: macOS reads neither.
+fn describe(reading: &MemoryReading, swap_in: Option<f64>) -> String {
+    let mut text = format!("{:.1}% in use", reading.memory.used_percent());
+    if let Some(swap) = reading.swap {
+        let _ = write!(text, ", swap {:.1}% in use", swap.used_percent());
+    }
+    let _ = write!(text, ", {}", stall(reading.stall));
+    if let Some(rate) = swap_in {
+        let _ = write!(text, ", {rate:.0} pages swapped in per second");
+    }
     match reading.work {
         Some(WorkMemory::Read {
             memory,

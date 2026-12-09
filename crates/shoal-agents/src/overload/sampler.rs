@@ -82,6 +82,9 @@ pub(super) struct Sampler {
     config: Arc<Config>,
     monitor: Monitor,
     pressure_log: PressureLog,
+    /// The previous sample's count of pages swapped in, with when it was
+    /// taken, which this sample's rate counts from.
+    swap_ins: Option<(Instant, u64)>,
     warnings: mpsc::Sender<Warned>,
     stops: mpsc::Sender<Pressure>,
     pressing: watch::Sender<Option<Pressing>>,
@@ -105,6 +108,7 @@ impl Sampler {
             daemon,
             monitor: Monitor::default(),
             pressure_log: PressureLog::default(),
+            swap_ins: None,
             warnings,
             stops,
             pressing,
@@ -181,8 +185,9 @@ impl Sampler {
     pub(super) fn decide(&mut self, now: Instant, readings: Readings) {
         let config = self.config.clone();
         let settings = &config.machine.overload;
+        let swap_in = self.swap_in_rate(now, readings.memory.as_ref());
         if let Some(reading) = &readings.memory {
-            self.pressure_log.observe(now, reading);
+            self.pressure_log.observe(now, reading, swap_in);
         }
         let memory = readings.memory.map(|reading| reading.pressure);
         let admission = admission(&config);
@@ -193,6 +198,15 @@ impl Sampler {
             .monitor
             .warnings(now, settings, memory, readings.limited);
         self.hand_over(now, warnings, pressure);
+    }
+
+    /// The pages swapped in per second since the previous sample, from
+    /// `reading`'s count taken at `now`, which the next sample counts from.
+    fn swap_in_rate(&mut self, now: Instant, reading: Option<&MemoryReading>) -> Option<f64> {
+        let current = reading.and_then(|reading| reading.swap_ins);
+        let previous = std::mem::replace(&mut self.swap_ins, current.map(|count| (now, count)));
+        let ((at, previous), current) = (previous?, current?);
+        load::swap_in_rate(previous, current, now.saturating_duration_since(at))
     }
 
     /// Advance the healthy window on this sample's readings and publish it.

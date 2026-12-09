@@ -38,7 +38,9 @@ macOS uses its native critical pressure.
 While memory is past a warning or stop level, the daemon log records the
 readings protection acts on: memory in use, the ten-second stall of some tasks
 and of every task, and the work's memory against its
-[memory limit](#memory-limit). It logs a level again after 30 seconds, and a
+[memory limit](#memory-limit). Beside them it records swap in use, disk swap
+and zram together, and the pages swapped in per second since the previous
+sample, on which no level acts. It logs a level again after 30 seconds, and a
 higher level at once.
 
 ### CPU overload

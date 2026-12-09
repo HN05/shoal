@@ -47,11 +47,16 @@ fn the_log_line_carries_the_figures_pressure_stands_on() {
             total: 1000,
             available: 70,
         },
+        swap: Some(Memory {
+            total: 2000,
+            available: 1500,
+        }),
         stall: Some(Stall {
             some_avg10: 45.5,
             some_avg60: 12.0,
             full_avg10: 30.25,
         }),
+        swap_ins: None,
         work: Some(WorkMemory::Read {
             memory: Memory {
                 total: 500,
@@ -61,12 +66,31 @@ fn the_log_line_carries_the_figures_pressure_stands_on() {
         }),
         pressure: STALLED,
     };
-    let text = describe(&reading);
+    let text = describe(&reading, Some(120.4));
     for figure in [
         "93.0% in use",
+        "swap 25.0% in use",
+        "120 pages swapped in per second",
         "some 45.50% full 30.25%",
         "80.0% of its limit, no stall reading",
     ] {
         assert!(text.contains(figure), "{figure} missing from {text}");
     }
+}
+
+#[test]
+fn the_log_line_leaves_out_swap_figures_it_did_not_read() {
+    let reading = MemoryReading {
+        memory: Memory {
+            total: 1000,
+            available: 70,
+        },
+        swap: None,
+        stall: None,
+        swap_ins: None,
+        work: None,
+        pressure: STALLED,
+    };
+    let text = describe(&reading, None);
+    assert!(!text.contains("swap"), "{text}");
 }
