@@ -86,7 +86,8 @@ pub enum LimitNews {
     /// What a machine reports now, which replaces what the hub told of it
     /// before.
     Machine(MachineLimits),
-    /// The hub revoked `machine`, or it left, so its reports go.
+    /// The link of `machine` ended, the hub revoked it, or it left, so its
+    /// reports go.
     Dropped { machine: MemberId },
 }
 

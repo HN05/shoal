@@ -550,10 +550,10 @@ hears of.
 
 A key is probed on one machine at a time. A machine counts the last probe any
 machine reported as the key's last attempt, so it probes only once no machine
-probed the key for 10 minutes. It waits a random 0 to 60 seconds before each
-probe and sends it only if it is still due. Two machines whose waits end
-before either hears of the other's probe both send one, which costs one more
-refused request.
+probed the key for 10 minutes. While another machine is in reach, it waits a
+random 0 to 60 seconds before each probe and sends it only if it is still due.
+Two machines whose waits end before either hears of the other's probe both
+send one, which costs one more refused request.
 
 ## Requests across machines
 

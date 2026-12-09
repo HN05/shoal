@@ -39,8 +39,7 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
             Ok(Pass { due, unknown }) => {
                 agents.learn_proxy_accounts(unknown).await;
                 for chosen in due {
-                    let delay = super::probes::probe_delay(crate::turn_retry::spread());
-                    tokio::time::sleep(delay).await;
+                    tokio::time::sleep(agents.probe_delay()).await;
                     // Another machine of the hub may have probed meanwhile.
                     if agents.still_due(&chosen, UnixTime::now()) {
                         agents.probe(chosen).await;
@@ -72,6 +71,16 @@ impl Agents {
         let limits = self.upstream_limits.lock().unwrap();
         let due = choice::due(&limits, chosen, now);
         Ok(Pass { due, unknown })
+    }
+
+    /// The wait before a due probe goes: a random spread while another
+    /// machine of the hub may probe the same key, and none otherwise.
+    fn probe_delay(&self) -> Duration {
+        let alone = self.shared_limits.elsewhere().borrow().is_empty();
+        match alone {
+            true => Duration::ZERO,
+            false => super::probes::probe_delay(crate::turn_retry::spread()),
+        }
     }
 
     /// Whether the probe `chosen` is still due at `now`.
