@@ -120,3 +120,34 @@ async fn a_scoped_snapshot_holds_the_users_alerts_as_notifications_allows() {
     assert_eq!(users_alerts_seen(&manager, &below).await, 0);
     assert_eq!(users_alerts_seen(&manager, Caller::root()).await, 1);
 }
+
+/// A scoped snapshot holds the spaces its caller reads, a sibling among
+/// them, but only the threads of the spaces it controls.
+#[tokio::test]
+async fn a_scoped_snapshot_holds_a_read_sibling_but_not_its_threads() {
+    use crate::daemon::{scope::Caller, test_support};
+
+    let (_temp, manager) = test_support::manager().await;
+    let own = test_support::chat(&manager, "own", "chat", None, None).await;
+    let sibling = test_support::chat(&manager, "sibling", "chat", None, None).await;
+    test_support::ask(&manager, &sibling.id, "Which database?").await;
+    let topics = snapshot::Topics::new(&[Topic::Spaces, Topic::Threads], None);
+    let follows = open_items::OpenItemFollows::default();
+    let taken = async |caller: &Caller| {
+        let records = (snapshot::take(&manager, caller, &topics, &follows))
+            .await
+            .unwrap();
+        let spaces = (records.values()).any(
+            |(record, _)| matches!(record, Record::Space(space) if space.space.id == sibling.id),
+        );
+        let threads = (records.values()).any(
+            |(record, _)| matches!(record, Record::Thread(thread) if thread.space_id == sibling.id),
+        );
+        (spaces, threads)
+    };
+    assert_eq!(
+        taken(&Caller::of_space(own.id.clone())).await,
+        (true, false)
+    );
+    assert_eq!(taken(Caller::root()).await, (true, true));
+}
