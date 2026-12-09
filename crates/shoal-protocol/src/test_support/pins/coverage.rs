@@ -12,8 +12,6 @@ use serde_json::{Map, Value};
 
 use super::shape::Shape;
 
-/// Check that `samples` take every part of `shape`'s schema, naming those
-/// none takes.
 pub(super) fn check(shape: &Shape, samples: &[Value]) -> Result<()> {
     let mut parts = Parts::default();
     parts.collect(shape, "#", shape.root());
@@ -41,13 +39,9 @@ pub(super) fn check(shape: &Shape, samples: &[Value]) -> Result<()> {
 /// samples cover a type once wherever it appears.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum Part {
-    /// A value an `enum` lists, as JSON text.
     Value { at: String, value: String },
-    /// A branch of a `oneOf` or `anyOf`, with what tells it apart.
     Branch { at: String, label: String },
-    /// An optional property, given.
     Present { at: String, property: String },
-    /// An optional property, left out.
     Absent { at: String, property: String },
 }
 
@@ -62,11 +56,9 @@ impl fmt::Display for Part {
     }
 }
 
-/// Every part of a schema, from walking it.
 #[derive(Default)]
 struct Parts {
     parts: BTreeSet<Part>,
-    /// The `$ref`s already walked, which a recursive type reaches again.
     references: HashSet<String>,
 }
 
@@ -110,7 +102,6 @@ impl Parts {
     }
 }
 
-/// The parts that samples take, from walking each through the schema.
 struct Taken<'a> {
     shape: &'a Shape,
     parts: HashSet<Part>,
@@ -165,12 +156,10 @@ impl Taken<'_> {
     }
 }
 
-/// The subschema `schema`'s `$ref` names, with where it lies.
 fn reference<'a>(shape: &'a Shape, schema: &'a Map<String, Value>) -> Option<(&'a str, &'a Value)> {
     shape.resolve(schema.get("$ref")?.as_str()?)
 }
 
-/// The values of `schema`'s `enum`, when it lists a choice of them.
 fn listed(schema: &Map<String, Value>) -> Option<&Vec<Value>> {
     schema
         .get("enum")?
@@ -178,7 +167,6 @@ fn listed(schema: &Map<String, Value>) -> Option<&Vec<Value>> {
         .filter(|values| values.len() > 1)
 }
 
-/// The branches of `schema`'s `oneOf` and `anyOf`, each with where it lies.
 fn branches<'a>(at: &str, schema: &'a Map<String, Value>) -> Vec<(String, &'a Value)> {
     ["oneOf", "anyOf"]
         .into_iter()
@@ -208,9 +196,6 @@ fn branch_part(at: &str, branch: &Value) -> Part {
     }
 }
 
-/// What tells `branch` apart from its siblings, as a reader finds it: the
-/// type it refers to, its tag's value, the properties it requires, or its
-/// type.
 fn label(branch: &Value) -> String {
     if let Some(reference) = branch.get("$ref").and_then(Value::as_str) {
         return reference.to_owned();
@@ -253,7 +238,6 @@ fn required(schema: &Map<String, Value>) -> HashSet<&str> {
         .collect()
 }
 
-/// The parts an optional property at `at` adds: present, then absent.
 fn optional(at: &str, property: &str) -> [Part; 2] {
     let (at, property) = (at.to_owned(), property.to_owned());
     [
@@ -272,8 +256,6 @@ fn property_at(at: &str, property: &str) -> String {
     )
 }
 
-/// The subschemas of what `schema` contains: its array's items and its map's
-/// values beyond the named properties.
 fn contained<'a>(at: &str, schema: &'a Map<String, Value>) -> Vec<(String, &'a Value)> {
     let prefix = indexed(at, schema, "prefixItems");
     let single = ["items", "additionalProperties"]
@@ -282,8 +264,6 @@ fn contained<'a>(at: &str, schema: &'a Map<String, Value>) -> Vec<(String, &'a V
     prefix.into_iter().chain(single).collect()
 }
 
-/// Each value `value` contains, with the subschema of `schema` it is checked
-/// against and where that lies.
 fn contained_values<'a>(
     at: &str,
     schema: &'a Map<String, Value>,

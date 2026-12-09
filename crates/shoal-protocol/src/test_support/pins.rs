@@ -1,6 +1,3 @@
-//! Pins of a type's JSON shape: its schema and samples of its values,
-//! compared with golden files, by default in the testing package's
-//! `tests/pins`.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -22,7 +19,6 @@ mod shape;
 #[cfg(test)]
 mod tests;
 
-/// The variable that has [`pin`] write its golden files anew.
 pub const WRITE_PINS: &str = "SHOAL_WRITE_PINS";
 
 /// Pin `T`'s JSON shape as `name`, which may hold `/`: its schema in
@@ -34,8 +30,6 @@ pub fn pin<T: JsonSchema + Serialize + DeserializeOwned>(name: &str, samples: &[
     Pins::of_package()?.check(name, samples)
 }
 
-/// [`pin`] `T` as `name` with its golden files in `dir`, such as a
-/// directory of a package the testing one depends on.
 pub fn pin_in<T: JsonSchema + Serialize + DeserializeOwned>(
     dir: &Path,
     name: &str,
@@ -44,7 +38,6 @@ pub fn pin_in<T: JsonSchema + Serialize + DeserializeOwned>(
     Pins::in_dir(dir.to_owned()).check(name, samples)
 }
 
-/// Where golden files live, and whether they are written anew.
 struct Pins {
     dir: PathBuf,
     write: bool,
@@ -81,7 +74,6 @@ impl Pins {
         self.golden(&format!("{name}.samples.json"), &Value::Array(samples))
     }
 
-    /// Compare `value` with the golden file `file`, or write it there.
     fn golden(&self, file: &str, value: &Value) -> Result<()> {
         let path = self.dir.join(file);
         match self.write {
@@ -120,7 +112,6 @@ fn encoded<T: Serialize>(samples: &[T]) -> Result<Vec<Value>> {
         .collect::<serde_json::Result<_>>()?)
 }
 
-/// Check that each sample decodes as `T` and encodes back to itself.
 fn read_back<T: Serialize + DeserializeOwned>(samples: &[Value]) -> Result<()> {
     for (index, sample) in samples.iter().enumerate() {
         let decoded = T::deserialize(sample)
@@ -166,8 +157,6 @@ fn write_golden(path: &Path, value: &Value) -> Result<()> {
     fs::write(path, text).with_context(|| format!("write {}", path.display()))
 }
 
-/// The JSON pointer of the first place where `found` differs from
-/// `pinned`, in key order, or `None` when they are equal.
 fn first_difference(pinned: &Value, found: &Value, at: String) -> Option<String> {
     match (pinned, found) {
         (Value::Object(pinned), Value::Object(found)) => {

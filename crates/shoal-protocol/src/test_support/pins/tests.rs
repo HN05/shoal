@@ -10,7 +10,6 @@ enum Kind {
     Pr,
 }
 
-/// An item, as these tests pin it.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Item {
     name: String,
@@ -19,7 +18,6 @@ struct Item {
     note: Option<String>,
 }
 
-/// [`Item`] and [`Kind`] after a change to their shape, under the same names.
 mod changed {
     use super::*;
 
@@ -50,7 +48,6 @@ mod changed {
         pub note: Option<String>,
     }
 
-    /// [`super::Item`] with its `name` field renamed.
     #[derive(Serialize, Deserialize, JsonSchema)]
     #[schemars(rename = "Item")]
     pub struct Renamed {
@@ -69,7 +66,6 @@ fn item(kind: Kind, note: Option<&str>) -> Item {
     }
 }
 
-/// Samples that take every part of [`Item`]'s schema.
 fn covering() -> [Item; 2] {
     [item(Kind::Issue, Some("seen")), item(Kind::Pr, None)]
 }
@@ -81,14 +77,12 @@ fn pins(dir: &Path, write: bool) -> Pins {
     }
 }
 
-/// A directory holding [`Item`]'s pins, written from [`covering`].
 fn pinned() -> Result<tempfile::TempDir> {
     let dir = tempfile::tempdir()?;
     pins(dir.path(), true).check("items/item", &covering())?;
     Ok(dir)
 }
 
-/// The error `pins` gives for `samples` of `T` pinned as [`Item`] was.
 fn failure<T: JsonSchema + Serialize + DeserializeOwned>(dir: &Path, samples: &[T]) -> String {
     match pins(dir, false).check("items/item", samples) {
         Ok(()) => panic!("the pin passed"),
@@ -173,7 +167,6 @@ fn a_variant_no_sample_takes_fails_by_its_value() -> Result<()> {
     Ok(())
 }
 
-/// Variants that carry data, which the schema tells apart by branch.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum Target {
@@ -206,7 +199,6 @@ fn an_optional_field_every_sample_gives_fails_as_never_absent() -> Result<()> {
 }
 
 shoal_states::open_enum! {
-    /// Known names, and any other kept as it is.
     Outcome {
         Deleted => "deleted",
         Kept => "kept",
@@ -225,7 +217,6 @@ fn an_open_enum_needs_a_sample_of_another_name() -> Result<()> {
     pins(dir.path(), true).check("outcome", &[Outcome::Deleted, Outcome::Kept, unknown])
 }
 
-/// A field that writes but never reads, so its value does not survive.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Lossy {
     #[serde(skip_deserializing)]
@@ -243,7 +234,6 @@ fn a_sample_that_reads_back_as_other_json_fails() -> Result<()> {
     Ok(())
 }
 
-/// A setting serde leaves out at its default, as many records keep one.
 #[derive(Serialize, Deserialize, JsonSchema, Default, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Reach {

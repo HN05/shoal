@@ -1,5 +1,3 @@
-//! Sample spaces in each state that lists, status and the inbox show, each
-//! built from the snapshot of records its state derives from.
 use std::path::Path;
 
 use crate::model::{AgentStatus, Asleep, QueueEntry, ReviewMark, Space, Workspace};
@@ -8,16 +6,12 @@ use crate::space_state::{AgentRecords, PendingStart, SpaceSnapshot, SpaceState, 
 use crate::state::{AgentState, BlockerKind, ExecutionState, QueueState, Sleep, WorkspaceState};
 use crate::time::UnixTime;
 
-/// A space in one state, with what a list reads beside its record.
 pub struct Sample {
-    /// What the sample shows, which is also the space's name.
     pub name: &'static str,
     pub space: Space,
-    /// The agent queued to start in it.
     pub queued: Option<QueueEntry>,
 }
 
-/// One space in each state, numbered from 1 in order.
 pub fn samples() -> Vec<Sample> {
     let workspaces = [
         ("preparing", workspace(WorkspaceState::Preparing)),
@@ -75,7 +69,6 @@ pub fn samples() -> Vec<Sample> {
         .collect()
 }
 
-/// The workspaces and the chats of `samples`, each in their order.
 pub fn spaces(samples: &[Sample]) -> (Vec<Workspace>, Vec<Space>) {
     let (mut workspaces, mut chats) = (Vec::new(), Vec::new());
     for sample in samples {
@@ -87,7 +80,6 @@ pub fn spaces(samples: &[Sample]) -> (Vec<Workspace>, Vec<Space>) {
     (workspaces, chats)
 }
 
-/// A ready workspace whose running agent reports `turn`.
 pub fn running(turn: Option<AgentState>) -> SpaceSnapshot {
     let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);
     snapshot.agent.executions = vec![ExecutionState::Running];
@@ -95,7 +87,6 @@ pub fn running(turn: Option<AgentState>) -> SpaceSnapshot {
     snapshot
 }
 
-/// A chat whose agent runs when `runs` says, with nothing else recorded.
 pub fn chat(runs: bool) -> SpaceSnapshot {
     let mut snapshot = SpaceSnapshot::chat();
     if runs {
@@ -104,27 +95,22 @@ pub fn chat(runs: bool) -> SpaceSnapshot {
     snapshot
 }
 
-/// A ready workspace with a stopped agent's record saved.
 pub fn stopped() -> SpaceSnapshot {
     let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);
     snapshot.agent.recovery = true;
     snapshot
 }
 
-/// `snapshot` with `shoal done` recorded.
 pub fn done(mut snapshot: SpaceSnapshot) -> SpaceSnapshot {
     snapshot.completion = Some(super::completion());
     snapshot
 }
 
-/// What a sample records: the snapshot its state derives from, and what its
-/// record holds beside the state.
 #[derive(Clone)]
 struct Recorded {
     snapshot: SpaceSnapshot,
     marked: bool,
     sleep: Option<Sleep>,
-    /// The turn of the coordinator's agent that does its work.
     coordinator: Option<AgentState>,
 }
 
@@ -155,8 +141,6 @@ impl Recorded {
         }
     }
 
-    /// The space `name`, numbered `number`, with its record's fields as the
-    /// snapshot gives them.
     fn sample(self, name: &'static str, number: usize) -> Sample {
         let snapshot = &self.snapshot;
         let agent = &snapshot.agent;
@@ -206,8 +190,6 @@ fn workspace(state: WorkspaceState) -> Recorded {
     recorded(SpaceSnapshot::workspace(state))
 }
 
-/// A ready workspace whose agent's executions are in `state`, with no turn
-/// reported.
 fn executions(state: ExecutionState) -> Recorded {
     let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);
     snapshot.agent.executions = vec![state];
@@ -225,21 +207,17 @@ fn chat_working(turn: AgentState) -> Recorded {
     recorded(snapshot)
 }
 
-/// `snapshot`'s space with a stopped agent's record saved.
 fn saved(mut snapshot: SpaceSnapshot) -> Recorded {
     snapshot.agent.recovery = true;
     recorded(snapshot)
 }
 
-/// `snapshot`'s space with an agent Shoal stopped and restores on its own.
 fn asleep(mut snapshot: SpaceSnapshot) -> Recorded {
     snapshot.agent.recovery = true;
     snapshot.agent.asleep = Some(Asleep::new(crate::agent_ends::EndCause::IdleSleep, true));
     recorded(snapshot)
 }
 
-/// A ready workspace with no agent of its own, below a coordinator whose
-/// running agent reports `turn`.
 fn coordinated(turn: AgentState) -> Recorded {
     let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);
     snapshot.claims.above = vec![AgentRecords {
@@ -253,7 +231,6 @@ fn coordinated(turn: AgentState) -> Recorded {
     }
 }
 
-/// A ready workspace whose agent's launch is `state` in the queue.
 fn queued(state: QueueState) -> Recorded {
     let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);
     snapshot.agent.queued = Some(PendingStart {

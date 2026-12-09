@@ -1,6 +1,5 @@
 use super::{AgentStart, Capacity, Demand, Exclusive, Lifetime, Registered, Request};
 
-/// A capacity that registers each of `repositories` with its demand.
 fn serving(repositories: &[(&str, Demand)]) -> Capacity {
     Capacity {
         repositories: (repositories.iter())

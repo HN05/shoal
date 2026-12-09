@@ -1,5 +1,3 @@
-//! A schema that validates a value against any of its subschemas, by the
-//! JSON pointer of where it lies in the schema.
 use std::{
     cell::RefCell,
     collections::{HashMap, hash_map::Entry},
@@ -36,13 +34,11 @@ impl Shape {
         &self.schema
     }
 
-    /// The subschema a `$ref` of the schema names, with where it lies.
     pub(super) fn resolve<'a>(&'a self, reference: &'a str) -> Option<(&'a str, &'a Value)> {
         let pointer = reference.strip_prefix('#')?;
         Some((reference, self.schema.pointer(pointer)?))
     }
 
-    /// Check that every sample matches the whole schema.
     pub(super) fn matched_by(&self, samples: &[Value]) -> Result<()> {
         self.with_validator("#", |validator| {
             for (index, sample) in samples.iter().enumerate() {
@@ -57,8 +53,6 @@ impl Shape {
         })?
     }
 
-    /// Whether `value` matches the subschema at `at`, a pointer such as
-    /// `#/$defs/State/oneOf/1`.
     pub(super) fn matches(&self, at: &str, value: &Value) -> Result<bool> {
         self.with_validator(at, |validator| validator.is_valid(value))
     }

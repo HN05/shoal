@@ -1,5 +1,3 @@
-//! Values other crates' tests build their spaces from, and the pins of
-//! types' JSON shapes.
 use std::path::Path;
 
 use crate::model::{Completion, Space, Workspace};
@@ -10,13 +8,10 @@ pub mod generators;
 pub mod pins;
 pub mod states;
 
-/// The step numbered `number`, as `shoal progress` shows it.
 pub fn step_number(number: usize) -> StepNumber {
     number.to_string().parse().unwrap()
 }
 
-/// A ready workspace `id` of the repository `repository` on the branch
-/// `branch`, with its worktree at `path`.
 pub fn workspace(id: &str, repository: &str, branch: &str, path: &Path) -> Workspace {
     serde_json::from_value(serde_json::json!({
         "id": id,
@@ -42,7 +37,6 @@ pub fn workspace(id: &str, repository: &str, branch: &str, path: &Path) -> Works
     .unwrap()
 }
 
-/// What `shoal done` records at the commit `abc`, which asks for cleanup.
 pub fn completion() -> Completion {
     Completion {
         head: "abc".into(),
@@ -54,7 +48,6 @@ pub fn completion() -> Completion {
     }
 }
 
-/// `space` with what [`completion`] records, in its record and its state.
 pub fn finish<W: crate::model::RepositoryPart>(space: &mut crate::model::Space<W>) {
     let completion = completion();
     space.space_state.work.done = Some(crate::space_state::Done {
@@ -65,13 +58,10 @@ pub fn finish<W: crate::model::RepositoryPart>(space: &mut crate::model::Space<W
     space.completion = Some(completion);
 }
 
-/// The space `workspace` is.
 pub fn space(workspace: &Workspace) -> Space {
     Space::from(workspace.clone())
 }
 
-/// The chat `id` in `mode` at `path`, the checkout of the repository
-/// `repository` or else the `root_dir` of a chat without one.
 pub fn chat(id: &str, repository: Option<&str>, mode: &str, path: &Path) -> crate::model::Space {
     let workdir = match repository {
         Some(_) => "checkout",
@@ -90,8 +80,6 @@ pub fn chat(id: &str, repository: Option<&str>, mode: &str, path: &Path) -> crat
     .unwrap()
 }
 
-/// The repository `id` registered at its checkout `path`, its workspaces in
-/// the directory above.
 pub fn repository(id: &str, path: &Path) -> crate::model::Repository {
     serde_json::from_value(serde_json::json!({
         "id": id,
@@ -104,8 +92,6 @@ pub fn repository(id: &str, path: &Path) -> crate::model::Repository {
     .unwrap()
 }
 
-/// The running execution `id` of the space `space`, which registered nothing
-/// of its processes or agent.
 pub fn execution(id: &str, space: &str) -> crate::model::Execution {
     serde_json::from_value(serde_json::json!({
         "id": id,
@@ -118,8 +104,6 @@ pub fn execution(id: &str, space: &str) -> crate::model::Execution {
     .unwrap()
 }
 
-/// The event `event` of the workspace `id`, named `name`, with its worktree
-/// at `path` and without a repository, branch, cause or error.
 pub fn workspace_event(
     id: &str,
     name: &str,
@@ -140,8 +124,6 @@ pub fn workspace_event(
     }
 }
 
-/// Launches that together take every part of a launch's shape, for the pins
-/// of the records that nest one.
 pub fn launches() -> Vec<crate::launches::Launch> {
     let narrowings = permission_narrowings();
     let commit = "0123456789abcdef0123456789abcdef01234567";
@@ -192,8 +174,6 @@ pub fn launches() -> Vec<crate::launches::Launch> {
         .collect()
 }
 
-/// `--permission` narrowings that together take every key and value, each
-/// key both set and left out, for the pins of the records that nest one.
 pub fn permission_narrowings() -> Vec<serde_json::Value> {
     vec![
         serde_json::json!({
@@ -215,8 +195,6 @@ pub fn permission_narrowings() -> Vec<serde_json::Value> {
     ]
 }
 
-/// A pooled start of a new space `space`, numbered `number`, that the
-/// machine `caller` sent at `priority` when it queued it at `queued_at`.
 pub fn pooled_task(
     space: &str,
     number: u32,

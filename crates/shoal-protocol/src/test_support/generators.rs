@@ -1,6 +1,3 @@
-//! Generators of the protocol's values for the property tests of crates
-//! that use this one. Their flags, lists and options shrink towards false,
-//! empty and none.
 use proptest::{collection::vec, option, prelude::*};
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_refs::test_support::commit;
@@ -15,7 +12,6 @@ use crate::{
     state::WorkspaceState,
 };
 
-/// Any completion, with a few files handed back at most.
 pub fn completion() -> impl Strategy<Value = Completion> {
     let results = vec(handed_back(), 0..4);
     let texts = (option::of(line()), option::of(line()));
@@ -31,7 +27,6 @@ pub fn completion() -> impl Strategy<Value = Completion> {
     )
 }
 
-/// Any frame a viewer sends.
 pub fn to_session() -> impl Strategy<Value = ToSession> {
     let size = any::<(u16, u16)>().prop_map(|(rows, columns)| TerminalSize { rows, columns });
     prop_oneof![
@@ -40,7 +35,6 @@ pub fn to_session() -> impl Strategy<Value = ToSession> {
     ]
 }
 
-/// Any frame an attach's machine sends, the session it chose in any host.
 pub fn from_session() -> impl Strategy<Value = FromSession> {
     let host = proptest::sample::select(HostName::ALL);
     let chosen = (line(), host, line()).prop_map(|(name, host, place)| ChosenSession {
@@ -55,7 +49,6 @@ pub fn from_session() -> impl Strategy<Value = FromSession> {
     ]
 }
 
-/// The number of a thread or approval request of any space.
 pub fn item_number() -> impl Strategy<Value = ItemNumber> {
     (any::<u32>(), any::<u32>()).prop_map(|(space, item)| ItemNumber {
         space: SpaceNumber::new(space),
@@ -63,9 +56,6 @@ pub fn item_number() -> impl Strategy<Value = ItemNumber> {
     })
 }
 
-/// Any space of the four a record holds: one without a repository, one in a
-/// repository without a worktree, a task's space, and one with a worktree,
-/// on a branch or at a commit, in any state.
 pub fn space() -> impl Strategy<Value = Space> {
     let path = std::path::Path::new("/work/space");
     prop_oneof![
@@ -80,7 +70,6 @@ pub fn space() -> impl Strategy<Value = Space> {
     ]
 }
 
-/// A space with a worktree, whose head, state and setup vary.
 fn worktree_space() -> impl Strategy<Value = Space> {
     let head = prop_oneof![
         "[a-z]{1,8}".prop_map(|branch| Head::Branch(branch.as_str().into())),
@@ -104,7 +93,6 @@ fn worktree_space() -> impl Strategy<Value = Space> {
     })
 }
 
-/// Any status of an approval request.
 pub fn decision_status() -> impl Strategy<Value = DecisionStatus> {
     prop_oneof![
         Just(DecisionStatus::Pending),
@@ -115,7 +103,6 @@ pub fn decision_status() -> impl Strategy<Value = DecisionStatus> {
     ]
 }
 
-/// What a merge or an unmerge request binds.
 pub fn merge_binding() -> impl Strategy<Value = Specification> {
     prop_oneof![
         merge_specification().prop_map(Specification::Merge),
@@ -166,7 +153,6 @@ fn handed_back() -> impl Strategy<Value = HandedBack> {
     (any::<i64>(), line()).prop_map(|(id, name)| HandedBack { id, name })
 }
 
-/// Printable ASCII, short enough to read in a failure.
 fn line() -> impl Strategy<Value = String> {
     "[ -~]{0,24}"
 }

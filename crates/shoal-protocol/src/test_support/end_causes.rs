@@ -1,8 +1,5 @@
-//! A cause of each kind, which the pins of every record that keeps one take
-//! as samples.
 use crate::agent_ends::{EndCause, EndingSignal, Load, SessionEnd, SignalTarget};
 
-/// One cause of each kind, with each value of the sets they carry.
 pub fn samples() -> Vec<EndCause> {
     let signal = |signal, reached| EndCause::Signal(SessionEnd { signal, reached });
     vec![
