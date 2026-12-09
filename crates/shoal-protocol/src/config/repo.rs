@@ -1,10 +1,8 @@
-//! The repository config's types that requests, records and output carry.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use shoal_states::states;
 
-/// Display uses human-readable layer labels rather than the snake_case JSON names.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConfigLayer {
@@ -16,7 +14,6 @@ pub enum ConfigLayer {
 }
 
 impl ConfigLayer {
-    /// Whether the repository sets this layer, rather than the machine.
     pub fn is_repository(self) -> bool {
         matches!(self, Self::WorktreeFile | Self::LocalConfig)
     }

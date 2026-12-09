@@ -1,4 +1,3 @@
-//! An edit of a config file, which a request carries.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

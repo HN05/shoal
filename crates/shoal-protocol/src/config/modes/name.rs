@@ -1,9 +1,7 @@
-//! A mode's name: one of Shoal's built-in modes or one config defines. The
-//! set is open, so any name loads, and resolving it against config decides
-//! whether a mode of that name exists.
+//! The set of mode names is open, so any name loads, and resolving it
+//! against config decides whether a mode of that name exists.
 use std::borrow::Cow;
 
-/// The name of a mode, as config, records and the protocol spell it.
 #[derive(
     Debug,
     Clone,
@@ -20,39 +18,17 @@ use std::borrow::Cow;
 pub struct ModeName(Cow<'static, str>);
 
 impl ModeName {
-    /// The mode `shoal start` uses without `--mode`.
     pub const DEFAULT: Self = Self::built_in("worker");
-    /// The mode a chat starts in without `--mode`.
     pub const CHAT: Self = Self::built_in("chat");
-    /// The mode whose `--issue` without a value offers the issues that need
-    /// a plan.
     pub const PLAN: Self = Self::built_in("plan");
-    /// The mode of a chat that carries out an issue through agents for its
-    /// sub-issues.
     pub const COORDINATE: Self = Self::built_in("coordinate");
-    /// The mode of a chat without a repository that manages every space.
     pub const ORCHESTRATE: Self = Self::built_in("orchestrate");
-    /// The mode of a reviewer: an agent that reviews the work of the space
-    /// above it, in a workspace at the commit it reviews, which
-    /// `shoal review request` starts or wakes.
     pub const REVIEW: Self = Self::built_in("review");
-    /// The mode of an auditor, which reads the code at a commit and opens
-    /// issues for what it finds.
     pub const AUDIT: Self = Self::built_in("audit");
-    /// The mode in which an agent writes Shoal's config, which `shoal repo
-    /// setup` and `shoal config setup` start. It adds instructions of its own
-    /// to the rules of the base mode `shoal-core`'s `setup_base` picks.
     pub const SETUP: Self = Self::built_in("setup");
-    /// The mode of space 0, the root of the space tree, which stands for the
-    /// user. It holds every permission at `direct`, and no agent starts in
-    /// it.
     pub const ROOT: Self = Self::built_in("root");
-    /// The mode of the system space, which holds the work the machine
-    /// starts by itself. It holds every permission at `deny`, and no agent
-    /// starts in it.
     pub const SYSTEM: Self = Self::built_in("system");
 
-    /// The mode of the built-in space `space`; none for any other space.
     pub fn of_built_in(space: &shoal_ids::space_ids::SpaceId) -> Option<Self> {
         match space.as_str() {
             shoal_ids::space_ids::SpaceId::ROOT => Some(Self::ROOT),
@@ -61,8 +37,6 @@ impl ModeName {
         }
     }
 
-    /// Whether it is a built-in space's mode, which config cannot change
-    /// and no agent starts in.
     pub fn is_built_in_space_mode(&self) -> bool {
         *self == Self::ROOT || *self == Self::SYSTEM
     }

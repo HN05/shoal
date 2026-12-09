@@ -1,10 +1,7 @@
-//! The hooks a repository configures: their config keys, and the directory
-//! each runs in.
 use std::path::Path;
 
 use anyhow::{Result, ensure};
 
-/// The directory used both to resolve a hook's executable and to run it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookDirectory {
     Worktree,
@@ -20,7 +17,6 @@ impl HookDirectory {
     }
 }
 
-// Keep the config key, environment name and directory in one table.
 macro_rules! hook_kinds {
     ($($kind:ident => ($key:literal, $name:literal, $directory:ident)),+ $(,)?) => {
         shoal_states::states!(HookKind { $($kind => $name),+ });

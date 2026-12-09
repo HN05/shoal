@@ -12,19 +12,15 @@ use super::repo::ConfigLayer as Layer;
 
 pub use shoal_config_derive::Options;
 
-/// A config struct as one layer writes it, and its resolved form.
 pub trait Options: Default + Clone {
     type Resolved;
 
-    /// The lowest layer: the built-in defaults.
     fn built_in() -> Self;
 
     /// Layer `top` over `self`: an option `top` sets wins, an omitted one
     /// falls through, and a named entry replaces the one below it whole.
     fn merge(&mut self, top: Self, merge: Merge);
 
-    /// The merged layers as settings; fails for an option without a value
-    /// that needs one. `prefix` is this struct's key.
     fn resolve(self, prefix: &str) -> Result<Self::Resolved>;
 
     /// Every option with its value and the layer that supplied it, from
@@ -35,20 +31,15 @@ pub trait Options: Default + Clone {
 /// Which layers a merge combines; only templates tell them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Merge {
-    /// Layers of one level: the repository's, or the global and built-in.
     SameLevel,
-    /// The repository's layers over the global ones, which a repository
-    /// template adds to.
     RepositoryOverGlobal,
 }
 
-/// One effective value and the layer that supplied it.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Entry {
     pub key: String,
     pub value: Value,
     pub layer: Layer,
-    /// The Markdown file the layer read a template from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
 }
@@ -95,7 +86,6 @@ fn append_template(base: Option<String>, addition: Option<String>) -> Option<Str
     }
 }
 
-/// The resolved form of a `named_sections` map.
 pub trait SectionMap {
     type Resolved;
 }
@@ -131,8 +121,6 @@ pub fn resolve_sections<T: Options>(
         .collect()
 }
 
-/// Every option of every entry, each from the highest layer naming the
-/// entry that sets it.
 pub fn section_entries<T: Options>(
     prefix: &str,
     sources: &[(&BTreeMap<String, T>, Layer)],
@@ -154,7 +142,6 @@ pub fn section_entries<T: Options>(
     Ok(())
 }
 
-/// One field of each source.
 pub fn project<'a, S, T>(sources: &[(&'a S, Layer)], field: fn(&S) -> &T) -> Vec<(&'a T, Layer)> {
     sources
         .iter()
@@ -202,7 +189,6 @@ pub fn list_entry<T: Serialize>(
     Ok(())
 }
 
-/// The combined text, reported from the highest layer that adds to it.
 pub fn template_entry(
     key: String,
     sources: &[(&Option<String>, Layer)],
@@ -248,7 +234,6 @@ pub fn named_entries<T: Serialize>(
     Ok(())
 }
 
-/// Each name's entry from the highest layer that has one.
 pub fn winners<'a, T>(
     sources: &[(&'a BTreeMap<String, T>, Layer)],
 ) -> BTreeMap<&'a String, (&'a T, Layer)> {

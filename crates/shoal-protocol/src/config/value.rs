@@ -1,6 +1,3 @@
-//! A setting's value, as written, from a variable of the environment, or
-//! from a command's standard output, on this machine or another of its hub.
-//! Shoal's own code reads it.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -20,7 +17,6 @@ pub enum Value {
     },
     Cmd {
         cmd: Vec<String>,
-        /// The machine of the hub that runs the command, by name or ID.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on: Option<String>,
     },
@@ -41,13 +37,10 @@ impl std::fmt::Debug for Value {
 }
 
 impl Value {
-    /// Whether reading the value runs a command, which takes as long as the
-    /// command does.
     pub fn runs_command(&self) -> bool {
         matches!(self, Self::Cmd { .. })
     }
 
-    /// The machine whose command prints the value, for one `on` names.
     pub fn on(&self) -> Option<&str> {
         match self {
             Self::Cmd { on, .. } => on.as_deref(),
@@ -70,19 +63,16 @@ impl Value {
     }
 }
 
-/// A setting whose value a process asks its daemon for, as one it cannot
-/// read itself.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ValueKey {
-    /// `[secrets.NAME]`'s value, which the caller's launch resolved as
-    /// `source`.
     Secret {
         name: String,
         source: crate::approvals::SecretSpecification,
     },
-    /// The key of the `[machine.proxies]` entry whose `key` is `key`.
-    ProxyKey { key: Value },
+    ProxyKey {
+        key: Value,
+    },
 }
 
 /// The value the daemon read for a [`ValueKey`], which never shows in what
