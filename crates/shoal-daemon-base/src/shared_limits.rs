@@ -14,9 +14,8 @@ pub type Elsewhere = BTreeMap<MemberId, MachineLimits>;
 pub struct SharedLimits {
     /// What this machine reports now.
     reported: watch::Sender<LimitsReport>,
-    /// What the hub last told of the other machines. It outlives the link,
-    /// so a machine whose link is down keeps what it last heard, until it
-    /// leaves the hub.
+    /// What the hub last told of the other machines, while the link that
+    /// brought it is open.
     elsewhere: watch::Sender<Elsewhere>,
 }
 
@@ -61,8 +60,8 @@ impl SharedLimits {
         });
     }
 
-    /// Forget what the hub told of the other machines, once this machine
-    /// is in no hub.
+    /// Forget what the hub told of the other machines, once the link that
+    /// brought it ends or this machine is in no hub.
     pub fn forget_others(&self) {
         self.elsewhere.send_if_modified(|elsewhere| {
             let had = !elsewhere.is_empty();

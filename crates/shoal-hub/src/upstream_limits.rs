@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
+use shoal_daemon_base::shared_limits::SharedLimits;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{link::Call, upstream_limits::LimitNews};
 use tokio::sync::broadcast::error::RecvError;
@@ -24,6 +25,16 @@ pub(crate) mod relay;
 
 use relay::Relay;
 
+/// Forgets the other machines' upstream limits once dropped, as when the
+/// link that brought them ends.
+struct Forgetting<'a>(&'a SharedLimits);
+
+impl Drop for Forgetting<'_> {
+    fn drop(&mut self) {
+        self.0.forget_others();
+    }
+}
+
 impl Hub {
     /// Share this machine's upstream limits over its link for as long as it
     /// stays open, again once [`RETRY`] passes after a failure.
@@ -37,9 +48,13 @@ impl Hub {
     }
 
     /// Follow the other machines' upstream limits and report this
-    /// machine's, whole and then each change, until either fails.
+    /// machine's, whole and then each change, until either fails. This
+    /// machine then forgets the others' limits and acts on its own, since
+    /// it could neither hear of their lifts nor probe a limit only another
+    /// machine met.
     async fn share_limits(&self, calls: &Calls) -> Result<()> {
         let incoming = calls.stream(Call::FollowLimits).await?;
+        let _forgetting = Forgetting(&self.shared_limits);
         tokio::select! {
             taken = self.take_limit_news(incoming) => taken,
             reported = self.report_limits(calls) => reported,

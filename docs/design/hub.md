@@ -532,8 +532,9 @@ of an agent's own login stays on its machine.
   others' agents until the limit's end, which may be days away, and only the
   machine that met a limit keeps a request to probe it with. The others'
   agents then start, and meet the limit themselves if it still stands.
-- A member keeps what it last heard while its own link is down, and goes on
-  probing and lifting by itself. It forgets it once it leaves the hub.
+- A member forgets the other machines' reports once its own link ends, for
+  the same reason, and acts on its own limits until the link opens again
+  and brings them all back.
 
 Each machine merges the reports of a key itself. The newer limit replaces an
 older one, and a limit stands while its end has not passed and no lift came
