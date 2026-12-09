@@ -1,13 +1,11 @@
 //! Tracked executions: launching one detached, its recovery records, and the
 //! terminal it hands its command.
-mod copy_ignored;
 mod detached;
 pub mod recovery;
 mod terminal;
 
 use std::{os::unix::process::ExitStatusExt as _, process::ExitStatus};
 
-pub use copy_ignored::copy_ignored_worker;
 pub use detached::{DetachedExecution, DetachedLaunch, Wrapper, launch_detached, report_launch};
 pub(crate) use terminal::reset_input_modes;
 pub use terminal::{
