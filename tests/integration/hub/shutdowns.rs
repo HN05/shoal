@@ -15,7 +15,7 @@ use super::support::{
 };
 
 /// An agent every machine has, which runs until stopped, and room to admit
-/// it whatever memory the host has.
+/// it whatever disk the host has; the base config turns memory readings off.
 const AGENT: &str = "machine.max_heavy_agents = 4\nmachine.overload.disk.enabled = false\n\
     [agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 

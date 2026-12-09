@@ -35,14 +35,15 @@ use super::{
 /// An agent that runs until its space stops it.
 const AGENT: &str = "[agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
-/// A fixed heavy limit, with no disk reading to hold it back; the base
+/// A heavy limit of two, with no disk reading to hold it back; the base
 /// config already turns memory readings off.
 const HUB_ROOM: &str = "machine.max_heavy_agents = 2\nmachine.overload.disk.enabled = false\n";
 
 /// An intermittent hub with a coordinator workspace in a repository with an
 /// origin, and an always_on server joined to it that registered a clone of
 /// that repository. The hub keeps a heavy slot free whatever memory and
-/// disk the runner has, for lasting work that overflows there.
+/// disk the runner has, since it reads neither, for lasting work that
+/// overflows there.
 struct Machines {
     hub: Base,
     server: Base,
@@ -125,7 +126,8 @@ fn placed(machines: &Machines, args: &[&str]) -> Value {
 
 #[test]
 fn a_heavy_start_goes_to_an_always_on_machine_with_a_free_heavy_slot() {
-    // A fixed limit leaves the slot free whatever memory the runner has.
+    // Without memory readings, the slot stays free whatever memory the
+    // runner has.
     let machines = machines("machine.max_heavy_agents = 2\n");
     let placement = placed(&machines, &["--branch", "child"]);
     assert_eq!(

@@ -21,20 +21,20 @@
 # machine joined to a hub, the hub's.
 # auto_update = true
 
-# Heavy slots: agents of heavy modes that run at once; `dynamic` starts them
+# Heavy slots: agents of heavy modes that run at once. Every value starts them
 # one at a time while measured load stays below the warning thresholds `load`
-# sets. `shoal start` queues the rest and starts them as heavy slots free. Set
-# a number for a fixed limit; 0 starts no heavy agents.
+# sets, and `shoal start` queues the rest. A number also caps how many run;
+# `dynamic` sets no cap, and 0 starts no heavy agents.
 # max_heavy_agents = "dynamic"
 
-# CI jobs the runner runs at once; `dynamic` admits them with agents, one start
-# at a time, while measured load allows. Set a number for a fixed limit; 0
-# takes no jobs.
+# CI jobs the runner runs at once. Every value admits them with agents, one
+# start at a time, while measured load allows. A number also caps how many
+# run; `dynamic` sets no cap, and 0 takes no jobs.
 # max_jobs = "dynamic"
 
 # How hard Shoal may load this machine: "light" for a computer you work on,
 # "balanced", or "full" for one that only runs agents. It sets the default
-# CPU and memory thresholds in [machine.overload] and dynamic agent admission.
+# CPU and memory thresholds in [machine.overload] and agent admission.
 # load = "balanced"
 
 # What the machine does once you walk away, closing its lid or leaving it
