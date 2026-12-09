@@ -4,8 +4,11 @@
 use serde_json::Value;
 use std::{
     fs,
+    net::TcpListener,
+    os::fd::{AsRawFd, BorrowedFd},
+    os::unix::process::CommandExt,
     path::Path,
-    process::{Child, Stdio},
+    process::{Child, Command, Stdio},
 };
 
 use crate::support;
@@ -31,15 +34,21 @@ pub fn install(root: &Path) {
         include_str!("../../fixtures/forge-tls.pem"),
     )
     .unwrap();
-    let port_file = root.join(DIVERSION_PORT);
-    let mut server = support::isolated(root, "python3")
+    // The server serves on a socket that listens before it starts, so the
+    // daemon starts meanwhile, and its first requests wait in the backlog.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let mut command = support::isolated(root, "python3");
+    command
         .arg(root.join("forge.py"))
-        .args(["divert", port_file.to_str().unwrap()])
+        .args(["divert", &listener.as_raw_fd().to_string()])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+        .stderr(Stdio::null());
+    inherit(&mut command, &listener);
+    let mut server = command.spawn().unwrap();
+    drop(listener);
+    fs::write(root.join(DIVERSION_PORT), port.to_string()).unwrap();
     // The server stops once its stdin closes, which the test's exit does:
     // this thread holds it open and reaps the server until then.
     let stdin = server.stdin.take();
@@ -47,8 +56,22 @@ pub fn install(root: &Path) {
         let _open = stdin;
         let _ = server.wait();
     });
-    // A hang guard only: the server writes its port once it listens.
-    support::wait::wait_until("forge server to start", || port_file.exists());
+}
+
+/// Have `command`'s process inherit `listener` under its own descriptor
+/// number, which this process and its other children keep closed on exec.
+fn inherit(command: &mut Command, listener: &TcpListener) {
+    let descriptor = listener.as_raw_fd();
+    // SAFETY: the hook makes one system call, which is async-signal-safe,
+    // and allocates nothing. The descriptor stays open until the spawn
+    // returns, since `listener` outlives it.
+    unsafe {
+        command.pre_exec(move || {
+            let listening = BorrowedFd::borrow_raw(descriptor);
+            rustix::io::fcntl_setfd(listening, rustix::io::FdFlags::empty())?;
+            Ok(())
+        });
+    }
 }
 
 /// The URL of the server that stands in for every remote forge in `root`,

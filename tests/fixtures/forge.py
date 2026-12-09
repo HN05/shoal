@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """A scripted forge for tests: a Forgejo API server with
 `serve <port-file>`, over HTTPS with `serve <port-file> <pem>`, `pem`
-holding its key and certificate, or with `divert <port-file>` the server a
-test daemon sends every other forge's requests to, naming each request's
-URL in X-Diverted-From. That one exits once its stdin closes, which it does
-when the test that started it ends.
+holding its key and certificate, or with `divert <fd>` the server a test
+daemon sends every other forge's requests to, naming each request's URL in
+X-Diverted-From. That one serves on the listening socket it inherits as
+file descriptor `fd`, whose port the test knows before the server starts,
+and exits once its stdin closes, which it does when the test that started
+it ends.
 
 Responses come from $HOME/forge/responses.json, keyed by "METHOD endpoint",
 the endpoint relative to the forge's API root, or the whole URL outside one.
@@ -185,10 +187,11 @@ def raw_file(url, kind, data):
     return {"file": query.get("name", [""])[0], "type": kind, "bytes": len(data)}
 
 
-def serve(port_file, pem=None, until_stdin_closes=False):
+def serve(port_file, pem=None, until_stdin_closes=False, listening=None):
     """Serve the scripted Forgejo API on a loopback port, written to
-    `port_file` once it listens, over HTTPS with the key and certificate in
-    `pem` when given, until its stdin closes when `until_stdin_closes`."""
+    `port_file` once it listens, or on the socket `listening` when given,
+    over HTTPS with the key and certificate in `pem` when given, until its
+    stdin closes when `until_stdin_closes`."""
 
     class Handler(BaseHTTPRequestHandler):
         def handle_request(self):
@@ -245,16 +248,24 @@ def serve(port_file, pem=None, until_stdin_closes=False):
         def log_message(self, *args):
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    if listening is None:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    else:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler, bind_and_activate=False)
+        server.socket.close()
+        server.socket = listening
+        server.server_address = listening.getsockname()
+        server.server_name, server.server_port = server.server_address
     if pem is not None:
         import ssl
 
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(pem)
         server.socket = context.wrap_socket(server.socket, server_side=True)
-    with open(port_file + ".tmp", "w") as f:
-        f.write(str(server.server_address[1]))
-    os.rename(port_file + ".tmp", port_file)
+    if port_file is not None:
+        with open(port_file + ".tmp", "w") as f:
+            f.write(str(server.server_address[1]))
+        os.rename(port_file + ".tmp", port_file)
     if until_stdin_closes:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         sys.stdin.read()
@@ -266,4 +277,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["serve"]:
         serve(*sys.argv[2:4])
     elif sys.argv[1:2] == ["divert"]:
-        serve(sys.argv[2], until_stdin_closes=True)
+        import socket
+
+        listening = socket.socket(fileno=int(sys.argv[2]))
+        serve(None, until_stdin_closes=True, listening=listening)
