@@ -120,7 +120,8 @@ to read and run older code without touching the parent's worktree.
 `--base` resolves as for a branch. It defaults to the refreshed default branch.
 When a tag or commit does not resolve, Shoal fetches origin with its tags once
 and tries again. Naming the parent's branch starts the workspace at the
-parent's commit without stacking it.
+parent's commit without stacking it. A `--base` that names a space starts at
+that space's branch, which must exist then.
 
 `shoal diff` compares with the starting commit.
 [`shoal refresh`](branches.md#refresh) moves that commit to a PR's new head or

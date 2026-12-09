@@ -94,6 +94,22 @@ impl Spaces {
         })
     }
 
+    /// The ref a workspace at a commit starts from: the branch of the space
+    /// `base` names, which must have one now, or else `base` itself.
+    pub(super) async fn commit_base(
+        &self,
+        repository: &RepositoryId,
+        base: Option<String>,
+    ) -> Result<Option<String>> {
+        let Some(base) = base else {
+            return Ok(None);
+        };
+        Ok(Some(match self.named_base(repository, &base).await? {
+            NamedBase::Ref(base) => base,
+            NamedBase::Space(space) => self.branch_now(&space).await?.to_string(),
+        }))
+    }
+
     /// Refuses a space of another repository, and a number or ID that
     /// selects no space.
     pub(crate) async fn named_base(

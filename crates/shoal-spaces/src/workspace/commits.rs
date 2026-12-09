@@ -530,7 +530,10 @@ impl Spaces {
 
     async fn resolve_start(&self, repo: &Repository, start: CommitStart) -> Result<Start> {
         match start {
-            CommitStart::Revision(base) => self.resolve_revision(repo, base.as_deref()).await,
+            CommitStart::Revision(base) => {
+                let base = self.commit_base(&repo.id, base).await?;
+                self.resolve_revision(repo, base.as_deref()).await
+            }
             CommitStart::PullHead(head) => pull_head(repo, &head).await,
             CommitStart::Copy(_) => anyhow::bail!("a copy starts from its source's HEAD"),
         }

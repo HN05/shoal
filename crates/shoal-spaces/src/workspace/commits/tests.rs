@@ -240,6 +240,21 @@ async fn a_child_at_its_parents_branch_starts_at_the_parents_commit_without_stac
 }
 
 #[tokio::test]
+async fn a_base_that_names_a_space_starts_at_its_branch() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let api = manager
+        .create_workspace(&repo.id, "api".into(), None, None, None)
+        .await
+        .unwrap();
+    std::fs::write(api.path.join("work"), "work\n").unwrap();
+    commit(&api.path, "work");
+    let base = CommitStart::Revision(Some(api.number.to_string()));
+    let at = create(&manager, &repo.id, None, base).await.unwrap();
+    assert_eq!(head(&at.path).0, head(&api.path).0);
+}
+
+#[tokio::test]
 async fn its_starting_commit_counts_as_kept_and_later_commits_do_not() {
     let manager = Fixture::new().await;
     let temp = &manager.root;
