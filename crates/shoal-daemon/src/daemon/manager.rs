@@ -59,6 +59,7 @@ impl Manager {
         ));
         let operations = Arc::new(Operations::new(paths.clone(), gates.clone()));
         let shared_polls = Arc::new(shoal_daemon_base::shared_polls::SharedPolls::default());
+        let shared_limits = Arc::new(shoal_daemon_base::shared_limits::SharedLimits::default());
         match workers {
             Workers::Real => {}
             #[cfg(any(test, feature = "test-support"))]
@@ -83,6 +84,7 @@ impl Manager {
             Arc::new(super::hub_service::HubRecords),
             http,
             shared_polls.clone(),
+            shared_limits,
         ));
         let file_access = Arc::new(super::file_access::FileAccess::default());
         let space_removals = crate::daemon::removing::Removing::default();

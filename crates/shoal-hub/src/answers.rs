@@ -180,6 +180,20 @@ impl Hub {
                 self.serve_poll_news(member.id.clone(), out);
                 Reply::Streaming
             }
+            Call::ReportLimits { report } => {
+                ensure_machine(member)?;
+                // Only the link that serves the member now speaks for it.
+                let linked = || self.links.serving(&member.id, calls).is_some();
+                let (id, name) = (member.id.clone(), member.name.clone());
+                self.limit_relay.report_while(id, name, report, linked);
+                Reply::Delivered
+            }
+            Call::FollowLimits => {
+                ensure_machine(member)?;
+                let (out, _) = answering.streams(false);
+                self.serve_limit_news(member.id.clone(), out);
+                Reply::Streaming
+            }
             Call::FollowOpenItems { origin } => {
                 ensure_machine(member)?;
                 let (out, _) = answering.streams(false);
@@ -515,6 +529,7 @@ impl Hub {
             self.links.stop(&revoked.member.id);
         }
         self.alerts_dropped(&revoked.member.id);
+        self.limit_relay.forget(&revoked.member.id);
         self.delete_ended_packages().await;
         Ok(revoked)
     }
@@ -538,6 +553,7 @@ impl Hub {
             .await?;
         self.follow_up(follow_ups);
         self.alerts_dropped(id);
+        self.limit_relay.forget(id);
         self.delete_ended_packages().await;
         Ok(())
     }

@@ -90,6 +90,7 @@ pub mod test_support;
 pub mod transport;
 mod tree;
 mod updating;
+mod upstream_limits;
 mod value_fetches;
 mod values;
 mod view;
@@ -177,6 +178,10 @@ pub struct Hub {
     /// As the hub: what each machine announced of the shared polls, and
     /// the latest reads.
     poll_relay: polls::relay::Relay,
+    /// This machine's side of the upstream limits the hub's machines share.
+    shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
+    /// As the hub: each machine's last report of its upstream limits.
+    limit_relay: upstream_limits::relay::Relay,
     /// Keeps a look at the pool apart from holding this machine's claims
     /// before it goes dark, so the look lets no held launch go meanwhile.
     pool_turn: tokio::sync::Mutex<()>,
@@ -207,6 +212,7 @@ impl Hub {
         records: Arc<dyn daemon::Records>,
         http: shoal_http::Client,
         shared_polls: Arc<shoal_daemon_base::shared_polls::SharedPolls>,
+        shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
     ) -> Self {
         Self {
             store,
@@ -246,6 +252,8 @@ impl Hub {
             alert_changes: Default::default(),
             shared_polls,
             poll_relay: Default::default(),
+            shared_limits,
+            limit_relay: Default::default(),
             pool_turn: Default::default(),
             pool_revision_heard: Default::default(),
             offered: Default::default(),
@@ -291,6 +299,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.keep_sharing_own(&daemon),
         hub.keep_own_alert_copies(&*daemon),
         hub.keep_own_polls(&*daemon),
+        hub.keep_own_limits(&*daemon),
         hub.keep_continuing(&daemon),
         hub.keep_tending_pool(&daemon),
         member::run(hub.clone(), daemon.clone()),

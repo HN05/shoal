@@ -480,6 +480,7 @@ impl Hub {
                 never = self.keep_reporting_alerts(&**daemon, &calls) => never,
                 never = self.keep_following_alerts(&calls) => never,
                 never = self.keep_sharing_polls(&calls) => never,
+                never = self.keep_sharing_limits(&calls) => never,
                 never = self.keep_following_pool(&calls) => never,
                 never = self.keep_describing(&calls) => never,
                 never = self.keep_packaging(&**daemon, &calls) => never,

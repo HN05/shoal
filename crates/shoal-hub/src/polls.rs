@@ -209,7 +209,7 @@ async fn send_shared_reads(shared: &SharedPolls, calls: &Calls) -> Result<()> {
     }
 }
 
-fn expect_delivered(reply: Reply) -> Result<()> {
+pub(crate) fn expect_delivered(reply: Reply) -> Result<()> {
     match reply {
         Reply::Delivered => Ok(()),
         reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
