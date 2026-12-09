@@ -1,7 +1,6 @@
 //! The code the CLI and the daemon share: agents, executions, processes,
 //! terminal hosts and the rest of what both reach.
 
-// First, so that every module below sees its print macros.
 #[macro_use]
 pub mod stdout;
 
