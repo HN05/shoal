@@ -51,6 +51,7 @@ pub trait Daemon: Send + Sync {
     fn scopes(&self) -> &dyn Scopes;
     fn agents(&self) -> &dyn Agents;
     fn links(&self) -> &dyn Links;
+    fn pooled_assignees(&self) -> &dyn PooledAssignees;
     fn settings(&self) -> &dyn Settings;
     fn registrations(&self) -> &dyn Registrations;
     fn permissions(&self) -> &dyn SpacePermissions;
@@ -178,10 +179,15 @@ pub trait Links: Send + Sync {
     /// open PR or a CI run that has not finished, or the runs their own
     /// merge started.
     fn awaiting_activity(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
+}
 
+/// The assignees of the issues the pooled starts link, as the hub's
+/// machine or as their claimer.
+#[interface]
+pub trait PooledAssignees: Send + Sync {
     /// As the hub: put the accounts its `[issue] assign` names on the
     /// issues of the pooled start of `space`, named `name`, which the pool
-    /// just kept. Each failure alerts the user.
+    /// keeps. Each failure alerts the user.
     fn settle_pooled_assignees<'a>(
         &'a self,
         space: &'a SpaceId,

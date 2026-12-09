@@ -132,6 +132,10 @@ impl Daemon for Manager {
     fn links(&self) -> &dyn Links {
         self
     }
+
+    fn pooled_assignees(&self) -> &dyn shoal_hub::daemon::PooledAssignees {
+        self
+    }
 }
 
 impl Spaces for Manager {

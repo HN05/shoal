@@ -15,7 +15,7 @@ impl Hub {
     /// just kept, where it links an issue.
     pub(super) async fn settle_kept(&self, daemon: &dyn Daemon, kept: Option<PooledTask>) {
         if let Some(task) = kept.filter(|task| !task.issues.is_empty()) {
-            (daemon.links())
+            (daemon.pooled_assignees())
                 .settle_pooled_assignees(&task.space, &task.name)
                 .await;
         }
@@ -25,7 +25,10 @@ impl Hub {
     /// claim kept on the forge.
     pub(super) async fn release_left(&self, daemon: &dyn Daemon, left: Option<LeftPool>) {
         if let Some(left) = left {
-            daemon.links().release_pooled_assignees(left).await;
+            daemon
+                .pooled_assignees()
+                .release_pooled_assignees(left)
+                .await;
         }
     }
 
@@ -53,7 +56,7 @@ impl Hub {
             return Ok(());
         }
         daemon
-            .links()
+            .pooled_assignees()
             .claim_assignees(space, carried.to_vec())
             .await
     }
