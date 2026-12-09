@@ -11,10 +11,10 @@ use crate::{
 };
 
 impl Hub {
-    /// As the hub: settle the assignees of the start `kept`, which the pool
-    /// just kept, where it links an issue.
-    pub(super) async fn settle_kept(&self, daemon: &dyn Daemon, kept: Option<PooledTask>) {
-        if let Some(task) = kept.filter(|task| !task.issues.is_empty()) {
+    /// As the hub: settle the assignees of the start `sent`, as the links
+    /// record them, where it links an issue. Settling repeats safely.
+    pub(super) async fn settle_pooled(&self, daemon: &dyn Daemon, sent: Option<PooledTask>) {
+        if let Some(task) = sent.filter(|task| !task.issues.is_empty()) {
             (daemon.pooled_assignees())
                 .settle_pooled_assignees(&task.space, &task.name)
                 .await;

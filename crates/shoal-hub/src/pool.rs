@@ -280,20 +280,19 @@ impl Hub {
         let sender = sender.clone();
         let now = UnixTime::now();
         let others = self.records.clone();
-        let (number, kept) = (self.store)
+        let (number, settled) = (self.store)
             .write(move |tx| {
                 task.number =
                     crate::directory::take_number_for_pool(tx, &sender, &task.space, task.number)?;
                 let put = records::put(tx, &sender, &task, now)?;
-                if put != records::Put::Kept {
-                    return Ok((task.number, None));
+                if put == records::Put::Kept {
+                    others.links().pool_issues(tx, &task)?;
                 }
-                others.links().pool_issues(tx, &task)?;
-                Ok((task.number, Some(task)))
+                Ok((task.number, put.settles().then_some(task)))
             })
             .await?;
         self.pool_changed();
-        self.settle_kept(daemon, kept).await;
+        self.settle_pooled(daemon, settled).await;
         Ok(number)
     }
 

@@ -153,6 +153,15 @@ pub(super) enum Put {
     Repeated,
 }
 
+impl Put {
+    /// Whether the hub settles the assignees of the task's issues: a
+    /// repeated send settles them again, since a crash may have cut off
+    /// the settling of the send it repeats.
+    pub(super) fn settles(self) -> bool {
+        matches!(self, Self::Kept | Self::Repeated)
+    }
+}
+
 /// Keep `task`, which `sender` sends, in the pool from `now`, ungranted, in
 /// place of what the pool had of it, unless another machine than `sender`
 /// claimed it or records its space. The task's number is the one the pool holds for it.

@@ -286,3 +286,13 @@ fn a_sole_claim_below_a_recorded_space_of_the_worker_s_line_is_kept() {
         Put::Kept
     );
 }
+
+#[test]
+fn a_repeated_send_settles_its_assignees_again() {
+    assert!(
+        Put::Repeated.settles(),
+        "a crash may have cut off the first"
+    );
+    assert!(Put::Kept.settles());
+    assert!(!Put::Granted.settles(), "the claimer settles them");
+}
