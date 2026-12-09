@@ -153,6 +153,10 @@ any comment leaves them all out, which spares its reviews and check logs, and
 stops at its last line that fits. Its subject then names what it left out and
 points to `shoal view` for it.
 
+A subject whose item the forge read only in part, such as without its
+comments, keeps the failed lookups and points to `shoal view` instead of
+calling the item whole.
+
 A launch whose issue or PR the forge cannot read fails, since its agent would
 otherwise start without its subject. `shoal resume` starts it again once the
 forge answers.

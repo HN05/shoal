@@ -74,6 +74,45 @@ fn a_subject_longer_than_a_first_message_holds_points_to_shoal_view() {
 }
 
 #[test]
+fn a_partly_read_item_is_not_called_whole_and_points_to_shoal_view() {
+    let url = "https://forge.example/team/repo/issues/34";
+    let mut view = item(url, ItemKind::Issue);
+    view.errors = vec!["comments lookup failed: HTTP 502".into()];
+    let text = Subject::item(&view).unwrap().text;
+    assert!(
+        text.contains("comments lookup failed: HTTP 502\n"),
+        "{text}"
+    );
+    assert!(!text.contains("the whole issue"), "{text}");
+    assert!(
+        text.contains(&format!(
+            "failed lookups above name: `shoal view {url}` shows the rest."
+        )),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_shortened_item_names_the_comments_it_leaves_out() {
+    let url = "https://forge.example/team/repo/pulls/34";
+    let view = item(url, ItemKind::Pr);
+    let oldest = item_ending(&view, LeftOut::OldestComments(3));
+    assert!(
+        oldest.starts_with(&format!(
+            "This is the PR as it is now without its 3 oldest comments: `shoal view {url}`"
+        )),
+        "{oldest}"
+    );
+    let cut = item_ending(&view, LeftOut::Rest { comments: 2 });
+    assert!(
+        cut.contains(&format!(
+            "it leaves out its 2 comments and its text stops here: `shoal view {url}`"
+        )),
+        "{cut}"
+    );
+}
+
+#[test]
 fn an_unread_item_is_no_subject() {
     let mut view = item("https://forge.example/team/repo/issues/34", ItemKind::Issue);
     view.details = None;

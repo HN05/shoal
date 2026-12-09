@@ -72,25 +72,24 @@ impl Subject {
     }
 }
 
-/// The end of an item's subject: whether it holds the whole item, where
-/// the rest is, and that Shoal reports every later change.
+/// The end of an item's subject: whether it holds the whole item, else
+/// what it lacks and where the rest is, and that Shoal reports every later
+/// change.
 fn item_ending(view: &ItemView, left_out: LeftOut) -> String {
     let kind = view.kind.noun();
-    let url = &view.url;
     let reports = "Shoal reports each later comment, edit, review and CI result.";
-    match left_out {
-        LeftOut::Nothing => {
-            format!("This is the whole {kind} as it is now, so it needs no `shoal view`: {reports}")
+    let held = match left_out {
+        LeftOut::Nothing if view.errors.is_empty() => {
+            return format!(
+                "This is the whole {kind} as it is now, so it needs no `shoal view`: {reports}"
+            );
+        }
+        LeftOut::Nothing => format!("This is the {kind} as it is now"),
+        LeftOut::OldestComments(1) => {
+            format!("This is the {kind} as it is now without its oldest comment")
         }
         LeftOut::OldestComments(count) => {
-            let comments = match count {
-                1 => "its oldest comment".to_owned(),
-                count => format!("its {count} oldest comments"),
-            };
-            format!(
-                "This is the {kind} as it is now without {comments}, which \
-                 `shoal view {url}` shows. {reports}"
-            )
+            format!("This is the {kind} as it is now without its {count} oldest comments")
         }
         LeftOut::Rest { comments } => {
             let comments = match comments {
@@ -99,11 +98,19 @@ fn item_ending(view: &ItemView, left_out: LeftOut) -> String {
                 count => format!("it leaves out its {count} comments and "),
             };
             format!(
-                "This {kind} is longer than a first message holds, so {comments}its \
-                 text stops here: `shoal view {url}` shows the rest. {reports}"
+                "This {kind} is longer than a first message holds, so {comments}its text \
+                 stops here"
             )
         }
-    }
+    };
+    let failed = match view.errors.is_empty() {
+        true => "",
+        false => ", and it lacks what the failed lookups above name",
+    };
+    format!(
+        "{held}{failed}: `shoal view {}` shows the rest. {reports}",
+        view.url
+    )
 }
 
 /// The line of a run's subject that states `run`'s state, with the result
