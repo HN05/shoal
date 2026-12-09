@@ -384,7 +384,7 @@ fn joins_at_once_leave_one_membership() {
             scope.spawn(move || {
                 let connect = hub.connect();
                 laptop.run(&[
-                    "hub",
+                    "network",
                     "join",
                     "--connect",
                     &connect,
