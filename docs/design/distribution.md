@@ -69,6 +69,14 @@ commands failing until someone restarts it. A daemon that waits to restart
 on a replaced binary looks no further, since it still reports the release it
 runs.
 
+Once an update replaces the binary, the daemon holds back new operations, as
+[any restart](daemon.md#work-the-daemon-runs-itself) does, and restarts once
+the operations already running end. A machine that keeps starting operations
+thus still restarts, which a hub's rollout needs, since its machines switch
+releases together. Held-back requests run on the updated daemon. The restart
+cuts nothing off: when work keeps it waiting ten minutes, an alert names that
+work and `shoal daemon restart --force`.
+
 Homebrew installations update through Homebrew, since one package manager owns
 each installation. Development builds never update themselves.
 
@@ -81,8 +89,8 @@ A machine may join a hub while a release downloads. The daemon therefore
 decides again once the release is staged, and installs it only when it
 still would. It holds off joining and leaving the hub from that decision
 until the release is in place, so a join under way ends first.
-`crates/shoal-daemon/specs/updates.qnt` models how the update, joins and the
-daemon's restart interleave, as [the spec](states.md#the-spec) describes for
+`crates/shoal-daemon/specs/updates.qnt` models how the update, joins, the
+daemon's operations and its restart interleave, as [the spec](states.md#the-spec) describes for
 specs.
 
 ## Moving an installation

@@ -54,12 +54,13 @@ their own.
 
 ## After an update
 
-A managed daemon notices the new binary and restarts on it once no daemon
-operation, setup or merge runs. Until then, commands of the new release wait
-for it, up to ten minutes. `shoal daemon restart` applies the update at once,
-after the [work the daemon runs itself](daemon.md#work-the-daemon-runs-itself).
-When that work keeps the daemon on the old binary for ten minutes, an alert
-names it.
+A managed daemon notices the new binary and restarts on it once the daemon
+operations, setups and merges already running end. Meanwhile it starts no new
+ones: their commands wait, as during a
+[restart](daemon.md#work-the-daemon-runs-itself), and run on the updated
+daemon. Commands of the new release wait for it too. Either waits up to ten
+minutes. When running work keeps the daemon on the old binary that long, an
+alert names the work and `shoal daemon restart --force`, which cuts it off.
 
 A daemon that does not restart on its own, such as a foreground one, tells the
 user once a command of the new release reaches it. The alert names the command

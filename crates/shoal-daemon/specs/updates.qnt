@@ -1,8 +1,9 @@
 // A machine's automatic update to the latest release, its joins of a hub
-// and its daemon's restart onto a replaced binary, as
-// docs/design/distribution.md (Automatic updates) and docs/design/hub.md
-// (Versions) describe them. Each action names the code it models: the
-// daemon's `latest_release.rs` in `crates/shoal-daemon/src/daemon`, and
+// and its daemon's restart onto a replaced binary, holding new operations
+// back for it, as docs/design/distribution.md (Automatic updates) and
+// docs/design/hub.md (Versions) describe them. Each action names the code
+// it models: the daemon's `latest_release.rs` and `auto_update.rs` in
+// `crates/shoal-daemon/src/daemon`, and
 // `join.rs` and `follow.rs` in `crates/shoal-hub/src/member`, whose states
 // and decisions the membership spec models.
 module updates {
@@ -12,6 +13,9 @@ module updates {
   // the latest.
   pure val OLD = 1
   pure val LATEST = 2
+  // The most background operations, such as a removal or a worktree's
+  // setup, that run at once.
+  pure val MAX_OPERATIONS = 2
 
   // Where the daemon's automatic update stands.
   type Update = UpdateIdle | Staged | Holding
@@ -26,6 +30,14 @@ module updates {
   var claim: Holder
   var join: Join
   var update: Update
+  // The background operations the daemon runs, and those that a daemon
+  // about to restart held back, whose clients send them again until the
+  // next daemon takes them.
+  var operations: int
+  var waiting: int
+  // Whether the daemon holds new operations back for its restart onto the
+  // replaced binary.
+  var holding: bool
 
   action init = all {
     hub' = OLD,
@@ -35,6 +47,14 @@ module updates {
     claim' = Free,
     join' = JoinIdle,
     update' = UpdateIdle,
+    operations' = 0,
+    waiting' = 0,
+    holding' = false,
+  }
+
+  // What the actions of updates, joins and the hub leave as it was.
+  action keepOperations = all {
+    operations' = operations, waiting' = waiting, holding' = holding,
   }
 
   // `latest_release::target`: a machine on its own whose binary is the one
@@ -48,6 +68,7 @@ module updates {
     update' = Staged,
     hub' = hub, running' = running, installed' = installed, joined' = joined,
     claim' = claim, join' = join,
+    keepOperations,
   }
 
   // `Hub::hold_membership`, once the release is staged.
@@ -59,6 +80,7 @@ module updates {
     update' = Holding,
     hub' = hub, running' = running, installed' = installed, joined' = joined,
     join' = join,
+    keepOperations,
   }
 
   // `Manager::install_latest`: deciding again under the hold, then
@@ -69,6 +91,7 @@ module updates {
     claim' = Free,
     update' = UpdateIdle,
     hub' = hub, running' = running, joined' = joined, join' = join,
+    keepOperations,
   }
 
   // `shoal hub join` reaches the daemon.
@@ -78,6 +101,7 @@ module updates {
     join' = WaitsForClaim,
     hub' = hub, running' = running, installed' = installed, joined' = joined,
     claim' = claim, update' = update,
+    keepOperations,
   }
 
   // `Hub::join_hub` takes the claim, and `joinable` refuses a machine that
@@ -95,6 +119,7 @@ module updates {
     },
     hub' = hub, running' = running, installed' = installed, joined' = joined,
     update' = update,
+    keepOperations,
   }
 
   // The hub welcomes a machine that runs its release, and refuses another.
@@ -104,6 +129,7 @@ module updates {
     claim' = Free,
     join' = JoinIdle,
     hub' = hub, running' = running, installed' = installed, update' = update,
+    keepOperations,
   }
 
   // `Hub::leave_hub`, under the claim it takes and releases.
@@ -113,6 +139,7 @@ module updates {
     joined' = false,
     hub' = hub, running' = running, installed' = installed, claim' = claim,
     join' = join, update' = update,
+    keepOperations,
   }
 
   // `shoal hub update`: the hub installs the latest release.
@@ -121,6 +148,7 @@ module updates {
     hub' = LATEST,
     running' = running, installed' = installed, joined' = joined, claim' = claim,
     join' = join, update' = update,
+    keepOperations,
   }
 
   // `Hub::follow_hub`: a joined machine the hub refuses installs the hub's
@@ -134,17 +162,59 @@ module updates {
     installed' = hub,
     hub' = hub, running' = running, joined' = joined, claim' = claim,
     join' = join, update' = update,
+    keepOperations,
+  }
+
+  // A client asks for a background operation, such as `shoal rm`. While
+  // the daemon holds new operations back, the client waits for the next
+  // daemon.
+  action startOperation = all {
+    operations + waiting < MAX_OPERATIONS,
+    if (holding) all {
+      waiting' = waiting + 1,
+      operations' = operations,
+    } else all {
+      operations' = operations + 1,
+      waiting' = waiting,
+    },
+    holding' = holding,
+    hub' = hub, running' = running, installed' = installed, joined' = joined,
+    claim' = claim, join' = join, update' = update,
+  }
+
+  action endOperation = all {
+    operations > 0,
+    operations' = operations - 1,
+    waiting' = waiting, holding' = holding,
+    hub' = hub, running' = running, installed' = installed, joined' = joined,
+    claim' = claim, join' = join, update' = update,
+  }
+
+  // `auto_update::Update::quiesce` finds the binary replaced and holds new
+  // operations back from then on.
+  action holdOperations = all {
+    installed != running,
+    not(holding),
+    holding' = true,
+    operations' = operations, waiting' = waiting,
+    hub' = hub, running' = running, installed' = installed, joined' = joined,
+    claim' = claim, join' = join, update' = update,
   }
 
   // `auto_update::Update::quiesce`: the daemon restarts onto a replaced
-  // binary once no request or claim of its own runs, which drops a staged
-  // release.
+  // binary once no operation, request or claim of its own runs, which drops
+  // a staged release. The operations it held back run on the next daemon.
   action restart = all {
     installed != running,
+    holding,
+    operations == 0,
     claim == Free,
     join == JoinIdle,
     running' = installed,
     update' = UpdateIdle,
+    operations' = waiting,
+    waiting' = 0,
+    holding' = false,
     hub' = hub, installed' = installed, joined' = joined, claim' = claim,
     join' = join,
   }
@@ -159,6 +229,9 @@ module updates {
     leave,
     updateHub,
     follow,
+    startOperation,
+    endOperation,
+    holdOperations,
     restart,
   }
 
@@ -166,13 +239,19 @@ module updates {
   // would migrate its state past what the hub's release reads.
   val joinedNeverPastTheHub = joined implies (installed <= hub and running <= hub)
 
-  val invariants = joinedNeverPastTheHub
+  // Only a daemon that waits to restart onto a replaced binary holds
+  // operations back, and an operation waits only while one does.
+  val holdsOnlyForARestart = (holding implies installed != running)
+    and (waiting > 0 implies holding)
+
+  val invariants = joinedNeverPastTheHub and holdsOnlyForARestart
 
   run aMachineOnItsOwnRestartsOntoTheLatestTest =
     init
       .then(check)
       .then(hold)
       .then(install)
+      .then(holdOperations)
       .then(restart)
       .expect(running == LATEST)
 
@@ -205,6 +284,36 @@ module updates {
       .expect(not(mayStage))
       .then(updateHub)
       .then(follow)
+      .then(holdOperations)
       .then(restart)
       .expect(joined and running == LATEST and invariants)
+
+  // Operations that keep starting wait for the next daemon, so the restart
+  // waits only for the one that ran when the binary was replaced.
+  run operationsThatKeepStartingNeverHoldTheRestartBackTest =
+    init
+      .then(check)
+      .then(hold)
+      .then(install)
+      .then(startOperation)
+      .then(holdOperations)
+      .then(startOperation)
+      .expect(operations == 1 and waiting == 1)
+      .then(endOperation)
+      .then(startOperation)
+      .expect(operations == 0 and waiting == 2)
+      .then(restart)
+      .expect(running == LATEST and operations == 2 and not(holding))
+
+  // The restart waits for an operation that ran when the binary was
+  // replaced.
+  run aRunningOperationHoldsTheRestartBackTest =
+    init
+      .then(check)
+      .then(hold)
+      .then(install)
+      .then(startOperation)
+      .then(holdOperations)
+      .then(restart)
+      .fail()
 }

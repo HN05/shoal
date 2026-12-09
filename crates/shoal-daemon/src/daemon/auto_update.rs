@@ -8,8 +8,8 @@ use std::{
 
 use tokio::sync::OwnedRwLockWriteGuard;
 
-use super::{Manager, exit_wait, log, notifications::AlertKind};
-use crate::protocol::Work;
+use super::{Manager, exit_wait, gates::HeldBack, log, notifications::AlertKind};
+use crate::protocol::{Exit, Work};
 
 /// How long a restart onto a replaced executable may wait for work in
 /// progress before the user hears what holds it back. Commands of the new
@@ -43,9 +43,16 @@ impl Executable {
 
 pub(super) struct Update {
     pub(super) executable: Arc<Executable>,
-    /// When this daemon first found its executable replaced.
-    found: Option<Instant>,
+    pending: Option<Pending>,
     reported: bool,
+}
+
+/// A restart onto the replaced executable that waits for the work in
+/// progress, holding new work back so that the work in progress can end.
+struct Pending {
+    /// When this daemon found its executable replaced.
+    found: Instant,
+    _held_back: HeldBack,
 }
 
 impl Update {
@@ -56,28 +63,42 @@ impl Update {
         }
         Some(Self {
             executable: Arc::new(Executable::started()?),
-            found: None,
+            pending: None,
             reported: false,
         })
     }
 
     /// Operations held off for a restart onto the replaced executable, once
-    /// nothing the restart would cut off runs. While work holds it back
-    /// past [`PATIENCE`], the user hears once what that work is.
+    /// nothing the restart would cut off runs. From the replacement on, new
+    /// work waits for the next daemon, as during any restart, so work that
+    /// keeps starting never holds the restart back. While work in progress
+    /// holds it back past [`PATIENCE`], the user hears once what that work
+    /// is.
     pub(super) async fn quiesce(&mut self, manager: &Manager) -> Option<OwnedRwLockWriteGuard<()>> {
         if !self.executable.replaced() {
+            self.pending = None;
             return None;
         }
+        let found = self.pending.get_or_insert_with(|| hold_back(manager)).found;
         if let Some(quiescence) = exit_wait::quiesce(manager).await {
             return Some(quiescence);
         }
         let now = Instant::now();
-        let found = *self.found.get_or_insert(now);
         if report_due(found, self.reported, now) {
             self.reported = true;
             report_held_back(manager).await;
         }
         None
+    }
+}
+
+/// Hold new work back for the restart onto the executable an update
+/// replaced just now.
+fn hold_back(manager: &Manager) -> Pending {
+    log!("daemon executable was updated; holding back new work until the restart");
+    Pending {
+        found: Instant::now(),
+        _held_back: manager.gates.hold_back(Exit::Restart),
     }
 }
 
@@ -107,7 +128,7 @@ async fn report_held_back(manager: &Manager) {
 /// What the user reads while `work` holds back the restart.
 fn held_back(work: &[Work]) -> String {
     format!(
-        "An update replaced Shoal's executable {} minutes ago, and the daemon still runs the old one: it restarts once {} no longer runs. Until then it cannot start workers, such as terminals; `shoal daemon restart --force` restarts it now and cuts that work off",
+        "An update replaced Shoal's executable {} minutes ago, and the daemon still runs the old one: it restarts once {} no longer runs. Until then new work waits for the restart, and the daemon cannot start workers, such as terminals; `shoal daemon restart --force` restarts it now and cuts that work off",
         PATIENCE.as_secs() / 60,
         Work::names(work),
     )
