@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "ItemKind": {
+      "enum": [
+        "issue",
+        "pr"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ItemKind"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "space_id",
+    "created_at"
+  ],
+  "title": "StoredMark",
+  "type": "object"
+}

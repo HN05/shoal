@@ -12,6 +12,7 @@ use crate::progress::dependencies::removals::RemovalKind;
 use crate::progress::dependencies::writes::AttemptKind;
 use crate::progress::rows::ProgressKind;
 use crate::reads::records::ReadKind;
+use crate::ready_marks::ReviewKind;
 use crate::removed_operations::RemovedOperations;
 use crate::spaces::export::staying::moved::MovedKind;
 use crate::spaces::priority::PriorityKind;
@@ -55,6 +56,7 @@ pub static SCHEMA: Schema = Schema {
         CheckpointKind::INFO,
         ReadKind::INFO,
         IntentKind::INFO,
+        ReviewKind::INFO,
     ],
     table_references: &[],
 };

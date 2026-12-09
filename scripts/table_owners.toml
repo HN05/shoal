@@ -96,12 +96,12 @@ shoal-spaces = [
     "space_files",
     "space_operations",
     "space_parents",
-    "space_review",
     "spaces",
     "workspaces",
     # Unread: spaces migration 25 moved their rows into records, and core
     # drops them once the floor passes it (#5137).
     "space_reads",
+    "space_review",
     "workspace_renames",
 ]
 shoal-store = [

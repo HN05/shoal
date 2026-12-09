@@ -301,7 +301,7 @@ async fn a_ready_mark_gives_a_space_no_tier() {
     let workspace = create(&manager, &repo, "marked").await;
     let id = workspace.id.clone();
     let tier = manager.store.write(move |tx| {
-        seeds::ready_mark(tx, &id)?;
+        shoal_spaces::ready_marks::mark_space(tx, &id);
         Ok(spaces::ranked(&tx.read())?[&id].tier)
     });
     assert_eq!(tier.await.unwrap(), Tier::New);

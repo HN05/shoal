@@ -512,21 +512,6 @@ WHEN OLD.parent_id<>'00000000-0000-0000-0000-000000000000' BEGIN
     SELECT journal_append('parent_changed', OLD.space_id, json_object('parent_id', NULL));
 END;
 
-CREATE TRIGGER space_review_ready AFTER INSERT ON space_review BEGIN
-    SELECT journal_append('review_ready', NEW.space_id,
-        json_object('kind', NEW.kind, 'url', NEW.url));
-END;
-
-CREATE TRIGGER space_review_ready_again AFTER UPDATE ON space_review BEGIN
-    SELECT journal_append('review_ready', NEW.space_id,
-        json_object('kind', NEW.kind, 'url', NEW.url));
-END;
-
-CREATE TRIGGER space_review_cleared AFTER DELETE ON space_review BEGIN
-    SELECT journal_append('review_cleared', OLD.space_id,
-        json_object('kind', OLD.kind, 'url', OLD.url));
-END;
-
 CREATE TRIGGER file_added AFTER INSERT ON space_files BEGIN
     SELECT journal_append('file_added', NEW.space_id,
         json_object('id', NEW.id, 'space_id', NEW.space_id,

@@ -332,15 +332,6 @@ pub fn done(db: &Connection, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Mark the space `id` itself ready for review.
-pub fn ready_mark(db: &Connection, id: &SpaceId) -> Result<()> {
-    db.execute(
-        r#"INSERT INTO space_review(space_id,url,kind,record) VALUES (?1,'',NULL,'{"created_at":0}')"#,
-        [id],
-    )?;
-    Ok(())
-}
-
 /// Record that the workspace `id` of the repository `repository` was
 /// removed, with a removal record that expires in a minute and holds
 /// nothing a test reads.

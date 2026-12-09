@@ -376,7 +376,8 @@ pub(super) fn move_checkpoints(db: &Connection) -> Result<()> {
 /// migration.
 pub(super) fn move_core_records(db: &Connection) -> Result<()> {
     move_space_reads(db)?;
-    move_branch_intents(db)
+    move_branch_intents(db)?;
+    move_ready_marks(db)
 }
 
 /// Each space that reads a workspace's worktree.
@@ -410,6 +411,27 @@ fn move_branch_intents(db: &Connection) -> Result<()> {
         intent.insert("workspace_id".into(), Value::from(workspace.as_str()));
         intent.insert("kind".into(), Value::from(row.get::<_, String>(1)?));
         put_space(db, "workspace_renames", workspace, &intent)?;
+    }
+    Ok(())
+}
+
+/// Each ready mark, a space's own under the empty URL. Appending journals
+/// nothing, so the marks' events stay as the table's triggers wrote them.
+fn move_ready_marks(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT space_id,url,kind,record FROM space_review")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (space, url): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut mark = object(row, 3)?;
+        mark.insert("space_id".into(), Value::from(space.as_str()));
+        if !url.is_empty() {
+            mark.insert("url".into(), Value::from(url.as_str()));
+        }
+        if let Some(kind) = row.get::<_, Option<String>>(2)? {
+            mark.insert("kind".into(), Value::from(kind));
+        }
+        let key = Key::of(&[&space, &url]);
+        put_moved(db, "space_review", &key, Some(&SpaceId::from(space)), &mark)?;
     }
     Ok(())
 }

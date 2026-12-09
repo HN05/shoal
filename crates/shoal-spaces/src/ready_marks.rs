@@ -7,11 +7,10 @@ use crate::forge::items::reference::ItemRef;
 use crate::model::Space;
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::Connection;
 
 use crate::daemon::ReviewGate;
 use crate::{
@@ -29,13 +28,23 @@ use shoal_refs::CommitId;
 mod pulls;
 mod records;
 
-pub fn list(db: &Connection, id: &SpaceId) -> Result<Vec<ReviewMark>> {
-    records::list(db, id)
+pub(crate) use records::ReviewKind;
+
+pub fn list(state: &State, id: &SpaceId) -> Result<Vec<ReviewMark>> {
+    records::list(state, id)
+}
+
+/// Mark the space `id` itself ready for review, for a test that reads its
+/// marks.
+#[cfg(any(test, feature = "test-support"))]
+pub fn mark_space(tx: &Write<'_>, id: &SpaceId) {
+    records::mark(tx, id, None, None, crate::time::UnixTime::from_seconds(0)).unwrap();
 }
 
 /// Unlinking an item withdraws its mark in the same transaction.
-pub fn forget(db: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()> {
-    records::delete(db, id, urls)
+pub fn forget(tx: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()> {
+    records::delete(tx, id, urls);
+    Ok(())
 }
 
 impl Spaces {
@@ -185,7 +194,7 @@ impl Spaces {
                 // Linked-item marks replace a mark made while nothing was
                 // linked.
                 if items.iter().any(Option::is_some) {
-                    records::delete(tx, &id, &[String::new()])?;
+                    records::delete(tx, &id, &[String::new()]);
                 }
                 let mut marks = Vec::new();
                 for url in items {
@@ -257,7 +266,7 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                let mut selected = list(db, &id)?;
+                let mut selected = list(db.state(), &id)?;
                 selected.retain(|mark| match (&explicit, kind) {
                     (Some(url), _) => mark.url.as_ref() == Some(url),
                     (None, Some(kind)) => mark.kind == Some(kind),
@@ -289,7 +298,10 @@ impl Spaces {
             })
             .collect();
         self.store
-            .write(move |tx| records::delete(tx, &id, &urls))
+            .write(move |tx| {
+                records::delete(tx, &id, &urls);
+                Ok(())
+            })
             .await
     }
 }

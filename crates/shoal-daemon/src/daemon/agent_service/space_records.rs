@@ -84,7 +84,7 @@ impl SpaceRecords for AgentRecords {
                 about: request.subject(),
             }),
             done: spaces::done::recorded(db, id)?.map(|completion| completion.summary),
-            ready: (ready_marks::list(db, id)?.into_iter().next())
+            ready: (ready_marks::list(db.state(), id)?.into_iter().next())
                 .map(|mark| mark.url.map(|url| url.url().to_owned())),
             progress: progress::current(db.state(), id).map_or_else(Steps::default, |progress| {
                 Steps {

@@ -122,7 +122,6 @@ fn cases() -> Vec<Case> {
     let file = json!({"id": 7, "space": {"id": "work", "name": "fix"},
         "source": "added", "name": "notes.md", "path": "/files/notes.md", "bytes": 3,
         "created_at": 1, "attached_by": {"kind": "user"}});
-    let review = json!({"kind": "pr", "url": "https://forge.example/pulls/1"});
     let case = |trigger, setup, fire, recorded| Case {
         trigger,
         setup,
@@ -156,27 +155,6 @@ fn cases() -> Vec<Case> {
             "",
             "DELETE FROM space_parents WHERE space_id='work'",
             vec![json!({"space_id": "work", "kind": "parent_changed", "parent": null})],
-        ),
-        case(
-            "space_review_ready",
-            "",
-            r#"INSERT INTO space_review(space_id,url,kind,record)
-                VALUES ('work','https://forge.example/pulls/1','pr','{"created_at":1}')"#,
-            vec![json!({"space_id": "work", "kind": "review_ready", "review": review})],
-        ),
-        case(
-            "space_review_ready_again",
-            r#"INSERT INTO space_review(space_id,url,kind,record) VALUES ('work','',NULL,'{"created_at":1}')"#,
-            r#"UPDATE space_review SET record='{"created_at":2}' WHERE space_id='work'"#,
-            vec![json!({"space_id": "work", "kind": "review_ready",
-                "review": {"kind": null, "url": null}})],
-        ),
-        case(
-            "space_review_cleared",
-            r#"INSERT INTO space_review(space_id,url,kind,record)
-                VALUES ('work','https://forge.example/pulls/1','pr','{"created_at":1}')"#,
-            "DELETE FROM space_review WHERE space_id='work'",
-            vec![json!({"space_id": "work", "kind": "review_cleared", "review": review})],
         ),
         case(
             "space_agent_state_set",
