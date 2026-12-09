@@ -385,8 +385,8 @@ pub fn admit(
     admission
 }
 
-/// The target set's budget as one admission pass fills it, under dynamic
-/// admission while measured memory leaves a number of bytes free.
+/// The target set's budget as one admission pass fills it, while measured
+/// memory leaves a number of bytes free.
 struct Target {
     budget: Option<Budget>,
     /// What an agent's start is expected to use.
@@ -584,8 +584,9 @@ fn oneshot_activity(oneshot: AdmittedOneShot) -> Activity {
     }
 }
 
-/// A repository's configured value as a slot count. Dynamic admission
-/// measures the whole machine, so it adds no repository limit of its own.
+/// A repository's configured value as a slot count. Memory admission
+/// measures the whole machine, so a repository's `dynamic` adds no limit of
+/// its own.
 fn repository_limit(limit: RunLimit) -> Option<u32> {
     match limit {
         RunLimit::Fixed(value) => Some(value.get()),

@@ -1,4 +1,4 @@
-//! Dynamic admission from the daemon's memory, disk and CPU readings.
+//! Memory admission from the daemon's memory, disk and CPU readings.
 //! `docs/design/queue.md` says what each reading admits and why.
 use std::{path::Path, time::Duration};
 

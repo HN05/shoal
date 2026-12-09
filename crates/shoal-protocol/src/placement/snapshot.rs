@@ -146,7 +146,7 @@ pub struct Capacity {
     #[serde(flatten)]
     pub launches: Launches,
     /// Its `max_heavy_agents` when fixed, `0` for a machine that runs no
-    /// heavy agents; none under dynamic admission.
+    /// heavy agents; none under `dynamic`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_heavy_agents: Option<u32>,
     /// The heavy agents its admission would start now: one while measured

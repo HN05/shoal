@@ -1,6 +1,7 @@
 //! The machine's busy CPU, niced time included, over the overload monitor's
-//! recent samples, which dynamic job admission reads: CI jobs run niced, so
-//! only this reading shows them competing for the cores.
+//! recent samples, which job admission reads under a `dynamic`
+//! `machine.max_jobs`: CI jobs run niced, so only this reading shows them
+//! competing for the cores.
 use std::{collections::VecDeque, sync::Mutex, time::Duration};
 
 use tokio::time::Instant;
