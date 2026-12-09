@@ -1,6 +1,3 @@
-//! `[machine.sources.<name>]`: the Git repositories and local directories
-//! Shoal takes content from, with a table for each kind of content a source
-//! supplies. `docs/design/modes.md` says why sources describe the machine.
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Component, Path, PathBuf},
@@ -46,7 +43,6 @@ impl Default for Source {
     }
 }
 
-/// `[machine.sources.<name>.skills]`: the source supplies skills.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 struct SkillsTable {
@@ -56,7 +52,6 @@ struct SkillsTable {
     skills: Option<BTreeSet<String>>,
 }
 
-/// A source this machine uses: enabled, with its values checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnabledSource {
     pub name: String,
@@ -64,7 +59,6 @@ pub struct EnabledSource {
     pub skills: Option<SkillsKind>,
 }
 
-/// Where a source's content lives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Location {
     /// A Git repository the daemon clones and fetches every `fetch_every`;
@@ -74,14 +68,11 @@ pub enum Location {
         branch: Option<BranchName>,
         fetch_every: Duration,
     },
-    /// A local directory, read in place.
     Directory(PathBuf),
 }
 
-/// The skills a source supplies.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillsKind {
-    /// The folder of skill folders, relative to the source's root.
     pub path: PathBuf,
     /// The skills to take; every skill found without it.
     pub only: Option<BTreeSet<String>>,
@@ -89,7 +80,6 @@ pub struct SkillsKind {
 
 const DEFAULT_FETCH_MINUTES: u64 = 10;
 
-/// The sources this machine uses, refusing any whose values are invalid.
 pub fn enabled(sources: &Sources, home: &Path) -> Result<Vec<EnabledSource>> {
     let mut enabled = Vec::new();
     for (name, source) in sources {

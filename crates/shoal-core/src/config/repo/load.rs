@@ -1,5 +1,3 @@
-//! Reading a repository's config layers: the worktree's file and the local
-//! file, with the scripts and templates they name.
 use crate::config::hooks::HookCommand;
 use crate::config::modes;
 
@@ -20,14 +18,10 @@ pub struct ConfigLayers {
     pub worktree_file: RepoConfig,
     /// The file in the repository's own directory, outside every Git tree.
     pub local_config: RepoConfig,
-    /// The Markdown file each mode's instructions or rule's text of a layer
-    /// came from.
     #[serde(default)]
     pub worktree_template_files: modes::Files,
     #[serde(default)]
     pub local_template_files: modes::Files,
-    /// Why a workspace's worktree file is left out: the current format
-    /// rejects it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rejected_worktree_file: Option<String>,
     /// The secrets the repository's webhook triggers sign with that these
@@ -43,8 +37,6 @@ pub fn parse(text: &str) -> Result<RepoConfig> {
     Ok(config)
 }
 
-/// The directory in a repository's own directory that holds its local
-/// config and the scripts it names, beside the workspaces and `.checkout`.
 pub const LOCAL_DIR: &str = ".shoal";
 
 pub fn local_config_path(repository_dir: &Path) -> PathBuf {
@@ -84,7 +76,6 @@ pub(super) fn resolve_script_paths(config: &mut RepoConfig, directory: &Path) {
 pub struct Rejected(String);
 
 impl Rejected {
-    /// Whether `error` is a rejection, with whatever context it gained since.
     pub fn is(error: &anyhow::Error) -> bool {
         error.downcast_ref::<Self>().is_some()
     }
@@ -98,8 +89,6 @@ impl std::fmt::Display for Rejected {
 
 impl std::error::Error for Rejected {}
 
-/// The worktree's repository config with its mode and rule files, and the
-/// files they came from. A file the format rejects fails with [`Rejected`].
 pub fn load(workspace_dir: &Path) -> Result<(RepoConfig, modes::Files)> {
     let paths = [
         workspace_dir.join(".shoal.toml"),

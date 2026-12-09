@@ -5,7 +5,6 @@ use shoal_protocol::keep_awake::KeepAwake;
 const TEMPLATE: &str = include_str!("../../configs/default.toml");
 
 impl Config {
-    /// The settings for a repository whose only layer is `repo`.
     fn effective(&self, repo: &RepoConfig) -> Result<Effective> {
         self.resolve(&ConfigLayers {
             worktree_file: repo.clone(),
@@ -158,7 +157,6 @@ fn load_sets_overload_defaults_on_the_machine_only() {
         &paths,
     )
     .unwrap();
-    // A light load lowers what the file leaves out and keeps what it sets.
     let balanced = overload::Overload::default();
     let overload = &config.machine.overload;
     assert!(overload.warning.cpu_used_percent < balanced.warning.cpu_used_percent);
@@ -400,7 +398,6 @@ fn a_launch_model_comes_from_the_request_then_the_choosing_setting_then_the_tool
         model: Some(model.to_owned()),
         effort: Some(effort.to_owned()),
     };
-    // `[agent]` effort applies to the agent `default` chooses only.
     assert_eq!(
         effective.model(&"codex".into(), Default::default()),
         choice("gpt", "xhigh")
@@ -438,7 +435,6 @@ fn a_launch_focuses_as_its_mode_then_the_terminal_says() {
     assert_eq!(focus("", ModeName::DEFAULT), None);
     let unfocused = "terminal.focus = false\n";
     assert_eq!(focus(unfocused, ModeName::DEFAULT), Some(false));
-    // The chats the user talks with keep the terminal, as setup always does.
     assert_eq!(focus(unfocused, ModeName::CHAT), Some(true));
     assert_eq!(focus(unfocused, ModeName::SETUP), Some(true));
     let background_plans = "terminal.focus = true\n[modes.plan]\nfocus = false\n";
@@ -462,16 +458,13 @@ fn only_a_mode_that_sets_idle_wake_minutes_wakes_its_idle_agents() {
     let workspace = true;
     assert_eq!(minutes("", ModeName::DEFAULT, workspace), Some(60));
     assert_eq!(minutes("", ModeName::CHAT, false), None);
-    // A mode the settings lack, such as one only a Markdown file names.
     assert_eq!(minutes("", "triage".into(), workspace), None);
-    // Setup waits for the user, whatever the worker's setting.
     assert_eq!(minutes("", ModeName::SETUP, workspace), None);
     let changed = "[modes.worker]\nidle_wake_minutes = 15\n[modes.chat]\nidle_wake_minutes = 5\n";
     assert_eq!(minutes(changed, ModeName::DEFAULT, workspace), Some(15));
     assert_eq!(minutes(changed, ModeName::CHAT, false), Some(5));
     let off = "[modes.worker]\nidle_wake_minutes = 0\n";
     assert_eq!(minutes(off, ModeName::DEFAULT, workspace), None);
-    // Another option of a built-in mode keeps its setting.
     let rules = "[modes.worker]\nrules = ['work']\n";
     assert_eq!(minutes(rules, ModeName::DEFAULT, workspace), Some(60));
     let paths = Paths::for_test("/home/test");
@@ -492,7 +485,6 @@ fn a_global_mode_may_name_a_rule_only_its_file_defines() {
     // The file's text stays out of the config `config set` writes back.
     let written = Config::load(&paths).unwrap();
     assert!(!written.repository.rules.contains_key("triage"));
-    // What resolves it without the files, such as the agents' tools, works.
     written.tools().unwrap();
     let settings = Config::load_with_templates(&paths)
         .unwrap()
@@ -510,7 +502,6 @@ fn a_snapshot_resolves_with_the_template_files_beside_its_file() {
     let paths = Paths::for_test(home.path());
     write_beside_global_config(&paths, "config.toml", "[review]\nagent = 'codex'\n");
     let snapshot = Config::load(&paths).unwrap();
-    // Edits after the snapshot reach only the template files.
     write_beside_global_config(&paths, "config.toml", "[review]\nagent = 'claude'\n");
     write_beside_global_config(&paths, "rules/review.md", "Follow the brief.");
     let settings = snapshot

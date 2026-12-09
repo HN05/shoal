@@ -1,6 +1,3 @@
-//! The shared config: `shared.toml` beside the global config, with its mode
-//! and rule files in `shared/` beside it, is the layer under each machine's
-//! own file that the user's machines share.
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -14,11 +11,8 @@ use crate::paths::Paths;
 
 const FILE: &str = "shared.toml";
 
-/// The directory beside the shared config that holds its `modes/` and
-/// `rules/` files.
 pub(super) const TEMPLATES_DIR: &str = "shared";
 
-/// The shared config as written, once valid on its own.
 #[derive(Debug, Default, Clone)]
 pub struct Shared {
     pub(super) machine: machine::Written,
@@ -30,7 +24,6 @@ impl Shared {
         Self::path_in(&paths.config_home)
     }
 
-    /// The shared file in `config_home`, a directory of user config files.
     pub(crate) fn path_in(config_home: &Path) -> PathBuf {
         Config::path_in(config_home).with_file_name(FILE)
     }
@@ -61,7 +54,6 @@ impl Shared {
         Ok(files)
     }
 
-    /// The file on disk; none while there is no file.
     pub fn load(paths: &Paths) -> Result<Self> {
         let path = Self::path(paths);
         let text = super::read_file(&path)?;
@@ -84,8 +76,6 @@ impl Shared {
     }
 }
 
-/// The names of the shared files in `directory`, the shared config's
-/// `kind` subdirectory.
 fn names_in(directory: &Path, kind: &str) -> Result<Vec<FileName>> {
     let entries = match std::fs::read_dir(directory) {
         Ok(entries) => entries,

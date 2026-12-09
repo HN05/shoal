@@ -1,4 +1,3 @@
-//! The `[caches]` section: tool cache directories `[env]` names.
 use shoal_states::states;
 
 use anyhow::{Context, Result};
@@ -11,7 +10,6 @@ states!(
     }
 );
 
-/// A tool cache directory `[env]` names with `{cache.NAME}`.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cache {

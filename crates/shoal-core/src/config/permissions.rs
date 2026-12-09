@@ -1,7 +1,3 @@
-//! A space's permissions as its mode and the config give them, from
-//! `[modes.NAME.permissions]`, `[permissions]` and the built-in modes'
-//! defaults. Each value is ordered from the narrowest to the widest, `deny` <
-//! `propose` < `gate` < `direct`.
 use anyhow::Result;
 
 use crate::{

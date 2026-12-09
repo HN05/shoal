@@ -1,5 +1,3 @@
-//! `[machine]` in the global config: settings that describe this machine,
-//! which no repository overrides. The configuration reference describes each.
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -51,7 +49,6 @@ pub struct Machine {
     pub log: super::daemon_log::DaemonLog,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub sources: super::sources::Sources,
-    /// The options of `[machine]` that take another's value.
     #[serde(skip)]
     pub(crate) same_as: same_as::References,
 }
@@ -195,7 +192,6 @@ impl Hub {
             .map(|(prefix, address)| (prefix, *address))
     }
 
-    /// The URL the hub advertises for a listener bound to `bound`.
     pub fn advertised(&self, bound: std::net::SocketAddr) -> shoal_protocol::hub::HubUrl {
         (self.url.clone()).unwrap_or_else(|| shoal_protocol::hub::HubUrl::of_listener(bound))
     }
@@ -234,8 +230,6 @@ impl Written {
     }
 }
 
-/// Layer `top` over `base`: a table merges with the table below it, and any
-/// other value replaces what is below.
 fn merge_tables(base: &mut toml::Table, top: toml::Table) {
     for (key, value) in top {
         match (base.get_mut(&key), value) {
@@ -250,7 +244,6 @@ fn merge_tables(base: &mut toml::Table, top: toml::Table) {
 }
 
 impl Machine {
-    /// The limit on Shoal's work in effect on this machine.
     pub fn work_memory_limit(&self) -> memory_limit::InEffect {
         self.memory_limit.in_effect(self.load)
     }
@@ -270,8 +263,6 @@ impl Machine {
         Ok(machine)
     }
 
-    /// Give each key a `same_as` reference names its target's value, over
-    /// the defaults of what the file leaves out.
     fn follow_references(&mut self) -> Result<()> {
         let mut layers = [std::mem::take(self)];
         same_as::follow(

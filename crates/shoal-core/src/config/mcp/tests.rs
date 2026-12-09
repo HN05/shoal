@@ -5,8 +5,6 @@ use crate::config::{
     resolve::Stack,
 };
 
-/// The servers agents start under the global config, worktree file and
-/// local config, by name.
 fn servers(global: &str, worktree: &str, local: &str) -> Result<BTreeMap<String, Server>> {
     let global = Config::from_toml(global)?;
     let layers = ConfigLayers {

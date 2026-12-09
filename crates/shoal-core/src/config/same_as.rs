@@ -13,10 +13,8 @@ const SAME_AS: &str = "same_as";
 #[serde(transparent)]
 pub(crate) struct References(Vec<Reference>);
 
-/// `key = { same_as = "<target>" }` in the table at `table`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Reference {
-    /// The keys from the file's root to the table.
     table: Vec<String>,
     key: String,
     target: String,
@@ -76,7 +74,6 @@ fn take(table: &mut DeTable<'_>, path: &mut Vec<String>, found: &mut Vec<Referen
     }
 }
 
-/// The key `table` names when it is `{ same_as = "<key>" }`.
 fn target(table: &DeTable<'_>) -> Option<String> {
     match table.get(SAME_AS).map(|value| value.get_ref()) {
         Some(DeValue::String(target)) if table.len() == 1 => Some(target.to_string()),
@@ -157,7 +154,6 @@ fn ready(pending: &[(usize, Reference)], root: &str) -> Result<usize> {
 }
 
 impl Reference {
-    /// The target's value in `combined`, the layers combined as written.
     fn target_value(&self, combined: &Value, root: &str) -> Result<Value> {
         let value = lookup(combined, &self.target_path()).filter(|value| has_value(value));
         let value = value.with_context(|| {
@@ -171,7 +167,6 @@ impl Reference {
         Ok(value.clone())
     }
 
-    /// `layer` with the key set to `value`, which must be of its type.
     fn give<T: Serialize + DeserializeOwned>(
         &self,
         layer: &T,
@@ -212,7 +207,6 @@ impl Reference {
     }
 }
 
-/// `path` under `root` as a dotted TOML key, quoting a key that is not bare.
 fn dotted(root: &str, path: &[&str]) -> String {
     let bare = |key: &str| {
         !key.is_empty()
@@ -238,8 +232,6 @@ fn lookup<'a>(value: &'a Value, path: &[&str]) -> Option<&'a Value> {
     path.iter().try_fold(value, |value, key| value.get(key))
 }
 
-/// Set the value at `path`, adding the tables on the way that `value`
-/// lacks.
 fn set(value: &mut Value, path: &[&str], new: Value) {
     let Some((last, tables)) = path.split_last() else {
         return;

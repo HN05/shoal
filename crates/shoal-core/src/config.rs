@@ -1,7 +1,3 @@
-//! Shoal's configuration: the global file, the repository schema its
-//! repository layers share, and the settings they resolve to. It assembles
-//! the sections other modules own, and checks its writes of the global
-//! files against the config they leave.
 pub(crate) mod agents;
 pub(crate) mod apps;
 pub mod daemon_log;
@@ -97,21 +93,12 @@ impl<'de> Deserialize<'de> for RunLimit {
     }
 }
 
-/// The global config: settings that describe this machine, and its values
-/// for the options a repository may override, in the repository schema,
-/// over the shared config's.
 #[derive(Debug, Default)]
 pub struct Config {
-    /// This machine's own file's `[machine]` over the shared config's.
     pub machine: Machine,
     pub repository: RepoConfig,
-    /// The file each mode's instructions or rule's text came from, once
-    /// [`Self::load_with_templates`] read them.
     pub(crate) template_files: modes::Files,
-    /// The shared config's values for the options a repository may
-    /// override, under [`Self::repository`].
     pub(crate) shared: RepoConfig,
-    /// The file each of the shared config's texts came from.
     pub(crate) shared_template_files: modes::Files,
 }
 
@@ -153,7 +140,6 @@ impl Cleanup {
 }
 
 impl AutoCleanup {
-    /// The idle delay before removal; `None` when disabled.
     pub fn delay(&self) -> Option<Duration> {
         self.enabled
             .then(|| Duration::from_secs(self.idle_minutes * 60))
@@ -179,7 +165,6 @@ impl Restore {
 }
 
 impl MergedCleanup {
-    /// The idle period before removal; `None` when disabled.
     pub fn delay(&self) -> Option<Duration> {
         self.enabled
             .then(|| Duration::from_secs(self.idle_minutes * 60))
@@ -201,13 +186,10 @@ impl Config {
         Ok(path)
     }
 
-    /// `shoal/config.toml` in the config directory of `paths`.
     pub fn path(paths: &Paths) -> PathBuf {
         Self::path_in(&paths.config_home)
     }
 
-    /// `shoal/config.toml` in `config_home`, a directory of user config
-    /// files.
     pub(crate) fn path_in(config_home: &Path) -> PathBuf {
         config_home.join("shoal/config.toml")
     }
@@ -221,8 +203,6 @@ impl Config {
         Self::parse_over(&text, &shared, paths).with_context(|| format!("parse {}", path.display()))
     }
 
-    /// [`Self::load`] with the template files beside each file standing in
-    /// for its omitted inline templates.
     pub fn load_with_templates(paths: &Paths) -> Result<Self> {
         let mut config = Self::load(paths)?;
         let [shared, own] = template_directories(paths)?;
@@ -257,14 +237,10 @@ impl Config {
         triggers
     }
 
-    /// This machine's settings over the built-in defaults, without a
-    /// repository's layers, with the global files' references followed.
     pub fn global_settings(&self) -> Result<Settings> {
         resolve::Stack::new(self, &ConfigLayers::default())?.resolve()
     }
 
-    /// Every AI tool as this machine's config describes it, without a
-    /// repository's layers.
     pub fn tools(&self) -> Result<crate::ai::Tools> {
         let settings = self.global_settings()?;
         Ok(crate::ai::tools(&agents::describe(
@@ -273,13 +249,11 @@ impl Config {
         )))
     }
 
-    /// `text` as this machine's global file, without a shared config.
     #[cfg(test)]
     pub(crate) fn parse(text: &str, paths: &Paths) -> Result<Self> {
         Self::parse_over(text, &Shared::default(), paths)
     }
 
-    /// `text` as this machine's global file over `shared`.
     pub(crate) fn parse_over(text: &str, shared: &Shared, paths: &Paths) -> Result<Self> {
         Self::checked(shared, Some(parse::global(text)?), paths)
     }
@@ -312,7 +286,6 @@ impl Config {
         Ok(config)
     }
 
-    /// The file's two parts as written, without validating their values.
     pub fn from_toml(text: &str) -> Result<Self> {
         let parse::GlobalFile {
             machine,
@@ -349,15 +322,10 @@ impl Config {
         Ok(())
     }
 
-    /// The settings in effect for a target whose repository layers are
-    /// `layers`: those over this machine's, then the built-in defaults.
     pub fn resolve(&self, layers: &ConfigLayers) -> Result<Effective> {
         self.resolve_over(self.global_layers(), layers)
     }
 
-    /// [`Self::resolve`] with the template files beside each global file
-    /// standing in for its omitted inline templates, as a loaded snapshot
-    /// lacks them.
     pub fn resolve_with_template_files(
         &self,
         layers: &ConfigLayers,
@@ -369,9 +337,6 @@ impl Config {
         Ok(settings)
     }
 
-    /// [`Self::global_layers`] with the mode and rule files in each layer's
-    /// directory, where there is one, standing in for its omitted inline
-    /// texts.
     fn filled_layers(&self, directories: [Option<PathBuf>; 2]) -> Result<[GlobalLayer; 2]> {
         let mut layers = self.global_layers();
         for (layer, directory) in layers.iter_mut().zip(directories) {
@@ -382,8 +347,6 @@ impl Config {
         Ok(layers)
     }
 
-    /// The settings of `global`, the global files' layers, under `layers`,
-    /// with this machine's tools.
     fn resolve_over(&self, global: [GlobalLayer; 2], layers: &ConfigLayers) -> Result<Effective> {
         let settings = resolve::Stack::over(global, layers)?.resolve()?;
         let agents = agents::describe(&settings.agents, &self.machine.agents);
@@ -408,8 +371,6 @@ pub fn configuration(paths: &Paths, layers: &ConfigLayers) -> Result<(Config, Ef
     Ok((config, settings))
 }
 
-/// The directories whose mode and rule files fill in the global files'
-/// omitted inline texts: the shared config's, then this machine's.
 fn template_directories(paths: &Paths) -> Result<[PathBuf; 2]> {
     let path = Config::path(paths);
     let directory = path.parent().context("config has no directory")?;

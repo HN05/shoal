@@ -24,8 +24,6 @@ fn a_key_takes_its_targets_value_after_every_layer() {
     assert_eq!(ports(global, &none).unwrap(), (49152, 49152));
     let start = layers("[ports]\nstart = 50000\n", "");
     assert_eq!(ports(global, &start).unwrap(), (50000, 50000));
-    // A higher layer's own value replaces the reference, and a higher
-    // reference a lower value.
     let end = layers("[ports]\nstart = 50000\n", "[ports]\nend = 60000\n");
     assert_eq!(ports(global, &end).unwrap(), (50000, 60000));
     let reference = layers(

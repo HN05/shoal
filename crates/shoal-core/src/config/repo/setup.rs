@@ -1,4 +1,3 @@
-//! The `[setup]` section: preparing a workspace and seeding its outputs.
 use crate::config::options::Options;
 
 use anyhow::{Result, ensure};
@@ -29,8 +28,6 @@ pub struct Seed {
     pub command: Option<String>,
     #[option(list)]
     pub paths: Vec<String>,
-    /// Whether the seed's build tool rebuilds what an `[env]` change
-    /// affects; unset, the presets decide.
     pub tracks_env: Option<bool>,
 }
 

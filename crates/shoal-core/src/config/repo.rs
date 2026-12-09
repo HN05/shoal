@@ -1,5 +1,3 @@
-//! A repository's config: its options, one module per section, and the
-//! layers it is read from. The configuration reference describes each option.
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -65,7 +63,6 @@ pub struct RepoConfig {
     pub agent: AgentConfig,
     #[option(section)]
     pub app: AppConfig,
-    /// Each app's own settings, which Shoal hands it unread.
     #[option(named_sections)]
     pub apps: BTreeMap<String, crate::config::apps::AppTable>,
     #[option(named_sections, default = crate::config::modes::built_in_modes())]
@@ -80,12 +77,10 @@ pub struct RepoConfig {
     pub hooks: HooksConfig,
     #[option(section)]
     pub ports: PortsConfig,
-    /// Environment variables rendered for a workspace, with the presets'.
     #[option(named, resolve = preset_environment)]
     pub env: BTreeMap<String, String>,
     #[option(named, resolve = preset_caches)]
     pub caches: BTreeMap<String, Cache>,
-    /// MCP servers agents start, with the presets'.
     #[option(named_sections, resolve = crate::config::mcp::resolve -> crate::config::mcp::Servers)]
     pub(crate) mcp: BTreeMap<String, crate::config::mcp::ServerConfig>,
     #[option(named)]
@@ -132,7 +127,6 @@ pub struct RepoConfig {
     /// start in it; the global config's are its own, never a repository's.
     #[option(named)]
     pub triggers: crate::triggers::Triggers,
-    /// The options of this layer that take another's value.
     #[serde(
         default,
         skip_serializing_if = "crate::config::same_as::References::is_empty"
@@ -158,7 +152,6 @@ fn preset_caches(
 }
 
 impl RepoConfig {
-    /// Warn about a rule that repeats the built-in guidance.
     pub fn normalize(&self) -> Vec<String> {
         self.rules
             .iter()

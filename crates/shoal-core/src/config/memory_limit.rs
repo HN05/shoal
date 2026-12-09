@@ -1,6 +1,3 @@
-//! `[machine] memory_limit`: the most memory Shoal's work may hold on this
-//! machine together, a size or a share of its RAM, and the limit in effect
-//! where the config leaves it to `load`.
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -8,7 +5,6 @@ use shoal_protocol::protocol::MemoryLimitSource;
 
 use super::overload::Load;
 
-/// The binary units a size takes, with the bytes each stands for.
 const UNITS: [(&str, u64); 5] = [
     ("B", 1),
     ("KiB", 1 << 10),
@@ -19,14 +15,12 @@ const UNITS: [(&str, u64); 5] = [
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemoryLimit {
-    /// This many bytes, written as a size such as `24GiB`.
     Bytes(u64),
     /// This share of the machine's RAM, in percent, from 1 to 100.
     Percent(u8),
 }
 
 impl MemoryLimit {
-    /// The limit in bytes on a machine with `ram` bytes of RAM.
     pub fn bytes(self, ram: u64) -> u64 {
         match self {
             Self::Bytes(bytes) => bytes,
@@ -97,15 +91,12 @@ pub enum MemoryLimitSetting {
     /// Left out: the share of RAM `load` sets, where the kernel enforces it.
     #[default]
     Load,
-    /// `"none"`: no limit.
     Off,
     Limit(MemoryLimit),
 }
 
-/// The limit on Shoal's work in effect, and what sets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InEffect {
-    /// None without a limit.
     pub limit: Option<MemoryLimit>,
     pub source: MemoryLimitSource,
 }

@@ -1,6 +1,3 @@
-//! `[mcp.<name>]`: the MCP servers a repository's agents start, which the
-//! repository's presets bring and its tables add, change or turn off,
-//! merged field by field across layers.
 use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -22,7 +19,6 @@ pub(crate) struct ServerConfig {
     pub(crate) enabled: Option<bool>,
 }
 
-/// A server agents start: a program over stdio.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Server {
     pub(crate) command: String,
@@ -31,8 +27,6 @@ pub struct Server {
     pub(crate) enabled: bool,
 }
 
-/// Every server the presets bring or a table defines, by name, turned off
-/// ones among them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub(crate) struct Servers(BTreeMap<String, Server>);
@@ -93,8 +87,6 @@ fn preset_servers(presets: &[Preset]) -> BTreeMap<String, Server> {
         .collect()
 }
 
-/// Each server's name, which agents' config keys spell, its command and
-/// its variables, as one layer writes them.
 pub(crate) fn validate(tables: &BTreeMap<String, ServerConfig>) -> Result<()> {
     for (name, table) in tables {
         crate::validate::lowercase_name("MCP server", name)

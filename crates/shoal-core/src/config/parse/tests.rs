@@ -49,7 +49,6 @@ fn removed_settings_are_refused() {
         assert!(global(text).is_err());
         assert!(repository(text).is_err());
     }
-    // Settings the packaged template once wrote name their replacement.
     for (text, replacement) in [
         ("[agents.codex]\ndefault_mode = 'cli'\n", "app.default"),
         ("[idle_stop]\nenabled = true\n", "[sleep] enabled"),

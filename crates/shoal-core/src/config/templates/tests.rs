@@ -62,7 +62,6 @@ fn rules_follow_the_guidance_and_instructions_follow_the_subject() {
     assert_eq!(guidance.first_message, None);
     let started = brief(&plain, &"worker".into(), place, Some(&issue())).unwrap();
     assert_eq!(started.system, guidance.system);
-    // The subject is never rendered; the instructions are.
     let instructions = plain.modes["worker"].instructions.trim_end();
     let subject = issue().text.trim_end().to_owned();
     assert_eq!(
@@ -86,8 +85,6 @@ fn rules_follow_the_guidance_and_instructions_follow_the_subject() {
     assert!(error.to_string().contains("no mode triage"), "{error}");
 }
 
-/// Asserts that `system` holds the facts that name `place_text`, then both
-/// space rules, then `rules`, the mode's rules, with every field filled in.
 fn assert_layers(system: &str, place_text: &str, rules: &str) {
     let at = |text: &str| {
         system
@@ -143,8 +140,6 @@ fn every_space_gets_its_facts_and_the_space_rules_before_its_modes_rules() {
     }
 }
 
-/// The last line of a mode's built-in `instructions`, which ends its first
-/// message.
 fn last_line(instructions: &str) -> &str {
     instructions.trim_end().lines().last().unwrap()
 }
@@ -166,7 +161,6 @@ fn a_reader_is_told_each_worktree_it_reads_last() {
     let system = brief(&settings, &"chat".into(), place, None)
         .unwrap()
         .system;
-    // The path stays as it is, braces and all.
     let read = "- space 12 fix at /work/{fix}";
     assert!(system.contains(read), "{system}");
     assert!(
@@ -199,7 +193,6 @@ fn the_agent_of_a_workspace_at_a_commit_is_told_how_to_give_it_a_branch() {
         .system;
     let opening = "workspace topic at commit 3f2a9c1 (PR #8) at /work/topic.";
     assert!(system.contains(opening), "{system}");
-    // A fork's PR offers both its head and a PR of the workspace's own.
     for path in ["`pr-8`", "shoal branch create <name>", "builds on #8"] {
         assert!(system.contains(path), "{system}");
     }

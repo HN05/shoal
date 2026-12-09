@@ -1,4 +1,3 @@
-//! The `[merge]` section.
 use crate::config::options::Options;
 use shoal_forge_types::items::action::MergeMethod;
 

@@ -1,7 +1,3 @@
-//! `[gate]`: the agent that decides the approval requests of a permission
-//! set to `gate`, what it is told besides its built-in instructions, and the
-//! cases it passes to the user; `[gate.KEY]` adds to both for the requests
-//! that key governs.
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
@@ -33,7 +29,6 @@ pub struct GateConfig {
     pub(crate) push: GateKeyConfig,
 }
 
-/// What `[gate.KEY]` adds to `[gate]` for the requests the key governs.
 #[derive(Debug, Default, Clone, Serialize, Deserialize, Options)]
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = GateKey)]
@@ -67,12 +62,9 @@ impl GateConfig {
     }
 }
 
-/// What the gate is told for a request the keys `governing` govern.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GateRules {
-    /// `[gate]`'s instructions, then each governing key's.
     pub instructions: Vec<String>,
-    /// `[gate]`'s cases, then each governing key's, without repeats.
     pub escalate: Vec<String>,
 }
 
@@ -93,7 +85,6 @@ impl Gate {
         rules
     }
 
-    /// `[gate.KEY]` for `key`; a key whose values have no `gate` has none.
     fn key(&self, key: PermissionKey) -> Option<&GateKey> {
         match key {
             PermissionKey::IssueOpen => Some(&self.issue_open),

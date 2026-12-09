@@ -1,6 +1,5 @@
 use super::*;
 
-/// Another machine that prints the next of `answers` for each command.
 struct Machine {
     answers: Mutex<Vec<Result<String, Unanswered>>>,
 }

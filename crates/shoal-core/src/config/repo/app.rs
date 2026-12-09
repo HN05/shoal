@@ -1,4 +1,3 @@
-//! The `[app]` section: the desktop app Shoal opens.
 use crate::config::options::Options;
 use shoal_states::states;
 

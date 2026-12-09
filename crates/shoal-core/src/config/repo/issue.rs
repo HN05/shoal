@@ -1,4 +1,3 @@
-//! The `[issue]` section: required labels, assignment, areas and blockers.
 use crate::config::options::Options;
 use shoal_states::states;
 
@@ -39,8 +38,6 @@ impl IssueAssign {
 }
 
 impl Issue {
-    /// The areas among `labels`: those with the area prefix, none while it
-    /// is unset.
     pub fn areas<'a>(&self, labels: impl IntoIterator<Item = &'a str>) -> Vec<String> {
         let Some(prefix) = &self.area_prefix else {
             return Vec::new();

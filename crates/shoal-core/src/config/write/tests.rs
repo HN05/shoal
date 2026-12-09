@@ -118,6 +118,5 @@ fn shared_edits_must_combine_with_this_machines_file() {
         .unwrap()
         .ports;
     assert_eq!((ports.start, ports.end), (50000, 55000));
-    // This machine's edits check against the shared file in turn.
     assert!(edit_one(&paths, "ports.end", Some("45000")).is_err());
 }

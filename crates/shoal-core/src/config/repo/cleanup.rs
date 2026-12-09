@@ -1,4 +1,3 @@
-//! The `[cleanup]` section and its subsections.
 use crate::config::options::Options;
 
 use serde::{Deserialize, Serialize};

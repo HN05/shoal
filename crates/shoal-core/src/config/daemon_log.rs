@@ -1,9 +1,6 @@
-//! `[machine.log]`: which events the daemon writes to its log. The
-//! configuration reference describes each option.
 use serde::{Deserialize, Serialize};
 
 shoal_states::states! {
-    /// The least severe events a log keeps, or none.
     LogLevel {
         Off => "off",
         Error => "error",
@@ -17,9 +14,7 @@ shoal_states::states! {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DaemonLog {
-    /// Shoal's own events.
     pub level: LogLevel,
-    /// The events of the libraries Shoal uses.
     pub dependencies: LogLevel,
 }
 

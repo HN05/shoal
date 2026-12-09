@@ -1,4 +1,3 @@
-//! The `[priority]` section: priorities that labels give.
 use crate::config::options::Options;
 use shoal_protocol::priority::Priority;
 

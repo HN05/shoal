@@ -21,10 +21,7 @@ pub enum Unanswered {
     Failed(anyhow::Error),
 }
 
-/// The daemon's way to the other machines of its hub.
 pub trait Remote: Send + Sync {
-    /// What `command` prints on the machine `machine` names, run for the
-    /// setting `setting`.
     fn run<'a>(
         &'a self,
         machine: &'a str,
@@ -33,19 +30,15 @@ pub trait Remote: Send + Sync {
     ) -> BoxFuture<'a, Result<String, Unanswered>>;
 }
 
-/// A command and the machine that runs it, which a kept value answers.
 type Source = (Vec<String>, String);
 
 pub struct Values {
     remote: RwLock<Option<Arc<dyn Remote>>>,
     kept: Mutex<HashMap<Source, String>>,
-    /// The environment of the process that reads the values, whose
-    /// variables a value names.
     inherited: Environment,
 }
 
 impl Values {
-    /// The values a process that inherited `inherited` reads.
     pub fn new(inherited: Environment) -> Self {
         Self {
             remote: RwLock::default(),
@@ -54,12 +47,10 @@ impl Values {
         }
     }
 
-    /// The environment whose variables a value names.
     pub fn inherited(&self) -> &Environment {
         &self.inherited
     }
 
-    /// Reach other machines through `remote` from now on.
     pub fn connect(&self, remote: Arc<dyn Remote>) {
         *self.remote.write().unwrap() = Some(remote);
     }
@@ -82,8 +73,6 @@ impl Values {
         }
     }
 
-    /// What `command` prints for `setting` on `machine`, kept for when that
-    /// machine cannot be reached.
     async fn fetch(&self, setting: &str, command: &[String], machine: &str) -> Result<String> {
         let remote = self.remote.read().unwrap().clone().ok_or_else(|| {
             anyhow!("{setting} runs on {machine}, but this machine is joined to no hub")
@@ -106,7 +95,6 @@ impl Values {
         }
     }
 
-    /// Drop the value kept for `value`, which its consumer refused.
     pub(crate) fn forget(&self, value: &Value) {
         if let Value::Cmd {
             cmd,
@@ -118,7 +106,6 @@ impl Values {
         }
     }
 
-    /// Drop every kept value, as this machine leaves its hub.
     pub fn forget_all(&self) {
         self.kept.lock().unwrap().clear();
     }

@@ -1,5 +1,3 @@
-//! Build tools a repository names in `presets`, and what each sets up. See
-//! `docs/design/repositories.md`.
 use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
@@ -28,17 +26,14 @@ states!(
     }
 );
 
-/// One command of a preset's seed build.
 #[derive(Debug, Clone, Copy)]
 pub enum SeedCommand {
-    /// A command whose non-zero exit fails the build.
     Required(&'static [&'static str]),
     /// A command after whose non-zero exit the build goes on, and keeps the
     /// outputs of its other commands.
     Soft(&'static [&'static str]),
 }
 
-/// What a seed build's reset deletes of the outputs an earlier build left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reset {
     /// What it made of the repository's own code, so third-party outputs
@@ -100,7 +95,6 @@ impl Preset {
         }
     }
 
-    /// The command whose output names the toolchain the seed builds with.
     pub fn toolchain_command(self) -> Option<&'static [&'static str]> {
         match self {
             Self::Cargo => Some(&["rustc", "-vV"]),
@@ -188,8 +182,6 @@ impl Preset {
         }
     }
 
-    /// The MCP servers the preset brings, each by its name and command
-    /// line, which `[mcp]` changes.
     pub(crate) fn mcp_servers(self) -> &'static [(&'static str, &'static [&'static str])] {
         match self {
             Self::Xcode => &[("xcode", &["xcrun", "mcpbridge"])],
@@ -209,7 +201,6 @@ impl Preset {
     }
 }
 
-/// `caches` with each preset's shared caches.
 pub(crate) fn caches(
     presets: &[Preset],
     mut caches: BTreeMap<String, Cache>,
@@ -228,7 +219,6 @@ pub(crate) fn caches(
     caches
 }
 
-/// `env` with every preset's variables it does not set itself.
 pub(crate) fn environment(
     presets: &[Preset],
     mut env: BTreeMap<String, String>,
@@ -240,8 +230,6 @@ pub(crate) fn environment(
     env
 }
 
-/// The variables `presets` give CI jobs that `env`, the resolved `[env]`,
-/// does not set.
 pub fn job_environment(
     presets: &[Preset],
     env: &BTreeMap<String, String>,
@@ -254,7 +242,6 @@ pub fn job_environment(
         .collect()
 }
 
-/// Each preset is named once, and no two keep the same seed output.
 pub(crate) fn validate(presets: &[Preset]) -> Result<()> {
     for (index, preset) in presets.iter().enumerate() {
         for earlier in &presets[..index] {

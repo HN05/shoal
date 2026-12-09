@@ -1,5 +1,3 @@
-//! `[modes.<name>]` and `[rules.<name>]`: what an agent is told and the
-//! space it starts in. See `docs/design/modes.md`.
 use std::{
     borrow::Cow,
     collections::BTreeMap,
@@ -18,12 +16,8 @@ use crate::{
 pub use shoal_protocol::config::modes::{ModeName, ModeShape, ModeShapes};
 pub use shoal_protocol::placement::snapshot::Weight;
 
-/// The rule the reviewer's mode lists, which gives a review's style.
 pub const REVIEW_RULE: &str = "review";
-/// What a setup agent is told after its subject.
 const SETUP_INSTRUCTIONS: &str = include_str!("modes/setup.md");
-/// The practices of Shoal's built-in modes, which a user's own modes may
-/// list, replace or leave out.
 const WORK_RULE: &str = "work";
 
 const WORKER_IDLE_WAKE_MINUTES: u64 = 60;
@@ -213,7 +207,6 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
     Ok(())
 }
 
-/// Refuse config for mode `name` when Shoal alone defines it.
 fn ensure_configurable(name: &ModeName) -> Result<()> {
     ensure!(
         *name != ModeName::SETUP && *name != ModeName::REVIEW && !name.is_built_in_space_mode(),
@@ -242,15 +235,11 @@ pub fn ensure_startable(name: &ModeName) -> Result<()> {
     Ok(())
 }
 
-/// Refuse a start in mode `name` unless `modes` define it and a start may
-/// name it.
 pub fn ensure_startable_in<M>(modes: &BTreeMap<String, M>, name: &ModeName) -> Result<()> {
     ensure_startable(name)?;
     get(modes, name).map(drop)
 }
 
-/// The mode `name` of `modes`, or what is read of it, such as its
-/// [`ModeShape`], refused when no config defines it.
 pub fn get<'a, M>(modes: &'a BTreeMap<String, M>, name: &ModeName) -> Result<&'a M> {
     modes
         .get(name.as_str())
@@ -269,7 +258,6 @@ pub fn shapes(modes: &BTreeMap<String, Mode>) -> ModeShapes {
         .collect()
 }
 
-/// Each of `modes` as placement reads it.
 pub fn placed(modes: &BTreeMap<String, Mode>) -> Vec<placement::Mode> {
     let placed = |(name, mode): (&String, &Mode)| placement::Mode {
         name: name.clone(),
@@ -380,7 +368,6 @@ pub(crate) fn check(modes: &BTreeMap<String, Mode>, rules: &BTreeMap<String, Rul
     Ok(())
 }
 
-/// The Markdown file each of one layer's texts came from, by option key.
 pub type Files = BTreeMap<String, PathBuf>;
 
 /// Fill one layer's omitted inline texts from the `modes/<name>.md` and
@@ -411,8 +398,6 @@ fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))
 }
 
-/// Each `<name>.md` in the `subdirectory` of `directories`, by name; a name
-/// in more than one of them is refused.
 fn markdown_files(
     directories: &[PathBuf],
     subdirectory: &str,

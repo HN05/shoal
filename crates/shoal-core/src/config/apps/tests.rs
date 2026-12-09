@@ -4,8 +4,6 @@ use crate::config::{
     resolve::Stack,
 };
 
-/// The global config's `[apps.quay]` under a checkout's file and a local
-/// config that each set part of it.
 fn layered() -> (Config, ConfigLayers) {
     let global = Config::from_toml(
         "[apps.quay]\nboard = 'main'\ncolumns = ['todo']\n[apps.quay.colors]\ntodo = 'grey'\ndone = 'green'\n",

@@ -1,4 +1,3 @@
-//! The `[pr]` section.
 use crate::config::options::Options;
 
 use serde::{Deserialize, Serialize};

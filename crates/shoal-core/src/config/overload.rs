@@ -1,5 +1,3 @@
-//! `[machine.overload]`: the thresholds at which Shoal protects the machine
-//! from its tracked agents. The configuration reference describes each.
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +13,6 @@ shoal_states::states! {
     }
 }
 
-/// Warning, stop and recovery percentages for one signal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Levels {
     warning: u8,
@@ -213,7 +210,6 @@ impl Warning {
 }
 
 impl Overload {
-    /// The memory levels the stop, warning and recovery thresholds set.
     pub fn memory_levels(&self) -> MemoryLevels {
         MemoryLevels {
             stop: MemoryLevel {

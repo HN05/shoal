@@ -79,7 +79,6 @@ const REMOVED: &[(&[&str], &str)] = &[
     ),
 ];
 
-/// Fail at the first setting of `root` that [`REMOVED`] names.
 fn refuse_removed(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {
     for (path, message) in REMOVED {
         refuse(root, path, message)?;
@@ -87,8 +86,6 @@ fn refuse_removed(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {
     Ok(())
 }
 
-/// One global file as written: its `[machine]` table and its values for
-/// the options a repository may override.
 #[derive(Debug, Default)]
 pub(crate) struct GlobalFile {
     pub(crate) machine: machine::Written,
@@ -114,10 +111,8 @@ pub(crate) fn shared(text: &str) -> Result<GlobalFile, Error> {
     })
 }
 
-/// The settings of `[machine.hub]` that say how a machine reaches the hub.
 const HUB_REACH: [&str; 4] = ["enabled", "listen", "url", "connect"];
 
-/// A global file, after `refusals` checked what it may not set.
 fn global_file(
     text: &str,
     refusals: impl Fn(&Spanned<DeTable<'_>>) -> Result<(), Error>,
@@ -181,7 +176,6 @@ pub(crate) fn repository(text: &str) -> Result<RepoConfig, Error> {
     })
 }
 
-/// Refuse `same_as` as a key of the root, which names no option.
 fn refuse_root_same_as(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {
     refuse(root, &[SAME_AS], "same_as is not an option")
 }
@@ -208,8 +202,6 @@ fn refuse_trigger_repositories(root: &Spanned<DeTable<'_>>) -> Result<(), Error>
     refuse(root, &["triggers", "*", "repository"], message)
 }
 
-/// Fail with `message` at the first value `path` names, when `root` sets
-/// one.
 fn refuse(root: &Spanned<DeTable<'_>>, path: &[&str], message: &str) -> Result<(), Error> {
     let Some(found) = find(root.get_ref(), path) else {
         return Ok(());

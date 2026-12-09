@@ -1,4 +1,3 @@
-//! The `[terminal]` section and each terminal host's own.
 use crate::config::options::Options;
 use crate::sessions::HostName;
 use shoal_states::states;
@@ -107,7 +106,6 @@ states!(
     }
 );
 
-/// A host's name: any host but the plain terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "HostName", into = "HostName")]
 pub struct DefaultHost(HostName);

@@ -1,4 +1,3 @@
-//! The `[sleep]` section: stopping idle agents.
 use crate::config::options::Options;
 
 use serde::{Deserialize, Serialize};

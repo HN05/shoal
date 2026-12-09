@@ -12,7 +12,6 @@ use crate::config::{
     repo::ConfigLayer as Layer,
 };
 
-/// One app's table as one layer writes it, or as several merged.
 #[derive(Debug, Default, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(transparent)]
 pub struct AppTable {
@@ -53,10 +52,6 @@ impl Options for AppTable {
     }
 }
 
-/// Layer `top` over `base`, both under the key path `path`: a table under
-/// a key merges with the table below it, and any other value replaces what
-/// is below. Each path where a table replaced another value goes into
-/// `replaced`.
 fn merge_tables(
     base: &mut Table,
     top: Table,
@@ -94,8 +89,6 @@ fn remove(table: &mut Table, path: &[String]) {
     table.remove(last);
 }
 
-/// Every value that is not a table, with the layer that supplied it, from
-/// `sources` highest first.
 fn table_entries(
     prefix: &str,
     sources: &[(&Table, Layer)],

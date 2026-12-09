@@ -1,4 +1,3 @@
-//! The `[conflicts]` section.
 use crate::config::options::Options;
 
 use anyhow::{Result, ensure};

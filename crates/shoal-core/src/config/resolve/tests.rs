@@ -93,7 +93,6 @@ fn a_mode_naming_an_undefined_rule_is_refused() {
     let mode = &settings.modes["triage"];
     assert!(mode.worktree);
     assert_eq!(mode.instructions, "");
-    // A repository changes a built-in mode option by option.
     let settings = stack("", "[modes.plan]\nworktree = true\n", "")
         .resolve()
         .unwrap();
@@ -115,7 +114,6 @@ fn two_modes_may_not_share_a_label_across_layers() {
         error.to_string().contains("modes.plan and modes.worker"),
         "{error}"
     );
-    // A layer that moves the label leaves one mode with it.
     let settings = stack(
         "[modes.plan]\nlabel = 'next'\n",
         "[modes.plan]\nlabel = 'needs-plan'\n[modes.worker]\nlabel = 'next'\n",
@@ -287,7 +285,6 @@ fn a_template_reports_the_file_of_the_layer_it_came_from() {
         (Layer::GlobalConfig, Some("/global/rules/worker.md".into()))
     );
     assert_eq!(entries["rules.chat.text"], (Layer::BuiltInDefault, None));
-    // An inline value is not from a file.
     layers.worktree_file = parse("rules.worker.text = 'Worktree'").unwrap();
     assert_eq!(
         report(&layers)["rules.worker.text"],
@@ -405,7 +402,6 @@ fn presets_come_from_the_global_config_unless_the_repository_names_its_own() {
         ),
         [Preset::Bun]
     );
-    // An empty list turns the inherited presets off.
     assert!(presets("setup.presets = ['xcode']\n", "setup.presets = []\n", "").is_empty());
 }
 
@@ -485,7 +481,6 @@ fn every_option_survives_layering_in_both_directions() {
     let full: RepoConfig = toml::from_str(FULL).unwrap();
     assert_eq!(json(&full.clone().over(RepoConfig::default())), json(&full));
     assert_eq!(json(&RepoConfig::default().over(full.clone())), json(&full));
-    // The same values reported from any single layer name that layer.
     for layer in [
         Layer::SharedConfig,
         Layer::GlobalConfig,
@@ -498,13 +493,11 @@ fn every_option_survives_layering_in_both_directions() {
             .unwrap();
         *config = full.clone();
         for entry in stack.report().unwrap() {
-            // The fixture leaves the built-in agents' own settings alone.
             let built_in_agent = entry.key.strip_prefix("agents.").is_some_and(|key| {
                 crate::ai::default_commands()
                     .keys()
                     .any(|name| key.starts_with(&format!("{name}.")))
             });
-            // Nor can it change the built-in mode config cannot touch.
             let fixed_mode = (entry.key).starts_with(&format!(
                 "modes.{}.",
                 crate::config::modes::ModeName::REVIEW
@@ -520,13 +513,11 @@ fn every_option_survives_layering_in_both_directions() {
 fn reported_provenance_names_the_layer_whose_value_is_in_effect() {
     let cases = [
         ("", "", ""),
-        // Explicit defaults win their layer; omitted values fall through.
         (
             "[cleanup.auto]\nenabled = true\n[agents.codex]\nretry = false\n",
             "[cleanup.auto]\nidle_minutes = 5\n",
             "",
         ),
-        // Partial nested tables merge per option across all three layers.
         (
             "[ports]\nstart = 3000\nend = 4000\n[commands]\nreview = ['global']\ncheck = ['check']\n",
             "[ports]\nstart = 3500\n[ports.web]\nport = 3600\n[commands]\nreview = ['file']\n",
@@ -783,7 +774,6 @@ fn agents_never_receive_a_secret_a_webhook_signs_with() {
              [triggers.issues]\non = 'webhook'\nsecret = 'REPO_HOOK'\nsignature = 'github'\n",
         )
         .unwrap(),
-        // A trigger of the checkout's file, which a worktree's can lack.
         signing_secrets: ["CHECKOUT_HOOK".to_owned()].into(),
         ..Default::default()
     };

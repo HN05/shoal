@@ -19,8 +19,6 @@ use crate::config::{
     same_as,
 };
 
-/// Settings after every layer, with each AI tool resolved from them and
-/// what the machine adds to it.
 #[derive(Debug, Serialize)]
 pub struct Effective {
     #[serde(flatten)]
@@ -32,7 +30,6 @@ pub struct Effective {
     pub launchers: crate::named_commands::Commands,
     #[serde(skip)]
     pub resume_commands: crate::named_commands::Commands,
-    /// The proxy each AI tool's tracked agents reach their upstream through.
     #[serde(skip)]
     pub(crate) proxies: BTreeMap<String, crate::proxy::Proxy>,
     /// The secrets agents receive: every one but those a webhook trigger
@@ -55,8 +52,6 @@ impl std::ops::DerefMut for Effective {
     }
 }
 
-/// A global file's values for the options a repository may override, with
-/// the file each of its templates came from.
 #[derive(Debug, Clone, Default)]
 pub struct GlobalLayer {
     pub config: RepoConfig,
@@ -64,21 +59,16 @@ pub struct GlobalLayer {
 }
 
 impl GlobalLayer {
-    /// Fill the layer's omitted inline texts from the mode and rule files
-    /// in `directory`.
     pub(crate) fn fill(&mut self, directory: &std::path::Path) -> Result<()> {
         self.files = modes::fill(&mut self.config, &[directory.to_owned()])?;
         Ok(())
     }
 }
 
-/// Every layer of one target, lowest first.
 #[derive(Debug, Clone)]
 pub struct Stack {
     layers: [(RepoConfig, Layer); 5],
-    /// The file each template of a layer that reads them came from.
     template_files: [(modes::Files, Layer); 4],
-    /// Settings a layer sets that repeat Shoal's guidance.
     warnings: Vec<String>,
 }
 
@@ -153,8 +143,6 @@ impl Stack {
         Ok(settings)
     }
 
-    /// Every option with its value and winning layer, and the file a
-    /// template came from, in configuration order.
     pub fn report(&self) -> Result<Vec<Entry>> {
         self.clone().resolve()?;
         let mut entries = Vec::new();
@@ -165,7 +153,6 @@ impl Stack {
         Ok(entries)
     }
 
-    /// The file `layer` read the template `key` from.
     fn template_file(&self, layer: Layer, key: &str) -> Option<std::path::PathBuf> {
         self.template_files
             .iter()
@@ -178,7 +165,6 @@ impl Stack {
         &self.warnings
     }
 
-    /// The entries of one named table with the layer each came from.
     pub fn named<T: Clone>(
         &self,
         table: fn(&RepoConfig) -> &BTreeMap<String, T>,
@@ -199,9 +185,6 @@ impl Stack {
     }
 }
 
-/// Give each key a `same_as` reference of `layers`, the built-in default,
-/// shared config, global config, worktree file and local config, names its
-/// target's final value.
 fn follow_references(layers: &mut [RepoConfig]) -> Result<()> {
     same_as::follow(
         layers,
@@ -211,8 +194,6 @@ fn follow_references(layers: &mut [RepoConfig]) -> Result<()> {
     )
 }
 
-/// `layers`, the built-in default, shared config, global config, worktree
-/// file and local config, combined as written.
 fn merged(layers: &[RepoConfig]) -> RepoConfig {
     let (mut base, repository) = levels(layers);
     base.merge(repository, Merge::RepositoryOverGlobal);
@@ -356,8 +337,6 @@ impl Effective {
         self.check_one_shot(agent, &template)
     }
 
-    /// Refuse `agent` for a one-shot run unless it is an AI tool with
-    /// `template` that config does not turn off.
     fn check_one_shot(&self, agent: &Agent, template: &OneShot) -> anyhow::Result<()> {
         let name = agent.name();
         anyhow::ensure!(
@@ -378,14 +357,10 @@ impl Effective {
         Ok(())
     }
 
-    /// Whether `agent`'s own `[agents]` entry turns it off with `enabled =
-    /// false`.
     pub fn turned_off(&self, agent: &Agent) -> bool {
         (self.agents.get(agent.name())).and_then(|agent| agent.enabled) == Some(false)
     }
 
-    /// The integration `agent` runs with; none for an agent no AI tool
-    /// describes.
     pub fn integration(&self, agent: &Agent) -> crate::ai::IntegrationKind {
         self.tools
             .get(agent.name())
@@ -396,21 +371,16 @@ impl Effective {
         self.proxies.get(agent.name())
     }
 
-    /// How `agent`'s API requests reach their upstream.
     pub fn proxy_route(&self, agent: &Agent) -> crate::proxy::Route {
         self.proxy(agent)
             .map_or(crate::proxy::Route::Direct, crate::proxy::Proxy::route)
     }
 
-    /// The key `agent`'s proxy sends its own upstream, when it has both.
     pub fn proxy_key(&self, agent: &Agent) -> Option<&crate::value::Value> {
         (self.proxy(agent)).and_then(|proxy| proxy.upstream.as_ref().and(proxy.key.as_ref()))
     }
 }
 
-/// The template a one-shot run takes: its config key, what the tool does
-/// in that run, what setting it lets the user do, and whether a tool's
-/// arguments set it.
 struct OneShot {
     key: &'static str,
     verb: &'static str,

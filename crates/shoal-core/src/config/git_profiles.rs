@@ -1,5 +1,3 @@
-//! Named Git identities, `[machine.git_profiles]`, which a repository config
-//! or `add --git-profile` selects.
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -52,7 +50,6 @@ impl Git {
 pub struct Profile(toml::Table);
 
 impl Profile {
-    /// The `(key, value)` pairs for `git config`, in key order.
     pub fn settings(&self) -> Result<Vec<(String, String)>> {
         let mut settings = Vec::new();
         flatten(&self.0, &mut Vec::new(), &mut settings)?;

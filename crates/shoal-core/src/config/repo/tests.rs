@@ -224,7 +224,6 @@ fn the_local_config_names_scripts_beside_it() {
     );
     let directory = repository.path().join(LOCAL_DIR);
     fs::create_dir(&directory).unwrap();
-    // A rule beside it works without a config file.
     fs::create_dir_all(directory.join("rules")).unwrap();
     fs::write(directory.join("rules/chat.md"), "Local chat").unwrap();
     let (config, files) = load_local(repository.path()).unwrap();
@@ -280,7 +279,6 @@ fn worktree_rules_and_modes_come_from_the_root_or_the_shoal_directory() {
         let mode = format!("{directory}modes/review-docs.md");
         let (config, files) = read(&[(&rule, b"Worker"), (&mode, b"Docs")], "").unwrap();
         assert_eq!(config.rules["worker"].text.as_deref(), Some("Worker"));
-        // A file names a mode no table declares.
         let docs = &config.modes["review-docs"];
         assert_eq!(docs.instructions.as_deref(), Some("Docs"));
         assert_eq!(docs.worktree, None);

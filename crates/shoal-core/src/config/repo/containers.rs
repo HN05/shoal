@@ -1,4 +1,3 @@
-//! The `[containers]` section: a workspace's Compose project.
 use crate::config::options::Options;
 
 use anyhow::{Context, Result, ensure};

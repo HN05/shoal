@@ -1,4 +1,3 @@
-//! The `[agent]` section: the agent, model and directories launches use.
 use crate::agent::Agent;
 use crate::config::options::Options;
 

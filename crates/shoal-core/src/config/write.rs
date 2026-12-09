@@ -23,7 +23,6 @@ impl Config {
         Self::install_named(paths, "default")
     }
 
-    /// Apply `changes` together, saving only when the result is valid.
     pub fn edit(paths: &Paths, changes: &[Change]) -> Result<(PathBuf, Option<PathBuf>)> {
         // Each file's edits check it against the other, which no edit may
         // change meanwhile.
@@ -36,8 +35,6 @@ impl Config {
         })
     }
 
-    /// Apply `changes` to the shared config together, saving only when it
-    /// is valid on its own and under this machine's own file.
     pub fn edit_shared(paths: &Paths, changes: &[Change]) -> Result<(PathBuf, Option<PathBuf>)> {
         let _locks = lock_global_files(paths)?;
         let own = Self::path(paths);

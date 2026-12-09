@@ -1,6 +1,3 @@
-//! `[machine.forges."<host>"]`: what a forge host serves, set instead of
-//! asking it, and the tokens the user, the agent account and agents'
-//! verdict reviews sign in with.
 use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Context, Result, ensure};
@@ -33,7 +30,6 @@ pub(crate) struct Forge {
     pub(crate) review_email: Option<String>,
 }
 
-/// Whose tokens a set of logins holds.
 #[derive(Clone, Copy)]
 pub enum Whose {
     User,
@@ -52,13 +48,10 @@ impl Forges {
             .and_then(|(_, forge)| forge.kind)
     }
 
-    /// The type set for `host`, else its well-known one.
     pub fn settled(&self, host: &str) -> Option<ForgeKind> {
         self.pinned(host).or_else(|| ForgeKind::named(host))
     }
 
-    /// Whether the agent account has a token of its own for `host`, rather
-    /// than signing in with the user's.
     pub fn has_agent_token(&self, host: &str) -> bool {
         self.0
             .iter()
@@ -227,8 +220,6 @@ impl Whose {
     }
 }
 
-/// A token as the config gives it: written, from this process's
-/// environment, or printed by a command, here or on another machine.
 struct Configured {
     setting: String,
     value: Value,
@@ -250,7 +241,6 @@ impl Token for Configured {
     }
 }
 
-/// The setting that pins `host`'s type, for messages that ask for it.
 pub fn setting(host: &str) -> String {
     format!(
         "set its type to {} under [machine.forges.\"{host}\"] in the global config",
@@ -258,8 +248,6 @@ pub fn setting(host: &str) -> String {
     )
 }
 
-/// The quoted names of the forge types `selected` keeps, as a list ending
-/// in "or".
 fn type_names(selected: fn(&ForgeKind) -> bool) -> String {
     let names: Vec<_> = ForgeKind::ALL
         .iter()

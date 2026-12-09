@@ -16,19 +16,12 @@ const COMMIT_WORKSPACE_FACTS: &str = include_str!("templates/facts/commit_worksp
 const FORK_PULL_WORKSPACE_FACTS: &str = include_str!("templates/facts/fork_pull_workspace.md");
 const CHECKOUT_CHAT_FACTS: &str = include_str!("templates/facts/checkout_chat.md");
 const ROOT_CHAT_FACTS: &str = include_str!("templates/facts/root_chat.md");
-/// The practices Shoal's own mechanics depend on, sent to every agent after
-/// its space's facts.
 const SPACE_RULES: &str = include_str!("templates/space_rules.md");
 /// What the agent of a chat in a repository's checkout whose mode works in a
 /// workspace is told after the space rules, as a start without a branch
 /// begins.
 const CONVERT_RULE: &str = include_str!("templates/convert_rule.md");
-/// What the agent of a workspace is told after the space rules about the
-/// commands that build and test, before the repository's configured ones.
 const COMMANDS_RULE: &str = include_str!("templates/commands_rule.md");
-/// A review's instructions: the fixed task, read-only rules, the commands
-/// that write the review and treatment of history, then the base the
-/// `review` rule replaces.
 const REVIEW: &str = include_str!("templates/review.md");
 const REVIEW_BASE_MARKER: &str = "<!-- base -->\n";
 
@@ -61,14 +54,12 @@ pub fn chat_first_message(instructions: &str, opening: Option<&str>) -> Option<S
     }
 }
 
-/// The part of a review's instructions no layer replaces.
 fn review_fixed() -> &'static str {
     REVIEW
         .split_once(REVIEW_BASE_MARKER)
         .map_or(REVIEW, |(fixed, _)| fixed)
 }
 
-/// The review style the `review` rule starts from.
 pub(crate) fn review_base() -> &'static str {
     REVIEW
         .split_once(REVIEW_BASE_MARKER)
@@ -79,12 +70,9 @@ pub struct ReviewFields<'a> {
     pub workspace: &'a str,
     pub branch: &'a str,
     pub path: &'a str,
-    /// The commit the changes are compared against.
     pub base: &'a str,
 }
 
-/// A review's instructions: the fixed part, then `template`, the `review`
-/// rule's text.
 pub fn review_instructions(template: Option<&str>, fields: &ReviewFields) -> String {
     let fixed = review_fixed().trim_end();
     let template = match template.map(str::trim_end) {
@@ -102,13 +90,10 @@ pub fn review_instructions(template: Option<&str>, fields: &ReviewFields) -> Str
     )
 }
 
-/// How a launched agent receives its issue and PR activity, which
-/// `{updates}` describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Delivery {
     /// Hooks deliver it during a turn and start the next turn with it.
     Pushed,
-    /// The agent watches for it.
     Watched,
 }
 
@@ -128,17 +113,12 @@ impl Delivery {
     }
 }
 
-/// Where an agent runs, as its text names it.
 #[derive(Clone, Copy)]
 pub enum Place<'a> {
-    /// The agent of `workspace`, which receives its updates by `delivery`.
     Workspace {
         workspace: &'a Workspace,
         delivery: Delivery,
     },
-    /// A chat about the repository named `repo`, or without one, run in
-    /// `home`, which receives its updates by `delivery` and `reads` the
-    /// worktrees of other spaces.
     Chat {
         repo: Option<&'a str>,
         home: ChatHome<'a>,
@@ -148,7 +128,6 @@ pub enum Place<'a> {
 }
 
 impl<'a> Place<'a> {
-    /// The worktrees of other spaces the space reads.
     fn reads(self) -> &'a [ReadWorktree] {
         match self {
             Self::Workspace { workspace, .. } => &workspace.reads,
@@ -158,8 +137,6 @@ impl<'a> Place<'a> {
 }
 
 impl Place<'_> {
-    /// The mode `name` of an agent here, as [`modes::resolve`] finds it for
-    /// what this space has.
     fn mode<'a>(
         self,
         settings: &'a Settings,
@@ -178,15 +155,12 @@ impl Place<'_> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Brief {
-    /// The facts of the agent's space, the space rules, then the mode's
-    /// rules.
     pub system: String,
     /// The subject, then the mode's instructions; `None` without a subject,
     /// as for a restored session, which has it already.
     pub first_message: Option<String>,
 }
 
-/// What an agent in `mode` at `place` is told, starting on `subject`.
 pub fn brief(
     settings: &Settings,
     mode: &modes::ModeName,
@@ -208,9 +182,6 @@ pub fn brief(
     })
 }
 
-/// The system text of an agent in `mode` at `place` on `issue`, as an
-/// agent that already has its first message, such as a restored one, takes
-/// it again.
 pub(crate) fn system(
     settings: &Settings,
     mode: &modes::ModeName,
@@ -221,8 +192,6 @@ pub(crate) fn system(
     system_text(settings, mode, place, &fields)
 }
 
-/// The facts of `place`, the space rules, then the rules of `mode`, with
-/// `fields` filled in, and last the worktrees the space reads.
 fn system_text(
     settings: &Settings,
     mode: &modes::ModeName,
@@ -251,8 +220,6 @@ fn system_text(
     ))
 }
 
-/// What an agent is told of the worktrees its space `reads`; none while it
-/// reads none.
 fn reads_fact(reads: &[ReadWorktree]) -> Option<String> {
     if reads.is_empty() {
         return None;
@@ -268,8 +235,6 @@ fn reads_fact(reads: &[ReadWorktree]) -> Option<String> {
     ))
 }
 
-/// What a workspace's agent is told of running builds and tests, naming
-/// the commands `settings` configure besides the agents Shoal knows.
 fn commands_rule(settings: &Settings) -> String {
     let agents = crate::ai::default_commands();
     let configured: Vec<String> = (settings.commands.keys())
@@ -314,7 +279,6 @@ fn facts(place: Place<'_>) -> &'static str {
     }
 }
 
-/// The nonempty `parts`, trimmed at their ends, a blank line apart.
 fn join(parts: impl IntoIterator<Item = String>) -> String {
     parts
         .into_iter()
@@ -388,7 +352,6 @@ impl Fields {
     }
 }
 
-/// The fork PR whose head a workspace at a commit was made at.
 fn fork_pull(workspace: &Workspace) -> Option<crate::forge::numbers::PullNumber> {
     match workspace.at()?.made_for {
         Some(MadeFor::Pr(number)) => Some(number),
@@ -396,7 +359,6 @@ fn fork_pull(workspace: &Workspace) -> Option<crate::forge::numbers::PullNumber>
     }
 }
 
-/// What `workspace` has checked out, as its agent's text names it.
 fn head_label(workspace: &Workspace) -> String {
     match &workspace.head {
         Head::Branch(branch) => format!("on branch {branch}"),

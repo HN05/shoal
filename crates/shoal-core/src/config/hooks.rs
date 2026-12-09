@@ -1,20 +1,15 @@
-//! The command a config sets for each hook.
 pub use shoal_protocol::config::hooks::*;
 
 use super::{Settings, repo::RepoConfig};
 
-/// Where a config sets each hook's command.
 pub trait HookCommand: Sized {
-    /// The command a repository layer sets.
     fn repository_command(self, config: &RepoConfig) -> Option<&String>;
 
     fn repository_command_mut(self, config: &mut RepoConfig) -> Option<&mut String>;
 
-    /// The command the resolved settings run.
     fn command(self, settings: &Settings) -> Option<&String>;
 }
 
-// Each hook's field, at the key [`HookKind::key`] names.
 macro_rules! hook_fields {
     ($($kind:ident => $($field:ident).+),+ $(,)?) => {
         impl HookCommand for HookKind {

@@ -1,4 +1,3 @@
-//! The `[hooks]` section: the commands lifecycle events run.
 use crate::config::options::Options;
 
 use serde::{Deserialize, Serialize};

@@ -7,7 +7,6 @@ use crate::config::{
 use crate::test_support::write_beside_global_config;
 use shoal_protocol::keep_awake::KeepAwake;
 
-/// A temporary home whose global files hold `own` and `shared`.
 fn home(own: &str, shared: &str) -> (tempfile::TempDir, Paths) {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::for_test(home.path());
@@ -51,7 +50,6 @@ fn machine_keys_merge_table_by_table_with_references_across_files() {
     assert!(!machine.auto_update);
     assert_eq!(machine.hub.default_machine.as_deref(), Some("desk"));
     assert_eq!(machine.hub.escalate_after_minutes, 5);
-    // A value in the global file replaces the shared file's reference.
     write_beside_global_config(&paths, "config.toml", "[machine]\nmax_jobs = 2\n");
     let machine = Config::load(&paths).unwrap().machine;
     assert_eq!(machine.max_jobs, MachineLimit::Fixed(2));

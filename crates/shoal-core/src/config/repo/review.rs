@@ -1,4 +1,3 @@
-//! The `[review]` section, and the review gates it requires.
 use crate::agent::Agent;
 use crate::config::options::Options;
 use shoal_protocol::model::Actor;
@@ -31,7 +30,6 @@ pub enum ReviewRequirement {
     All,
 }
 
-/// [`ReviewRequirement`]'s values, which a refusal of any other names.
 pub(super) const REVIEW_REQUIREMENTS: &[&str] = &["off", "agents", "all"];
 
 impl<'de> Deserialize<'de> for ReviewRequirement {
@@ -59,7 +57,6 @@ impl<'de> Deserialize<'de> for ReviewRequirement {
 }
 
 impl ReviewRequirement {
-    /// Whether it holds a command that `actor` runs.
     pub fn holds(self, actor: Actor) -> bool {
         match self {
             Self::Off => false,

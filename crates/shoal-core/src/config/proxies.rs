@@ -1,5 +1,3 @@
-//! The global `[machine.proxies.<name>]` tables and the proxy each AI tool's agents
-//! reach their upstream through.
 use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
@@ -16,7 +14,6 @@ pub(crate) fn validate(proxies: &Proxies) -> Result<()> {
     Ok(())
 }
 
-/// `ai.<name>.proxy` names a defined proxy.
 pub(crate) fn validate_references(
     agents: &BTreeMap<String, crate::config::agents::MachineAgent>,
     proxies: &Proxies,

@@ -1,4 +1,3 @@
-//! The `[ports]` section: configured ports and the automatic range.
 use crate::config::options::Options;
 
 use serde::{Deserialize, Serialize};
@@ -11,7 +10,6 @@ use std::collections::BTreeMap;
 pub struct PortsConfig {
     #[option(default = ConflictPolicy::default())]
     pub on_conflict: Option<ConflictPolicy>,
-    /// Bounds of the automatic range.
     #[option(default = 49152)]
     pub start: Option<u16>,
     #[option(default = 65535)]

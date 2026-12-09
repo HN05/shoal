@@ -19,7 +19,6 @@ fn load_sets_the_thresholds_the_file_leaves_out() {
     assert_eq!(settings.warning.cpu_used_percent, 70);
     assert_eq!(settings.warning.memory_stall_percent, 15);
     assert_eq!(settings.memory.used_percent, 96);
-    // What the file leaves out follows the load.
     assert_eq!(
         settings.recovery.memory_used_percent,
         Load::Full.memory().recovery

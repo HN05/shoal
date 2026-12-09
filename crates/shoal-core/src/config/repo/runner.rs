@@ -1,4 +1,3 @@
-//! The `[runner]` section: the CI runner the machine hosts.
 use crate::config::options::Options;
 
 use anyhow::{Result, ensure};
@@ -15,9 +14,7 @@ pub struct RunnerConfig {
     pub permit: Option<String>,
 }
 
-/// The placeholder a label holds for the host's system, such as `linux`.
 const OS: &str = "{os}";
-/// The placeholder a label holds for the host's architecture, such as `arm64`.
 const ARCH: &str = "{arch}";
 
 impl RunnerConfig {
@@ -44,9 +41,6 @@ impl RunnerConfig {
     }
 }
 
-/// The `runs-on` labels a runner registers for `configured` on a host of
-/// system `os` and architecture `arch`: each label with its placeholders
-/// filled in, once.
 pub fn runner_labels(configured: &[String], os: &str, arch: &str) -> Vec<String> {
     let mut labels = Vec::new();
     for label in configured {

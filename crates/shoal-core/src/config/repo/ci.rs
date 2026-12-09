@@ -1,4 +1,3 @@
-//! The `[ci]` section.
 use crate::config::options::Options;
 
 use serde::{Deserialize, Serialize};
