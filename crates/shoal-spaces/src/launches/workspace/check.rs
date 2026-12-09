@@ -77,13 +77,19 @@ impl Spaces {
         let repository: crate::repository::Selector = (&repo.id).into();
         let (branch, existing) = (creation.branch.as_deref(), creation.existing.as_deref());
         let mut options = worktree_options(&creation);
-        // A base another machine settles the start for arrives only with
-        // its launch, which carries the commits that machine has alone.
-        if launch.forwarded.is_some() {
+        if !checks_base_now(launch) {
             options.base = None;
         }
         (self.check_creation(daemon, &repository, branch, existing, options)).await
     }
+}
+
+/// Whether the start checks its `--base` before it records anything. A base
+/// another machine settles the start for arrives only with its launch,
+/// which carries the commits that machine has alone. A blocked start's base
+/// resolves once its worktree is created, after its blockers clear.
+fn checks_base_now(launch: &Launch) -> bool {
+    launch.forwarded.is_none() && launch.blockers.is_empty()
 }
 
 fn worktree_options(creation: &Creation) -> NewWorktreeOptions<'_> {
@@ -94,3 +100,6 @@ fn worktree_options(creation: &Creation) -> NewWorktreeOptions<'_> {
         disposable: creation.options.disposable,
     }
 }
+
+#[cfg(test)]
+mod tests;

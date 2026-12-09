@@ -508,8 +508,10 @@ blocks the launch again. Shoal reads issue state every 30 seconds.
 
 A blocker only holds the launch. A new branch starts from the default branch,
 or from [`--base`](workspaces.md#base-branch), as any start's does. To build
-on a blocker's work, name its branch with `--base` too. `--now` and `--focus`
-cannot wait for blockers.
+on a blocker's work, name its branch with `--base` too. A blocked start's
+`--base` resolves only once its worktree is created, so a ref that does not
+exist yet is not refused at the start. `--now` and `--focus` cannot wait for
+blockers.
 
 On a machine joined to a hub, a start held on spaces of another machine
 starts on that machine, as `--machine` would send it. A start that cannot go
