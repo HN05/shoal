@@ -79,13 +79,45 @@ impl<A: Attaching> Steps<'_, A> {
             return Ok(false);
         };
         let entry = match restore.state {
-            QueueState::Queued => queue::start(self.paths, restore.id.to_string(), None).await?,
+            QueueState::Queued => start_waiting(self.paths, restore).await?,
             QueueState::Starting => restore,
             QueueState::Failed => bail!("the restore of {} failed", restore.name),
         };
         self.attaching.resuming(&entry)?;
         entry_session(self.paths, &entry, execution).await?;
         Ok(true)
+    }
+}
+
+/// Start `entry`, which a read of the queue showed waiting, and return the
+/// entry to wait for. The daemon may start it between that read and the
+/// request, which it then refuses; the entry is started all the same.
+async fn start_waiting(paths: &CommandPaths, entry: QueueEntry) -> Result<QueueEntry> {
+    let refused = match queue::start(paths, entry.id.to_string(), None).await {
+        Ok(started) => return Ok(started),
+        Err(refused) => refused,
+    };
+    let Ok(entries) = queue::entries(paths).await else {
+        return Err(refused);
+    };
+    let now = (entries.iter())
+        .find(|queued| queued.id == entry.id)
+        .map(|queued| queued.state);
+    if started_meanwhile(now) {
+        Ok(entry)
+    } else {
+        Err(refused)
+    }
+}
+
+/// Whether an entry whose start the daemon refused started anyway, given
+/// its state in the queue read after the refusal: it is starting, or it
+/// left the queue, where [`entry_session`] learns whether its agent took
+/// it. One still waiting or failed keeps the refusal.
+fn started_meanwhile(now: Option<QueueState>) -> bool {
+    match now {
+        None | Some(QueueState::Starting) => true,
+        Some(QueueState::Queued | QueueState::Failed) => false,
     }
 }
 

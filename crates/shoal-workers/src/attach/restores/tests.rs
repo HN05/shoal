@@ -34,3 +34,18 @@ fn an_entry_that_left_without_an_agent_is_refused_unless_its_session_runs() {
     // workspace, and its agent runs again in the session it had.
     assert_eq!(settles(Start::Left, found()), Ok(Some("work".into())));
 }
+
+#[test]
+fn a_restore_the_daemon_started_before_the_attach_asked_is_waited_for() {
+    // The conversion's restore started between the attach's read of the
+    // queue and its start request, which the daemon refused.
+    assert!(started_meanwhile(Some(QueueState::Starting)));
+    // Its agent took it before the attach read the queue again.
+    assert!(started_meanwhile(None));
+}
+
+#[test]
+fn a_refused_start_of_an_entry_still_waiting_or_failed_stands() {
+    assert!(!started_meanwhile(Some(QueueState::Queued)));
+    assert!(!started_meanwhile(Some(QueueState::Failed)));
+}

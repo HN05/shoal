@@ -231,7 +231,8 @@ execution beside it.
   showing the agent, it starts the restore and attaches once the agent runs,
   under every place recorded for it. Without such a session, it starts the
   restore the asleep agent waits for. Without any session left, it restores a
-  stopped agent as `shoal resume --now` does, through that restore.
+  stopped agent as `shoal resume --now` does, through that restore. A restore
+  the daemon starts before the attach asks it to is one the attach waits for.
 
 ## The daemon owns resumes
 
