@@ -118,7 +118,7 @@ async fn chat_candidates(
     paths: &CommandPaths,
     offers: &HashMap<SpaceId, Offer>,
 ) -> Result<Vec<CompletionCandidate>> {
-    let chats = crate::client::spaces::list(paths, Question::Control)
+    let chats = crate::client::spaces::list(paths, Question::Read)
         .await?
         .into_chats();
     Ok((chats.iter())

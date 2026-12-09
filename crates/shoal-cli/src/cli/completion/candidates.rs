@@ -115,7 +115,11 @@ impl Typed {
             Target::Workspaces | Target::Spaces => {
                 self.live_spaces(paths, &workspaces, target).await
             }
-            Target::ResumeSpaces => spaces::resumable(paths, workspaces).await,
+            // As resume's picker, the spaces the caller controls.
+            Target::ResumeSpaces => {
+                let controlled = crate::client::spaces::list(paths, Question::Control).await?;
+                spaces::resumable(paths, controlled.into_workspaces()).await
+            }
             // An issue or PR names another space than the current one, which
             // only the daemon's item lookup resolves.
             _ if self.item_target => Ok(vec![]),
