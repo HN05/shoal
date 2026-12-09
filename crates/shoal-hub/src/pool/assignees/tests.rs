@@ -4,8 +4,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
-    hub::pool::PooledTask,
-    model::{Actor, IssueAssignee},
+    hub::pool::{CarriedLogin, PooledTask},
     test_support::pooled_task,
 };
 use shoal_store::Write;
@@ -21,7 +20,7 @@ use crate::{
 /// record what the pool asked of them.
 #[derive(Default)]
 struct Recorded {
-    carried: Vec<IssueAssignee>,
+    carried: Vec<CarriedLogin>,
     calls: Mutex<Vec<&'static str>>,
 }
 
@@ -41,7 +40,7 @@ impl LinkRecords for Recorded {
         Ok(())
     }
 
-    fn grant_issues(&self, _: &Write<'_>, _: &SpaceId) -> Result<Vec<IssueAssignee>> {
+    fn grant_issues(&self, _: &Write<'_>, _: &SpaceId) -> Result<Vec<CarriedLogin>> {
         self.call("grant");
         Ok(self.carried.clone())
     }
@@ -75,11 +74,10 @@ fn task() -> PooledTask {
     pooled_task("pooled", 7, "laptop", (None, 10))
 }
 
-fn login() -> IssueAssignee {
-    IssueAssignee {
+fn login() -> CarriedLogin {
+    CarriedLogin {
         url: "https://forge.example/team/repo/issues/7".parse().unwrap(),
-        account: Actor::User,
-        added: true,
+        login: "shoal-user".to_owned(),
     }
 }
 

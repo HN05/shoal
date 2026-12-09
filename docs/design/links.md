@@ -167,7 +167,9 @@ with its agent queued, under the hub's config for the start's repository. Its
 grant carries the user's logins Shoal added to the claimer, as a move's
 package does, and the hub adds none from then on. The claimer takes them on
 before it confirms the grant, and the confirmation hands them over as a move
-does. A start that leaves the pool without a claim settles as a removed space.
+does. The claimer's space then stands for each login it took on, whatever its
+own config assigns, so its removal takes the login back. A start that leaves
+the pool without a claim settles as a removed space.
 
 Assigning never refuses or undoes the link or the transition. Other assignees
 and forge failures come back as warnings or alerts.

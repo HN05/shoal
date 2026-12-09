@@ -9,12 +9,12 @@ use std::{
 
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::hub::pool::CarriedLogin;
 use shoal_protocol::hub::{
     Member,
     pool::{Claimable, Offer, PoolEntry},
     routing::Vouched,
 };
-use shoal_protocol::model::IssueAssignee;
 use shoal_protocol::space_names::SpaceName;
 use shoal_schedule::placement::{
     Balanced, Placer,
@@ -45,7 +45,7 @@ pub(super) enum Settle {
 
 /// What this machine knows of the grants the hub holds for it: each
 /// granted space, with the user's logins its grant carries.
-pub(super) struct Grants(pub(super) HashMap<SpaceId, Vec<IssueAssignee>>);
+pub(super) struct Grants(pub(super) HashMap<SpaceId, Vec<CarriedLogin>>);
 
 impl Grants {
     /// Whether the hub still grants this machine the start of `space`,
@@ -56,7 +56,7 @@ impl Grants {
 
     /// The user's logins the grant of `space` carries, none where the hub
     /// holds no grant of it.
-    pub(super) fn carried(&self, space: &SpaceId) -> &[IssueAssignee] {
+    pub(super) fn carried(&self, space: &SpaceId) -> &[CarriedLogin] {
         self.0.get(space).map_or(&[], Vec::as_slice)
     }
 }

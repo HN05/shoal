@@ -10,11 +10,10 @@ use shoal_ids::{delivery_ids::DeliveryId, queue_entry_ids::QueueEntryId, space_i
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
-        pool::{BidOutcome, Claimable, PooledTask, PooledWork},
+        pool::{BidOutcome, CarriedLogin, Claimable, PooledTask, PooledWork},
         routing::{Forwarded, Told, ToldAbout, ToldRecord},
     },
     launches::PooledSpace,
-    model::IssueAssignee,
     protocol::{LaunchMethod, Method, Operation},
 };
 use tokio::time::Instant;
@@ -628,7 +627,7 @@ impl Hub {
     async fn settle_forgotten(
         &self,
         daemon: &dyn Daemon,
-        (space, carried): (&SpaceId, &[IssueAssignee]),
+        (space, carried): (&SpaceId, &[CarriedLogin]),
         recorded: bool,
     ) -> Result<()> {
         // Read again as it goes: a confirmation that keeps a number for a

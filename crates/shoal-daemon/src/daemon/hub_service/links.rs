@@ -5,7 +5,10 @@ use futures_util::future::BoxFuture;
 use shoal_hub::daemon::{LeftPool, LinkRecords, Links, PooledAssignees};
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::issue::{assignees::Dropped, pooled};
-use shoal_protocol::{hub::pool::PooledTask, model::IssueAssignee, space_names::SpaceName};
+use shoal_protocol::{
+    hub::pool::{CarriedLogin, PooledTask},
+    space_names::SpaceName,
+};
 use shoal_store::Write;
 
 use super::HubRecords;
@@ -49,12 +52,12 @@ impl PooledAssignees for Manager {
         })
     }
 
-    fn claim_assignees<'a>(
+    fn take_on_pooled_assignees<'a>(
         &'a self,
         space: &'a SpaceId,
-        assignees: Vec<IssueAssignee>,
+        carried: Vec<CarriedLogin>,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.links.claim_assignees(space, assignees))
+        Box::pin(self.links.take_on_pooled_assignees(space, carried))
     }
 }
 
@@ -69,7 +72,7 @@ impl LinkRecords for HubRecords {
         Ok(())
     }
 
-    fn grant_issues(&self, tx: &Write<'_>, space: &SpaceId) -> Result<Vec<IssueAssignee>> {
+    fn grant_issues(&self, tx: &Write<'_>, space: &SpaceId) -> Result<Vec<CarriedLogin>> {
         Ok(pooled::grant(tx, space))
     }
 

@@ -289,15 +289,14 @@ fn the_hub_holds_the_grants_it_lists() {
 #[test]
 fn a_grant_carries_its_assignees_to_its_settling() {
     use super::Grants;
-    use shoal_protocol::model::{Actor, IssueAssignee};
+    use shoal_protocol::hub::pool::CarriedLogin;
     let (listed, other) = (
         SpaceId::from("listed".to_owned()),
         SpaceId::from("other".to_owned()),
     );
-    let carried = vec![IssueAssignee {
+    let carried = vec![CarriedLogin {
         url: "https://forge.example/team/repo/issues/7".parse().unwrap(),
-        account: Actor::User,
-        added: true,
+        login: "shoal-user".to_owned(),
     }];
     let grants = Grants([(listed.clone(), carried.clone())].into());
     assert_eq!(grants.carried(&listed), carried);

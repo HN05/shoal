@@ -4,9 +4,9 @@ use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_forge::items::assignment::AssignmentRequests;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{alerts::AlertKind, space_names::SpaceName};
+use shoal_protocol::{alerts::AlertKind, hub::pool::CarriedLogin, space_names::SpaceName};
 
-use super::{Left, of_issue, of_space, record_assignee, ungranted};
+use super::{Left, of_issue, of_space, record_assignee, take_on, ungranted};
 use crate::{Links, daemon::Daemon, issue::assignees::unassigned};
 
 impl Links {
@@ -72,6 +72,23 @@ impl Links {
             Err(error) => warnings.extend(issues.iter().map(|url| unassigned(url, &error))),
         }
         self.notify_pooled(space, name, warnings).await;
+    }
+
+    /// Take on the user's logins `carried` that the grant of the pooled
+    /// start of `space` carries, once this machine recorded the space, so
+    /// its removal takes them back.
+    pub async fn take_on_pooled_assignees(
+        &self,
+        space: &SpaceId,
+        carried: Vec<CarriedLogin>,
+    ) -> Result<()> {
+        let space = space.to_owned();
+        (self.store)
+            .write(move |tx| {
+                take_on(tx, &space, &carried);
+                Ok(())
+            })
+            .await
     }
 
     /// Whether the agent of a start that waits in this hub's pool works

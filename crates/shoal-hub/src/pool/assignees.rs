@@ -1,7 +1,7 @@
 use anyhow::Result;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::{hub::pool::PooledTask, model::IssueAssignee};
+use shoal_protocol::hub::pool::{CarriedLogin, PooledTask};
 use shoal_store::Write;
 
 use super::records;
@@ -50,14 +50,14 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
-        carried: &[IssueAssignee],
+        carried: &[CarriedLogin],
     ) -> Result<()> {
         if carried.is_empty() {
             return Ok(());
         }
         daemon
             .pooled_assignees()
-            .claim_assignees(space, carried.to_vec())
+            .take_on_pooled_assignees(space, carried.to_vec())
             .await
     }
 }

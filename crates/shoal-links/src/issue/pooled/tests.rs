@@ -1,10 +1,7 @@
 use serde_json::json;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{
-    model::{Actor, IssueAssignee},
-    space_names::SpaceName,
-};
+use shoal_protocol::{hub::pool::CarriedLogin, space_names::SpaceName};
 
 use super::Left;
 use crate::issue::assignees::tests::{AGENT_TOKEN, Fixture, USER};
@@ -56,7 +53,7 @@ async fn pool(fixture: &Fixture) {
 }
 
 /// Grant the pooled start, returning what its grant carries.
-async fn grant(fixture: &Fixture) -> Vec<IssueAssignee> {
+async fn grant(fixture: &Fixture) -> Vec<CarriedLogin> {
     (fixture.links.store)
         .write(|tx| Ok(super::grant(tx, &pooled())))
         .await
@@ -119,10 +116,9 @@ async fn a_grant_carries_the_users_login_shoal_added() {
     let fixture = Fixture::start(&[], USER, "").await;
     pool(&fixture).await;
     let carried = grant(&fixture).await;
-    let expected = IssueAssignee {
+    let expected = CarriedLogin {
         url: issue(&fixture),
-        account: Actor::User,
-        added: true,
+        login: "shoal-user".to_owned(),
     };
     assert_eq!(carried, [expected]);
 }
@@ -160,4 +156,20 @@ async fn a_handed_over_start_leaves_its_assignees_to_the_claimer() {
     // Nothing here settles the issue any longer, so a later settle leaves it.
     leave(&fixture).await;
     assert_eq!(fixture.changes().len(), 2);
+}
+
+#[tokio::test]
+async fn a_claimer_that_assigns_no_user_takes_back_the_login_it_took_on() {
+    let none = "[issue]\nassign = \"none\"\n";
+    let fixture = Fixture::start(&["shoal-user"], none, "").await;
+    fixture.link().await;
+    let carried = vec![CarriedLogin {
+        url: issue(&fixture),
+        login: "shoal-user".to_owned(),
+    }];
+    let space = fixture.workspace.id.clone();
+    let taken = (fixture.links).take_on_pooled_assignees(&space, carried);
+    taken.await.unwrap();
+    fixture.unlink().await;
+    assert_eq!(fixture.changes(), [json!([])]);
 }

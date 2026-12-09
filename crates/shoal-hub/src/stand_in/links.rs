@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{hub::pool::PooledTask, model::IssueAssignee};
+use shoal_protocol::hub::pool::{CarriedLogin, PooledTask};
 use shoal_store::Write;
 
 use crate::daemon::{LeftPool, LinkRecords, Links};
@@ -25,7 +25,7 @@ impl LinkRecords for NoPooledIssues {
         Ok(())
     }
 
-    fn grant_issues(&self, _: &Write<'_>, _: &SpaceId) -> Result<Vec<IssueAssignee>> {
+    fn grant_issues(&self, _: &Write<'_>, _: &SpaceId) -> Result<Vec<CarriedLogin>> {
         Ok(Vec::new())
     }
 

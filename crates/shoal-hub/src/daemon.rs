@@ -26,11 +26,11 @@ use shoal_protocol::{
         directory::{KeptRemoved, UnfinishedBranch},
         numbering::RepositoryNumbering,
         packages::Departure,
-        pool::PooledTask,
+        pool::{CarriedLogin, PooledTask},
         reruns::{CutOffJob, CutOffRerun},
         routing::ChainedMode,
     },
-    model::{IssueAssignee, QueueEntry, QueuedJob, RemovedSpace, Repository, RunningAgent, Space},
+    model::{QueueEntry, QueuedJob, RemovedSpace, Repository, RunningAgent, Space},
     protocol::{AppMethod, Request},
     saved::SavedSummary,
     space_names::{SpaceName, SpaceSelector},
@@ -199,13 +199,13 @@ pub trait PooledAssignees: Send + Sync {
     /// failure alerts the user.
     fn release_pooled_assignees(&self, left: LeftPool) -> BoxFuture<'_, ()>;
 
-    /// Take on the user's assignments `assignees` says Shoal added, which
-    /// the grant of the pooled start of `space` carries, once this machine
-    /// recorded the space, so its removal takes them back.
-    fn claim_assignees<'a>(
+    /// Take on the user's logins `carried` that the grant of the pooled
+    /// start of `space` carries, once this machine recorded the space, so
+    /// its removal takes them back.
+    fn take_on_pooled_assignees<'a>(
         &'a self,
         space: &'a SpaceId,
-        assignees: Vec<IssueAssignee>,
+        carried: Vec<CarriedLogin>,
     ) -> BoxFuture<'a, Result<()>>;
 }
 
@@ -595,7 +595,7 @@ pub trait LinkRecords: Send + Sync {
     /// Record that the hub granted the pooled start of `space`, returning
     /// the user's logins Shoal added to its issues, which the grant
     /// carries.
-    fn grant_issues(&self, tx: &Write<'_>, space: &SpaceId) -> Result<Vec<IssueAssignee>>;
+    fn grant_issues(&self, tx: &Write<'_>, space: &SpaceId) -> Result<Vec<CarriedLogin>>;
 
     /// Hand the assignees of the pooled start of `space` to the machine
     /// that recorded it, forgetting them without taking them off the forge.

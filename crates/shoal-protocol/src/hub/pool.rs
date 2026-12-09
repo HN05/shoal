@@ -21,7 +21,7 @@ use crate::{
     forge::items::reference::ItemRef,
     launches::Launch,
     list_status::ListStatus,
-    model::{IssueAssignee, QueuedJob, SpaceTask},
+    model::{QueuedJob, SpaceTask},
     space_names::SpaceName,
     time::UnixTime,
 };
@@ -57,7 +57,15 @@ pub struct PooledTask {
     /// grant carries for the claimer to take on, as a moved space's
     /// package carries them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub assignees: Vec<IssueAssignee>,
+    pub assignees: Vec<CarriedLogin>,
+}
+
+/// A user's login the hub added to an issue a pooled start links, which
+/// the start's grant carries to its claimer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CarriedLogin {
+    pub url: ItemRef,
+    pub login: String,
 }
 
 impl PooledTask {

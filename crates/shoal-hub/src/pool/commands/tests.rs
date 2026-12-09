@@ -441,7 +441,7 @@ fn a_pooled_rename_refuses_a_name_no_space_takes() {
 #[test]
 fn removing_a_waiting_start_releases_its_issues() {
     use crate::daemon::{LeftPool, LinkRecords};
-    use shoal_protocol::model::IssueAssignee;
+    use shoal_protocol::hub::pool::CarriedLogin;
 
     /// Links that hold each released start's issues.
     struct Released;
@@ -451,7 +451,7 @@ fn removing_a_waiting_start_releases_its_issues() {
             Ok(())
         }
 
-        fn grant_issues(&self, _: &Write<'_>, _: &SpaceId) -> anyhow::Result<Vec<IssueAssignee>> {
+        fn grant_issues(&self, _: &Write<'_>, _: &SpaceId) -> anyhow::Result<Vec<CarriedLogin>> {
             Ok(Vec::new())
         }
 

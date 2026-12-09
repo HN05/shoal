@@ -7,11 +7,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{Actor, IssueAssignee};
+use shoal_protocol::hub::pool::CarriedLogin;
 use shoal_store::kinds::Index;
 use shoal_store::{Key, State, Write};
 
-use super::assignees::{Dropped, shoal_assignments, take_assignment};
+use super::{
+    assignees::{Dropped, record_assignment, shoal_assignments, take_assignment},
+    details,
+};
 
 shoal_store::stored_record! {
     /// An issue a start that waits in this hub's pool links as assigned.
@@ -96,7 +99,7 @@ pub fn pool(tx: &Write<'_>, space: &SpaceId, issues: &[ItemRef], origin: Option<
 /// Record that the hub granted the pooled start of `space`, and return the
 /// user's logins Shoal added to its issues, which the grant carries to the
 /// claimer, as a moved space's package carries them.
-pub fn grant(tx: &Write<'_>, space: &SpaceId) -> Vec<IssueAssignee> {
+pub fn grant(tx: &Write<'_>, space: &SpaceId) -> Vec<CarriedLogin> {
     let issues = of_space(&tx.state(), space);
     let urls: Vec<ItemRef> = (issues.iter())
         .filter_map(|issue| issue.url.parse().ok())
@@ -104,15 +107,10 @@ pub fn grant(tx: &Write<'_>, space: &SpaceId) -> Vec<IssueAssignee> {
     let added = shoal_assignments(&tx.state(), &urls.iter().collect::<Vec<_>>());
     let mut carried = Vec::new();
     for issue in issues {
-        let assignee = (issue.assignee.as_ref())
-            .map(|login| (issue.url.clone(), login.to_lowercase()))
-            .filter(|key| added.contains(key));
-        if let (Some(_), Ok(url)) = (assignee, issue.url.parse()) {
-            carried.push(IssueAssignee {
-                url,
-                account: Actor::User,
-                added: true,
-            });
+        let added = (issue.assignee.clone())
+            .filter(|login| added.contains(&(issue.url.clone(), login.to_lowercase())));
+        if let (Some(login), Ok(url)) = (added, issue.url.parse()) {
+            carried.push(CarriedLogin { url, login });
         }
         let granted = StoredPooledIssue {
             granted: true,
@@ -136,6 +134,23 @@ pub fn hand_over(tx: &Write<'_>, space: &SpaceId) {
     for issue in removed {
         if let Some(login) = &issue.assignee {
             take_assignment(tx, &issue.url, login);
+        }
+    }
+}
+
+/// Take on, for the space `id` that this machine recorded from a grant,
+/// the user's logins `carried` that the hub added: the space stands for
+/// each among its issue's assignees, as Shoal's, whatever this machine's
+/// own config assigns, so its removal takes them back.
+pub fn take_on(tx: &Write<'_>, id: &SpaceId, carried: &[CarriedLogin]) {
+    for CarriedLogin { url, login } in carried {
+        let mut stands_for = false;
+        details::amend(tx, id, url.url(), |details| {
+            let assignee = details.assignee.get_or_insert_with(|| login.clone());
+            stands_for = assignee.eq_ignore_ascii_case(login);
+        });
+        if stands_for {
+            record_assignment(tx, url.url(), login);
         }
     }
 }
@@ -216,7 +231,7 @@ fn record_assignee(
         });
     };
     if added {
-        super::assignees::record_assignment(tx, url, login);
+        record_assignment(tx, url, login);
     }
     let issue = StoredPooledIssue {
         assignee: Some(login.to_owned()),
