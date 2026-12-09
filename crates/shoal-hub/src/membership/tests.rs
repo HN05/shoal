@@ -68,8 +68,7 @@ pub(super) fn memberships() -> Vec<StoredMembership> {
         hub_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             .parse()
             .unwrap(),
-        url: Some("https://hub.example.com".parse().unwrap()),
-        connect: None,
+        through: Route::Url("https://hub.example.com".parse().unwrap()),
         revoked: false,
         name_link: Some(4),
         name_revision: 3,
@@ -79,8 +78,7 @@ pub(super) fn memberships() -> Vec<StoredMembership> {
         number: MemberNumber::new(0),
         name: "desk".into(),
         key: KeyPair::from(vec![0]),
-        url: None,
-        connect: Some(
+        through: Route::Command(
             ["ssh", "hub", "shoal", "hub", "relay"]
                 .map(String::from)
                 .into(),

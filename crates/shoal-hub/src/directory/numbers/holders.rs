@@ -181,8 +181,8 @@ fn kept(state: &State) -> Vec<Kept> {
         .map(|kept| Kept {
             number: kept.number,
             member: kept.member_id.clone(),
-            space: kept.space_id.clone(),
-            reserved: kept.reserved,
+            space: kept.space_id().cloned(),
+            reserved: kept.reserved(),
         })
         .collect()
 }

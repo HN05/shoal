@@ -61,7 +61,7 @@ shoal_store::stored_record! {
 /// The new number of each space the hub renumbers, of which there is one.
 const FOR_SPACE: Index<KeptNumber> = Index {
     name: "by_space",
-    key: |kept| kept.space_id.as_ref().map(|space| Key::new(space.as_str())),
+    key: |kept| kept.space_id().map(|space| Key::new(space.as_str())),
 };
 
 /// The new number in place of each number a machine reserves, of which
@@ -69,7 +69,7 @@ const FOR_SPACE: Index<KeptNumber> = Index {
 const IN_PLACE_OF: Index<KeptNumber> = Index {
     name: "by_reserved",
     key: |kept| {
-        let reserved = kept.reserved?;
+        let reserved = kept.reserved()?;
         Some(Key::of(&[kept.member_id.as_str(), &reserved.to_string()]))
     },
 };
@@ -92,10 +92,38 @@ pub(crate) const RESERVED_BY: Index<Reserved> = Index {
 pub(crate) struct KeptNumber {
     pub(crate) number: SpaceNumber,
     pub(crate) member_id: MemberId,
+    /// What the number is kept for; none for a spare.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) space_id: Option<SpaceId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) reserved: Option<SpaceNumber>,
+    pub(crate) kept_for: Option<KeptFor>,
+}
+
+/// What the hub keeps a machine's number for, besides a spare.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum KeptFor {
+    /// A space of the machine's.
+    Space(SpaceId),
+    /// The number the machine reserves without a space.
+    InPlaceOf(SpaceNumber),
+}
+
+impl KeptNumber {
+    /// The space it is kept for, if any.
+    pub(crate) fn space_id(&self) -> Option<&SpaceId> {
+        match &self.kept_for {
+            Some(KeptFor::Space(space)) => Some(space),
+            _ => None,
+        }
+    }
+
+    /// The number the machine reserves that it is kept in place of, if
+    /// any.
+    pub(crate) fn reserved(&self) -> Option<SpaceNumber> {
+        match self.kept_for {
+            Some(KeptFor::InPlaceOf(reserved)) => Some(reserved),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
@@ -239,9 +267,7 @@ pub(super) fn take_for_pool(
 fn drop_spare(tx: &Write<'_>, member: &MemberId, number: SpaceNumber) {
     let state = tx.state();
     let kept = state.get::<NumberKind>(&number_key(number));
-    let spare = |kept: &KeptNumber| {
-        &kept.member_id == member && kept.space_id.is_none() && kept.reserved.is_none()
-    };
+    let spare = |kept: &KeptNumber| &kept.member_id == member && kept.kept_for.is_none();
     if kept.is_some_and(spare) {
         forget_kept(tx, number);
     }
@@ -328,7 +354,7 @@ fn took_kept(tx: &Write<'_>, member: &MemberId, id: &SpaceId, number: SpaceNumbe
     let state = tx.state();
     let kept = state.get::<NumberKind>(&number_key(number));
     let taken = kept.is_some_and(|kept| {
-        &kept.member_id == member && kept.space_id.as_ref().is_none_or(|space| space == id)
+        &kept.member_id == member && kept.space_id().is_none_or(|space| space == id)
     });
     if taken {
         forget_kept(tx, number);
@@ -357,8 +383,7 @@ fn reserve(tx: &Write<'_>, member: &MemberId, space: Option<&SpaceId>, number: S
     let kept = KeptNumber {
         number,
         member_id: member.clone(),
-        space_id: space.cloned(),
-        reserved: None,
+        kept_for: space.cloned().map(KeptFor::Space),
     };
     tx.put(&NumberWriter::new(), kept);
 }
@@ -374,8 +399,7 @@ fn reserve_in_place_of(
     let kept = KeptNumber {
         number,
         member_id: member.clone(),
-        space_id: None,
-        reserved: Some(reserved),
+        kept_for: Some(KeptFor::InPlaceOf(reserved)),
     };
     tx.put(&NumberWriter::new(), kept);
 }
@@ -390,7 +414,7 @@ fn drop_ended_reservations(tx: &Write<'_>, member: &MemberId) {
     .collect();
     for kept in kept_for_member(&state, member) {
         if kept
-            .reserved
+            .reserved()
             .is_some_and(|reserved| !held.contains(&reserved))
         {
             forget_kept(tx, kept.number);
@@ -407,7 +431,7 @@ fn renumbering(state: &State, id: &SpaceId) -> Option<SpaceNumber> {
 /// The spare numbers the hub keeps for `member`, smallest first.
 fn spares(state: &State, member: &MemberId) -> Vec<SpaceNumber> {
     let mut spares: Vec<SpaceNumber> = (kept_for_member(state, member).into_iter())
-        .filter(|kept| kept.space_id.is_none() && kept.reserved.is_none())
+        .filter(|kept| kept.kept_for.is_none())
         .map(|kept| kept.number)
         .collect();
     spares.sort();
@@ -419,7 +443,7 @@ fn renumbered(state: &State, member: &MemberId) -> Vec<Renumbering> {
     let mut renumbered: Vec<Renumbering> = (kept_for_member(state, member).into_iter())
         .filter_map(|kept| {
             Some(Renumbering {
-                space: kept.space_id.clone()?,
+                space: kept.space_id()?.clone(),
                 number: kept.number,
             })
         })
@@ -434,7 +458,7 @@ fn renumbered_reserved(state: &State, member: &MemberId) -> Vec<ReservedRenumber
     let mut renumbered: Vec<ReservedRenumbering> = (kept_for_member(state, member).into_iter())
         .filter_map(|kept| {
             Some(ReservedRenumbering {
-                from: kept.reserved?,
+                from: kept.reserved()?,
                 to: kept.number,
             })
         })

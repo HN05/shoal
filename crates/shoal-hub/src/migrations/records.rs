@@ -259,13 +259,12 @@ fn move_membership(db: &Connection) -> Result<()> {
     let query = "SELECT url,connect,revoked,record FROM hub_membership";
     each_row(db, query, |row| {
         let mut record = object(row, 3)?;
-        if let Some(url) = row.get::<_, Option<String>>(0)? {
-            record.insert("url".into(), Value::from(url));
-        }
-        let connect = value(row, 1)?;
-        if !connect.is_null() {
-            record.insert("connect".into(), connect);
-        }
+        // The table's CHECK kept exactly one of the URL and the command.
+        let through = match row.get::<_, Option<String>>(0)? {
+            Some(url) => serde_json::json!({ "url": url }),
+            None => serde_json::json!({ "command": value(row, 1)? }),
+        };
+        record.insert("through".into(), through);
         if row.get::<_, bool>(2)? {
             record.insert("revoked".into(), Value::from(true));
         }
@@ -490,11 +489,15 @@ fn move_space_numbers(db: &Connection) -> Result<()> {
         let mut record = serde_json::json!({
             "number": number, "member_id": row.get::<_, String>(1)?,
         });
-        if let Some(space) = row.get::<_, Option<String>>(2)? {
-            record["space_id"] = Value::from(space);
-        }
-        if let Some(reserved) = row.get::<_, Option<i64>>(3)? {
-            record["reserved"] = Value::from(reserved);
+        // The table's CHECK kept a space or a reserved number, not both.
+        let (space, reserved) = (
+            row.get::<_, Option<String>>(2)?,
+            row.get::<_, Option<i64>>(3)?,
+        );
+        if let Some(space) = space {
+            record["kept_for"] = serde_json::json!({ "space": space });
+        } else if let Some(reserved) = reserved {
+            record["kept_for"] = serde_json::json!({ "in_place_of": reserved });
         }
         put_moved(
             db,
@@ -545,12 +548,15 @@ fn move_repository_numbers(db: &Connection) -> Result<()> {
     let query = "SELECT number,origin,member_id,repository_id FROM hub_repository_numbers";
     each_row(db, query, |row| {
         let number: i64 = row.get(0)?;
-        let mut record = serde_json::json!({ "number": number });
-        for (at, field) in [(1, "origin"), (2, "member_id"), (3, "repository_id")] {
-            if let Some(text) = row.get::<_, Option<String>>(at)? {
-                record[field] = Value::from(text);
-            }
-        }
+        // The table's CHECK kept an origin, or else a machine's repository.
+        let stands_for = match row.get::<_, Option<String>>(1)? {
+            Some(origin) => serde_json::json!({ "origin": origin }),
+            None => serde_json::json!({ "lone": {
+                "member": row.get::<_, String>(2)?,
+                "repository": row.get::<_, String>(3)?,
+            } }),
+        };
+        let record = serde_json::json!({ "number": number, "stands_for": stands_for });
         let key = Key::new(number.to_string());
         put_moved(db, "hub_repository_numbers", &key, None, &record)
     })

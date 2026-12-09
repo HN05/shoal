@@ -288,15 +288,14 @@ fn a_pooled_task_sent_before_its_machine_heard_its_spares_takes_a_free_number() 
 }
 
 pub(super) fn kept_numbers() -> Vec<KeptNumber> {
-    let kept = |number, space: Option<&str>, reserved: Option<u32>| KeptNumber {
+    let kept = |number, kept_for| KeptNumber {
         number: SpaceNumber::new(number),
         member_id: MemberId::from("laptop".to_owned()),
-        space_id: space.map(|space| SpaceId::from(space.to_owned())),
-        reserved: reserved.map(SpaceNumber::new),
+        kept_for,
     };
     vec![
-        kept(7, None, None),
-        kept(8, Some("space-0"), None),
-        kept(9, None, Some(5)),
+        kept(7, None),
+        kept(8, Some(KeptFor::Space(SpaceId::from("space-0".to_owned())))),
+        kept(9, Some(KeptFor::InPlaceOf(SpaceNumber::new(5)))),
     ]
 }

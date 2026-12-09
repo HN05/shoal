@@ -1,5 +1,45 @@
 {
   "$defs": {
+    "Key": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "origin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "origin"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "lone": {
+              "properties": {
+                "member": {
+                  "$ref": "#/$defs/MemberId"
+                },
+                "repository": {
+                  "$ref": "#/$defs/RepositoryId"
+                }
+              },
+              "required": [
+                "member",
+                "repository"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "lone"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "MemberId": {
       "type": "string"
     },
@@ -14,38 +54,16 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "member_id": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/MemberId"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
     "number": {
       "$ref": "#/$defs/RepositoryNumber"
     },
-    "origin": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "repository_id": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/RepositoryId"
-        },
-        {
-          "type": "null"
-        }
-      ]
+    "stands_for": {
+      "$ref": "#/$defs/Key"
     }
   },
   "required": [
-    "number"
+    "number",
+    "stands_for"
   ],
   "title": "HeldNumber",
   "type": "object"

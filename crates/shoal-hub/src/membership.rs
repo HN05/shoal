@@ -3,7 +3,7 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::{MemberId, MemberNumber};
-use shoal_protocol::hub::{HubUrl, Membership, PublicKey, Route};
+use shoal_protocol::hub::{Membership, PublicKey, Route};
 use shoal_store::{Key, State, Write};
 
 use crate::identity::KeyPair;
@@ -34,14 +34,9 @@ pub(crate) struct StoredMembership {
     #[schemars(with = "String")]
     key: KeyPair,
     hub_key: PublicKey,
-    /// The URL it reaches the hub at, for a membership that joined through
-    /// one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    url: Option<HubUrl>,
-    /// The command it reaches the hub through, `[machine.hub] connect`, for
-    /// a membership that joined through one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    connect: Option<Vec<String>>,
+    /// The route it joined through, its URL or its command,
+    /// `[machine.hub] connect`.
+    through: Route,
     /// The hub revoked it, so this machine no longer connects.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     revoked: bool,
@@ -51,17 +46,6 @@ pub(crate) struct StoredMembership {
     /// The revision of the latest rename on that link.
     #[serde(default)]
     name_revision: i64,
-}
-
-impl StoredMembership {
-    /// The route it joined through, its URL or command.
-    fn through(&self) -> Option<Route> {
-        match (&self.url, &self.connect) {
-            (_, Some(command)) => Some(Route::Command(command.clone())),
-            (Some(url), None) => Some(Route::Url(url.clone())),
-            (None, None) => None,
-        }
-    }
 }
 
 /// The membership as the store holds it.
@@ -81,7 +65,7 @@ pub fn load(state: &State) -> Option<Joined> {
             member: stored.member.clone(),
             number: stored.number,
             name: stored.name.clone(),
-            through: stored.through()?,
+            through: stored.through.clone(),
             joined_at: stored.joined_at,
         },
         key: stored.key.clone(),
@@ -99,10 +83,6 @@ pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
         through,
         joined_at,
     } = &joined.membership;
-    let (url, connect) = match through {
-        Route::Url(url) => (Some(url.clone()), None),
-        Route::Command(command) => (None, Some(command.clone())),
-    };
     let stored = StoredMembership {
         member: member.clone(),
         number: *number,
@@ -110,8 +90,7 @@ pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
         joined_at: *joined_at,
         key: joined.key.clone(),
         hub_key: joined.hub_key.clone(),
-        url,
-        connect,
+        through: through.clone(),
         revoked: joined.revoked,
         name_link: None,
         name_revision: 0,

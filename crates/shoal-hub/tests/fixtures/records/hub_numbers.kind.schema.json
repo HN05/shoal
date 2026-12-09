@@ -1,5 +1,33 @@
 {
   "$defs": {
+    "KeptFor": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "space": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "space"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "in_place_of": {
+              "$ref": "#/$defs/SpaceNumber"
+            }
+          },
+          "required": [
+            "in_place_of"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "MemberId": {
       "type": "string"
     },
@@ -14,31 +42,21 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "kept_for": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/KeptFor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "member_id": {
       "$ref": "#/$defs/MemberId"
     },
     "number": {
       "$ref": "#/$defs/SpaceNumber"
-    },
-    "reserved": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/SpaceNumber"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "space_id": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/SpaceId"
-        },
-        {
-          "type": "null"
-        }
-      ]
     }
   },
   "required": [

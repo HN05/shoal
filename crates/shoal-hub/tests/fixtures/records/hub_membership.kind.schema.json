@@ -14,6 +14,37 @@
     "PublicKey": {
       "type": "string"
     },
+    "Route": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "url": {
+              "$ref": "#/$defs/HubUrl"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -21,15 +52,6 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "connect": {
-      "items": {
-        "type": "string"
-      },
-      "type": [
-        "array",
-        "null"
-      ]
-    },
     "hub_key": {
       "$ref": "#/$defs/PublicKey"
     },
@@ -63,15 +85,8 @@
     "revoked": {
       "type": "boolean"
     },
-    "url": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/HubUrl"
-        },
-        {
-          "type": "null"
-        }
-      ]
+    "through": {
+      "$ref": "#/$defs/Route"
     }
   },
   "required": [
@@ -81,6 +96,7 @@
     "joined_at",
     "key",
     "hub_key",
+    "through",
     "name_link",
     "name_revision"
   ],

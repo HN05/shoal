@@ -3,13 +3,18 @@
 //! repository without an origin.
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{
     member_ids::MemberId,
     repository_ids::{RepositoryId, RepositoryNumber},
 };
 
 /// What a number of the hub's stands for.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum Key {
     /// The repositories of this origin, as machines match them, on every
     /// machine.

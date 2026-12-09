@@ -8,16 +8,11 @@
     "name_link": 4,
     "name_revision": 3,
     "number": 2,
-    "url": "https://hub.example.com"
+    "through": {
+      "url": "https://hub.example.com"
+    }
   },
   {
-    "connect": [
-      "ssh",
-      "hub",
-      "shoal",
-      "hub",
-      "relay"
-    ],
     "hub_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
     "joined_at": 1,
     "key": "00",
@@ -26,6 +21,15 @@
     "name_link": null,
     "name_revision": 0,
     "number": 0,
-    "revoked": true
+    "revoked": true,
+    "through": {
+      "command": [
+        "ssh",
+        "hub",
+        "shoal",
+        "hub",
+        "relay"
+      ]
+    }
   }
 ]

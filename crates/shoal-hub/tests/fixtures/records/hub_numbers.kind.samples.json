@@ -4,13 +4,17 @@
     "number": 7
   },
   {
+    "kept_for": {
+      "space": "space-0"
+    },
     "member_id": "laptop",
-    "number": 8,
-    "space_id": "space-0"
+    "number": 8
   },
   {
+    "kept_for": {
+      "in_place_of": 5
+    },
     "member_id": "laptop",
-    "number": 9,
-    "reserved": 5
+    "number": 9
   }
 ]

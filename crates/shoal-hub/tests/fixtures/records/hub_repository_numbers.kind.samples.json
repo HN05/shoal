@@ -1,11 +1,17 @@
 [
   {
     "number": 1,
-    "origin": "git@forge.example:team/repo.git"
+    "stands_for": {
+      "origin": "git@forge.example:team/repo.git"
+    }
   },
   {
-    "member_id": "laptop",
     "number": 2,
-    "repository_id": "repo-1"
+    "stands_for": {
+      "lone": {
+        "member": "laptop",
+        "repository": "repo-1"
+      }
+    }
   }
 ]

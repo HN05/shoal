@@ -286,15 +286,14 @@ pub(super) fn held_numbers() -> Vec<HeldNumber> {
     vec![
         HeldNumber {
             number: RepositoryNumber::new(1),
-            origin: Some("git@forge.example:team/repo.git".to_owned()),
-            member_id: None,
-            repository_id: None,
+            stands_for: Key::Origin("git@forge.example:team/repo.git".to_owned()),
         },
         HeldNumber {
             number: RepositoryNumber::new(2),
-            origin: None,
-            member_id: Some(MemberId::from("laptop".to_owned())),
-            repository_id: Some(RepositoryId::from("repo-1".to_owned())),
+            stands_for: Key::Lone {
+                member: MemberId::from("laptop".to_owned()),
+                repository: RepositoryId::from("repo-1".to_owned()),
+            },
         },
     ]
 }

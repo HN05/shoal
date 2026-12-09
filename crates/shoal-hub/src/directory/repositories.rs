@@ -53,7 +53,10 @@ shoal_store::stored_record! {
     pub(crate) RepositoryNumberKind(HeldNumber) kind hub_repository_numbers {
         const REFERENCES: &'static [Reference<HeldNumber>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            |held| held.member_id.as_ref().map(|member| shoal_store::Key::new(member.as_str())),
+            |held| match &held.stands_for {
+                Key::Lone { member, .. } => Some(shoal_store::Key::new(member.as_str())),
+                Key::Origin(_) => None,
+            },
             OnRemove::Refuse,
         )];
         const UNIQUE: &'static [Index<HeldNumber>] = &[BY_ORIGIN, BY_LONE];
@@ -76,16 +79,19 @@ const REGISTERED_BY: Index<StoredRepository> = Index {
 /// The number of each origin, of which there is one.
 const BY_ORIGIN: Index<HeldNumber> = Index {
     name: "by_origin",
-    key: |held| held.origin.as_deref().map(shoal_store::Key::new),
+    key: |held| match &held.stands_for {
+        Key::Origin(origin) => Some(shoal_store::Key::new(origin.as_str())),
+        Key::Lone { .. } => None,
+    },
 };
 
 /// The number of each machine's repository without an origin, of which
 /// there is one.
 const BY_LONE: Index<HeldNumber> = Index {
     name: "by_lone",
-    key: |held| {
-        let (member, repository) = (held.member_id.as_ref()?, held.repository_id.as_ref()?);
-        Some(repository_key(member, repository))
+    key: |held| match &held.stands_for {
+        Key::Lone { member, repository } => Some(repository_key(member, repository)),
+        Key::Origin(_) => None,
     },
 };
 
@@ -106,12 +112,7 @@ pub(crate) struct StoredRepository {
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct HeldNumber {
     number: RepositoryNumber,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    origin: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    member_id: Option<MemberId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    repository_id: Option<RepositoryId>,
+    stands_for: Key,
 }
 
 fn number_key(number: RepositoryNumber) -> shoal_store::Key {
@@ -251,19 +252,9 @@ fn record(tx: &Write<'_>, numbered: &Numbered) {
 }
 
 fn hold_number(tx: &Write<'_>, key: &Key, number: RepositoryNumber) {
-    let held = match key {
-        Key::Origin(origin) => HeldNumber {
-            number,
-            origin: Some(origin.clone()),
-            member_id: None,
-            repository_id: None,
-        },
-        Key::Lone { member, repository } => HeldNumber {
-            number,
-            origin: None,
-            member_id: Some(member.clone()),
-            repository_id: Some(repository.clone()),
-        },
+    let held = HeldNumber {
+        number,
+        stands_for: key.clone(),
     };
     tx.put(&RepositoryNumberWriter::new(), held);
 }
@@ -291,13 +282,7 @@ fn insert_row(tx: &Write<'_>, member: &MemberId, repository: &RegisteredReposito
 fn held(state: &State) -> BTreeMap<Key, RepositoryNumber> {
     let mut held = BTreeMap::new();
     for number in state.all::<RepositoryNumberKind>() {
-        let lone = number.member_id.clone().zip(number.repository_id.clone());
-        let key = match (number.origin.clone(), lone) {
-            (Some(origin), _) => Key::Origin(origin),
-            (None, Some((member, repository))) => Key::Lone { member, repository },
-            (None, None) => continue,
-        };
-        held.insert(key, number.number);
+        held.insert(number.stands_for.clone(), number.number);
     }
     held
 }
