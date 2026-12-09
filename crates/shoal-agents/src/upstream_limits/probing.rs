@@ -2,17 +2,16 @@
 //! chooses, for each key, the request kept by the held restore the queue
 //! would start first, and sends it once the key's probe is due.
 //! [`super::probes`] decides when that is.
-use std::{collections::HashMap, fmt::Display, sync::Arc, time::Duration};
+use std::{fmt::Display, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, ensure};
 use shoal_core::paths::StateFiles as _;
 use shoal_core::proxy::refused;
-use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::executions::ServiceLimit;
 use shoal_proxy::{Probed, StoredRequest};
 
-use super::standing::{Key, Met, Route};
-use super::{QueuedSender, UNNAMED_LIMIT_FOR, gone_executions};
+use super::standing::{Met, Route};
+use super::{UNNAMED_LIMIT_FOR, gone_executions};
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::log;
@@ -21,13 +20,9 @@ use crate::time::UnixTime;
 /// How often the daemon looks for a probe that is due.
 const PASS_EVERY: Duration = Duration::from_secs(60);
 
-/// A probe a pass chose: the key it tries, the execution whose kept
-/// request it sends, and the key that execution's proxy sends.
-struct Chosen {
-    key: Key,
-    execution: ExecutionId,
-    proxy_key: shoal_core::value::Value,
-}
+pub mod choice;
+
+use choice::Chosen;
 
 /// Probe the standing limits as their probes come due.
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
@@ -58,14 +53,7 @@ impl Agents {
         self.forget_gone_refused_requests().await?;
         let chosen = self.choose_probes(daemon, now).await?;
         let limits = self.upstream_limits.lock().unwrap();
-        let standing = limits.standing(now);
-        Ok((chosen.into_iter())
-            .filter(|chosen| {
-                (standing.get(&chosen.key))
-                    .and_then(|met| limits.next_probe(&chosen.key, met))
-                    .is_some_and(|next| next <= now)
-            })
-            .collect())
+        Ok(choice::due(&limits, chosen, now))
     }
 
     /// Forget the requests kept for the limits that no longer stand at
@@ -102,34 +90,25 @@ impl Agents {
     /// key, which the limits note as the key's probe request.
     async fn choose_probes(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<Vec<Chosen>> {
         let candidates = match self.upstream_limit_stands(now) {
-            true => self.held_restores(self.ranked_senders(daemon).await?, now),
+            true => {
+                let senders = self.ranked_senders(daemon).await?;
+                let limits = self.upstream_limits.lock().unwrap();
+                choice::held_restores(&limits, &senders, now)
+            }
             false => Vec::new(),
         };
         let dir = self.paths.refused_requests();
-        let chosen = tokio::task::spawn_blocking(move || first_kept(&dir, candidates)).await?;
+        let chosen = tokio::task::spawn_blocking(move || {
+            choice::first_kept(candidates, |execution, key| {
+                refused::kept(&dir, execution, key)
+            })
+        });
+        let chosen = chosen.await?;
         let requests = (chosen.iter())
             .map(|chosen| (chosen.key.clone(), chosen.execution.clone()))
             .collect();
         (self.upstream_limits.lock().unwrap()).choose_probe_requests(requests);
         Ok(chosen)
-    }
-
-    /// The restores of `senders`, in their order, that a limit of a key
-    /// with an account holds at `now`, each with that key.
-    fn held_restores(&self, senders: Vec<QueuedSender>, now: UnixTime) -> Vec<Chosen> {
-        let limits = self.upstream_limits.lock().unwrap();
-        let standing = limits.standing(now);
-        (senders.iter())
-            .filter_map(|queued| {
-                let (key, _) = super::holds::holding(&super::sends(&limits, queued), &standing)?;
-                let account = matches!(key.route, Route::Account(_));
-                Some(Chosen {
-                    key: key.clone(),
-                    execution: queued.execution.clone().filter(|_| account)?,
-                    proxy_key: queued.key.clone()?,
-                })
-            })
-            .collect()
     }
 
     /// Send the request `chosen` names to its key's upstream, and act on
@@ -235,21 +214,6 @@ impl Agents {
             api,
         }
     }
-}
-
-/// The first of `candidates`, in order, for each key, whose execution
-/// kept a request of that key in `dir`.
-fn first_kept(dir: &std::path::Path, candidates: Vec<Chosen>) -> Vec<Chosen> {
-    let mut chosen: HashMap<Key, Chosen> = HashMap::new();
-    for candidate in candidates {
-        let Some(key) = candidate.key.limit_key() else {
-            continue;
-        };
-        if !chosen.contains_key(&candidate.key) && refused::kept(dir, &candidate.execution, &key) {
-            chosen.insert(candidate.key.clone(), candidate);
-        }
-    }
-    chosen.into_values().collect()
 }
 
 /// A probe, as the daemon log names it: by its key's model and upstream,
