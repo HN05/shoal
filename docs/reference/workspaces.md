@@ -439,9 +439,8 @@ A space's status, a workspace's or a chat's, shows its
 [state](../design/states.md). While the space is not ready, it is the
 workspace's lifecycle state, or `moving` while a move carries the space to
 another machine. A preparing workspace whose preparation waits for its agent's
-[blockers](queue.md#preparations-that-wait) shows `blocked`, which
-`--status preparation-blocked` selects. A ready space shows the first of these
-that holds:
+[blockers](queue.md#preparations-that-wait) shows `preparation blocked`. A
+ready space shows the first of these that holds:
 
 - `queued (N)` while nothing Shoal started runs there and an agent, other than
   one asleep there, waits at place N in the [agent queue](queue.md#list-the-queue) to start in

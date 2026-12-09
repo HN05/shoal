@@ -202,7 +202,7 @@
         "number": 27,
         "parent": null,
         "repository": null,
-        "unready": "waiting"
+        "unready": "preparation-blocked"
       },
       {
         "id": "space-18",
@@ -211,7 +211,7 @@
         "number": 28,
         "parent": null,
         "repository": null,
-        "unready": "asleep"
+        "unready": "waiting"
       },
       {
         "id": "space-19",
@@ -220,13 +220,22 @@
         "number": 29,
         "parent": null,
         "repository": null,
-        "unready": "inactive"
+        "unready": "asleep"
       },
       {
         "id": "space-20",
         "machine": "laptop",
         "name": "going",
         "number": 30,
+        "parent": null,
+        "repository": null,
+        "unready": "inactive"
+      },
+      {
+        "id": "space-21",
+        "machine": "laptop",
+        "name": "going",
+        "number": 31,
         "parent": null,
         "repository": null,
         "unready": "finished"

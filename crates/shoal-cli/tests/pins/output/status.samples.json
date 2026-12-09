@@ -8669,7 +8669,7 @@
           "blocked": false
         }
       },
-      "status": "updating",
+      "status": "preparation-blocked",
       "worktree": {}
     }
   },

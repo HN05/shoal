@@ -233,8 +233,8 @@ agents. It ends by naming that retry.
 
 A start whose agent waits for other work, as [Blockers](#blockers) says,
 leaves the workspace `preparing` without a worktree, which lists show as
-`blocked`. `shoal list` and `shoal status` show what it waits for, and
-`shoal attach` and `shoal resume` refuse the workspace naming it. Once that
+`preparation blocked`. `shoal list` and `shoal status` show what it waits for,
+and `shoal attach` and `shoal resume` refuse the workspace naming it. Once that
 work is complete, the daemon creates the worktree as any start does, from the
 default branch or from `--base`, which resolves only then. It then sets the
 workspace up, and the agent waits for that in turn.

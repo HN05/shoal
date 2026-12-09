@@ -5108,7 +5108,7 @@
             "blocked": false
           }
         },
-        "status": "moving"
+        "status": "preparation-blocked"
       }
     }
   ],

@@ -35,7 +35,7 @@ shoal_states::states! {
         /// Its progress records what blocks it.
         Blocked => "blocked",
         /// Its preparation waits for the blockers of the agent that opens
-        /// it, before it creates the worktree; it shows as blocked.
+        /// it, before it creates the worktree.
         PreparationBlocked => "preparation-blocked",
         Waiting => "waiting",
         /// An agent Shoal stopped and brings back on its own, or an idle
@@ -167,7 +167,8 @@ impl ListStatus {
             Self::Failed => "failed",
             Self::Stopped => "stopped",
             Self::NeedsInput => "needs input",
-            Self::Blocked | Self::PreparationBlocked => "blocked",
+            Self::Blocked => "blocked",
+            Self::PreparationBlocked => "preparation blocked",
             Self::Finished => "finished",
             Self::Ready => "ready",
             Self::Working => "working",

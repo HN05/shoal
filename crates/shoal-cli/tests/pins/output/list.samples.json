@@ -5736,7 +5736,7 @@
           "blocked": false
         }
       },
-      "status": "inactive",
+      "status": "preparation-blocked",
       "worktree": {}
     },
     {
