@@ -11,6 +11,7 @@ use shoal_protocol::executions::ServiceLimit;
 use shoal_protocol::hub::upstream_limits::{LiftedBy, ReportedLift};
 use shoal_proxy::{Probed, StoredRequest};
 
+use super::accounts::Unknown;
 use super::standing::{Met, Route};
 use super::{UNNAMED_LIMIT_FOR, gone_executions};
 use crate::Agents;
@@ -28,14 +29,15 @@ use choice::Chosen;
 /// Probe the standing limits as their probes come due.
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     loop {
-        let due = {
+        let pass = {
             let _operation = agents.gates.operation().await;
-            let due = agents.due_probes(&*daemon, UnixTime::now());
-            agents.slow_record.pass("upstream probes", due).await
+            let pass = agents.probe_pass(&*daemon, UnixTime::now());
+            agents.slow_record.pass("upstream probes", pass).await
         };
-        // A probe waits on the upstream, which no daemon stop waits for.
-        match due {
-            Ok(due) => {
+        // A key's command and a probe wait on what no daemon stop waits for.
+        match pass {
+            Ok(Pass { due, unknown }) => {
+                agents.learn_proxy_accounts(unknown).await;
                 for chosen in due {
                     let delay = super::probes::probe_delay(crate::turn_retry::spread());
                     tokio::time::sleep(delay).await;
@@ -51,15 +53,25 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     }
 }
 
+/// What a probe pass found to do once it leaves the gate.
+struct Pass {
+    /// The probes due.
+    due: Vec<Chosen>,
+    /// The keyed proxies of queued agents whose accounts to learn.
+    unknown: Vec<Unknown>,
+}
+
 impl Agents {
     /// The probes due at `now`, once the requests kept for limits that
-    /// lifted or executions that are gone are forgotten.
-    async fn due_probes(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<Vec<Chosen>> {
+    /// lifted or executions that are gone are forgotten, and the keyed
+    /// proxies of the queued agents whose accounts are unknown.
+    async fn probe_pass(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<Pass> {
         self.forget_lapsed_upstream_limits(now).await;
         self.forget_gone_refused_requests().await?;
-        let chosen = self.choose_probes(daemon, now).await?;
+        let (chosen, unknown) = self.choose_probes(daemon, now).await?;
         let limits = self.upstream_limits.lock().unwrap();
-        Ok(choice::due(&limits, chosen, now))
+        let due = choice::due(&limits, chosen, now);
+        Ok(Pass { due, unknown })
     }
 
     /// Whether the probe `chosen` is still due at `now`.
@@ -99,15 +111,21 @@ impl Agents {
 
     /// For each key whose limit holds a queued restore, the first such
     /// restore in queue order whose agent's proxy kept a request of the
-    /// key, which the limits note as the key's probe request.
-    async fn choose_probes(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<Vec<Chosen>> {
-        let candidates = match self.upstream_limit_stands(now) {
+    /// key, which the limits note as the key's probe request; and the
+    /// queued agents' keyed proxies whose accounts are unknown.
+    async fn choose_probes(
+        &self,
+        daemon: &dyn Daemon,
+        now: UnixTime,
+    ) -> Result<(Vec<Chosen>, Vec<Unknown>)> {
+        let (candidates, unknown) = match self.upstream_limit_stands(now) {
             true => {
                 let senders = self.ranked_senders(daemon).await?;
                 let limits = self.upstream_limits.lock().unwrap();
-                choice::held_restores(&limits, &senders, now)
+                let held = choice::held_restores(&limits, &senders, now);
+                (held, super::accounts::unknown(&limits, &senders))
             }
-            false => Vec::new(),
+            false => (Vec::new(), Vec::new()),
         };
         let dir = self.paths.refused_requests();
         let chosen = tokio::task::spawn_blocking(move || {
@@ -120,7 +138,7 @@ impl Agents {
             .map(|chosen| (chosen.key.clone(), chosen.execution.clone()))
             .collect();
         (self.upstream_limits.lock().unwrap()).choose_probe_requests(requests);
-        Ok(chosen)
+        Ok((chosen, unknown))
     }
 
     /// Send the request `chosen` names to its key's upstream, and act on

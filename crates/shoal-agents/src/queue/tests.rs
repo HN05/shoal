@@ -1287,8 +1287,8 @@ async fn a_limit_another_machine_met_holds_its_keys_entries_here_before_they_sta
 }
 
 /// Before any report of its proxy, an agent's account is the one its
-/// proxy's key names, so another account's limit at the same upstream
-/// leaves it to start.
+/// proxy's key names once a probe pass reads it, so another account's limit
+/// at the same upstream then leaves it to start.
 #[tokio::test]
 async fn a_limit_another_machine_met_on_another_account_holds_nothing_here() {
     use shoal_protocol::executions::ServiceLimit;
@@ -1304,7 +1304,17 @@ async fn a_limit_another_machine_met_on_another_account_holds_nothing_here() {
         api: None,
     };
     heard_from_fedora(&fixture, other, Some(limit), None).await;
-    assert!(admitted(&add(&fixture, "claude").await));
+    let claude = add(&fixture, "claude").await.entry.unwrap();
+    let senders = (fixture.agents.ranked_senders(&*fixture.daemon))
+        .await
+        .unwrap();
+    let unknown = crate::upstream_limits::accounts::unknown(
+        &fixture.agents.upstream_limits().lock().unwrap(),
+        &senders,
+    );
+    fixture.agents.learn_proxy_accounts(unknown).await;
+    dispatch(&fixture).await;
+    assert!(started(&claude.id));
 }
 
 #[tokio::test]

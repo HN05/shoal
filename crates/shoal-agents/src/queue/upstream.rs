@@ -67,7 +67,6 @@ impl Agents {
             };
             senders.push(sender(row, settings, requested_model(row, &ran)));
         }
-        self.learn_proxy_accounts(&senders).await;
         Ok(senders)
     }
 

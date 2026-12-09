@@ -24,6 +24,7 @@ use crate::log;
 use crate::model::HeldBy;
 pub use shoal_protocol::executions::UpstreamLimit;
 
+pub mod accounts;
 pub mod elsewhere;
 pub mod holds;
 pub mod probes;
@@ -231,27 +232,6 @@ impl Agents {
             .collect()
     }
 
-    /// Learn the account each keyed proxy of `senders` sends, from its key,
-    /// where no report of its tool's proxy named one yet, so that another
-    /// account's limit holds none of its agents. A key that does not
-    /// resolve leaves its agents' account unknown.
-    pub(crate) async fn learn_proxy_accounts(&self, senders: &[QueuedSender]) {
-        let unknown = unknown_accounts(&self.upstream_limits.lock().unwrap(), senders);
-        for (tool, upstream, key) in unknown {
-            let Ok(key) = (self.config.values())
-                .resolve("the proxy's key", &key)
-                .await
-            else {
-                continue;
-            };
-            let account = shoal_protocol::executions::UpstreamAccount {
-                upstream,
-                account: shoal_core::accounts::fingerprint(&key),
-            };
-            (self.upstream_limits.lock().unwrap()).learn_sent_account(&tool, account);
-        }
-    }
-
     /// Whether any upstream limit stands at `now`.
     pub fn upstream_limit_stands(&self, now: UnixTime) -> bool {
         !self
@@ -261,27 +241,6 @@ impl Agents {
             .standing(now)
             .is_empty()
     }
-}
-
-/// The tools of `senders` whose keyed proxies send an account `limits` has
-/// not learned, once each, with the upstream and key their proxies send.
-fn unknown_accounts(
-    limits: &Limits,
-    senders: &[QueuedSender],
-) -> Vec<(Agent, String, shoal_core::value::Value)> {
-    let mut unknown: Vec<(Agent, String, shoal_core::value::Value)> = Vec::new();
-    for sender in senders {
-        let shoal_core::proxy::Route::Keyed { upstream } = &sender.route else {
-            continue;
-        };
-        let (Some(key), None) = (&sender.key, limits.account(&sender.tool)) else {
-            continue;
-        };
-        if unknown.iter().all(|(tool, ..)| *tool != sender.tool) {
-            unknown.push((sender.tool.clone(), upstream.clone(), key.clone()));
-        }
-    }
-    unknown
 }
 
 /// What `queued` would send its requests as, by what `limits` learned.

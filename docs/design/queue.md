@@ -310,8 +310,9 @@ A queued agent waits on the limits of the key it would send:
    agent ran with, and for a launch, its `--model`; else the tool's configured
    `model`. For a keyed proxy the account is the one its reports last
    named. Before any report, it is the one the proxy's key names, which the
-   daemon reads while a limit stands, and any account of the upstream when
-   the key does not resolve;
+   daemon reads in its probe pass, outside admission, while a limit stands.
+   Until then, and while the key does not resolve, it is any account of the
+   upstream;
 3. otherwise none. It starts, and once its proxy meets a limit it is held by it.
 
 A launch model may be an alias of the model its requests name, such as `opus`

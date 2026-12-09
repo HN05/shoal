@@ -136,6 +136,9 @@ pub struct Limits {
     /// The account each tool's proxy last reported a limit or an answer
     /// of, which its queued agents would send.
     accounts: HashMap<Agent, UpstreamAccount>,
+    /// The key each tool's proxy sends that did not resolve, which is not
+    /// tried again while config names it.
+    unresolved: HashMap<Agent, shoal_core::value::Value>,
     /// When each key's requests were last tried.
     attempts: HashMap<Key, Attempts>,
     /// The execution whose kept request a probe of each key sends, as the
@@ -241,6 +244,16 @@ impl Limits {
     /// Note `account` as the one `tool`'s proxy sends.
     pub fn learn_sent_account(&mut self, tool: &Agent, account: UpstreamAccount) {
         self.accounts.insert(tool.clone(), account);
+    }
+
+    /// Note that `key`, which `tool`'s proxy sends, did not resolve.
+    pub fn key_unresolved(&mut self, tool: &Agent, key: shoal_core::value::Value) {
+        self.unresolved.insert(tool.clone(), key);
+    }
+
+    /// The key of `tool`'s proxy that last did not resolve, if any.
+    pub fn unresolved_key(&self, tool: &Agent) -> Option<&shoal_core::value::Value> {
+        self.unresolved.get(tool)
     }
 
     /// Forget the limits `execution`'s proxy met, which is gone, returning
