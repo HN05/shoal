@@ -1,0 +1,37 @@
+[
+  {
+    "created_at": 1,
+    "id": 1,
+    "kind": "import",
+    "record": {
+      "ticket": "ticket-0"
+    },
+    "state": "claiming",
+    "subject": "space-0"
+  },
+  {
+    "created_at": 1,
+    "id": 2,
+    "kind": "move",
+    "record": {
+      "machine": "laptop",
+      "member": "machine-1",
+      "ticket": "ticket-1"
+    },
+    "state": "delivering",
+    "subject": "space-1"
+  },
+  {
+    "claim": 7,
+    "created_at": 1,
+    "id": 3,
+    "kind": "move",
+    "record": {
+      "machine": "laptop",
+      "member": "machine-1",
+      "ticket": "ticket-2"
+    },
+    "state": "settling",
+    "subject": "space-1"
+  }
+]

@@ -214,7 +214,8 @@ fn move_dependency_writes(db: &Connection) -> Result<()> {
 /// before those tables go.
 pub(super) fn move_second_records(db: &Connection) -> Result<()> {
     move_progress(db)?;
-    move_waiting_preparations(db)
+    move_waiting_preparations(db)?;
+    move_removed_operations(db)
 }
 
 /// Each space's progress, with its blockers in order.
@@ -283,6 +284,47 @@ fn move_waiting_preparations(db: &Connection) -> Result<()> {
         put_space(db, "waiting_preparations", workspace, &waiting)?;
     }
     Ok(())
+}
+
+/// Each operation on a removed space's record, under its ID, with the last
+/// ID the table gave, which the kind goes on from.
+fn move_removed_operations(db: &Connection) -> Result<()> {
+    const KIND: &str = "removed_space_operations";
+    let mut statement = db.prepare(
+        "SELECT id,subject,kind,state,claim,record,created_at FROM removed_space_operations",
+    )?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        let mut operation = Map::new();
+        operation.insert("id".into(), Value::from(id));
+        operation.insert("subject".into(), Value::from(row.get::<_, String>(1)?));
+        operation.insert("kind".into(), Value::from(row.get::<_, String>(2)?));
+        operation.insert("state".into(), Value::from(row.get::<_, String>(3)?));
+        if let Some(claim) = row.get::<_, Option<i64>>(4)? {
+            operation.insert("claim".into(), Value::from(claim));
+        }
+        operation.insert("record".into(), Value::Object(object(row, 5)?));
+        operation.insert("created_at".into(), Value::from(row.get::<_, i64>(6)?));
+        let key = shoal_store::operation_kinds::key(row.get(0)?);
+        put_moved(db, KIND, &key, None, &operation)?;
+    }
+    move_last_id(db, KIND)
+}
+
+/// Append the last ID the table `table` gave as that of the kind of the
+/// same name, which goes on from it. A table that gave none leaves the kind
+/// to number from 1, as a new database's does.
+fn move_last_id(db: &Connection, table: &str) -> Result<()> {
+    let last: i64 = db.query_row(
+        "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name=?1),0)",
+        [table],
+        |row| row.get(0),
+    )?;
+    if last == 0 {
+        return Ok(());
+    }
+    shoal_store::kind_ids::moved(db, table, last)
 }
 
 /// Append `record` as the record of `kind` that the space `space` keys.

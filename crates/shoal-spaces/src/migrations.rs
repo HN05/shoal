@@ -11,6 +11,7 @@ use crate::progress::blocker_sections::queue::QueuedKind;
 use crate::progress::dependencies::removals::RemovalKind;
 use crate::progress::dependencies::writes::AttemptKind;
 use crate::progress::rows::ProgressKind;
+use crate::removed_operations::RemovedOperations;
 use crate::spaces::export::staying::moved::MovedKind;
 use crate::spaces::priority::PriorityKind;
 use crate::starts::waiting::records::WaitingKind;
@@ -45,6 +46,7 @@ pub static SCHEMA: Schema = Schema {
         AttemptKind::INFO,
         ProgressKind::INFO,
         WaitingKind::INFO,
+        RemovedOperations::INFO,
     ],
     table_references: &[],
 };

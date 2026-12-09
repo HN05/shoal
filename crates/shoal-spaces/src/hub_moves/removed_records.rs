@@ -121,7 +121,7 @@ impl Spaces {
         (self.store)
             .write(move |tx| {
                 for id in &ids {
-                    removed_operations::delivering(tx, id, &moved)?;
+                    removed_operations::delivering(tx, id, &moved);
                 }
                 Ok(())
             })
@@ -147,7 +147,7 @@ impl Spaces {
         (self.store)
             .write(move |tx| {
                 for id in &ids {
-                    if removed_operations::moves(tx, id, &ticket)? {
+                    if removed_operations::moves(&tx.state(), id, &ticket)? {
                         crate::restore::records::forget(tx, id)?;
                     }
                 }

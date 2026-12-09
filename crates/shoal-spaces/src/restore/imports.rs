@@ -479,8 +479,8 @@ fn record_import(
     // A record that comes back replaces what an earlier move of it left.
     crate::removed_operations::finish(tx, &removed.space_id)?;
     super::records::record(tx, &removed)?;
-    match ticket {
-        Some(ticket) => crate::removed_operations::claiming(tx, &removed.space_id, ticket),
-        None => Ok(()),
+    if let Some(ticket) = ticket {
+        crate::removed_operations::claiming(tx, &removed.space_id, ticket);
     }
+    Ok(())
 }

@@ -18,18 +18,4 @@ CREATE TABLE "merges" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE removed_space_operations (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    subject TEXT NOT NULL REFERENCES removed_spaces(space_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
-    kind TEXT NOT NULL,
-    state TEXT NOT NULL,
-    claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    created_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-
 CREATE INDEX checkpoints_expiry ON checkpoints(repository_id, expires_at);
-
-CREATE INDEX removed_space_operations_subjects ON removed_space_operations(subject, kind);
-
-CREATE INDEX removed_space_operations_ages ON removed_space_operations(created_at);

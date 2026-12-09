@@ -67,10 +67,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<()> {
-        let space = id.clone();
-        let pending = (self.store)
-            .read(move |db| removed_operations::of_record(db, &space))
-            .await?;
+        let pending = removed_operations::of_record(&self.store.state(), id)?;
         for pending in pending {
             let holder = self.ask_holder(daemon, id, &pending).await;
             match settled(&pending.operation, holder) {
@@ -91,7 +88,10 @@ impl Spaces {
     /// space is this machine's.
     async fn settled_here(&self, operation: OperationId) -> Result<()> {
         (self.store)
-            .write(move |tx| shoal_store::operations::finish::<RemovedOperations>(tx, operation))
+            .write(move |tx| {
+                RemovedOperations::finish(tx, operation);
+                Ok(())
+            })
             .await
     }
 

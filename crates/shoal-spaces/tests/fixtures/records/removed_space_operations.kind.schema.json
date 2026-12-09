@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "Import": {
+      "properties": {
+        "ticket": {
+          "$ref": "#/$defs/MoveTicket"
+        }
+      },
+      "required": [
+        "ticket"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "MoveTicket": {
+      "type": "string"
+    },
+    "OperationId": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "RecordMove": {
+      "properties": {
+        "machine": {
+          "type": "string"
+        },
+        "member": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "ticket": {
+          "$ref": "#/$defs/MoveTicket"
+        }
+      },
+      "required": [
+        "ticket",
+        "machine",
+        "member"
+      ],
+      "type": "object"
+    },
+    "RemovedOperation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RecordMove"
+        },
+        {
+          "$ref": "#/$defs/Import"
+        }
+      ]
+    },
+    "RemovedOperationKind": {
+      "enum": [
+        "import",
+        "move"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "claim": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "$ref": "#/$defs/OperationId"
+    },
+    "kind": {
+      "$ref": "#/$defs/RemovedOperationKind"
+    },
+    "record": {
+      "$ref": "#/$defs/RemovedOperation"
+    },
+    "state": {
+      "type": "string"
+    },
+    "subject": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "id",
+    "subject",
+    "kind",
+    "state",
+    "record",
+    "created_at"
+  ],
+  "title": "StoredOperation",
+  "type": "object"
+}

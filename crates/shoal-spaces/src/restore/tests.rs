@@ -882,7 +882,7 @@ async fn restore_refuses_a_record_whose_move_the_hub_cannot_settle() {
                 machine: "laptop".to_owned(),
                 member: "machine-1".into(),
             };
-            crate::removed_operations::delivering(tx, &id, &moved)?;
+            crate::removed_operations::delivering(tx, &id, &moved);
             crate::removed_operations::settling(tx, &id, &moved.ticket)
         })
         .await
@@ -976,7 +976,7 @@ async fn restore_settles_a_record_move_with_the_machine_it_went_to_whatever_its_
                 machine: "laptop".to_owned(),
                 member: "machine-1".into(),
             };
-            crate::removed_operations::delivering(tx, &id, &moved)?;
+            crate::removed_operations::delivering(tx, &id, &moved);
             crate::removed_operations::settling(tx, &id, &moved.ticket)
         })
         .await
