@@ -154,7 +154,8 @@ fn schema_of(schema: &Schema, db: &Connection, owns: impl Fn(&str) -> bool) -> R
 }
 
 /// Each schema object of `db` on the tables `compared` accepts, SQLite's
-/// own included, with the statement that made it and a table's rows.
+/// own included, with the statement that made it and a table's rows in
+/// sorted order.
 pub type Contents = Vec<(String, Option<String>, Vec<String>)>;
 
 /// The [`Contents`] of `db` on the tables `compared` accepts.
@@ -179,7 +180,10 @@ pub fn contents(db: &Connection, compared: impl Fn(&str) -> bool) -> Result<Cont
         if !compared(&on) {
             continue;
         }
-        let rows = if table { rows(db, &name)? } else { Vec::new() };
+        // A table's rows are a set: a schema the floor lacked records its
+        // version after the others, where a new database records it in order.
+        let mut rows = if table { rows(db, &name)? } else { Vec::new() };
+        rows.sort();
         found.push((object, sql, rows));
     }
     Ok(found)
