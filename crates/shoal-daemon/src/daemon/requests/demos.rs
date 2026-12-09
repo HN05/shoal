@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use shoal_daemon_base::callers::reach::Question;
 
 use super::super::{
     Manager,
@@ -11,7 +12,11 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{Body, DemoMethod};
-use shoal_protocol::{demos::Running, scope_tokens::ScopeToken, space_names::SpaceSelector};
+use shoal_protocol::{
+    demos::{DemoUse, Running},
+    scope_tokens::ScopeToken,
+    space_names::SpaceSelector,
+};
 
 pub(super) async fn handle(
     manager: &Arc<Manager>,
@@ -108,6 +113,24 @@ impl Scoped for DemoMethod {
             | DemoMethod::OpenDemoStream { workspace, .. } => Some(workspace),
         })
     }
+
+    fn question(&self) -> Question {
+        match self {
+            DemoMethod::ListDemos {
+                purpose: DemoUse::Watch,
+                ..
+            } => Question::Read,
+            DemoMethod::ListDemos {
+                purpose: DemoUse::Operate,
+                ..
+            }
+            | DemoMethod::StartDemo { .. }
+            | DemoMethod::RecordDemoPlace { .. }
+            | DemoMethod::FailDemoStart { .. }
+            | DemoMethod::StopDemos { .. }
+            | DemoMethod::OpenDemoStream { .. } => Question::Control,
+        }
+    }
 }
 
 /// The running demos of `workspace`, or of every workspace, each naming
@@ -124,3 +147,6 @@ async fn listed(
     }
     Ok(demos)
 }
+
+#[cfg(test)]
+mod tests;

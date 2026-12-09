@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use shoal_daemon_base::callers::reach::Question;
 
 use super::super::{
     Manager,
@@ -102,4 +103,17 @@ impl Scoped for EditMethod {
             }
         })
     }
+
+    fn question(&self) -> Question {
+        match self {
+            EditMethod::ListEdits { .. } | EditMethod::EditDiffs { .. } => Question::Read,
+            EditMethod::RecordEdit { .. }
+            | EditMethod::ClaimEdits { .. }
+            | EditMethod::ReportEdits { .. }
+            | EditMethod::UnclaimEdits { .. } => Question::Control,
+        }
+    }
 }
+
+#[cfg(test)]
+mod tests;

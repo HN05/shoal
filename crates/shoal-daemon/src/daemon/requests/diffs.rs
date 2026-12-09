@@ -87,4 +87,15 @@ impl Scoped for DiffMethod {
             | DiffMethod::Diff { workspace, .. } => Some(workspace),
         })
     }
+
+    fn question(&self) -> Question {
+        match self {
+            DiffMethod::DiffBase { .. }
+            | DiffMethod::Conflicts { .. }
+            | DiffMethod::Diff { .. } => Question::Read,
+        }
+    }
 }
+
+#[cfg(test)]
+mod tests;

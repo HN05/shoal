@@ -194,3 +194,42 @@ async fn agents_approve_prs_as_the_review_account_as_pr_review_allows() {
     let review = Some("token review".to_owned());
     assert_eq!(posted(), [review.clone(), review]);
 }
+
+/// A caller views the items of a space outside its subtree as its
+/// `read_any_space` permission allows, and links none there, which names
+/// who controls that space instead.
+#[tokio::test]
+async fn a_caller_views_the_items_of_a_space_it_reads_and_links_none() {
+    use crate::daemon::test_support::readers::{
+        NARROW, READING, allowed, refusal, workspace_beside_readers,
+    };
+    use crate::forge::items::{link::Selection, reference::ItemInput};
+    use crate::protocol::ItemContext;
+    let (temp, manager) = crate::daemon::test_support::manager().await;
+    let top = workspace_beside_readers(&manager, temp.path()).await;
+    let context = || ItemContext::space(SpaceSelector::id(&top.id)).into();
+    let view = || ItemMethod::ViewItems {
+        target: context(),
+        selection: Selection::default(),
+        comments: false,
+    };
+    let select = || ItemMethod::SelectItems {
+        target: context(),
+        selection: Selection::default(),
+        elsewhere: false,
+    };
+    let link = ItemMethod::LinkItem {
+        space: SpaceSelector::id(&top.id),
+        kind: crate::forge::items::link::LinkKind::Issue,
+        item: ItemInput::Number(1),
+        relation: crate::model::Relation::Related,
+        title: None,
+        claim: Default::default(),
+    };
+    assert!(allowed(&manager, READING, view()).await);
+    assert!(allowed(&manager, READING, select()).await);
+    assert!(!allowed(&manager, NARROW, view()).await);
+    assert!(!allowed(&manager, NARROW, select()).await);
+    let refused = refusal(&manager, READING, link).await.unwrap();
+    assert!(refused.contains("the user coordinates it"), "{refused}");
+}

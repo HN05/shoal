@@ -461,7 +461,8 @@ answer, and an edit left unanswered stays `mixed`.
 - `unclaim` makes edits someone else's, in no thread.
 
 `shoal edits` lists your space's latest 200 edits, or with `--thread`
-that thread's. Each shows who made it, where it is now, its size and its
+that thread's. `--space` lists those of any space you [read](../design/permissions.md#reaching-any-space),
+and `claim` and `unclaim` act on the edits of the spaces you control. Each shows who made it, where it is now, its size and its
 thread.
 
 ### Edits for a thread

@@ -147,4 +147,21 @@ impl Scoped for RecoveryMethod {
             RecoveryMethod::SavedSummaries => None,
         })
     }
+
+    fn question(&self) -> Question {
+        match self {
+            RecoveryMethod::Checkpoints { .. } => Question::Read,
+            RecoveryMethod::Checkpoint { .. }
+            | RecoveryMethod::RestoreCheckpoint { .. }
+            | RecoveryMethod::Saved { .. }
+            | RecoveryMethod::ClaimSaved { .. }
+            | RecoveryMethod::ReleaseSaved { .. }
+            | RecoveryMethod::TakeCommands { .. }
+            | RecoveryMethod::SavedSummaries
+            | RecoveryMethod::Reconcile { .. } => Question::Control,
+        }
+    }
 }
+
+#[cfg(test)]
+mod tests;

@@ -319,9 +319,10 @@ and falls back to the merge base. Commits added to the base later stay out,
 even after a rebase. A workspace made at a commit compares with its merge base
 with that commit. A missing or unrelated base is an error.
 
-The agent of a space that [reads](workspaces.md#read-another-spaces-worktree)
-the workspace's worktree runs `shoal diff` of it as a plain process in the
-worktree, since its scope reads the workspace but runs nothing there.
+A scoped caller diffs any workspace it [reads](../design/permissions.md#reaching-any-space). It runs
+`git diff` as the workspace's command only where it controls the workspace.
+A chat, and a caller that only reads the workspace, run it as a plain process
+in the worktree, since they run nothing there.
 `--thread` prints a thread's [edits](threads.md#agents-edits) instead.
 
 ### A workspace on another machine
@@ -351,6 +352,9 @@ shoal conflicts release    # Against another branch or commit
 `shoal conflicts` reports the paths that a merge of the workspace's committed
 HEAD into the target would leave conflicted. It touches no worktree, index or
 ref, and checks no uncommitted changes. It needs Git 2.38 or newer.
+
+A scoped caller checks the conflicts of any workspace it
+[reads](../design/permissions.md#reaching-any-space).
 
 The target defaults to the base workspace's branch, otherwise the local
 default branch. Run `shoal repo sync` first to compare with the remote's latest

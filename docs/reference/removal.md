@@ -197,7 +197,8 @@ It refuses:
 and restores the one picked. Without a terminal, or with `--json`, it lists
 them instead. It takes one workspace, and none of the flags that resume agents.
 
-Workspace processes list and restore their own workspace's checkpoints.
+A scoped caller lists the checkpoints of any workspace it
+[reads](../design/permissions.md#reaching-any-space), and restores those of the workspaces it controls.
 
 ### Removal records
 

@@ -312,8 +312,11 @@ scope; space 4 coordinates it".
 
 Each request names the question its check asks of the space it targets.
 `shoal status`, and the lookup of a workspace it and other commands make,
-name the read question. A request that names none asks the control
-question. `shoal read` and `start --read` ask the read question
+name the read question. So do the reads of a space's work: its diff,
+conflicts, changes and checkpoints, its linked and watched items, and what
+its demos show. A request that names none asks the control question, such
+as linking or watching an item, restoring a checkpoint, and opening a demo
+or typing into one. `shoal read` and `start --read` ask the read question
 of the spaces they read.
 
 A parent caps each key as it caps every key, so a child of a space that

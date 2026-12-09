@@ -480,6 +480,40 @@ impl Scoped for ItemMethod {
             } => Some(workspace),
         })
     }
+
+    /// A space's items, and the forge's reads from its repository, are
+    /// read wherever its caller reads it; a merge's warning is a step of
+    /// the merge.
+    fn question(&self) -> Question {
+        match self {
+            ItemMethod::ListItems { .. }
+            | ItemMethod::Labels { .. }
+            | ItemMethod::Capabilities { .. }
+            | ItemMethod::Reactions { .. }
+            | ItemMethod::Reviewers { .. }
+            | ItemMethod::ReviewThread { .. }
+            | ItemMethod::NumberKind { .. }
+            | ItemMethod::SelectItems { .. }
+            | ItemMethod::ViewItems { .. }
+            | ItemMethod::IssueDetails { .. }
+            | ItemMethod::IssueBlockers { .. }
+            | ItemMethod::PullRequest { .. } => Question::Read,
+            ItemMethod::LinkItem { .. }
+            | ItemMethod::RelinkSpace { .. }
+            | ItemMethod::UnlinkItems { .. }
+            | ItemMethod::SetPr { .. }
+            | ItemMethod::PrWait { .. }
+            | ItemMethod::WatchItems { .. }
+            | ItemMethod::OpenPull { .. }
+            | ItemMethod::RevertPull { .. }
+            | ItemMethod::MergedPull { .. }
+            | ItemMethod::OpenIssue { .. }
+            | ItemMethod::MergeWarning { .. }
+            | ItemMethod::ItemAction { .. }
+            | ItemMethod::ForgeApi { .. }
+            | ItemMethod::ForgeDownload { .. } => Question::Control,
+        }
+    }
 }
 
 /// Where `target` comes from: for a scoped `caller`, its own space unless

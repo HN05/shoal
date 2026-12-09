@@ -113,6 +113,10 @@ adds its `url`, and a simulator demo its `viewer`.
 `shoal demo send NAME KEYS` types into it. Together they let an agent see and
 drive the screen you are looking at.
 
+A scoped caller lists the demos of any workspace it [reads](../design/permissions.md#reaching-any-space) and
+reads their screens. It opens a demo, and types into one, only in the
+workspaces it controls.
+
 ## Where a demo runs
 
 Each demo runs as a tracked command, in the place where queued agents start.

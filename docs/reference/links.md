@@ -243,6 +243,10 @@ Outside a workspace or chat, `view` shows the item a number or URL names. It
 reads the repository of the registered checkout it runs in, or the one `--repo`
 or the URL names, as for [another repository](issues.md#another-repository).
 
+A scoped caller views the items of any space it [reads](../design/permissions.md#reaching-any-space),
+a workspace or a chat. It links and watches items only in the spaces it
+controls.
+
 [Agent accounts](agents.md#agent-accounts) say which login the daemon reads
 with.
 

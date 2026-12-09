@@ -259,7 +259,7 @@ async fn completion_stops_the_workspaces_demos_unless_it_keeps_them() {
 }
 
 #[tokio::test]
-async fn workspace_processes_list_and_stop_only_their_own_demos() {
+async fn workspace_processes_operate_and_stop_only_their_own_demos() {
     let (temp, manager) = manager().await;
     let (first, second) = workspaces(&manager, temp.path()).await;
     manager
@@ -300,7 +300,7 @@ async fn workspace_processes_list_and_stop_only_their_own_demos() {
     for mut method in [
         DemoMethod::ListDemos {
             workspace: Some(SpaceSelector::id(&second.id)),
-            purpose: DemoUse::Watch,
+            purpose: DemoUse::Operate,
         },
         DemoMethod::StopDemos {
             workspace: SpaceSelector::id(&second.id),
