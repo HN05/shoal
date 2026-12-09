@@ -47,6 +47,9 @@ pub(super) struct Update {
     pub(super) executable: Arc<Executable>,
     pending: Option<Pending>,
     reported: bool,
+    /// Whether the hub heard of the replacement, which a Homebrew hub
+    /// rolls out.
+    told_hub: bool,
 }
 
 /// A restart onto the replaced executable that waits for the work in
@@ -92,6 +95,7 @@ impl Update {
             executable: Arc::new(Executable::started()?),
             pending: None,
             reported: false,
+            told_hub: false,
         })
     }
 
@@ -103,6 +107,16 @@ impl Update {
     /// is.
     pub(super) async fn quiesce(&mut self, manager: &Manager) -> Option<OwnedRwLockWriteGuard<()>> {
         if !self.executable.replaced() {
+            self.pending = None;
+            self.told_hub = false;
+            return None;
+        }
+        if !self.told_hub {
+            self.told_hub = true;
+            manager.hub.executable_replaced(manager).await;
+        }
+        // A rollout's stage holds every machine's restart until its switch.
+        if manager.hub.holds_restart(manager) {
             self.pending = None;
             return None;
         }

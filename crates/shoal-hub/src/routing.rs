@@ -238,6 +238,14 @@ impl Hub {
                 self.hear_hub_restarting().await?;
                 Ok(Reply::Delivered)
             }
+            Call::Stage { release } => {
+                self.hear_stage(release)?;
+                Ok(Reply::Delivered)
+            }
+            Call::StageCancelled { version } => {
+                self.hear_stage_cancelled(&version);
+                Ok(Reply::Delivered)
+            }
             Call::RunValue {
                 requester,
                 setting,

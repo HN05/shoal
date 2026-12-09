@@ -221,6 +221,29 @@
       ],
       "type": "object"
     },
+    "MachineStage": {
+      "properties": {
+        "hub": {
+          "type": "boolean"
+        },
+        "member": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        }
+      },
+      "required": [
+        "member",
+        "name",
+        "hub",
+        "stage"
+      ],
+      "type": "object"
+    },
     "Member": {
       "properties": {
         "availability": {
@@ -527,6 +550,174 @@
       ],
       "type": "object"
     },
+    "Rollout": {
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StageEnd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machines": {
+          "items": {
+            "$ref": "#/$defs/MachineStage"
+          },
+          "type": "array"
+        },
+        "schema": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "started_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "started_at",
+        "machines"
+      ],
+      "type": "object"
+    },
+    "Stage": {
+      "oneOf": [
+        {
+          "properties": {
+            "stage": {
+              "const": "staging",
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "stage": {
+              "const": "staged",
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "stage": {
+              "const": "upgrade",
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "stage": {
+              "const": "failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "stage": {
+              "const": "wont_follow",
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage",
+            "why"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "stage": {
+              "const": "cant_read",
+              "type": "string"
+            },
+            "state": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "stage",
+            "state"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "StageEnd": {
+      "oneOf": [
+        {
+          "properties": {
+            "end": {
+              "const": "switch",
+              "type": "string"
+            }
+          },
+          "required": [
+            "end"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "end": {
+              "const": "cancelled",
+              "type": "string"
+            },
+            "member": {
+              "$ref": "#/$defs/MemberId"
+            },
+            "name": {
+              "type": "string"
+            },
+            "stage": {
+              "$ref": "#/$defs/Stage"
+            }
+          },
+          "required": [
+            "end",
+            "member",
+            "name",
+            "stage"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -577,6 +768,16 @@
         "$ref": "#/$defs/RevokedMember"
       },
       "type": "array"
+    },
+    "rollout": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Rollout"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

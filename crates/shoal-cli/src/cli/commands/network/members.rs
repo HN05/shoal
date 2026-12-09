@@ -29,6 +29,9 @@ pub(super) async fn list(ctx: &CommandContext<NetworkLsArgs>) -> Result<i32> {
     ctx.show(overview, |overview| {
         let palette = Palette::stdout(false);
         outln!("{}", listener_line(&overview.listener));
+        if let Some(line) = rollout_line(overview) {
+            outln!("{line}");
+        }
         for row in member_rows(overview, palette) {
             outln!("{row}");
         }
@@ -47,6 +50,23 @@ fn listener_line(listener: &Listener) -> String {
         (None, Some(error)) => format!("Hub not listening: {error}"),
         (None, None) => "Hub not listening".into(),
     }
+}
+
+/// What a line says of the rollout the hub records, if any.
+fn rollout_line(overview: &Overview) -> Option<String> {
+    let rollout = overview.rollout.as_ref()?;
+    let hub = overview.members.iter().find(|member| member.hub);
+    let running = hub.and_then(|hub| hub.version.as_deref()).unwrap_or("?");
+    Some(super::rollout_line(rollout, running))
+}
+
+/// What `member`'s row says of its stage in the rollout the hub records.
+fn stage(overview: &Overview, member: &Member) -> String {
+    let machines = (overview.rollout.iter()).flat_map(|rollout| &rollout.machines);
+    (machines.into_iter())
+        .find(|machine| machine.member == member.id)
+        .map(|machine| super::rollouts::stage_text(&machine.stage))
+        .unwrap_or_default()
 }
 
 /// A row for each member, then for each revoked one whose number the hub
@@ -68,6 +88,7 @@ fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
                     member.version.clone().unwrap_or_default(),
                     Some(Style::Muted),
                 ),
+                (stage(overview, member), None),
                 (state, Some(style)),
                 (
                     (member.availability.as_ref())
@@ -89,7 +110,7 @@ fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
     ui::aligned(rows, palette)
 }
 
-fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 8] {
+fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 9] {
     let member = &revoked.member;
     let state = format!("revoked {}", revoked.revoked_at.local_ago(now));
     [
@@ -99,6 +120,7 @@ fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 8] {
         ),
         (member.name.clone(), Some(Style::Muted)),
         (member.kind.to_string(), None),
+        (String::new(), None),
         (String::new(), None),
         (state, Some(Style::Muted)),
         (String::new(), None),

@@ -1,0 +1,179 @@
+{
+  "$defs": {
+    "End": {
+      "oneOf": [
+        {
+          "properties": {
+            "end": {
+              "const": "switch",
+              "type": "string"
+            }
+          },
+          "required": [
+            "end"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "end": {
+              "const": "cancelled",
+              "type": "string"
+            },
+            "member": {
+              "$ref": "#/$defs/MemberId"
+            },
+            "stage": {
+              "$ref": "#/$defs/Stage"
+            }
+          },
+          "required": [
+            "end",
+            "member",
+            "stage"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "Stage": {
+      "oneOf": [
+        {
+          "properties": {
+            "stage": {
+              "const": "staging",
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "stage": {
+              "const": "staged",
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "stage": {
+              "const": "upgrade",
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "stage": {
+              "const": "failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "stage": {
+              "const": "wont_follow",
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "stage",
+            "why"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "stage": {
+              "const": "cant_read",
+              "type": "string"
+            },
+            "state": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "stage",
+            "state"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "end": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/End"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hub": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "machines": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Stage"
+      },
+      "type": "object"
+    },
+    "schema": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "started_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "target": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "target",
+    "started_at",
+    "hub",
+    "machines"
+  ],
+  "title": "HubRollout",
+  "type": "object"
+}

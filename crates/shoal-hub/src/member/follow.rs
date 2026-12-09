@@ -2,9 +2,13 @@
 use std::{sync::Mutex, time::Duration};
 
 use anyhow::Result;
-use shoal_core::update::{
-    self, HOMEBREW_UPGRADE, Installation, Installed, RELEASES, Release, Target,
-    way::{Way, way},
+use shoal_core::{
+    paths::StateFiles as _,
+    update::{
+        HOMEBREW_UPGRADE, Installation, Installed, RELEASES, Release, StagedRelease, Target,
+        platform,
+        way::{Way, way},
+    },
 };
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::link::Updates;
@@ -18,6 +22,7 @@ use crate::{
     daemon::Daemon,
     log,
     membership::{self, Joined},
+    rollouts::homebrew_reaches,
 };
 
 /// How long this machine waits before acting again on a version it did not
@@ -75,12 +80,6 @@ fn still_follows(joined: Option<&Joined>, member: Option<&MemberId>) -> bool {
     joined.is_some_and(|joined| !joined.revoked && Some(&joined.membership.member) == member)
 }
 
-/// Whether Homebrew can bring this machine to `version`: it only ever
-/// upgrades, so never to a release older than the one running here.
-fn homebrew_reaches(version: &str) -> bool {
-    !update::is_newer(env!("CARGO_PKG_VERSION"), version).unwrap_or(false)
-}
-
 /// What brings this machine to `version`, as a join refused for another
 /// version tells the user.
 pub(super) fn join_advice(version: &str) -> String {
@@ -103,8 +102,16 @@ fn updates(way: &Way) -> Updates {
 }
 
 impl Hub {
+    /// Whether Homebrew installed `version` here already, as a rollout's
+    /// stage has it, so the daemon restarts onto it.
+    async fn homebrew_installed(&self, version: &str) -> bool {
+        crate::rollouts::installed_version()
+            .await
+            .is_ok_and(|installed| installed == version)
+    }
+
     /// How this machine follows the hub's version.
-    fn way(&self, daemon: &dyn Daemon) -> Result<Way> {
+    pub(super) fn way(&self, daemon: &dyn Daemon) -> Result<Way> {
         let auto_update =
             daemon.settings().acts_on_global_config() && self.config.current().machine.auto_update;
         let installed = Installed::current()?;
@@ -148,6 +155,7 @@ impl Hub {
                     ),
                 }
             }
+            Ok(Way::Homebrew) if self.homebrew_installed(version).await => return,
             Ok(Way::Homebrew) if !homebrew_reaches(version) => format!(
                 "The hub runs Shoal {version}, older than this machine's {}, which Homebrew never installs, {stays}: run shoal update on the hub, or on a machine connected to it",
                 env!("CARGO_PKG_VERSION")
@@ -177,10 +185,7 @@ impl Hub {
         version: &str,
     ) -> Result<bool> {
         log!("hub: installing Shoal {version}, the hub's version");
-        let target = Target::Exact(version.to_owned());
-        let release = Release::of(&self.http, RELEASES, installation, &target).await?;
-        let staged = release.stage_replacing(&self.http, installation, &target);
-        if let Some(staged) = staged.await? {
+        if let Some(staged) = self.stage_hub_version(installation, version).await? {
             // The download takes a while, in which this machine may leave
             // the hub and join one that runs an older release. A join holds
             // the membership before it records it, so deciding again under
@@ -196,9 +201,30 @@ impl Hub {
             }
             staged.install()?;
         }
+        self.discard_staged();
         self.member.followed.installed(version);
         log!("hub: installed Shoal {version}, the hub's version");
         Ok(true)
+    }
+
+    /// Stage the hub's `version` for `installation`: from the copy the
+    /// hub's rollout had this machine keep, else downloaded now; none when
+    /// this machine runs it already.
+    async fn stage_hub_version<'a>(
+        &self,
+        installation: &'a Installation,
+        version: &str,
+    ) -> Result<Option<StagedRelease<'a>>> {
+        let kept = self.paths.staged_release();
+        let suffix = installation.asset_suffix(&platform()?);
+        if let Some(release) = Release::kept(&kept, &suffix, version)? {
+            return release.stage_kept(&kept, installation).await.map(Some);
+        }
+        let target = Target::Exact(version.to_owned());
+        let release = Release::of(&self.http, RELEASES, installation, &target).await?;
+        release
+            .stage_replacing(&self.http, installation, &target)
+            .await
     }
 }
 

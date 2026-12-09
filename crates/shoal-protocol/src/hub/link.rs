@@ -235,14 +235,29 @@ impl HubVersion {
     /// `nonce` of the member's hello, so the signature serves that hello
     /// alone.
     pub fn signed(version: &str, schema: i64, nonce: &Nonce) -> Vec<u8> {
-        let mut bytes = b"shoal hub link: version\n".to_vec();
-        let schema = schema.to_be_bytes();
-        for field in [version.as_bytes(), &schema, nonce.as_bytes()] {
-            bytes.extend_from_slice(&(field.len() as u32).to_be_bytes());
-            bytes.extend_from_slice(field);
-        }
-        bytes
+        signed_fields(b"version", version, schema, nonce.as_bytes())
     }
+
+    /// What the hub signs in a rollout's stage notice to `member`: the
+    /// role, then `version`, `schema` and the member, so the notice serves
+    /// that member alone.
+    pub fn staged(version: &str, schema: i64, member: &MemberId) -> Vec<u8> {
+        signed_fields(b"stage", version, schema, member.as_str().as_bytes())
+    }
+}
+
+/// The bytes the hub signs for its `role`: `version`, `schema` and what
+/// binds them to one member, each with its length.
+fn signed_fields(role: &[u8], version: &str, schema: i64, bound: &[u8]) -> Vec<u8> {
+    let mut bytes = b"shoal hub link: ".to_vec();
+    bytes.extend_from_slice(role);
+    bytes.push(b'\n');
+    let schema = schema.to_be_bytes();
+    for field in [version.as_bytes(), &schema, bound] {
+        bytes.extend_from_slice(&(field.len() as u32).to_be_bytes());
+        bytes.extend_from_slice(field);
+    }
+    bytes
 }
 
 states! {
@@ -285,8 +300,9 @@ pub enum Call {
     },
     /// Revoke the caller's own credential. Answered with [`Reply::Left`].
     Leave,
-    /// Install the latest release on the hub, or exactly `version`.
-    /// Answered with [`Reply::Updated`].
+    /// Roll the latest release out to the hub's machines, or exactly
+    /// `version`. Answered with [`Reply::Updated`] once the hub recorded
+    /// the rollout.
     Update {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         version: Option<String>,
@@ -425,6 +441,19 @@ pub enum Call {
     /// counts as silence, and the hub's to each machine. Answered with
     /// [`Reply::Delivered`].
     Restarting,
+    /// The hub's notice to a machine that its rollout stages `release`,
+    /// whose signature binds it to that machine. The machine stages it and
+    /// reports with [`Call::Staged`]. Answered with [`Reply::Delivered`].
+    Stage { release: HubVersion },
+    /// The hub's notice to a machine that the rollout to `version` ended
+    /// without a switch. Answered with [`Reply::Delivered`].
+    StageCancelled { version: String },
+    /// A machine's report of where it stands with the rollout to `version`.
+    /// Answered with [`Reply::Delivered`].
+    Staged {
+        version: String,
+        stage: super::rollouts::Stage,
+    },
     /// A sleeping or shutting-down machine's CI jobs that it cut off and
     /// recorded to rerun, which the hub keeps and reruns once their runs
     /// finish, in place of that machine, which forgets them. Answered with
@@ -750,6 +779,9 @@ impl Call {
             | Self::Availability { .. }
             | Self::GoingDark { .. }
             | Self::Restarting
+            | Self::Stage { .. }
+            | Self::StageCancelled { .. }
+            | Self::Staged { .. }
             | Self::CutOff { .. }
             | Self::RerunCutOff { .. }
             | Self::PackagesLacking

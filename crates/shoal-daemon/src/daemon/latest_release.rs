@@ -30,13 +30,14 @@ pub(super) async fn run(
     checks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         checks.tick().await;
-        let Some(installation) = manager.latest_release_target(executable.as_deref()).await else {
-            continue;
+        let installed = match manager.latest_release_target(executable.as_deref()).await {
+            Some(Taking::Install(installation)) => {
+                (manager.install_latest(&http, &installation, executable.as_deref())).await
+            }
+            Some(Taking::RollOut) => manager.roll_out_latest().await,
+            None => continue,
         };
-        match manager
-            .install_latest(&http, &installation, executable.as_deref())
-            .await
-        {
+        match installed {
             Ok(Some(version)) => log!(
                 "auto update: installed Shoal {version}; the daemon restarts onto it once its work allows"
             ),
@@ -46,41 +47,56 @@ pub(super) async fn run(
     }
 }
 
+/// How this daemon takes the latest release.
+#[derive(Debug, PartialEq)]
+enum Taking {
+    /// It installs it over the installation.
+    Install(Installation),
+    /// As the hub, it rolls it out to its machines, itself among them.
+    RollOut,
+}
+
 /// What this daemon is, as the decision to install the latest release
 /// reads it.
 #[derive(Debug, Clone, Copy)]
 struct Situation {
     /// The machine joined a hub.
     joined: bool,
+    /// The machine is the hub.
+    hub: bool,
     /// The daemon restarts once its executable is replaced.
     restarts: bool,
     /// Its executable was replaced, and it waits to restart onto it.
     replaced: bool,
 }
 
-/// The installation to install the latest release over, when Shoal comes
-/// to run another release the `way` it does, in `situation`.
+/// How this daemon takes the latest release, when Shoal comes to run
+/// another release the `way` it does, in `situation`.
 ///
-/// A joined machine follows the hub's version instead, which the hub
-/// refusing it installs. A daemon that does not restart would leave the new
-/// release's commands failing until someone restarts it. One that waits to
-/// restart has a release installed already, which it still reports as the
-/// running one, so the check would install it again.
-fn target(way: Way, situation: Situation) -> Option<Installation> {
+/// The hub rolls it out to its machines, which stage it first. A joined
+/// machine follows the hub's rollout instead. A daemon that does not
+/// restart would leave the new release's commands failing until someone
+/// restarts it. One that waits to restart has a release installed already,
+/// which it still reports as the running one, so the check would install
+/// it again.
+fn target(way: Way, situation: Situation) -> Option<Taking> {
     match way {
+        Way::Install(_) if situation.hub && situation.restarts && !situation.replaced => {
+            Some(Taking::RollOut)
+        }
         Way::Install(installation)
             if !situation.joined && situation.restarts && !situation.replaced =>
         {
-            Some(installation)
+            Some(Taking::Install(installation))
         }
         Way::Install(_) | Way::Homebrew | Way::Manual { .. } => None,
     }
 }
 
 impl Manager {
-    /// The installation to install the latest release over now, none when
-    /// this daemon leaves it.
-    async fn latest_release_target(&self, executable: Option<&Executable>) -> Option<Installation> {
+    /// How this daemon takes the latest release now, none when it leaves
+    /// it.
+    async fn latest_release_target(&self, executable: Option<&Executable>) -> Option<Taking> {
         let installed = (Installed::current())
             .inspect_err(|error| log!("auto update: installation not read: {error:#}"))
             .ok()?;
@@ -91,6 +107,7 @@ impl Manager {
             .ok()?;
         let situation = Situation {
             joined: matches!(role, Some(HubRole::Member { .. })),
+            hub: matches!(role, Some(HubRole::Hub { .. })),
             restarts: executable.is_some(),
             replaced: executable.is_some_and(Executable::replaced),
         };
@@ -126,7 +143,8 @@ impl Manager {
         // under that hold sees every join, and none starts until the
         // release is in place.
         let _membership = (self.hub.hold_membership().await).map_err(failed)?;
-        if self.latest_release_target(executable).await.as_ref() != Some(installation) {
+        let taking = self.latest_release_target(executable).await;
+        if !matches!(taking, Some(Taking::Install(still)) if &still == installation) {
             log!(
                 "auto update: left Shoal {} uninstalled, since this machine no longer takes the latest release",
                 release.version()
@@ -135,6 +153,19 @@ impl Manager {
         }
         staged.install().map_err(failed)?;
         Ok(Some(release.version().to_owned()))
+    }
+
+    /// As the hub, roll the latest release out to its machines, which
+    /// installs nothing here until its stage ends.
+    async fn roll_out_latest(&self) -> Result<Option<String>, Failure> {
+        let updated = (self.hub.roll_out(Target::Latest).await).map_err(Failure::Check)?;
+        if let Some(rollout) = updated.rollout {
+            log!(
+                "auto update: rolling Shoal {} out to the network",
+                rollout.target
+            );
+        }
+        Ok(None)
     }
 
     /// Tell the user of `failure`, unless they heard of one for its release

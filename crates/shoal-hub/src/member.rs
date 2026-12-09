@@ -33,6 +33,7 @@ mod connect;
 mod follow;
 mod join;
 mod open;
+pub(crate) mod stage;
 
 pub(crate) use follow::reads_state;
 
@@ -70,6 +71,8 @@ pub(super) struct Link {
     /// Whether the machine sleeps, from its announcement until it fully
     /// wakes, while the link stays closed.
     asleep: std::sync::atomic::AtomicBool,
+    /// Wakes the staging of the release a new notice names.
+    staging: Notify,
 }
 
 /// How often the user hears of a refusal that came unsealed, which anyone
@@ -105,6 +108,9 @@ struct State {
     refused_for: Option<crate::updating::HubRelease>,
     /// Whether an attempt to open the link is under way.
     attempting: bool,
+    /// The hub's notice of its rollout's stage, while the link that
+    /// brought it stays open.
+    stage: Option<stage::Notice>,
 }
 
 impl State {
@@ -207,6 +213,7 @@ impl Link {
             problem: None,
             refused_for: None,
             attempting: false,
+            stage: None,
         });
     }
 
@@ -219,6 +226,7 @@ impl Link {
             problem,
             refused_for: None,
             attempting: false,
+            stage: None,
         });
     }
 
@@ -236,7 +244,37 @@ impl Link {
             problem: Some(shown(problem)),
             refused_for: Some(release),
             attempting: false,
+            stage: None,
         });
+    }
+
+    /// The hub's notice of its rollout's stage, while this machine holds
+    /// it.
+    pub(crate) fn stage_notice(&self) -> Option<stage::Notice> {
+        self.state.borrow().stage.clone()
+    }
+
+    /// Hold `notice` while the link stays open, and stage its release.
+    fn noticed(&self, notice: stage::Notice) {
+        self.state.send_modify(|state| state.stage = Some(notice));
+        self.staging.notify_one();
+    }
+
+    /// Let go of the notice of the rollout to `version`, returning whether
+    /// this machine held it.
+    fn unnoticed(&self, version: &str) -> bool {
+        self.state.send_if_modified(|state| {
+            let held = (state.stage.as_ref()).is_some_and(|notice| notice.version == version);
+            if held {
+                state.stage = None;
+            }
+            held
+        })
+    }
+
+    /// What wakes the staging of a new notice's release.
+    fn staging_wake(&self) -> &Notify {
+        &self.staging
     }
 
     /// Keep that the link reads what to do and may open, keeping why it was

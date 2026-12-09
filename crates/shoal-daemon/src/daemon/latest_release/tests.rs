@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use anyhow::anyhow;
 use shoal_core::update::{Installation, way::Way};
 
-use super::{Alerted, Failure, Situation, target};
+use super::{Alerted, Failure, Situation, Taking, target};
 
 fn install() -> Way {
     Way::Install(Installation::Binary(PathBuf::from("/bin/shoal")))
@@ -11,6 +11,7 @@ fn install() -> Way {
 
 const STANDALONE: Situation = Situation {
     joined: false,
+    hub: false,
     restarts: true,
     replaced: false,
 };
@@ -19,8 +20,24 @@ const STANDALONE: Situation = Situation {
 fn a_standalone_managed_daemon_installs_the_latest_release() {
     assert_eq!(
         target(install(), STANDALONE),
-        Some(Installation::Binary(PathBuf::from("/bin/shoal")))
+        Some(Taking::Install(Installation::Binary(PathBuf::from(
+            "/bin/shoal"
+        ))))
     );
+}
+
+#[test]
+fn the_hub_rolls_the_latest_release_out_to_its_machines() {
+    let hub = Situation {
+        hub: true,
+        ..STANDALONE
+    };
+    assert_eq!(target(install(), hub), Some(Taking::RollOut));
+    let replaced = Situation {
+        replaced: true,
+        ..hub
+    };
+    assert_eq!(target(install(), replaced), None);
 }
 
 #[test]

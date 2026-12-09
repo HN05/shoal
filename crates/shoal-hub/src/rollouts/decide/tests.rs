@@ -1,0 +1,269 @@
+use std::time::Duration;
+
+use shoal_ids::member_ids::MemberId;
+use shoal_protocol::hub::rollouts::Stage;
+
+use super::*;
+
+mod properties;
+
+fn id(name: &str) -> MemberId {
+    MemberId::from(name.to_owned())
+}
+
+const START: UnixTime = UnixTime::from_seconds(1_000);
+
+fn ask(target: &str) -> Request<'_> {
+    static HUB: std::sync::LazyLock<MemberId> = std::sync::LazyLock::new(|| id("hub"));
+    Request {
+        target,
+        running: "1.0.0",
+        hub: &HUB,
+        now: START,
+    }
+}
+
+fn moment<'a>(hub: &'a MemberId, connected: &'a [MemberId], after: Duration) -> Moment<'a> {
+    Moment {
+        hub,
+        connected,
+        now: START + after,
+    }
+}
+
+fn recorded(decision: Decision) -> HubRollout {
+    match decision.record {
+        Change::Put(rollout) => rollout,
+        change => panic!("the decision recorded no rollout: {change:?}"),
+    }
+}
+
+/// A rollout to 1.1.0 the hub staged at state version 10, which notified
+/// `connected`.
+fn staged(connected: &[MemberId]) -> HubRollout {
+    let rollout = recorded(request(None, ask("1.1.0")));
+    let hub = id("hub");
+    let own = ("1.1.0", Staging::Staged { schema: 10 });
+    recorded(own_staged(
+        Some(&rollout),
+        own,
+        9,
+        moment(&hub, connected, Duration::ZERO),
+    ))
+}
+
+#[test]
+fn a_request_stages_the_release_on_the_hub_first() {
+    let decision = request(None, ask("1.1.0"));
+
+    let rollout = recorded(decision.clone());
+    assert_eq!(rollout.target, "1.1.0");
+    assert_eq!(rollout.machines.get(&id("hub")), Some(&Stage::Staging));
+    assert_eq!(
+        decision.steps,
+        vec![Step::StageOwn {
+            version: "1.1.0".into()
+        }]
+    );
+}
+
+#[test]
+fn a_request_for_the_running_release_rolls_nothing_out() {
+    assert_eq!(request(None, ask("1.0.0")), Decision::keep());
+}
+
+#[test]
+fn the_hub_notifies_the_connected_machines_once_it_staged() {
+    let (hub, laptop) = (id("hub"), id("laptop"));
+    let rollout = recorded(request(None, ask("1.1.0")));
+
+    let decision = own_staged(
+        Some(&rollout),
+        ("1.1.0", Staging::Staged { schema: 10 }),
+        9,
+        moment(&hub, std::slice::from_ref(&laptop), Duration::ZERO),
+    );
+
+    assert_eq!(
+        decision.steps,
+        vec![Step::Notify {
+            members: vec![laptop.clone()]
+        }]
+    );
+    let rollout = recorded(decision);
+    assert_eq!(rollout.schema, Some(10));
+    assert_eq!(rollout.machines.get(&laptop), Some(&Stage::Staging));
+    assert_eq!(rollout.end, None);
+}
+
+#[test]
+fn a_hub_without_machines_switches_once_it_staged() {
+    let rollout = staged(&[]);
+
+    assert_eq!(rollout.end, Some(End::Switch));
+}
+
+#[test]
+fn a_release_too_old_for_the_hubs_state_cancels_the_rollout() {
+    let hub = id("hub");
+    let rollout = recorded(request(None, ask("1.1.0")));
+
+    let decision = own_staged(
+        Some(&rollout),
+        ("1.1.0", Staging::Staged { schema: 8 }),
+        9,
+        moment(&hub, &[], Duration::ZERO),
+    );
+
+    let stage = Stage::CantRead { state: 9 };
+    let told = Step::TellCancelled {
+        version: "1.1.0".into(),
+        member: hub.clone(),
+        stage: stage.clone(),
+    };
+    assert!(decision.steps.contains(&told), "{:?}", decision.steps);
+    assert_eq!(
+        recorded(decision).end,
+        Some(End::Cancelled { member: hub, stage })
+    );
+}
+
+#[test]
+fn the_stage_ends_once_every_connected_machine_reported() {
+    let (hub, laptop, desk) = (id("hub"), id("laptop"), id("desk"));
+    let connected = [laptop.clone(), desk.clone()];
+    let rollout = staged(&connected);
+    let at = moment(&hub, &connected, Duration::from_secs(60));
+
+    let rollout = recorded(reported(
+        Some(&rollout),
+        (&laptop, "1.1.0", Stage::Staged),
+        at,
+    ));
+    assert_eq!(rollout.end, None);
+    let why = "[machine] auto_update is off here".to_owned();
+    let decision = reported(
+        Some(&rollout),
+        (&desk, "1.1.0", Stage::WontFollow { why }),
+        at,
+    );
+
+    assert_eq!(decision.steps, vec![Step::Switch]);
+    assert_eq!(recorded(decision).end, Some(End::Switch));
+}
+
+#[test]
+fn a_homebrew_machine_holds_the_stage_until_it_upgraded() {
+    let (hub, laptop) = (id("hub"), id("laptop"));
+    let connected = [laptop.clone()];
+    let rollout = staged(&connected);
+    let at = moment(&hub, &connected, Duration::from_secs(60));
+
+    let rollout = recorded(reported(
+        Some(&rollout),
+        (&laptop, "1.1.0", Stage::Upgrade),
+        at,
+    ));
+
+    assert_eq!(rollout.end, None);
+    let late = moment(&hub, &connected, STAGE_LIMIT);
+    assert_eq!(recorded(tick(Some(&rollout), late)).end, Some(End::Switch));
+}
+
+#[test]
+fn a_machine_that_cannot_read_the_release_cancels_it_naming_itself() {
+    let (hub, laptop, desk) = (id("hub"), id("laptop"), id("desk"));
+    let connected = [laptop.clone(), desk.clone()];
+    let rollout = staged(&connected);
+    let stage = Stage::CantRead { state: 11 };
+
+    let decision = reported(
+        Some(&rollout),
+        (&laptop, "1.1.0", stage.clone()),
+        moment(&hub, &connected, Duration::from_secs(60)),
+    );
+
+    assert_eq!(
+        decision.steps,
+        vec![
+            Step::Cancel {
+                members: vec![desk, laptop.clone()],
+                version: "1.1.0".into(),
+            },
+            Step::TellCancelled {
+                version: "1.1.0".into(),
+                member: laptop.clone(),
+                stage: stage.clone(),
+            },
+        ]
+    );
+    let rollout = recorded(decision);
+    assert_eq!(
+        rollout.end,
+        Some(End::Cancelled {
+            member: laptop,
+            stage,
+        })
+    );
+    let late = moment(&hub, &connected, STAGE_LIMIT);
+    assert_eq!(tick(Some(&rollout), late), Decision::keep());
+}
+
+#[test]
+fn a_newer_request_replaces_the_target_and_stages_again() {
+    let rollout = staged(&[id("laptop")]);
+
+    let decision = request(Some(&rollout), ask("1.2.0"));
+
+    assert_eq!(
+        decision.steps,
+        vec![Step::StageOwn {
+            version: "1.2.0".into()
+        }]
+    );
+    let replaced = recorded(decision);
+    assert_eq!(replaced.target, "1.2.0");
+    assert_eq!(replaced.schema, None);
+}
+
+#[test]
+fn a_request_for_the_running_release_ends_the_stage() {
+    let rollout = staged(&[id("laptop")]);
+
+    let decision = request(Some(&rollout), ask("1.0.0"));
+
+    assert_eq!(decision.record, Change::Delete);
+    assert_eq!(
+        decision.steps,
+        vec![Step::Cancel {
+            members: vec![id("laptop")],
+            version: "1.1.0".into()
+        }]
+    );
+}
+
+#[test]
+fn a_machine_that_connects_during_the_stage_hears_of_it() {
+    let desk = id("desk");
+    let rollout = staged(&[id("laptop")]);
+
+    let decision = connected(Some(&rollout), &desk);
+
+    assert_eq!(
+        decision.steps,
+        vec![Step::Notify {
+            members: vec![desk.clone()]
+        }]
+    );
+    assert_eq!(
+        recorded(decision).machines.get(&desk),
+        Some(&Stage::Staging)
+    );
+}
+
+#[test]
+fn a_machine_that_connects_before_the_hub_staged_waits_for_the_notice() {
+    let rollout = recorded(request(None, ask("1.1.0")));
+
+    assert_eq!(connected(Some(&rollout), &id("desk")), Decision::keep());
+}

@@ -8,9 +8,11 @@ mod membership;
 mod pairing;
 mod relay;
 mod renaming;
+mod rollouts;
 
 pub(in crate::cli::commands) use members::role_line;
 pub(in crate::cli::commands) use relay::relay;
+pub(in crate::cli::commands) use rollouts::{machine_lines, rollout_line};
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: NetworkCommand) -> Result<i32> {
     match command {

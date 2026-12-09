@@ -3,7 +3,10 @@ use anyhow::Result;
 use shoal_protocol::hub::{HubUpdate, Updating};
 
 use crate::{
-    cli::{args::service::UpdateArgs, context::CommandContext, leaf::LeafCommand, output::Style},
+    cli::{
+        args::service::UpdateArgs, commands::network, context::CommandContext, leaf::LeafCommand,
+        output::Style,
+    },
     client::output::update::{Executable, Update},
     update::{Installed, RELEASES, Release, Target, platform},
 };
@@ -27,21 +30,27 @@ pub(super) async fn run(ctx: &CommandContext<UpdateArgs>, version: Option<String
     }
 }
 
-/// Report what the hub this machine joined installed.
+/// Report the rollout the hub recorded.
 fn report_hub(ctx: &CommandContext<UpdateArgs>, updated: HubUpdate) -> Result<i32> {
-    let message = match &updated.installed {
-        Some(version) if updated.restarts => format!(
-            "Updated the hub from Shoal {} to {version}; its daemon restarts on it once idle, and the machines that follow it install it too",
-            updated.previous
-        ),
-        Some(version) => format!(
-            "Updated the hub from Shoal {} to {version}; its daemon runs in the foreground, so restart it there, and the machines that follow it then install it too",
-            updated.previous
-        ),
-        None => format!("The hub's Shoal {} is up to date", updated.previous),
-    };
+    let message = hub_update_message(&updated);
     ctx.emit_styled(Style::Success, &message, Update::Hub(updated))?;
     Ok(0)
+}
+
+/// What `shoal update` says of the rollout `updated` names: where it
+/// stands, then each machine's stage.
+fn hub_update_message(updated: &HubUpdate) -> String {
+    let Some(rollout) = &updated.rollout else {
+        return format!("The hub's Shoal {} is up to date", updated.running);
+    };
+    let mut lines = vec![network::rollout_line(rollout, &updated.running)];
+    lines.extend(network::machine_lines(rollout));
+    if !updated.restarts {
+        lines.push(
+            "The hub's daemon runs in the foreground: restart it there once it switches".into(),
+        );
+    }
+    lines.join("\n")
 }
 
 /// Replace this machine's downloaded installation with the `wanted`

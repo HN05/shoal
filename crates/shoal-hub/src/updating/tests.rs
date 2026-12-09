@@ -24,6 +24,13 @@ fn a_machine_on_its_own_installs_what_it_asks_for_here() {
 }
 
 #[test]
+fn the_hub_rolls_out_what_it_asks_for() {
+    let asked = Some("0.40.2".to_owned());
+    let placed = place(Role::Hub, asked.clone(), STATE).unwrap();
+    assert_eq!(placed, Place::RollOut(asked));
+}
+
+#[test]
 fn a_joined_machine_has_the_hub_install_what_it_asks_for() {
     assert_eq!(place(Role::Joined, None, STATE).unwrap(), Place::Hub(None));
     let asked = Some("0.39.0".to_owned());

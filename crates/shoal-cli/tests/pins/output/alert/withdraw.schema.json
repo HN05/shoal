@@ -82,7 +82,8 @@
         "handover_failed",
         "spaces_taken_over",
         "shared_file_kept",
-        "shared_repository_failed"
+        "shared_repository_failed",
+        "rollout"
       ],
       "type": "string"
     },

@@ -77,6 +77,7 @@ mod reports;
 mod restart_notices;
 mod risk;
 mod role;
+mod rollouts;
 pub mod routing;
 pub mod sealing;
 pub mod serving;
@@ -195,6 +196,8 @@ pub struct Hub {
     pool_changes: pool::offers::Changes,
     /// As the hub: the bids that wait for its pooled starts.
     bids: pool::bids::Bids,
+    /// As the hub: the steps its rollout's decisions left to run.
+    rollouts: rollouts::Rollouts,
 }
 
 impl Hub {
@@ -260,6 +263,7 @@ impl Hub {
             offered: Default::default(),
             pool_changes: Default::default(),
             bids: Default::default(),
+            rollouts: Default::default(),
         }
     }
 }
@@ -303,6 +307,8 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.keep_own_limits(&*daemon),
         hub.keep_continuing(&daemon),
         hub.keep_tending_pool(&daemon),
+        hub.keep_rolling_out(&daemon),
+        hub.keep_staging(&*daemon),
         member::run(hub.clone(), daemon.clone()),
     );
 }

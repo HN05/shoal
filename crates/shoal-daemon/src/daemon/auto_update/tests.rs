@@ -64,6 +64,7 @@ fn monitored(root: &std::path::Path) -> (Update, impl Fn()) {
         executable: Arc::new(executable),
         pending: None,
         reported: false,
+        told_hub: false,
     };
     (update, move || write("new release"))
 }

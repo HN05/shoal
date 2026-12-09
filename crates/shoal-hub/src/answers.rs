@@ -105,8 +105,11 @@ impl Hub {
                 self.release_member(&member.id).await?;
                 Reply::Left
             }
-            Call::Update { version } => {
-                Reply::Updated(self.update_own_installation(Target::of(version)).await?)
+            Call::Update { version } => Reply::Updated(self.roll_out(Target::of(version)).await?),
+            Call::Staged { version, stage } => {
+                ensure_machine(member)?;
+                self.hear_staged(&member.id, version, stage).await?;
+                Reply::Delivered
             }
             Call::Report {
                 report,
@@ -442,9 +445,11 @@ impl Hub {
             | Call::Continue { .. }
             | Call::RerunCutOff { .. }
             | Call::AlertsMarked { .. }
+            | Call::Stage { .. }
+            | Call::StageCancelled { .. }
             | Call::Shared { .. } => {
                 anyhow::bail!(
-                    "only the hub passes requests, expiries, availability, names, retirements, grants, hand-overs, reruns, shared items and value commands to machines"
+                    "only the hub passes requests, expiries, availability, names, retirements, grants, hand-overs, reruns, rollouts, shared items and value commands to machines"
                 )
             }
         })
@@ -493,6 +498,7 @@ impl Hub {
             listener: self.hub_listener(daemon),
             members,
             revoked,
+            rollout: crate::rollouts::recorded(&self.store.state()),
         })
     }
 

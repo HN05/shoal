@@ -6,7 +6,7 @@ use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
-    ExchangeKey, Mac, Member, PublicKey, Signature,
+    ExchangeKey, Mac, Member, MemberKind, PublicKey, Signature,
     link::{Frame, Hello, Intent, Joining, Refusal, RefusalReason, Signer, Transcript},
 };
 use tokio::sync::OwnedRwLockReadGuard;
@@ -381,6 +381,9 @@ impl Hub {
             calls.clone(),
         ));
         self.hear_back(&member.id).await;
+        if member.kind == MemberKind::Machine {
+            self.rollout_connected(&member.id).await;
+        }
         tokio::spawn((self.clone()).retire_taken_over(member.id.clone(), calls.clone()));
         let answer = |call, answering| {
             let (hub, daemon, member, calls) =

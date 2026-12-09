@@ -24,6 +24,7 @@ pub mod polls;
 pub mod pool;
 pub mod repository_listing;
 pub mod reruns;
+pub mod rollouts;
 pub mod routing;
 pub mod shared_config;
 pub mod shared_repositories;
@@ -353,6 +354,9 @@ pub struct Overview {
     pub members: Vec<Member>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revoked: Vec<RevokedMember>,
+    /// The rollout the hub records, with each machine's stage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rollout: Option<rollouts::Rollout>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -452,9 +456,9 @@ pub struct Left {
 #[serde(rename_all = "snake_case")]
 pub enum Updating {
     Hub(HubUpdate),
-    /// This machine installs `version`, or the latest: it is the hub, in no
-    /// hub, or refused by its hub, which runs `hub_release`, for running
-    /// another release.
+    /// This machine installs `version`, or the latest: it is in no hub, or
+    /// refused by its hub, which runs `hub_release`, for running another
+    /// release.
     Here {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         version: Option<String>,
@@ -465,11 +469,11 @@ pub enum Updating {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HubUpdate {
-    pub previous: String,
+    pub running: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub installed: Option<String>,
-    /// Whether its daemon restarts on the release once idle, as a managed
-    /// one does; a foreground one needs a restart.
+    pub rollout: Option<rollouts::Rollout>,
+    /// Whether the hub's daemon restarts on the release once it switches,
+    /// as a managed one does; a foreground one needs a restart.
     pub restarts: bool,
 }
 

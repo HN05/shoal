@@ -38,6 +38,7 @@ fn a_connected_machine_without_a_capacity_is_undescribed_with_why() {
         .unwrap(),
         members: vec![member.clone()],
         revoked: Vec::new(),
+        rollout: None,
     };
     let rows = member_rows(&overview, Palette::stdout(false));
     assert!(
@@ -51,4 +52,35 @@ fn a_connected_machine_without_a_capacity_is_undescribed_with_why() {
     member.kind = MemberKind::Device;
     member.capacity = None;
     assert_eq!(state(&member, now).0, "connected");
+}
+
+#[test]
+fn a_machine_s_row_shows_its_stage_in_the_rollout() {
+    use shoal_protocol::hub::rollouts::{MachineStage, Rollout, Stage};
+
+    let member = Member::unlisted("laptop".to_owned().into());
+    let mut overview = Overview {
+        listener: serde_json::from_value(
+            serde_json::json!({"address": null, "url": "http://hub.example:7777"}),
+        )
+        .unwrap(),
+        members: vec![member.clone()],
+        revoked: Vec::new(),
+        rollout: None,
+    };
+    assert_eq!(stage(&overview, &member), "");
+    overview.rollout = Some(Rollout {
+        target: "1.4.0".into(),
+        schema: None,
+        started_at: UnixTime::from_seconds(1),
+        machines: vec![MachineStage {
+            member: member.id.clone(),
+            name: "laptop".into(),
+            hub: false,
+            stage: Stage::Staged,
+        }],
+        end: None,
+    });
+
+    assert_eq!(stage(&overview, &member), "staged");
 }

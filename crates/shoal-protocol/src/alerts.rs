@@ -90,6 +90,7 @@ states!(AlertKind: Variants {
     SpacesTakenOver => "spaces_taken_over",
     SharedFileKept => "shared_file_kept",
     SharedRepositoryFailed => "shared_repository_failed",
+    Rollout => "rollout",
 });
 
 states!(Sender {

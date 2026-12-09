@@ -1,0 +1,291 @@
+//! The hub's decisions over its rollout's stage, as pure functions of the
+//! record and the event, which return the record to keep and the steps to
+//! run after it commits.
+use std::{collections::BTreeMap, time::Duration};
+
+use shoal_ids::member_ids::MemberId;
+use shoal_protocol::hub::rollouts::Stage;
+
+use super::record::{End, HubRollout};
+use crate::time::UnixTime;
+
+/// How long the stage waits for the machines that follow before the hub
+/// switches without those that have not reported.
+pub(crate) const STAGE_LIMIT: Duration = Duration::from_secs(30 * 60);
+
+/// What a decision changes, and the steps that run once it commits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Decision {
+    pub record: Change,
+    pub steps: Vec<Step>,
+}
+
+/// What a decision does to the rollout's record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Change {
+    Keep,
+    Put(HubRollout),
+    Delete,
+}
+
+/// What runs once a decision commits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Step {
+    /// The hub stages `version` for itself.
+    StageOwn { version: String },
+    /// The hub sends each of `members` the notice of the rollout's stage.
+    Notify { members: Vec<MemberId> },
+    /// The hub tells each of `members` that the stage of `version` ended
+    /// without a switch.
+    Cancel {
+        members: Vec<MemberId>,
+        version: String,
+    },
+    /// The hub tells the user that `member`'s `stage` stopped the rollout
+    /// to `version`.
+    TellCancelled {
+        version: String,
+        member: MemberId,
+        stage: Stage,
+    },
+    /// The hub switches to the release it staged.
+    Switch,
+}
+
+impl Decision {
+    fn keep() -> Self {
+        Self {
+            record: Change::Keep,
+            steps: Vec::new(),
+        }
+    }
+}
+
+/// A request to roll `target` out, which the hub that runs `running` and
+/// is the machine `hub` received at `now`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Request<'a> {
+    pub target: &'a str,
+    pub running: &'a str,
+    pub hub: &'a MemberId,
+    pub now: UnixTime,
+}
+
+/// Decide a request for a rollout while `current` is recorded. A request
+/// for the release the hub runs ends a stage under way, and one for another
+/// release replaces the rollout and stages again. A request for the release
+/// a stage or a switch under way rolls out joins it.
+pub(crate) fn request(current: Option<&HubRollout>, request: Request<'_>) -> Decision {
+    let joins = |rollout: &HubRollout| {
+        rollout.target == request.target
+            && rollout.end.as_ref().is_none_or(|end| *end == End::Switch)
+    };
+    match current {
+        Some(rollout) if joins(rollout) => Decision::keep(),
+        _ if request.target == request.running => match current {
+            Some(rollout) if rollout.end.is_none() => Decision {
+                record: Change::Delete,
+                steps: vec![Step::Cancel {
+                    members: rollout.notified(request.hub),
+                    version: rollout.target.clone(),
+                }],
+            },
+            _ => Decision::keep(),
+        },
+        _ => Decision {
+            record: Change::Put(HubRollout::new(request.target, request.hub, request.now)),
+            steps: vec![Step::StageOwn {
+                version: request.target.to_owned(),
+            }],
+        },
+    }
+}
+
+/// What a machine's stage of a release found: the version of the state the
+/// release writes, or the stage that keeps the machine from it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Staging {
+    Staged { schema: i64 },
+    Not(Stage),
+}
+
+/// The machines and time a decision reads besides the record: the
+/// machines whose links are open, apart from the hub's own, and now.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Moment<'a> {
+    pub hub: &'a MemberId,
+    pub connected: &'a [MemberId],
+    pub now: UnixTime,
+}
+
+/// Decide the hub's own stage of `version`, which keeps state at version
+/// `state`. Once staged, the hub notifies each connected machine.
+pub(crate) fn own_staged(
+    current: Option<&HubRollout>,
+    (version, own): (&str, Staging),
+    state: i64,
+    moment: Moment<'_>,
+) -> Decision {
+    let Some(rollout) = current.filter(|rollout| rollout.stages(version)) else {
+        return Decision::keep();
+    };
+    let mut rollout = rollout.clone();
+    let stage = match own {
+        Staging::Staged { schema } if schema < state => Stage::CantRead { state },
+        Staging::Staged { schema } => {
+            rollout.schema = Some(schema);
+            Stage::Staged
+        }
+        Staging::Not(stage) => stage,
+    };
+    rollout.machines.insert(moment.hub.clone(), stage.clone());
+    match stage {
+        Stage::Staged => {
+            for member in moment.connected {
+                rollout.machines.insert(member.clone(), Stage::Staging);
+            }
+            let notify = Step::Notify {
+                members: moment.connected.to_vec(),
+            };
+            ended(rollout, moment, vec![notify])
+        }
+        Stage::Staging | Stage::Upgrade => put(rollout, Vec::new()),
+        Stage::Failed { .. } | Stage::WontFollow { .. } | Stage::CantRead { .. } => {
+            cancel(rollout, moment.hub, stage)
+        }
+    }
+}
+
+/// Decide `member`'s link opening: while the stage runs and the hub has
+/// staged, the machine hears of it.
+pub(crate) fn connected(current: Option<&HubRollout>, member: &MemberId) -> Decision {
+    let Some(rollout) = current.filter(|rollout| rollout.end.is_none() && rollout.schema.is_some())
+    else {
+        return Decision::keep();
+    };
+    let mut rollout = rollout.clone();
+    rollout.machines.insert(member.clone(), Stage::Staging);
+    put(
+        rollout,
+        vec![Step::Notify {
+            members: vec![member.clone()],
+        }],
+    )
+}
+
+/// Decide `member`'s report of `stage` for the rollout to `version`. A
+/// report of another release, or of a machine the hub never notified, is
+/// stale. A machine that cannot read the release's state cancels it.
+pub(crate) fn reported(
+    current: Option<&HubRollout>,
+    (member, version, stage): (&MemberId, &str, Stage),
+    moment: Moment<'_>,
+) -> Decision {
+    let Some(rollout) = current.filter(|rollout| {
+        rollout.stages(version) && member != moment.hub && rollout.machines.contains_key(member)
+    }) else {
+        return Decision::keep();
+    };
+    let mut rollout = rollout.clone();
+    rollout.machines.insert(member.clone(), stage.clone());
+    match stage {
+        Stage::CantRead { .. } => cancel(rollout, member, stage),
+        _ => ended(rollout, moment, Vec::new()),
+    }
+}
+
+/// Decide whether the stage ends at `moment`.
+pub(crate) fn tick(current: Option<&HubRollout>, moment: Moment<'_>) -> Decision {
+    match current {
+        Some(rollout) if rollout.end.is_none() => match ends(rollout, moment) {
+            true => switch(rollout.clone(), Vec::new()),
+            false => Decision::keep(),
+        },
+        _ => Decision::keep(),
+    }
+}
+
+/// Whether the stage of `rollout` ends at `moment`: once the hub staged,
+/// and each connected machine reported or the stage ran out of time.
+fn ends(rollout: &HubRollout, moment: Moment<'_>) -> bool {
+    let staged = rollout.machines.get(moment.hub) == Some(&Stage::Staged);
+    let reported = (moment.connected.iter())
+        .all(|member| rollout.machines.get(member).is_some_and(Stage::reported));
+    let late = moment.now >= rollout.started_at + STAGE_LIMIT;
+    staged && (reported || late)
+}
+
+/// Keep `rollout`, switched when its stage ends at `moment`, with `steps`
+/// before.
+fn ended(rollout: HubRollout, moment: Moment<'_>, steps: Vec<Step>) -> Decision {
+    match ends(&rollout, moment) {
+        true => switch(rollout, steps),
+        false => put(rollout, steps),
+    }
+}
+
+fn switch(mut rollout: HubRollout, mut steps: Vec<Step>) -> Decision {
+    rollout.end = Some(End::Switch);
+    steps.push(Step::Switch);
+    put(rollout, steps)
+}
+
+/// End `rollout` without a switch, since `member`'s `stage` keeps it from
+/// the release.
+fn cancel(mut rollout: HubRollout, member: &MemberId, stage: Stage) -> Decision {
+    rollout.end = Some(End::Cancelled {
+        member: member.clone(),
+        stage: stage.clone(),
+    });
+    let hub = rollout.hub.clone();
+    let steps = vec![
+        Step::Cancel {
+            members: rollout.notified(&hub),
+            version: rollout.target.clone(),
+        },
+        Step::TellCancelled {
+            version: rollout.target.clone(),
+            member: member.clone(),
+            stage,
+        },
+    ];
+    put(rollout, steps)
+}
+
+fn put(rollout: HubRollout, steps: Vec<Step>) -> Decision {
+    Decision {
+        record: Change::Put(rollout),
+        steps,
+    }
+}
+
+impl HubRollout {
+    /// A rollout to `target` that the hub, the machine `hub`, starts at
+    /// `now` by staging it for itself.
+    pub(crate) fn new(target: &str, hub: &MemberId, now: UnixTime) -> Self {
+        Self {
+            target: target.to_owned(),
+            schema: None,
+            started_at: now,
+            hub: hub.clone(),
+            machines: BTreeMap::from([(hub.clone(), Stage::Staging)]),
+            end: None,
+        }
+    }
+
+    /// Whether its stage of `version` runs.
+    fn stages(&self, version: &str) -> bool {
+        self.end.is_none() && self.target == version
+    }
+
+    /// The machines it notified, all but the hub's own.
+    fn notified(&self, hub: &MemberId) -> Vec<MemberId> {
+        (self.machines.keys())
+            .filter(|member| *member != hub)
+            .cloned()
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests;
