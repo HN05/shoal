@@ -1,5 +1,6 @@
 use super::*;
 use futures_util::future::BoxFuture;
+use rusqlite::Connection;
 use shoal_protocol::events::{EventDetails, ShoalEventDetails, ShoalEventKind, SpaceEvent};
 use shoal_protocol::test_support;
 use shoal_store::{journal, test_support::seeds};

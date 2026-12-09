@@ -204,7 +204,7 @@ pub fn workspaces_within(
         .query_map([root], store::workspace)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     workspaces.sort_by(|a, b| a.name.cmp(&b.name));
-    let repositories = records.repositories().all(db)?;
+    let repositories = store::repositories(db.state());
     for workspace in &mut workspaces {
         load_details(db, records, &repositories, workspace)?;
     }
@@ -231,7 +231,7 @@ pub(crate) fn recorded_workspace(
     load_details(
         db,
         records,
-        &records.repositories().all(db)?,
+        &store::repositories(db.state()),
         &mut workspace,
     )?;
     super::spaces::load_states(db, records, std::slice::from_mut(&mut workspace))?;

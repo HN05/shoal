@@ -6,6 +6,22 @@ directories, contributions, seed builds, presets and shared caches.
 `shoal contribute` do, and [setup](../reference/setup.md) how seeds, presets,
 shared caches and temporary directories work; this file gives the reasons.
 
+## Records
+
+The registered repositories are a record kind of core, since the tables and
+records of other subsystems refer to them, and only `shoal-repositories`
+writes them, as [live state](daemon.md#live-state) says. Removing a
+repository removes what refers to it.
+
+Each repository records where it stands: registered, moving or removing.
+Other subsystems read that state to refuse new work in a repository whose
+directory moves or that is being removed. The repository's state changes in
+the transaction that starts or ends the operation of its move or removal,
+which records the step that runs.
+
+A contribution's grace period is a record too. Each sweep pass claims the
+periods of the contributions it still finds left alone, and ends the rest.
+
 ## Repository directories
 
 Every repository owns a directory in `machine.root_dir`. Its workspaces go
@@ -159,9 +175,8 @@ user did not see listed.
 The removal verifies the checkout's identity and boundaries before it deletes
 the checkout. It removes the repository directory only once that is empty. It
 removes every workspace through the shared removal path. It records its
-progress as an operation, which the daemon resumes when it starts, and a
-retry finishes too. Until the removal finishes, the repository takes no new
-workspace.
+progress, which the daemon resumes when it starts, and a retry finishes
+too. Until the removal finishes, the repository takes no new workspace.
 
 A linked worktree outside Shoal may hold work Shoal cannot see, so it refuses
 the removal unless the request forces its deletion. The forced removal checks

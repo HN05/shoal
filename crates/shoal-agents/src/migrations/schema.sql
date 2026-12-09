@@ -28,19 +28,6 @@ CREATE TABLE "owned_places" (
     PRIMARY KEY (origin_host, server, origin_place)
 );
 
-CREATE TABLE "failed_launches" (
-    id TEXT PRIMARY KEY,
-    space_id TEXT NOT NULL UNIQUE REFERENCES spaces(id) ON DELETE CASCADE,
-    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
-    issue_labels TEXT CHECK (json_valid(issue_labels)),
-    plan TEXT NOT NULL CHECK (json_valid(plan)),
-    env TEXT NOT NULL CHECK (json_valid(env)),
-    narrowing TEXT CHECK (json_valid(narrowing)),
-    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
-    source TEXT CHECK (json_valid(source)),
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE turn_retries (
     space_id TEXT PRIMARY KEY REFERENCES space_turn_retries(space_id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK (json_valid(record))
@@ -189,6 +176,19 @@ CREATE TABLE "agent_queue_blockers" (
 
 CREATE TABLE queue_waits (
     started_at INTEGER NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "failed_launches" (
+    id TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL UNIQUE REFERENCES spaces(id) ON DELETE CASCADE,
+    repository_id TEXT,
+    issue_labels TEXT CHECK (json_valid(issue_labels)),
+    plan TEXT NOT NULL CHECK (json_valid(plan)),
+    env TEXT NOT NULL CHECK (json_valid(env)),
+    narrowing TEXT CHECK (json_valid(narrowing)),
+    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
+    source TEXT CHECK (json_valid(source)),
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 

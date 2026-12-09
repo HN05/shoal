@@ -9,6 +9,7 @@ use shoal_ids::{
 };
 use shoal_store::jobs::StoredJob;
 use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
 use super::ClaimedJob;
@@ -25,9 +26,8 @@ shoal_store::stored_record! {
                 |claim| Some(Key::new(claim.workspace_id.as_str())),
                 OnRemove::Cascade,
             ),
-            Reference::table(
+            Reference::kind::<RepositoryKind>(
                 "repository",
-                ("repositories", "id"),
                 |claim| Some(Key::new(claim.repository_id.as_str())),
                 OnRemove::Cascade,
             ),

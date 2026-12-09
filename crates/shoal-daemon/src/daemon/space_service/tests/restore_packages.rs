@@ -83,13 +83,7 @@ async fn an_import_clones_the_repository_it_lacks_from_its_origin() {
 
     let imported = import_file(&importing, None, &bytes).await.unwrap();
 
-    let [cloned] = importing
-        .repositories
-        .list()
-        .await
-        .unwrap()
-        .try_into()
-        .unwrap();
+    let [cloned] = importing.repositories.list().try_into().unwrap();
     assert_eq!(cloned.source, url);
     let selector = SpaceSelector::id(&imported.restored.space.id);
     let opened = importing.spaces.space(&selector).await.unwrap();
@@ -103,13 +97,7 @@ async fn an_import_clones_an_origin_named_by_its_path() {
 
     import_file(&importing, None, &bytes).await.unwrap();
 
-    let [cloned] = importing
-        .repositories
-        .list()
-        .await
-        .unwrap()
-        .try_into()
-        .unwrap();
+    let [cloned] = importing.repositories.list().try_into().unwrap();
     assert_eq!(cloned.source, format!("file://{path}"));
     assert_ne!(cloned.path, path);
 }
@@ -123,7 +111,7 @@ async fn an_import_whose_clone_fails_records_nothing() {
     let refused = import_file(&importing, None, &bytes).await.unwrap_err();
 
     assert_eq!(Reason::of(&refused), Some(Reason::NotImported));
-    assert!(importing.repositories.list().await.unwrap().is_empty());
+    assert!(importing.repositories.list().is_empty());
     assert!(importing.spaces.removed_spaces().await.unwrap().is_empty());
 }
 
@@ -174,13 +162,7 @@ async fn a_package_cut_short_records_nothing_and_keeps_none_of_it() {
         "{refused:#}"
     );
     assert!(importing.spaces.removed_spaces().await.unwrap().is_empty());
-    let [cloned] = importing
-        .repositories
-        .list()
-        .await
-        .unwrap()
-        .try_into()
-        .unwrap();
+    let [cloned] = importing.repositories.list().try_into().unwrap();
     let imports = ShoalDir::of(&cloned, Contents::Imports);
     let left: Vec<_> = (fs::read_dir(imports.root()).unwrap())
         .map(|entry| entry.unwrap().file_name())

@@ -30,15 +30,14 @@ fn database() -> Connection {
     db
 }
 
-/// A database with two subjects, keyed by the column `key`, and the claims
-/// an operations table references.
+/// A database with core's tables, two subjects, keyed by the column `key`,
+/// and a claim an operations table references.
 fn with_subjects(key: &str) -> Connection {
-    let db = Connection::open_in_memory().unwrap();
+    let db = crate::test_support::migrated().unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     db.execute_batch(&format!(
         "CREATE TABLE subjects({key} TEXT PRIMARY KEY);
          INSERT INTO subjects VALUES ('a'), ('b');
-         CREATE TABLE claims(id INTEGER PRIMARY KEY);
          INSERT INTO claims VALUES (7);"
     ))
     .unwrap();

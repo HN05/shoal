@@ -6,9 +6,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_store::Write;
 use shoal_store::among::Among;
 use shoal_store::transitions::Transition;
+use shoal_store::{Read, Write};
 
 pub mod plans;
 pub mod record;
@@ -620,7 +620,7 @@ pub fn insert_launch(
     removals: &dyn Removals,
     launch: &Launch,
 ) -> Result<()> {
-    let waits_for_setup = ensure_recordable(tx, removals, launch)?;
+    let waits_for_setup = ensure_recordable(&tx.read(), removals, launch)?;
     let workspace = launch_workspace(tx, launch)?;
     if let (Some(workspace), Awaits::FailedSetup) = (workspace, launch.awaits)
         && waits_for_setup
@@ -699,14 +699,10 @@ fn launch_workspace<'a>(
 /// before its final checks, so the launch either precedes them, which keeps the
 /// space, or is refused here. Returns whether it waits for the workspace's
 /// setup.
-pub fn ensure_recordable(
-    tx: &Connection,
-    removals: &dyn Removals,
-    launch: &Launch,
-) -> Result<bool> {
+pub fn ensure_recordable(tx: &Read<'_>, removals: &dyn Removals, launch: &Launch) -> Result<bool> {
     if let Some(repository) = &launch.repository {
         ensure!(
-            !shoal_store::repository_removing(tx, repository)?,
+            !shoal_store::repository_removing(tx.state(), repository),
             "the repository is being removed"
         );
     }

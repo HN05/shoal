@@ -107,9 +107,7 @@ impl Repositories {
             .outside_chats()
             .move_outside_chats(chats, &target.path, &root))
         .await?;
-        self.root_plan(&target, &self.list().await?)
-            .await?
-            .apply()?;
+        self.root_plan(&target, &self.list()).await?.apply()?;
         Ok(moved)
     }
 
@@ -126,7 +124,7 @@ impl Repositories {
         registry: &Claim,
     ) -> Result<(spotlight::Plan, Vec<Repository>)> {
         self.finish_pending_moves(daemon, registry).await?;
-        let repositories = self.list().await?;
+        let repositories = self.list();
         let plan = self.root_plan(target, &repositories).await?;
         let root = plan.destination()?;
         let moving: Vec<_> = repositories
@@ -154,7 +152,7 @@ impl Repositories {
 
     /// [`Self::finish_moves`], whose caller holds the `registry` claim.
     async fn finish_pending_moves(&self, daemon: &dyn Daemon, registry: &Claim) -> Result<()> {
-        for id in self.pending_moves().await? {
+        for id in self.pending_moves() {
             let _fetch = self.gates.lock_fetch(&id).await;
             let _git = self.gates.lock_git(&id).await;
             let _files = self.gates.lock_message_files(&id).await;
@@ -240,7 +238,7 @@ impl Repositories {
             "{} contains Shoal's state directory",
             directory.display()
         );
-        for other in self.list().await? {
+        for other in self.list() {
             if other.id == repo.id {
                 continue;
             }
@@ -340,7 +338,7 @@ impl Repositories {
         let workspaces: Vec<_> = (self.workspaces().await?.into_iter())
             .map(|workspace| workspace.repository.worktree.path)
             .collect();
-        reserve_directory(root, name, &self.list().await?, &workspaces)
+        reserve_directory(root, name, &self.list(), &workspaces)
     }
 
     async fn repository_executions(&self, repository_id: &RepositoryId) -> Result<Vec<Execution>> {

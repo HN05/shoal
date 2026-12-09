@@ -2,15 +2,15 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
     /// A job of a repository the runner left to other runners, while the
     /// forge lists it.
     pub(crate) PassedJobKind(PassedJob) kind ci_passed_jobs {
-        const REFERENCES: &'static [Reference<PassedJob>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<PassedJob>] = &[Reference::kind::<RepositoryKind>(
             "repository",
-            ("repositories", "id"),
             |job| Some(Key::new(job.repository_id.as_str())),
             OnRemove::Cascade,
         )];

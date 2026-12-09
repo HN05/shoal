@@ -1381,13 +1381,11 @@ pub trait ReviewRecords: Send + Sync {
 /// The registered repositories.
 #[interface]
 pub trait RepositoryRecords: Send + Sync {
-    fn all(&self, db: &Read<'_>) -> Result<Vec<Repository>>;
-
     fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
 
     /// The directories repository moves reserved, which a failed move
     /// deletes.
-    fn move_destinations(&self, db: &Read<'_>) -> Result<Vec<PathBuf>>;
+    fn move_destinations(&self, state: &State) -> Result<Vec<PathBuf>>;
 }
 
 /// The leases spaces hold.

@@ -1,0 +1,11 @@
+[
+  {
+    "claimed": true,
+    "cleanup_at": 60,
+    "repository": "repo"
+  },
+  {
+    "cleanup_at": 60,
+    "repository": "other"
+  }
+]

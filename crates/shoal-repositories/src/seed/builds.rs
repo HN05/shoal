@@ -91,10 +91,8 @@ impl Plan {
 pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
     let mut refreshes = Refreshes::default();
     loop {
-        match repositories.list().await {
-            Ok(listed) => refreshes.start(&repositories, &daemon, listed),
-            Err(error) => log!("seed refresh: {error:#}"),
-        }
+        let listed = repositories.list();
+        refreshes.start(&repositories, &daemon, listed);
         tokio::time::sleep(REFRESH_INTERVAL).await;
     }
 }
@@ -158,10 +156,7 @@ impl Repositories {
     /// Refresh every repository's seed at once, as [`run`] does, and wait
     /// for each refresh to end.
     pub async fn refresh_seeds(&self, daemon: &dyn Daemon) {
-        let repositories = match self.list().await {
-            Ok(repositories) => repositories,
-            Err(error) => return log!("seed refresh: {error:#}"),
-        };
+        let repositories = self.list();
         let refreshes = (repositories.iter()).map(|repo| self.refresh_one(daemon, repo));
         futures_util::future::join_all(refreshes).await;
     }
@@ -428,11 +423,7 @@ impl Repositories {
     /// Give each repository's current snapshot a spare clone of its outputs,
     /// which the next new workspace takes instead of cloning them.
     pub async fn refill_spares(&self, daemon: &dyn Daemon) {
-        let repositories = match self.list().await {
-            Ok(repositories) => repositories,
-            Err(error) => return log!("seed spares: {error:#}"),
-        };
-        for repo in repositories {
+        for repo in self.list() {
             if let Err(error) = self.refill_spare(daemon, &repo.id).await {
                 let name = repo.display_name();
                 log!("seed spare for {name}: {error:#}");

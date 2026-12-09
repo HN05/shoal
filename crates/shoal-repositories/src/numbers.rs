@@ -2,9 +2,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
 use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use crate::Repositories;
 
@@ -13,18 +12,18 @@ impl Repositories {
     pub async fn take_numbers(&self, given: Vec<(RepositoryId, RepositoryNumber)>) -> Result<()> {
         self.store
             .write(move |tx| {
-                let held = held(tx)?;
-                apply(tx, &renumbering(&held, &given))
+                let state = tx.state();
+                apply(tx, &state, &renumbering(&held(&state), &given))
             })
             .await
     }
 }
 
 /// The number of each repository here.
-fn held(tx: &Connection) -> Result<Vec<(RepositoryId, RepositoryNumber)>> {
-    let mut statement = tx.prepare("SELECT id, number FROM repositories")?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+fn held(state: &State) -> Vec<(RepositoryId, RepositoryNumber)> {
+    (shoal_store::repositories(state).into_iter())
+        .map(|repository| (repository.id, repository.number))
+        .collect()
 }
 
 /// The repositories of `held` whose number changes, each with its new one:
@@ -63,20 +62,17 @@ fn renumbering(
     changed
 }
 
-/// Give each repository of `changed` its new number. Each first takes a
-/// negative one of its own, so no two hold one number between the updates.
-fn apply(tx: &Write<'_>, changed: &[(RepositoryId, RepositoryNumber)]) -> Result<()> {
-    for (place, (id, _)) in (1_i64..).zip(changed) {
-        tx.execute(
-            "UPDATE repositories SET number=?2 WHERE id=?1",
-            params![id, -place],
-        )?;
-    }
+/// Give each repository of `changed` its new number. The commit checks
+/// that no two hold one number once all of them have theirs.
+fn apply(
+    tx: &Write<'_>,
+    state: &State,
+    changed: &[(RepositoryId, RepositoryNumber)],
+) -> Result<()> {
     for (id, number) in changed {
-        tx.execute(
-            "UPDATE repositories SET number=?2 WHERE id=?1",
-            params![id, number],
-        )?;
+        let mut repository = crate::records::one(state, id)?;
+        repository.number = *number;
+        crate::records::write(tx, &repository)?;
     }
     Ok(())
 }

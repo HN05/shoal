@@ -19,7 +19,7 @@ impl LifecycleColumn for Entries {
 
 /// A database whose `entries` table holds each of `rows`.
 fn database(rows: &[(&str, QueueState)]) -> Connection {
-    let db = Connection::open_in_memory().unwrap();
+    let db = crate::test_support::migrated().unwrap();
     db.execute(
         "CREATE TABLE entries(id TEXT PRIMARY KEY, state TEXT NOT NULL)",
         [],
@@ -95,7 +95,7 @@ fn a_row_may_stay_in_the_state_it_holds() {
 
 #[test]
 fn a_move_sets_the_columns_tied_to_its_state_in_its_own_statement() {
-    let mut db = Connection::open_in_memory().unwrap();
+    let mut db = crate::test_support::migrated().unwrap();
     db.execute(
         "CREATE TABLE entries(id TEXT PRIMARY KEY, state TEXT NOT NULL, seen TEXT,
             CHECK((state='starting') = (seen IS NOT NULL)))",
@@ -141,7 +141,7 @@ impl LifecycleColumn for Restarts {
 
 #[test]
 fn a_lifecycle_of_one_kind_moves_its_rows_and_finds_another_kinds_gone() {
-    let db = Connection::open_in_memory().unwrap();
+    let db = crate::test_support::migrated().unwrap();
     db.execute_batch(
         "CREATE TABLE kinded(id TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL);
          INSERT INTO kinded VALUES ('r','restart','queued'), ('m','move','queued');",

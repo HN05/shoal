@@ -1,5 +1,5 @@
 -- Rows as v0.26.1, the floor, wrote them.
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":"/","shared_url":null}');
 -- At hub migration 24, which makes the table:
 INSERT INTO hub_pool_claims(space_id,step) VALUES ('space-1','claimed');
 INSERT INTO hub_pool_claims(space_id,step) VALUES ('space-2','recorded');

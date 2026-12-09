@@ -34,20 +34,13 @@ async fn contribution(manager: &Arc<Manager>, root: &std::path::Path) -> Reposit
         .register(checkout.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    let id = repo.id.clone();
-    manager
-        .store
-        .write(move |db| {
-            db.execute("UPDATE repositories SET contribution=1 WHERE id=?1", [id])?;
-            Ok(())
-        })
+    (manager.repositories.mark_contribution(&repo.id))
         .await
-        .unwrap();
-    manager.repositories.repository(&repo.id).await.unwrap()
+        .unwrap()
 }
 
 async fn registered(manager: &Manager, repo: &Repository) -> bool {
-    let repos = manager.repositories.list().await.unwrap();
+    let repos = manager.repositories.list();
     repos.iter().any(|other| other.id == repo.id)
 }
 

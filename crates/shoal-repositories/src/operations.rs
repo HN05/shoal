@@ -1,36 +1,34 @@
-//! The repositories' operations table, which records where each multi-step
-//! operation on a repository stands, so that it resumes after a restart.
-//! [`docs/design/daemon.md`](../../../../docs/design/daemon.md#operations-recorded-in-the-store)
-//! says when a workflow keeps one.
+//! The operations on repositories, each of which records where a
+//! multi-step operation on a repository stands, so that it resumes after a
+//! restart.
 use schemars::JsonSchema;
 use serde::de::{Deserializer, Error as _};
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::state::RepositoryOperationKind;
-use shoal_store::operations::OperationsTable;
+use shoal_store::operation_kinds::StoredOperation;
+use shoal_store::repositories::RepositoryKind;
 
 use crate::moves::intent::MoveRecord;
 use crate::removal::RemovalRecord;
 
-/// The table, which core's schema holds, since core's guards read whether
-/// a repository moves or is being removed.
-pub enum RepositoryOperations {}
-
-impl OperationsTable for RepositoryOperations {
-    const TABLE: &'static str = "repository_operations";
-    type Subject = RepositoryId;
-    type Kind = RepositoryOperationKind;
-    type Record = RepositoryOperationRecord;
+shoal_store::operations_kind! {
+    /// The operations on repositories, each of which goes with its
+    /// repository.
+    pub RepositoryOperations(RepositoryId, RepositoryOperationKind, RepositoryOperation)
+        kind repository_operations;
+    subjects = kind(RepositoryKind);
+    schema = crate::SCHEMA;
+    writer = RepositoryOperationWriter;
+    samples = tests::operations();
 }
 
-shoal_store::stored_record! {
-    /// The record of an operation on a repository, one variant by kind.
-    pub RepositoryOperationRecord(RepositoryOperation) in repository_operations.record;
-    samples = tests::samples();
-}
+/// An operation on a repository, as its kind holds it.
+pub type RepositoryOperationRecord =
+    StoredOperation<RepositoryId, RepositoryOperationKind, RepositoryOperation>;
 
 /// What an operation on a repository carries. Its operation keeps its
-/// kind in a column, and its record tells the kinds apart by their fields.
+/// kind beside it, and its record tells the kinds apart by their fields.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum RepositoryOperation {

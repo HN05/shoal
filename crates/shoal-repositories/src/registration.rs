@@ -7,13 +7,13 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::params;
 use shoal_core::{config, repository};
 use shoal_forge::repo::fork::ForkRequests;
 use shoal_git as git;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::Repository, validate};
 use shoal_store as store;
+use shoal_store::repositories::{BY_PATH, RepositoryKind, path_key};
 use uuid::Uuid;
 
 use crate::{
@@ -53,7 +53,7 @@ impl Repositories {
     /// valid.
     pub async fn register_clone(&self, url: String, name: String) -> Result<Repository> {
         let _guard = self.claims.registry().await?;
-        let repositories = self.list().await?;
+        let repositories = self.list();
         let taken = (repositories.iter()).any(|repo| repo.name.as_deref() == Some(&name));
         let name = (!taken && validate::repository_name(&name).is_ok()).then_some(name);
         (self.register_locked(url.into(), name, None, Registration::Regular)).await
@@ -86,7 +86,7 @@ impl Repositories {
         if let Some(name) = &name {
             validate::repository_name(name)?;
         }
-        let repositories = self.list().await?;
+        let repositories = self.list();
         let origins = shoal_git::origins();
         let source = match repository::select(&repositories, &source, &origins).await {
             Ok(existing) if names_itself(existing, &source) => existing.source.clone(),
@@ -179,37 +179,28 @@ impl Repositories {
             .context("repository directory is not UTF-8")?;
         let id = RepositoryId::from(Uuid::new_v4().to_string());
         self.store
-            .write(move |db| {
+            .write(move |tx| {
+                let state = tx.state();
+                let path = PathBuf::from(path);
+                let registered = state
+                    .find::<RepositoryKind>(&BY_PATH, &path_key(&path))
+                    .next();
+                if let Some(registered) = registered {
+                    return Ok(registered.into());
+                }
                 let repository = Repository {
                     id,
-                    number: store::free_repository_number(db)?,
-                    path: PathBuf::from(&path),
+                    number: store::free_repository_number(&state),
+                    path,
                     source,
-                    last_used: crate::records::next_use(&crate::records::all(db)?),
+                    last_used: crate::records::next_use(&store::repositories(&state)),
                     name: None,
                     workspaces_dir,
                     contribution,
                     shared_url: None,
                 };
-                db.execute(
-                    "INSERT INTO repositories (id,number,path,contribution,record)
-                        VALUES (?1,?2,?3,?4,?5) ON CONFLICT(path) DO NOTHING",
-                    params![
-                        repository.id,
-                        repository.number,
-                        path,
-                        repository.contribution,
-                        store::repository_record(&repository)
-                    ],
-                )?;
-                Ok(db.query_row(
-                    &format!(
-                        "SELECT {} FROM repositories WHERE path=?1",
-                        store::REPOSITORY_COLUMNS
-                    ),
-                    [path],
-                    store::repository,
-                )?)
+                crate::records::register(tx, &repository);
+                Ok(repository)
             })
             .await
     }

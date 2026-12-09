@@ -78,7 +78,7 @@ async fn a_removal_names_every_worktree_outside_shoal_it_refuses() -> Result<()>
         assert!(path.exists());
     }
     assert!(repo.path.exists());
-    assert_eq!(repositories.list().await?.len(), 1);
+    assert_eq!(repositories.list().len(), 1);
     Ok(())
 }
 
@@ -93,7 +93,7 @@ async fn a_forced_removal_deletes_the_worktrees_outside_shoal_with_the_checkout(
         assert!(!path.exists(), "{}", path.display());
     }
     assert!(!repo.path.exists());
-    assert!(repositories.list().await?.is_empty());
+    assert!(repositories.list().is_empty());
     Ok(())
 }
 
@@ -148,10 +148,10 @@ async fn removal_refuses_a_checkout_holding_another_repositorys_directory() {
     let (id, directory) = (other.id.clone(), reserved.clone());
     repositories
         .store
-        .write(move |db| {
-            let mut repository = crate::records::one(db, &id)?;
+        .write(move |tx| {
+            let mut repository = crate::records::one(&tx.state(), &id)?;
             repository.workspaces_dir = directory;
-            crate::records::write(db, &repository)
+            crate::records::write(tx, &repository)
         })
         .await
         .unwrap();
@@ -181,13 +181,11 @@ async fn removal_refuses_a_repository_inside_its_local_config_directory() {
     let registered = fixture.register(repository(root, "nested").display()).await;
     let nested = directory.join("nested");
     fs::rename(&registered.path, &nested).unwrap();
-    let (id, path) = (registered.id, nested.to_str().unwrap().to_owned());
-    let moved = repositories.store.write(move |db| {
-        db.execute(
-            "UPDATE repositories SET path=?2 WHERE id=?1",
-            rusqlite::params![id, path],
-        )?;
-        Ok(())
+    let (id, path) = (registered.id, nested.clone());
+    let moved = repositories.store.write(move |tx| {
+        let mut repository = crate::records::one(&tx.state(), &id)?;
+        repository.path = path;
+        crate::records::write(tx, &repository)
     });
     moved.await.unwrap();
 
@@ -220,7 +218,7 @@ async fn a_removal_a_stopped_daemon_left_finishes_when_it_resumes() -> Result<()
 
     repositories.resume_removals(&*fixture.daemon).await;
     assert!(!repo.path.exists());
-    assert!(repositories.list().await?.is_empty());
+    assert!(repositories.list().is_empty());
     Ok(())
 }
 

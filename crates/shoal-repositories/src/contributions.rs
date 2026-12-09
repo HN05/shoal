@@ -3,7 +3,6 @@
 use std::{path::Path, time::Duration};
 
 use anyhow::{Context, Result, ensure};
-use rusqlite::params;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::{
@@ -15,23 +14,40 @@ use shoal_daemon_base::{
 use shoal_git as git;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::Repository, time::UnixTime};
-use shoal_store::records::Json;
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
+use shoal_store::{Key, Write};
 
 use crate::{Repositories, daemon::Daemon};
 
 pub mod holds;
 
 shoal_store::stored_record! {
-    /// When a contribution's grace period ends, beside whether a pass
-    /// claimed it.
-    GraceRecord(StoredGrace) in contribution_grace.record;
+    /// A contribution's grace period, which goes with it.
+    pub(crate) GraceKind(Grace) kind contribution_grace {
+        const REFERENCES: &'static [Reference<Grace>] = &[Reference::kind::<RepositoryKind>(
+            "repository",
+            |grace| Some(Key::new(grace.repository.as_str())),
+            OnRemove::Cascade,
+        )];
+
+        fn key(grace: &Grace) -> Key {
+            Key::new(grace.repository.as_str())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = GraceWriter;
     samples = tests::graces();
 }
 
-#[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredGrace {
+/// When a contribution's grace period ends, and whether the sweep pass
+/// under way claimed it.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Grace {
+    repository: RepositoryId,
     cleanup_at: UnixTime,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    claimed: bool,
 }
 
 impl Repositories {
@@ -39,7 +55,7 @@ impl Repositories {
     /// grace period. A failure in one does not skip the others; the grace
     /// period of one no longer left alone ends.
     pub async fn sweep_contributions(&self, daemon: &dyn Daemon) -> Result<()> {
-        let repositories = self.list().await?;
+        let repositories = self.list();
         self.begin_grace_pass().await?;
         let mut failed = Vec::new();
         for repo in repositories {
@@ -134,20 +150,24 @@ impl Repositories {
     /// When the contribution `id`'s grace period ends, starting it now when
     /// none runs, and recording that this pass still wants to remove it.
     async fn claim_grace(&self, id: &RepositoryId, grace: Duration) -> Result<UnixTime> {
-        let id = id.to_owned();
-        let grace = Json::<GraceRecord>::new(StoredGrace {
+        let started = Grace {
+            repository: id.to_owned(),
             cleanup_at: UnixTime::now() + grace,
-        });
+            claimed: true,
+        };
         self.store
-            .write(move |db| {
-                let stored = db.query_row(
-                    "INSERT INTO contribution_grace(repository_id, claimed, record) VALUES (?1, 1, ?2)
-                     ON CONFLICT(repository_id) DO UPDATE SET claimed=1
-                     RETURNING record",
-                    params![id, grace],
-                    |row| row.get::<_, Json<GraceRecord>>(0),
-                )?;
-                Ok(stored.into_inner().cleanup_at)
+            .write(move |tx| {
+                let key = Key::new(started.repository.as_str());
+                let claimed = match tx.state().get::<GraceKind>(&key) {
+                    Some(running) => Grace {
+                        claimed: true,
+                        ..running.clone()
+                    },
+                    None => started,
+                };
+                let cleanup_at = claimed.cleanup_at;
+                tx.put(&GraceWriter::new(), claimed);
+                Ok(cleanup_at)
             })
             .await
     }
@@ -156,8 +176,8 @@ impl Repositories {
     /// again.
     async fn begin_grace_pass(&self) -> Result<()> {
         self.store
-            .write(|db| {
-                db.execute("UPDATE contribution_grace SET claimed=0", [])?;
+            .write(|tx| {
+                unclaim_graces(tx);
                 Ok(())
             })
             .await
@@ -167,11 +187,31 @@ impl Repositories {
     /// stopped qualifying, so a later pass starts a new one.
     async fn end_unclaimed_grace(&self) -> Result<()> {
         self.store
-            .write(|db| {
-                db.execute("DELETE FROM contribution_grace WHERE claimed=0", [])?;
+            .write(|tx| {
+                end_unclaimed(tx);
                 Ok(())
             })
             .await
+    }
+}
+
+/// Record each grace period as no pass's yet.
+fn unclaim_graces(tx: &Write<'_>) {
+    for grace in tx.state().all::<GraceKind>() {
+        let unclaimed = Grace {
+            claimed: false,
+            ..grace.clone()
+        };
+        tx.put(&GraceWriter::new(), unclaimed);
+    }
+}
+
+/// Remove each grace period that no pass claimed.
+fn end_unclaimed(tx: &Write<'_>) {
+    for grace in tx.state().all::<GraceKind>() {
+        if !grace.claimed {
+            tx.remove(&GraceWriter::new(), &Key::new(grace.repository.as_str()));
+        }
     }
 }
 

@@ -14,7 +14,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::agent::Agent;
 use shoal_protocol::executions::TurnRetry;
-use shoal_protocol::model::{LinkedItem, Relation, Repository, SpaceLinks};
+use shoal_protocol::model::{LinkedItem, Relation, SpaceLinks};
 use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::space_state::{HeldLeases, PendingStart};
 use shoal_protocol::state::ExecutionState;
@@ -309,16 +309,12 @@ impl ReviewRecords for SpaceRecords {
 }
 
 impl RepositoryRecords for SpaceRecords {
-    fn all(&self, db: &Read<'_>) -> Result<Vec<Repository>> {
-        shoal_repositories::records::all(db)
-    }
-
     fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         shoal_repositories::records::touch(tx, id)
     }
 
-    fn move_destinations(&self, db: &Read<'_>) -> Result<Vec<PathBuf>> {
-        shoal_repositories::moves::destinations(db)
+    fn move_destinations(&self, state: &State) -> Result<Vec<PathBuf>> {
+        shoal_repositories::moves::destinations(state)
     }
 }
 

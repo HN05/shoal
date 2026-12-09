@@ -1,6 +1,6 @@
 -- Rows as v0.26.1, the floor, wrote them.
 BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":"/","shared_url":null}');
 INSERT INTO checkpoints(workspace_id,number,repository_id,expires_at,record) VALUES ('work',1,'repo',100,'{"branch":"topic","cause":"manual","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","created_at":1,"files_omitted":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"before"}');
 INSERT INTO checkpoints(workspace_id,number,repository_id,expires_at,record) VALUES ('work',2,'repo',101,'{"branch":null,"cause":"agent_stopped","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","created_at":2,"files_omitted":false,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}');
 INSERT INTO checkpoints(workspace_id,number,repository_id,expires_at,record) VALUES ('work',3,'repo',102,'{"branch":"topic","cause":"restore","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","created_at":3,"files_omitted":false,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}');

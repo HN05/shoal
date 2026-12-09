@@ -12,6 +12,6 @@ impl Repositories for Manager {
     }
 
     fn list(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.repositories.list())
+        Box::pin(std::future::ready(Ok(self.repositories.list())))
     }
 }

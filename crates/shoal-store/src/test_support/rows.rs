@@ -4,15 +4,12 @@ use anyhow::Result;
 use rusqlite::{Connection, Row};
 use serde::Serialize;
 
-/// A database with the current schema holding the repository `repo`, its
-/// workspace `workspace` and that workspace's execution `execution`.
+/// A database with the current schema holding the workspace `workspace` of
+/// the repository `repo` and that workspace's execution `execution`.
 pub fn mapped_rows() -> Result<Connection> {
     let db = super::migrated()?;
     db.execute_batch(
-        r#"INSERT INTO repositories(id,number,path,name,record)
-                VALUES ('repo',7,'/checkout','project','{"source":"origin","last_used":42,
-                    "workspaces_dir":"/workspaces","shared_url":null}');
-            INSERT INTO spaces(id,repository_id,record,number)
+        r#"INSERT INTO spaces(id,repository_id,record,number)
                 VALUES ('workspace','repo','{"name":"worker","created_at":0}',1);
             INSERT INTO workspaces(id,path,branch,state,record,
                 base_commit,base_ref,git_dir,setup_finished)

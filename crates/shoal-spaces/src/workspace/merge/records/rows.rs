@@ -9,6 +9,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
 use super::{LocalMerge, RecordedMerge};
@@ -18,9 +19,8 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// A local merge, which goes with its repository.
     pub(crate) MergeKind(StoredMerge) kind merges {
-        const REFERENCES: &'static [Reference<StoredMerge>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredMerge>] = &[Reference::kind::<RepositoryKind>(
             "repository",
-            ("repositories", "id"),
             |merge| Some(Key::new(merge.repository_id.as_str())),
             OnRemove::Cascade,
         )];

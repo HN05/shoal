@@ -478,7 +478,13 @@ macro_rules! __record_kind {
         $(samples = $samples:expr $(;)?)?
     ) => {
         $crate::__record_kind! {
-            @declare (pub) $(#[$meta])*
+            @declare (
+                #[expect(
+                    clippy::new_without_default,
+                    reason = "a Default would hide who makes the writer, which CI checks by `new`"
+                )]
+                pub
+            ) $(#[$meta])*
             $vis $name($value) kind $kind { $($items)* }
             schema = $schema; writer = $writer; $(samples = $samples;)?
         }

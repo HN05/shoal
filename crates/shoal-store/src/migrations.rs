@@ -2,11 +2,14 @@
 //! tables reference, with the migrations that bring an older database to
 //! this build's version. They live apart from the rest of the store so that
 //! two changes that each add a migration conflict here.
-use crate::schema::{EACH, FieldEdit, Migration, Schema, Step};
+use crate::kinds::OnRemove::Cascade;
+use crate::repositories::{RepositoryKind, table_reference};
+use crate::schema::{EACH, FieldEdit, Migration, Schema, Step, TableReference};
 
 mod journal_in_log;
 mod removal_parents;
 mod removed_worktrees;
+mod repository_records;
 mod step_numbers;
 
 /// The core schema.
@@ -16,14 +19,14 @@ pub static CORE: Schema = Schema {
     version: SCHEMA_VERSION,
     floor: 435,
     migrations: MIGRATIONS,
-    rebuilds: &[445, 446, 449],
+    rebuilds: &[445, 446, 449, 460],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[crate::kind_ids::LastIdKind::INFO],
-    table_references: &[],
+    kinds: &[crate::kind_ids::LastIdKind::INFO, RepositoryKind::INFO],
+    table_references: TABLE_REFERENCES,
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 459;
+pub const SCHEMA_VERSION: i64 = 460;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -124,6 +127,19 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0459_ready_mark_triggers.sql"),
         None,
     ),
+    (
+        460,
+        include_str!("migrations/0460_repository_records.sql"),
+        Some(Step::Before(repository_records::move_into_records)),
+    ),
+];
+
+/// The columns of core's tables that name a repository's record.
+const TABLE_REFERENCES: &[TableReference] = &[
+    table_reference("agent_queue", "repository_id", Cascade),
+    table_reference("removed_spaces", "repository_id", Cascade),
+    table_reference("space_number_holds", "repository_id", Cascade),
+    table_reference("spaces", "repository_id", Cascade),
 ];
 
 /// The `limits` permission, named `skip_queue`, in each core record that

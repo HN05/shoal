@@ -11,6 +11,7 @@ use shoal_ids::{
 };
 use shoal_protocol::{approvals::GateState, config::repo::Lifetime, space_names::SpaceName};
 use shoal_store::kinds::{Index, Lifecycle, OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
 use shoal_store::transitions::Transition;
 use shoal_store::{Key, Read, State, Write, kind_ids};
 
@@ -28,9 +29,8 @@ shoal_store::stored_record! {
                 |request| request.space_id.as_ref().map(|id| Key::new(id.as_str())),
                 OnRemove::Cascade,
             ),
-            Reference::table(
+            Reference::kind::<RepositoryKind>(
                 "repository",
-                ("repositories", "id"),
                 |request| request.repository_id.as_ref().map(|id| Key::new(id.as_str())),
                 OnRemove::Cascade,
             ),

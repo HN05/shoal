@@ -20,7 +20,7 @@ impl Manager {
         if offers.is_empty() {
             return Ok(Vec::new());
         }
-        let repositories = self.repositories.list().await?;
+        let repositories = self.repositories.list();
         let mut pooled = Vec::new();
         for offer in offers {
             let task = offer.task;

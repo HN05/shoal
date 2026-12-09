@@ -188,7 +188,7 @@ impl Repositories {
     /// The registered repositories whose syncs have failed long enough to
     /// need the user.
     pub async fn failing_syncs(&self) -> Result<Vec<CheckoutSync>> {
-        let repositories = self.list().await?;
+        let repositories = self.list();
         let now = Instant::now();
         let syncs = self.syncs.lock();
         Ok(repositories
@@ -253,18 +253,10 @@ impl Repositories {
     }
 
     /// Every registered repository, forgetting the syncs of those removed.
-    async fn registered_repository_ids(&self) -> Vec<RepositoryId> {
-        match self.list().await {
-            Ok(repositories) => {
-                let ids: Vec<RepositoryId> = repositories.into_iter().map(|repo| repo.id).collect();
-                self.syncs.retain(&ids);
-                ids
-            }
-            Err(error) => {
-                log!("checkout sync: {error:#}");
-                Vec::new()
-            }
-        }
+    fn registered_repository_ids(&self) -> Vec<RepositoryId> {
+        let ids: Vec<RepositoryId> = self.list().into_iter().map(|repo| repo.id).collect();
+        self.syncs.retain(&ids);
+        ids
     }
 
     /// A scheduled or requested sync: logged when it fails, and told to the
@@ -324,7 +316,7 @@ pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
         let due = if Instant::now() >= next {
             next = Instant::now() + SYNC_INTERVAL;
             repositories.syncs.take_requested();
-            repositories.registered_repository_ids().await
+            repositories.registered_repository_ids()
         } else {
             repositories.syncs.take_requested()
         };

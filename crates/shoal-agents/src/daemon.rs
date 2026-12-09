@@ -853,7 +853,6 @@ pub trait Records: Send + Sync {
     fn scope(&self) -> &dyn ScopeRecords;
     fn approvals(&self) -> &dyn ApprovalRecords;
     fn threads(&self) -> &dyn ThreadRecords;
-    fn repositories(&self) -> &dyn RepositoryRecords;
     fn pool(&self) -> &dyn PoolRecords;
 }
 
@@ -1025,12 +1024,6 @@ pub trait ApprovalRecords: Send + Sync {
 pub trait ThreadRecords: Send + Sync {
     /// Whether a thread the space `id` opened waits for its holder.
     fn waits_for_holder(&self, read: &Read<'_>, id: &SpaceId) -> Result<bool>;
-}
-
-/// The registered repositories.
-#[interface]
-pub trait RepositoryRecords: Send + Sync {
-    fn repository_registered(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
 }
 
 /// The removals under way, which the daemon reserves a space for before its

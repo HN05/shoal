@@ -1,6 +1,5 @@
 //! Borrow registered checkouts without creating or deleting filesystem views.
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::Connection;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::{Read, State};
 use std::{
@@ -42,7 +41,7 @@ pub(super) async fn related(daemon: &dyn Daemon, definition: &Definition) -> Res
 }
 
 pub(super) fn resolve(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     selector: &str,
     related: &mut Related,

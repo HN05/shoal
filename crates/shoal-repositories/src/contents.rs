@@ -7,6 +7,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::Execution;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store as store;
+use shoal_store::Read;
 
 const REPOSITORY_SPACES_QUERY: &str = "SELECT 1 FROM spaces WHERE repository_id=?1";
 
@@ -61,14 +62,15 @@ pub fn repository_executions(
 }
 
 /// A recorded checkout or workspace that lies in `directory`.
-pub fn checkout_within(db: &Connection, directory: &Path) -> Result<Option<PathBuf>> {
-    let recorded = db
-        .prepare("SELECT path FROM repositories UNION ALL SELECT path FROM workspaces")?
+pub fn checkout_within(db: &Read<'_>, directory: &Path) -> Result<Option<PathBuf>> {
+    let workspaces = db
+        .prepare("SELECT path FROM workspaces")?
         .query_map([], |row| row.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(recorded
+    let checkouts = store::repositories(db.state())
         .into_iter()
-        .map(PathBuf::from)
+        .map(|repo| repo.path);
+    Ok((checkouts.chain(workspaces.into_iter().map(PathBuf::from)))
         .find(|path| path.starts_with(directory)))
 }
 

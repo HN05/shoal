@@ -3,10 +3,10 @@
 use super::{EventItem, EventKind, newest};
 use crate::log;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_store::Read;
 use shoal_store::journal::{self, bound};
 
 use anyhow::Result;
-use rusqlite::Connection;
 
 use crate::{
     retention::{Periods, Retention},
@@ -26,7 +26,7 @@ struct Gone {
 /// and Shoal's own events older than the global retention, a batch in each
 /// write.
 pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<()> {
-    let gone = store.read(|db| gone(db)).await?;
+    let gone = store.read(gone).await?;
     let expired = expired(gone, retention).await;
     let shoal_kept_from = UnixTime::now() - retention.of(None).await;
     for id in expired {
@@ -95,7 +95,7 @@ async fn expired(gone: Vec<Gone>, retention: &dyn Retention) -> Vec<SpaceId> {
 /// unexpired attached files, each with when it was removed, or recorded
 /// last when its removal is not in the journal. A space whose repository
 /// is no longer registered takes the global retention.
-fn gone(db: &Connection) -> Result<Vec<Gone>> {
+fn gone(db: &Read<'_>) -> Result<Vec<Gone>> {
     let mut gone = Vec::new();
     for id in journal::gone_spaces(db)? {
         let last = match newest(db, &id, Some(&[EventKind::Removed]))? {
@@ -106,7 +106,9 @@ fn gone(db: &Connection) -> Result<Vec<Gone>> {
             continue;
         };
         let repository_id = match repository {
-            Some(repository) if is_registered(db, &repository)? => Some(repository),
+            Some(repository) if shoal_store::repository(db.state(), &repository).is_some() => {
+                Some(repository)
+            }
             _ => None,
         };
         gone.push(Gone {
@@ -127,11 +129,6 @@ fn repository_and_time(item: &EventItem) -> Option<(Option<RepositoryId>, UnixTi
         EventItem::Shoal(event) => Some((None, event.created_at)),
         EventItem::Gap { .. } => None,
     }
-}
-
-/// Whether the store still registers `repository`.
-fn is_registered(db: &Connection, repository: &RepositoryId) -> Result<bool> {
-    crate::store::exists(db, "SELECT 1 FROM repositories WHERE id=?1", [repository])
 }
 
 #[cfg(test)]

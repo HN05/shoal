@@ -252,11 +252,11 @@ impl Agents {
     /// Forget what [`Self::keep_agent_environment`] kept for the removed
     /// repository with `id`, which no agent can add to again.
     async fn forget_agent_environments(&self, id: &RepositoryId) -> Result<()> {
-        let (id, records) = (id.to_owned(), self.records.clone());
+        let id = id.to_owned();
         self.store
             .write(move |tx| {
                 ensure!(
-                    !records.repositories().repository_registered(tx, &id)?,
+                    shoal_store::repository(&tx.state(), &id).is_none(),
                     "the repository is still registered"
                 );
                 tx.execute(

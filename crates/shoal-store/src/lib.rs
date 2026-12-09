@@ -23,6 +23,7 @@ pub mod parent_records;
 mod ports;
 mod read;
 pub mod records;
+pub mod repositories;
 mod rows;
 pub mod schema;
 mod snapshots;
@@ -55,10 +56,8 @@ pub use kinds::Key;
 pub use migrations::CORE;
 pub use narrowings::{narrowing, narrowing_column};
 pub use read::Read;
-pub use rows::{
-    MadeForRecord, REPOSITORY_COLUMNS, RepositoryRecord, WORKSPACE_COLUMNS, free_repository_number,
-    made_for_column, repositories, repository, repository_record, workspace,
-};
+pub use repositories::{free_repository_number, repositories, repository};
+pub use rows::{MadeForRecord, WORKSPACE_COLUMNS, made_for_column, workspace};
 pub use schema::{Schema, Schemas, state_version};
 pub use sql::{exists, json_column};
 pub use state::State;

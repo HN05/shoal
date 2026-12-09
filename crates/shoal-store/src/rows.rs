@@ -1,13 +1,12 @@
-//! The repository and workspace row mappers, the columns they read and the
-//! repository's record.
+//! The workspace row mapper, the columns it reads and what a workspace at a
+//! commit was made for.
 use std::path::PathBuf;
 
 use rusqlite::Row;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::numbers::PullNumber;
-use shoal_ids::repository_ids::RepositoryNumber;
-use shoal_protocol::model::{Base, Checkout, Head, MadeFor, Repository, StartingCommit, Workspace};
+use shoal_protocol::model::{Base, Checkout, Head, MadeFor, StartingCommit, Workspace};
 use shoal_refs::CommitId;
 
 use crate::records::Json;
@@ -49,69 +48,6 @@ impl From<StoredMadeFor> for MadeFor {
 /// The column value of what a workspace at a commit was `made_for`.
 pub fn made_for_column(made_for: Option<&MadeFor>) -> Option<Json<MadeForRecord>> {
     (made_for.cloned()).map(|made_for| Json::new(made_for.into()))
-}
-
-crate::stored_record! {
-    /// What a repository's row keeps beside the columns a constraint names.
-    pub RepositoryRecord(StoredRepository) in repositories.record;
-    samples = tests::repositories();
-}
-
-/// What a repository was registered from, how recently it was used, where
-/// its workspaces go and the URL it is shared under.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct StoredRepository {
-    source: String,
-    last_used: i64,
-    workspaces_dir: PathBuf,
-    shared_url: Option<String>,
-}
-
-/// The record of `repository`.
-pub fn repository_record(repository: &Repository) -> Json<RepositoryRecord> {
-    Json::new(StoredRepository {
-        source: repository.source.clone(),
-        last_used: repository.last_used,
-        workspaces_dir: repository.workspaces_dir.clone(),
-        shared_url: repository.shared_url.clone(),
-    })
-}
-
-pub const REPOSITORY_COLUMNS: &str = "id,number,path,name,contribution,record";
-
-pub fn repository(row: &Row<'_>) -> rusqlite::Result<Repository> {
-    let stored = row.get::<_, Json<RepositoryRecord>>("record")?.into_inner();
-    Ok(Repository {
-        id: row.get("id")?,
-        number: row.get("number")?,
-        path: PathBuf::from(row.get::<_, String>("path")?),
-        source: stored.source,
-        last_used: stored.last_used,
-        name: row.get("name")?,
-        workspaces_dir: stored.workspaces_dir,
-        contribution: row.get("contribution")?,
-        shared_url: stored.shared_url,
-    })
-}
-
-/// The smallest number no registered repository holds, which a repository
-/// registered next takes until its hub numbers it.
-pub fn free_repository_number(db: &rusqlite::Connection) -> rusqlite::Result<RepositoryNumber> {
-    let held = db
-        .prepare("SELECT number FROM repositories")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(RepositoryNumber::smallest_free(held))
-}
-
-/// Every registered repository, the most recently used first.
-pub fn repositories(db: &rusqlite::Connection) -> rusqlite::Result<Vec<Repository>> {
-    let mut repositories = db
-        .prepare(&format!("SELECT {REPOSITORY_COLUMNS} FROM repositories"))?
-        .query_map([], repository)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    repositories.sort_by_key(|repository| std::cmp::Reverse(repository.last_used));
-    Ok(repositories)
 }
 
 /// What a query of `spaces` joined with `workspaces` selects to read a

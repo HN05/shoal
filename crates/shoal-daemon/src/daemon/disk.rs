@@ -272,7 +272,7 @@ async fn delete_xcode_leftovers(
     available: impl Fn(&Path) -> io::Result<u64>,
 ) -> Result<()> {
     let mut deleted = false;
-    for repo in manager.repositories.list().await? {
+    for repo in manager.repositories.list() {
         deleted |= manager
             .spaces
             .delete_xcode_leftovers(manager, &repo, |path| filesystem.holds(path))
@@ -346,7 +346,7 @@ async fn empty_caches(
     filesystem: &mut Filesystem,
     available: impl Fn(&Path) -> io::Result<u64>,
 ) -> Result<()> {
-    for repo in manager.repositories.list().await? {
+    for repo in manager.repositories.list() {
         if filesystem.free >= settings.cleanup_free_bytes() {
             break;
         }

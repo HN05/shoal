@@ -133,7 +133,7 @@ async fn registering_a_number_no_repository_holds_is_refused() {
         shoal_core::repository::NotRegistered::refused(&error),
         "{error:#}"
     );
-    let kept = repositories.list().await.unwrap();
+    let kept = repositories.list();
     assert_eq!(kept[0].display_name(), registered.display_name());
 }
 

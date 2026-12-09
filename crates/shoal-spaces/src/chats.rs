@@ -1,6 +1,5 @@
 //! The records of chats and the directories they run in. See
 //! `docs/design/chats.md`.
-use shoal_store::Read;
 mod root_moves;
 
 use crate::Spaces;
@@ -8,12 +7,12 @@ use crate::daemon::Daemon;
 use crate::daemon::Records;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_store::Write;
+use shoal_store::{Read, State, Write};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail, ensure};
-use rusqlite::{Connection, params};
+use rusqlite::params;
 
 use crate::{
     model::{Repository, Space, SpaceLinks, SpaceRepository, Workdir},
@@ -301,7 +300,7 @@ fn insert(
     mut chat: Space,
     parent: Option<(super::tree::Parent, super::removing::Removing)>,
 ) -> Result<Space> {
-    ensure_repository_free(tx, chat.repository_id())?;
+    ensure_repository_free(&tx.state(), chat.repository_id())?;
     // Check the parent with the record, so a removal that began while the
     // start waited either finds the chat below the parent or refuses it.
     // Record the chat first, so that its start names it.
@@ -337,14 +336,14 @@ fn insert(
 }
 
 /// Refuses a repository being removed or moved.
-fn ensure_repository_free(tx: &Connection, repository_id: Option<&RepositoryId>) -> Result<()> {
+fn ensure_repository_free(state: &State, repository_id: Option<&RepositoryId>) -> Result<()> {
     if let Some(repository_id) = repository_id {
         ensure!(
-            !store::repository_removing(tx, repository_id)?,
+            !store::repository_removing(state, repository_id),
             "the repository is being removed"
         );
         // A chat edits the checkout, which a move may be copying.
-        store::ensure_repository_not_moving(tx, repository_id)?;
+        store::ensure_repository_not_moving(state, repository_id)?;
     }
     Ok(())
 }
@@ -428,7 +427,7 @@ fn recorded_rows(
         Rows::Chats { root: Some(root) } => Some(super::tree::subtree(db, root)?),
         Rows::Chats { root: None } | Rows::BuiltIn { .. } => None,
     };
-    let repositories: HashMap<RepositoryId, Repository> = (records.repositories().all(db)?)
+    let repositories: HashMap<RepositoryId, Repository> = (store::repositories(db.state()))
         .into_iter()
         .map(|repository| (repository.id.clone(), repository))
         .collect();

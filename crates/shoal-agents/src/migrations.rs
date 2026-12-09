@@ -2,24 +2,30 @@
 //! daemon use, with the migrations that bring an older database to this
 //! build's version. They live apart from the rest of the subsystem so
 //! that two changes that each add a migration conflict here.
-use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
+use shoal_store::kinds::OnRemove::Cascade;
+use shoal_store::repositories::table_reference;
+use shoal_store::schema::{FieldEdit, Migration, Schema, Step, TableReference};
 
 /// The agents schema.
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 18,
+    version: 19,
     floor: 11,
     migrations: MIGRATIONS,
-    rebuilds: &[],
+    rebuilds: &[19],
     generated: include_str!("migrations/schema.sql"),
     kinds: &[],
-    table_references: &[],
+    table_references: TABLE_REFERENCES,
 };
 
 /// The schemas beside core that the stores of the subsystem's tests keep.
 #[cfg(test)]
 pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::SCHEMA];
+
+/// The columns of the schema's tables that name a repository's record.
+const TABLE_REFERENCES: &[TableReference] =
+    &[table_reference("failed_launches", "repository_id", Cascade)];
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`.
@@ -85,6 +91,11 @@ const MIGRATIONS: &[Migration] = &[
             "record",
             &["entry", "base_branch"],
         )])),
+    ),
+    (
+        19,
+        include_str!("migrations/0019_repository_references.sql"),
+        None,
     ),
 ];
 

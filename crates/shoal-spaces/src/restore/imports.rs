@@ -470,7 +470,7 @@ fn record_import(
     );
     if let Some(repository) = &removed.repository_id {
         ensure!(
-            !crate::store::repository_removing(tx, repository)?,
+            !crate::store::repository_removing(&tx.state(), repository),
             "the repository is being removed"
         );
     }

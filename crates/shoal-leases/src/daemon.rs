@@ -216,11 +216,7 @@ pub trait ApprovalRecords: Send + Sync {
 pub trait RepositoryRecords: Send + Sync {
     /// Why a pool member cannot borrow the registered `repository` now, or
     /// `None` when it can.
-    fn unborrowable(
-        &self,
-        db: &Connection,
-        repository: &Repository,
-    ) -> Result<Option<Unborrowable>>;
+    fn unborrowable(&self, db: &Read<'_>, repository: &Repository) -> Result<Option<Unborrowable>>;
 }
 
 /// The spaces' records.

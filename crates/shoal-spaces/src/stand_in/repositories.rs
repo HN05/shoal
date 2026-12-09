@@ -68,6 +68,8 @@ impl Repositories for Recorded {
     }
 
     fn all(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.store.write(|db| super::recorded::registered(db)))
+        Box::pin(std::future::ready(Ok(shoal_store::repositories(
+            &self.store.state(),
+        ))))
     }
 }

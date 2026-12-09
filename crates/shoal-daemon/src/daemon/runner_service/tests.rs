@@ -902,8 +902,6 @@ async fn every_space_that_links_a_jobs_pr_lists_the_job_waiting_and_running() {
     let repository = manager
         .repositories
         .list()
-        .await
-        .unwrap()
         .into_iter()
         .find(|repository| repository.id == fixture.repository)
         .unwrap();

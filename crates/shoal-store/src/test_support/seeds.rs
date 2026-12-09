@@ -19,24 +19,22 @@ use shoal_protocol::{
 use crate::Write;
 use crate::executions::{ExecutionRecord, StoredExecution};
 use crate::records::Json;
+use crate::repositories::{RegisteredRepositoryWriter, StoredRepository};
 use crate::{made_for_column, narrowing_column};
 
 /// Record `repository`, unless a repository of its ID is recorded, under
 /// the smallest number free in place of the record's.
 pub fn repository(tx: &Write<'_>, repository: &Repository) -> Result<()> {
-    let number = crate::free_repository_number(tx)?;
-    tx.execute(
-        "INSERT INTO repositories(id,number,path,name,contribution,record)
-            VALUES (?1,?6,?2,?3,?4,?5) ON CONFLICT(id) DO NOTHING",
-        params![
-            repository.id,
-            repository.path.to_str(),
-            repository.name,
-            repository.contribution,
-            crate::repository_record(repository),
-            number,
-        ],
-    )?;
+    let state = tx.state();
+    if crate::repository(&state, &repository.id).is_some() {
+        return Ok(());
+    }
+    let mut repository = repository.clone();
+    repository.number = crate::free_repository_number(&state);
+    tx.put(
+        &RegisteredRepositoryWriter::new(),
+        StoredRepository::registered(&repository),
+    );
     Ok(())
 }
 

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "app",
+    "last_used": 3,
+    "name": "app",
+    "number": 1,
+    "path": "/checkouts/app",
+    "shared_url": "https://forge.example/team/app",
+    "source": "https://forge.example/team/app",
+    "state": "registered",
+    "workspaces_dir": "/root/app"
+  },
+  {
+    "contribution": true,
+    "id": "tool",
+    "last_used": 1,
+    "number": 2,
+    "path": "/checkouts/tool",
+    "source": "/checkouts/tool",
+    "state": "moving",
+    "workspaces_dir": "/root/tool"
+  },
+  {
+    "id": "gone",
+    "last_used": 0,
+    "number": 3,
+    "path": "/checkouts/gone",
+    "source": "/checkouts/gone",
+    "state": "removing",
+    "workspaces_dir": "/checkouts"
+  }
+]

@@ -1,14 +1,24 @@
 use shoal_core::test_support::{git, repository};
 use shoal_protocol::{alerts::AlertKind, model::Repository};
 
-use super::StoredGrace;
+use super::Grace;
 use crate::stand_in::{self, Fixture};
 
-/// Grace periods as their rows keep them.
-pub(super) fn graces() -> Vec<StoredGrace> {
-    vec![StoredGrace {
-        cleanup_at: shoal_protocol::time::UnixTime::from_seconds(60),
-    }]
+/// A grace period a pass claimed, and one it has yet to.
+pub(super) fn graces() -> Vec<Grace> {
+    let cleanup_at = shoal_protocol::time::UnixTime::from_seconds(60);
+    vec![
+        Grace {
+            repository: "repo".into(),
+            cleanup_at,
+            claimed: true,
+        },
+        Grace {
+            repository: "other".into(),
+            cleanup_at,
+            claimed: false,
+        },
+    ]
 }
 
 /// A fixture whose contributions go as soon as nothing keeps them.
@@ -31,15 +41,16 @@ async fn contribution(fixture: &Fixture) -> Repository {
         .await;
     let id = repo.id.clone();
     let marked = fixture.repositories.store.write(move |db| {
-        db.execute("UPDATE repositories SET contribution=1 WHERE id=?1", [id])?;
-        Ok(())
+        let mut repository = crate::records::one(&db.state(), &id)?;
+        repository.contribution = true;
+        crate::records::write(db, &repository)
     });
     marked.await.unwrap();
     fixture.repositories.repository(&repo.id).await.unwrap()
 }
 
 async fn registered(fixture: &Fixture, repo: &Repository) -> bool {
-    let repos = fixture.repositories.list().await.unwrap();
+    let repos = fixture.repositories.list();
     repos.iter().any(|other| other.id == repo.id)
 }
 
@@ -60,11 +71,14 @@ async fn a_contribution_waits_out_the_grace_period() {
     sweep(&fixture).await;
     assert!(registered(&fixture, &repo).await);
     let id = repo.id.clone();
-    let over = fixture.repositories.store.write(move |db| {
-        db.execute(
-            r#"UPDATE contribution_grace SET record='{"cleanup_at":0}' WHERE repository_id=?1"#,
-            [id],
-        )?;
+    let over = fixture.repositories.store.write(move |tx| {
+        let key = shoal_store::Key::new(id.as_str());
+        let grace = tx.state().get::<super::GraceKind>(&key).cloned();
+        let ended = super::Grace {
+            cleanup_at: shoal_protocol::time::UnixTime::from_seconds(0),
+            ..grace.expect("the sweep started the grace period")
+        };
+        tx.put(&super::GraceWriter::new(), ended);
         Ok(())
     });
     over.await.unwrap();

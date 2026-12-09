@@ -12,6 +12,7 @@ use shoal_protocol::{
 };
 use shoal_refs::CommitId;
 use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, Read, State, Write, kind_ids};
 
 use super::NewCode;
@@ -28,9 +29,8 @@ shoal_store::stored_record! {
                 |code| Some(ids::key(code.post_id)),
                 OnRemove::Cascade,
             ),
-            Reference::table(
+            Reference::kind::<RepositoryKind>(
                 "repository",
-                ("repositories", "id"),
                 |code| Some(Key::new(code.repository_id.as_str())),
                 OnRemove::Cascade,
             ),

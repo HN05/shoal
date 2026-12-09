@@ -1,6 +1,6 @@
 -- Rows as v0.26.1, the floor, wrote them.
 BEGIN;
-INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":null,"shared_url":null}');
+INSERT INTO repositories(id,path,name,contribution,record) VALUES ('repo','/repo',NULL,0,'{"source":"/repo","last_used":1,"workspaces_dir":"/","shared_url":null}');
 INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-0','/work/0','topic-0','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"git_profile":"work","mode":"worker","source":{"base":"main","files":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"new"}}',NULL,'{}');
 INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-1','/work/1','topic-1','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"source":{"base":"main","branch":{"name":"topic","remote":"origin"},"kind":"existing"}}',NULL,'{}');
 INSERT INTO workspaces(id,path,branch,state,base_commit,base_ref,git_dir,setup_finished,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,builds_on,record) VALUES ('work-2','/work/2','topic-2','preparing',NULL,NULL,NULL,0,NULL,NULL,NULL,0,'{"source":{"branch":{"name":"topic","remote":null},"kind":"existing"}}',NULL,'{}');

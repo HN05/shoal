@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension};
 use shoal_agents::messages::Delivery;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_ids::execution_ids::ExecutionId;
@@ -168,7 +168,7 @@ impl Hooks for Manager {
 
 impl Repositories for Manager {
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.repositories.list())
+        Box::pin(std::future::ready(Ok(self.repositories.list())))
     }
 }
 
@@ -287,24 +287,20 @@ impl ApprovalRecords for DaemonRecords {
 }
 
 impl RepositoryRecords for DaemonRecords {
-    fn unborrowable(
-        &self,
-        db: &Connection,
-        repository: &Repository,
-    ) -> Result<Option<Unborrowable>> {
+    fn unborrowable(&self, db: &Read<'_>, repository: &Repository) -> Result<Option<Unborrowable>> {
         let path = repository
             .path
             .to_str()
             .context("repository path is not UTF-8")?;
         let id = &repository.id;
-        let registered = "SELECT 1 FROM repositories WHERE id=?1 AND path=?2";
-        if !store::exists(db, registered, params![id, path])? {
+        let registered = store::repository(db.state(), id);
+        if registered.is_none_or(|registered| registered.path != repository.path) {
             return Ok(Some(Unborrowable::Registration));
         }
-        if store::repository_removing(db, id)? {
+        if store::repository_removing(db.state(), id) {
             return Ok(Some(Unborrowable::Removal));
         }
-        if store::repository_moving(db, id)? {
+        if store::repository_moving(db.state(), id) {
             return Ok(Some(Unborrowable::Move));
         }
         let worktree = "SELECT 1 FROM workspaces WHERE path=?1";

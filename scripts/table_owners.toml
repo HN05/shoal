@@ -77,7 +77,6 @@ shoal-links = [
     "space_items",
 ]
 shoal-repositories = [
-    "contribution_grace",
     "repositories",
     "repository_operations",
 ]
@@ -121,6 +120,7 @@ shoal-store = [
 # The crate that alone makes each writer of a core record kind that
 # `stored_record!` declares with `writer = pub Writer;`, as `Writer = "crate"`.
 [writers]
+RegisteredRepositoryWriter = "shoal-repositories"
 
 # The tables each crate writes that another crate owns, which break the rule
 # today. Each entry must still match a write, so the change that moves a

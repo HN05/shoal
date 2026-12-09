@@ -9,15 +9,15 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
     /// A pooled start or CI job this machine claims, at its step, which
     /// goes with the repository whose limit its slot counts toward.
     pub(crate) PoolClaimKind(Claimed) kind hub_pool_claims {
-        const REFERENCES: &'static [Reference<Claimed>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<Claimed>] = &[Reference::kind::<RepositoryKind>(
             "repository",
-            ("repositories", "id"),
             |claimed| (claimed.repository.as_ref()).map(|repository| Key::new(repository.as_str())),
             OnRemove::Cascade,
         )];

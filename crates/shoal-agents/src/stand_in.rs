@@ -453,7 +453,6 @@ pub(crate) struct SuppliedRecords {
     scope: Box<dyn ScopeRecords>,
     approvals: Box<dyn ApprovalRecords>,
     threads: Box<dyn ThreadRecords>,
-    repositories: Box<dyn RepositoryRecords>,
     pool: Box<dyn PoolRecords>,
 }
 
@@ -472,7 +471,6 @@ impl SuppliedRecords {
             scope: Box::new(recorded.clone()),
             approvals: Box::new(recorded.clone()),
             threads: Box::new(recorded.clone()),
-            repositories: Box::new(Absent),
             pool: Box::new(recorded.clone()),
         }
     }
@@ -517,10 +515,6 @@ impl Records for SuppliedRecords {
 
     fn threads(&self) -> &dyn ThreadRecords {
         &*self.threads
-    }
-
-    fn repositories(&self) -> &dyn RepositoryRecords {
-        &*self.repositories
     }
 
     fn pool(&self) -> &dyn PoolRecords {

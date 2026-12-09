@@ -3,16 +3,18 @@ use shoal_selectors::Selector;
 use std::path::Path;
 
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::refusal::{Reason, Refusal};
 use shoal_protocol::space_names::SpaceName;
-use shoal_protocol::state::{RepositoryOperationKind, WorkspaceState};
+use shoal_protocol::state::WorkspaceState;
 
+use crate::repositories::{RepositoryState, repository_state};
 use crate::sql::exists;
+use crate::{Read, State};
 
 /// Refuse a new workspace path that contains or lies inside a recorded
 /// workspace's path, whether or not that directory still exists.
@@ -32,37 +34,34 @@ pub fn ensure_path_unrecorded(db: &Connection, path: &Path) -> Result<()> {
 }
 
 /// Refuse lifecycle changes while the workspace's repository directory moves.
-pub fn ensure_no_pending_move(db: &Connection, workspace_id: &SpaceId) -> Result<()> {
-    ensure!(
-        !exists(
-            db,
-            "SELECT 1 FROM repository_operations
-                JOIN spaces ON spaces.repository_id=repository_operations.subject
-                JOIN workspaces ON workspaces.id=spaces.id
-                WHERE spaces.id=?1 AND repository_operations.kind=?2",
-            rusqlite::params![workspace_id, RepositoryOperationKind::Move]
-        )?,
-        "repository move is incomplete; run shoal repo move again"
-    );
-    Ok(())
+pub fn ensure_no_pending_move(db: &Read<'_>, workspace_id: &SpaceId) -> Result<()> {
+    let repository: Option<RepositoryId> = db
+        .query_row(
+            "SELECT spaces.repository_id FROM spaces JOIN workspaces ON workspaces.id=spaces.id
+                WHERE spaces.id=?1",
+            [workspace_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+    match repository {
+        Some(repository) => ensure_repository_not_moving(db.state(), &repository),
+        None => Ok(()),
+    }
 }
 
 /// Refuse new users of a repository whose directory is moving.
-pub fn ensure_repository_not_moving(db: &Connection, repository_id: &RepositoryId) -> Result<()> {
+pub fn ensure_repository_not_moving(state: &State, repository_id: &RepositoryId) -> Result<()> {
     ensure!(
-        !repository_moving(db, repository_id)?,
+        !repository_moving(state, repository_id),
         "repository move is incomplete; run shoal repo move again"
     );
     Ok(())
 }
 
 /// Whether the repository's directory move has begun and not finished.
-pub fn repository_moving(db: &Connection, repository_id: &RepositoryId) -> Result<bool> {
-    exists(
-        db,
-        "SELECT 1 FROM repository_operations WHERE subject=?1 AND kind=?2",
-        rusqlite::params![repository_id, RepositoryOperationKind::Move],
-    )
+pub fn repository_moving(state: &State, repository_id: &RepositoryId) -> bool {
+    repository_state(state, repository_id) == Some(RepositoryState::Moving)
 }
 
 /// Refuse an agent in the space `id` while a recorded move takes it, so its
@@ -144,10 +143,6 @@ pub fn not_ready(
 }
 
 /// Whether the repository's removal has begun, which refuses new work in it.
-pub fn repository_removing(db: &Connection, repository_id: &RepositoryId) -> Result<bool> {
-    exists(
-        db,
-        "SELECT 1 FROM repository_operations WHERE subject=?1 AND kind=?2",
-        rusqlite::params![repository_id, RepositoryOperationKind::Removal],
-    )
+pub fn repository_removing(state: &State, repository_id: &RepositoryId) -> bool {
+    repository_state(state, repository_id) == Some(RepositoryState::Removing)
 }

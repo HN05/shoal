@@ -35,17 +35,6 @@ CREATE TABLE "hub_alert_numbering" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "run_usage" (
-    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL CHECK(kind IN ('ci_job','command','seed_build')),
-    key TEXT NOT NULL CHECK (json_valid(key)),
-    family TEXT CHECK (json_valid(family)),
-    ended_at INTEGER NOT NULL,
-    whole INTEGER NOT NULL CHECK(whole IN (0,1)),
-    oom_killed INTEGER NOT NULL CHECK(oom_killed IN (0,1)),
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE "alerts" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     seq INTEGER,
@@ -75,13 +64,20 @@ CREATE TABLE alert_deliveries (
     alert_id INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) WITHOUT ROWID;
 
+CREATE TABLE "run_usage" (
+    repository_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('ci_job','command','seed_build')),
+    key TEXT NOT NULL CHECK (json_valid(key)),
+    family TEXT CHECK (json_valid(family)),
+    ended_at INTEGER NOT NULL,
+    whole INTEGER NOT NULL CHECK(whole IN (0,1)),
+    oom_killed INTEGER NOT NULL CHECK(oom_killed IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE INDEX alert_attachments_path ON alert_attachments(path);
 
 CREATE INDEX claim_subjects_by_subject ON claim_subjects(subject);
-
-CREATE INDEX run_usage_runs ON run_usage(repository_id, kind, key, ended_at);
-
-CREATE INDEX run_usage_families ON run_usage(repository_id, family, ended_at);
 
 CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
 
@@ -90,5 +86,9 @@ CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
 CREATE INDEX alerts_created ON alerts(recipient_id, created_at);
 
 CREATE INDEX alert_deliveries_alert ON alert_deliveries(alert_id);
+
+CREATE INDEX run_usage_runs ON run_usage(repository_id, kind, key, ended_at);
+
+CREATE INDEX run_usage_families ON run_usage(repository_id, family, ended_at);
 
 INSERT INTO "alert_sequence" VALUES (1, '{"last":0}');

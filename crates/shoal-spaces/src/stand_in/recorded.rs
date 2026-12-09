@@ -7,7 +7,6 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context as _, Result};
-use rusqlite::Connection;
 use shoal_daemon_base::config_state::ConfigState;
 use shoal_daemon_base::gates::Gates;
 use shoal_ids::execution_ids::ExecutionId;
@@ -102,7 +101,7 @@ impl Recorded {
         &self,
         selector: impl Into<Selector>,
     ) -> Result<Repository> {
-        let repositories = self.store.write(|db| registered(db)).await?;
+        let repositories = shoal_store::repositories(&self.store.state());
         Ok(
             crate::repository::select(&repositories, selector, &shoal_git::origins())
                 .await?
@@ -152,10 +151,6 @@ impl Recorded {
         };
         self.layers(repository, worktree.as_deref()).await
     }
-}
-
-pub(super) fn registered(db: &Connection) -> Result<Vec<Repository>> {
-    Ok(shoal_store::repositories(db)?)
 }
 
 /// The agents a test runs, by the execution each runs as. The stand-in

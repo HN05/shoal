@@ -55,7 +55,7 @@ impl shoal_spaces::daemon::Repositories for Manager {
     }
 
     fn all(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.repositories.list())
+        Box::pin(std::future::ready(Ok(self.repositories.list())))
     }
 }
 

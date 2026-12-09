@@ -34,7 +34,7 @@ impl Spaces {
         let (id, scope_token) = self
             .store
             .write(move |tx| {
-                let removing = store::repository_removing(tx, &repository)?;
+                let removing = store::repository_removing(&tx.state(), &repository);
                 decide::recording(removing)?;
                 let name = SpaceName::derive(task.label(), task.label());
                 let id = SpaceId::generate();
@@ -150,7 +150,7 @@ pub fn record_job_space(
     repository: &RepositoryId,
     name: &SpaceName,
 ) -> Result<SpaceId> {
-    let removing = store::repository_removing(tx, repository)?;
+    let removing = store::repository_removing(&tx.state(), repository);
     decide::recording(removing)?;
     let id = SpaceId::generate();
     record(
@@ -173,7 +173,7 @@ pub fn record_pooled_job_space(
     repository: &RepositoryId,
     (id, name, number): (&SpaceId, &SpaceName, SpaceNumber),
 ) -> Result<()> {
-    let removing = store::repository_removing(tx, repository)?;
+    let removing = store::repository_removing(&tx.state(), repository);
     decide::recording(removing)?;
     record(
         tx,

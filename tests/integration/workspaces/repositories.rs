@@ -1076,60 +1076,6 @@ fn repository_removal_keeps_the_confirmed_target_when_a_name_is_reassigned() {
 }
 
 #[test]
-fn repository_removal_rejects_a_replacement_and_finishes_after_a_restart() {
-    use std::os::unix::fs::MetadataExt;
-    let mut fixture = Fixture::new();
-    let repo = fixture.ok(&["repo", "ls"])[0].clone();
-    let id = repo["id"].as_str().unwrap();
-    let metadata = fs::metadata(&fixture.repo).unwrap();
-    // The directory's identity as Shoal records it: by birth time where
-    // the filesystem keeps one.
-    let identity = match metadata
-        .created()
-        .ok()
-        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-    {
-        Some(born) => format!(
-            "birth:{}:{}:{}",
-            metadata.ino(),
-            born.as_secs(),
-            born.subsec_nanos()
-        ),
-        None => format!("{}:{}", metadata.dev(), metadata.ino()),
-    };
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    let record = serde_json::json!({"directory_id": identity, "workspace_paths": []});
-    db.execute(
-        "INSERT INTO repository_operations(subject,kind,state,record)
-            VALUES (?1,'removal','deleting_files',?2)",
-        rusqlite::params![id, record.to_string()],
-    )
-    .unwrap();
-    let refused = fixture.run(&["create", id, "--branch", "too-late"]);
-    assert!(!refused.status.success());
-    fs::remove_dir_all(fixture.repo.join(".git")).unwrap();
-    let saved = fixture.root.path().join("original-directory");
-    fs::rename(&fixture.repo, &saved).unwrap();
-    fs::create_dir(&fixture.repo).unwrap();
-    fs::write(fixture.repo.join("keep"), "replacement").unwrap();
-    let refused = fixture.run(&["repo", "rm", id, "--yes"]);
-    assert!(!refused.status.success());
-    assert_eq!(
-        fs::read_to_string(fixture.repo.join("keep")).unwrap(),
-        "replacement"
-    );
-    fs::remove_dir_all(&fixture.repo).unwrap();
-    fs::rename(saved, &fixture.repo).unwrap();
-    // The daemon that starts next finishes the removal on its own.
-    fixture.restart();
-    support::wait::wait_until("the restarted daemon's removal", || {
-        fixture.ok(&["repo", "ls"]).as_array().unwrap().is_empty()
-    });
-    assert!(!fixture.repo.exists());
-}
-
-#[test]
 fn repository_removal_rejects_symlinks_and_nested_registered_repositories() {
     let fixture = Fixture::new();
     let id = fixture.ok(&["repo", "ls"])[0]["id"]

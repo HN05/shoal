@@ -9,6 +9,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::resources::{RepositoryView, ResourceConfig};
 use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
 use shoal_protocol::acquirers::Acquirer;
@@ -44,9 +45,8 @@ shoal_store::stored_record! {
                 |lease| Some(pool_key(&lease.scope, &lease.pool)),
                 OnRemove::Refuse,
             ),
-            Reference::table(
+            Reference::kind::<RepositoryKind>(
                 "repository",
-                ("repositories", "id"),
                 |lease| (lease.repository.as_ref()).map(|checkout| Key::new(checkout.id.as_str())),
                 OnRemove::Refuse,
             ),

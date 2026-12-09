@@ -44,7 +44,6 @@ mod ranking;
 mod records;
 mod removals;
 mod repositories;
-mod repository_records;
 mod scope;
 mod scope_records;
 mod settings;

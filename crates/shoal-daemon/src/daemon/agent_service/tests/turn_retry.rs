@@ -40,7 +40,7 @@ async fn another_agent(
     manager: &Manager,
     name: &str,
 ) -> (Workspace, ExecutionId, tokio::sync::watch::Receiver<bool>) {
-    let repo = manager.repositories.list().await.unwrap().remove(0);
+    let repo = manager.repositories.list().remove(0);
     let workspace = manager
         .create_workspace(&repo.id, name.into(), None, None, None)
         .await

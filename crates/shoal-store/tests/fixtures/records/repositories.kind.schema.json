@@ -1,0 +1,79 @@
+{
+  "$defs": {
+    "RepositoryId": {
+      "type": "string"
+    },
+    "RepositoryNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "RepositoryState": {
+      "oneOf": [
+        {
+          "const": "registered",
+          "type": "string"
+        },
+        {
+          "const": "moving",
+          "type": "string"
+        },
+        {
+          "const": "removing",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "contribution": {
+      "type": "boolean"
+    },
+    "id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "last_used": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "number": {
+      "$ref": "#/$defs/RepositoryNumber"
+    },
+    "path": {
+      "type": "string"
+    },
+    "shared_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source": {
+      "type": "string"
+    },
+    "state": {
+      "$ref": "#/$defs/RepositoryState"
+    },
+    "workspaces_dir": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "number",
+    "path",
+    "source",
+    "last_used",
+    "workspaces_dir",
+    "state"
+  ],
+  "title": "StoredRepository",
+  "type": "object"
+}

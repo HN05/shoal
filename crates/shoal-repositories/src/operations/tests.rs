@@ -1,3 +1,5 @@
+use shoal_protocol::time::UnixTime;
+
 use super::*;
 use crate::moves::intent::tests::states;
 use crate::removal::tests::workspace_paths;
@@ -23,4 +25,29 @@ pub(crate) fn samples() -> Vec<RepositoryOperation> {
         })
     });
     moves.chain(removals).collect()
+}
+
+/// Each operation of [`samples`] on a repository of its own, in each state
+/// its kind has, the last one claimed.
+pub(super) fn operations() -> Vec<RepositoryOperationRecord> {
+    let states = [
+        "moving",
+        "switched",
+        "rolling_back",
+        "moving",
+        "removing_spaces",
+        "deleting_files",
+    ];
+    let mut operations: Vec<_> = (samples().into_iter().zip(states).enumerate())
+        .map(|(n, (record, state))| {
+            let kind = record.kind();
+            let subject = RepositoryId::from(format!("repo-{n}"));
+            let id = i64::try_from(n).expect("few samples") + 1;
+            let begun = UnixTime::from_seconds(1_796_480_476);
+            StoredOperation::new(id, subject, kind, state, record, begun)
+        })
+        .collect();
+    let last = operations.pop().expect("samples");
+    operations.push(last.claimed_by(7));
+    operations
 }

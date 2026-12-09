@@ -5,6 +5,7 @@ use shoal_forge::ci::runner::RegisteredRunner;
 use shoal_forge_types::numbers::RunnerId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
 use super::Registration;
@@ -12,9 +13,8 @@ use super::Registration;
 shoal_store::stored_record! {
     /// A repository's runner registration, which goes with the repository.
     pub(crate) RegistrationKind(StoredRegistration) kind runners {
-        const REFERENCES: &'static [Reference<StoredRegistration>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredRegistration>] = &[Reference::kind::<RepositoryKind>(
             "repository",
-            ("repositories", "id"),
             |registration| Some(Key::new(registration.repository_id.as_str())),
             OnRemove::Cascade,
         )];

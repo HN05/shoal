@@ -19,6 +19,7 @@ impl Repositories for Recorded {
     }
 
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin((self.0.store).read(|db| Ok(shoal_store::repositories(db)?)))
+        let registered = shoal_store::repositories(&self.0.store.state());
+        Box::pin(std::future::ready(Ok(registered)))
     }
 }

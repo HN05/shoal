@@ -5,14 +5,14 @@ use shoal_forge_types::{items::reference::ItemRef, numbers::JobId};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::time::UnixTime;
 use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
     /// A job Shoal stopped, which waits to rerun while its repository stays.
     pub(crate) StoppedJobKind(StoredJob) kind ci_job_reruns {
-        const REFERENCES: &'static [Reference<StoredJob>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredJob>] = &[Reference::kind::<RepositoryKind>(
             "repository",
-            ("repositories", "id"),
             |job| Some(Key::new(job.repository_id.as_str())),
             OnRemove::Cascade,
         )];

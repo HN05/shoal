@@ -1,0 +1,136 @@
+{
+  "$defs": {
+    "MoveRecord": {
+      "properties": {
+        "destination": {
+          "type": "string"
+        },
+        "destination_id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "source_id": {
+          "type": "string"
+        },
+        "states": {
+          "additionalProperties": {
+            "$ref": "#/$defs/WorkspaceState"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "source",
+        "destination",
+        "source_id",
+        "destination_id",
+        "states"
+      ],
+      "type": "object"
+    },
+    "OperationId": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "RemovalRecord": {
+      "properties": {
+        "directory_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unattended": {
+          "type": "boolean"
+        },
+        "workspace_paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "workspace_paths"
+      ],
+      "type": "object"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "RepositoryOperation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MoveRecord"
+        },
+        {
+          "$ref": "#/$defs/RemovalRecord"
+        }
+      ]
+    },
+    "RepositoryOperationKind": {
+      "enum": [
+        "move",
+        "removal"
+      ],
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "WorkspaceState": {
+      "enum": [
+        "preparing",
+        "ready",
+        "stopping",
+        "removing",
+        "reconciling",
+        "restoring",
+        "updating",
+        "failed"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "claim": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "$ref": "#/$defs/OperationId"
+    },
+    "kind": {
+      "$ref": "#/$defs/RepositoryOperationKind"
+    },
+    "record": {
+      "$ref": "#/$defs/RepositoryOperation"
+    },
+    "state": {
+      "type": "string"
+    },
+    "subject": {
+      "$ref": "#/$defs/RepositoryId"
+    }
+  },
+  "required": [
+    "id",
+    "subject",
+    "kind",
+    "state",
+    "record",
+    "created_at"
+  ],
+  "title": "StoredOperation",
+  "type": "object"
+}

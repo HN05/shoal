@@ -3,6 +3,7 @@
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_refs::BranchName;
 use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
 use super::Record;
@@ -10,9 +11,8 @@ use super::Record;
 shoal_store::stored_record! {
     /// A branch removal kept, which goes with its repository.
     pub(crate) KeptKind(Record) kind kept_branches {
-        const REFERENCES: &'static [Reference<Record>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<Record>] = &[Reference::kind::<RepositoryKind>(
             "repository",
-            ("repositories", "id"),
             |kept| Some(Key::new(kept.repository_id.as_str())),
             OnRemove::Cascade,
         )];

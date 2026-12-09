@@ -9,7 +9,6 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_core::fsutil::off_runtime;
@@ -27,14 +26,16 @@ use shoal_protocol::{
     model::{Repository, Workspace},
     state::{RepositoryOperationKind, WorkspaceState},
 };
-use shoal_store::operations::{self, Operation, OperationId};
+use shoal_store::operation_kinds;
+use shoal_store::operations::OperationId;
+use shoal_store::repositories::RepositoryState;
 use shoal_store::transitions::Transition;
-use shoal_store::{self as store, Read, Write};
+use shoal_store::{self as store, Read, State, Write};
 
 use super::Running;
 use super::decide::{self, Change, Decision, Effect, Event, Found, Next};
 use super::steps::{MoveState, MoveSteps};
-use crate::operations::{RepositoryOperation, RepositoryOperations};
+use crate::operations::{RepositoryOperation, RepositoryOperationRecord, RepositoryOperations};
 use crate::{Repositories, daemon::Daemon, daemon::Records};
 
 /// What a repository directory's move records before the directory moves.
@@ -61,15 +62,15 @@ struct Move {
 
 impl Move {
     /// Refuses a state the kind lacks, and a record of another kind.
-    fn read(operation: Operation<RepositoryOperations>) -> Result<Self> {
+    fn read(operation: &RepositoryOperationRecord) -> Result<Self> {
         let state = operation.state()?;
         let id = operation.id;
-        match operation.record {
+        match &operation.record {
             RepositoryOperation::Move(record) => Ok(Self {
                 id,
-                repository: operation.subject,
+                repository: operation.subject.clone(),
                 state,
-                record,
+                record: record.clone(),
             }),
             other => bail!("the record of the move {id} is a {}'s", other.kind()),
         }
@@ -77,8 +78,8 @@ impl Move {
 }
 
 /// The repository's move, while it runs.
-fn recorded(db: &Connection, id: &RepositoryId) -> Result<Option<Move>> {
-    let operations = operations::of_subject::<RepositoryOperations>(db, id)?;
+fn recorded(state: &State, id: &RepositoryId) -> Result<Option<Move>> {
+    let operations = operation_kinds::of_subject::<RepositoryOperations>(state, id);
     (operations.into_iter())
         .find(|operation| operation.kind == RepositoryOperationKind::Move)
         .map(Move::read)
@@ -86,8 +87,9 @@ fn recorded(db: &Connection, id: &RepositoryId) -> Result<Option<Move>> {
 }
 
 /// The directories repository moves reserved, which a failed move deletes.
-pub fn destinations(db: &Connection) -> Result<Vec<PathBuf>> {
-    let moves = operations::of_kind::<RepositoryOperations>(db, RepositoryOperationKind::Move)?;
+pub fn destinations(state: &State) -> Result<Vec<PathBuf>> {
+    let kind = RepositoryOperationKind::Move;
+    let moves = operation_kinds::of_kind::<RepositoryOperations>(state, kind);
     (moves.into_iter())
         .map(|operation| Ok(Move::read(operation)?.record.destination))
         .collect()
@@ -95,17 +97,13 @@ pub fn destinations(db: &Connection) -> Result<Vec<PathBuf>> {
 
 impl Repositories {
     /// The repositories whose moves were recorded and have yet to finish.
-    pub(super) async fn pending_moves(&self) -> Result<Vec<RepositoryId>> {
-        self.store
-            .read(|db| {
-                let kind = RepositoryOperationKind::Move;
-                let moves = operations::of_kind::<RepositoryOperations>(db, kind)?;
-                Ok(moves
-                    .into_iter()
-                    .map(|operation| operation.subject)
-                    .collect())
-            })
-            .await
+    pub(super) fn pending_moves(&self) -> Vec<RepositoryId> {
+        let state = self.store.state();
+        let kind = RepositoryOperationKind::Move;
+        let moves = operation_kinds::of_kind::<RepositoryOperations>(&state, kind);
+        (moves.into_iter())
+            .map(|operation| operation.subject.clone())
+            .collect()
     }
 
     /// Refuse a repository whose records show it in use, as
@@ -150,15 +148,16 @@ impl Repositories {
                     destination_id,
                     states,
                 };
+                crate::records::stand(tx, &id, RepositoryState::Moving)?;
                 let kind = RepositoryOperationKind::Move;
-                let operation = operations::start::<RepositoryOperations>(
+                let operation = RepositoryOperations::start(
                     tx,
                     &id,
                     kind,
-                    &MoveState::Moving,
+                    MoveState::Moving,
                     RepositoryOperation::Move(record),
-                )?;
-                operations::claim::<RepositoryOperations>(tx, operation, &claim)?;
+                );
+                RepositoryOperations::claim(tx, operation, claim.into())?;
                 records.spaces().reconcile_workspaces(tx, &id)
             })
             .await
@@ -180,8 +179,7 @@ impl Repositories {
         id: &RepositoryId,
         registry: &Claim,
     ) -> Result<()> {
-        let key = id.to_owned();
-        let Some(moving) = self.store.read(move |db| recorded(db, &key)).await? else {
+        let Some(moving) = recorded(&self.store.state(), id)? else {
             return Ok(());
         };
         let holding = off_runtime::run(move || found(&moving.record)).await?;
@@ -223,7 +221,7 @@ impl Repositories {
         let (id, records, claim) = (id.to_owned(), self.records.clone(), registry.id());
         self.store
             .write(move |tx| {
-                let Some(moving) = recorded(tx, &id)? else {
+                let Some(moving) = recorded(&tx.state(), &id)? else {
                     return Ok(None);
                 };
                 let decision = decide::decide(moving.state, &moving.record, &event)?;
@@ -319,7 +317,11 @@ fn apply(
     }
     let id = moving.id;
     match decision.next {
-        Next::Finish => return operations::finish::<RepositoryOperations>(tx, id),
+        Next::Finish => {
+            crate::records::stand(tx, &moving.repository, RepositoryState::Registered)?;
+            RepositoryOperations::finish(tx, id);
+            return Ok(());
+        }
         Next::Stay => {}
         Next::Move(to) => {
             let moved = MoveSteps::transition(tx, &id, &[moving.state], to)?;
@@ -329,7 +331,7 @@ fn apply(
             );
         }
     }
-    operations::claim::<RepositoryOperations>(tx, id, &claim)
+    RepositoryOperations::claim(tx, id, claim.into())
 }
 
 /// Point every record inside the moved directory at the destination.
@@ -339,7 +341,7 @@ fn point_at_destination(tx: &Write<'_>, records: &dyn Records, moving: &Move) ->
         destination,
         ..
     } = &moving.record;
-    let repository = crate::records::one(tx, &moving.repository)?;
+    let repository = crate::records::one(&tx.state(), &moving.repository)?;
     crate::records::write(tx, &super::paths::moved(repository, source, destination))?;
     rebase_recorded_paths(tx, records, &moving.repository, source, destination)
 }

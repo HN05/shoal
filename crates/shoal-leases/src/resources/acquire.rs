@@ -311,7 +311,7 @@ pub(super) fn acquire_lease(
     let repository = settings
         .repo
         .as_deref()
-        .map(|selector| repositories::resolve(&tx, records, selector, &mut related))
+        .map(|selector| repositories::resolve(&tx.read(), records, selector, &mut related))
         .transpose()?;
     if caller.needs_approval(settings.requires_approval) {
         let bound = ResourceSpecification {

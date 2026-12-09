@@ -29,7 +29,7 @@ impl Repositories {
     /// chat creates first takes the layout registration would give it.
     pub async fn prepare_chat_root(&self) -> Result<PathBuf> {
         let _registry = self.claims.registry().await?;
-        let repositories = self.list().await?;
+        let repositories = self.list();
         let workspaces = self.workspaces().await?;
         let recorded = Recorded {
             repositories: &repositories,

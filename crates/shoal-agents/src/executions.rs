@@ -227,7 +227,7 @@ impl ExecutionKindExt for ExecutionKind {
     ) -> Result<()> {
         // Quarantine may have left a moving workspace failed, which setup
         // would otherwise accept.
-        shoal_store::ensure_no_pending_move(tx, workspace_id)?;
+        shoal_store::ensure_no_pending_move(&tx.read(), workspace_id)?;
         match self {
             Self::Command | Self::Merge | Self::Unmerge => {
                 reservation::ensure_unreserved(tx, workspace_id)?;

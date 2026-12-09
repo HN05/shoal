@@ -568,7 +568,7 @@ impl shoal_hub::daemon::Queue for Manager {
 
 impl Registrations for Manager {
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.repositories.list())
+        Box::pin(std::future::ready(Ok(self.repositories.list())))
     }
 
     fn register_clone(&self, url: String, name: String) -> BoxFuture<'_, Result<Repository>> {

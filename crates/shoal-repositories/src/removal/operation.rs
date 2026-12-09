@@ -3,19 +3,20 @@
 use std::path::PathBuf;
 
 use anyhow::{Result, bail, ensure};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::state::RepositoryOperationKind;
-use shoal_store::Write;
-use shoal_store::operations::{self, Operation, OperationId};
+use shoal_store::operation_kinds;
+use shoal_store::operations::OperationId;
+use shoal_store::repositories::RepositoryState;
 use shoal_store::transitions::Transition;
+use shoal_store::{State, Write};
 
 use super::decide::{self, Decision, Event, Next};
 use super::steps::{RemovalState, RemovalSteps};
-use crate::operations::{RepositoryOperation, RepositoryOperations};
+use crate::operations::{RepositoryOperation, RepositoryOperationRecord, RepositoryOperations};
 
 /// What a repository's removal records before it removes the repository's
 /// spaces.
@@ -42,19 +43,23 @@ pub(super) struct Removal {
 
 impl Removal {
     /// Refuses a state the kind lacks, and a record of another kind.
-    fn read(operation: Operation<RepositoryOperations>) -> Result<Self> {
+    fn read(operation: &RepositoryOperationRecord) -> Result<Self> {
         let state = operation.state()?;
         let id = operation.id;
-        match operation.record {
-            RepositoryOperation::Removal(record) => Ok(Self { id, state, record }),
+        match &operation.record {
+            RepositoryOperation::Removal(record) => Ok(Self {
+                id,
+                state,
+                record: record.clone(),
+            }),
             other => bail!("the record of the removal {id} is a {}'s", other.kind()),
         }
     }
 }
 
 /// The repository's removal, once it began.
-pub(super) fn recorded(db: &Connection, id: &RepositoryId) -> Result<Option<Removal>> {
-    let operations = operations::of_subject::<RepositoryOperations>(db, id)?;
+pub(super) fn recorded(state: &State, id: &RepositoryId) -> Result<Option<Removal>> {
+    let operations = operation_kinds::of_subject::<RepositoryOperations>(state, id);
     (operations.into_iter())
         .find(|operation| operation.kind == RepositoryOperationKind::Removal)
         .map(Removal::read)
@@ -68,9 +73,9 @@ pub(super) struct Pending {
 }
 
 /// The removals that began and have yet to finish.
-pub(super) fn pending(db: &Connection) -> Result<Vec<Pending>> {
+pub(super) fn pending(state: &State) -> Result<Vec<Pending>> {
     let kind = RepositoryOperationKind::Removal;
-    let removals = operations::of_kind::<RepositoryOperations>(db, kind)?;
+    let removals = operation_kinds::of_kind::<RepositoryOperations>(state, kind);
     (removals.into_iter())
         .map(|operation| {
             let repository = operation.subject.clone();
@@ -91,21 +96,24 @@ pub(super) fn record(
     event: &Event<'_>,
     claim: ClaimId,
 ) -> Result<()> {
-    let Some(removal) = recorded(tx, id)? else {
+    let Some(removal) = recorded(&tx.state(), id)? else {
         let record = RepositoryOperation::Removal(decide::first(event)?);
         let (kind, first) = (
             RepositoryOperationKind::Removal,
             RemovalState::RemovingSpaces,
         );
-        let operation = operations::start::<RepositoryOperations>(tx, id, kind, &first, record)?;
-        return operations::claim::<RepositoryOperations>(tx, operation, &claim);
+        crate::records::stand(tx, id, RepositoryState::Removing)?;
+        let operation = RepositoryOperations::start(tx, id, kind, first, record);
+        return RepositoryOperations::claim(tx, operation, claim.into());
     };
     let decision = decide::decide(removal.state, &removal.record, event)?;
     if decision.next == Next::Forget {
-        return operations::finish::<RepositoryOperations>(tx, removal.id);
+        crate::records::stand(tx, id, RepositoryState::Registered)?;
+        RepositoryOperations::finish(tx, removal.id);
+        return Ok(());
     }
     apply(tx, &removal, decision)?;
-    operations::claim::<RepositoryOperations>(tx, removal.id, &claim)
+    RepositoryOperations::claim(tx, removal.id, claim.into())
 }
 
 /// Begin cleanup's removal of the repository `id`, whose checkout has
@@ -116,7 +124,7 @@ pub(crate) fn begin(
     directory_id: Option<&str>,
     claim: ClaimId,
 ) -> Result<()> {
-    if recorded(tx, id)?.is_some() {
+    if recorded(&tx.state(), id)?.is_some() {
         return Ok(());
     }
     let checked = Event::Checked {
@@ -130,7 +138,7 @@ pub(crate) fn begin(
 /// Withdraw cleanup's removal of the repository `id`, which found something
 /// of it left, while it has deleted nothing yet.
 pub(crate) fn withdraw(tx: &Write<'_>, id: &RepositoryId, claim: ClaimId) -> Result<()> {
-    match recorded(tx, id)? {
+    match recorded(&tx.state(), id)? {
         Some(_) => record(tx, id, &Event::Withdrawn, claim),
         None => Ok(()),
     }
@@ -149,7 +157,7 @@ fn apply(tx: &Write<'_>, removal: &Removal, decision: Decision) -> Result<()> {
     match decision.record {
         Some(record) => {
             let record = RepositoryOperation::Removal(record);
-            operations::rewrite::<RepositoryOperations>(tx, id, record)
+            RepositoryOperations::rewrite(tx, id, record)
         }
         None => Ok(()),
     }

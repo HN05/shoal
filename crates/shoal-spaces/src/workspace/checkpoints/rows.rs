@@ -7,6 +7,7 @@ use shoal_ids::{
 };
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::repositories::RepositoryKind;
 use shoal_store::{Key, State, Write};
 
 use crate::model::{Checkpoint, CheckpointCause};
@@ -15,9 +16,8 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// A checkpoint of a workspace, live or removed.
     pub(crate) CheckpointKind(StoredCheckpoint) kind checkpoints {
-        const REFERENCES: &'static [Reference<StoredCheckpoint>] = &[Reference::table(
+        const REFERENCES: &'static [Reference<StoredCheckpoint>] = &[Reference::kind::<RepositoryKind>(
             "repository",
-            ("repositories", "id"),
             |checkpoint| Some(Key::new(checkpoint.repository_id.as_str())),
             OnRemove::Cascade,
         )];

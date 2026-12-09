@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "RepositoryId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -7,13 +10,20 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "claimed": {
+      "type": "boolean"
+    },
     "cleanup_at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "repository": {
+      "$ref": "#/$defs/RepositoryId"
     }
   },
   "required": [
+    "repository",
     "cleanup_at"
   ],
-  "title": "StoredGrace",
+  "title": "Grace",
   "type": "object"
 }

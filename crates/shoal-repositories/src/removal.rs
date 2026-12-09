@@ -17,6 +17,8 @@ use shoal_protocol::{
     state::WorkspaceState,
 };
 use shoal_store as store;
+use shoal_store::Key;
+use shoal_store::repositories::RegisteredRepositoryWriter;
 
 use crate::{
     Repositories,
@@ -98,7 +100,7 @@ impl Repositories {
     /// recorded. One that fails is logged and stays for a retry, and the
     /// others go on.
     pub async fn resume_removals(&self, daemon: &dyn Daemon) {
-        let pending = match self.store.read(|db| operation::pending(db)).await {
+        let pending = match operation::pending(&self.store.state()) {
             Ok(pending) => pending,
             Err(error) => return log!("interrupted repository removals not read: {error:#}"),
         };
@@ -274,7 +276,7 @@ impl Repositories {
         let (id, records) = (id.to_owned(), self.records.clone());
         self.store
             .read(move |db| {
-                store::ensure_repository_not_moving(db, &id)?;
+                store::ensure_repository_not_moving(db.state(), &id)?;
                 records.leases().ensure_no_external_leases(db, &id)
             })
             .await
@@ -283,9 +285,7 @@ impl Repositories {
     /// The progress an interrupted removal of `repo` recorded, or that of
     /// one starting now.
     async fn removal_progress(&self, repo: &Repository) -> Result<Progress> {
-        let id = repo.id.clone();
-        let recorded = self.store.read(move |db| recorded(db, &id)).await?;
-        Ok(match recorded {
+        Ok(match recorded(&self.store.state(), &repo.id)? {
             Some(Removal { state, record, .. }) => Progress {
                 directory_id: record.directory_id,
                 deleting_files: state == RemovalState::DeletingFiles,
@@ -390,7 +390,7 @@ impl Repositories {
         workspaces: &[Workspace],
         deleted: &[PathBuf],
     ) -> Result<()> {
-        let other_repositories = self.list().await?;
+        let other_repositories = self.list();
         let other_workspaces = self.workspaces().await?;
         for deleted in deleted {
             ensure!(
@@ -432,7 +432,7 @@ impl Repositories {
                 records.spaces().forget_removed_spaces(tx, &id)?;
                 records.triggers().forget_repository_triggers(tx, &id)?;
                 ensure!(
-                    delete_registration(tx, &id)?,
+                    delete_registration(tx, &id),
                     "repository registration disappeared during removal"
                 );
                 Ok(())
@@ -441,10 +441,10 @@ impl Repositories {
     }
 }
 
-/// Deletes the registration of the repository `id`, which the rows that
-/// name it follow. Returns whether it had one.
-fn delete_registration(tx: &store::Write<'_>, id: &RepositoryId) -> Result<bool> {
-    Ok(tx.execute("DELETE FROM repositories WHERE id=?1", [id])? == 1)
+/// Deletes the registration of the repository `id`, which the rows and
+/// records that name it follow. Returns whether it had one.
+fn delete_registration(tx: &store::Write<'_>, id: &RepositoryId) -> bool {
+    tx.remove(&RegisteredRepositoryWriter::new(), &Key::new(id.as_str()))
 }
 
 impl Progress {
@@ -524,7 +524,11 @@ impl Repositories {
 
     /// Record under `registry` that the removal of the repository `id`
     /// deletes its files from now on, its spaces gone.
-    async fn record_files_deleting(&self, id: &RepositoryId, registry: &Claim) -> Result<()> {
+    pub(crate) async fn record_files_deleting(
+        &self,
+        id: &RepositoryId,
+        registry: &Claim,
+    ) -> Result<()> {
         let (id, claim) = (id.clone(), registry.id());
         self.store
             .write(move |tx| operation::record(tx, &id, &Event::SpacesRemoved, claim))

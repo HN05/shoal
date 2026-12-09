@@ -58,7 +58,7 @@ async fn removal_waits_for_queued_workspace_creation() {
     let removal = removing.await.unwrap();
     assert_eq!(removal.workspaces_removed, 1);
     assert!(!workspace.path.exists());
-    assert!(manager.repositories.list().await.unwrap().is_empty());
+    assert!(manager.repositories.list().is_empty());
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
     assert!(!repo.path.exists());
     assert!(!repo.workspaces_dir.exists());
@@ -201,4 +201,53 @@ async fn removal_takes_a_chat_in_the_checkout_with_the_workspace_below_it() {
             .to_string();
         assert!(refused.contains(&repository), "{refused}");
     }
+}
+
+#[tokio::test]
+async fn an_interrupted_removal_refuses_new_work_and_a_replacement_then_finishes() {
+    let (root, manager) = test_support::manager().await;
+    let checkout = test_support::repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let identity = shoal_daemon_base::ownership::paths::real_directory_identity(&repo.path)
+        .unwrap()
+        .expect("the checkout exists");
+    (manager
+        .repositories
+        .begin_deleting_files(&repo.id, &identity))
+    .await
+    .unwrap();
+
+    let available = manager.repositories.ensure_available(&repo.id).await;
+    assert!(available.is_err(), "a removal under way takes no new work");
+
+    let saved = root.path().join("original-directory");
+    std::fs::rename(&repo.path, &saved).unwrap();
+    std::fs::create_dir(&repo.path).unwrap();
+    std::fs::write(repo.path.join("keep"), "replacement").unwrap();
+    let removed = manager
+        .repositories
+        .remove(
+            &*manager,
+            &repo.id,
+            shoal_repositories::ForeignWorktrees::Refuse,
+        )
+        .await;
+    assert!(
+        removed.is_err(),
+        "a removal leaves a replaced checkout alone"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path.join("keep")).unwrap(),
+        "replacement"
+    );
+
+    std::fs::remove_dir_all(&repo.path).unwrap();
+    std::fs::rename(&saved, &repo.path).unwrap();
+    manager.repositories.resume_removals(&*manager).await;
+    assert!(manager.repositories.list().is_empty());
+    assert!(!repo.path.exists());
 }

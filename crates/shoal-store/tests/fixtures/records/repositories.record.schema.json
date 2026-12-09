@@ -24,6 +24,6 @@
     "workspaces_dir",
     "shared_url"
   ],
-  "title": "StoredRepository",
+  "title": "TableRow",
   "type": "object"
 }

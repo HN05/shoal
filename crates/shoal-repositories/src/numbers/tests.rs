@@ -44,7 +44,7 @@ async fn repositories_swap_numbers_in_one_write() {
     let given = vec![(ids[0].clone(), 2.into()), (ids[1].clone(), 1.into())];
     repositories.take_numbers(given.clone()).await.unwrap();
 
-    let mut listed: Vec<_> = (repositories.list().await.unwrap().into_iter())
+    let mut listed: Vec<_> = (repositories.list().into_iter())
         .map(|repository| (repository.id, repository.number))
         .collect();
     listed.sort();
