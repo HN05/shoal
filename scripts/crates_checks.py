@@ -8,17 +8,7 @@ per line:
 - `ownership` and `allocator`: the musl tests of the ownership module and of
   the binary's allocator.
 
-A push to main checks every package. A PR checks only the packages whose own
-build its commits change: those whose files outside their tests they change.
-A change to the dependencies checks every package. Cargo.lock counts as one
-only when its external packages change, since an edit that only records a
-member's path dependencies comes with that member's manifest.
-
-A musl test runs when the commits change the code it tests, and on a push
-also when they change the dependencies.
-
-A change to the job itself, no base, or one Git shares no history with, prints
-every step."""
+docs/ci.md says which steps a PR and a push to main run."""
 import argparse
 import subprocess
 from pathlib import Path, PurePosixPath
