@@ -9,6 +9,11 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(START + seconds)
 }
 
+/// A horizon past every limit that time moves in the queue: ranks rise
+/// twice, pauses end and agents warm up. A replay of work that cannot all
+/// fit runs that long, so one of the full [`HORIZON`] makes a property slow.
+const AGED: Duration = Duration::from_secs(3 * 60 * 60);
+
 fn minutes(minutes: u64) -> Duration {
     Duration::from_secs(minutes * 60)
 }
@@ -59,7 +64,7 @@ fn a_build_that_does_not_fit_waits_while_new_agents_start_behind_it() {
         arrivals,
     };
 
-    let report = replay(&recording, Schedule::Balanced);
+    let report = replay(&recording, Schedule::Balanced, HORIZON);
 
     let commands = report.waits.by_kind[&WaitKind::Command];
     let launches = report.waits.by_kind[&WaitKind::Launch];
@@ -84,7 +89,7 @@ fn higher_ranked_work_pauses_a_lower_ranked_command_and_resumes_it() {
         arrivals: vec![low, build("finishing", 60, 12, minutes(8))],
     };
 
-    let report = replay(&recording, Schedule::Balanced);
+    let report = replay(&recording, Schedule::Balanced, HORIZON);
 
     assert_eq!((report.pauses, report.stops), (1, 0), "{}", report.render());
     assert_eq!(report.finished, 2);
@@ -196,7 +201,7 @@ proptest! {
     fn with_ample_memory_nothing_waits_for_memory(arrivals in arrivals()) {
         let recording = Recording { memory: 1 << 50, arrivals };
 
-        let report = replay(&recording, Schedule::Balanced);
+        let report = replay(&recording, Schedule::Balanced, HORIZON);
 
         prop_assert_eq!(report.waits.held.get(&WaitReason::Memory), None);
         prop_assert_eq!(report.idle_memory, 0);
@@ -212,8 +217,8 @@ proptest! {
         let recording = Recording { memory: gib * GIB, arrivals };
 
         prop_assert_eq!(
-            replay(&recording, Schedule::Speed),
-            replay(&recording, Schedule::Speed)
+            replay(&recording, Schedule::Speed, AGED),
+            replay(&recording, Schedule::Speed, AGED)
         );
     }
 }

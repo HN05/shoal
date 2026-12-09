@@ -25,9 +25,9 @@ pub use report::{Report, WaitStats, Waits};
 /// stagger, so a pass sees each start the stagger lets through.
 const STEP: Duration = Duration::from_secs(5);
 
-/// How long after the last arrival a replay ends, whatever still waits or
-/// runs.
-const HORIZON: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// How long after the last arrival a replay of a machine's store ends,
+/// whatever still waits or runs.
+pub const HORIZON: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// The work a machine ran, and the memory it ran in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,8 +58,9 @@ pub struct Arrival {
     pub runs_for: Option<Duration>,
 }
 
-/// Replay `recording` with the queue ordered as `schedule` orders it.
-pub fn replay(recording: &Recording, schedule: Schedule) -> Report {
+/// Replay `recording` with the queue ordered as `schedule` orders it, until
+/// nothing is left to happen or `horizon` after the last arrival.
+pub fn replay(recording: &Recording, schedule: Schedule, horizon: Duration) -> Report {
     let scheduler = super::ranking::scheduler(schedule);
     let mut arrivals = recording.arrivals.clone();
     arrivals.sort_by_key(|arrival| arrival.at);
@@ -68,7 +69,7 @@ pub fn replay(recording: &Recording, schedule: Schedule) -> Report {
     };
     let last = arrivals.last().map_or(first, |arrival| arrival.at);
     let mut machine = machine::Machine::new(recording.memory, arrivals, first);
-    while !machine.settled() && machine.now <= last + HORIZON {
+    while !machine.settled() && machine.now <= last + horizon {
         machine.step(scheduler.as_ref(), STEP);
     }
     machine.report()

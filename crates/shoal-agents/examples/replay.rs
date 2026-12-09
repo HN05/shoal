@@ -39,7 +39,7 @@ fn main() -> Result<()> {
     let (recording, left_out) = recording::recording(recorded, options.memory);
     let replays = (options.schedules.iter())
         .map(|schedule| {
-            let report = replay::replay(&recording, *schedule);
+            let report = replay::replay(&recording, *schedule, replay::HORIZON);
             (schedule.to_string(), report)
         })
         .collect();
