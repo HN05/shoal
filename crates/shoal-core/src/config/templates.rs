@@ -233,7 +233,7 @@ fn reads_fact(accesses: &[WorktreeAccess]) -> Option<String> {
     Some(format!(
         "This space reads the worktrees of other spaces:\n{}\n\
          Read their files there and change nothing: each space's own agent works in it. \
-         Shoal commands reach each one with `--space <number>`.",
+         Shoal commands reach each one with `--space` and the selector of a space that writes it.",
         listed.join("\n")
     ))
 }
