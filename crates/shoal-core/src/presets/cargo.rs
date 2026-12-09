@@ -1,21 +1,13 @@
-//! The `cargo` preset's files in its shared cache directory: the rustc
-//! wrapper `RUSTC_WORKSPACE_WRAPPER` names, which keeps the workspace
-//! crates' incremental state usable in every workspace, and the one
-//! `RUSTC_WRAPPER` names, which does the same for `cargo clippy`.
-//! docs/design/repositories.md says why they take these flags.
 use std::path::Path;
 
 use anyhow::Result;
 
 use super::write_if_changed;
 
-/// The wrapper's file name inside the cache directory.
 pub(crate) const WRAPPER: &str = "rustc-workspace-wrapper";
 
-/// The clippy wrapper's file name inside the cache directory.
 pub(crate) const CLIPPY_WRAPPER: &str = "rustc-clippy-wrapper";
 
-/// Write the wrappers into `directory`, leaving them untouched when current.
 pub(crate) fn prepare(directory: &Path) -> Result<()> {
     write_if_changed(&directory.join(WRAPPER), WRAPPER_SCRIPT, 0o755)?;
     write_if_changed(

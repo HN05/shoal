@@ -14,9 +14,6 @@ use toml_edit::{DocumentMut, Value};
 
 use crate::fsutil;
 
-/// The global config file at `path`, whose text is `text`, in the shape
-/// this Shoal reads, saved so when it was not; `text` when it cannot be
-/// saved.
 pub(crate) fn upgraded(path: &Path, text: String) -> String {
     if upgrade(&text).is_none() {
         return text;
@@ -24,16 +21,11 @@ pub(crate) fn upgraded(path: &Path, text: String) -> String {
     save(path).unwrap_or(text)
 }
 
-/// Upgrade the file at `path` while holding its edit lock, so a concurrent
-/// edit is kept, and return what it holds now; refused while another
-/// holds the lock, which may be this reader's own caller.
 fn save(path: &Path) -> Result<String> {
     let _lock = super::try_lock(path)?.context("the config is being edited")?;
     upgrade_held(path)
 }
 
-/// Upgrade the file at `path`, whose edit lock the caller holds, and
-/// return what it holds now.
 pub(crate) fn upgrade_held(path: &Path) -> Result<String> {
     let text = fsutil::read_optional(path)
         .with_context(|| format!("read {}", path.display()))?
@@ -45,8 +37,6 @@ pub(crate) fn upgrade_held(path: &Path) -> Result<String> {
     Ok(upgraded)
 }
 
-/// `text` with an earlier Shoal's values rewritten, none when it has none
-/// or is no TOML.
 pub(crate) fn upgrade(text: &str) -> Option<String> {
     if !["keep_awake", "auto_update", "cpu"]
         .iter()
@@ -61,7 +51,6 @@ pub(crate) fn upgrade(text: &str) -> Option<String> {
     (leveled || moved || dropped).then(|| document.to_string())
 }
 
-/// Rewrite a boolean `[machine] keep_awake` as its level.
 fn level_keep_awake(document: &mut DocumentMut) -> Option<()> {
     let value = (document.get_mut("machine")?.get_mut("keep_awake")?).as_value_mut()?;
     let level = match value.as_bool()? {
@@ -74,8 +63,6 @@ fn level_keep_awake(document: &mut DocumentMut) -> Option<()> {
     Some(())
 }
 
-/// Move `[machine.hub] auto_update` to `[machine]`, where a value already
-/// there wins.
 fn move_auto_update(document: &mut DocumentMut) -> Option<()> {
     let machine = document.get_mut("machine")?.as_table_like_mut()?;
     let hub = machine.get_mut("hub")?.as_table_like_mut()?;

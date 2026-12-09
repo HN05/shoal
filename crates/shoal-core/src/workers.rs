@@ -1,5 +1,3 @@
-//! The command lines that start Shoal's workers, the hidden `internal`
-//! commands Shoal runs in processes of their own.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -16,7 +14,6 @@ use anyhow::Result;
 use crate::{agent::ModelChoice, paths::Paths};
 use shoal_protocol::sessions::HostName;
 
-/// The hidden command that holds every worker below.
 pub const GROUP: &str = "internal";
 pub const HERDR_WATCH: &str = "herdr-watch";
 pub const PLACE_WATCH: &str = "place-watch";
@@ -45,7 +42,6 @@ pub const TAKE_OVER: &str = "take-over";
 pub const ATTACH: &str = "attach";
 pub const SHOW_DEMO: &str = "show-demo";
 
-/// An approval decision the picker's decision worker makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
     Approve,
@@ -53,9 +49,6 @@ pub enum Decision {
 }
 
 pub enum Worker<'a> {
-    /// Close `place` of `host` once `workspace` completes or is removed,
-    /// while it is the `instance` the watch began with; the completion at
-    /// `kept_at` predates the watch.
     PlaceWatch {
         host: HostName,
         workspace: &'a SpaceId,
@@ -75,29 +68,20 @@ pub enum Worker<'a> {
         workspace: &'a SpaceId,
         log: &'a Path,
         agent: Option<&'a TrackedAgent>,
-        /// It runs a CI job the daemon's runner claimed.
         job: bool,
-        /// The executions whose saved agents and commands its agent takes
-        /// once it starts.
         restores: &'a [ExecutionId],
         command: &'a [OsString],
     },
-    /// A tool run through its secret launcher in `launchers`; the launcher
-    /// appends the tool's arguments.
+    /// The launcher appends the tool's arguments.
     SecretTool {
         launchers: &'a Path,
         tool: &'a str,
     },
-    /// Git's remote helper for an agent's pushes; the launcher appends the
-    /// remote and URL Git gives it.
+    /// Git's remote helper: the launcher appends the remote and URL Git gives
+    /// it.
     PushGate,
-    /// Git's credential helper for an agent's Git over HTTPS; Git appends
-    /// the operation.
+    /// Git's credential helper: Git appends the operation.
     GitCredential,
-    /// A tracked agent of a workspace or a chat inside a new place a host
-    /// opened, which takes the saved agents and commands of the executions
-    /// it `restores` once it starts. With `close_in`, the place of that host
-    /// closes once the workspace is done.
     Session {
         space: &'a SpaceId,
         agent: &'a TrackedAgent,
@@ -105,125 +89,81 @@ pub enum Worker<'a> {
         command: &'a [OsString],
         host: HostName,
         close_in: Option<HostName>,
-        /// The user restores the agent by hand, which counts as their
-        /// interaction with it.
         manual: bool,
     },
-    /// A demo's wrapper; `launch` is its JSON [`shoal_protocol::demos::Launch`].
     Demo {
         workspace: &'a SpaceId,
         launch: &'a str,
         command: &'a [OsString],
     },
-    /// Place the demo `demo`, the JSON of its
-    /// [`Unplaced`](shoal_protocol::demos::Unplaced), of `workspace` through
-    /// a terminal host, running `command`, for the daemon's start of it.
     PlaceDemo {
         workspace: &'a SpaceId,
         demo: &'a str,
         command: &'a [OsString],
     },
-    /// Run the operation whose order the daemon writes to standard input.
     Operation,
-    /// Continue the spaces of the package another joined machine moves
-    /// here, or hands over as it shuts down, which the daemon writes to
-    /// standard input, claimed at the hub as `claim` says, with their
-    /// agents' restores queued when `resume`.
     ImportMoved {
         claim: &'a Claim,
         resume: bool,
     },
-    /// Put the session files whose list the daemon writes to standard
-    /// input where this machine's agents look for them, under the settings
-    /// of `repository`, else of the global config, as a start that another
-    /// joined machine forks a session for needs.
     PlaceSessions {
         repository: Option<&'a RepositoryId>,
     },
-    /// Start an admitted queue entry where its launching terminal would.
     QueueStart {
         entry: &'a str,
     },
-    /// Carry out the plan in the environment, a recorded space's agent or a
-    /// workspace's shell, in the place `host` opened for it, `focused` when
-    /// it shows the place, closing it once a workspace is done when
-    /// `close_when_done` is set; without a host, in no place, for an agent
-    /// that runs its own way.
     Place {
         host: Option<HostName>,
         close_when_done: bool,
         focused: bool,
     },
-    /// Copy the checkout's ignored files but those `exclude` matches, then
-    /// run setup.
     CopyIgnored {
         exclude: &'a [String],
         setup_cmd: Option<&'a Path>,
     },
-    /// Print a bare `shoal` picker view's rows, by its name.
     MenuRows {
         view: &'a str,
     },
-    /// Print the fzf actions that switch the picker to its next view.
     MenuNext,
-    /// Print the `shoal approvals` picker's rows, of `space` only when given.
     ApprovalRows {
         space: Option<&'a SpaceSelector>,
     },
-    /// Make `decision` on the request whose picker row the picker appends.
     ApprovalDecide {
         decision: Decision,
     },
-    /// Send `report`, the JSON of a proxy's report, for a wrapper of an
-    /// older release that the upgraded daemon no longer speaks to.
+    /// For a wrapper of an older release that the upgraded daemon no longer
+    /// speaks to.
     ProxyReport {
         report: &'a str,
     },
-    /// Run the command a launch file carries, for a place whose host cannot
-    /// set its environment.
+    /// For a place whose host cannot set its environment.
     Launch {
         file: &'a Path,
     },
-    /// Attach the terminal this runs on, which a user on another machine
-    /// views, to an agent's session of `space`, as `viewer`, the JSON of a
-    /// [`shoal_protocol::attaching::Viewer`], asks, writing the session it
-    /// chose to descriptor `report`; `machine` names this machine.
     Attach {
         space: &'a SpaceId,
         viewer: &'a str,
         machine: &'a str,
         report: i32,
     },
-    /// Show the demo `name`, which runs in `place`, the JSON of its
-    /// [`Origin`](shoal_protocol::sessions::Origin), on the terminal this
-    /// runs on, which a user on another machine views, as its host shows a
-    /// place to another machine, where that user's app for the host, if
-    /// any, reports `app`; `machine` names this machine.
     ShowDemo {
         name: &'a str,
         place: &'a str,
         machine: &'a str,
         app: Option<&'a str>,
     },
-    /// Continue an agent's wrapper whose binary an upgrade replaced: resume
-    /// the agent of `workspace` as the daemon `saved` it, over the daemon
-    /// connection at descriptor `connection`,
-    /// writing to `log` when detached. Wrappers of earlier releases start
-    /// it, so it only gains optional arguments.
+    /// Wrappers of earlier releases start it, so it only gains optional
+    /// arguments.
     TakeOver {
         workspace: &'a SpaceId,
         agent: &'a TrackedAgent,
         connection: i32,
         saved: Option<&'a shoal_protocol::executions::LastSession>,
         log: Option<&'a Path>,
-        /// The command of the agent's launch that began its session, which
-        /// a restore runs again once the session it saved is gone.
         first_launch: Option<&'a [OsString]>,
     },
 }
 
-/// The worker options that carry `model`, as `--model` and `--effort` take
-/// them.
 fn model_args(model: &ModelChoice) -> Vec<OsString> {
     [("--model", &model.model), ("--effort", &model.effort)]
         .into_iter()
@@ -232,8 +172,6 @@ fn model_args(model: &ModelChoice) -> Vec<OsString> {
         .collect()
 }
 
-/// The worker option that carries `agent`'s `--permission` narrowing, as
-/// JSON; none without one.
 fn narrowing_args(agent: &TrackedAgent) -> Vec<OsString> {
     match agent.narrowing.is_empty() {
         true => Vec::new(),
@@ -246,16 +184,12 @@ fn narrowing_args(agent: &TrackedAgent) -> Vec<OsString> {
     }
 }
 
-/// The worker option that says `agent` begins a new session; none when it
-/// continues or forks one.
 fn new_session_arg(agent: &TrackedAgent) -> Option<OsString> {
     agent.new_session.then(|| "--new-session".into())
 }
 
-/// This executable for a command a terminal or session runs as typed,
-/// naming the state directory even when it is the default, so a
-/// `SHOAL_STATE_DIR` in the place's environment cannot redirect it. It shows
-/// text to the person at that terminal whatever `SHOAL_OUTPUT` it has.
+/// Names the state directory even when it is the default, so a
+/// `SHOAL_STATE_DIR` in the place's environment cannot redirect it.
 pub fn shoal_argv(paths: &Paths) -> Result<Vec<OsString>> {
     Ok(vec![
         crate::process::executable::invoked_executable()?.into_os_string(),
@@ -265,11 +199,6 @@ pub fn shoal_argv(paths: &Paths) -> Result<Vec<OsString>> {
     ])
 }
 
-/// The command that starts the worker `argv` in a session of its own, apart
-/// from the process starting it and its terminal, and from the service this
-/// process runs as where [`crate::service::apart`] can, with the
-/// environment this process [hands down](crate::env::hand_down); the caller
-/// sets its standard streams, its own variables and directory.
 pub fn detached_command(argv: &[OsString]) -> tokio::process::Command {
     let mut argv = crate::service::apart::current().iter().chain(argv);
     let mut command = tokio::process::Command::new(argv.next().expect("a worker has a program"));
@@ -285,10 +214,8 @@ pub fn detached_command(argv: &[OsString]) -> tokio::process::Command {
     command
 }
 
-/// The program that runs `worker`. The workers an agent's environment names
-/// for its whole run start through the [`crate::executable_link`] of
-/// `state`, which outlives a move of Shoal's install; the rest start this
-/// executable.
+/// The workers an agent's environment names for its whole run start through
+/// the [`crate::executable_link`], which outlives a move of Shoal's install.
 fn program(state: &Path, worker: &Worker<'_>) -> Result<PathBuf> {
     Ok(match worker {
         Worker::GitCredential | Worker::PushGate | Worker::SecretTool { .. } => {
@@ -298,13 +225,12 @@ fn program(state: &Path, worker: &Worker<'_>) -> Result<PathBuf> {
     })
 }
 
-/// Build an argv for this executable, preserving the caller's resolved globals.
-/// The output format is explicit, so an inherited `SHOAL_OUTPUT` cannot change it.
+/// The output format is explicit, so an inherited `SHOAL_OUTPUT` cannot change
+/// it.
 pub fn internal_command(paths: &Paths, json: bool, worker: Worker<'_>) -> Result<Vec<OsString>> {
     internal_command_for(&paths.state, json, worker)
 }
 
-/// [`internal_command`] for the state directory `state`.
 pub(crate) fn internal_command_for(
     state: &Path,
     json: bool,
@@ -315,14 +241,10 @@ pub(crate) fn internal_command_for(
     Ok(argv)
 }
 
-/// The arguments of [`internal_command`] after its program, for a caller
-/// that runs another binary, such as a wrapper that continues from the
-/// installed one once an update removed the file this process runs.
 pub fn internal_arguments(paths: &Paths, json: bool, worker: Worker<'_>) -> Vec<OsString> {
     arguments(&paths.state, json, worker)
 }
 
-/// The arguments that run `worker` with the state directory `state`.
 fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
     let mut args = vec![
         "--state-dir".into(),

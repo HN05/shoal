@@ -24,7 +24,6 @@ async fn detached_command_starts_the_worker_in_a_session_of_its_own() -> anyhow:
     Ok(())
 }
 
-/// The program and arguments `command` runs.
 fn argv(command: &tokio::process::Command) -> Vec<&std::ffi::OsStr> {
     let command = command.as_std();
     std::iter::once(command.get_program())

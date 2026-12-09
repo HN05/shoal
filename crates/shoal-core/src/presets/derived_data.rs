@@ -1,6 +1,6 @@
-//! Xcode's DerivedData folders. Xcode keeps each project's build in its own
-//! folder, whose `info.plist` records the project in `WorkspacePath`; folders
-//! without one, such as the shared module caches, are never deleted.
+//! Xcode keeps each project's build in its own DerivedData folder, whose
+//! `info.plist` records the project in `WorkspacePath`; folders without one,
+//! such as the shared module caches, are never deleted.
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -11,8 +11,7 @@ use anyhow::{Context, Result};
 const PREFERENCES: &str = "Library/Preferences/com.apple.dt.Xcode.plist";
 const DEFAULT_LOCATION: &str = "Library/Developer/Xcode/DerivedData";
 
-/// Xcode's DerivedData directory: its custom location when that is absolute,
-/// otherwise the default. A relative location keeps DerivedData beside each
+/// A relative custom location keeps DerivedData beside each
 /// project, where it goes with the worktree, so there is nothing to find.
 pub fn location(home: &Path) -> Option<PathBuf> {
     let custom = plist::Value::from_file(home.join(PREFERENCES))
@@ -31,8 +30,6 @@ pub fn location(home: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Delete every project folder in `location` whose project `deletes` selects,
-/// returning the deleted folders. A missing location has none.
 pub fn delete(location: &Path, deletes: impl Fn(&Path) -> bool) -> Result<Vec<PathBuf>> {
     let entries = match fs::read_dir(location) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -49,7 +46,6 @@ pub fn delete(location: &Path, deletes: impl Fn(&Path) -> bool) -> Result<Vec<Pa
     Ok(deleted)
 }
 
-/// The project a DerivedData folder belongs to, if it is a project's folder.
 fn project(folder: &Path) -> Option<PathBuf> {
     if !fs::symlink_metadata(folder).ok()?.is_dir() {
         return None;
@@ -59,7 +55,6 @@ fn project(folder: &Path) -> Option<PathBuf> {
     Some(PathBuf::from(path))
 }
 
-/// A project's DerivedData folder named `name` in `location`.
 #[cfg(any(test, feature = "test-support"))]
 pub fn folder(location: &Path, name: &str, project: &Path) -> PathBuf {
     let folder = location.join(name);

@@ -3,7 +3,6 @@ use std::{fs, process::Command};
 use super::*;
 use crate::test_support::printed;
 
-/// Which `-Z` options the stand-in rustc takes.
 #[derive(Clone, Copy)]
 enum Rustc {
     /// Only for the crates `RUSTC_BOOTSTRAP` names.

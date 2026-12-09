@@ -1,8 +1,3 @@
-//! The config files on disk and how they change safely: edits hold a lock,
-//! preserve the file's formatting, save only what their caller's check
-//! accepts and keep the previous file as a backup. A development build
-//! leaves the user's own config directory to the installed Shoal. What the
-//! settings are, and which writes are valid, `config` decides.
 use std::{
     fs::{self, TryLockError},
     path::{Path, PathBuf},
@@ -24,8 +19,6 @@ use edits::Change;
 
 pub use user_config::{keep_user_config_dirs, refuse_user_config};
 
-/// Apply `changes` to the file at `path` and save the result once `check`
-/// accepts it.
 pub fn edit(
     path: PathBuf,
     changes: &[Change],
@@ -35,7 +28,6 @@ pub fn edit(
     edit_held(path, changes, check)
 }
 
-/// [`edit`] while the caller holds `path`'s edit lock.
 pub(crate) fn edit_held(
     path: PathBuf,
     changes: &[Change],
@@ -50,15 +42,12 @@ pub(crate) fn edit_held(
     replace(path, &edited)
 }
 
-/// Hold `path`'s edit lock while the returned file lives.
 pub(crate) fn lock(path: &Path) -> Result<fs::File> {
     let file = lock_file(path)?;
     file.lock()?;
     Ok(file)
 }
 
-/// [`lock`] when nothing holds it now, this process included; none while
-/// it is held.
 pub(crate) fn try_lock(path: &Path) -> Result<Option<fs::File>> {
     let file = lock_file(path)?;
     match file.try_lock() {
@@ -68,7 +57,6 @@ pub(crate) fn try_lock(path: &Path) -> Result<Option<fs::File>> {
     }
 }
 
-/// The file whose lock guards edits of the config file at `path`.
 fn lock_file(path: &Path) -> Result<fs::File> {
     refuse_user_config(path)?;
     fs::create_dir_all(path.parent().context("config path has no parent")?)?;
@@ -79,21 +67,16 @@ fn lock_file(path: &Path) -> Result<fs::File> {
         .open(path.with_extension("toml.lock"))?)
 }
 
-/// Replace `path` with `text`, keeping the previous file as `<path>.backup`.
-/// Returns the path and the backup, if one was made.
 pub(crate) fn replace(path: PathBuf, text: &str) -> Result<(PathBuf, Option<PathBuf>)> {
     let backup = path.with_extension("toml.backup");
     let kept = replace_keeping(&path, text, Some(&backup))?;
     Ok((path, kept.then_some(backup)))
 }
 
-/// Replace `path` with `text`, first leaving a copy of the previous file
-/// at `backup`, when given. Whether there was a file to keep.
 fn replace_keeping(path: &Path, text: &str, backup: Option<&Path>) -> Result<bool> {
     refuse_user_config(path)?;
     let parent = path.parent().context("config path has no parent")?;
     fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
-    // Prepare the complete replacement before touching the user's current file.
     let temporary = fsutil::atomic::prepare_atomic_write(
         path,
         text.as_bytes(),
@@ -122,9 +105,7 @@ fn replace_keeping(path: &Path, text: &str, backup: Option<&Path>) -> Result<boo
     Ok(kept)
 }
 
-/// Leave a copy of `path` at `backup`, replacing whatever is there without
-/// following it: a symlink is kept as a symlink to the same target. Whether
-/// there was a `path` to keep.
+/// A symlink is kept as a symlink to the same target.
 fn keep_backup(path: &Path, backup: &Path) -> std::io::Result<bool> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
@@ -143,8 +124,6 @@ fn keep_backup(path: &Path, backup: &Path) -> std::io::Result<bool> {
     Ok(true)
 }
 
-/// Write `packaged` at `path` unless a file already exists there. Whether
-/// this call created it.
 pub(crate) fn install_at(path: &Path, packaged: &str) -> Result<bool> {
     refuse_user_config(path)?;
     if let Some(parent) = path.parent() {

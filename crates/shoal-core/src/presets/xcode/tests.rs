@@ -109,7 +109,6 @@ fn pruning_keeps_used_and_recent_checkouts() {
     let missing = cache.path().join("missing");
     assert!(prune_checkouts(&missing, &used, since).unwrap().is_empty());
 
-    // A symlink would lead the deletions outside the cache.
     let linked = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     fs::create_dir(outside.path().join("unused")).unwrap();

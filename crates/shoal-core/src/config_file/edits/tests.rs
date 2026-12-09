@@ -79,8 +79,6 @@ fn a_scoped_config_edit_sets_only_permissions_its_space_holds() {
     assert!(held(&[set("\"permissions\" . merge", "'direct'")]).is_err());
     assert!(held(&[set("modes.orchestrate.permissions.admin", "direct")]).is_err());
     assert!(held(&[set("modes.orchestrate.permissions", "{}")]).is_err());
-    // A trigger starts top-level spaces as the user, in any mode, so only a
-    // space holding triggers at direct changes one, within its permissions.
     assert!(held(&[set("triggers.nightly.mode", "orchestrate")]).is_err());
     assert!(held(&[set("triggers.nightly.task", "Check")]).is_err());
     let settings = Config::from_toml("[permissions]\ntriggers = 'direct'")

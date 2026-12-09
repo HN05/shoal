@@ -26,7 +26,6 @@ fn preset_job_variables_give_way_to_configured_ones() {
 
 #[test]
 fn the_xcode_preset_keeps_its_files_in_a_shared_cache() {
-    // A configured cache of the same tool name is the user's own.
     let root = tempfile::tempdir().unwrap();
     prepare_cache("xcode", root.path()).unwrap();
     assert!(fs::read_dir(root.path()).unwrap().next().is_none());
@@ -53,7 +52,6 @@ fn the_cargo_preset_runs_workspace_crates_through_its_wrappers() {
         assert!(root.path().join(wrapper).is_file());
         assert_eq!(env[variable], format!("{{cache.{CARGO_CACHE}}}/{wrapper}"));
     }
-    // A wrapper of the user's own in `[env]` replaces the clippy wrapper.
     let own = BTreeMap::from([("RUSTC_WRAPPER".to_owned(), "sccache".to_owned())]);
     assert_eq!(
         environment(&[Preset::Cargo], own)["RUSTC_WRAPPER"],

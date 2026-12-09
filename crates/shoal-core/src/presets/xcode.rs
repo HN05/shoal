@@ -1,9 +1,3 @@
-//! The `xcode` preset's files in its shared cache directories: an xcconfig
-//! that gives every workspace's `xcodebuild` one compilation cache, with
-//! the workspace and DerivedData paths mapped out of its keys, and an
-//! `xcodebuild` wrapper that shares Swift package checkouts between
-//! workspaces with the same `Package.resolved`, without which package
-//! builds miss the cache.
 use std::{
     collections::HashSet,
     fs,
@@ -16,22 +10,14 @@ use sha2::{Digest, Sha256};
 
 use super::write_if_changed;
 
-/// The xcconfig `XCODE_XCCONFIG_FILE` names, inside the files' cache
-/// directory.
 pub(crate) const XCCONFIG: &str = "shoal.xcconfig";
-/// The directory whose `xcodebuild` goes first on workspace processes' PATH.
 pub(crate) const BIN: &str = "bin";
-/// The directory of package checkouts, one per set of resolved pins,
-/// inside the data's cache directory.
 const PACKAGES: &str = "SourcePackages";
-/// The file that records a project's resolved package pins.
 pub const PINS: &str = "Package.resolved";
 
-/// Write the preset's files into `directory`, pointing them at the
-/// compilation cache and package checkouts in `data`, which emptying
-/// caches can delete while the files stay. Files whose content is current
-/// stay untouched, since Xcode rebuilds its build description when an
-/// xcconfig changes.
+/// Emptying caches can delete `data` while the files stay. Files whose
+/// content is current stay untouched, since Xcode rebuilds its build
+/// description when an xcconfig changes.
 pub(crate) fn prepare(directory: &Path, data: &Path) -> Result<()> {
     write_if_changed(&directory.join(XCCONFIG), &xcconfig(data), 0o644)?;
     fs::create_dir_all(directory.join(BIN))?;
@@ -64,15 +50,12 @@ CLANG_OTHER_PREFIX_MAPPINGS = $(inherited) $(SHOAL_PREFIX_MAPPINGS)
     )
 }
 
-/// The name of the package checkouts for a `Package.resolved` with this
-/// content, as the wrapper computes it.
+/// Must match the key the wrapper computes.
 pub fn checkouts_key(pins: &[u8]) -> String {
     hex::encode(&Sha256::digest(pins)[..8])
 }
 
-/// Delete the package checkouts in the cache `directory` whose key is not
-/// in `used` and that no build started since `unused_since`, returning the
-/// deleted checkouts. A build that resolves packages can rewrite its
+/// A build that resolves packages can rewrite its
 /// `Package.resolved` while it runs, so keys alone cannot show a checkout
 /// unused.
 pub fn prune_checkouts(

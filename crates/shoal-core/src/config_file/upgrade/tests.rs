@@ -25,7 +25,6 @@ fn the_hub_tables_auto_update_moves_to_the_machine_table() {
     );
     let alone = upgrade("[machine.hub]\nauto_update = false\n").unwrap();
     assert_eq!(alone, "[machine]\nauto_update = false\n");
-    // A value the machine table already sets wins.
     let both = upgrade("[machine]\nauto_update = true\n[machine.hub]\nauto_update = false\n");
     assert_eq!(both.unwrap(), "[machine]\nauto_update = true\n");
     assert_eq!(upgrade("[machine]\nauto_update = false\n"), None);

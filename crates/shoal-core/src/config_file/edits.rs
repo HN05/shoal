@@ -1,12 +1,11 @@
-//! Small, format-preserving edits shared by global and local config.
 use anyhow::{Context, Result, bail, ensure};
 use toml_edit::{DocumentMut, Item, Key, Table, Value};
 
 pub use shoal_protocol::config::edit::Change;
 use shoal_protocol::config::permissions::{Acting, PermissionKey, Permissions};
 
-/// Apply `changes` in order, so settings that are only valid together are
-/// validated once, after the last one.
+/// Settings that are only valid together are validated once, after the last
+/// change.
 pub(crate) fn apply(text: &str, changes: &[Change]) -> Result<String> {
     changes.iter().try_fold(text.to_owned(), |text, change| {
         edit(&text, &change.key, change.value.as_deref())
@@ -50,12 +49,6 @@ pub(crate) fn edit(text: &str, key: &str, value: Option<&str>) -> Result<String>
     Ok(document.to_string())
 }
 
-/// Refuse `changes` to a config file, made by a scoped process whose space
-/// holds `held`, where one sets a permission wider than it holds, a mode's
-/// or a trigger's, or removes one or a table of them, which would give the
-/// value below it that the process cannot check it holds, or changes a
-/// trigger without holding `triggers` at `direct`; it changes other keys
-/// freely. Keys and values read as [`edit`] reads them.
 pub fn ensure_permissions_held(changes: &[Change], held: &Permissions) -> Result<()> {
     for change in changes {
         let keys = Key::parse(&change.key).context("expected a TOML dotted key")?;
@@ -104,10 +97,8 @@ pub fn ensure_permissions_held(changes: &[Change], held: &Permissions) -> Result
     Ok(())
 }
 
-/// Refuse a change to the trigger `key` names by a scoped process whose
-/// space holds `held`, unless that holds `triggers` at `direct`: a trigger
-/// starts top-level spaces as the user, in whatever mode it names, beyond
-/// what the process's own space holds.
+/// A trigger starts top-level spaces as the user, in whatever mode it names,
+/// beyond what the process's own space holds.
 fn ensure_changes_triggers(key: &str, held: &Permissions) -> Result<()> {
     ensure!(
         held.acting(PermissionKey::Triggers) == Acting::Direct,
