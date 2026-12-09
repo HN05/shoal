@@ -7,7 +7,6 @@ fn the_slice_lies_below_the_users_service_manager() {
         manager_group(Some(terminal), 1000),
         "user.slice/user-1000.slice/user@1000.service"
     );
-    // A login session's processes lie outside the manager's group.
     let login = "0::/user.slice/user-1000.slice/session-3.scope\n";
     for own in [Some(login), None] {
         assert_eq!(
@@ -80,7 +79,6 @@ fn a_spaces_working_set_sums_the_scopes_named_for_it() {
         "shoal-0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0-1f2e.scope",
         5 << 30,
     );
-    // A scope whose processes have just ended holds nothing.
     std::fs::create_dir(
         slice
             .path()

@@ -1,5 +1,3 @@
-//! The Linux back end of process identity: processes, their lineage and
-//! their environments as `/proc` shows them.
 use super::{Identity, Image, Lineage, Listed, Runs};
 use anyhow::{Context, Result, ensure};
 use rustix::io::Errno;
@@ -23,7 +21,6 @@ pub(super) fn boot_session() -> Option<&'static String> {
     None
 }
 
-/// The boot `identity` was recorded in, which starts its birth.
 pub(super) fn recorded_boot(identity: &Identity) -> Option<&str> {
     identity.birth.split_once(':').map(|(boot, _)| boot)
 }
@@ -41,13 +38,10 @@ pub(super) fn lineage(pid: u32) -> Result<Option<Lineage>> {
     proc_lineage(pid, |owner| owner == rustix::process::geteuid().as_raw())
 }
 
-/// The lineage of `pid`, a setuid program this user started, whose records
-/// another user owns.
 pub(super) fn elevated_lineage(pid: u32) -> Result<Option<Lineage>> {
     proc_lineage(pid, |owner| owner != rustix::process::geteuid().as_raw())
 }
 
-/// The lineage of `pid` when `owned` accepts the owner of its records.
 fn proc_lineage(pid: u32, owned: impl Fn(u32) -> bool) -> Result<Option<Lineage>> {
     use std::os::unix::fs::MetadataExt;
     let path = format!("/proc/{pid}");
@@ -98,7 +92,6 @@ pub(super) fn working_directory(pid: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }
 
-/// The ID of the space whose work's scope `pid` runs in.
 pub(super) fn work_space(pid: u32) -> Option<String> {
     let groups = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
     crate::process::work_slice::scope_space(&groups).map(str::to_owned)
@@ -253,14 +246,11 @@ pub(super) fn environment(pid: u32) -> Result<Vec<Vec<u8>>> {
         .collect())
 }
 
-/// The arguments `pid` runs with, `None` once it has exited or for a kernel
-/// thread, which has none.
 pub(super) fn arguments(pid: u32) -> Option<Vec<Vec<u8>>> {
     let command_line = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
     Some(split_command_line(&command_line)).filter(|arguments| !arguments.is_empty())
 }
 
-/// The arguments of a `/proc/<pid>/cmdline` record, each terminated by a NUL.
 fn split_command_line(bytes: &[u8]) -> Vec<Vec<u8>> {
     let bytes = bytes.strip_suffix(&[0]).unwrap_or(bytes);
     if bytes.is_empty() {
@@ -279,8 +269,6 @@ pub(super) fn elapsed(pid: u32) -> Result<Option<Duration>> {
     Ok(Some(elapsed_since(started, ticks_per_second()?, uptime)))
 }
 
-/// How long a process started `started` clock ticks after boot has run at
-/// `uptime`.
 fn elapsed_since(started: u64, ticks_per_second: u64, uptime: Duration) -> Duration {
     let nanoseconds = u128::from(started) * 1_000_000_000 / u128::from(ticks_per_second);
     uptime.saturating_sub(Duration::from_nanos(
@@ -317,8 +305,6 @@ fn terminal_device(tty_nr: u32) -> Option<PathBuf> {
     }
 }
 
-/// The foreground process group of `pid`'s controlling terminal, `None`
-/// without one.
 pub(super) fn foreground_group(pid: u32) -> Result<Option<u32>> {
     let Some(fields) = live_stat(pid)? else {
         return Ok(None);
@@ -329,7 +315,6 @@ pub(super) fn foreground_group(pid: u32) -> Result<Option<u32>> {
     Ok(u32::try_from(group).ok().filter(|group| *group > 0))
 }
 
-/// The `stat` fields of `pid`, from its state on, `None` once it has exited.
 fn live_stat(pid: u32) -> Result<Option<Vec<String>>> {
     let Some(stat) = read_process_stat(&format!("/proc/{pid}/stat"))? else {
         return Ok(None);
@@ -342,7 +327,6 @@ fn live_stat(pid: u32) -> Result<Option<Vec<String>>> {
     Ok(Some(fields.into_iter().map(str::to_owned).collect()))
 }
 
-/// The clock ticks per second that `/proc` counts times in.
 pub(in crate::process) fn ticks_per_second() -> Result<u64> {
     let ticks = rustix::param::clock_ticks_per_second();
     ensure!(ticks > 0, "invalid clock tick rate");
@@ -411,7 +395,6 @@ pub(super) fn born_not_before(
             .is_none_or(|(a, b)| a >= b)
 }
 
-/// `identity` as recorded in `boot`, which starts its birth.
 #[cfg(any(test, feature = "test-support"))]
 pub(super) fn recorded_in(identity: Identity, boot: &str) -> Identity {
     let start = identity

@@ -37,7 +37,6 @@ fn a_command_starts_at_the_last_score() {
 fn a_score_is_written_only_where_it_changes() {
     let pid = std::process::id();
     let own = read(pid).unwrap();
-    // Raising a score needs no privilege.
     assert!(!set(pid, own).unwrap());
     let raised = own.max(LAST) + 1;
     if raised > 1000 {

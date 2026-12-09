@@ -1,8 +1,6 @@
-//! Reads of macOS's kernel values by their `sysctl` names.
 use anyhow::{Context, Result, ensure};
 use std::ffi::CStr;
 
-/// The value the kernel keeps under `name` as a `T`.
 pub(crate) fn read<T: Default>(name: &CStr) -> Result<T> {
     let mut value = T::default();
     let mut size = std::mem::size_of::<T>();

@@ -138,7 +138,6 @@ async fn children_of_an_orphaned_group_member_are_owned_with_a_live_leader() -> 
     stdout.read_line(&mut line).await?;
     let child = capture(line.trim().parse()?)?.context("child outside the group")?;
     let member = parent(child.pid).context("orphaned group member")?;
-    // The subshell that started the member exits on its own.
     while parent(member).and_then(parent) == Some(identity.pid) {
         tokio::task::yield_now().await;
     }
@@ -275,7 +274,6 @@ fn observed(pid: u32, parent: u32, adopted: bool, evidence: Evidence) -> (u32, O
     (pid, Observed { lineage, evidence })
 }
 
-/// `observed` with the unique IDs of the process and its parent.
 fn unique((pid, mut process): (u32, Observed), unique: u64, parent: u64) -> (u32, Observed) {
     process.lineage.unique = Some(unique);
     process.lineage.parent = Some(parent);
@@ -329,17 +327,13 @@ fn a_hidden_environment_takes_the_attribution_of_the_nearest_ancestor_that_tells
     let inventory = inventory(
         &owners,
         [
-            // A shell and its job under a marked agent.
             observed(10, 9, false, marked("execution")),
             observed(11, 10, false, Hidden),
             observed(12, 11, false, Hidden),
-            // A shell under an unmarked terminal.
             observed(20, 1, false, Unmarked),
             observed(21, 20, false, Hidden),
-            // A job launchd adopted after its shell exited, and its child.
             observed(31, 1, true, Hidden),
             observed(32, 31, false, Hidden),
-            // A job launchd started.
             observed(30, 1, false, Hidden),
             // A shell whose listed parent exited before it was observed.
             // Above every system's highest PID, so no process has it.
@@ -348,7 +342,6 @@ fn a_hidden_environment_takes_the_attribution_of_the_nearest_ancestor_that_tells
             // marked process.
             observed(51, 60, false, Hidden),
             observed(60, 9, false, marked("execution")),
-            // A shell whose live parent is missing from the inventory.
             observed(u32::MAX >> 1, unlisted.id(), false, Hidden),
         ],
     );
@@ -374,7 +367,6 @@ fn an_orphan_takes_the_owner_remembered_for_it_or_its_exited_parent() -> Result<
     use Evidence::Hidden;
     let owners = owners::Owners::default();
     let ids = HashSet::from(["execution".to_owned()]);
-    // An agent's shell and its job, while the agent lives.
     inventory(
         &owners,
         [
@@ -384,8 +376,6 @@ fn an_orphan_takes_the_owner_remembered_for_it_or_its_exited_parent() -> Result<
         ],
     )
     .attribute(Marker::Execution, &ids)?;
-    // The agent and its shell exited and launchd adopted what the shell
-    // started: the job, another job no inventory saw, and an unrelated one.
     let later = inventory(
         &owners,
         [
@@ -417,15 +407,12 @@ fn owners_are_forgotten_once_no_live_process_names_them() -> Result<()> {
     )
     .attribute(Marker::Execution, &ids)?;
     assert_eq!(owners.len(), 3);
-    // The next inventories see only the adopted job, which names itself and
-    // its exited shell; the agent goes after the second.
     let adopted = || inventory(&owners, [unique(observed(12, 1, true, Hidden), 102, 101)]);
     adopted().attribute(Marker::Execution, &ids)?;
     assert!(owners.recall(100).is_some());
     adopted().attribute(Marker::Execution, &ids)?;
     assert_eq!(owners.len(), 2);
     assert!(owners.recall(100).is_none());
-    // Once the job has exited too, nothing can name them again.
     inventory(&owners, []).attribute(Marker::Execution, &ids)?;
     inventory(&owners, []).attribute(Marker::Execution, &ids)?;
     assert_eq!(owners.len(), 0);
@@ -485,8 +472,6 @@ fn a_live_parent_is_judged_by_its_reading_not_its_remembered_owner() -> Result<(
         [unique(observed(10, 9, false, marked("execution")), 100, 90)],
     )
     .attribute(Marker::Execution, &ids)?;
-    // The parent replaced its image without the marker and started a child
-    // whose environment cannot be read.
     let later = inventory(
         &owners,
         [
@@ -562,7 +547,6 @@ async fn a_job_stays_owned_after_its_shell_and_agent_exit() -> Result<()> {
 #[test]
 #[ignore = "helper agent launched by ownership test"]
 fn marked_parent_of_a_shell_job() {
-    // The shell prints its PID and its job's, then waits for the job.
     let mut shell = std::process::Command::new("/bin/sh")
         .args(["-c", "sleep 300 </dev/null & echo $$ $!; wait"])
         .spawn()
@@ -591,7 +575,6 @@ fn a_hidden_environment_takes_its_attribution_through_a_setuid_parent() -> Resul
     let shell = || {
         let (pid, mut shell) =
             observed(u32::MAX >> 1, elevated.lineage.identity.pid, false, Hidden);
-        // Started after the setuid program, as its child.
         shell.lineage.identity.birth = format!("{}:0", u32::MAX);
         (pid, shell)
     };
@@ -616,7 +599,6 @@ fn a_hidden_environment_takes_its_attribution_through_a_setuid_parent() -> Resul
         |inventory: Inventory| describe(inventory.resolve(u32::MAX >> 1, &mut HashMap::new()));
     assert_eq!(resolve(starter(Unmarked)), "foreign");
     assert_eq!(resolve(starter(marked("execution"))), "owned by execution");
-    // The setuid program is never reported itself.
     let scan = starter(marked("execution"))
         .attribute(Marker::Execution, &HashSet::from(["execution".to_owned()]))?;
     assert!(scan.unreadable.is_empty());
@@ -685,9 +667,7 @@ fn exited_children_stay_unreaped_until_waited_for() -> Result<()> {
 fn observe_unreaped_child(child: &mut std::process::Child) -> Result<Identity> {
     let identity = capture(child.id())?.context("identify live child")?;
     ensure!(!unreaped(&identity)?, "live child reported as unreaped");
-    // Closing its input ends the shell; nothing waits for it yet.
     drop(child.stdin.take());
-    // A hang guard well past any exit.
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     while !unreaped(&identity)? {
         ensure!(std::time::Instant::now() < deadline, "child never exited");
@@ -717,7 +697,6 @@ fn listings_show_live_processes_with_group_and_parent_but_no_zombies() -> Result
         .process_group(0)
         .spawn()?;
     let listed = list_unreaped_child(&mut child);
-    // Close and reap even if a listing failed.
     drop(child.stdin.take());
     child.wait()?;
     let (live, own, exited) = listed?;
@@ -729,8 +708,6 @@ fn listings_show_live_processes_with_group_and_parent_but_no_zombies() -> Result
     Ok(())
 }
 
-/// The same-user listing and inventory PIDs while `child` runs, then the
-/// listing once it exited unreaped.
 #[expect(clippy::type_complexity, reason = "three listings a single test reads")]
 fn list_unreaped_child(
     child: &mut std::process::Child,
@@ -944,7 +921,6 @@ async fn discovers_marked_processes_and_rejects_changed_identity() {
 #[tokio::test]
 async fn a_group_stays_alive_while_a_member_outlives_its_leader() -> Result<()> {
     use std::os::unix::process::CommandExt as _;
-    // The leader starts a member in its group, reports its PID and exits.
     let leader = std::process::Command::new("sh")
         .args(["-c", "sleep 30 >/dev/null & echo $!"])
         .env_clear()
@@ -958,8 +934,6 @@ async fn a_group_stays_alive_while_a_member_outlives_its_leader() -> Result<()> 
     let member = crate::process::pid(member).context("the member's ID names a process")?;
     kill_process(member, Signal::KILL)?;
     assert!(alive?, "the member keeps the group alive");
-    // A hang guard well past the member's exit; whichever process adopts
-    // orphans reaps it.
     tokio::time::timeout(Duration::from_secs(60), group_exited(group)).await??;
     assert!(!group_alive(group).await?);
     Ok(())
@@ -989,7 +963,6 @@ async fn an_unreaped_leader_does_not_keep_its_group_alive() -> Result<()> {
 fn children_include_those_that_exited_unreaped() -> Result<()> {
     let mut running = std::process::Command::new("sleep").arg("60").spawn()?;
     let mut exited = std::process::Command::new("true").spawn()?;
-    // Wait for its exit, leaving it a zombie until the wait below.
     let pid = crate::process::pid(exited.id()).context("the child's ID names a process")?;
     rustix::process::waitid(
         WaitId::Pid(pid),

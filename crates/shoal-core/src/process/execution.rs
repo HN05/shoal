@@ -160,8 +160,6 @@ impl Processes {
     }
 }
 
-/// The processes of `scan` carrying the marker of `execution`, short of
-/// those that `agents` tell belong to another execution's agent.
 fn marked<'a>(
     execution: &'a Execution,
     scan: &'a process::Scan,

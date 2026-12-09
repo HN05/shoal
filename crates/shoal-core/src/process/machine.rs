@@ -1,12 +1,7 @@
-//! This machine's identity, which tells an import whether it runs where the
-//! export was made, and its name.
-
-/// The machine's hardware or installation ID; `None` when it has none.
 pub fn id() -> Option<String> {
     platform_id().filter(|id| !id.is_empty())
 }
 
-/// The machine's host name.
 pub fn hostname() -> String {
     let name = rustix::system::uname();
     String::from_utf8_lossy(name.nodename().to_bytes()).into_owned()

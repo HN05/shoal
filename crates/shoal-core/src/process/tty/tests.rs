@@ -27,8 +27,6 @@ fn a_missing_terminal_has_no_mode() {
     assert_eq!(canonical(Path::new("/dev/shoal-no-such-tty")), None);
 }
 
-/// A `sleep` that leads a session of its own, controlling `terminal` when
-/// one is given.
 fn session_leader(terminal: Option<&File>) -> std::process::Child {
     use std::os::unix::process::CommandExt;
     let mut command = std::process::Command::new("sleep");

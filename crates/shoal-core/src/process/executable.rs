@@ -1,5 +1,3 @@
-//! The executable this process runs, and the path it was started through,
-//! including the path a process this one replaced handed it.
 use std::{
     ffi::{OsStr, OsString},
     fs, io,
@@ -12,7 +10,6 @@ use crate::{
     fsutil::{FileIdentity, executables::is_executable},
 };
 
-/// The path a process was started through, and the file there at the time.
 #[derive(Debug, Clone)]
 pub struct Invoked {
     pub(crate) path: PathBuf,
@@ -20,7 +17,6 @@ pub struct Invoked {
 }
 
 impl Invoked {
-    /// `path`, with the file there now.
     pub fn at(path: PathBuf) -> Self {
         let identity = FileIdentity::of(&path).ok();
         Self { path, identity }
@@ -47,8 +43,6 @@ impl Invoked {
     }
 }
 
-/// How this process was started: through the path the process it replaced
-/// handed it, if any, and with the `PATH` that finds a program by its name.
 struct Started {
     handed: Option<Invoked>,
     search_path: std::ffi::OsString,
@@ -56,8 +50,6 @@ struct Started {
 
 static INHERITED: OnceLock<Started> = OnceLock::new();
 
-/// Keep how `env`, the environment this process inherited, says it was
-/// started.
 pub(crate) fn take_inherited(env: &Environment) {
     let handed = env.var_os(env::RELEASE_INVOKED).map(|path| Invoked {
         path: path.into(),
@@ -71,7 +63,6 @@ pub(crate) fn take_inherited(env: &Environment) {
     });
 }
 
-/// The path the process this one replaced was started through.
 pub(crate) fn inherited() -> Option<&'static Invoked> {
     INHERITED.get()?.handed.as_ref()
 }

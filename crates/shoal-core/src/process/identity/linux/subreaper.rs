@@ -23,8 +23,6 @@ enum Adopter {
 }
 
 impl Subreaper {
-    /// The PID of the subreaper that adopts this process's orphans, or
-    /// `None` when init adopts them.
     pub(in crate::process::identity) async fn current(&self) -> Result<Option<u32>> {
         let found = self
             .0
@@ -47,8 +45,6 @@ impl Subreaper {
 }
 
 impl Adopter {
-    /// Whether orphans still go to it: init for good, a subreaper while it
-    /// lives.
     fn adopts(&self) -> Result<bool> {
         Ok(match self {
             Adopter::Init => true,
@@ -57,7 +53,6 @@ impl Adopter {
     }
 }
 
-/// Orphan a process, read which process adopted it, and stop it.
 async fn probe() -> Result<Adopter> {
     let mut command = tokio::process::Command::new("sh");
     crate::env::hand_down(command.as_std_mut());
@@ -84,7 +79,6 @@ async fn probe() -> Result<Adopter> {
     Ok(Adopter::Subreaper(subreaper))
 }
 
-/// The identity of the live process `pid`, whichever user runs it.
 fn identify(pid: u32) -> Result<Option<Identity>> {
     Ok(proc_lineage(pid, |_| true)?.map(|lineage| lineage.identity))
 }

@@ -1,6 +1,3 @@
-//! What each tier gets of the machine, as `docs/design/protection.md` says:
-//! its control group's weight on Linux, and the nice value and I/O priority
-//! its commands start at on every platform.
 use shoal_protocol::executions::Tier;
 
 /// The CPU and I/O weight of `tier`'s control group on Linux, against its
@@ -62,7 +59,6 @@ mod ioprio {
     pub(super) const CLASS_SHIFT: c_int = 13;
     pub(super) const CLASS_BEST_EFFORT: c_int = 2;
     pub(super) const CLASS_IDLE: c_int = 3;
-    /// The best-effort class's lowest level.
     pub(super) const LOWEST: c_int = 7;
 }
 

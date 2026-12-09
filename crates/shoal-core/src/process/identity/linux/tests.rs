@@ -120,7 +120,6 @@ fn tty_nr_names_pseudo_terminals_and_consoles() {
         terminal_device(tty_nr(4, 1)),
         Some(PathBuf::from("/dev/tty1"))
     );
-    // A serial port, the console and no terminal at all.
     assert_eq!(terminal_device(tty_nr(4, 64)), None);
     assert_eq!(terminal_device(tty_nr(5, 1)), None);
     assert_eq!(terminal_device(0), None);

@@ -235,7 +235,6 @@ async fn only_marked_processes_outside_the_group_run_outside_it() {
         &none
     ));
 
-    // An agent hook waiting for the next update does no work.
     let mut hook = crate::test_support::spawn_marked_child(
         crate::test_support::marked_child()
             .env(crate::env::WAITING_HOOK, "1")
@@ -254,8 +253,6 @@ async fn only_marked_processes_outside_the_group_run_outside_it() {
     hook.wait().await.unwrap();
 }
 
-/// The agent wrapper a test starts in a process group of its own, as an
-/// agent's, and the process it runs in the background.
 async fn agent_wrapper(script: &str) -> anyhow::Result<(tokio::process::Child, Vec<u32>)> {
     use anyhow::Context;
     use tokio::io::AsyncBufReadExt;
@@ -275,8 +272,6 @@ async fn agent_wrapper(script: &str) -> anyhow::Result<(tokio::process::Child, V
     Ok((wrapper, pids))
 }
 
-/// An execution of `id` with `wrapper`, outside whose process group its
-/// tests' processes run.
 fn agent_execution(id: &str, wrapper: Option<process::Identity>) -> Execution {
     Execution {
         narrowing: Default::default(),
@@ -294,7 +289,6 @@ fn agent_execution(id: &str, wrapper: Option<process::Identity>) -> Execution {
     }
 }
 
-/// A scan that finds `process` carrying the marker of `owner`.
 fn marked_by(owner: &str, process: &process::Identity) -> process::Scan {
     process::Scan {
         processes: vec![process::OwnedProcess {

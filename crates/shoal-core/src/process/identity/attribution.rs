@@ -1,6 +1,3 @@
-//! Attributing every process this user runs to the execution, workspace,
-//! chat or one-shot run that owns it, by its own environment, its
-//! ancestors' or what earlier inventories remember.
 use super::{
     Identity, Inventories, Lineage, MAX_ANCESTRY, Runs, alive, listed,
     marks::{Evidence, Marker, Marks, Observed, observe, observe_elevated},
@@ -38,7 +35,6 @@ impl<Owner> Default for Scan<Owner> {
     }
 }
 
-/// A live process no environment or ancestor attributes.
 #[derive(Debug, Clone)]
 pub struct Unattributed {
     pub(crate) identity: Identity,
@@ -58,13 +54,10 @@ impl Unattributed {
 }
 
 impl Inventories {
-    /// Live same-user processes carrying one of the execution markers `ids`.
     pub async fn scan(&self, ids: HashSet<ExecutionId>) -> Result<Scan> {
         self.scan_marked(Marker::Execution, ids).await
     }
 
-    /// Live same-user processes carrying one of the execution markers
-    /// `ids`, each paired with the execution it carries.
     pub async fn scan_executions(
         &self,
         ids: HashSet<ExecutionId>,
@@ -99,8 +92,6 @@ impl Inventories {
         Ok(scan.processes.into_iter().map(|p| p.identity).collect())
     }
 
-    /// Inventory processes whose environment sets `marker` to one of `ids`;
-    /// each match records the value it carries.
     pub(super) async fn scan_marked<Owner: Marked>(
         &self,
         marker: Marker,
@@ -113,9 +104,6 @@ impl Inventories {
             .await
     }
 
-    /// Observe every process this user runs, consulting and updating what
-    /// earlier inventories remember, and `read` the inventory off the async
-    /// runtime.
     pub(super) async fn inventory<T: Send + 'static>(
         &self,
         read: impl FnOnce(&Inventory<'_>) -> Result<T> + Send + 'static,
@@ -147,8 +135,6 @@ impl Inventories {
     }
 }
 
-/// An owner a marker names by its text: an execution, a space or a one-shot
-/// run.
 pub(super) trait Marked:
     Clone + Eq + std::hash::Hash + std::borrow::Borrow<str> + Send + Sync + 'static
 {
@@ -159,9 +145,7 @@ impl<Owner> Marked for Owner where
 {
 }
 
-/// The processes an inventory observes, other than init and the daemon.
 pub(super) struct Listing {
-    /// Processes running as this user.
     pub(super) own: Vec<u32>,
     /// Setuid programs this user started, such as `login`, which run as
     /// another user.
@@ -217,14 +201,11 @@ pub(crate) async fn stays_unattributed(
 pub(super) enum Attribution {
     Owned(Marks),
     Foreign,
-    /// What an earlier inventory told about it or its exited parent.
     Remembered(owners::Evidence),
     /// Its owner cannot be told; the identity heads the processes it covers.
     Unknown(Identity),
 }
 
-/// The inventoried processes still alive to observe, with the owners earlier
-/// inventories remember.
 pub(super) struct Inventory<'a> {
     pub(super) observed: HashMap<u32, Observed>,
     pub(super) owners: &'a owners::Owners,
@@ -244,8 +225,6 @@ impl<'a> Inventory<'a> {
         }
     }
 
-    /// Collect the scan of the observed processes whose `marker` is one of
-    /// `ids`, checking that owned processes still live.
     pub(super) fn attribute<Owner: Marked>(
         &self,
         marker: Marker,
@@ -298,8 +277,6 @@ impl<'a> Inventory<'a> {
         found
     }
 
-    /// What `attribution` tells about the owner of `process`, or the head of
-    /// the processes it leaves unknown.
     fn evidence(
         &self,
         attribution: Attribution,
@@ -324,7 +301,6 @@ impl<'a> Inventory<'a> {
         evidence.direct.then_some(Attribution::Remembered(evidence))
     }
 
-    /// The unique IDs observed processes name as their own or their parent's.
     fn named(&self) -> HashSet<u64> {
         self.observed
             .values()

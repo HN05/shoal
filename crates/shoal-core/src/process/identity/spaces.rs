@@ -1,8 +1,8 @@
 //! The processes of each space, a workspace or chat, that Shoal does not
 //! track: those carrying its identity, and its leftovers, detached processes
 //! tied to it, as by running in the scope of its work, with every process
-//! they started. A process a tracked one
-//! started, or one that started a tracked one, belongs to that one instead.
+//! they started. A process a tracked one started, or one that started a
+//! tracked one, belongs to that one instead.
 use super::{
     Identity, Inventories, Lineage, MAX_ANCESTRY,
     attribution::Inventory,
@@ -19,7 +19,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// What ties processes to a space.
 #[derive(Debug, Clone)]
 pub struct Space {
     pub id: SpaceId,
@@ -43,9 +42,6 @@ impl Space {
         }
     }
 
-    /// Whether a process working in `directory`, running `program` and in
-    /// the scope of the work of the space `scope` is tied to the space by
-    /// where it runs.
     fn places(
         &self,
         directory: Option<&Path>,
@@ -64,11 +60,9 @@ impl Space {
     }
 }
 
-/// A process of a space that Shoal does not track.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Untracked {
     pub identity: Identity,
-    /// Its working directory when it was found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directory: Option<PathBuf>,
     /// It left what started it behind, so only a stop ends it.
@@ -106,7 +100,6 @@ impl Inventories {
     }
 }
 
-/// What one inventory tells about the processes this user runs.
 struct Survey<'a> {
     /// Every listed process, so ancestry passes through setuid programs.
     lineages: HashMap<u32, &'a Lineage>,
@@ -115,9 +108,7 @@ struct Survey<'a> {
     marks: HashMap<u32, Marks>,
     directories: HashMap<u32, PathBuf>,
     programs: HashMap<u32, PathBuf>,
-    /// The space whose work's scope each process runs in.
     scopes: HashMap<u32, String>,
-    /// Processes of tracked ones, and terminal servers.
     excluded: HashSet<u32>,
 }
 
@@ -163,8 +154,6 @@ impl<'a> Survey<'a> {
         survey
     }
 
-    /// The processes of `tracked`, those they started, those that started
-    /// them, and terminal servers.
     fn excluded(&self, tracked: &[Identity]) -> HashSet<u32> {
         let (listed, unlisted): (Vec<&Identity>, Vec<&Identity>) =
             tracked.iter().partition(|identity| {
@@ -223,7 +212,6 @@ impl<'a> Survey<'a> {
         chain
     }
 
-    /// The space's processes carrying its identity, and its leftovers.
     fn untracked(&self, space: &Space) -> Vec<Untracked> {
         let candidates = || {
             self.own

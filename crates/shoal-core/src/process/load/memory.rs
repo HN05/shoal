@@ -28,16 +28,12 @@ impl Memory {
     }
 }
 
-/// Where overload protection acts on memory, in percent: the share of memory
-/// in use, and on Linux the share of time tasks stall waiting for memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct MemoryLevel {
     pub(crate) used_percent: u8,
     pub(crate) stall_percent: u8,
 }
 
-/// The memory levels at which overload protection stops work, warns agents
-/// and lets stopped agents recover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MemoryLevels {
     pub(crate) stop: MemoryLevel,
@@ -45,7 +41,6 @@ pub struct MemoryLevels {
     pub(crate) recovery: MemoryLevel,
 }
 
-/// How one memory reading stands against [`MemoryLevels`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MemoryPressure {
     /// Memory in use is past its stop level, or macOS reports critical
@@ -54,9 +49,7 @@ pub struct MemoryPressure {
     /// Every task stalls on memory past its stop level, which stops work
     /// once it has held.
     pub stalled: bool,
-    /// Past a warning level.
     pub warning: bool,
-    /// Below every recovery level.
     pub safe: bool,
 }
 
@@ -73,30 +66,20 @@ impl MemoryPressure {
     }
 }
 
-/// One reading of the machine's memory and its pressure, with Shoal's
-/// work's against the user's limit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MemoryReading {
     pub memory: Memory,
     /// The machine's swap, disk and zram together, as `total` and what is
     /// free of it; none without swap, or off Linux. No level reads it.
     pub swap: Option<Memory>,
-    /// The machine's stall; none without pressure stall information.
     pub stall: Option<Stall>,
-    /// The pages swapped in since boot; none off Linux, or where the
-    /// kernel does not count them.
     pub swap_ins: Option<u64>,
-    /// Shoal's work against the user's limit; none without a limit.
     pub work: Option<WorkMemory>,
-    /// The machine's and the work's together.
     pub pressure: MemoryPressure,
 }
 
-/// Shoal's work's memory against the user's limit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WorkMemory {
-    /// The limit as `total` and what the work leaves of it, with the work
-    /// slice's stall where the kernel reports it.
     Read {
         memory: Memory,
         stall: Option<Stall>,
@@ -141,7 +124,6 @@ pub fn memory(
     })
 }
 
-/// Read RAM and swap in use, and the stall where the kernel reports it.
 #[cfg(target_os = "linux")]
 fn machine(levels: &MemoryLevels) -> Result<MemoryReading> {
     let text = std::fs::read_to_string("/proc/meminfo").context("read memory availability")?;
@@ -157,14 +139,12 @@ fn machine(levels: &MemoryLevels) -> Result<MemoryReading> {
     })
 }
 
-/// The machine's RAM in bytes, without swap.
 #[cfg(target_os = "linux")]
 pub fn ram() -> Result<u64> {
     let text = std::fs::read_to_string("/proc/meminfo").context("read memory availability")?;
     meminfo_bytes(&text, "MemTotal:")
 }
 
-/// The bytes the line `name` of `/proc/meminfo`'s `text` reports.
 #[cfg(any(target_os = "linux", test))]
 fn meminfo_bytes(text: &str, name: &str) -> Result<u64> {
     let line = text
@@ -230,7 +210,6 @@ fn read_swaps() -> Result<String> {
     }
 }
 
-/// The total and available RAM that `/proc/meminfo`'s `meminfo` reports.
 /// `MemAvailable` counts reclaimable cache as free.
 #[cfg(any(target_os = "linux", test))]
 fn linux_memory(meminfo: &str) -> Result<Memory> {
@@ -268,7 +247,6 @@ fn read_swap_ins() -> Option<u64> {
     vmstat_swap_ins(&text)
 }
 
-/// The `pswpin` count of `/proc/vmstat`'s `text`.
 #[cfg(any(target_os = "linux", test))]
 fn vmstat_swap_ins(text: &str) -> Option<u64> {
     text.lines()
@@ -278,9 +256,6 @@ fn vmstat_swap_ins(text: &str) -> Option<u64> {
         .ok()
 }
 
-/// The pages swapped in per second between two counts of them, `previous`
-/// and `current`, taken `elapsed` apart: none for a count that fell, as
-/// after a counter reset, or for no time between them.
 pub fn swap_in_rate(previous: u64, current: u64, elapsed: std::time::Duration) -> Option<f64> {
     let pages = current.checked_sub(previous)?;
     let seconds = elapsed.as_secs_f64();
@@ -292,7 +267,6 @@ pub fn swap_in_rate(previous: u64, current: u64, elapsed: std::time::Duration) -
 #[cfg(any(target_os = "linux", test))]
 fn disk_swap_free_in(text: &str) -> Result<u64> {
     let mut free = 0u64;
-    // The first line names the columns.
     for line in text.lines().skip(1).filter(|line| !line.trim().is_empty()) {
         let mut fields = line.split_whitespace();
         let (Some(name), Some(_kind), Some(size), Some(used)) =
@@ -316,7 +290,6 @@ fn disk_swap_free_in(text: &str) -> Result<u64> {
     Ok(free)
 }
 
-/// Whether the swap `name` is a zram device, `/dev/zram0` and on.
 #[cfg(any(target_os = "linux", test))]
 fn is_zram(name: &str) -> bool {
     name.strip_prefix("/dev/zram")
@@ -333,7 +306,6 @@ pub struct Stall {
     pub full_avg10: f64,
 }
 
-/// The stall `/proc/pressure/memory`'s `text` reports.
 #[cfg(any(target_os = "linux", test))]
 fn linux_stall(text: &str) -> Result<Stall> {
     let averages = |kind: &str| -> Result<[f64; 2]> {
@@ -364,8 +336,6 @@ fn linux_stall(text: &str) -> Result<Stall> {
     })
 }
 
-/// How `memory` and `stall`, `None` without PSI, stand against `levels`:
-/// either signal past its level counts.
 fn pressure(memory: Memory, stall: Option<Stall>, levels: &MemoryLevels) -> MemoryPressure {
     let stalled = |average: fn(&Stall) -> f64, percent: u8| {
         stall.is_some_and(|stall| average(&stall) >= f64::from(percent))

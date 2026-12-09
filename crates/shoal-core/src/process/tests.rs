@@ -48,8 +48,6 @@ async fn one_listing_scans_once_for_every_directory() {
     child.kill().await.unwrap();
 }
 
-/// A Git command run in `root` that waits for its input, which the caller
-/// holds.
 fn waiting_git(root: &Path) -> tokio::process::Child {
     Command::new("git")
         .args(["hash-object", "--stdin"])

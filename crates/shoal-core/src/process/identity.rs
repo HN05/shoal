@@ -61,8 +61,6 @@ fn find_nul(bytes: &[u8]) -> Option<usize> {
     (!found.is_null()).then(|| found as usize - bytes.as_ptr() as usize)
 }
 
-/// Whether `process` is an agent hook waiting for the next update, which
-/// waits rather than works.
 pub(crate) fn waiting_hook(process: &Identity) -> bool {
     started_with(process, crate::env::WAITING_HOOK)
 }
@@ -70,7 +68,6 @@ pub(crate) fn waiting_hook(process: &Identity) -> bool {
 /// Deeper chains are not plausible process trees; stop rather than loop.
 const MAX_ANCESTRY: usize = 64;
 
-/// Operations on the client type [`Identity`] that only the `shoal` command uses.
 pub trait IdentityExt {
     /// The unique ID that live processes' parent links can name: one recorded
     /// in this boot.
@@ -151,8 +148,6 @@ fn lineage(pid: u32) -> Result<Option<Lineage>> {
     platform::lineage(pid)
 }
 
-/// This process's children, those that exited and wait to be reaped
-/// included.
 pub(crate) fn children() -> Result<Vec<u32>> {
     platform::children(std::process::id())
 }
@@ -190,8 +185,6 @@ pub fn alive(identity: &Identity) -> Result<bool> {
     Ok(capture(identity.pid)?.as_ref() == Some(identity))
 }
 
-/// The parent of the live process `identity` names, `None` once it has
-/// exited.
 pub fn parent_of(identity: &Identity) -> Option<u32> {
     if !alive(identity).unwrap_or(false) {
         return None;
@@ -199,8 +192,6 @@ pub fn parent_of(identity: &Identity) -> Option<u32> {
     platform::parent(identity.pid)
 }
 
-/// The child of this process that the process `pid` is or descends from,
-/// `None` when it descends from none or exits meanwhile.
 pub(super) fn own_child_above(pid: u32) -> Option<u32> {
     let this = std::process::id();
     let mut current = pid;
@@ -217,7 +208,6 @@ pub(super) fn own_child_above(pid: u32) -> Option<u32> {
     None
 }
 
-/// Wait until every process of `targets` has exited, or `deadline` passes.
 pub(crate) async fn exited_by(targets: &[Identity], deadline: tokio::time::Instant) {
     while tokio::time::Instant::now() < deadline
         && targets.iter().any(|process| alive(process).unwrap_or(true))
@@ -226,8 +216,6 @@ pub(crate) async fn exited_by(targets: &[Identity], deadline: tokio::time::Insta
     }
 }
 
-/// The process group of the live process `identity` names, `None` once it
-/// has exited.
 pub fn group_of(identity: &Identity) -> Option<u32> {
     if !alive(identity).unwrap_or(false) {
         return None;
@@ -264,8 +252,6 @@ pub fn signal(identity: &Identity, signal: Signal) -> Result<()> {
     Ok(())
 }
 
-/// Whether `lineage` is detached, or the parent `among` finds for its PID is
-/// the process it was forked from and descends from a detached one.
 fn descends_from_detached<'a>(
     lineage: &'a Lineage,
     among: impl Fn(u32) -> Option<&'a Lineage>,
@@ -323,7 +309,6 @@ fn listed() -> Result<Vec<Listed>> {
     listed.retain(|process| process.pid > 1 && process.pid != std::process::id());
     Ok(listed)
 }
-/// The live processes of the process group `group`, as identified now.
 pub fn group_processes(group: u32) -> Result<Vec<Identity>> {
     let members = platform::group_members(group)?;
     Ok((members.into_iter())
@@ -331,16 +316,12 @@ pub fn group_processes(group: u32) -> Result<Vec<Identity>> {
         .collect())
 }
 
-/// `root` and this user's live processes below it, as identified now; none
-/// once `root` has ended.
 pub fn tree_processes(root: u32) -> Result<Vec<Identity>> {
     Ok((tree(root)?.into_iter())
         .filter_map(|pid| capture(pid).ok().flatten())
         .collect())
 }
 
-/// `root` and this user's live processes below it, from one listing; none
-/// once `root` has ended.
 pub(crate) fn tree(root: u32) -> Result<HashSet<u32>> {
     let rows = list_same_user()?;
     if !rows.iter().any(|(pid, _, _)| *pid == root) {
@@ -349,8 +330,6 @@ pub(crate) fn tree(root: u32) -> Result<HashSet<u32>> {
     Ok(descendants(HashSet::from([root]), &rows))
 }
 
-/// Whether the live process `identity` works inside `directory`. One whose
-/// working directory cannot be read, or that has exited, does not.
 pub(crate) fn works_in(identity: &Identity, directory: &std::path::Path) -> Result<bool> {
     let Some(working) = platform::working_directory(identity.pid) else {
         return Ok(false);
@@ -368,12 +347,10 @@ enum Image {
         expect(dead_code, reason = "macOS never constructs it")
     )]
     Loading,
-    /// Exiting or a kernel thread: it runs no more user code.
     Ended,
 }
 
 pub(crate) trait IdentityAge {
-    /// A process born before the wrapper cannot be one of its descendants.
     fn not_older_than(&self, wrapper: &Identity) -> bool;
 }
 
@@ -481,15 +458,12 @@ pub(crate) async fn related(
     Ok((lineage, candidates))
 }
 
-/// Same-user processes other than init and the daemon, as (PID, process
-/// group, parent PID).
 async fn same_user_processes() -> Result<Vec<(u32, u32, u32)>> {
     tokio::task::spawn_blocking(list_same_user)
         .await
         .context("process listing worker failed")?
 }
 
-/// The PIDs of this user's live processes other than init and this one.
 pub(super) fn same_user_pids() -> Result<Vec<u32>> {
     Ok(list_same_user()?
         .into_iter()
@@ -497,8 +471,6 @@ pub(super) fn same_user_pids() -> Result<Vec<u32>> {
         .collect())
 }
 
-/// The files this user's live processes other than this one run, of those
-/// whose file the platform shows.
 pub(crate) fn programs() -> Result<Vec<PathBuf>> {
     Ok(same_user_pids()?
         .into_iter()
@@ -514,7 +486,6 @@ fn list_same_user() -> Result<Vec<(u32, u32, u32)>> {
         .collect())
 }
 
-/// `pids` and the PIDs whose parent links lead to one of them.
 fn descendants(mut pids: HashSet<u32>, rows: &[(u32, u32, u32)]) -> HashSet<u32> {
     loop {
         let previous = pids.len();
@@ -529,9 +500,6 @@ fn descendants(mut pids: HashSet<u32>, rows: &[(u32, u32, u32)]) -> HashSet<u32>
     }
 }
 
-/// The live processes whose parent unique IDs lead to the process with
-/// unique ID `root`, which may have exited, short of those that left
-/// `execution` and the `foreign` ones.
 fn descended_from(
     root: u64,
     rows: &[(u32, u32, u32)],
@@ -619,8 +587,6 @@ pub mod spaces;
 #[cfg(test)]
 mod tests;
 
-// Each back end implements the same operations on its kernel's process
-// records.
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]

@@ -1,4 +1,3 @@
-//! What a process's code signature says, read from the kernel with `csops`.
 use rustix::process::RawPid;
 use std::ffi::{c_int, c_void};
 
@@ -10,7 +9,6 @@ unsafe extern "C" {
 const CS_OPS_STATUS: u32 = 0;
 const CS_OPS_BLOB: u32 = 10;
 
-/// The code signing status flags of process `pid`, from `sys/codesign.h`.
 pub(super) fn status_flags(pid: RawPid) -> Option<u32> {
     let mut flags = 0_u32;
     // SAFETY: CS_OPS_STATUS writes the 32-bit status flags into `flags`.

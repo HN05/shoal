@@ -1,7 +1,5 @@
 use super::*;
 
-/// A signature superblob with a blob of `magic` and `content` bytes in each
-/// listed slot.
 fn superblob(slots: &[(u32, u32, usize)]) -> Vec<u8> {
     let mut index = Vec::new();
     let mut blobs = Vec::new();

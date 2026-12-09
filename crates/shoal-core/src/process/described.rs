@@ -1,20 +1,15 @@
-//! What a person recognizes processes by: the command line and how long
-//! each has run.
 use std::collections::HashMap;
 
 use anyhow::Result;
 
 use super::identity::{self, details};
 
-/// A process as a person recognizes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Description {
     pub command: String,
-    /// Seconds since it started.
     pub elapsed: u64,
 }
 
-/// The processes of `pids` that still run, by PID.
 pub fn describe(pids: &[u32]) -> Result<HashMap<u32, Description>> {
     let mut described = HashMap::new();
     for &pid in pids {
@@ -44,7 +39,6 @@ fn description(pid: u32) -> Result<Option<Description>> {
     }))
 }
 
-/// `arguments` separated by spaces, as `ps` shows a command.
 fn command_line(arguments: &[std::ffi::OsString]) -> String {
     arguments
         .iter()

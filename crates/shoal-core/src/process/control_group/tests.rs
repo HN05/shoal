@@ -1,6 +1,5 @@
 use super::*;
 
-/// The head of a scope's `memory.stat`, as the kernel wrote it.
 const STAT: &str = "\
 anon 133021696
 file 15990784

@@ -1,4 +1,3 @@
-//! What the inventories of this user's processes remember between them.
 use super::{owners::Owners, platform::Subreaper};
 use std::sync::Arc;
 

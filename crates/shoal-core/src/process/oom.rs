@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-/// The score of the first entry of the stop order.
 pub(crate) const FIRST: i16 = 900;
 /// The score of the last entry, which the command an execution's wrapper
 /// starts takes from its start, until the daemon gives it its place.
@@ -20,8 +19,6 @@ pub(crate) const LAST: i16 = 200;
 #[cfg(any(target_os = "linux", test))]
 const START_SCORE: &[u8] = b"200";
 
-/// The scores of `count` entries of the stop order, first first: [`FIRST`]
-/// to [`LAST`], linearly between.
 pub fn scores(count: usize) -> Vec<i16> {
     let span = i64::from(FIRST - LAST);
     let steps = i64::try_from(count.saturating_sub(1))
@@ -51,13 +48,10 @@ pub fn lower_to_manager(env: &crate::env::Environment) -> Result<Option<i16>> {
     Ok(Some(floor))
 }
 
-/// This process's score, the floor of the places and workers it starts.
 pub fn own_score() -> Result<i16> {
     read_path(&score_path("self"))
 }
 
-/// Set the score of the process `pid` to `score` unless it has it already,
-/// returning whether it wrote.
 pub fn set(pid: u32, score: i16) -> Result<bool> {
     if read(pid)? == score {
         return Ok(false);
@@ -116,8 +110,6 @@ pub fn scope_of(pid: u32) -> Result<Option<PathBuf>> {
     Ok(own_scope(&groups, &own).map(|path| Path::new("/sys/fs/cgroup").join(path)))
 }
 
-/// The control group the process `pid` runs in on the unified hierarchy,
-/// whatever kind it is.
 pub fn group_of(pid: u32) -> Result<Option<PathBuf>> {
     let path = Path::new("/proc").join(pid.to_string()).join("cgroup");
     let groups =
@@ -125,8 +117,6 @@ pub fn group_of(pid: u32) -> Result<Option<PathBuf>> {
     Ok(unified(&groups).map(|path| Path::new("/sys/fs/cgroup").join(path)))
 }
 
-/// The transient scope the control groups `groups` of a process name, unless
-/// the groups `own` of this process name the same group.
 fn own_scope<'a>(groups: &'a str, own: &str) -> Option<&'a str> {
     transient_scope(groups).filter(|scope| unified(own) != Some(*scope))
 }
@@ -143,8 +133,6 @@ fn transient_scope(groups: &str) -> Option<&str> {
     (transient && unit.ends_with(".scope")).then_some(path)
 }
 
-/// The group the control groups `groups` name on the unified hierarchy,
-/// relative to its root.
 fn unified(groups: &str) -> Option<&str> {
     groups.lines().find_map(|line| line.strip_prefix("0::/"))
 }
@@ -155,8 +143,6 @@ pub fn scope_processes(scope: &Path) -> Result<Vec<u32>> {
     Ok(listed.lines().filter_map(|pid| pid.parse().ok()).collect())
 }
 
-/// Have the kernel's kill of one process of the control group `scope` end
-/// every process in it.
 pub fn kill_as_group(scope: &Path) -> Result<()> {
     let path = scope.join("memory.oom.group");
     if std::fs::read_to_string(&path).is_ok_and(|grouped| grouped.trim() == "1") {

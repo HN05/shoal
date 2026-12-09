@@ -1,10 +1,8 @@
-//! The working directories of this user's processes, read from the kernel.
 use anyhow::Result;
 use std::path::PathBuf;
 
 pub(crate) struct WorkingDirectory {
     pub(crate) pid: u32,
-    /// Its command name, as the kernel records it.
     pub(crate) name: String,
     pub(crate) path: PathBuf,
 }

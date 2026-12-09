@@ -7,13 +7,10 @@ use crate::test_support::{
     Adopted, Detached, copy_test_binary, isolated_command, run_until_stopped_in, runs_until_stopped,
 };
 
-/// This test binary, which runs until stopped as [`runs_until_stopped`]
-/// tells it to.
 fn this_binary() -> PathBuf {
     std::env::current_exe().unwrap()
 }
 
-/// A workspace's directories under `root`, which hold no process yet.
 fn workspace(root: &Path) -> Space {
     let worktree = root.join("worktree");
     let tmp_dir = root.join("tmp");
@@ -33,7 +30,6 @@ async fn untracked(space: &Space, tracked: Vec<Identity>) -> Vec<Untracked> {
     found.remove(&space.id).unwrap()
 }
 
-/// Whether `found` lists `identity`, and as a leftover or not.
 fn listed(found: &[Untracked], identity: &Identity) -> Option<bool> {
     found
         .iter()
@@ -84,7 +80,6 @@ async fn detached_processes_a_subreaper_adopted_are_leftovers() {
     );
 }
 
-/// Adopt this helper's orphans, as a subreaper, and survey a detached shell.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 #[ignore = "helper process tests start"]
@@ -170,7 +165,6 @@ async fn a_leftover_includes_what_it_started_anywhere() {
     let space = workspace(root.path());
     let worktree = space.programs.clone().unwrap();
     let pids = root.path().join("pids");
-    // The shell runs in the worktree; its child moved out of it.
     let script = format!(
         "sh -c '(cd / && exec sleep 300) & echo $$ $! > {pids}.tmp; mv {pids}.tmp {pids}; wait' \
          >/dev/null 2>&1 &",
@@ -263,7 +257,6 @@ async fn hooks_the_surveying_process_runs_are_not_found() {
     assert_eq!(listed(&found, &other.0), Some(false), "{found:?}");
 }
 
-/// A process the inventory lists with `evidence`, started by `parent`.
 fn listed_process(pid: u32, parent: u32, evidence: Evidence) -> (u32, Observed) {
     let lineage = Lineage {
         identity: Identity {
@@ -279,12 +272,10 @@ fn listed_process(pid: u32, parent: u32, evidence: Evidence) -> (u32, Observed) 
     (pid, Observed { lineage, evidence })
 }
 
-/// The evidence of an environment carrying `marks`.
 fn carrying(marks: Marks) -> Evidence {
     Evidence::Marked(marks)
 }
 
-/// A space tied to its processes by its identity alone.
 fn identified(id: &str) -> Space {
     Space {
         id: id.into(),
@@ -293,7 +284,6 @@ fn identified(id: &str) -> Space {
     }
 }
 
-/// The PIDs a survey of `inventory` with `tracked` finds for `space`.
 fn found_in(inventory: &Inventory, tracked: &[Identity], space: &Space) -> Vec<u32> {
     Survey::of(inventory, tracked)
         .untracked(space)

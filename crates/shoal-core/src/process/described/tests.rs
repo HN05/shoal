@@ -5,7 +5,6 @@ use std::{
 
 use super::*;
 
-/// The script of a shell that says when it runs, then waits on its input.
 const WAITING: &str = "echo running; read line";
 
 #[test]

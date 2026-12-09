@@ -6,12 +6,10 @@ fn the_daemon_and_the_agents_outweigh_the_work() {
     assert!(weight(Tier::Agent) > weight(Tier::Work));
 }
 
-/// This test process's nice value, which its children start at.
 fn own_nice() -> i32 {
     rustix::process::getpriority_process(None).unwrap()
 }
 
-/// The nice value a command of `tier` runs at, as `ps` reads it.
 async fn started_nice(tier: Tier) -> i32 {
     let mut command = tokio::process::Command::new("sh");
     command.args(["-c", "ps -o ni= -p $$"]);

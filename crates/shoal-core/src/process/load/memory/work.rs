@@ -7,17 +7,12 @@ use anyhow::{Context, Result};
 
 use super::{Memory, Stall};
 
-/// The user's limit on Shoal's work, with what the daemon samples of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WorkLimit {
     pub limit: u64,
-    /// What the daemon's latest usage sample counts, `None` without a
-    /// current one.
     pub sampled: Option<SampledWork>,
 }
 
-/// The memory, in bytes, the daemon's latest usage sample counts for every
-/// space's processes and containers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SampledWork {
     pub all: u64,
@@ -65,7 +60,6 @@ impl WorkLimit {
         })
     }
 
-    /// `used` bytes against the limit.
     fn against(self, used: u64) -> Memory {
         Memory {
             total: self.limit,
@@ -83,7 +77,6 @@ struct Slice {
     throttled_above: u64,
 }
 
-/// The work slice's reading; `None` before it exists.
 #[cfg(target_os = "linux")]
 fn slice() -> Result<Option<Slice>> {
     let Some(group) = crate::process::work_slice::control_group() else {

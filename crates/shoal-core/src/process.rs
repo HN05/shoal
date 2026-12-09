@@ -28,8 +28,6 @@ pub(crate) fn pid(raw: u32) -> Option<rustix::process::Pid> {
     rustix::process::Pid::from_raw(i32::try_from(raw).ok()?)
 }
 
-/// How long [`in_directory_besides`] waits for the Git commands this
-/// process runs in the directory to end before it counts them.
 const OWN_GIT_END: Duration = Duration::from_secs(60);
 
 pub async fn in_directory(root: &Path) -> Result<Vec<String>> {
@@ -87,7 +85,6 @@ pub struct DirectoryUsers {
 }
 
 impl DirectoryUsers {
-    /// The processes using the directory besides those of `excluded`.
     pub(crate) async fn in_directory_except(
         &self,
         root: &Path,
@@ -102,10 +99,6 @@ impl DirectoryUsers {
             .collect())
     }
 
-    /// The processes whose use of the directory is activity in it: those
-    /// listed that still run, besides `excluded` and the Git commands this
-    /// process runs there, such as the daemon's status reads, and what they
-    /// started.
     pub async fn activity_except(&self, root: &Path, excluded: &[u32]) -> Result<Vec<String>> {
         let users = self.of(root).await?;
         let own = self.own_git(&users).await?;
@@ -120,8 +113,6 @@ impl DirectoryUsers {
         Ok(active)
     }
 
-    /// The processes whose working directory is in the directory, with
-    /// their command names.
     async fn of(&self, root: &Path) -> Result<Vec<(u32, String)>> {
         let listed = self.listed.get_or_try_init(working_directories).await?;
         let root = std::fs::canonicalize(root)?;
@@ -132,8 +123,6 @@ impl DirectoryUsers {
             .collect())
     }
 
-    /// Those of `users` that are Git commands this process runs, or that
-    /// such a command started.
     async fn own_git(&self, users: &[(u32, String)]) -> Result<Vec<Identity>> {
         let listed = self.listed.get_or_try_init(working_directories).await?;
         let mut own = Vec::new();
@@ -152,8 +141,6 @@ impl DirectoryUsers {
     }
 }
 
-/// The working directory of each of this user's processes other than this
-/// one, with their command names.
 async fn working_directories() -> Result<Vec<WorkingDirectory>> {
     tokio::task::spawn_blocking(directories::working_directories)
         .await

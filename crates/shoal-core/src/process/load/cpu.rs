@@ -59,7 +59,6 @@ fn linux_cpu(text: &str) -> Result<CpuTicks> {
         .try_fold(0u64, |sum, value| sum.checked_add(*value))
         .context("CPU ticks overflow")?;
     let niced = values[1];
-    // idle and iowait
     let idle = [3, 4]
         .into_iter()
         .try_fold(0u64, |sum, index| {
@@ -103,7 +102,6 @@ pub fn cpu_ticks() -> Result<CpuTicks> {
     ))
 }
 
-/// Mach's CPU states, as `host_cpu_load_info` orders its ticks.
 #[cfg(any(target_os = "macos", test))]
 const MACH_IDLE: usize = 2;
 #[cfg(any(target_os = "macos", test))]
@@ -113,7 +111,6 @@ const _: () = assert!(
     MACH_IDLE == libc::CPU_STATE_IDLE as usize && MACH_NICE == libc::CPU_STATE_NICE as usize
 );
 
-/// The used, niced and total ticks of Mach's per-state `ticks`.
 #[cfg(any(target_os = "macos", test))]
 fn mach_cpu(ticks: [u64; 4]) -> CpuTicks {
     let total = ticks.iter().sum();

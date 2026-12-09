@@ -9,8 +9,6 @@ use super::{Identity, alive, same_user_processes};
 use anyhow::Result;
 use std::collections::HashMap;
 
-/// The live wrappers of the executions that run agents, and the parent of
-/// each process this user runs, read at once.
 #[derive(Default)]
 pub struct AgentTrees {
     wrappers: HashMap<u32, Identity>,
@@ -18,7 +16,6 @@ pub struct AgentTrees {
 }
 
 impl AgentTrees {
-    /// The trees below the live ones among `wrappers`.
     pub async fn of(wrappers: &[Identity]) -> Result<Self> {
         let mut live = HashMap::new();
         for wrapper in wrappers {
@@ -49,8 +46,6 @@ impl AgentTrees {
         }
     }
 
-    /// The agent wrappers other than `own`, the wrapper of the execution
-    /// whose processes are sought.
     pub(crate) fn others(&self, own: Option<&Identity>) -> Vec<Identity> {
         (self.wrappers.values())
             .filter(|wrapper| own != Some(*wrapper))
@@ -58,8 +53,6 @@ impl AgentTrees {
             .collect()
     }
 
-    /// The processes that agents other than `own`, the wrapper of the
-    /// execution whose processes are sought, run.
     pub(crate) fn besides(&self, own: Option<&Identity>) -> Besides<'_> {
         Besides {
             trees: self,
@@ -70,10 +63,8 @@ impl AgentTrees {
     }
 }
 
-/// The processes that agents other than one execution's run.
 pub(crate) struct Besides<'a> {
     trees: &'a AgentTrees,
-    /// The PID of the execution's live wrapper.
     own: Option<u32>,
 }
 

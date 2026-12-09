@@ -1,5 +1,3 @@
-//! The macOS back end of process identity: processes, their lineage and
-//! their environments as `proc_info` and `sysctl` show them.
 use super::{Identity, Image, Lineage, Listed, Runs};
 use anyhow::{Context, Result, ensure};
 use rustix::io::Errno;
@@ -49,14 +47,12 @@ pub(super) fn hides_environment(pid: u32) -> bool {
 pub(super) struct Subreaper;
 
 impl Subreaper {
-    /// The process other than init that adopts this user's orphans.
     pub(super) async fn current(&self) -> Result<Option<u32>> {
         // Launchd adopts every orphan, and unique IDs tell which it adopted.
         Ok(None)
     }
 }
 
-/// The boot `identity` was recorded in, which its unique ID names.
 pub(super) fn recorded_boot(identity: &Identity) -> Option<&str> {
     identity.unique.as_ref().map(|unique| unique.boot.as_str())
 }
@@ -153,7 +149,6 @@ fn start_time(pid: u32) -> Result<Option<String>> {
     if result != 0 {
         return Err(std::io::Error::last_os_error()).context("inspect process start");
     }
-    // An exited process has no record.
     if len == 0 {
         return Ok(None);
     }
@@ -163,7 +158,6 @@ fn start_time(pid: u32) -> Result<Option<String>> {
     Ok(Some(format!("{seconds}:{micros}")))
 }
 
-/// This boot's session UUID, which names the boot unique process IDs belong to.
 pub(super) fn boot_session() -> Option<&'static String> {
     static BOOT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     BOOT.get_or_init(|| {
@@ -281,8 +275,6 @@ fn bsd_info(pid: u32, include_zombies: bool) -> Result<Option<BsdInfo>> {
     pid_info(pid, PROC_PIDT_BSDINFOWITHUNIQID, u64::from(include_zombies))
 }
 
-/// `pid`'s `proc_pidinfo` record of `flavor`, a plain C struct, or `None`
-/// when it has exited or is another user's.
 pub(in crate::process) fn pid_info<T>(pid: u32, flavor: i32, argument: u64) -> Result<Option<T>> {
     let mut info = std::mem::MaybeUninit::<T>::zeroed();
     let size = std::mem::size_of::<T>();
@@ -342,8 +334,6 @@ pub(super) fn environment(pid: u32) -> Result<Vec<Vec<u8>>> {
     Ok(split_procargs(&procargs(pid)?)?.environment)
 }
 
-/// The arguments `pid` runs with, `None` once it has exited or when macOS
-/// refuses them, as it does another user's.
 pub(super) fn arguments(pid: u32) -> Option<Vec<Vec<u8>>> {
     let procargs = procargs(pid).ok()?;
     Some(split_procargs(&procargs).ok()?.arguments)
@@ -412,7 +402,6 @@ fn split_procargs(bytes: &[u8]) -> Result<ProcArgs> {
     })
 }
 
-/// `bytes` after the NULs that pad its start.
 fn after_nuls(bytes: &[u8]) -> &[u8] {
     &bytes[bytes.iter().take_while(|b| **b == 0).count()..]
 }
@@ -435,8 +424,6 @@ pub(super) fn terminal(pid: u32) -> Result<Option<PathBuf>> {
     Ok(bsd_info(pid, false)?.and_then(|info| device_path(info.bsd.e_tdev)))
 }
 
-/// The foreground process group of `pid`'s controlling terminal, `None`
-/// without one.
 pub(super) fn foreground_group(pid: u32) -> Result<Option<u32>> {
     Ok(bsd_info(pid, false)?
         .filter(|info| info.bsd.e_tdev != NODEV)
@@ -447,7 +434,6 @@ pub(super) fn foreground_group(pid: u32) -> Result<Option<u32>> {
 /// `NODEV` in sys/types.h: a process without a controlling terminal.
 const NODEV: u32 = u32::MAX;
 
-/// The path in `/dev` of the character device `device`.
 fn device_path(device: u32) -> Option<PathBuf> {
     // libc does not bind the reentrant form of `devname`.
     unsafe extern "C" {
@@ -481,22 +467,18 @@ fn device_path(device: u32) -> Option<PathBuf> {
         .then(|| std::path::Path::new("/dev").join(OsStr::from_bytes(name)))
 }
 
-/// The PIDs in process group `group`, including zombies.
 pub(super) fn group_members(group: u32) -> Result<Vec<u32>> {
     // PROC_PGRP_ONLY in sys/proc_info.h.
     const PROC_PGRP_ONLY: u32 = 2;
     listed_pids(PROC_PGRP_ONLY, group)
 }
 
-/// The PIDs of `parent`'s children, including zombies.
 pub(super) fn children(parent: u32) -> Result<Vec<u32>> {
     // PROC_PPID_ONLY in sys/proc_info.h.
     const PROC_PPID_ONLY: u32 = 6;
     listed_pids(PROC_PPID_ONLY, parent)
 }
 
-/// The PIDs other than init's that `proc_listpids` lists for `kind` and
-/// `argument`, including zombies.
 fn listed_pids(kind: u32, argument: u32) -> Result<Vec<u32>> {
     use rustix::process::RawPid;
     const PID_SIZE: usize = std::mem::size_of::<RawPid>();
@@ -526,8 +508,6 @@ fn listed_pids(kind: u32, argument: u32) -> Result<Vec<u32>> {
         .collect())
 }
 
-/// Whether `own`, a birth's seconds and microseconds, is not before `other`.
-/// One that does not parse is not.
 pub(super) fn born_not_before(
     (own_prefix, own_end): (&str, &str),
     (other_prefix, other_end): (&str, &str),
@@ -543,7 +523,6 @@ pub(super) fn born_not_before(
     }
 }
 
-/// `identity` as recorded in `boot`, which its unique ID names.
 #[cfg(any(test, feature = "test-support"))]
 pub(super) fn recorded_in(identity: Identity, boot: &str) -> Identity {
     let id = identity.unique.as_ref().map_or(1, |unique| unique.id);

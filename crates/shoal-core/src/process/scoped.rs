@@ -39,7 +39,6 @@ impl Records {
         })
     }
 
-    /// Record the spawned command, unless it has already exited.
     pub fn command(&mut self, pid: u32) -> Result<()> {
         if let Some(command) = identity::capture(pid)? {
             write(&self.directory, &command)?;
@@ -73,7 +72,6 @@ pub fn inherits_scope(state: &Path, scoped: bool) -> bool {
             .any(|dir| fsutil::same_directory(dir, state))
 }
 
-/// True when an ancestor of this process is recorded in `state`.
 pub(crate) fn recorded_ancestor(state: &Path) -> bool {
     any_recorded(state, identity::ancestors())
 }

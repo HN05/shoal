@@ -1,32 +1,24 @@
-//! What a process's own environment says about its owner: the markers of
-//! Shoal's identity it carries, read once the environment has settled.
 use super::{Identity, Image, Lineage, alive, lineage, platform};
 use crate::protocol::timing;
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use std::time::Duration;
 
-/// One live process and what its own environment says about its owner.
 pub(super) struct Observed {
     pub(super) lineage: Lineage,
     pub(super) evidence: Evidence,
 }
 
-/// The markers of Shoal's identity an environment carries.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Marks {
     pub(super) execution: Option<ExecutionId>,
     pub(super) space: Option<String>,
-    /// The run directory of a one-shot agent run.
     pub(super) oneshot: Option<String>,
-    /// It runs one of the hooks the daemon starts.
     pub(super) hook: bool,
 }
 
-/// What the name of every variable [`Marks`] reads starts with.
 const SHOAL_PREFIX: &str = "SHOAL_";
 
-/// The marker a scan attributes processes by.
 #[derive(Clone, Copy)]
 pub(super) enum Marker {
     Execution,
@@ -96,12 +88,10 @@ pub(crate) fn started_with(identity: &Identity, variable: &str) -> bool {
     )
 }
 
-/// Read `pid`'s environment for Shoal's markers, unless it has exited.
 pub(super) fn observe(pid: u32, deadline: std::time::Instant) -> Result<Option<Observed>> {
     observe_with(pid, deadline, platform::hides_environment)
 }
 
-/// `observe`, telling hidden environments with `hides`.
 pub(super) fn observe_with(
     pid: u32,
     deadline: std::time::Instant,
@@ -133,7 +123,6 @@ pub(super) fn observe_with(
     Ok(Some(Observed { lineage, evidence }))
 }
 
-/// Observe `pid`, a setuid program this user started, unless it has exited.
 pub(super) fn observe_elevated(pid: u32) -> Result<Option<Observed>> {
     Ok(platform::elevated_lineage(pid)?.map(|lineage| Observed {
         lineage,
@@ -154,7 +143,6 @@ pub(super) fn visibility(identity: &Identity, deadline: std::time::Instant) -> R
     visibility_with(identity, deadline, platform::environment)
 }
 
-/// `visibility`, reading environments with `environment`.
 pub(super) fn visibility_with(
     identity: &Identity,
     deadline: std::time::Instant,

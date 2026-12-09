@@ -2,11 +2,9 @@
 //! read has no reading.
 use anyhow::{Context, Result, ensure};
 
-/// One process's resource use when it was read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reading {
     pub parent: u32,
-    /// CPU time it used itself, in nanoseconds.
     pub cpu: u64,
     /// CPU time of the children it has waited for and theirs, in
     /// nanoseconds, so short-lived children count once they are reaped.
@@ -17,7 +15,6 @@ pub struct Reading {
 }
 
 impl Reading {
-    /// All its CPU time, its own and its reaped children's.
     pub fn total(&self) -> u64 {
         self.cpu.saturating_add(self.reaped)
     }
@@ -36,14 +33,12 @@ pub fn tree_memory(root: u32) -> Result<u64> {
     Ok(memory)
 }
 
-/// The bytes `pid` swapped out, none where that cannot be read.
 #[cfg(target_os = "linux")]
 fn swapped(pid: u32) -> u64 {
     let status = std::fs::read_to_string(format!("/proc/{pid}/status"));
     status.ok().and_then(|status| vm_swap(&status)).unwrap_or(0)
 }
 
-/// The `VmSwap` line of a process's status, in bytes.
 #[cfg(target_os = "linux")]
 fn vm_swap(status: &str) -> Option<u64> {
     let line = status
@@ -76,7 +71,6 @@ fn linux_reading(stat: &str, ticks_per_second: u64, page_size: u64) -> Result<Re
     let number = |index: usize| -> Result<u64> {
         fields[index].parse().context("invalid process usage field")
     };
-    // User and system time, then waited-for children's.
     let nanoseconds = |user: usize| -> Result<u64> {
         let ticks = number(user)?
             .checked_add(number(user + 1)?)

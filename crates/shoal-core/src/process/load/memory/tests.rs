@@ -21,7 +21,6 @@ const CALM: Stall = Stall {
     full_avg10: 0.0,
 };
 
-/// A reading of 10000 kB of RAM, beside 18000 kB of swap.
 fn meminfo(available: u64) -> String {
     format!(
         "MemTotal: 10000 kB\nMemFree: 1 kB\nMemAvailable: {available} kB\nSwapTotal: 18000 kB\nSwapFree: 18000 kB\n"
@@ -30,8 +29,6 @@ fn meminfo(available: u64) -> String {
 
 const SWAPS_HEADER: &str = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n";
 
-/// A swap file of 10000 kB with `used` of it in use, beside a zram device
-/// of 8000 kB.
 fn swaps(used: u64) -> String {
     format!(
         "{SWAPS_HEADER}/dev/zram0                              partition\t8000\t\t8000\t\t100\n/swapfile                               file\t\t10000\t\t{used}\t\t-2\n"
@@ -61,8 +58,6 @@ fn memory_is_ram_with_reclaimable_cache_available() {
 proptest::proptest! {
     #![proptest_config(crate::test_support::properties::config())]
 
-    /// However much swap the machine has and uses, its memory, and so the
-    /// room admission reads from it, is its RAM's.
     #[test]
     fn swap_never_changes_the_machines_memory(
         total in 1..1u64 << 40,
@@ -159,14 +154,11 @@ fn stall_warns_stops_and_holds_recovery_apart_from_memory_in_use() {
             safe: true,
         }
     );
-    // Some tasks stalling over ten seconds neither warns nor stops.
     let some = pressure(Stall {
         some_avg10: 50.0,
         ..CALM
     });
     assert!(!some.warning && !some.stalled && some.safe);
-    // Every task stalling warns at its warning level, and stops work at its
-    // stop level once it holds, never at once.
     let warned = pressure(Stall {
         full_avg10: 5.0,
         ..CALM
@@ -234,8 +226,6 @@ fn work_past_its_limit_presses_however_calm_the_machine() {
     };
     assert_eq!(used.available, 0);
     assert!(reading.pressure.critical && reading.pressure.warning && !reading.pressure.safe);
-    // Without a sample the work is unread, and nothing is safe to recover
-    // on, but the machine's own pressure stands.
     let unread = memory(&LEVELS, Some(work(None)), 0).unwrap();
     let machine = memory(&LEVELS, None, 0).unwrap();
     assert_eq!(unread.work, Some(WorkMemory::Unread));

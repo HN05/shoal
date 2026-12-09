@@ -1,7 +1,3 @@
-//! Where Shoal's work slice on Linux, [`SLICE`], its tiers' slices and the
-//! scopes of its work sit in the control-group hierarchy, which processes
-//! run in them and what a space's scopes hold.
-//! Starting work there and the slices' properties belong to `service`.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -23,18 +19,12 @@ pub(crate) const TIER_SLICES: [(Tier, &str); 2] = [
     (Tier::Work, "shoal-work-task.slice"),
 ];
 
-/// The slice the commands of `tier` run in; `None` for the daemon's tier,
-/// whose commands run where they were started.
 pub(crate) fn tier_slice(tier: Tier) -> Option<&'static str> {
     (TIER_SLICES.iter()).find_map(|(of, slice)| (*of == tier).then_some(*slice))
 }
 
-/// What the name of a scope for a space's work starts with, before the
-/// space's ID.
 pub(crate) const SCOPE_PREFIX: &str = "shoal-";
 
-/// The ID of the space whose work a process runs in the scope of, as its
-/// control groups `groups` place it; `None` outside such a scope.
 #[cfg(any(target_os = "linux", test))]
 pub(crate) fn scope_space(groups: &str) -> Option<&str> {
     let slice = format!("/{SHOAL_SLICE}/{SLICE}/");
@@ -46,15 +36,11 @@ pub(crate) fn scope_space(groups: &str) -> Option<&str> {
     unit_space(below.split('/').next()?)
 }
 
-/// The ID of the space a scope's `unit` was named for; `None` for a unit
-/// not named for a space.
 fn unit_space(unit: &str) -> Option<&str> {
     let named = unit.strip_prefix(SCOPE_PREFIX)?.strip_suffix(".scope")?;
     Some(named.rsplit_once('-')?.0)
 }
 
-/// The working set of the scopes the work of `space` runs in, as their
-/// peaks count it; `None` without the slice or a scope of the space in it.
 pub fn space_working_set(space: &SpaceId) -> Result<Option<u64>> {
     let Some(slice) = control_group() else {
         return Ok(None);
@@ -62,9 +48,6 @@ pub fn space_working_set(space: &SpaceId) -> Result<Option<u64>> {
     working_set_in(&slice, space)
 }
 
-/// The working set of the scopes named for `space` in the tiers' slices of
-/// the slice's control group `slice`; a scope gone while it is read holds
-/// nothing.
 fn working_set_in(slice: &Path, space: &SpaceId) -> Result<Option<u64>> {
     let mut total = None;
     for (_, tier) in TIER_SLICES {
@@ -75,8 +58,6 @@ fn working_set_in(slice: &Path, space: &SpaceId) -> Result<Option<u64>> {
     Ok(total)
 }
 
-/// The working set of the scopes named for `space` directly in the control
-/// group `group`; `None` without the group or such a scope in it.
 fn scopes_working_set(group: &Path, space: &SpaceId) -> Result<Option<u64>> {
     let entries = match std::fs::read_dir(group) {
         Ok(entries) => entries,
@@ -113,12 +94,10 @@ pub fn control_group() -> Option<PathBuf> {
     )
 }
 
-/// Whether the process `pid` runs in the slice; false once it is gone.
 pub fn holds(pid: u32) -> bool {
     std::fs::read_to_string(format!("/proc/{pid}/cgroup")).is_ok_and(|groups| in_slice(&groups))
 }
 
-/// Whether the control groups `groups` of a process place it in the slice.
 fn in_slice(groups: &str) -> bool {
     let slice = format!("/{SHOAL_SLICE}/{SLICE}/");
     (groups.lines())

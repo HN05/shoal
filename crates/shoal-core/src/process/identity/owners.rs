@@ -9,11 +9,9 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-/// What an inventory told about a process's owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Told {
     Owner(Marks),
-    /// Its readable environment, or its nearest ancestor's, carries no marker.
     NoExecution,
 }
 
@@ -32,13 +30,11 @@ pub(super) struct Owners(Mutex<Memory>);
 #[derive(Default)]
 struct Memory {
     entries: HashMap<u64, Entry>,
-    /// How many inventories have updated the memory.
     inventories: u64,
 }
 
 struct Entry {
     evidence: Evidence,
-    /// The inventory that last named the process.
     named: u64,
 }
 

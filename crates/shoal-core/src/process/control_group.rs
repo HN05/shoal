@@ -5,8 +5,6 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-/// The working set of the control group `group`: what it holds and swapped
-/// out, with the page cache it keeps using, as `working_set_from` counts.
 pub fn working_set(group: &Path) -> Result<Option<u64>> {
     let Some(current) = read(group, "memory.current")? else {
         return Ok(None);
@@ -19,8 +17,6 @@ pub fn working_set(group: &Path) -> Result<Option<u64>> {
     working_set_from(&current, &stat, swap.as_deref()).map(Some)
 }
 
-/// What of the control group `group`'s working set stays in RAM: its
-/// working set without what it swapped out.
 pub fn resident(group: &Path) -> Result<Option<u64>> {
     let Some(current) = read(group, "memory.current")? else {
         return Ok(None);
@@ -31,16 +27,12 @@ pub fn resident(group: &Path) -> Result<Option<u64>> {
     working_set_from(&current, &stat, None).map(Some)
 }
 
-/// What the control group `group` holds in swap; none without swap
-/// accounting or once it is gone.
 pub fn swapped(group: &Path) -> Result<Option<u64>> {
     read(group, "memory.swap.current")?
         .map(|swap| number(&swap))
         .transpose()
 }
 
-/// Freeze the processes of the control group `group`, or thaw them,
-/// returning whether the group was there.
 pub fn freeze(group: &Path, frozen: bool) -> Result<bool> {
     write(group, "cgroup.freeze", if frozen { "1" } else { "0" })
 }
@@ -84,7 +76,6 @@ pub fn memory_high(group: &Path) -> Result<Option<u64>> {
     }
 }
 
-/// The file `name` of the control group `group`, `None` once it is gone.
 fn read(group: &Path, name: &str) -> Result<Option<String>> {
     let path = group.join(name);
     match std::fs::read_to_string(&path) {
@@ -94,8 +85,6 @@ fn read(group: &Path, name: &str) -> Result<Option<String>> {
     }
 }
 
-/// Write `value` to the file `name` of the control group `group`,
-/// returning whether the group was there.
 fn write(group: &Path, name: &str, value: &str) -> Result<bool> {
     let path = group.join(name);
     match std::fs::write(&path, value) {
@@ -118,7 +107,6 @@ fn working_set_from(current: &str, stat: &str, swap: Option<&str>) -> Result<u64
         .saturating_add(swapped))
 }
 
-/// The value of the key `name` in a flat keyed file's `text`.
 fn field(text: &str, name: &str) -> Result<u64> {
     let value = (text.lines())
         .find_map(|line| line.strip_prefix(name)?.strip_prefix(' '))
