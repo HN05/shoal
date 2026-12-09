@@ -25,6 +25,7 @@ pub use shoal_protocol::executions::UpstreamLimit;
 pub mod holds;
 pub mod probes;
 pub mod probing;
+pub mod sharing;
 pub mod standing;
 
 use standing::{Key, Met, Route};
