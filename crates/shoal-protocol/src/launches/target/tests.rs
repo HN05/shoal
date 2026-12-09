@@ -1,6 +1,5 @@
 use super::*;
 
-/// What `input` names once the start knows whether it names a branch.
 fn decided(input: &str, names_branch: bool) -> Result<StartTarget> {
     input.parse::<StartTarget>()?.decided(names_branch)
 }

@@ -1,5 +1,3 @@
-//! What `shoal start` and `shoal contribute` start on, named by their
-//! positional argument.
 use std::{borrow::Cow, fmt, str::FromStr};
 
 use anyhow::Result;
@@ -13,20 +11,15 @@ use crate::forge::{
     },
 };
 
-/// A registered repository or a repository's URL, an issue by number or
-/// URL, or a PR, CI run or branch by its link.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StartTarget {
-    /// A repository, by name, ID, path or URL.
     Repository(String),
     /// A number as given: an issue's, or a repository's name when the start
     /// names its branch or issue another way, which [`Self::decided`] reads.
     Number(String),
     Issue(ItemInput),
     Pull(ItemRef),
-    /// A CI run, which the start reads to decide where it goes.
     Run(ItemRef),
-    /// A branch, by its link: the repository and the branch.
     Branch {
         url: String,
         repository: ForgeRepo,
@@ -35,7 +28,6 @@ pub enum StartTarget {
 }
 
 impl StartTarget {
-    /// The repository a link names; none for a repository or issue number.
     pub fn linked_repository(&self) -> Option<&ForgeRepo> {
         match self {
             Self::Repository(_) | Self::Number(_) | Self::Issue(ItemInput::Number(_)) => None,
@@ -46,9 +38,6 @@ impl StartTarget {
         }
     }
 
-    /// The target once the start knows whether a number names an issue: a
-    /// number beside a branch or issue of the start's own, `names_branch`,
-    /// names a repository.
     pub fn decided(self, names_branch: bool) -> Result<Self> {
         Ok(match self {
             Self::Number(number) if names_branch => Self::Repository(number),
@@ -73,12 +62,9 @@ impl FromStr for StartTarget {
     }
 }
 
-/// The target the URL `input` names: an item or branch by its link, else
-/// the repository it is the URL of.
 fn link(input: &str) -> Result<StartTarget> {
     let link = match Link::parse(input) {
         Ok(link) => link,
-        // An item's URL says what is wrong with it.
         Err(error) if is_item_link(input) => {
             return Err(input.parse::<ItemRef>().err().unwrap_or(error));
         }

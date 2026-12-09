@@ -1,7 +1,5 @@
 use super::*;
 
-/// The launch and dialogue of the round after `answer`, from a launch that
-/// names nothing.
 fn answered(answer: Answer) -> (Launch, Dialogue) {
     let (mut launch, mut dialogue) = (Launch::default(), Dialogue::default());
     answer.apply(&mut launch, &mut dialogue);
@@ -16,8 +14,6 @@ fn a_picked_item_names_the_issue_or_pr_by_its_number() {
     assert_eq!((launch.pr, launch.issue), (Some(named(12)), None));
 }
 
-/// An issue or PR picked as the source is picked among the open ones next,
-/// as `--issue` or `--pr` without a value asks.
 #[test]
 fn an_item_source_asks_for_the_item_next() {
     let (launch, _) = answered(Answer::SourceItem(ItemKind::Issue));
@@ -26,8 +22,6 @@ fn an_item_source_asks_for_the_item_next() {
     assert_eq!(launch.pr, Some(ItemChoice::Pick));
 }
 
-/// A new branch names nothing in the launch, so only the dialogue keeps
-/// that it was picked.
 #[test]
 fn a_new_branch_is_kept_by_the_dialogue() {
     let (launch, dialogue) = answered(Answer::Source(PickedSource::NewBranch));
@@ -43,8 +37,6 @@ fn replacing_the_stopped_agent_makes_the_launch_replace_it() {
     assert!(launch.replace);
 }
 
-/// A registered or picked repository keeps the place the launch named it
-/// in, so the positional one is not named again with `--repo`.
 #[test]
 fn a_repository_answer_replaces_the_one_named_positionally() {
     let id: RepositoryId = "repo-1".parse().unwrap();
@@ -69,7 +61,6 @@ fn a_repository_only_other_machines_have_is_named_by_its_origin() {
     assert_eq!(picked.repository.as_deref(), Some(url));
 }
 
-/// A picked space fills the flag that left it open.
 #[test]
 fn a_picked_space_fills_its_flag() {
     let space: SpaceSelector = "3".parse().unwrap();

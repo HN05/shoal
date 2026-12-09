@@ -1,6 +1,5 @@
 use super::*;
 
-/// What the daemon placed joins what the launch's own flags asked.
 #[test]
 fn a_placing_keeps_the_launchs_own_flags() {
     let mut launch = Launch {
