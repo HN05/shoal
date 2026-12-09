@@ -53,7 +53,9 @@ pub enum Worker<'a> {
         host: HostName,
         workspace: &'a SpaceId,
         place: &'a str,
+        /// The watch closes the place only while it is this instance.
         instance: Option<&'a str>,
+        /// The completion at this time predates the watch.
         kept_at: Option<&'a str>,
     },
     Merge {
@@ -89,6 +91,8 @@ pub enum Worker<'a> {
         command: &'a [OsString],
         host: HostName,
         close_in: Option<HostName>,
+        /// The user restores the agent by hand, which counts as their
+        /// interaction with it.
         manual: bool,
     },
     Demo {
@@ -139,6 +143,7 @@ pub enum Worker<'a> {
     /// For a wrapper of an older release that the upgraded daemon no longer
     /// speaks to.
     ProxyReport {
+        /// The JSON of a proxy's report.
         report: &'a str,
     },
     /// For a place whose host cannot set its environment.
@@ -169,6 +174,8 @@ pub enum Worker<'a> {
         connection: i32,
         saved: Option<&'a shoal_protocol::executions::LastSession>,
         log: Option<&'a Path>,
+        /// The command of the launch that began the agent's session, which a
+        /// restore runs again once the session it saved is gone.
         first_launch: Option<&'a [OsString]>,
     },
 }
