@@ -154,7 +154,8 @@ resolved base for `shoal diff`.
 `--base` also takes a space of the repository, by its number or ID, and the
 new branch then starts from that space's branch and
 [stacks](#stacked-workspaces) on it. A number or an ID always names a space:
-write `refs/heads/1234` for a branch named `1234`.
+write `refs/heads/1234` for a branch named `1234`, and `1234567^{commit}` for
+a commit whose short ID has only digits.
 
 `--base` resolves when the worktree is created, which for a start the
 [queue](queue.md#preparations-that-wait) holds is once the start leaves it.
