@@ -453,12 +453,13 @@ fn without_memory_readings_no_start_waits_for_the_stagger() {
     ] {
         assert!(matches!(room, Room::Free { .. }), "{room:?}");
     }
-    // Disk still holds a start beside running work.
+    // Disk still holds a start beside running work, but not the first.
     let low_disk = HostSample {
         disk_free: Some(settings.warning.disk_free_bytes() - 1),
         ..sample(20 * GIB)
     };
     assert_eq!(room(low_disk, recent, &settings), Room::Held(HeldBy::Disk));
+    assert_eq!(room(low_disk, Agents::default(), &settings), Room::Idle);
 }
 
 #[test]

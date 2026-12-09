@@ -504,15 +504,21 @@ fn sample_disk(
 /// what it has yet to use. Critical or unavailable memory and disk readings
 /// leave none, and unhealthy memory leaves no memory. An idle machine, where
 /// nothing runs or starts, starts one while memory is healthy. With memory
-/// protection off, neither that exception nor the stagger applies.
+/// protection off, the stagger does not apply, and that exception only lets
+/// the first start through low disk.
 pub fn room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
     if blocked(sample, settings) {
         return Room::Held(HeldBy::Reading);
     }
-    if !settings.memory.enabled {
-        return free_room(sample, agents, settings);
-    }
     let idle = agents.warming + agents.settled + agents.jobs + agents.commands == 0;
+    if !settings.memory.enabled {
+        // Low disk holds a start only beside running work, so an idle
+        // machine still starts one.
+        return match idle && disk_low(sample.disk_free, settings) {
+            true => Room::Idle,
+            false => free_room(sample, agents, settings),
+        };
+    }
     if idle && sample.memory == MemoryState::Healthy {
         return Room::Idle;
     }
