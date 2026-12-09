@@ -21,8 +21,7 @@ const SETUP_INSTRUCTIONS: &str = include_str!("modes/setup.md");
 const WORK_RULE: &str = "work";
 
 const WORKER_IDLE_WAKE_MINUTES: u64 = 60;
-/// The longest idle wake a mode may set: a year.
-const MAX_IDLE_WAKE_MINUTES: u64 = 525_600;
+const MAX_IDLE_WAKE_MINUTES: u64 = 365 * 24 * 60;
 
 pub(super) const MODES_DIR: &str = "modes";
 pub(super) const RULES_DIR: &str = "rules";
