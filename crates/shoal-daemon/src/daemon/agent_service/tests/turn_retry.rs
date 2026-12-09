@@ -374,7 +374,11 @@ fn gateway_opus() -> shoal_protocol::executions::LimitKey {
 #[tokio::test]
 async fn an_agent_asleep_for_its_keys_limit_is_restored_once_the_key_lifts() {
     use shoal_protocol::executions::{ServiceLimit, UpstreamLimit};
-    let config = format!("[machine]\nmax_heavy_agents = 2\n{DISK_OFF}");
+    // Without memory readings, the restore waits out no stagger after the
+    // other agent's start.
+    let config = format!(
+        "[machine]\nmax_heavy_agents = 2\n{DISK_OFF}[machine.overload.memory]\nenabled = false\n"
+    );
     let (_temp, manager, workspace, execution, connection) = agent(&config).await;
     let (other, other_execution, _other_connection) = another_agent(&manager, "other").await;
     let limit = UpstreamLimit {
