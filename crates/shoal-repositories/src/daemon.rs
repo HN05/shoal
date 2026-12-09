@@ -381,7 +381,7 @@ pub trait ApprovalRecords: Send + Sync {
 #[interface]
 pub trait JobRecords: Send + Sync {
     /// Whether a job of the repository `id` waits to rerun.
-    fn reruns_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+    fn reruns_in(&self, state: &shoal_store::State, id: &RepositoryId) -> bool;
 }
 
 /// The triggers' records.

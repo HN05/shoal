@@ -1707,12 +1707,8 @@ async fn a_refused_load_stop_leaves_a_job_no_rerun() {
         .stop_job_to_rerun(&**manager, &workspace, JobStop::Overload(memory)))
     .await
     .unwrap_err();
-    let reruns: i64 = manager
-        .store
-        .read(|db| Ok(db.query_row("SELECT COUNT(*) FROM ci_job_reruns", [], |row| row.get(0))?))
-        .await
-        .unwrap();
-    assert_eq!(reruns, 0);
+    let reruns = shoal_runner::test_support::stopped_jobs(&manager.store.state());
+    assert_eq!(reruns.len(), 0);
 }
 
 /// A job whose runner's execution ended, while its workspace's removal

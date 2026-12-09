@@ -329,7 +329,7 @@ impl Runner {
     }
 
     async fn stopped_jobs(&self) -> Result<Vec<StoppedJob>> {
-        self.store.read(|db| records::stopped(db)).await
+        Ok(records::stopped(&self.store.state()))
     }
 
     /// Have the forge rerun `job` as the user.

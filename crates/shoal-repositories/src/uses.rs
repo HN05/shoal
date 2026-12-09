@@ -17,7 +17,7 @@ pub(crate) fn in_use(db: &Read<'_>, records: &dyn Records, id: &RepositoryId) ->
     Ok(records.queue().queues_in(db, id)?
         || records.spaces().spaces_kept(db, id)?
         || records.approvals().requests_in(db.state(), id)?
-        || records.jobs().reruns_in(db, id)?
+        || records.jobs().reruns_in(db.state(), id)
         || records.leases().borrowed(db, id)?)
 }
 

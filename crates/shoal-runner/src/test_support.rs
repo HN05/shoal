@@ -23,6 +23,11 @@ pub fn stopped_job(tx: &Write<'_>, job: &StoppedJob) -> Result<()> {
     reruns::records::keep(tx, job)
 }
 
+/// The jobs waiting to rerun.
+pub fn stopped_jobs(state: &shoal_store::State) -> Vec<StoppedJob> {
+    reruns::records::stopped(state)
+}
+
 /// The jobs the runner claimed, in the order it claimed them.
 pub fn claims(db: &Connection) -> Result<Vec<Claim>> {
     claimed::records::claims(db)

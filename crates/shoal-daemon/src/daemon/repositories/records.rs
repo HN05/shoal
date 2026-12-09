@@ -171,12 +171,8 @@ impl ApprovalRecords for RepositoryRecords {
 }
 
 impl JobRecords for RepositoryRecords {
-    fn reruns_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
-        store::exists(
-            db,
-            "SELECT 1 FROM ci_job_reruns WHERE repository_id=?1",
-            [id],
-        )
+    fn reruns_in(&self, state: &shoal_store::State, id: &RepositoryId) -> bool {
+        shoal_runner::jobs::reruns_in(state, id)
     }
 }
 

@@ -1,24 +1,47 @@
-//! The rows of the jobs Shoal stopped, which wait to rerun.
 use anyhow::Result;
-use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::{items::reference::ItemRef, numbers::JobId};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::time::UnixTime;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{Index, OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
-    /// What a stopped job's row holds beside its run, its ID and its
-    /// repository.
-    StoppedJobRecord(StoredJob) in ci_job_reruns.record;
+    /// A job Shoal stopped, which waits to rerun while its repository stays.
+    pub(crate) StoppedJobKind(StoredJob) kind ci_job_reruns {
+        const REFERENCES: &'static [Reference<StoredJob>] = &[Reference::table(
+            "repository",
+            ("repositories", "id"),
+            |job| Some(Key::new(job.repository_id.as_str())),
+            OnRemove::Cascade,
+        )];
+        const INDEXES: &'static [Index<StoredJob>] = &[BY_REPOSITORY];
+
+        fn key(job: &StoredJob) -> Key {
+            job_key(&job.run, job.id)
+        }
+    }
     schema = crate::SCHEMA;
+    writer = StoppedJobWriter;
     samples = tests::jobs();
 }
 
+const BY_REPOSITORY: Index<StoredJob> = Index {
+    name: "by_repository",
+    key: |job| Some(Key::new(job.repository_id.as_str())),
+};
+
+fn job_key(run: &ItemRef, id: JobId) -> Key {
+    Key::of(&[&run.to_string(), &id.to_string()])
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
-struct StoredJob {
+#[serde(deny_unknown_fields)]
+pub(crate) struct StoredJob {
+    run: ItemRef,
+    id: JobId,
+    repository_id: RepositoryId,
     name: String,
     stopped_at: UnixTime,
     cut_off_by: Option<String>,
@@ -38,46 +61,47 @@ pub struct StoppedJob {
 
 /// Keep `job` to rerun, in place of an earlier stop of the same job.
 pub fn keep(tx: &Write<'_>, job: &StoppedJob) -> Result<()> {
-    let record = Json::<StoppedJobRecord>::new(StoredJob {
+    let stored = StoredJob {
+        run: job.run.clone(),
+        id: job.id,
+        repository_id: job.repository_id.clone(),
         name: job.name.clone(),
         stopped_at: job.stopped_at,
         cut_off_by: job.cut_off_by.clone(),
-    });
-    tx.execute(
-        "INSERT OR REPLACE INTO ci_job_reruns(run_url,job_id,repository_id,record)
-         VALUES (?1,?2,?3,?4)",
-        params![job.run, job.id, job.repository_id, record],
-    )?;
+    };
+    tx.put(&StoppedJobWriter::new(), stored);
     Ok(())
 }
 
-pub fn stopped(db: &Connection) -> Result<Vec<StoppedJob>> {
-    let mut statement =
-        db.prepare("SELECT run_url,job_id,repository_id,record FROM ci_job_reruns")?;
-    let rows = statement.query_map([], |row| {
-        let StoredJob {
-            name,
-            stopped_at,
-            cut_off_by,
-        } = row.get::<_, Json<StoppedJobRecord>>(3)?.into_inner();
-        Ok(StoppedJob {
-            run: row.get(0)?,
-            id: row.get(1)?,
-            name,
-            repository_id: row.get(2)?,
-            stopped_at,
-            cut_off_by,
-        })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+pub fn stopped(state: &State) -> Vec<StoppedJob> {
+    let jobs = state.all::<StoppedJobKind>().map(|job| StoppedJob {
+        run: job.run.clone(),
+        id: job.id,
+        name: job.name.clone(),
+        repository_id: job.repository_id.clone(),
+        stopped_at: job.stopped_at,
+        cut_off_by: job.cut_off_by.clone(),
+    });
+    jobs.collect()
+}
+
+/// Whether a job of `repository` waits to rerun.
+pub fn reruns_in(state: &State, repository: &RepositoryId) -> bool {
+    let key = Key::new(repository.as_str());
+    state
+        .find::<StoppedJobKind>(&BY_REPOSITORY, &key)
+        .next()
+        .is_some()
 }
 
 /// Forget the job `id` of `run`, which `repository` stopped.
 pub fn forget(tx: &Write<'_>, run: &ItemRef, id: JobId, repository: &RepositoryId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM ci_job_reruns WHERE run_url=?1 AND job_id=?2 AND repository_id=?3",
-        params![run, id, repository],
-    )?;
+    let key = job_key(run, id);
+    let state = tx.state();
+    let stopped = state.get::<StoppedJobKind>(&key);
+    if stopped.is_some_and(|job| job.repository_id == *repository) {
+        tx.remove(&StoppedJobWriter::new(), &key);
+    }
     Ok(())
 }
 

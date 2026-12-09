@@ -116,6 +116,24 @@ pub(super) fn move_registrations(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Append a record for each job Shoal stopped to rerun before its table
+/// goes.
+pub(super) fn move_stopped_jobs(db: &Connection) -> Result<()> {
+    let mut statement =
+        db.prepare("SELECT run_url,job_id,repository_id,record FROM ci_job_reruns")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (run, id, repository): (String, i64, String) = (row.get(0)?, row.get(1)?, row.get(2)?);
+        let mut job = object(row, 3)?;
+        job.insert("run".into(), Value::from(run.as_str()));
+        job.insert("id".into(), Value::from(id));
+        job.insert("repository_id".into(), Value::from(repository));
+        let key = Key::of(&[&run, &id.to_string()]);
+        put_moved(db, "ci_job_reruns", &key, None, &job)?;
+    }
+    Ok(())
+}
+
 /// The JSON object column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let value: Value = serde_json::from_str(&row.get::<_, String>(at)?)?;

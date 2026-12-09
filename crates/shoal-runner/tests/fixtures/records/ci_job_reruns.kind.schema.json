@@ -1,11 +1,23 @@
 {
   "$defs": {
+    "ItemRef": {
+      "type": "string"
+    },
+    "JobId": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
   "properties": {
     "cut_off_by": {
       "type": [
@@ -13,14 +25,26 @@
         "null"
       ]
     },
+    "id": {
+      "$ref": "#/$defs/JobId"
+    },
     "name": {
       "type": "string"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "run": {
+      "$ref": "#/$defs/ItemRef"
     },
     "stopped_at": {
       "$ref": "#/$defs/UnixTime"
     }
   },
   "required": [
+    "run",
+    "id",
+    "repository_id",
     "name",
     "stopped_at",
     "cut_off_by"

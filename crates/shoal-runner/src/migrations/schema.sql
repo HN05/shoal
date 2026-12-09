@@ -8,14 +8,6 @@ CREATE TABLE ci_passed_jobs (
     PRIMARY KEY(repository_id, handle)
 );
 
-CREATE TABLE "ci_job_reruns" (
-    run_url TEXT NOT NULL,
-    job_id INTEGER NOT NULL,
-    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    PRIMARY KEY(run_url, job_id)
-);
-
 CREATE TABLE "ci_job_claims" (
     id TEXT PRIMARY KEY REFERENCES ci_jobs(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK (json_valid(record))
