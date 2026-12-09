@@ -122,6 +122,7 @@ impl Fixture {
             config: Mutex::new(test_support::global_config(config)),
             repository: repository.clone(),
             workspace: workspace.clone(),
+            stops: Mutex::default(),
             messages: Mutex::default(),
         }));
         Self {
@@ -215,6 +216,9 @@ pub(crate) struct State {
     config: Mutex<Config>,
     repository: Repository,
     workspace: Workspace,
+    /// What takes back each admission a run holds, kept for as long as the
+    /// fixture lives.
+    stops: Mutex<Vec<Box<dyn FnOnce() + Send + Sync>>>,
     /// What the gate told the workspace's agents.
     pub(crate) messages: Mutex<Vec<String>>,
 }

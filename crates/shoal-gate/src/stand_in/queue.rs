@@ -1,4 +1,4 @@
-//! An agent queue that admits every run at once.
+//! An agent queue that admits every run at once and never stops one.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;
@@ -13,8 +13,10 @@ impl Queue for Recorded {
         _repository: &'a RepositoryId,
         _space: &'a SpaceId,
         _after_stop: bool,
-        _stop: Box<dyn FnOnce() + Send + Sync>,
+        stop: Box<dyn FnOnce() + Send + Sync>,
     ) -> BoxFuture<'a, Result<Box<dyn Admission + 'a>>> {
+        // Dropping `stop` would end the run as if protection stopped it.
+        self.stops.lock().unwrap().push(stop);
         Box::pin(async { Ok(Box::new(Admitted) as Box<dyn Admission>) })
     }
 
