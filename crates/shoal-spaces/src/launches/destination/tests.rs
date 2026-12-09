@@ -20,6 +20,10 @@ fn a_start_needs_the_caller_s_machine_for_what_only_it_has() {
             setup: Some(Setup::Repository),
             ..Launch::default()
         },
+        Launch {
+            base: Some("3".into()),
+            ..Launch::default()
+        },
     ];
     for launch in needing {
         assert!(needs_here(&launch, Caller::root()).is_some(), "{launch:#?}");
@@ -42,6 +46,12 @@ fn a_copy_a_fork_and_blockers_need_no_machine_of_their_own() {
         ..Launch::default()
     };
     assert_eq!(needs_here(&launch, Caller::root()), None);
+    // A ref, unlike a space, is carried to the machine the start goes to.
+    let on_ref = Launch {
+        base: Some("origin/topic".into()),
+        ..Launch::default()
+    };
+    assert_eq!(needs_here(&on_ref, Caller::root()), None);
 }
 
 fn listed(origin: &str, branch: &str, issues: &[&str]) -> Listed {

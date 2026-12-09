@@ -1210,7 +1210,8 @@ rule that applies:
 1. `--machine` names the machine. A start that names the caller's machine
    needs it.
 2. A start that needs the caller's machine stays there: one whose agent runs
-   in the caller, as below, and one with `--path` or a repository's setup.
+   in the caller, as below, and one with `--path`, a repository's setup or a
+   `--base` that names a space.
 3. A start in an existing workspace, with `--in`, goes to that workspace's
    machine.
 4. A start that reopens a workspace, by its branch or issue, goes to that

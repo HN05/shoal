@@ -11,6 +11,7 @@ use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::scope::{Caller, Requester};
+use crate::workspace::base_space::names_space;
 use shoal_core::launches;
 
 pub(crate) mod decide;
@@ -370,6 +371,8 @@ fn needs_here(launch: &Launch, caller: &Caller) -> Option<&'static str> {
         Some("--path")
     } else if launch.setup.is_some() {
         Some("a repository's setup")
+    } else if launch.base.as_deref().is_some_and(names_space) {
+        Some("a --base that names a space")
     } else {
         None
     }

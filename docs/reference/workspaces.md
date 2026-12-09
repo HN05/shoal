@@ -162,7 +162,8 @@ A space's branch is read then, as it is at that moment. Until the space has a
 branch with a worktree, such as a chat that has yet to become a workspace or
 a workspace still preparing, the preparation waits. A space removed before
 then fails the creation, which the new workspace's coordinator hears of, as a
-base ref that is gone does.
+base ref that is gone does. The space must run on the caller's machine, where
+the start then stays.
 
 A workspace on an existing branch diffs against the local default branch, or
 against its opening commit when it is on that branch or it is unavailable.
