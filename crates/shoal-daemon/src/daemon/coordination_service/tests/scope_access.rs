@@ -859,10 +859,10 @@ async fn a_settled_start_refuses_its_outside_workspace_and_parent_together() {
     assert_eq!(outside(refused.map(drop)), Some(outside_ids));
 }
 
-/// Adding one outside space's files to another is refused naming both.
-#[tokio::test]
-async fn adding_files_refuses_an_outside_source_and_destination_together() {
-    let (_temp, manager, outside) = outside_of_proposing_lead().await;
+/// The refusal of adding the files of the first of two outside spaces to
+/// the second, by a lead whose permissions `given` sets.
+async fn add_files_from_outside(given: PermissionsConfig) -> (Vec<SpaceId>, Option<Vec<SpaceId>>) {
+    let (_temp, manager, outside) = outside_of_lead(given).await;
     let mut add = crate::protocol::FileMethod::AddFilesFrom {
         space: SpaceSelector::id(&outside[0]),
         to: SpaceSelector::id(&outside[1]),
@@ -870,7 +870,23 @@ async fn adding_files_refuses_an_outside_source_and_destination_together() {
         ids: Vec::new(),
     };
     let refused = scope::authorize(&manager, Some(&"scope".into()), &mut add).await;
-    assert_eq!(outside_set(refused.map(drop)), Some(sorted(outside)));
+    (outside, outside_set(refused.map(drop)))
+}
+
+/// Adding one outside space's files to another, by a lead that proposes
+/// both reading and controlling them, is refused naming both.
+#[tokio::test]
+async fn adding_files_refuses_an_outside_source_and_destination_together() {
+    let (outside, refused) = add_files_from_outside(proposing_both()).await;
+    assert_eq!(refused, Some(sorted(outside)));
+}
+
+/// A lead that reads every space reads the source of the files it adds, so
+/// only the destination it does not control is refused.
+#[tokio::test]
+async fn adding_files_from_a_read_space_refuses_only_the_destination() {
+    let (outside, refused) = add_files_from_outside(control_any_space(Acting::Propose)).await;
+    assert_eq!(refused, Some(vec![outside[1].clone()]));
 }
 
 /// Absorbing one outside space into another is refused naming both.
@@ -1001,6 +1017,14 @@ async fn a_move_refuses_its_outside_spaces_together() {
 /// Two workspaces outside the subtree of a chat whose `control_any_space`
 /// proposes, whose scope token is `scope`.
 async fn outside_of_proposing_lead() -> (tempfile::TempDir, std::sync::Arc<Manager>, Vec<SpaceId>) {
+    outside_of_lead(control_any_space(Acting::Propose)).await
+}
+
+/// Two workspaces outside the subtree of a chat whose permissions `given`
+/// sets, whose scope token is `scope`.
+async fn outside_of_lead(
+    given: PermissionsConfig,
+) -> (tempfile::TempDir, std::sync::Arc<Manager>, Vec<SpaceId>) {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = (manager
@@ -1013,7 +1037,6 @@ async fn outside_of_proposing_lead() -> (tempfile::TempDir, std::sync::Arc<Manag
         let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
         outside.push(created.await.unwrap().id);
     }
-    let given = control_any_space(Acting::Propose);
     let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
     (manager.agents.executions())
         .issue_scope("scope".into(), caller(&lead.id))

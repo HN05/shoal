@@ -133,8 +133,7 @@ its own is no interaction.
 space and the file's record ID. An alert's or a post's file record gives both,
 the space as its `space`. The read runs on whichever machine of the network
 keeps the file's copy, and fails at once while that machine is offline. The
-caller needs the scope that lists the file, or one that reads a thread the file
-was posted in.
+caller reads the space that keeps the file, or a thread the file was posted in.
 
 ## Open demos
 

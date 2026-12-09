@@ -149,6 +149,7 @@ impl Scoped for FileMethod {
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
+        let question = self.question();
         match self {
             FileMethod::AddFiles { space, .. } => Ok(Some(space)),
             // The space that takes the files may run on another machine. It
@@ -158,12 +159,8 @@ impl Scoped for FileMethod {
                 let reached = (manager.coordination)
                     .reached_space(manager, caller, to, Question::Control)
                     .await;
-                // Only read, so a chat adds the files of the workspace it
-                // runs in.
-                let read = match narrow_files(manager, caller, space).await {
-                    Ok(Some(source)) => {
-                        confine_target(manager, caller, source, Need::ReadsControlled).await
-                    }
+                let read = match narrow_files(manager, caller, space, Question::Read).await {
+                    Ok(Some(source)) => confine_target(manager, caller, source, Need::Read).await,
                     Ok(None) => Ok(()),
                     Err(error) => Err(error),
                 };
@@ -191,62 +188,57 @@ impl Scoped for FileMethod {
             | FileMethod::FileRecord { space, .. }
             | FileMethod::RemoveFiles {
                 space: Some(space), ..
-            } => narrow_files(manager, caller, space).await,
+            } => narrow_files(manager, caller, space, question).await,
             FileMethod::RemoveFiles { space: None, .. } => bail!(
                 "workspace processes can delete only the files of their own space and those below it"
             ),
         }
     }
+
+    fn question(&self) -> Question {
+        match self {
+            FileMethod::ListFiles { .. }
+            | FileMethod::ReadFile { .. }
+            | FileMethod::FileRecord { .. }
+            | FileMethod::FetchedDirectory { .. } => Question::Read,
+            FileMethod::AddFiles { .. }
+            | FileMethod::AddFilesFrom { .. }
+            | FileMethod::ReceiveFile { .. }
+            | FileMethod::RemoveFiles { .. } => Question::Control,
+        }
+    }
 }
 
 /// The space whose files `space` names, for its scope check, or none once
-/// it is narrowed to a removed space whose files the caller reaches.
+/// it is narrowed to a removed space whose files the caller answers yes to
+/// `question` for.
 async fn narrow_files<'a>(
     manager: &Manager,
     caller: &Caller,
     space: &'a mut SpaceSelector,
+    question: Question,
 ) -> Result<Option<&'a mut SpaceSelector>> {
     if manager.spaces.space(space).await.is_ok() {
         return Ok(Some(space));
     }
-    narrow_to_removed(manager, caller, space).await?;
+    narrow_to_removed(manager, caller, space, question).await?;
     Ok(None)
 }
 
-/// Point `workspace` at the removed space it names, whose results a
-/// caller may reach when the space was below the caller's own or one below
-/// it.
+/// Point `workspace` at the removed space it names, whose files a caller
+/// takes as it answers `question` for the space it was below.
 async fn narrow_to_removed(
     manager: &Manager,
     caller: &Caller,
     workspace: &mut SpaceSelector,
+    question: Question,
 ) -> Result<()> {
     let space = manager.spaces.file_space(workspace).await?;
-    let below = match &space.parent_id {
-        Some(parent) => {
-            manager
-                .coordination
-                .reaches(manager, caller, parent, Question::Control)
-                .await?
-        }
-        None => {
-            let root = SpaceId::root();
-            manager
-                .coordination
-                .reaches(manager, caller, &root, Question::Control)
-                .await?
-        }
-    };
-    if !below {
-        // Reaching the space it was below reaches its results.
-        let above = space.parent_id.clone().unwrap_or_else(SpaceId::root);
-        let refusal = crate::daemon::scope::unreached(&space.id);
-        let refused =
-            manager
-                .coordination
-                .outside_scope(manager, caller, &above, refusal, Question::Control);
-        return Err(refused.await?);
-    }
+    let above = space.parent_id.clone().unwrap_or_else(SpaceId::root);
+    let refusal = crate::daemon::scope::unreached(&space.id);
+    (manager.coordination)
+        .ensure_reaches_named(manager, caller, &above, refusal, question)
+        .await?;
     *workspace = SpaceSelector::id(&space.id);
     Ok(())
 }

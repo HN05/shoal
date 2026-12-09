@@ -260,8 +260,10 @@ async fn a_removed_top_level_space_s_files_take_a_grant_of_space_zero() {
     ))
     .await
     .unwrap();
-    let narrowed =
-        async |caller: &Caller| narrow_to_removed(&manager, caller, &mut selector.clone()).await;
+    let narrowed = async |caller: &Caller| {
+        let mut selector = selector.clone();
+        narrow_to_removed(&manager, caller, &mut selector, Question::Control).await
+    };
     let own = Caller::of_space(lead.id.clone());
     let refused = narrowed(&own).await.unwrap_err();
     assert!(format!("{refused:#}").contains("outside"), "{refused:#}");
@@ -274,4 +276,39 @@ async fn a_removed_top_level_space_s_files_take_a_grant_of_space_zero() {
         ..own
     };
     narrowed(&granted).await.unwrap();
+}
+
+/// A caller lists and reads the files of a workspace and a chat outside its
+/// subtree as its `read_any_space` permission allows.
+#[tokio::test]
+async fn a_caller_lists_the_files_of_every_space_it_reads_a_chat_s_included() {
+    use crate::daemon::test_support::{
+        chat,
+        readers::{NARROW, READING, allowed, workspace_beside_readers},
+    };
+    let (temp, manager) = manager().await;
+    let top = workspace_beside_readers(&manager, temp.path()).await;
+    let aside = chat(&manager, "aside", "chat", None, None).await;
+    for space in [&top.id, &aside.id] {
+        let list = || FileMethod::ListFiles {
+            space: SpaceSelector::id(space),
+        };
+        assert!(allowed(&manager, READING, list()).await);
+        assert!(!allowed(&manager, NARROW, list()).await);
+    }
+}
+
+/// Attaching a file to a space the caller reads but does not control is
+/// refused, naming who coordinates it.
+#[tokio::test]
+async fn attaching_a_file_to_a_read_space_names_its_coordinator() {
+    use crate::daemon::test_support::readers::{READING, refusal, workspace_beside_readers};
+    let (temp, manager) = manager().await;
+    let top = workspace_beside_readers(&manager, temp.path()).await;
+    let add = FileMethod::AddFiles {
+        space: SpaceSelector::id(&top.id),
+        files: Vec::new(),
+    };
+    let refused = refusal(&manager, READING, add).await.unwrap_or_default();
+    assert!(refused.ends_with("the user coordinates it"), "{refused}");
 }

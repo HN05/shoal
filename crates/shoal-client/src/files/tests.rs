@@ -1,7 +1,7 @@
 use super::*;
-use crate::test_daemon::{Connect as _, code};
+use crate::test_daemon::Connect as _;
 use shoal_daemon::test_daemon::TestDaemon;
-use shoal_protocol::{model::Workspace, protocol::ErrorCode};
+use shoal_protocol::model::Workspace;
 
 /// Bytes longer than one frame carries, none of them alike in a row.
 fn long_bytes() -> Vec<u8> {
@@ -33,18 +33,14 @@ async fn a_read_brings_an_attached_files_bytes_across_frames() {
 }
 
 #[tokio::test]
-async fn an_agent_reads_its_own_spaces_files_and_not_anothers() {
+async fn an_agent_reads_the_files_of_another_space_it_reads() {
     let daemon = TestDaemon::start().await;
     let (own, other) = (
         daemon.workspace("own").await,
         daemon.workspace("other").await,
     );
     let file = attached(&daemon, &other, b"plan").await;
-    let theirs = SpaceSelector::id(&other.id);
     let agent = daemon.scoped(&own).await;
-    let refused = read(&agent, theirs.clone(), file.id).await.map(drop);
-    assert_eq!(code(refused), ErrorCode::ScopeDenied);
-    let owner = daemon.scoped(&other).await;
-    let read = read(&owner, theirs, file.id).await.unwrap();
-    assert_eq!(read.to_end().await.unwrap(), b"plan");
+    let read = read(&agent, SpaceSelector::id(&other.id), file.id).await;
+    assert_eq!(read.unwrap().to_end().await.unwrap(), b"plan");
 }

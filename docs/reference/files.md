@@ -145,7 +145,12 @@ their retention ends.
 
 ## Scope
 
-Scoped agents list, add and delete the files of their own workspace, of the
-spaces below it and of the removed spaces that were below one of those. They
-read a file posted in a thread they read, wherever it is kept. They cannot use
-`--all` or reach a chat's files.
+Scoped agents list and copy the files of every space they read, workspace or
+chat, as their
+[`read_any_space`](modes.md#permitted-actions) permission allows, and a
+removed space's files where they read the space it was below. They read a file
+posted in a thread they read, wherever it is kept.
+
+They add and delete the files of their own space, of the spaces below it and of
+the removed spaces that were below one of those. `files add --from` reads its
+source and adds to a space they control. They cannot use `--all`.

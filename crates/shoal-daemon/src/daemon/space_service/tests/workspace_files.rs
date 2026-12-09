@@ -344,7 +344,8 @@ async fn results_outlive_removal_as_long_as_its_record() {
     assert!(kept.expires_at.is_some(), "{kept:?}");
     assert!(result.exists());
 
-    // The parent's processes reach the removed child's results; others do not.
+    // The parent's processes delete the removed child's results; others read
+    // them and delete none.
     let sibling = manager
         .create_workspace(parent.repository_id(), "sibling".into(), None, None, None)
         .await
@@ -367,8 +368,15 @@ async fn results_outlive_removal_as_long_as_its_record() {
         let mut list = crate::protocol::Operation::from(FileMethod::ListFiles {
             space: SpaceSelector::id(&child.id),
         });
-        let authorized = scope::authorize(&manager, Some(&token.into()), &mut list).await;
-        assert_eq!(authorized.is_ok(), allowed, "{token}");
+        let listed = scope::authorize(&manager, Some(&token.into()), &mut list).await;
+        assert!(listed.is_ok(), "{token}");
+        let mut remove = crate::protocol::Operation::from(FileMethod::RemoveFiles {
+            space: Some(SpaceSelector::id(&child.id)),
+            names: Vec::new(),
+            ids: Vec::new(),
+        });
+        let removed = scope::authorize(&manager, Some(&token.into()), &mut remove).await;
+        assert_eq!(removed.is_ok(), allowed, "{token}");
     }
 
     let id = child.id.clone();
@@ -512,7 +520,7 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
             .is_empty()
     );
 
-    // A workspace's processes reach no chat's files.
+    // A workspace's processes read a chat's files and delete none.
     manager
         .agents
         .executions()
@@ -530,8 +538,16 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
     let mut list = crate::protocol::Operation::from(FileMethod::ListFiles {
         space: SpaceSelector::id(&chat.id),
     });
+    scope::authorize(&manager, Some(&"worker".into()), &mut list)
+        .await
+        .unwrap();
+    let mut remove = crate::protocol::Operation::from(FileMethod::RemoveFiles {
+        space: Some(SpaceSelector::id(&chat.id)),
+        names: Vec::new(),
+        ids: Vec::new(),
+    });
     assert!(
-        scope::authorize(&manager, Some(&"worker".into()), &mut list)
+        scope::authorize(&manager, Some(&"worker".into()), &mut remove)
             .await
             .is_err()
     );

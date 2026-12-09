@@ -84,10 +84,16 @@ fn another_machine_lists_and_reads_the_files_a_removed_space_left() {
     assert_eq!(bytes, b"plan");
 }
 
+/// Keep the spaces of `hub` to reading their own subtrees.
+fn read_only_subtrees(hub: &Base) {
+    hub.ok(&["config", "set", "permissions.read_any_space", "deny"]);
+}
+
 #[test]
 fn a_removed_spaces_files_on_another_machine_stay_outside_a_scope_that_misses_it() {
     let hub = machine(true, "app");
     let (_laptop, space, id) = laptop_that_removed_notes(&hub);
+    read_only_subtrees(&hub);
     let own = workspace(&hub, "own");
     let issued = hub.request(serde_json::json!({"issue_scope": {"space": own}}));
     let scoped = app(&hub).scope(issued["data"].as_str().unwrap().into());
@@ -103,6 +109,7 @@ fn a_space_of_another_machine_reads_no_file_outside_its_scope() {
     let hub = machine(true, "app");
     let (_laptop, space) = laptop_with_notes(&hub);
     let id = first_file(&hub, &space);
+    read_only_subtrees(&hub);
     let own = workspace(&hub, "own");
     let issued = hub.request(serde_json::json!({"issue_scope": {"space": own}}));
     let token = issued["data"].as_str().unwrap();
@@ -241,17 +248,18 @@ fn adding_files_to_another_machines_space_sends_them_there() {
 }
 
 #[test]
-fn adding_from_a_space_outside_the_scope_is_refused() {
+fn adding_to_a_space_outside_the_scope_is_refused() {
     let hub = machine(true, "app");
-    let (_laptop, space) = laptop_with_notes(&hub);
+    let (laptop, space) = laptop_with_notes(&hub);
     let own = workspace(&hub, "own");
     let issued = hub.request(serde_json::json!({"issue_scope": {"space": own}}));
     let token = issued["data"].as_str().unwrap();
-    let method = serde_json::json!({"add_files_from": {"space": space, "to": own}});
+    let before = laptop.ok(&["files", &space]);
+    let method = serde_json::json!({"add_files_from": {"space": own, "to": space}});
     let refused = hub.request_as(method, Some(token));
     assert_eq!(refused["type"], "error", "{refused}");
     assert!(refused.to_string().contains("scope"), "{refused}");
-    assert_eq!(hub.ok(&["files", &own]), serde_json::json!([]));
+    assert_eq!(laptop.ok(&["files", &space]), before);
 }
 
 /// What `shoal files add --from` with `args` prints on a terminal of

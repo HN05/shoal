@@ -315,10 +315,12 @@ Each request names the question its check asks of the space it targets.
 `shoal status`, and the lookup of a workspace it and other commands make,
 name the read question. So do the reads of a space's work: its diff,
 conflicts, changes and checkpoints, its linked and watched items, and what
-its demos show. A request that names none asks the control question, such
-as linking or watching an item, restoring a checkpoint, and opening a demo
-or typing into one. `shoal read` and `start --read` ask the read question
-of the spaces they read.
+its demos show. So do the reads of what it holds: its threads, reviews,
+attached files and agent sessions. A request that names none asks the control
+question, such as linking or watching an item, restoring a checkpoint, and
+opening a demo or typing into one. `shoal read` and `start --read` ask the
+read question of the spaces they read. `files add --from` asks it of its
+source, and the control question of the space it adds to.
 
 A parent caps each key as it caps every key, so a child of a space that
 reaches only its subtree never reaches further. Space 0's `root` mode holds
