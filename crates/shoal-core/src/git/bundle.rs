@@ -7,7 +7,7 @@ use super::FETCH_SAFE_ARGS;
 
 /// Write the objects `reference` reaches and `exclude` does not to `file`,
 /// under the same ref.
-pub(crate) async fn create(
+pub async fn create(
     repo: &Path,
     file: &Path,
     reference: &str,

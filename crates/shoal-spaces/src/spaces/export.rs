@@ -18,6 +18,7 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::Environments;
 
+mod bundles;
 mod carried;
 mod copy;
 pub mod kept;
@@ -283,7 +284,10 @@ impl Spaces {
             .await;
         sessions.retain(|found| !kept.iter().any(|kept| kept.session == found.session));
         sessions.extend(kept);
-        let (manifest, left_out) = crate::transfer::export(repos, manifest, sessions, file).await?;
+        let mut manifest = manifest;
+        let bundles = bundles::deliver_all(repos, &mut manifest).await?;
+        let paths = bundles.iter().map(bundles::Bundle::path).collect();
+        let (manifest, left_out) = crate::transfer::export(manifest, sessions, paths, file).await?;
         warnings.extend(left_out);
         Ok((manifest, warnings))
     }

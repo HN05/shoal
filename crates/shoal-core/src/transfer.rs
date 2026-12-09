@@ -33,8 +33,7 @@ mod carried;
 use crate::{
     config::Effective,
     execution::recovery::{Copied, LastSession, Record, StoppedAgent},
-    git::{self, default_branch::DefaultBranchLookup},
-    model::{RemovedSpace, Repository},
+    model::RemovedSpace,
 };
 use shoal_protocol::transcripts;
 use shoal_protocol::transcripts::Environments;
@@ -113,26 +112,22 @@ pub fn session_sources(
     (sources, warnings)
 }
 
-/// Write the package `manifest` describes, spaces of `repos` or of none,
-/// with their agents' session files `sessions` and a bundle of each
-/// workspace's checkpoint, to the new file `path` for `shoal restore --from`,
-/// with a warning for each session left out because a file of it cannot
-/// be read; a failure leaves no partial file and an existing one is never
-/// replaced.
+/// Write the package `manifest` describes, with its agents' session files
+/// `sessions` and the Git bundle files `bundles` of the workspace
+/// checkpoints it bundles, in the order [`packaged_mut`] gives them, to the
+/// new file `path` for `shoal restore --from`, with a warning for each
+/// session left out because a file of it cannot be read; a failure leaves
+/// no partial file and an existing one is never replaced.
 pub async fn export(
-    repos: &[Repository],
     mut manifest: Manifest,
     sessions: Vec<SessionSource>,
+    bundles: Vec<PathBuf>,
     path: PathBuf,
 ) -> Result<(Manifest, Vec<String>)> {
     let (sessions, warnings) = tokio::task::spawn_blocking(move || open_sessions(sessions))
         .await
         .context("read the session files")?;
     manifest.session_files = sessions.iter().map(|(file, _)| file.clone()).collect();
-    let mut bundles = Vec::new();
-    for packaged in packaged_mut(&mut manifest) {
-        bundles.extend(deliver(repos, packaged).await?);
-    }
     let written = manifest.clone();
     tokio::task::spawn_blocking(move || write_new(&path, &written, &sessions, &bundles))
         .await
@@ -142,34 +137,12 @@ pub async fn export(
 
 /// Every space `manifest` packages, its own first, then those it carries in
 /// order: the order their bundles follow in.
-fn packaged_mut(manifest: &mut Manifest) -> impl Iterator<Item = &mut PackagedSpace> {
+pub fn packaged_mut(manifest: &mut Manifest) -> impl Iterator<Item = &mut PackagedSpace> {
     let carried = manifest
         .carried
         .iter_mut()
         .map(|carried| &mut carried.space);
     std::iter::once(&mut manifest.space).chain(carried)
-}
-
-/// Decide how the checkpoint of the workspace `packaged` holds, of one of
-/// `repos`, reaches the importer, recording it, and bundle it unless the
-/// default branch the importer fetches already has it; a chat has none.
-async fn deliver(repos: &[Repository], packaged: &mut PackagedSpace) -> Result<Option<Bundle>> {
-    let Some(kept) = packaged.record.workspace() else {
-        return Ok(None);
-    };
-    let repository = packaged.record.repository()?;
-    let repo = (repos.iter())
-        .find(|repo| &repo.id == repository)
-        .context("a workspace belongs to a repository")?;
-    let (prerequisite, bundled) = checkpoint_delivery(&repo.path, &kept.checkpoint.commit).await?;
-    packaged.prerequisite = prerequisite;
-    if !bundled {
-        packaged.bundle = None;
-        return Ok(None);
-    }
-    let bundle = Bundle::create(&repo.path, packaged).await?;
-    packaged.bundle = Some(std::fs::metadata(bundle.path())?.len());
-    Ok(Some(bundle))
 }
 
 /// A session file opened for the export, with its size now; its agent has
@@ -219,14 +192,10 @@ fn open_session_file(source: &SessionSource) -> Result<(std::fs::File, u64)> {
 }
 
 /// Operations on the client type [`Manifest`] that only the `shoal` command uses.
-#[expect(
-    async_fn_in_trait,
-    reason = "only Shoal's own crates implement and await it"
-)]
 pub trait ManifestExt: Sized {
-    /// The package of the space `removed` records, of `repo` or of none,
-    /// without its session files.
-    async fn of(repo: Option<&Repository>, removed: RemovedSpace) -> Result<Self>;
+    /// The package of the space `removed` records, of the repository whose
+    /// origin is `remote_url` or of none, without its session files.
+    fn of(remote_url: Option<String>, removed: RemovedSpace) -> Self;
 
     fn name(&self) -> &SpaceName;
 
@@ -264,20 +233,16 @@ pub trait ManifestExt: Sized {
 }
 
 impl ManifestExt for Manifest {
-    async fn of(repo: Option<&Repository>, removed: RemovedSpace) -> Result<Self> {
-        let remote_url = match repo {
-            Some(repo) => crate::repository::remote_url_from_source(&repo.source).await?,
-            None => None,
-        };
+    fn of(remote_url: Option<String>, removed: RemovedSpace) -> Self {
         let sessions = recorded_sessions(crate::process::machine::id(), &removed);
-        Ok(Self {
+        Self {
             remote_url,
             space: PackagedSpace::of(removed),
             sessions: Some(sessions),
             session_files: Vec::new(),
             copy: None,
             carried: Vec::new(),
-        })
+        }
     }
 
     fn name(&self) -> &SpaceName {
@@ -351,27 +316,6 @@ impl PackagedSpaceExt for PackagedSpace {
     }
 }
 
-/// How the checkpoint `commit` of a workspace of the repository at `repo`
-/// reaches the importer: the commit of the default branch a bundle of it
-/// leaves out, or the commit itself without a bundle when the default
-/// branch the importer fetches already has it.
-async fn checkpoint_delivery(
-    repo: &Path,
-    commit: &shoal_refs::CommitId,
-) -> Result<(Option<String>, bool)> {
-    let shared = shared_commit(repo).await?;
-    let bundle = match &shared {
-        Some(shared) => {
-            !git::is_ancestor(repo, commit.as_str(), shared, git::isolated_command).await?
-        }
-        None => true,
-    };
-    Ok(match bundle {
-        true => (shared, true),
-        false => (Some(commit.to_string()), false),
-    })
-}
-
 /// `record` with agents that have `sessions`.
 fn with_sessions(record: &RemovedSpace, sessions: Sessions) -> RemovedSpace {
     RemovedSpace {
@@ -391,39 +335,13 @@ fn recorded_sessions(machine: Option<String>, removed: &RemovedSpace) -> Session
     }
 }
 
-/// A Git bundle of a package's checkpoint, in a directory of its own because
-/// Git replaces the file.
-struct Bundle {
-    directory: tempfile::TempDir,
-}
-
-impl Bundle {
-    const NAME: &str = "checkpoint.bundle";
-
-    /// Bundle the checkpoint without the prerequisite the importer fetches.
-    async fn create(repo: &Path, packaged: &PackagedSpace) -> Result<Self> {
-        let bundle = Self {
-            directory: tempfile::tempdir()?,
-        };
-        let checkpoint = &packaged.record.kept_workspace()?.checkpoint;
-        let reference = git::checkpoint::reference(&checkpoint.commit);
-        let exclude = packaged.prerequisite.as_deref();
-        git::bundle::create(repo, &bundle.path(), &reference, exclude).await?;
-        Ok(bundle)
-    }
-
-    fn path(&self) -> PathBuf {
-        self.directory.path().join(Self::NAME)
-    }
-}
-
 /// Write the header, `manifest`, the contents of `sessions` and `bundles` to
 /// a temporary file beside `path`, then move it there unless a file exists.
 fn write_new(
     path: &Path,
     manifest: &Manifest,
     sessions: &[OpenedSessionFile],
-    bundles: &[Bundle],
+    bundles: &[PathBuf],
 ) -> Result<()> {
     let directory = directory(path);
     let file = tempfile::NamedTempFile::new_in(directory)
@@ -441,7 +359,7 @@ fn write_new(
         );
     }
     for bundle in bundles {
-        std::io::copy(&mut std::fs::File::open(bundle.path())?, &mut out)?;
+        std::io::copy(&mut std::fs::File::open(bundle)?, &mut out)?;
     }
     out.into_inner().map_err(|error| error.into_error())?;
     file.as_file().sync_all()?;
@@ -549,23 +467,6 @@ fn read_part(
     ensure!(copied == size, "the export ends inside {part}");
     contents.flush()?;
     Ok(contents)
-}
-
-/// The default remote's default branch, which the importing repository can
-/// fetch, so the bundle leaves out what it has; `None` without one.
-async fn shared_commit(repo: &Path) -> Result<Option<String>> {
-    let Ok(default) = git::default_branch::locate(repo, DefaultBranchLookup::Cached).await else {
-        return Ok(None);
-    };
-    let Some(remote) = &default.remote else {
-        return Ok(None);
-    };
-    let reference = git::remote_ref(remote, default.name.as_str());
-    if !git::ref_exists(repo, &reference).await? {
-        return Ok(None);
-    }
-    let commit = git::revision(repo, &format!("{reference}^{{commit}}"), git::run).await?;
-    Ok(Some(commit.trim().to_owned()))
 }
 
 /// `sessions` of the package `manifest` on `machine`, as [`kept_on`] keeps

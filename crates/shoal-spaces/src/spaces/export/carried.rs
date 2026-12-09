@@ -62,7 +62,11 @@ impl Spaces {
     ) -> Result<Manifest> {
         let repo =
             (record.repository_id.as_ref()).and_then(|id| repos.iter().find(|repo| &repo.id == id));
-        let mut manifest = Manifest::of(repo, record).await?;
+        let remote_url = match repo {
+            Some(repo) => crate::repository::remote_url_from_source(&repo.source).await?,
+            None => None,
+        };
+        let mut manifest = Manifest::of(remote_url, record);
         manifest.carried = self.carried_packages(repos, carried).await?;
         Ok(manifest)
     }
