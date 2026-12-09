@@ -7,7 +7,7 @@ use anyhow::{Context, Result, bail, ensure};
 
 use crate::{
     git,
-    model::{Checkout, DiffBase},
+    model::{Checkout, DiffBase, DiffRun},
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -50,6 +50,9 @@ impl Spaces {
             commit,
             path: workspace.repository.worktree.path,
             machine: None,
+            // Running nothing as the workspace's, until the request that
+            // asks for it says how its caller runs the diff.
+            run: DiffRun::Read,
         })
     }
 }

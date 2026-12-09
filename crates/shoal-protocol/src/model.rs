@@ -32,7 +32,9 @@ pub use chats::{ChatHome, chat_mode};
 pub use checkpoints::{Checkpoint, CheckpointCause, RestoredCheckpoint};
 pub use cleanup::CleanupReason;
 pub use completion::{Completion, HandedBack};
-pub use conflicts::{ChangedOnBothSides, ConfirmedWarning, ConflictCheck, DiffBase, MergeWarning};
+pub use conflicts::{
+    ChangedOnBothSides, ConfirmedWarning, ConflictCheck, DiffBase, DiffRun, MergeWarning,
+};
 pub use executions::{
     CopyIgnored, Execution, ExecutionPlan, ExecutionSpace, OwnedPlace, SpacePlaces,
 };

@@ -16,6 +16,30 @@ pub struct DiffBase {
     /// it, whose Git shows its diff, since the worktree is there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<crate::hub::Machine>,
+    /// How the caller's `shoal diff` runs Git in the worktree.
+    pub run: DiffRun,
+}
+
+/// How a caller's `shoal diff` runs Git in a workspace's worktree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DiffRun {
+    /// As a command of the workspace, which counts as its use.
+    Command,
+    /// As a plain process that only reads the worktree.
+    Read,
+}
+
+impl DiffRun {
+    /// How a caller runs its diff of a workspace: as the workspace's
+    /// command only where it `controls` the workspace and is no chat, which
+    /// runs nothing as a workspace's.
+    pub fn of(chat: bool, controls: bool) -> Self {
+        match (chat, controls) {
+            (false, true) => Self::Command,
+            (true, _) | (false, false) => Self::Read,
+        }
+    }
 }
 
 /// Whether a workspace's committed HEAD merges cleanly into a target.
@@ -83,3 +107,6 @@ impl ConflictCheck {
         !self.conflicts && self.changed_on_both_sides.is_empty()
     }
 }
+
+#[cfg(test)]
+mod tests;

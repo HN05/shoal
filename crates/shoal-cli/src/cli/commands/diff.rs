@@ -14,6 +14,7 @@ use crate::{
     execution,
 };
 use shoal_git as git;
+use shoal_protocol::model::DiffRun;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A thread's edits print as JSON; a workspace's diff passes Git's through.
@@ -36,20 +37,17 @@ pub(in crate::cli::commands) async fn diff(
         return elsewhere::diff(ctx, SpaceSelector::Id(base.workspace_id)).await;
     }
     let command = git::diff_command(base.commit.as_str());
-    if crate::env::own_chat(&ctx.env).is_some() {
-        return diff_untracked(&base.path, &command);
+    match base.run {
+        DiffRun::Command => {
+            let workspace = SpaceSelector::Id(base.workspace_id);
+            shoal_workers::execution::run(ctx.caller(), workspace, command, None).await
+        }
+        DiffRun::Read => diff_untracked(&base.path, &command),
     }
-    shoal_workers::execution::run(
-        ctx.caller(),
-        SpaceSelector::Id(base.workspace_id),
-        command,
-        None,
-    )
-    .await
 }
 
-/// A chat reads a workspace without running anything there as the workspace's,
-/// so no tracked execution counts the diff as its use.
+/// Read a workspace's diff without running anything there as the
+/// workspace's, so no tracked execution counts it as its use.
 fn diff_untracked(path: &Path, command: &[OsString]) -> Result<i32> {
     let mut diff = std::process::Command::new(&command[0]);
     crate::env::hand_down(&mut diff);

@@ -11,17 +11,22 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{Body, DiffMethod};
+use shoal_daemon_base::callers::reach::Question;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::DiffRun;
 use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceSelector};
 
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: DiffMethod,
+    caller: &Caller,
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         DiffMethod::DiffBase { workspace } => {
             let mut base = manager.spaces.diff_base(&**manager, &workspace).await?;
             base.machine = super::forwarded::answering_machine(manager, scope).await?;
+            base.run = diff_run(manager, caller, &base.workspace_id).await?;
             Body::DiffBase(base)
         }
         DiffMethod::Conflicts { workspace, target } => Body::Conflicts(
@@ -46,6 +51,18 @@ pub(super) async fn handle(
             ));
         }
     }))
+}
+
+/// How `caller` runs its diff of the workspace `id`, as [`DiffRun::of`]
+/// decides from whether its own space is a chat and whether it controls
+/// the workspace.
+async fn diff_run(manager: &Manager, caller: &Caller, id: &SpaceId) -> Result<DiffRun> {
+    let own = manager.spaces.find_space(&caller.space_id).await?;
+    let chat = own.is_some_and(|own| own.is_chat());
+    let controls = (manager.coordination)
+        .reaches(manager, caller, id, Question::Control)
+        .await?;
+    Ok(DiffRun::of(chat, controls))
 }
 
 impl Checked for DiffMethod {
