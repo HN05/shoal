@@ -399,9 +399,7 @@ the filterset CI runs.
 
 Dev and test builds keep only line tables, which give backtraces file and
 line. A debugger session that needs local variables builds with
-`CARGO_PROFILE_DEV_DEBUG=full`, and for a test also with
-`CARGO_PROFILE_TEST_OPT_LEVEL=0`, since test builds optimize the workspace's
-crates.
+`CARGO_PROFILE_DEV_DEBUG=full`, which test builds inherit.
 
 ### Isolation
 

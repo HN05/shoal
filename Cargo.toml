@@ -143,14 +143,6 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 3
 
-# Test builds optimize the workspace's own crates a little. Tests spend most of
-# their CPU in the daemon and CLI processes they start, and opt-level 1 cuts a
-# PR's test CPU by more than it adds to the rebuild. Cargo builds every unit of
-# a test run, the `shoal` binary included, with this profile; `cargo build`
-# keeps opt-level 0 for debugging.
-[profile.test]
-opt-level = 1
-
 [profile.release]
 lto = "fat"
 codegen-units = 1
