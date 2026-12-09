@@ -16,6 +16,7 @@ use crate::removed_operations::RemovedOperations;
 use crate::spaces::export::staying::moved::MovedKind;
 use crate::spaces::priority::PriorityKind;
 use crate::starts::waiting::records::WaitingKind;
+use crate::workspace::IntentKind;
 use crate::workspace::checkpoints::numbers::NumberingKind;
 use crate::workspace::checkpoints::rows::CheckpointKind;
 use crate::workspace::conflicts::between_spaces::reported::PairKind;
@@ -53,6 +54,7 @@ pub static SCHEMA: Schema = Schema {
         MergeKind::INFO,
         CheckpointKind::INFO,
         ReadKind::INFO,
+        IntentKind::INFO,
     ],
     table_references: &[],
 };

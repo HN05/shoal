@@ -1,13 +1,12 @@
-//! The stored branch intent: the reserved branch a workspace is moving to.
 use crate::Spaces;
-use anyhow::Result;
-use rusqlite::{OptionalExtension, params};
+use anyhow::{Result, ensure};
+use rusqlite::params;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::{Key, State, Write};
 
 use crate::{
     git,
@@ -28,14 +27,33 @@ shoal_states::states!(
 );
 
 shoal_store::stored_record! {
-    /// What a branch intent keeps beside its workspace and kind.
-    IntentRecord(StoredIntent) in workspace_renames.record;
-    samples = vec![StoredIntent { branch: BranchName::from("fix-9") }];
+    /// A workspace's unfinished branch change, which goes with the
+    /// workspace.
+    pub(crate) IntentKind(StoredIntent) kind workspace_renames {
+        const REFERENCES: &'static [Reference<StoredIntent>] = &[Reference::table(
+            "workspace",
+            ("workspaces", "id"),
+            |intent| Some(Key::new(intent.workspace_id.as_str())),
+            OnRemove::Cascade,
+        )];
+
+        fn key(intent: &StoredIntent) -> Key {
+            Key::new(intent.workspace_id.as_str())
+        }
+
+        fn space(intent: &StoredIntent) -> Option<SpaceId> {
+            Some(intent.workspace_id.clone())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = IntentWriter;
+    samples = tests::intents();
 }
 
-/// What a branch intent's record holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-struct StoredIntent {
+pub(crate) struct StoredIntent {
+    workspace_id: SpaceId,
+    kind: ChangeKind,
     /// The branch the workspace moves to.
     branch: BranchName,
 }
@@ -47,17 +65,33 @@ pub(super) struct BranchIntent {
 }
 
 impl BranchIntent {
-    /// Runs in the caller's transaction.
-    pub(super) fn record(&self, db: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
-        let record = StoredIntent {
+    /// Runs in the caller's transaction. Refuses a workspace that has an
+    /// unfinished branch change already.
+    pub(super) fn record(&self, tx: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
+        ensure_unchanging(&tx.state(), workspace_id)?;
+        let intent = StoredIntent {
+            workspace_id: workspace_id.clone(),
+            kind: self.kind,
             branch: self.branch.clone(),
         };
-        db.execute(
-            "INSERT INTO workspace_renames(workspace_id,kind,record) VALUES (?1,?2,?3)",
-            params![workspace_id, self.kind, Json::<IntentRecord>::new(record)],
-        )?;
+        tx.put(&IntentWriter::new(), intent);
         Ok(())
     }
+}
+
+/// Whether the workspace `id` has an unfinished branch change.
+pub fn changing_branch(state: &State, id: &SpaceId) -> bool {
+    state.get::<IntentKind>(&Key::new(id.as_str())).is_some()
+}
+
+/// Fail while the workspace `id` has an unfinished branch change, which
+/// lifecycle operations wait for the repair of.
+pub(crate) fn ensure_unchanging(state: &State, id: &SpaceId) -> Result<()> {
+    ensure!(
+        !changing_branch(state, id),
+        "workspace has an unfinished branch change; run its shoal branch command again to finish it"
+    );
+    Ok(())
 }
 
 impl Spaces {
@@ -65,24 +99,12 @@ impl Spaces {
         &self,
         workspace_id: &SpaceId,
     ) -> Result<Option<BranchIntent>> {
-        let id = workspace_id.to_owned();
-        self.store
-            .read(move |db| {
-                Ok(db
-                    .query_row(
-                        "SELECT kind,record FROM workspace_renames WHERE workspace_id=?1",
-                        [id],
-                        |row| {
-                            let stored = row.get::<_, Json<IntentRecord>>(1)?.into_inner();
-                            Ok(BranchIntent {
-                                branch: stored.branch,
-                                kind: row.get(0)?,
-                            })
-                        },
-                    )
-                    .optional()?)
-            })
-            .await
+        let state = self.store.state();
+        let stored = state.get::<IntentKind>(&Key::new(workspace_id.as_str()));
+        Ok(stored.map(|stored| BranchIntent {
+            branch: stored.branch.clone(),
+            kind: stored.kind,
+        }))
     }
 
     /// Moves dependent bases to the new branch and releases the reservation
@@ -106,7 +128,7 @@ impl Spaces {
                      WHERE id IN (SELECT id FROM spaces WHERE repository_id=?1) AND base_ref=?2",
                     params![repository_id, old_base, git::local_ref(&intent.branch)],
                 )?;
-                release(tx, &id)?;
+                release(tx, &id);
                 Ok(())
             })
             .await
@@ -143,7 +165,7 @@ impl Spaces {
                 if relates {
                     records.links().relate_assigned_prs(tx, &id)?;
                 }
-                release(tx, &id)?;
+                release(tx, &id);
                 Ok(())
             })
             .await
@@ -163,14 +185,18 @@ impl Spaces {
     /// Keeps the recorded head.
     pub(super) async fn cancel_branch_change(&self, workspace_id: &SpaceId) -> Result<()> {
         let id = workspace_id.to_owned();
-        self.store.write(move |db| release(db, &id)).await
+        self.store
+            .write(move |tx| {
+                release(tx, &id);
+                Ok(())
+            })
+            .await
     }
 }
 
-fn release(db: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
-    db.execute(
-        "DELETE FROM workspace_renames WHERE workspace_id=?1",
-        [workspace_id],
-    )?;
-    Ok(())
+fn release(tx: &Write<'_>, workspace_id: &SpaceId) {
+    tx.remove(&IntentWriter::new(), &Key::new(workspace_id.as_str()));
 }
+
+#[cfg(test)]
+mod tests;

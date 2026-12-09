@@ -5,11 +5,10 @@
 use crate::Spaces;
 use crate::{state::WorkspaceState, store};
 use anyhow::{Result, anyhow, bail};
-use rusqlite::Connection;
 use shoal_daemon_base::claims::require_resources_free;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
 use shoal_store::transitions::Transition;
+use shoal_store::{Read, Write};
 
 use super::lifecycle::{Hold, finish, move_to};
 use shoal_store::lifecycle::{Abandon, Lifecycle, lifecycle};
@@ -191,7 +190,7 @@ fn hold(
     rules: RemovalRules,
     abandon: Arc<dyn Abandon>,
 ) -> Result<Reservation> {
-    let from = reservable_from(tx, id, Some(state), rules)?;
+    let from = reservable_from(&tx.read(), id, Some(state), rules)?;
     held(super::lifecycle::hold(tx, id, &from, state, abandon)?)
 }
 
@@ -209,7 +208,7 @@ pub(crate) fn held(hold: Hold) -> Result<Reservation> {
 /// `state`, or that only checks when `None`, takes it from. Refuses a
 /// workspace whose rename or move is pending.
 fn reservable_from(
-    db: &Connection,
+    db: &Read<'_>,
     id: &SpaceId,
     state: Option<WorkspaceState>,
     rules: RemovalRules,
@@ -217,7 +216,7 @@ fn reservable_from(
     // Removal checks pending intent after reserving the lifecycle, so a
     // confirmed-deleted worktree can release its ownership.
     if state != Some(WorkspaceState::Reconciling) && !rules.allow_pending_rename {
-        store::ensure_no_pending_rename(db, id)?;
+        super::branch_change::ensure_unchanging(db.state(), id)?;
     }
     store::ensure_no_pending_move(db, id)?;
     let mut from = vec![WorkspaceState::Ready, WorkspaceState::Failed];

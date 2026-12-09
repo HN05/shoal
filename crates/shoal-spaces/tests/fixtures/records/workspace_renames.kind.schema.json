@@ -1,0 +1,37 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "ChangeKind": {
+      "enum": [
+        "rename",
+        "create",
+        "pull_head"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "branch": {
+      "$ref": "#/$defs/BranchName"
+    },
+    "kind": {
+      "$ref": "#/$defs/ChangeKind"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "workspace_id",
+    "kind",
+    "branch"
+  ],
+  "title": "StoredIntent",
+  "type": "object"
+}

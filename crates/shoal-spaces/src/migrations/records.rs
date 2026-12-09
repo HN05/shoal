@@ -375,7 +375,8 @@ pub(super) fn move_checkpoints(db: &Connection) -> Result<()> {
 /// records. Core keeps the tables, unread, until the floor passes this
 /// migration.
 pub(super) fn move_core_records(db: &Connection) -> Result<()> {
-    move_space_reads(db)
+    move_space_reads(db)?;
+    move_branch_intents(db)
 }
 
 /// Each space that reads a workspace's worktree.
@@ -395,6 +396,20 @@ fn move_space_reads(db: &Connection) -> Result<()> {
             Some(&SpaceId::from(reader)),
             &reading,
         )?;
+    }
+    Ok(())
+}
+
+/// Each workspace's unfinished branch change.
+fn move_branch_intents(db: &Connection) -> Result<()> {
+    let mut statement = db.prepare("SELECT workspace_id,kind,record FROM workspace_renames")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let workspace: String = row.get(0)?;
+        let mut intent = object(row, 2)?;
+        intent.insert("workspace_id".into(), Value::from(workspace.as_str()));
+        intent.insert("kind".into(), Value::from(row.get::<_, String>(1)?));
+        put_space(db, "workspace_renames", workspace, &intent)?;
     }
     Ok(())
 }

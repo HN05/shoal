@@ -3,6 +3,9 @@
 //! its branch, or giving a workspace at a commit a new one.
 mod creation;
 mod intent;
+
+pub use intent::changing_branch;
+pub(crate) use intent::{IntentKind, ensure_unchanging};
 mod rename;
 
 use super::super::target_checks;
@@ -189,10 +192,7 @@ impl Spaces {
     }
 
     pub async fn ensure_no_pending_rename(&self, id: &SpaceId) -> Result<()> {
-        let id = id.to_owned();
-        self.store
-            .read(move |db| store::ensure_no_pending_rename(db, &id))
-            .await
+        ensure_unchanging(&self.store.state(), id)
     }
 
     /// The caller holds the repository's Git gate and has reserved the

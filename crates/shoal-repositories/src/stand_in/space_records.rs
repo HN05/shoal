@@ -7,7 +7,7 @@ use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{model::Workspace, state::WorkspaceState};
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 
 use crate::daemon::SpaceRecords;
 
@@ -37,6 +37,10 @@ impl SpaceRecords for Stored {
 
     fn forget_removed_spaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         Absent.forget_removed_spaces(tx, id)
+    }
+
+    fn changing_branch(&self, state: &State, id: &SpaceId) -> bool {
+        Absent.changing_branch(state, id)
     }
 
     fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
@@ -95,6 +99,10 @@ impl SpaceRecords for Unused {
 
     fn forget_removed_spaces(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
         Ok(())
+    }
+
+    fn changing_branch(&self, _: &State, _: &SpaceId) -> bool {
+        false
     }
 
     fn chats_in(&self, _: &Connection, _: &RepositoryId) -> Result<bool> {

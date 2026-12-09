@@ -294,6 +294,9 @@ pub trait SpaceRecords: Send + Sync {
     /// what they kept, as the repository goes.
     fn forget_removed_spaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
 
+    /// Whether the workspace `id` has an unfinished branch change.
+    fn changing_branch(&self, state: &State, id: &SpaceId) -> bool;
+
     /// Whether a chat runs in the repository `id`.
     fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
 

@@ -219,18 +219,11 @@ async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
             "refs/heads/deleted-parent"
         };
         assert!(!git(&checkout, &["rev-parse", branch]).is_empty());
-        let remaining = manager
-            .store
-            .write(|db| {
-                Ok(
-                    db.query_row("SELECT COUNT(*) FROM workspace_renames", [], |row| {
-                        row.get::<_, i64>(0)
-                    })?,
-                )
-            })
-            .await
-            .unwrap();
-        assert_eq!(remaining, 0);
+        let state = manager.store.state();
+        assert!(!shoal_spaces::workspace::changing_branch(
+            &state,
+            &workspace.id
+        ));
         let worktrees = git(&checkout, &["worktree", "list", "--porcelain"]);
         assert!(
             !worktrees.contains(workspace.path.to_str().unwrap()),

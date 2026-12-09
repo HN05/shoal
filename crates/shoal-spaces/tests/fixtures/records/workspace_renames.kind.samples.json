@@ -1,0 +1,17 @@
+[
+  {
+    "branch": "fix-9",
+    "kind": "rename",
+    "workspace_id": "work-0"
+  },
+  {
+    "branch": "fix-10",
+    "kind": "create",
+    "workspace_id": "work-1"
+  },
+  {
+    "branch": "fix-11",
+    "kind": "pull_head",
+    "workspace_id": "work-2"
+  }
+]

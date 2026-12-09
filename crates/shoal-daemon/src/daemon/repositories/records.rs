@@ -96,6 +96,10 @@ impl SpaceRecords for RepositoryRecords {
         shoal_spaces::restore::records::forget_repository(tx, id)
     }
 
+    fn changing_branch(&self, state: &State, id: &SpaceId) -> bool {
+        workspace::changing_branch(state, id)
+    }
+
     fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
         let chats =
             "SELECT 1 FROM spaces WHERE repository_id=?1 AND id NOT IN (SELECT id FROM workspaces)";

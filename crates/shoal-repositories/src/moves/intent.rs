@@ -444,7 +444,10 @@ fn movable_records(
             matches!(state, WorkspaceState::Ready | WorkspaceState::Failed),
             "a workspace of the repository is {state}; wait for it to finish"
         );
-        store::ensure_no_pending_rename(db, workspace)?;
+        ensure!(
+            !records.spaces().changing_branch(db.state(), workspace),
+            "a workspace of the repository has an unfinished branch change; run its shoal branch command again to finish it"
+        );
     }
     Ok(activity.workspace_states)
 }

@@ -34,6 +34,8 @@ pub mod xcode;
 
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
+pub(crate) use branch_change::IntentKind;
+pub use branch_change::changing_branch;
 pub use branches::NewWorktreeOptions;
 pub use copies::CopyPlace;
 pub use creation::{NewWorkspace, pending_revisions};

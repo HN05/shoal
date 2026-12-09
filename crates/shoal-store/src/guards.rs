@@ -30,20 +30,6 @@ pub fn ensure_path_unrecorded(db: &Connection, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Fail while a workspace has an unfinished branch change; lifecycle operations
-/// must wait for repair.
-pub fn ensure_no_pending_rename(db: &Connection, workspace_id: &SpaceId) -> Result<()> {
-    ensure!(
-        !exists(
-            db,
-            "SELECT 1 FROM workspace_renames WHERE workspace_id=?1",
-            [workspace_id]
-        )?,
-        "workspace has an unfinished branch change; run its shoal branch command again to finish it"
-    );
-    Ok(())
-}
-
 /// Refuse lifecycle changes while the workspace's repository directory moves.
 pub fn ensure_no_pending_move(db: &Connection, workspace_id: &SpaceId) -> Result<()> {
     ensure!(

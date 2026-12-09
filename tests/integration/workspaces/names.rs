@@ -307,12 +307,6 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
         let mut db =
             shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
                 .unwrap();
-        db.execute(
-            r#"INSERT INTO workspace_renames(workspace_id,kind,record)
-                VALUES (?1,'rename','{"branch":"new/topic"}')"#,
-            [id],
-        )
-        .unwrap();
         shoal_store::test_support::lifecycles::put_workspace_in(
             &mut db,
             id,
@@ -328,16 +322,11 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
             )
             .unwrap();
         }
-        fixture.restart();
+        fixture.restart_after(|| interrupted_rename(&db, id));
         assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
         if branch == "unrelated" {
             recovery_report(&fixture, &[id, "--repair"]);
-            assert_eq!(
-                db.query_row("SELECT COUNT(*) FROM workspace_renames", [], |row| row
-                    .get::<_, i64>(0))
-                    .unwrap(),
-                1
-            );
+            assert_eq!(renames(&db), 1);
             git(path, &["branch", "-m", "original"]);
         }
         let repair_args = if branch == "new/topic" {
@@ -364,12 +353,7 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
             fs::read_to_string(path.join("dirty")).unwrap(),
             "preserve\n"
         );
-        assert_eq!(
-            db.query_row("SELECT COUNT(*) FROM workspace_renames", [], |row| row
-                .get::<_, i64>(0))
-                .unwrap(),
-            0
-        );
+        assert_eq!(renames(&db), 0);
     }
 }
 
@@ -383,12 +367,6 @@ fn work_rename_finishes_an_interrupted_rename() {
         let mut db =
             shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
                 .unwrap();
-        db.execute(
-            r#"INSERT INTO workspace_renames(workspace_id,kind,record)
-                VALUES (?1,'rename','{"branch":"new/topic"}')"#,
-            [id],
-        )
-        .unwrap();
         shoal_store::test_support::lifecycles::put_workspace_in(
             &mut db,
             id,
@@ -403,7 +381,7 @@ fn work_rename_finishes_an_interrupted_rename() {
             [id],
         )
         .unwrap();
-        fixture.restart();
+        fixture.restart_after(|| interrupted_rename(&db, id));
         assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
         // Another recorded execution keeps the rename unfinished.
         let refused = fixture.run(&["branch", "rename", id, requested]);
@@ -416,18 +394,13 @@ fn work_rename_finishes_an_interrupted_rename() {
         let renamed = fixture.ok(&["branch", "rename", id, requested]);
         assert_eq!(renamed["branch"], "new/topic");
         assert_eq!(renamed["state"], "ready");
-        assert_eq!(
-            db.query_row("SELECT COUNT(*) FROM workspace_renames", [], |row| row
-                .get::<_, i64>(0))
-                .unwrap(),
-            0
-        );
+        assert_eq!(renames(&db), 0);
     }
 }
 
 #[test]
 fn deleted_worktree_with_interrupted_rename_can_be_removed() {
-    let fixture = Fixture::with_config(Some("[resources.lock]\n"));
+    let mut fixture = Fixture::with_config(Some("[resources.lock]\n"));
     let workspace = fixture.add("original");
     // A commit of its own keeps the branch from the kept-branch sweep.
     commit_file(
@@ -447,12 +420,7 @@ fn deleted_worktree_with_interrupted_rename_can_be_removed() {
     let mut db =
         shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
             .unwrap();
-    db.execute(
-        r#"INSERT INTO workspace_renames(workspace_id,kind,record)
-                VALUES (?1,'rename','{"branch":"new/topic"}')"#,
-        [id],
-    )
-    .unwrap();
+    fixture.restart_after(|| interrupted_rename(&db, id));
     shoal_store::test_support::lifecycles::put_workspace_in(
         &mut db,
         id,
@@ -461,14 +429,17 @@ fn deleted_worktree_with_interrupted_rename_can_be_removed() {
     .unwrap();
     fs::remove_dir_all(workspace["path"].as_str().unwrap()).unwrap();
     drop(db);
-    let removed = fixture.ok(&["rm", "--wait", &fixture.id("original")]);
-    assert_eq!(removed["branch_deleted"], false);
-    assert!(
-        !fixture
-            .run(&["status", &fixture.id("original")])
-            .status
-            .success()
-    );
+    // Cleanup forgets a deleted worktree too, and may start before the
+    // removal asked for here.
+    let removal = fixture.run(&["rm", "--wait", &fixture.id("original")]);
+    if !removal.status.success() {
+        let refused = [&removal.stdout[..], &removal.stderr[..]].concat();
+        let refused = String::from_utf8_lossy(&refused).into_owned();
+        assert!(refused.contains("already being removed"), "{refused}");
+    }
+    crate::support::wait::wait_until("the workspace's removal", || {
+        !(fixture.run(&["status", id]).status.success())
+    });
     assert!(
         fixture
             .ok(&["leases", "port", "--all"])
@@ -610,4 +581,16 @@ fn invalid_branch_names_fail_and_normalized_directories_take_suffixes() {
         let path = Path::new(workspace["path"].as_str().unwrap());
         assert_eq!(path.file_name().unwrap(), directory);
     }
+}
+
+/// Record an unfinished rename of the workspace `id` to `new/topic` in the
+/// store in `db`, while no daemon holds it open.
+fn interrupted_rename(db: &rusqlite::Connection, id: &str) {
+    let intent = serde_json::json!({"workspace_id": id, "kind": "rename", "branch": "new/topic"});
+    shoal_store::test_support::put_kept(db, "workspace_renames", id, Some(id), &intent).unwrap();
+}
+
+/// How many unfinished branch changes the store in `db` keeps.
+fn renames(db: &rusqlite::Connection) -> usize {
+    (shoal_store::test_support::kept_keys(db, "workspace_renames").unwrap()).len()
 }
