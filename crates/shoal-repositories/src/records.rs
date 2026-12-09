@@ -22,9 +22,11 @@ impl Repositories {
     /// Resolve an ID, path, source URL, explicit name, derived name, or
     /// equivalent remote to a registered repository.
     pub async fn repository(&self, selector: impl Into<Selector>) -> Result<Repository> {
-        Ok(repository::select(&self.list().await?, selector)
-            .await?
-            .clone())
+        Ok(
+            repository::select(&self.list().await?, selector, &shoal_core::git::origins())
+                .await?
+                .clone(),
+        )
     }
 
     /// Name the repository `selector` names, refusing a name another has.
@@ -134,7 +136,7 @@ impl Repositories {
 /// The URL of the origin of `source`, the repository `name`, which the
 /// other machines of the hub clone it from.
 async fn shared_url(source: &str, name: &str) -> Result<String> {
-    (repository::remote_url_from_source(source).await?).with_context(|| {
+    (shoal_core::git::origins().source_url(source).await?).with_context(|| {
         format!(
             "{name} has no origin for other machines to clone it from; add one with git remote add origin <url>"
         )

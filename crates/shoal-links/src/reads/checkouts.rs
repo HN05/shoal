@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use shoal_core::repository::remote_url_from_path;
+use shoal_core::git::origin_url;
 use shoal_forge::{RepoRequests, items::issue::IssueRequests};
 use shoal_forge_types::{
     ForgeRepo,
@@ -42,7 +42,7 @@ impl Links {
     /// The title of the PR `input` names in the repository whose origin
     /// `checkout` has.
     pub async fn read_pull_title(&self, checkout: &Path, input: &ItemInput) -> Result<String> {
-        let remote = remote_url_from_path(checkout)
+        let remote = origin_url(checkout)
             .await?
             .context("PR lookup needs an origin remote")?;
         let forge = self.forges.forge(&remote).await?;
@@ -60,7 +60,7 @@ impl Links {
         checkout: &Path,
         input: &ItemInput,
     ) -> Result<(ForgeRepo, ItemRef)> {
-        let remote = remote_url_from_path(checkout)
+        let remote = origin_url(checkout)
             .await?
             .context("issue lookup needs an origin remote")?;
         let forge = self.forges.forge(&remote).await?;

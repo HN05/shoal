@@ -65,7 +65,7 @@ async fn linked_items(
     if items.is_empty() {
         return Ok((items, kind));
     }
-    let remote = crate::repository::remote_url_from_path(&path)
+    let remote = crate::cli::checkouts::origin_url(&path)
         .await?
         .context("item lookup needs an origin remote")?;
     let items = (items.into_iter())

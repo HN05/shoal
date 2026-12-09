@@ -124,7 +124,7 @@ impl Spaces {
             })
             .collect();
         let root = match &launch.directory {
-            Some(directory) => crate::repository::worktree_root(directory).await?,
+            Some(directory) => shoal_core::git::containing_worktree(directory).await,
             None => None,
         };
         let made_in = MadeIn {

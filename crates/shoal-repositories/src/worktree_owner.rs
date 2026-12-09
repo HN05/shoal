@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use shoal_core::{git, repository};
+use shoal_core::git;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::{Repository, WorktreeRepository};
 
@@ -26,17 +26,13 @@ pub async fn worktree_repository(
     if let Some(owner) = owner(&common, &repositories, &checkouts) {
         return Ok(WorktreeRepository::Owner(owner));
     }
-    let remote = repository::identity(&path.to_string_lossy()).await?;
+    let read = git::origins();
+    let remote = read.identity(&path.to_string_lossy()).await?;
     let mut origins = Vec::new();
     if remote.is_some() {
         for repository in &repositories {
             // An unreadable registration cannot share the remote.
-            origins.push(
-                repository::identity(&repository.source)
-                    .await
-                    .ok()
-                    .flatten(),
-            );
+            origins.push(read.identity(&repository.source).await.ok().flatten());
         }
     }
     Ok(sharing_origin(remote.as_deref(), repositories, &origins))

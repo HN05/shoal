@@ -103,9 +103,11 @@ impl Recorded {
         selector: impl Into<Selector>,
     ) -> Result<Repository> {
         let repositories = self.store.write(|db| registered(db)).await?;
-        Ok(crate::repository::select(&repositories, selector)
-            .await?
-            .clone())
+        Ok(
+            crate::repository::select(&repositories, selector, &shoal_core::git::origins())
+                .await?
+                .clone(),
+        )
     }
 
     pub(super) async fn layers(

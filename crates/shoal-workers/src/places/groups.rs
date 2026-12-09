@@ -51,7 +51,10 @@ impl<'a> Repo<'a> {
             Self::Selected(_) | Self::Id(_) => crate::client::repositories::list(paths).await?,
         };
         let repo = match self {
-            Self::Selected(selector) => crate::repository::select(&repos, selector.clone()).await?,
+            Self::Selected(selector) => {
+                crate::repository::select(&repos, selector.clone(), &shoal_core::git::origins())
+                    .await?
+            }
             _ => repos
                 .iter()
                 .find(|repo| matches!(self, Self::Id(id) if repo.id == *id))

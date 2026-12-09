@@ -49,6 +49,7 @@ async fn new_name(
             repository::select(
                 &crate::client::repositories::list(&ctx.paths).await?,
                 repository,
+                &crate::cli::checkouts::origins(),
             )
             .await?;
             ui::require_argument(ctx, "new name", "name")?;

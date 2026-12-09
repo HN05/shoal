@@ -66,7 +66,9 @@ impl Spaces {
             .repositories()
             .repository(crate::repository::Selector::from(id))
             .await?;
-        let url = crate::repository::remote_url_from_source(&repository.source).await?;
+        let url = shoal_core::git::origins()
+            .source_url(&repository.source)
+            .await?;
         Ok(url.map(|url| shoal_protocol::repository::url_key(&url)))
     }
 }

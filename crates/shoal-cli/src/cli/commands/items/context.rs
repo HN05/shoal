@@ -182,7 +182,9 @@ async fn item_checkout(ctx: &Context, item: Option<&ItemInput>) -> Result<Option
         return Ok(None);
     };
     let repos = crate::client::repositories::list(&ctx.paths).await?;
-    let registered = crate::repository::registered_for_item(&repos, item).await?;
+    let registered =
+        crate::repository::registered_for_item(&repos, item, &crate::cli::checkouts::origins())
+            .await?;
     Ok(registered.map(|repo| ItemContext::Checkout(repo.id.clone())))
 }
 
@@ -236,7 +238,7 @@ async fn registered_origin(ctx: &Context, named: &str) -> Result<Option<(Reposit
     let Some(checkout) = registered(ctx, named).await? else {
         return Ok(None);
     };
-    let origin = repository::remote_url_from_path(&checkout.path).await?;
+    let origin = crate::cli::checkouts::origin_url(&checkout.path).await?;
     let origin = origin
         .with_context(|| format!("{named} has no origin remote, so it has no forge to act on"))?;
     Ok(Some((checkout, origin)))
@@ -276,7 +278,11 @@ pub(in crate::cli::commands) async fn named_repository(
 ) -> Result<Repository> {
     let selector = ui::repository_selector(repo.to_owned())?;
     let repos = crate::client::repositories::list(&ctx.paths).await?;
-    Ok(repository::select(&repos, selector).await?.clone())
+    Ok(
+        repository::select(&repos, selector, &crate::cli::checkouts::origins())
+            .await?
+            .clone(),
+    )
 }
 
 async fn registered(ctx: &Context, repo: &str) -> Result<Option<Repository>> {

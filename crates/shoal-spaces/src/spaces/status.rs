@@ -12,7 +12,7 @@ use crate::{
     config::permissions::Permissions,
     forge::activity::status::PrStatus,
     model::{Completion, RepositoryPart, Space},
-    repository, {approvals, store, workspace_files},
+    {approvals, store, workspace_files},
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
@@ -161,7 +161,7 @@ impl Spaces {
             .checked(
                 &self.notifications,
                 origin,
-                repository::remote_url_from_path(origin),
+                shoal_core::git::origin_url(origin),
             )
             .await;
         (daemon

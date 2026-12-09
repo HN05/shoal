@@ -27,7 +27,8 @@ async fn origin(fixture: &Fixture) -> String {
         .await
         .unwrap()
         .source;
-    shoal_core::repository::identity(&source)
+    shoal_core::git::origins()
+        .identity(&source)
         .await
         .unwrap()
         .unwrap()

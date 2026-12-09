@@ -20,6 +20,8 @@ pub mod fold;
 pub mod fork_head;
 pub mod ignored;
 pub mod merge_into;
+mod origins;
+pub use origins::{origin_url, origins};
 mod merge_methods;
 mod merge_tree;
 pub(crate) mod predicates;
@@ -31,10 +33,11 @@ pub use push_target::{PushTarget, push_remote, push_target, settle_push_refspecs
 pub(crate) mod queries;
 pub use queries::{HeadState, head_state};
 pub use queries::{
-    checked_out_branch, checkout_dirs, common_dir, git_dir, head_and_branch, latest_subject,
-    log_stat, revision, symbolic_revision, verify_revision, worktree_root,
+    bare_flag_problem, checked_out_branch, checkout_dirs, common_dir, containing_worktree, git_dir,
+    head_and_branch, latest_subject, log_stat, revision, symbolic_revision, verify_revision,
+    worktree_root,
 };
-pub(crate) use queries::{config_value, git_path, is_bare_with_work_tree};
+pub(crate) use queries::{config_value, git_path};
 pub mod checkpoint;
 mod reader;
 pub(crate) mod refs;

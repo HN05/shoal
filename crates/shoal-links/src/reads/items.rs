@@ -272,7 +272,7 @@ async fn linked_kind(space: &LinkSpace, number: u64) -> Result<Option<LinkKind>>
     };
     // A number names an item of the space's repository; issues opened in
     // another one share its numbers.
-    let remote = shoal_core::repository::remote_url_from_path(space.origin_path())
+    let remote = shoal_core::git::origin_url(space.origin_path())
         .await?
         .context("item lookup needs an origin remote")?;
     linked.kind_of(&remote, number)

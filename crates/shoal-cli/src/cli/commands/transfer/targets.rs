@@ -65,8 +65,12 @@ async fn picked(ctx: &Context) -> Result<Vec<SpaceId>> {
 
 async fn repository_spaces(ctx: &Context, repository: String) -> Result<Vec<Space>> {
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
-    let repo =
-        crate::repository::select(&repositories, ui::repository_selector(repository)?).await?;
+    let repo = crate::repository::select(
+        &repositories,
+        ui::repository_selector(repository)?,
+        &crate::cli::checkouts::origins(),
+    )
+    .await?;
     let listed = crate::client::spaces::list(&ctx.paths).await?;
     let mut spaces: Vec<Space> = (listed.0.into_iter())
         .filter(|space| space.repository_id() == Some(&repo.id))

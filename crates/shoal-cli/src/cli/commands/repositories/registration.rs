@@ -87,7 +87,7 @@ pub(in crate::cli::commands) async fn offer_unregistered(
         return Ok(None);
     };
     let repos = crate::client::repositories::list(&ctx.paths).await?;
-    match repository::select(&repos, selector).await {
+    match repository::select(&repos, selector, &crate::cli::checkouts::origins()).await {
         Err(error) if repository::NotRegistered::refused(&error) => {
             match offer_registration(ctx, source).await? {
                 Some(repo) => Ok(Some(repo)),

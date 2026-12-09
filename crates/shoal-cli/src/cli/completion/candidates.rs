@@ -205,7 +205,9 @@ impl Typed {
         };
         let selector = crate::repository::named_in(name, self.directory.as_deref())?;
         let repositories = crate::client::repositories::list(paths).await?;
-        let repository = crate::repository::select(&repositories, selector).await?;
+        let repository =
+            crate::repository::select(&repositories, selector, &crate::cli::checkouts::origins())
+                .await?;
         Ok(Some(repository.id.clone()))
     }
 

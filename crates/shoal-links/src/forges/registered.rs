@@ -1,7 +1,7 @@
 //! The registered repository a name names, found by the forge of each
 //! registered checkout's origin.
 use anyhow::{Context, Result, bail};
-use shoal_core::repository::remote_url_from_path;
+use shoal_core::git::origin_url;
 use shoal_protocol::model::Repository;
 
 use crate::{Links, daemon::Daemon};
@@ -34,7 +34,7 @@ impl Links {
     async fn answers_to(&self, repository: &Repository, named: &str) -> Result<bool> {
         let path = &repository.path;
         let remote = (self.file_access)
-            .checked(&self.notifications, path, remote_url_from_path(path))
+            .checked(&self.notifications, path, origin_url(path))
             .await?;
         let Some(remote) = remote else {
             return Ok(false);

@@ -163,7 +163,7 @@ struct Named<'a> {
 
 async fn named_here(here: &[Repository], named: String, machines: Machines) -> Result<Named<'_>> {
     let selector = ui::repository_selector(named.clone())?;
-    match repository::select(here, selector).await {
+    match repository::select(here, selector, &crate::cli::checkouts::origins()).await {
         Ok(local) => Ok(Named {
             named,
             local: Some(local),
@@ -211,7 +211,9 @@ async fn of_origin<'a>(here: &'a [Repository], origin: Option<&str>) -> Option<&
 /// The key of the origin of `local`, as the hub's reports give the other
 /// machines' registrations of it; none for a checkout without one.
 async fn identity(local: &Repository) -> Option<String> {
-    (crate::repository::identity(&local.source).await)
+    (crate::cli::checkouts::origins()
+        .identity(&local.source)
+        .await)
         .ok()
         .flatten()
 }

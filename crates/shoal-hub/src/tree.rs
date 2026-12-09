@@ -394,7 +394,9 @@ impl Hub {
             return Ok(SpaceRepository::Without);
         };
         let repositories = daemon.registrations().repositories().await?;
-        let registered = crate::repository::with_origin(&repositories, &origin).await;
+        let registered =
+            crate::repository::with_origin(&repositories, &origin, &shoal_core::git::origins())
+                .await;
         Ok(match registered {
             Some(repository) => SpaceRepository::Registered(repository.id.clone()),
             None => SpaceRepository::Unregistered,
@@ -443,7 +445,8 @@ impl Hub {
         let Some(repository) = repositories.iter().find(|repository| &repository.id == id) else {
             return Ok(None);
         };
-        Ok(crate::repository::identity(&repository.source)
+        Ok(shoal_core::git::origins()
+            .identity(&repository.source)
             .await
             .unwrap_or_default())
     }

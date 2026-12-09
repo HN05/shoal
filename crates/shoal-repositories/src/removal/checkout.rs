@@ -92,7 +92,7 @@ impl Deletion {
 /// Refuse a checkout that is not a plain repository at its own root, with
 /// its own Git directory.
 pub(super) async fn check_plain(repo: &Repository) -> Result<()> {
-    if let Some(problem) = shoal_core::repository::bare_flag_problem(&repo.path).await? {
+    if let Some(problem) = shoal_core::git::bare_flag_problem(&repo.path).await? {
         bail!("{problem}, then retry shoal repo rm --yes");
     }
     let root = git::worktree_root(&repo.path).await?;

@@ -85,8 +85,8 @@ impl Repositories {
             validate::repository_name(name)?;
         }
         let repositories = self.list().await?;
-        let origins = repository::Origins::default();
-        let source = match repository::select_with(&repositories, &source, &origins).await {
+        let origins = shoal_core::git::origins();
+        let source = match repository::select(&repositories, &source, &origins).await {
             Ok(existing) if names_itself(existing, &source) => existing.source.clone(),
             Ok(_) => source.source()?.to_owned(),
             // Digits select by number alone, so a number nothing holds names no path.

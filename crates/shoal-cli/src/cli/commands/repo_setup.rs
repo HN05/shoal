@@ -46,7 +46,9 @@ pub(super) async fn start(
 ) -> Result<i32> {
     let selector = repositories::chosen(ctx, repository).await?;
     let repos = crate::client::repositories::list(&ctx.paths).await?;
-    let repo = repository::select(&repos, &selector).await?.clone();
+    let repo = repository::select(&repos, &selector, &crate::cli::checkouts::origins())
+        .await?
+        .clone();
     let local_config = local_config(ctx, selector).await?;
     let prompt = subject(repo.display_name(), &local_config);
     let leaves = super::start::leaves_caller(ctx, options.here);

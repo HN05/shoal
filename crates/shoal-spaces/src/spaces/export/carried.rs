@@ -63,7 +63,7 @@ impl Spaces {
         let repo =
             (record.repository_id.as_ref()).and_then(|id| repos.iter().find(|repo| &repo.id == id));
         let remote_url = match repo {
-            Some(repo) => crate::repository::remote_url_from_source(&repo.source).await?,
+            Some(repo) => shoal_core::git::origins().source_url(&repo.source).await?,
             None => None,
         };
         let mut manifest = Manifest::of(remote_url, record);
@@ -82,7 +82,7 @@ impl Spaces {
             let repo = (record.repository_id.as_ref())
                 .and_then(|id| repos.iter().find(|repo| &repo.id == id));
             let remote_url = match repo {
-                Some(repo) => crate::repository::remote_url_from_source(&repo.source).await?,
+                Some(repo) => shoal_core::git::origins().source_url(&repo.source).await?,
                 None => None,
             };
             carried.push(CarriedSpace::of(remote_url, machine.clone(), record));

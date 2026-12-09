@@ -6,7 +6,7 @@ use anyhow::{Context, Result, anyhow};
 use rusqlite::{OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_core::{config::forges, repository::remote_url_from_path};
+use shoal_core::config::forges;
 use shoal_forge::{
     RepoRequests,
     ci::workflow::{WorkflowLink, WorkflowRequests},
@@ -97,7 +97,7 @@ impl ForgeAccess {
 
     /// The forge of the `origin` of the checkout or worktree at `path`.
     pub async fn origin_forge(&self, path: &Path) -> Result<ForgeRepo> {
-        let remote = remote_url_from_path(path)
+        let remote = shoal_core::git::origin_url(path)
             .await?
             .context("forge actions need an origin remote")?;
         self.forge(&remote).await

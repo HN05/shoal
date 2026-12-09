@@ -13,7 +13,6 @@ use crate::{
     },
     git,
     model::{Selected, SelectedItem, Workspace},
-    repository,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -140,7 +139,7 @@ impl Spaces {
         let Some((forge, item)) = self.item_at_url(selection).await? else {
             return Ok(None);
         };
-        let remote = repository::remote_url_from_path(checkout)
+        let remote = shoal_core::git::origin_url(checkout)
             .await?
             .context("item lookup needs an origin remote")?;
         if forge == self.forges.forge(&remote).await? {

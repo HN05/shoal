@@ -36,7 +36,7 @@ pub(super) async fn related(daemon: &dyn Daemon, definition: &Definition) -> Res
     let repositories = daemon.repositories().repositories().await?;
     let mut related = Related::new();
     for selector in selectors {
-        let repo = repository::select(&repositories, selector)
+        let repo = repository::select(&repositories, selector, &shoal_core::git::origins())
             .await
             .cloned()
             .with_context(|| format!("resolve related repository {selector}"));

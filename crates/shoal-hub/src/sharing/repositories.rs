@@ -164,7 +164,13 @@ pub(crate) async fn applying(
     if !shared.is_empty() {
         return Applying::Share(shared, Some(value.url.clone()));
     }
-    match shoal_core::repository::with_origin(repositories, copy.key.as_str()).await {
+    match shoal_core::repository::with_origin(
+        repositories,
+        copy.key.as_str(),
+        &shoal_core::git::origins(),
+    )
+    .await
+    {
         Some(registered) => Applying::Join(registered.id.clone(), value.url.clone()),
         None => Applying::Clone,
     }

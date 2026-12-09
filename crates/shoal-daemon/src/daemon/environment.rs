@@ -102,7 +102,7 @@ fn configured_default_host(config: &crate::config::Config) -> Option<HostName> {
 
 /// Whether Git can use the working tree of a registered checkout.
 async fn checkout(repo: &crate::model::Repository) -> Check {
-    match crate::repository::bare_flag_problem(&repo.path).await {
+    match shoal_core::git::bare_flag_problem(&repo.path).await {
         Ok(None) => Check::new(CheckStatus::Ok, "Git config does not set core.bare"),
         Ok(Some(problem)) => Check::new(
             CheckStatus::Warning,

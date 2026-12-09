@@ -159,6 +159,26 @@ pub async fn worktree_root(repo: &Path) -> Result<PathBuf> {
     reader::read(repo, in_process, git).await
 }
 
+/// The root of the worktree `directory` is in, if it is in one that still
+/// exists.
+pub async fn containing_worktree(directory: &Path) -> Option<PathBuf> {
+    worktree_root(directory).await.ok()
+}
+
+/// What is wrong with a checkout whose Git config sets `core.bare` although
+/// it has a working tree, and how to fix it; `None` when Git can use the
+/// working tree.
+pub async fn bare_flag_problem(path: &Path) -> Result<Option<String>> {
+    if !is_bare_with_work_tree(path).await? {
+        return Ok(None);
+    }
+    let fix = super::clear_bare_flag_command(path);
+    Ok(Some(format!(
+        "{} has a working tree, but its Git config sets core.bare=true; run {fix}",
+        path.display()
+    )))
+}
+
 /// Whether the checkout at `path` has a `.git` directory, yet its Git config
 /// sets `core.bare`, so Git refuses every working-tree command there. Running
 /// `git init --bare` with an inherited `GIT_DIR` leaves a checkout this way.

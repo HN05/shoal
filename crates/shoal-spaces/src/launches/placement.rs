@@ -254,7 +254,9 @@ impl Spaces {
         let found = self.found_repository(daemon, launch, caller).await?;
         let url = match &found {
             Some(repository) => {
-                crate::repository::remote_url_from_source(&repository.source).await?
+                shoal_core::git::origins()
+                    .source_url(&repository.source)
+                    .await?
             }
             None => None,
         };

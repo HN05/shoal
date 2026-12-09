@@ -192,7 +192,7 @@ impl Spaces {
             let selector = crate::repository::named_in(named, launch.directory.as_deref())?;
             let repos = daemon.repositories().all().await?;
             return Ok(Some(
-                crate::repository::select(&repos, selector)
+                crate::repository::select(&repos, selector, &shoal_core::git::origins())
                     .await?
                     .id
                     .clone(),

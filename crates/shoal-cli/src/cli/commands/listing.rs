@@ -39,10 +39,14 @@ impl ListFilter {
             Some(selector) => {
                 let repos = crate::client::repositories::list(&ctx.paths).await?;
                 let selector = ui::repository_selector(selector)?;
-                let repository = crate::repository::select(&repos, selector).await?;
+                let repository =
+                    crate::repository::select(&repos, selector, &crate::cli::checkouts::origins())
+                        .await?;
                 // A checkout whose origin cannot be read matches no other
                 // machine's spaces, as their machines report them.
-                let origin = (crate::repository::identity(&repository.source).await)
+                let origin = (crate::cli::checkouts::origins()
+                    .identity(&repository.source)
+                    .await)
                     .ok()
                     .flatten();
                 (Some(repository.id.clone()), origin)

@@ -10,9 +10,11 @@ impl Repositories for Recorded {
     fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>> {
         Box::pin(async move {
             let repositories = self.repositories().await?;
-            Ok(crate::repository::select(&repositories, selector)
-                .await?
-                .clone())
+            Ok(
+                crate::repository::select(&repositories, selector, &shoal_core::git::origins())
+                    .await?
+                    .clone(),
+            )
         })
     }
 

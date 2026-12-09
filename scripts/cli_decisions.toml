@@ -6,6 +6,7 @@
 # Files that read what only the CLI's process or terminal holds, each with
 # what that is.
 [process]
+"crates/shoal-cli/src/cli/checkouts.rs" = "reads the origins of this machine's checkouts, which select among the repositories the daemon lists"
 "crates/shoal-cli/src/cli/entry.rs" = "clears the Git repository variables its own process inherited"
 "crates/shoal-cli/src/cli/completion/candidates/repository.rs" = "completes the arguments the shell is typing from the current directory's branches"
 "crates/shoal-cli/src/cli/completion/settings.rs" = "completes the arguments the shell is typing from this machine's config"

@@ -62,7 +62,7 @@ async fn current_root() -> Result<Option<std::path::PathBuf>> {
     let Some(cwd) = ui::current_directory()? else {
         return Ok(None);
     };
-    repository::worktree_root(&cwd).await
+    Ok(crate::cli::checkouts::containing_worktree(&cwd).await)
 }
 
 /// The ID of the repository [`repository_with_remote`] selects. When none has
@@ -73,10 +73,12 @@ pub(super) async fn registered_remote(
     forge: ForgeRepo,
     retry: &str,
 ) -> Result<RepositoryId> {
-    let error = match repository::with_remote(repos, forge, retry).await {
-        Ok(repo) => return Ok(repo.id.clone()),
-        Err(error) => error,
-    };
+    let error =
+        match repository::with_remote(repos, forge, retry, &crate::cli::checkouts::origins()).await
+        {
+            Ok(repo) => return Ok(repo.id.clone()),
+            Err(error) => error,
+        };
     let Some(url) = error
         .downcast_ref::<repository::UnregisteredRemote>()
         .map(|remote| remote.0.repository_url())
@@ -125,9 +127,11 @@ pub(super) async fn item_repository(
             .await?
             .into(),
     };
-    Ok(crate::repository::select(&repos, &repository)
-        .await?
-        .clone())
+    Ok(
+        crate::repository::select(&repos, &repository, &crate::cli::checkouts::origins())
+            .await?
+            .clone(),
+    )
 }
 
 pub(in crate::cli) struct Issue {

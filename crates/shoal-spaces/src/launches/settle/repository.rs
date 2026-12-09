@@ -240,7 +240,9 @@ impl Spaces {
         if let Some(origin) = carried_origin(launch) {
             let repositories = daemon.repositories().all().await?;
             let key = shoal_protocol::repository::url_key(origin);
-            let found = crate::repository::with_origin(&repositories, &key).await;
+            let found =
+                crate::repository::with_origin(&repositories, &key, &shoal_core::git::origins())
+                    .await;
             return Ok(found.map(|repository| repository.id.clone()));
         }
         match self.settling_repository(daemon, launch, caller).await? {
@@ -341,8 +343,8 @@ pub(super) fn name_carried(launch: &mut Launch, found: Option<&RepositoryId>) {
 /// `repositories`, each with the key of its origin, all read at once. One
 /// whose origin cannot be read in time matches no other machine's.
 async fn registered(repositories: Vec<crate::model::Repository>) -> Vec<Registered> {
-    let origins = (repositories.iter())
-        .map(|repository| crate::repository::identity_in_time(&repository.source));
+    let read = crate::git::origins();
+    let origins = (repositories.iter()).map(|repository| read.identity_in_time(&repository.source));
     let origins = futures_util::future::join_all(origins).await;
     (repositories.into_iter().zip(origins))
         .map(|(repository, origin)| Registered { repository, origin })

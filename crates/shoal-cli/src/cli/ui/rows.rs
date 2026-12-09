@@ -744,7 +744,7 @@ const REMOTE_READ_LIMIT: Duration = Duration::from_secs(3);
 
 /// Picker entries that stay unambiguous when repositories share a name.
 pub async fn repository_choices(repos: Vec<Repository>) -> Entries {
-    repository_entries(repos, crate::repository::remote_url_from_path).await
+    repository_entries(repos, crate::cli::checkouts::origin_url).await
 }
 
 async fn repository_entries(

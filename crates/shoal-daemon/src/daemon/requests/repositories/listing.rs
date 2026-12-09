@@ -2,7 +2,7 @@
 //! machines, one entry per repository.
 use anyhow::Result;
 use futures_util::future::join_all;
-use shoal_core::repository::identity_in_time;
+
 use shoal_protocol::{
     hub::{
         directory::HubView,
@@ -39,9 +39,10 @@ pub(super) async fn listing(manager: &Manager, caller: &Caller) -> Result<Reposi
 /// at once. One whose origin cannot be read in time matches no other
 /// machine's.
 async fn keyed_here(here: Vec<Repository>) -> Vec<(Repository, Option<String>)> {
+    let origins = shoal_core::git::origins();
     let keys = here
         .iter()
-        .map(|repository| identity_in_time(&repository.source));
+        .map(|repository| origins.identity_in_time(&repository.source));
     let keys = join_all(keys).await;
     here.into_iter().zip(keys).collect()
 }

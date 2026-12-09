@@ -159,7 +159,7 @@ async fn check_registered(
         repository = registered.id.into();
     }
     let repos = crate::client::repositories::list(&ctx.paths).await?;
-    crate::repository::select(&repos, repository).await?;
+    crate::repository::select(&repos, repository, &crate::cli::checkouts::origins()).await?;
     Ok(())
 }
 
@@ -218,7 +218,8 @@ async fn space_repository(ctx: &Context, selector: &SpaceSelector) -> Result<Spa
         return Ok(SpaceRepository::Without);
     };
     let repos = crate::client::repositories::list(&ctx.paths).await?;
-    let registered = crate::repository::with_origin(&repos, &origin).await;
+    let registered =
+        crate::repository::with_origin(&repos, &origin, &crate::cli::checkouts::origins()).await;
     Ok(match registered {
         Some(repository) => SpaceRepository::Registered(repository.id.clone()),
         None => SpaceRepository::Unregistered,

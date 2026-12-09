@@ -69,12 +69,22 @@ impl Spaces {
         if let Some(named) = named_repository(launch) {
             let directory = launch.directory.as_deref();
             let selector = crate::repository::named_in(named.clone(), directory)?;
-            return Ok(crate::repository::select(&repos, selector).await?.clone());
+            return Ok(
+                crate::repository::select(&repos, selector, &shoal_core::git::origins())
+                    .await?
+                    .clone(),
+            );
         }
         match input {
             ItemInput::Url(run) => {
                 let retry = "shoal start <run-url> --repo <repository>";
-                let repo = crate::repository::with_remote(&repos, run.repository().clone(), retry);
+                let origins = crate::git::origins();
+                let repo = crate::repository::with_remote(
+                    &repos,
+                    run.repository().clone(),
+                    retry,
+                    &origins,
+                );
                 Ok(repo.await?.clone())
             }
             ItemInput::Number(number) => {

@@ -1,6 +1,6 @@
 //! The items a request selects among a space's links.
 use anyhow::{Context, Result, ensure};
-use shoal_core::repository::remote_url_from_path;
+use shoal_core::git::origin_url;
 use shoal_forge_types::items::{
     link::{LinkKind, Selection},
     reference::{ItemInput, ItemRef},
@@ -28,7 +28,7 @@ impl Links {
         let Some(input) = &selection.input else {
             return Ok(None);
         };
-        let remote = remote_url_from_path(checkout)
+        let remote = origin_url(checkout)
             .await?
             .context("item lookup needs an origin remote")?;
         let forge = self.forges.forge(&remote).await?;

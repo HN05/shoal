@@ -1,6 +1,7 @@
-//! Resolving repository selectors against the registered repositories, and
-//! the remote identity of a checkout, which Git reads.
+//! Resolving repository selectors against the registered repositories, by
+//! the remote identity of their checkouts, which an [`OriginReader`] reads.
 use anyhow::{Context, Result, ensure};
+use futures_util::future::BoxFuture;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -14,52 +15,58 @@ use crate::{
         items::{link::LinkKind, reference::ItemRef},
         repo::remote_url::RemoteUrl,
     },
-    git,
     model::Repository,
     refusal::{Reason, Refusal},
 };
 use shoal_ids::repository_ids::RepositoryNumber;
 pub use shoal_protocol::repository::*;
 
-/// Local checkouts use origin; clones retain their original source URL even
-/// when their checkout is temporarily unavailable. No network access is needed.
-pub async fn identity(source: &str) -> Result<Option<String>> {
-    Origins::default().identity(source).await
+/// Reads the origin URL of a local checkout, which only Git knows.
+pub trait OriginReader: Send + Sync {
+    /// The URL of the `origin` remote of the checkout at `checkout`, without
+    /// taking its path for a URL; `None` without one.
+    fn origin<'a>(&'a self, checkout: &'a Path) -> BoxFuture<'a, Result<Option<String>>>;
 }
 
 /// How long a request waits on a checkout's origin, as on a volume that
 /// stopped answering, before taking it as unknown.
 const ORIGIN_READ_LIMIT: Duration = Duration::from_secs(3);
 
-/// [`identity`], for a request that must answer while a checkout's volume
-/// stopped answering: none where the origin cannot be read within
-/// [`ORIGIN_READ_LIMIT`].
-pub async fn identity_in_time(source: &str) -> Option<String> {
-    match tokio::time::timeout(ORIGIN_READ_LIMIT, identity(source)).await {
-        Ok(Ok(key)) => key,
-        _ => None,
-    }
-}
-
-/// Resolve a source that may be an existing checkout or a clone URL.
-pub async fn remote_url_from_source(source: &str) -> Result<Option<String>> {
-    Origins::default().source_url(source).await
-}
-
-/// The origin URLs of local checkouts, each read from Git when a lookup
-/// first needs it and kept for the rest of one operation, which may look
-/// up several sources among the same registered repositories.
-#[derive(Default)]
+/// The origin URLs of local checkouts, each read through its reader when a
+/// lookup first needs it and kept for the rest of one operation, which may
+/// look up several sources among the same registered repositories.
 pub struct Origins {
+    reader: &'static dyn OriginReader,
     read: Mutex<HashMap<PathBuf, Option<String>>>,
 }
 
 impl Origins {
-    async fn identity(&self, source: &str) -> Result<Option<String>> {
+    pub fn new(reader: &'static dyn OriginReader) -> Self {
+        Self {
+            reader,
+            read: Mutex::default(),
+        }
+    }
+
+    /// The remote identity of `source`: a local checkout's by its origin, a
+    /// clone URL's by itself. No network access is needed.
+    pub async fn identity(&self, source: &str) -> Result<Option<String>> {
         Ok(self.source_url(source).await?.map(|url| url_key(&url)))
     }
 
-    async fn source_url(&self, source: &str) -> Result<Option<String>> {
+    /// [`Self::identity`], for a request that must answer while a
+    /// checkout's volume stopped answering: none where the origin cannot be
+    /// read within [`ORIGIN_READ_LIMIT`].
+    pub async fn identity_in_time(&self, source: &str) -> Option<String> {
+        match tokio::time::timeout(ORIGIN_READ_LIMIT, self.identity(source)).await {
+            Ok(Ok(key)) => key,
+            _ => None,
+        }
+    }
+
+    /// The URL `source` names: an existing checkout's origin, else
+    /// `source` itself as a clone URL.
+    pub async fn source_url(&self, source: &str) -> Result<Option<String>> {
         let path = Path::new(source);
         // On the blocking pool, so a checkout on a stalled volume holds no
         // runtime thread and a caller's time limit ends the wait.
@@ -74,7 +81,7 @@ impl Origins {
         if let Some(origin) = self.lock().get(path) {
             return Ok(origin.clone());
         }
-        let origin = remote_url_from_path(path).await?;
+        let origin = self.reader.origin(path).await?;
         self.lock().insert(path.to_owned(), origin.clone());
         Ok(origin)
     }
@@ -84,34 +91,10 @@ impl Origins {
     }
 }
 
-/// Read origin from a known checkout without interpreting its path as a URL.
-pub async fn remote_url_from_path(path: &Path) -> Result<Option<String>> {
-    git::configured_remote_url(path, "origin").await
-}
-
-/// What is wrong with a checkout whose Git config sets `core.bare` although it
-/// has a working tree, and how to fix it; `None` when Git can use the working tree.
-pub async fn bare_flag_problem(path: &Path) -> Result<Option<String>> {
-    if !git::is_bare_with_work_tree(path).await? {
-        return Ok(None);
-    }
-    let fix = git::clear_bare_flag_command(path);
-    Ok(Some(format!(
-        "{} has a working tree, but its Git config sets core.bare=true; run {fix}",
-        path.display()
-    )))
-}
-
-pub async fn select(
-    repositories: &[Repository],
-    selector: impl Into<Selector>,
-) -> Result<&Repository> {
-    select_with(repositories, selector, &Origins::default()).await
-}
-
-/// [`select`], reading the checkouts' origins through `origins`, which the
-/// caller's operation shares with its other lookups.
-pub async fn select_with<'a>(
+/// The registered repository `selector` names, reading the checkouts'
+/// origins through `origins`, which the caller's operation shares with its
+/// other lookups.
+pub async fn select<'a>(
     repositories: &'a [Repository],
     selector: impl Into<Selector>,
     origins: &Origins,
@@ -356,9 +339,12 @@ async fn find_by_origin_path<'a>(
 }
 
 /// The registered repository among `repos` that other machines know by
-/// `origin`, as [`identity`] reads it, or none.
-pub async fn with_origin<'a>(repos: &'a [Repository], origin: &str) -> Option<&'a Repository> {
-    let origins = Origins::default();
+/// `origin`, as [`Origins::identity`] reads it, or none.
+pub async fn with_origin<'a>(
+    repos: &'a [Repository],
+    origin: &str,
+    origins: &Origins,
+) -> Option<&'a Repository> {
     for repo in repos {
         // A checkout whose origin cannot be read matches none.
         if origins
@@ -380,9 +366,10 @@ pub async fn with_origin<'a>(repos: &'a [Repository], origin: &str) -> Option<&'
 pub async fn registered_for_item<'a>(
     repos: &'a [Repository],
     item: &ItemRef,
+    origins: &Origins,
 ) -> Result<Option<&'a Repository>> {
     let forge = item.repository().clone();
-    match with_remote(repos, forge, "--repo <ID>").await {
+    match with_remote(repos, forge, "--repo <ID>", origins).await {
         Ok(repo) => Ok(Some(repo)),
         Err(error) if error.is::<UnregisteredRemote>() => Ok(None),
         Err(error) => Err(error),
@@ -414,10 +401,11 @@ pub async fn with_remote<'a>(
     repos: &'a [Repository],
     forge: ForgeRepo,
     retry: &str,
+    origins: &Origins,
 ) -> Result<&'a Repository> {
     let mut matches = Vec::new();
     for repo in repos {
-        let Some(remote) = remote_url_from_source(&repo.source).await? else {
+        let Some(remote) = origins.source_url(&repo.source).await? else {
             continue;
         };
         if forge.is_remote(&remote) {
@@ -432,14 +420,6 @@ pub async fn with_remote<'a>(
             forge.host,
             forge.path
         ),
-    }
-}
-
-/// The root of the worktree `directory` is in, if it still exists.
-pub async fn worktree_root(directory: &Path) -> Result<Option<std::path::PathBuf>> {
-    match git::worktree_root(directory).await {
-        Ok(root) => Ok(Some(root)),
-        Err(_) => Ok(None),
     }
 }
 

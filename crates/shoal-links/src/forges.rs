@@ -1,7 +1,7 @@
 //! The forge of the repository a space, a name or an item names. Reads of a
 //! checkout run under the file-access stall guard.
 use anyhow::{Context, Result};
-use shoal_core::repository::remote_url_from_path;
+use shoal_core::git::origin_url;
 use shoal_forge_types::{
     ForgeRepo,
     items::{
@@ -62,11 +62,7 @@ impl Links {
     ) -> Result<ForgeRepo> {
         let remote = self
             .file_access
-            .checked(
-                &self.notifications,
-                checkout,
-                remote_url_from_path(checkout),
-            )
+            .checked(&self.notifications, checkout, origin_url(checkout))
             .await?
             .context(missing)?;
         self.forges.forge(&remote).await

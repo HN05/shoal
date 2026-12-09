@@ -185,7 +185,9 @@ impl Runner {
 /// The repository of `origin` this machine registers, if any.
 pub(super) async fn repository_of(daemon: &dyn Daemon, origin: &str) -> Result<Option<Repository>> {
     for repository in daemon.repositories().repositories().await? {
-        let identity = shoal_core::repository::identity(&repository.source).await?;
+        let identity = shoal_core::git::origins()
+            .identity(&repository.source)
+            .await?;
         if identity.as_deref() == Some(origin) {
             return Ok(Some(repository));
         }

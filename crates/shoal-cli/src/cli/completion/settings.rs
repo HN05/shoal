@@ -120,7 +120,9 @@ async fn trigger_layers(
     repository: Selector,
 ) -> anyhow::Result<ConfigLayers> {
     let repositories = crate::client::repositories::list(paths).await?;
-    let repository = crate::repository::select(&repositories, repository).await?;
+    let repository =
+        crate::repository::select(&repositories, repository, &crate::cli::checkouts::origins())
+            .await?;
     let target = ConfigTarget::Repository(repository.id.clone().into());
     let layers = crate::client::config::config_layers(paths, target).await?;
     Ok(running_triggers(layers, repository.contribution))
@@ -185,7 +187,7 @@ impl Typed {
     /// commands that act in a repository read it outside a space.
     async fn checkout_targets(&self, paths: &CommandPaths) -> anyhow::Result<ConfigTargets> {
         let directory = self.directory.as_deref().context("no current directory")?;
-        let root = crate::repository::worktree_root(directory).await?;
+        let root = crate::cli::checkouts::containing_worktree(directory).await;
         let repositories = crate::client::repositories::list(paths).await?;
         let checkout = (repositories.iter())
             .find(|repository| Some(&repository.path) == root.as_ref())

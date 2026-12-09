@@ -86,8 +86,12 @@ async fn ensure_recorded_repository(
         return Ok(());
     };
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
-    let selected =
-        repository::select(&repositories, ui::repository_selector(selector.to_owned())?).await?;
+    let selected = repository::select(
+        &repositories,
+        ui::repository_selector(selector.to_owned())?,
+        &crate::cli::checkouts::origins(),
+    )
+    .await?;
     ensure!(
         selected.id == *workspace.repository_id(),
         "{} is recorded in another repository than {selector}",

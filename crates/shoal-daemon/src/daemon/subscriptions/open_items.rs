@@ -10,7 +10,6 @@ use std::{
 use anyhow::{Result, bail};
 use futures_util::future::{FutureExt, select_all};
 use shoal_agents::queue::store::PlannedItem;
-use shoal_core::repository::remote_url_from_source;
 use shoal_daemon_base::open_items::Following;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -47,12 +46,13 @@ impl OpenItemFollows {
         let registered = (manager.coordination)
             .visible_repositories(&**manager, Caller::root())
             .await?;
+        let origins = shoal_core::git::origins();
         let mut follows = Vec::new();
         for id in repositories {
             let Some(repository) = registered.iter().find(|repository| repository.id == *id) else {
                 bail!("no repository {id}");
             };
-            let following = match remote_url_from_source(&repository.source).await {
+            let following = match origins.source_url(&repository.source).await {
                 Ok(Some(origin)) => Ok(manager.open_items.follow(&origin, manager.clone())),
                 Ok(None) => Err("the repository has no origin remote".to_owned()),
                 Err(error) => Err(format!("{error:#}")),

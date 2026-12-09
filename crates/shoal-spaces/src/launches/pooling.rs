@@ -70,7 +70,9 @@ impl Spaces {
         let Some(repository) = self.found_repository(daemon, &carried, caller).await? else {
             return Ok(None);
         };
-        let origin = crate::repository::remote_url_from_source(&repository.source).await?;
+        let origin = shoal_core::git::origins()
+            .source_url(&repository.source)
+            .await?;
         let Some(origin) = origin else {
             return Ok(None);
         };

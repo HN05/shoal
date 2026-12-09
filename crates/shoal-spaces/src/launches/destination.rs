@@ -315,7 +315,7 @@ impl Spaces {
             return Some(shoal_protocol::repository::url_key(&url));
         }
         let found = self.found_repository(daemon, launch, caller).await.ok()??;
-        let url = crate::repository::remote_url_from_source(&found.source).await;
+        let url = shoal_core::git::origins().source_url(&found.source).await;
         Some(shoal_protocol::repository::url_key(&url.ok()??))
     }
 }

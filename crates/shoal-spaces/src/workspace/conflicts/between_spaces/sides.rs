@@ -109,7 +109,11 @@ pub(super) async fn with_heads(
     let default = git::resolve_commit(path, &git::local_ref(&default), git::run_isolated).await?;
     let origin = match elsewhere.is_empty() {
         true => None,
-        false => crate::repository::identity(&repository.source).await?,
+        false => {
+            shoal_core::git::origins()
+                .identity(&repository.source)
+                .await?
+        }
     };
     let here = own.into_iter().map(|own| (own.workspace, true));
     let there = (elsewhere.iter())

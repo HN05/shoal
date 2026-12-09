@@ -25,7 +25,14 @@ impl Manager {
         for offer in offers {
             let task = offer.task;
             let repository = match task.request.origin.as_deref() {
-                Some(origin) => shoal_core::repository::with_origin(&repositories, origin).await,
+                Some(origin) => {
+                    shoal_core::repository::with_origin(
+                        &repositories,
+                        origin,
+                        &shoal_core::git::origins(),
+                    )
+                    .await
+                }
                 None => None,
             };
             pooled.push(PooledOffer {

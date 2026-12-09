@@ -1,5 +1,6 @@
 pub(crate) mod agents;
 pub mod args;
+mod checkouts;
 pub mod client;
 pub mod commands;
 pub mod completion;

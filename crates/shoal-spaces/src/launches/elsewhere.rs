@@ -130,7 +130,9 @@ impl Spaces {
                 ..Carried::default()
             },
             Some(repository) => Carried {
-                origin: crate::repository::remote_url_from_source(&repository.source).await?,
+                origin: shoal_core::git::origins()
+                    .source_url(&repository.source)
+                    .await?,
                 tracked_config: Some(daemon.repositories().tracked_config(&repository).await?),
                 ..Carried::default()
             },
@@ -216,7 +218,9 @@ impl Spaces {
         };
         let repositories = daemon.repositories().all().await?;
         let key = shoal_protocol::repository::url_key(&origin);
-        let Some(repository) = crate::repository::with_origin(&repositories, &key).await else {
+        let Some(repository) =
+            crate::repository::with_origin(&repositories, &key, &shoal_core::git::origins()).await
+        else {
             return Ok(carried.tracked_config);
         };
         launch.repository = Some(repository.id.to_string());
@@ -424,7 +428,9 @@ impl Spaces {
         let selector = (&repository.id).into();
         self.ensure_parent_takes(daemon, Some(&selector), parent)
             .await?;
-        let origin = crate::repository::remote_url_from_source(&repository.source).await?;
+        let origin = shoal_core::git::origins()
+            .source_url(&repository.source)
+            .await?;
         let origin = origin.with_context(|| {
             format!(
                 "repository {} has no origin that machine {} could clone",
@@ -514,7 +520,9 @@ impl Spaces {
             let repositories = daemon.repositories().all().await?;
             let directory = launch.directory.as_deref();
             let selector = crate::repository::named_in(named.to_owned(), directory)?;
-            let repository = crate::repository::select(&repositories, selector).await?;
+            let repository =
+                crate::repository::select(&repositories, selector, &shoal_core::git::origins())
+                    .await?;
             return Ok(Some(repository.clone()));
         }
         let state = self.launch_state(daemon, launch, caller).await?;

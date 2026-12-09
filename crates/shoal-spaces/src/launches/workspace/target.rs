@@ -166,7 +166,9 @@ impl Spaces {
         let repo = match (named, &issue) {
             (Some(named), _) => {
                 let selector = crate::repository::named_in(named, launch.directory.as_deref())?;
-                crate::repository::select(repos, selector).await?.clone()
+                crate::repository::select(repos, selector, &shoal_core::git::origins())
+                    .await?
+                    .clone()
             }
             (None, Some(ItemInput::Url(item))) => item_repository(repos, item).await?.clone(),
             (None, issue) => {
@@ -202,12 +204,22 @@ impl Spaces {
         if let Some(named) = &launch.repository {
             let directory = launch.directory.as_deref();
             let selector = crate::repository::named_in(named.clone(), directory)?;
-            return Ok(crate::repository::select(repos, selector).await?.clone());
+            return Ok(
+                crate::repository::select(repos, selector, &shoal_core::git::origins())
+                    .await?
+                    .clone(),
+            );
         }
         match positional.linked_repository() {
             Some(linked) => {
                 let retry = "shoal start <link> --repo <repository>";
-                let repo = crate::repository::with_remote(repos, linked.clone(), retry).await?;
+                let repo = crate::repository::with_remote(
+                    repos,
+                    linked.clone(),
+                    retry,
+                    &shoal_core::git::origins(),
+                )
+                .await?;
                 Ok(repo.clone())
             }
             None => {
@@ -277,5 +289,11 @@ fn pull_settled(
 async fn item_repository<'a>(repos: &'a [Repository], item: &ItemRef) -> Result<&'a Repository> {
     item.of_kind(crate::forge::items::link::ItemKind::Issue.into())?;
     let retry = "shoal start <repository> --issue <url>";
-    crate::repository::with_remote(repos, item.repository().clone(), retry).await
+    crate::repository::with_remote(
+        repos,
+        item.repository().clone(),
+        retry,
+        &shoal_core::git::origins(),
+    )
+    .await
 }
