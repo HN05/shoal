@@ -24,9 +24,9 @@ use crate::{
     Hub,
     daemon::{
         Agents, AlertRecords, Approvals, Apps, CutOffJobs, Daemon, Dispatch, Files, GlobalConfig,
-        LinkRecords, Links, Messages, OpenItemReads, Packages, PooledAssignees, PooledJobs, Queue,
-        QueueView, Records, Registrations, Saved, Scopes, Settings, Signals, SpacePermissions,
-        SpaceRecords, Spaces, Threads,
+        GrantedAssignees, LinkRecords, Links, Messages, OpenItemReads, Packages, PooledAssignees,
+        PooledJobs, Queue, QueueView, Records, Registrations, Saved, Scopes, Settings, Signals,
+        SpacePermissions, SpaceRecords, Spaces, Threads,
     },
 };
 
@@ -145,6 +145,7 @@ pub(crate) struct StandIn {
     coordinators: Box<dyn Coordinators>,
     links: Box<dyn Links>,
     pooled_assignees: Box<dyn PooledAssignees>,
+    granted_assignees: Box<dyn GrantedAssignees>,
 }
 
 impl Default for StandIn {
@@ -191,6 +192,7 @@ impl StandIn {
             coordinators: Box::new(Absent),
             links: Box::new(Absent),
             pooled_assignees: Box::new(Absent),
+            granted_assignees: Box::new(Absent),
             recorded,
         }
     }
@@ -477,6 +479,10 @@ impl Daemon for StandIn {
 
     fn pooled_assignees(&self) -> &dyn PooledAssignees {
         &*self.pooled_assignees
+    }
+
+    fn granted_assignees(&self) -> &dyn GrantedAssignees {
+        &*self.granted_assignees
     }
 }
 

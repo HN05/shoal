@@ -56,7 +56,7 @@ impl Hub {
             return Ok(());
         }
         daemon
-            .pooled_assignees()
+            .granted_assignees()
             .take_on_pooled_assignees(space, carried.to_vec())
             .await
     }

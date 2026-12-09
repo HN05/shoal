@@ -52,6 +52,7 @@ pub trait Daemon: Send + Sync {
     fn agents(&self) -> &dyn Agents;
     fn links(&self) -> &dyn Links;
     fn pooled_assignees(&self) -> &dyn PooledAssignees;
+    fn granted_assignees(&self) -> &dyn GrantedAssignees;
     fn settings(&self) -> &dyn Settings;
     fn registrations(&self) -> &dyn Registrations;
     fn permissions(&self) -> &dyn SpacePermissions;
@@ -181,8 +182,7 @@ pub trait Links: Send + Sync {
     fn awaiting_activity(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
 }
 
-/// The assignees of the issues the pooled starts link, as the hub's
-/// machine or as their claimer.
+/// As the hub: the assignees of the issues the pooled starts link.
 #[interface]
 pub trait PooledAssignees: Send + Sync {
     /// As the hub: put the accounts its `[issue] assign` names on the
@@ -198,7 +198,11 @@ pub trait PooledAssignees: Send + Sync {
     /// names kept there, once it left the pool without a claim. Each
     /// failure alerts the user.
     fn release_pooled_assignees(&self, left: LeftPool) -> BoxFuture<'_, ()>;
+}
 
+/// As a claimer: the assignees a grant carries.
+#[interface]
+pub trait GrantedAssignees: Send + Sync {
     /// Take on the user's logins `carried` that the grant of the pooled
     /// start of `space` carries, once this machine recorded the space, so
     /// its removal takes them back.

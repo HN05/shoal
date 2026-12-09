@@ -136,6 +136,10 @@ impl Daemon for Manager {
     fn pooled_assignees(&self) -> &dyn shoal_hub::daemon::PooledAssignees {
         self
     }
+
+    fn granted_assignees(&self) -> &dyn shoal_hub::daemon::GrantedAssignees {
+        self
+    }
 }
 
 impl Spaces for Manager {

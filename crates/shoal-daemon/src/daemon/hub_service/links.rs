@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_hub::daemon::{LeftPool, LinkRecords, Links, PooledAssignees};
+use shoal_hub::daemon::{GrantedAssignees, LeftPool, LinkRecords, Links, PooledAssignees};
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::issue::{assignees::Dropped, pooled};
 use shoal_protocol::{
@@ -51,7 +51,9 @@ impl PooledAssignees for Manager {
                 .await
         })
     }
+}
 
+impl GrantedAssignees for Manager {
     fn take_on_pooled_assignees<'a>(
         &'a self,
         space: &'a SpaceId,
