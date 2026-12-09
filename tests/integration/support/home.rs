@@ -192,14 +192,25 @@ fn stop_processes_in(homes: &[PathBuf]) {
         if found.is_empty() || Instant::now() >= deadline {
             break;
         }
-        for pid in found {
-            let _ = if rustix::process::getpgid(Some(pid)) == Ok(pid) {
-                rustix::process::kill_process_group(pid, Signal::KILL)
+        for pid in &found {
+            let _ = if rustix::process::getpgid(Some(*pid)) == Ok(*pid) {
+                rustix::process::kill_process_group(*pid, Signal::KILL)
             } else {
-                rustix::process::kill_process(pid, Signal::KILL)
+                rustix::process::kill_process(*pid, Signal::KILL)
             };
         }
-        std::thread::sleep(Duration::from_millis(25));
+        wait_while_any_runs(&found);
+    }
+}
+
+/// Wait a little while one of `pids` still runs, so the next scan finds
+/// only what they left. A zombie runs until its parent reaps it, which the
+/// scan leaves out, so the wait ends after a while whatever runs.
+fn wait_while_any_runs(pids: &[Pid]) {
+    let deadline = Instant::now() + Duration::from_millis(25);
+    let runs = |pid: &Pid| rustix::process::test_kill_process(*pid).is_ok();
+    while Instant::now() < deadline && pids.iter().any(runs) {
+        std::thread::sleep(Duration::from_millis(2));
     }
 }
 
