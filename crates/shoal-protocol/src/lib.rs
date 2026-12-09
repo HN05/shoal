@@ -47,6 +47,7 @@ pub mod progress;
 pub mod protocol;
 pub mod queue;
 pub mod recovery;
+pub mod refusal;
 pub mod removal;
 pub mod repository;
 pub mod resources;

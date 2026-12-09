@@ -34,7 +34,6 @@ pub mod process;
 pub mod profile;
 pub mod proxy;
 pub mod push_gates;
-pub mod refusal;
 pub mod releases;
 pub mod removal;
 pub mod repository;
@@ -62,6 +61,7 @@ pub mod workers;
 pub mod workspace_context;
 
 use shoal_forge_types as forge;
+pub use shoal_protocol::refusal;
 use shoal_protocol::time;
 use shoal_protocol::{agent, model, protocol, resources, sim, state, validate};
 use shoal_subprocess as subprocess;
