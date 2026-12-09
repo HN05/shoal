@@ -47,6 +47,9 @@ impl DaemonGuard {
                 starting = None;
                 return None;
             }
+            if !bound(&root.join("state/daemon.sock"), &mut daemon.child) {
+                return None;
+            }
             if support::cli(root)
                 .args(["status"])
                 .output()
@@ -110,6 +113,21 @@ impl Drop for DaemonGuard {
         }
         self.kill();
     }
+}
+
+/// Whether `socket` exists, which the daemon running as `daemon` binds
+/// early in its startup, after which a status request waits for the
+/// startup to end. It looks every 2 ms for a while, which costs less than
+/// the status requests the wait would otherwise make.
+fn bound(socket: &Path, daemon: &mut Child) -> bool {
+    let deadline = Instant::now() + Duration::from_millis(200);
+    while !socket.exists() {
+        if Instant::now() >= deadline || !matches!(daemon.try_wait(), Ok(None)) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    true
 }
 
 /// The process group of the CLI processes a fixture spawns, so dropping the
