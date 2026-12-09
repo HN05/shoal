@@ -358,8 +358,10 @@ not a setting.
 The machine reports whether it is at risk with its capacity, at once as that
 changes, and `hub ls --json` shows it as the capacity's `at_risk`. A machine
 whose link drops while its last report said it was at risk
-[goes dark](#takeover-after-going-dark) then. A link the hub ends itself, as
-when its hub role ends or it revokes the machine, counts as no drop. An
+[goes dark](#takeover-after-going-dark) then. A link that drops after a
+[planned restart's](#planned-restarts) notice goes dark only once its window
+ends. A link the hub ends itself, as when its hub role ends or it revokes the
+machine, counts as no drop. An
 at-risk machine takes no lasting work that placement sends it.
 
 ## Spaces of other machines
@@ -949,11 +951,21 @@ on macOS.
 The machine then closes its link. It admits no queued agent until it fully
 wakes, so a dark wake, such as Power Nap's, changes nothing.
 
+## Planned restarts
+
+A machine's daemon may tell the hub that it restarts. The hub then waits 10
+minutes from the drop of the machine's link for it to come back, which its
+link opening does. One that has not come back by then, and whose last report
+said it was [at risk](#at-risk), [went dark](#takeover-after-going-dark) at
+the drop. The window is fixed, not a setting.
+
 
 ## Takeover after going dark
 
-A machine goes dark once it announced its sleep or its shutdown, or once its
-link dropped while it was [at risk](#at-risk), as when its battery ran out.
+A machine goes dark once it announced its sleep or its shutdown, once its
+link dropped while it was [at risk](#at-risk), as when its battery ran out, or
+once the window of a [planned restart](#planned-restarts) it was at risk for
+ended.
 Once it has been away for its
 [`[machine] takeover_after_minutes`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine),
 the hub takes over each of its spaces that has something to do. A space has

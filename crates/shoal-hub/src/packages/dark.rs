@@ -1,6 +1,7 @@
 //! The hub's record of the machines that went dark, as by an announced
-//! sleep or shutdown, or a link that dropped while at risk, kept in its
-//! store so a restart of the hub's daemon changes nothing.
+//! sleep or shutdown, a link that dropped while at risk, or a planned
+//! restart that did not end in time, kept in its store so a restart of the
+//! hub's daemon changes nothing.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -14,6 +15,7 @@ use tokio::sync::Notify;
 
 use crate::members::record::HubMemberKind;
 use crate::{Hub, daemon::Daemon, log, members::record, multiplex::End, time::UnixTime};
+pub(crate) use restarts::PlannedRestart;
 
 shoal_store::stored_record! {
     /// A space of a dark machine whose package lacked changes as it went
@@ -139,8 +141,8 @@ impl Hub {
         Ok(())
     }
 
-    /// As the hub: forget that `member` went dark, once its link opened or
-    /// it said it stays.
+    /// As the hub: forget that `member` went dark or restarts, once its
+    /// link opened or it said it stays.
     pub(crate) async fn hear_back(&self, member: &MemberId) {
         let id = member.clone();
         if let Err(error) = self.store.write(move |tx| forget(tx, &id)).await {
@@ -148,37 +150,88 @@ impl Hub {
         }
     }
 
-    /// As the hub: count the `end` of `member`'s link as going dark now, as
-    /// [`goes_dark`] decides, unless it went dark already. A machine that
-    /// went dark may be due for its takeover once its link is down.
+    /// As the hub: hear the `end` of `member`'s link, as [`link_end`]
+    /// decides, unless it went dark already. A machine that went dark may be
+    /// due for its takeover once its link is down.
     pub(crate) async fn hear_link_end(&self, daemon: &dyn Daemon, member: &MemberId, end: &End) {
-        if !goes_dark(end, self.capacities.at_risk(member)) {
-            return self.dark.look();
-        }
-        let at = UnixTime::now();
+        let ended = Ended {
+            at: UnixTime::now(),
+            by_hub: matches!(end, End::Stopped),
+            at_risk: self.capacities.at_risk(member),
+        };
         let recorded = async {
-            let directory = self.local_directory(daemon).await?;
-            let lagging = reported_lags(&directory, member);
+            // Read only where the end may count as going dark.
+            let lagging = match ended.at_risk && !ended.by_hub {
+                true => reported_lags(&self.local_directory(daemon).await?, member),
+                false => Vec::new(),
+            };
             let member = member.clone();
             (self.store)
-                .write(move |tx| record_unless_dark(tx, &member, at, &lagging))
+                .write(move |tx| record_link_end(tx, &member, ended, &lagging))
                 .await
         };
-        match recorded.await {
-            Ok(()) => self.dark.look(),
-            Err(error) => {
-                log!("hub: could not record that machine {member} went dark at risk: {error:#}")
-            }
+        if let Err(error) = recorded.await {
+            log!("hub: could not record the end of machine {member}'s link: {error:#}");
         }
+        self.dark.look();
     }
 }
 
-/// Whether a link that ended as `end` counts its member as going dark: a
-/// link that dropped while the hub runs, when the member's last report said
-/// it was `at_risk`. A link the hub stopped itself, as once its role ends or
-/// it revokes the member, says nothing of the member.
-fn goes_dark(end: &End, at_risk: bool) -> bool {
-    at_risk && !matches!(end, End::Stopped)
+/// How a member's link ended: when, whether the hub stopped it itself, as
+/// once its role ends or it revokes the member, and whether the member's
+/// last report said it was at risk.
+#[derive(Debug, Clone, Copy)]
+struct Ended {
+    at: UnixTime,
+    by_hub: bool,
+    at_risk: bool,
+}
+
+/// What the end of a member's link means for it.
+#[derive(Debug, PartialEq, Eq)]
+enum LinkEnd {
+    /// Nothing: it stays as it was.
+    Silence,
+    /// It goes dark now.
+    GoesDark,
+    /// It is away for the planned restart it announced.
+    Restarting(PlannedRestart),
+}
+
+/// What a link that `ended` means for a member that announced `restart`, if
+/// any. A link the hub stopped itself says nothing of the member. Another
+/// one drops: after a notice of a planned restart it starts the restart's
+/// window, and otherwise it counts as going dark when the member was at
+/// risk.
+fn link_end(ended: Ended, restart: Option<PlannedRestart>) -> LinkEnd {
+    match restart {
+        _ if ended.by_hub => LinkEnd::Silence,
+        Some(restart) => LinkEnd::Restarting(restart.dropped(ended.at, ended.at_risk)),
+        None if ended.at_risk => LinkEnd::GoesDark,
+        None => LinkEnd::Silence,
+    }
+}
+
+/// Record what the end of `member`'s link means, as [`link_end`] decides,
+/// its packages lacking what `lagging` says should it go dark, unless it
+/// went dark already.
+fn record_link_end(
+    tx: &Write<'_>,
+    member: &MemberId,
+    ended: Ended,
+    lagging: &[Lagging],
+) -> Result<()> {
+    let state = tx.state();
+    if dark_at(&state, member).is_some() {
+        return Ok(());
+    }
+    match link_end(ended, restarts::of(&state, member)) {
+        LinkEnd::Silence => Ok(()),
+        LinkEnd::GoesDark => record(tx, member, ended.at, (lagging, &[])),
+        LinkEnd::Restarting(restart) => {
+            record::update(tx, member, |stored| stored.restart = Some(restart)).map(drop)
+        }
+    }
 }
 
 /// What the packages of `member`'s spaces lacked as `directory` lists
@@ -250,19 +303,6 @@ fn forget_lags_and_busy(tx: &Write<'_>, member: &MemberId) {
     }
     for busy in state.find::<BusyKind>(&BUSY_BY_MEMBER, &key) {
         tx.remove(&BusyWriter::new(), &Key::new(busy.space_id.as_str()));
-    }
-}
-
-/// Record what [`record`] records, unless `member` went dark already.
-fn record_unless_dark(
-    tx: &Write<'_>,
-    member: &MemberId,
-    at: UnixTime,
-    lagging: &[Lagging],
-) -> Result<()> {
-    match dark_at(&tx.state(), member) {
-        Some(_) => Ok(()),
-        None => record(tx, member, at, (lagging, &[])),
     }
 }
 
@@ -348,10 +388,13 @@ pub(crate) fn dark_at(state: &State, member: &MemberId) -> Option<UnixTime> {
     record::stored(state, member).and_then(|stored| stored.dark_at)
 }
 
-/// Forget that `member` went dark, as once its link opened or the hub
-/// revoked it.
+/// Forget that `member` went dark or restarts, as once its link opened or
+/// the hub revoked it.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    record::update(tx, member, |stored| stored.dark_at = None)?;
+    record::update(tx, member, |stored| {
+        stored.dark_at = None;
+        stored.restart = None;
+    })?;
     forget_lags(tx, member)
 }
 
@@ -398,6 +441,7 @@ fn catches_up(dark_at: Option<UnixTime>, arrived_at: UnixTime) -> bool {
     dark_at.is_some_and(|dark_at| arrived_at >= dark_at)
 }
 
+pub(crate) mod restarts;
 mod taking_over;
 #[cfg(test)]
 mod tests;

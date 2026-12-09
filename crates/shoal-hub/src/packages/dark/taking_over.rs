@@ -152,12 +152,15 @@ impl Hub {
     }
 
     /// Start taking over, in the background, each space of a machine that
-    /// has been dark its wait by `now` that is due and not tried yet.
+    /// has been dark its wait by `now` that is due and not tried yet,
+    /// counting as dark first each machine whose planned restart's window
+    /// ended while it was at risk.
     async fn take_over_dark_machines(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
         now: UnixTime,
     ) -> Result<()> {
+        self.darken_restarts(&**daemon, now).await?;
         let connected = self.links.connected();
         let dark = dark_machines(&self.store.state());
         if due(dark, &connected, now).is_empty() {

@@ -72,6 +72,16 @@ module machines {
     unretired: bool,
   }
 
+  // The hub's record of a machine's planned restart (`PlannedRestart`):
+  // its notice arrived while its link is open, its link dropped since,
+  // within the window and with whether its last report said it was at
+  // risk, or the window ended.
+  type Restart = NoRestart | Announced | InWindow(bool) | WindowOver
+
+  pure def inWindow(r: Restart): bool = match r { | InWindow(_) => true | _ => false }
+
+  pure def atRiskInWindow(r: Restart): bool = match r { | InWindow(atRisk) => atRisk | _ => false }
+
   type Hub = {
     listed: str,
     // The outcome of each move's ticket, by its source and number.
@@ -84,8 +94,10 @@ module machines {
     keptBy: str,
     keptState: P::KeptState,
     uploads: Set[Upload],
-    // The machines its store records as gone dark.
+    // The machines its store records as gone dark, and each machine's
+    // planned restart.
     dark: Set[str],
+    restart: str -> Restart,
   }
 
   var mc: str -> Machine
@@ -115,6 +127,7 @@ module machines {
       keptState: P::Kept,
       uploads: Set(),
       dark: Set(),
+      restart: MACHINES.mapBy(_ => NoRestart),
     },
     ended' = false,
   }
@@ -810,11 +823,37 @@ module machines {
     MACHINES.mapBy(n => { ...machines.get(n), streaming: false })
 
   // The hub drops the machine's uploads as its link ends while the hub
-  // runs, and counts the machine as gone dark when its last report said it
-  // was at risk (`goes_dark`).
-  def droppedBy(m: str): Hub = { ...hub,
-    uploads: hub.uploads.filter(u => u.from != m),
-    dark: if (at(m).link and at(m).atRisk) hub.dark.union(Set(m)) else hub.dark,
+  // runs (`link_end`). After the notice of a planned restart, the drop
+  // starts the restart's window, which keeps whether the machine's last
+  // report said it was at risk. Otherwise the drop counts the machine as
+  // gone dark when it was at risk.
+  def droppedBy(m: str): Hub = {
+    val announced = at(m).link and hub.restart.get(m) == Announced
+    { ...hub,
+      uploads: hub.uploads.filter(u => u.from != m),
+      dark: if (at(m).link and at(m).atRisk and not(announced)) hub.dark.union(Set(m)) else hub.dark,
+      restart: if (announced) hub.restart.set(m, InWindow(at(m).atRisk)) else hub.restart,
+    }
+  }
+
+  // The machine's daemon tells the hub it restarts, as `shoal daemon
+  // restart` or an update does, which the hub records
+  // (`hear_restarting`).
+  action announcesRestart(m: str): bool = all {
+    serving(at(m)),
+    becomes(mc, { ...hub, restart: hub.restart.set(m, Announced) }),
+  }
+
+  // The window of a machine's planned restart ends before it came back,
+  // which counts a machine that was at risk as gone dark from its drop
+  // (`darken_restarts`).
+  action restartWindowEnds(m: str): bool = all {
+    not(at(m).link),
+    inWindow(hub.restart.get(m)),
+    becomes(mc, { ...hub,
+      dark: if (atRiskInWindow(hub.restart.get(m))) hub.dark.union(Set(m)) else hub.dark,
+      restart: hub.restart.set(m, WindowOver),
+    }),
   }
 
   // The link drops, which fails the machine's uploads and loses its word.
@@ -825,13 +864,13 @@ module machines {
   }
 
   // The hub records the link as it opens, with the decision that the
-  // machine is back, which forgets that it went dark (`hear_back`), before
-  // the link retires what was taken over.
+  // machine is back, which forgets that it went dark or restarts
+  // (`hear_back`), before the link retires what was taken over.
   action linkOpens(m: str): bool = all {
     not(at(m).link),
     becomes(mc.set(m, { ...at(m), link: true, leaving: false, retireDue: true }),
       { ...hub, handover: hub.handover.set(m, H::back(hub.handover.get(m))),
-        dark: hub.dark.exclude(Set(m)) }),
+        dark: hub.dark.exclude(Set(m)), restart: hub.restart.set(m, NoRestart) }),
   }
 
   // The machine's daemon restarts: startup releases the claims of its
@@ -925,6 +964,8 @@ module machines {
   }
 
   action failing(m: str): bool = any {
+    announcesRestart(m),
+    restartWindowEnds(m),
     linkDrops(m),
     linkOpens(m),
     restarts(m),
@@ -980,8 +1021,14 @@ module machines {
   // The hub records no machine as gone dark while its link is open.
   val noLinkedMachineIsDark = MACHINES.forall(m => at(m).link implies not(hub.dark.contains(m)))
 
+  // A machine whose only absence is a planned restart within its window
+  // never counts as gone dark, so the hub takes none of its spaces over.
+  val noMachineIsDarkWithinItsRestartWindow = MACHINES.forall(m =>
+    inWindow(hub.restart.get(m)) implies not(hub.dark.contains(m)))
+
   val invariants = and {
     noLinkedMachineIsDark,
+    noMachineIsDarkWithinItsRestartWindow,
     hubNamesOneOwner,
     oneMachineRunsTheAgent,
     neverLost,
@@ -1212,6 +1259,49 @@ module machines {
       .expect(hub.dark == Set("laptop") and invariants)
       .then(hubTakesOver("desk"))
       .expect(hub.listed == "desk" and invariants)
+
+  // #5028: a laptop at risk that announced its restart is away within its
+  // window, which no takeover counts as gone dark, and is back with its
+  // space once its link opens.
+  run aPlannedRestartWithinItsWindowDarkensNoMachineTest =
+    init
+      .then(reportsRisk("laptop", true))
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(announcesRestart("laptop"))
+      .then(restarts("laptop"))
+      .expect(hub.dark == Set() and hub.restart.get("laptop") == InWindow(true) and invariants)
+      .then(hubTakesOver("desk"))
+      .fail()
+
+  // #5028: a laptop at risk that has not come back by its restart's window
+  // end counts as gone dark from its drop, though the hub restarted
+  // meanwhile, so the hub takes its space over.
+  run aPlannedRestartThatOutlastsItsWindowGoesDarkTest =
+    init
+      .then(reportsRisk("laptop", true))
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(announcesRestart("laptop"))
+      .then(restarts("laptop"))
+      .then(hubRestarts)
+      .then(linkOpens("desk"))
+      .then(retires("desk"))
+      .then(restartWindowEnds("laptop"))
+      .expect(hub.dark == Set("laptop") and invariants)
+      .then(hubTakesOver("desk"))
+      .expect(hub.listed == "desk" and invariants)
+
+  // #5028: a laptop that was not at risk as its restart's window ended
+  // stays silent, and its link opening forgets the restart.
+  run aPlannedRestartOutOfRiskStaysSilentTest =
+    init
+      .then(announcesRestart("laptop"))
+      .then(restarts("laptop"))
+      .then(restartWindowEnds("laptop"))
+      .expect(hub.dark == Set() and invariants)
+      .then(linkOpens("laptop"))
+      .expect(hub.restart.get("laptop") == NoRestart and invariants)
 
   // The desk the hub continued a hand-over on may remove the space before
   // its answer arrives; the answer then moves the hand-over to claimed, and

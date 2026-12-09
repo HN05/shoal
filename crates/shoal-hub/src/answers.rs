@@ -372,6 +372,11 @@ impl Hub {
                 self.hear_going_dark(&member.id, (lagging, busy)).await?;
                 Reply::Delivered
             }
+            Call::Restarting => {
+                ensure_machine(member)?;
+                self.hear_restarting(&member.id).await?;
+                Reply::Delivered
+            }
             Call::CutOff { jobs, sent_at } => {
                 ensure_machine(member)?;
                 let clocks = arrived(sent_at);

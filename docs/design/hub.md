@@ -916,7 +916,9 @@ and battery, and reports it with its capacity. A false alarm moves nothing:
 the flag clears once its cause ends. A link that drops while the last report
 said the machine was at risk counts as going dark, since a machine can lose
 power or its network before it announces anything. A link that drops while
-the machine was not at risk is silence, which starts no second copy. A link
+the machine was not at risk is silence, which starts no second copy. So is a
+link that drops after the machine announced a
+[planned restart](#planned-restarts), until the restart's window ends. A link
 that ends with the hub's own daemon, or that the hub stops itself, says
 nothing of the machine, so the hub's restart counts no machine as gone dark.
 
@@ -1184,6 +1186,28 @@ Shoal did not send itself counts as a shutdown, as its agents stop anyway.
 Shoal's own restart, stop and upgrades go through its control path and tell
 the hub nothing.
 
+## Planned restarts
+
+A machine's daemon may tell the hub over its link that it restarts. The hub
+records the notice in the machine's record, with its time, so a restart of
+the hub keeps it. The link's end after the notice is silence, and
+starts the restart's window. The window lasts a fixed 10 minutes from the
+drop, not a setting, since a restart takes seconds and an update's download
+happens before it. The machine comes back once its link opens, which forgets
+the restart. A refused link is no return, since the hub cannot tell that the
+machine that sent it proved its key.
+
+A machine that has not come back when the window ends, and whose last report
+before the drop said it was at risk, counts as gone dark from the drop. So a
+machine that died during its restart is
+[taken over](#takeover-after-going-dark) on the same schedule as one that
+announced nothing. The record keeps the risk with the drop, since the hub's
+own restart forgets the reports it keeps in memory.
+
+`crates/shoal-daemon/specs/machines.qnt` models the notice, the window and its
+end. Its invariants include that no machine whose only absence is a planned
+restart within its window counts as gone dark.
+
 ## Sleep announcement
 
 An announced sleep is no silence either. Every machine joined to a hub
@@ -1203,8 +1227,9 @@ fully wakes. So a dark wake neither cancels the wait nor races a takeover.
 
 ## Takeover after going dark
 
-A machine goes dark once it announced a sleep or a shutdown, or once its link
-dropped while it was [at risk](#at-risk). Once a dark
+A machine goes dark once it announced a sleep or a shutdown, once its link
+dropped while it was [at risk](#at-risk), or once the window of a
+[planned restart](#planned-restarts) it was at risk for ended. Once a dark
 machine has stayed away its `takeover_after_minutes`, the hub moves each of its
 spaces that
 [has something to do](../reference/hub.md#takeover-after-going-dark). An update

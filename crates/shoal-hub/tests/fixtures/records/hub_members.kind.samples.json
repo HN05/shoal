@@ -38,6 +38,34 @@
     "public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
   },
   {
+    "availability": "auto",
+    "id": "tablet",
+    "joined_at": 10,
+    "kind": "machine",
+    "name": "tablet",
+    "number": 3,
+    "public_key": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU",
+    "restart": {
+      "at_risk": true,
+      "dropped_at": 11,
+      "since": 10,
+      "state": "away"
+    }
+  },
+  {
+    "availability": "auto",
+    "id": "studio",
+    "joined_at": 12,
+    "kind": "machine",
+    "name": "studio",
+    "number": 4,
+    "public_key": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+    "restart": {
+      "since": 12,
+      "state": "announced"
+    }
+  },
+  {
     "availability": "always_on",
     "id": "phone",
     "joined_at": 9,

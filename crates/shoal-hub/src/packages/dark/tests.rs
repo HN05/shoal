@@ -113,11 +113,35 @@ async fn a_link_the_hub_stopped_leaves_a_member_at_risk_not_dark() {
 
 #[test]
 fn only_a_link_that_dropped_while_the_hub_runs_counts_a_member_at_risk_dark() {
-    let lost = || End::Lost(anyhow::anyhow!("heard nothing"));
-    assert!(goes_dark(&lost(), true));
-    assert!(goes_dark(&End::Closed, true));
-    assert!(!goes_dark(&End::Stopped, true));
-    assert!(!goes_dark(&lost(), false));
+    let ended = |by_hub, at_risk| Ended {
+        at: UnixTime::from_seconds(5),
+        by_hub,
+        at_risk,
+    };
+    assert_eq!(link_end(ended(false, true), None), LinkEnd::GoesDark);
+    assert_eq!(link_end(ended(true, true), None), LinkEnd::Silence);
+    assert_eq!(link_end(ended(false, false), None), LinkEnd::Silence);
+}
+
+#[test]
+fn a_drop_after_a_restart_s_notice_starts_its_window_whatever_the_risk() {
+    let (since, at) = (UnixTime::from_seconds(4), UnixTime::from_seconds(5));
+    let ended = |by_hub, at_risk| Ended {
+        at,
+        by_hub,
+        at_risk,
+    };
+    let announced = Some(PlannedRestart::Announced { since });
+    let away = |at_risk| {
+        LinkEnd::Restarting(PlannedRestart::Away {
+            since,
+            dropped_at: at,
+            at_risk,
+        })
+    };
+    assert_eq!(link_end(ended(false, true), announced), away(true));
+    assert_eq!(link_end(ended(false, false), announced), away(false));
+    assert_eq!(link_end(ended(true, true), announced), LinkEnd::Silence);
 }
 
 fn machine(name: &str, availability: Availability) -> Member {

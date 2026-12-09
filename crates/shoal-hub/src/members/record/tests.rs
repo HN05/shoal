@@ -26,6 +26,7 @@ pub(super) fn members() -> Vec<HubMember> {
             drop_alerted: Some(at(6)),
             dark_at: Some(at(7)),
             takeover_after_minutes: Some(30),
+            restart: None,
             link: None,
             leaving: false,
         },
@@ -42,6 +43,24 @@ pub(super) fn members() -> Vec<HubMember> {
         member(("laptop", Some(1), 1), laptop),
         member(("desk", None, 2), desk),
         member(("server", None, 3), server),
+        member(
+            ("tablet", Some(3), 5),
+            StoredMember {
+                restart: Some(PlannedRestart::Away {
+                    since: at(10),
+                    dropped_at: at(11),
+                    at_risk: true,
+                }),
+                ..StoredMember::new("tablet", at(10))
+            },
+        ),
+        member(
+            ("studio", Some(4), 6),
+            StoredMember {
+                restart: Some(PlannedRestart::Announced { since: at(12) }),
+                ..StoredMember::new("studio", at(12))
+            },
+        ),
         HubMember {
             kind: MemberKind::Device,
             availability: AvailabilitySetting::AlwaysOn,

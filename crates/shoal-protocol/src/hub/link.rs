@@ -415,6 +415,11 @@ pub enum Call {
         /// carries the lags' times over to its own by.
         sent_at: UnixTime,
     },
+    /// A daemon's notice that it restarts now, as onto an update or by
+    /// `shoal daemon restart`: a machine's to the hub, whose link's end then
+    /// counts as silence, and the hub's to each machine. Answered with
+    /// [`Reply::Delivered`].
+    Restarting,
     /// A sleeping or shutting-down machine's CI jobs that it cut off and
     /// recorded to rerun, which the hub keeps and reruns once their runs
     /// finish, in place of that machine, which forgets them. Answered with
@@ -739,6 +744,7 @@ impl Call {
             | Self::Describe { .. }
             | Self::Availability { .. }
             | Self::GoingDark { .. }
+            | Self::Restarting
             | Self::CutOff { .. }
             | Self::RerunCutOff { .. }
             | Self::PackagesLacking

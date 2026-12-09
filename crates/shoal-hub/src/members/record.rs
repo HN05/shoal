@@ -8,7 +8,7 @@ use shoal_protocol::hub::{MemberKind, PublicKey, availability::AvailabilitySetti
 use shoal_store::kinds::Index;
 use shoal_store::{Key, State, Write};
 
-use crate::time::UnixTime;
+use crate::{packages::dark::PlannedRestart, time::UnixTime};
 
 shoal_store::stored_record! {
     /// A machine or device of the hub, revoked or not.
@@ -83,6 +83,9 @@ pub(crate) struct StoredMember {
     /// last said; none before it said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub takeover_after_minutes: Option<u32>,
+    /// The restart it announced, until its link opens again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<PlannedRestart>,
     /// The link of it the hub last registered, until that link ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<OpenLink>,
@@ -115,6 +118,7 @@ impl StoredMember {
             drop_alerted: None,
             dark_at: None,
             takeover_after_minutes: None,
+            restart: None,
             link: None,
             leaving: false,
         }

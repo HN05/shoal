@@ -40,6 +40,50 @@
       ],
       "type": "object"
     },
+    "PlannedRestart": {
+      "oneOf": [
+        {
+          "properties": {
+            "since": {
+              "$ref": "#/$defs/UnixTime"
+            },
+            "state": {
+              "const": "announced",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "since"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "at_risk": {
+              "type": "boolean"
+            },
+            "dropped_at": {
+              "$ref": "#/$defs/UnixTime"
+            },
+            "since": {
+              "$ref": "#/$defs/UnixTime"
+            },
+            "state": {
+              "const": "away",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "since",
+            "dropped_at",
+            "at_risk"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "PublicKey": {
       "type": "string"
     },
@@ -137,6 +181,16 @@
     },
     "public_key": {
       "$ref": "#/$defs/PublicKey"
+    },
+    "restart": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlannedRestart"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "revoked_at": {
       "anyOf": [

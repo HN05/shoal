@@ -5,3 +5,6 @@ INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) V
 INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('server','machine','AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM',NULL,1,'intermittent','{"name":"server","joined_at":8,"link":{"token":8,"run":"run"},"leaving":true}');
 INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('phone','device','BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ',2,NULL,'always_on','{"name":"phone","joined_at":9}');
 COMMIT;
+-- At hub migration 45, the last that keeps members in their table, rows with a planned restart:
+INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('tablet','machine','BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU',3,NULL,'auto','{"name":"tablet","joined_at":10,"restart":{"state":"away","since":10,"dropped_at":11,"at_risk":true}}');
+INSERT INTO hub_members(id,kind,public_key,number,battery,availability,record) VALUES ('studio','machine','BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY',4,NULL,'auto','{"name":"studio","joined_at":12,"restart":{"state":"announced","since":12}}');
