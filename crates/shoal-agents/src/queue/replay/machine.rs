@@ -117,7 +117,7 @@ impl Work {
             },
             WaitKind::Review => limits::Work::OneShot { after_stop: false },
             WaitKind::Command | WaitKind::SeedBuild => limits::Work::Measured {
-                expected: arrival.estimate,
+                expected: Some(arrival.estimate),
                 after_stop: false,
             },
         }

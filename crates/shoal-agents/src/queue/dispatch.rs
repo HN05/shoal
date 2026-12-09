@@ -252,7 +252,7 @@ impl WaitingWork {
         let waiter = self.waiters.get(id)?.clone();
         let entry = self.entries.iter().find(|entry| entry.id == *id)?;
         let memory = match entry.work {
-            Work::Measured { expected, .. } => Some(expected),
+            Work::Measured { expected, .. } => expected,
             Work::Job { cost } => cost.memory().or(agent_memory),
             Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } | Work::Pooled => {
                 agent_memory
@@ -273,13 +273,13 @@ impl WaitingWork {
     }
 }
 
-/// What admission weighs for a one-shot run of `work`, which waits for
-/// healthy readings `after_stop`.
-fn oneshot_work(work: OneShotWork, after_stop: bool) -> Work {
+/// What admission weighs for a one-shot run of `work`, a command or seed
+/// build at `weight`, which waits for healthy readings `after_stop`.
+fn oneshot_work(work: OneShotWork, weight: Option<u64>, after_stop: bool) -> Work {
     match work {
         OneShotWork::Review => Work::OneShot { after_stop },
-        OneShotWork::Measured(measured) => Work::Measured {
-            expected: measured.expected,
+        OneShotWork::Measured(_) => Work::Measured {
+            expected: weight,
             after_stop,
         },
     }
@@ -675,7 +675,7 @@ impl Agents {
         let oneshots = oneshots.into_iter().map(|oneshot| Waiting {
             id: oneshot.id,
             repository: Some(oneshot.repository),
-            work: oneshot_work(oneshot.work, oneshot.after_stop),
+            work: oneshot_work(oneshot.work, oneshot.weight, oneshot.after_stop),
             light: false,
             band: Band::Unranked,
         });

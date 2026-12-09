@@ -10,9 +10,14 @@ fn admitted_command(
     expected: u64,
     using: u64,
 ) -> (OneShotAdmission<'_>, Arc<Mutex<Vec<Pausing>>>) {
+    let estimate = shoal_protocol::runs::Estimate {
+        memory: expected,
+        source: shoal_protocol::runs::EstimateSource::Own,
+        margin: None,
+    };
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Named("test".into())),
-        expected,
+        estimate: Some(estimate),
     };
     let serving = Serving {
         space: "space".into(),

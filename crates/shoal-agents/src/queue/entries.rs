@@ -31,6 +31,7 @@ use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::rank::QueueRank;
+use shoal_protocol::runs::Estimate;
 use shoal_protocol::{
     space_names::{SpaceName, SpaceSelector},
     time::UnixTime,
@@ -250,6 +251,9 @@ impl Agents {
             entry.waits_for_update = waking.contains(&entry.id);
             if entry.state == QueueState::Queued {
                 entry.held_by = self.agent_queue.held_back(&entry.id);
+                if let Some(estimate) = job_estimate(daemon, entry).await? {
+                    entry.estimate = Some(estimate);
+                }
             }
             if let Some(blocked_by) = self.blocked_restore(daemon, entry).await? {
                 entry.blockers = blocked_by;
@@ -649,7 +653,7 @@ fn waiting_commands(
             continue;
         };
         let serving = oneshot.serving.map(|serving| serving.space);
-        let (kind, space, command) = match (measured.kind, serving) {
+        let (kind, space, command) = match (measured.kind.clone(), serving) {
             (MeasuredKind::Command(command), Some(space)) => {
                 (QueueKind::Command, space, Some(command.to_string()))
             }
@@ -679,11 +683,22 @@ fn waiting_commands(
             job: None,
             command,
             held_by: None,
+            estimate: measured.estimate,
             rank: None,
             error: None,
         });
     }
     Ok(entries)
+}
+
+/// What the job of the job's entry `entry` is expected to use; none for
+/// other entries and while it is unknown.
+async fn job_estimate(daemon: &dyn Daemon, entry: &QueueEntry) -> Result<Option<Estimate>> {
+    let (Some(job), Some(repository)) = (&entry.job, &entry.repository_id) else {
+        return Ok(None);
+    };
+    let cost = daemon.job_admission().job_cost(repository, job).await?;
+    Ok(cost.estimate)
 }
 
 /// `entries` with the starting ones first and then the waiting ones in the

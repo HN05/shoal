@@ -71,7 +71,8 @@ median of their family's runs, the runs of the same program and words before
 the first option, such as every `cargo nextest run -E …`. A command without
 such runs predicts the median of the repository's commands. The margin reads
 the command's own errors once it has 10, else its family's, else its
-repository's. A command without an estimate counts at nothing. The
+repository's. A command without an estimate starts only while no CI job,
+command or seed build runs or waits ahead of it. The
 [design](../design/queue.md#expected-memory-of-a-command) says why. A waiting
 command's message names its estimate, its margin, and whose runs and errors
 set them. Each run adds a `Command ran` entry to the space's [log](log.md) with

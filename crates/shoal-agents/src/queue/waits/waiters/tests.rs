@@ -7,7 +7,7 @@ fn an_unnamed_wait_is_the_update_or_readings_it_waits_for_else_other() {
         wake,
     };
     let stopped = Work::Measured {
-        expected: 0,
+        expected: Some(0),
         after_stop: true,
     };
     let cases = [
@@ -36,7 +36,11 @@ fn measured(id: &str, kind: MeasuredKind) -> WaitingOneShot {
             space: "work".into(),
             queued_after: 0,
         }),
-        work: OneShotWork::Measured(crate::queue::state::Measured { kind, expected: 0 }),
+        work: OneShotWork::Measured(crate::queue::state::Measured {
+            kind,
+            estimate: None,
+        }),
+        weight: None,
         requested_at: shoal_protocol::time::UnixTime::from_seconds(10),
         after_stop: false,
         resume: false,

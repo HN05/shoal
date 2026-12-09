@@ -364,7 +364,7 @@ fn queue_status_cell(entry: &QueueEntry) -> Cell {
 
 /// What a queue entry waits for besides its place, each after a comma:
 /// `, blocked by api`, `, after an update` or `, held by low disk space`,
-/// or why a failed launch did not start.
+/// with a waiting build's estimate, or why a failed launch did not start.
 fn waiting_reasons(entry: &QueueEntry) -> String {
     if let Some(error) = &entry.error {
         return format!(": {error}");
@@ -376,6 +376,10 @@ fn waiting_reasons(entry: &QueueEntry) -> String {
     }
     if let Some(held) = (entry.held_by.as_ref()).filter(|_| entry.state == QueueState::Queued) {
         text += &format!(", held by {}", held_by_label(held));
+    }
+    if let Some(estimate) = (entry.estimate.as_ref()).filter(|_| entry.state == QueueState::Queued)
+    {
+        text += &format!(", estimate {}", estimate_label(estimate));
     }
     text
 }

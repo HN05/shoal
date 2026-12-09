@@ -413,6 +413,7 @@ fn failed_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<(StoredFailure, Que
         job: None,
         command: None,
         held_by: None,
+        estimate: None,
         rank: None,
         error: Some(failure.error.clone()),
     };

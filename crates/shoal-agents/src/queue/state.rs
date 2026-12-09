@@ -18,7 +18,7 @@ use super::waits::{self, Hold, Tally, WaitReason};
 use crate::model::HeldBy;
 use shoal_daemon_base::run_usage::RunStop;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_protocol::runs::CommandKey;
+use shoal_protocol::runs::{CommandKey, Estimate};
 use shoal_protocol::time::UnixTime;
 
 /// How long a waiting chat launch stays out of admission for the caller
@@ -175,7 +175,7 @@ impl OneShot {
         pauses.extend(self.pause_state.since().map(|since| since.elapsed()));
         Admitted {
             estimate: match &self.work {
-                OneShotWork::Measured(measured) => Some(measured.expected),
+                OneShotWork::Measured(measured) => measured.expected(),
                 OneShotWork::Review => None,
             },
             pauses,
@@ -199,19 +199,19 @@ impl OneShot {
         self.admitted.borrow().is_none() && self.stop.is_some()
     }
 
-    /// What admission weighs it at: a paused command at what it has yet to
-    /// use beyond what it holds in RAM, and at least what it holds in swap,
-    /// which its resume brings back.
-    fn weighed_work(&self) -> OneShotWork {
-        match &self.work {
-            OneShotWork::Measured(measured) if self.pause_state.paused() => {
-                OneShotWork::Measured(Measured {
-                    expected: (measured.expected.saturating_sub(self.using)).max(self.swapped),
-                    ..measured.clone()
-                })
-            }
-            work => work.clone(),
+    /// What admission weighs it at: a command or seed build at its
+    /// estimate, none while that is unknown, and a paused command at what
+    /// it has yet to use beyond what it holds in RAM, and at least what it
+    /// holds in swap, which its resume brings back.
+    fn weight(&self) -> Option<u64> {
+        let OneShotWork::Measured(measured) = &self.work else {
+            return None;
+        };
+        if !self.pause_state.paused() {
+            return measured.expected();
         }
+        let expected = measured.expected().unwrap_or(0);
+        Some((expected.saturating_sub(self.using)).max(self.swapped))
     }
 }
 
@@ -265,11 +265,20 @@ pub enum OneShotWork {
     Measured(Measured),
 }
 
-/// A command or seed build, expected to use `expected` bytes of memory.
+/// A command or seed build, expected to use what `estimate` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Measured {
     pub kind: MeasuredKind,
-    pub expected: u64,
+    /// None while its estimate is unknown.
+    pub estimate: Option<Estimate>,
+}
+
+impl Measured {
+    /// The bytes it is expected to use, none while its estimate is
+    /// unknown.
+    pub fn expected(&self) -> Option<u64> {
+        self.estimate.map(|estimate| estimate.memory)
+    }
 }
 
 /// What a measured run is.
@@ -337,6 +346,9 @@ pub struct WaitingOneShot {
     /// What it serves, which it ranks with.
     pub serving: Option<Serving>,
     pub work: OneShotWork,
+    /// The bytes admission weighs a command or seed build at, none while
+    /// its estimate is unknown.
+    pub weight: Option<u64>,
     pub requested_at: UnixTime,
     pub after_stop: bool,
     /// Whether it is a paused command's resume, which its run's record
@@ -683,7 +695,8 @@ impl AgentQueue {
                 id: oneshot_id(*number),
                 repository: run.repository.clone(),
                 serving: run.serving.clone(),
-                work: run.weighed_work(),
+                work: run.work.clone(),
+                weight: run.weight(),
                 requested_at: run.requested_at,
                 after_stop: run.after_stop && !run.pause_state.paused(),
                 resume: run.pause_state.paused(),
@@ -748,7 +761,7 @@ impl AgentQueue {
                     space: run.serving.as_ref().map(|serving| serving.space.clone()),
                     running_for: run.admitted.borrow().as_ref()?.elapsed(),
                     using: run.using,
-                    expected: measured.expected,
+                    expected: measured.expected().unwrap_or(0),
                     pause: run.pause_state,
                 })
             })

@@ -408,8 +408,12 @@ number of bytes lets a job borrow the errors of work of another size. A job
 with fewer than 10 errors of its own borrows its repository's: those of every
 key of the repository, each against its own earlier runs.
 
-A job without errors of its own or borrowed has no estimate, as does one that
-has not run, and counts at what a starting agent counts at.
+A key without errors of its own or borrowed counts as unknown, as does one
+that has not run. It starts only while no job, command or seed build runs, and
+never ahead of one that waits ranked above it. Its run then measures it alone,
+where nothing it could not predict can pile onto others. `shoal queue` names
+each waiting build's estimate, its margin, and whose runs and errors set them,
+or says that it waits for other builds without one.
 
 A stop is a misprediction. A run that protection stopped, or whose process the
 kernel's OOM killer killed, needed more than it reached, so its peak is a
@@ -512,9 +516,10 @@ instead.
 A command's margin reads its own errors once it has 10, else its family's,
 else its repository's. A family's arguments share a program and so err alike,
 which a new filter's own few runs cannot yet show. A command or seed build
-without an estimate counts at nothing, starts as soon as anything fits, and its
-runs give it one. `shoal log` and a waiting command's message name its
-estimate, its margin, and whose runs and errors set them.
+without errors of its own or borrowed is unknown, as a job is, and starts only
+while no other build runs or waits ahead of it. `shoal log` and a waiting
+command's message name its estimate, its margin, and whose runs and errors set
+them.
 
 ### Reservation of a command
 

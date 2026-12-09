@@ -66,13 +66,14 @@ fn a_seed_build_is_marked_as_one_and_takes_no_priority() {
         repository: "repo".into(),
         serving: None,
         work,
+        weight: None,
         requested_at: UnixTime::from_seconds(10),
         after_stop: false,
         resume: false,
     };
     let seed = waiting(OneShotWork::Measured(crate::queue::state::Measured {
         kind: MeasuredKind::SeedBuild("task".into()),
-        expected: 0,
+        estimate: None,
     }));
     let (_, entry) = oneshot(&seed);
     assert!(matches!(entry.work, Work::SeedBuild), "{entry:?}");

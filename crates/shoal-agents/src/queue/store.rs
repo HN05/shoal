@@ -972,6 +972,7 @@ pub fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<QueueEntry> {
         job: shoal_store::jobs::queued_job(row)?.map(Box::new),
         command: None,
         held_by: None,
+        estimate: None,
         rank: None,
         error: None,
     })

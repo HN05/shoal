@@ -68,6 +68,10 @@ pub struct QueueEntry {
     /// pass.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held_by: Option<HeldBy>,
+    /// What a waiting job, command or seed build is expected to use; none
+    /// while its estimate is unknown, and for other work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimate: Option<crate::runs::Estimate>,
     /// Where a waiting entry ranks, which decides what starts first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rank: Option<QueueRank>,
@@ -84,6 +88,9 @@ pub enum HeldBy {
     /// work that outranks it has taken its share, is `left` bytes, no more
     /// than the `needed` bytes the entry is expected to use.
     Memory { needed: u64, left: u64 },
+    /// The job, command or seed build has no estimate yet, so it starts
+    /// only while no other one runs or waits ahead of it.
+    Unestimated,
     /// Free disk space is below the warning threshold.
     Disk,
     /// `machine.max_heavy_agents` is reached.

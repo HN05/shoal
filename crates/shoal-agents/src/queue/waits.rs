@@ -30,6 +30,8 @@ pub enum WaitReason {
     /// Memory below the warning threshold, once the work ranked above it
     /// took its share.
     Memory,
+    /// Other builds, while its estimate was unknown.
+    Unestimated,
     Disk,
     MaxHeavyAgents,
     MaxJobs,
@@ -55,6 +57,7 @@ impl WaitReason {
     pub fn of(held: &HeldBy) -> Self {
         match held {
             HeldBy::Memory { .. } => Self::Memory,
+            HeldBy::Unestimated => Self::Unestimated,
             HeldBy::Disk => Self::Disk,
             HeldBy::MaxHeavyAgents => Self::MaxHeavyAgents,
             HeldBy::MaxJobs => Self::MaxJobs,

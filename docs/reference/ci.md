@@ -398,9 +398,11 @@ workflow and job name:
   registered whose hook reported no job, or a `forgejo-runner` whose job's log
   names no runner of this machine.
 - A job that has not run, or whose repository has no errors yet, has no
-  estimate, and counts at what a starting agent counts at.
+  estimate. It starts only while no other job, command or seed build runs, and
+  never ahead of one that waits ranked above it.
 
-The [design](../design/queue.md#expected-memory) says why.
+`shoal queue` names a waiting job's estimate, its margin, and whose runs and
+errors set them. The [design](../design/queue.md#expected-memory) says why.
 
 Until its runner ends, a job reserves what it is expected to use beyond what
 its workspace holds now. On Linux that is the working set of the scopes its

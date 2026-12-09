@@ -53,7 +53,7 @@ impl Queue for Manager {
                 .await?;
             let measured = Measured {
                 kind: MeasuredKind::SeedBuild(space.id().clone()),
-                expected: estimate.map_or(0, |estimate| estimate.memory),
+                estimate,
             };
             let (stop, stopped) = watch::channel(false);
             let admission = self.agents.agent_queue().request_measured(

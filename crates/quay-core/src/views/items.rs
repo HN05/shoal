@@ -156,7 +156,9 @@ fn hold_text(held: &HeldBy) -> String {
         HeldBy::MaxHeavyAgents | HeldBy::RepositoryLimit => {
             "held by the limit on running agents".to_owned()
         }
-        HeldBy::MaxJobs | HeldBy::Permits => "held behind other work".to_owned(),
+        HeldBy::MaxJobs | HeldBy::Permits | HeldBy::Unestimated => {
+            "held behind other work".to_owned()
+        }
         HeldBy::Reading | HeldBy::Cpu { .. } => "held for the machine's load".to_owned(),
         HeldBy::Moving => "held while its space moves".to_owned(),
         HeldBy::Hub => "held until the hub is in reach".to_owned(),

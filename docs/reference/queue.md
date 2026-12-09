@@ -130,9 +130,10 @@ workspace's rank.
 A [`shoal run` command](run.md#waiting-for-memory) and a repository's
 [seed build](setup.md#seed-builds) hold no slot either. Each waits until the
 memory its earlier runs used fits: a central prediction and a margin its
-prediction errors set, as for a [CI job](ci.md#job-admission). One without
-an estimate counts at nothing. Until it ends, it holds what it has yet to use
-of its estimate.
+prediction errors set, as for a [CI job](ci.md#job-admission). One without an
+estimate starts only while no other CI job, command or seed build runs or
+waits ahead of it. Until it ends, it holds what it has yet to use of its
+estimate.
 
 - It does not wait the 10 seconds between starts, since it counts at its whole
   estimate from its start. An agent or job admitted beside it waits for the
@@ -549,12 +550,16 @@ machine, and:
 - for a waiting launch, `blocked by` and what blocks it;
 - for a restore of an idle agent, `after an update`;
 - for a waiting entry, `held by` and what held it back at the last admission
-  pass.
+  pass;
+- for a waiting CI job, command or seed build, its `estimate`: what it is
+  expected to use, its central prediction and whose runs made it, and its
+  margin and whose errors set it.
 
 What holds an entry back is one of:
 
 - memory, with what the entry needs and what is left,
 - memory kept for a higher-ranked entry, which it names,
+- other builds, for a CI job, command or seed build without an estimate,
 - low disk space,
 - `machine.max_heavy_agents`, `machine.max_jobs` or `agent.max_heavy_running`,
 - a full `runner.permit` pool,

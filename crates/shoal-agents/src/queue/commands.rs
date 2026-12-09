@@ -286,7 +286,7 @@ impl Agents {
         };
         let measured = Measured {
             kind: MeasuredKind::Command(request.command.clone()),
-            expected: admitting.estimate.map_or(0, |estimate| estimate.memory),
+            estimate: admitting.estimate,
         };
         let after_stop = request.admit_as == AdmitAs::AfterStop;
         let admission = self.agent_queue.request_measured(

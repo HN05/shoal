@@ -58,6 +58,8 @@ pub struct Limits {
     /// while memory protection reads memory. Otherwise each start takes its
     /// share of the rooms, and the rest of the pass fills what is left.
     pub paced: bool,
+    /// The jobs, commands and seed builds starting or running.
+    pub builds: u32,
 }
 
 /// The machine's limits on CI jobs, which agents' limits do not count.
@@ -87,6 +89,7 @@ impl Limits {
             budget: None,
             won: Vec::new(),
             paced: true,
+            builds: 0,
         }
     }
 
@@ -106,9 +109,13 @@ pub enum Work {
     /// A one-shot run. One protection stopped waits for healthy readings
     /// `after_stop`.
     OneShot { after_stop: bool },
-    /// A command or seed build expected to use `expected` bytes; one
-    /// protection stopped waits for healthy readings `after_stop`.
-    Measured { expected: u64, after_stop: bool },
+    /// A command or seed build expected to use `expected` bytes, none while
+    /// its estimate is unknown; one protection stopped waits for healthy
+    /// readings `after_stop`.
+    Measured {
+        expected: Option<u64>,
+        after_stop: bool,
+    },
     /// A stopped agent's restore. `holds_slot` says its agent keeps its slot
     /// while it waits, as one whose wrapper waits for healthy readings does.
     Restore { holds_slot: bool, wake: Wake },
@@ -266,6 +273,10 @@ pub fn admit(
         target.claim_won(id, *band);
         admission.won.push(id.clone());
     }
+    let mut builds = Builds {
+        running: limits.builds,
+        waiting: false,
+    };
     for entry in waiting {
         if let Work::Measured {
             expected,
@@ -273,36 +284,37 @@ pub fn admit(
         } = entry.work
         {
             if after_stop && !recovered {
+                builds.waiting = true;
                 continue;
             }
-            if let Some(held) = target.claim(entry, Some(expected)) {
-                admission.hold(entry, Some(held));
-                continue;
-            }
-            if let Err(held) = rooms.fits_command(expected) {
+            if let Err(held) = measured_fit(&builds, &mut target, &rooms, entry, expected) {
                 admission.hold(entry, held);
+                builds.waiting = true;
                 continue;
             }
-            rooms.start(Some(expected), false);
+            rooms.start(Some(expected.unwrap_or(0)), false);
+            builds.running += 1;
             recovered &= !after_stop;
             admission.admitted.push(entry.id.clone());
             continue;
         }
         if let Work::Job { cost } = entry.work {
-            if let Err(held) = job_fit(&limits.jobs, jobs) {
+            let held = job_fits(
+                &builds,
+                &mut target,
+                &rooms,
+                (&limits.jobs, jobs),
+                entry,
+                cost,
+            );
+            if let Err(held) = held {
                 admission.hold(entry, held);
-                continue;
-            }
-            if let Some(held) = target.claim(entry, cost.memory()) {
-                admission.hold(entry, Some(held));
-                continue;
-            }
-            if let Err(held) = rooms.fits_job(cost) {
-                admission.hold(entry, held);
+                builds.waiting = true;
                 continue;
             }
             rooms.start(cost.memory(), true);
             jobs += 1;
+            builds.running += 1;
             admission.admitted.push(entry.id.clone());
             continue;
         }
@@ -379,6 +391,67 @@ pub fn admit(
     admission.agent_memory = target.budget.is_some().then_some(target.agent);
     admission.displaced = target.displaced();
     admission
+}
+
+/// The jobs, commands and seed builds as one admission pass sees them.
+struct Builds {
+    /// How many start or run, those the pass admits included.
+    running: u32,
+    /// Whether one the pass weighed waits.
+    waiting: bool,
+}
+
+impl Builds {
+    /// What holds back a build expected to use `memory`: while its estimate
+    /// is unknown, any build that runs, or that ranks ahead of it and
+    /// waits.
+    fn fits(&self, memory: Option<u64>) -> Result<(), Unfit> {
+        match memory.is_none() && (self.running > 0 || self.waiting) {
+            true => Err(Some(HeldBy::Unestimated)),
+            false => Ok(()),
+        }
+    }
+}
+
+/// What holds back the command or seed build `entry`, expected to use
+/// `expected` bytes, none while its estimate is unknown, which counts at
+/// nothing.
+fn measured_fit(
+    builds: &Builds,
+    target: &mut Target,
+    rooms: &Rooms,
+    entry: &Waiting,
+    expected: Option<u64>,
+) -> Result<(), Unfit> {
+    builds.fits(expected)?;
+    let memory = expected.unwrap_or(0);
+    claimed(target, entry, Some(memory))?;
+    rooms.fits_command(memory)
+}
+
+/// What holds back the CI job `entry`, expected to use `cost`, beside
+/// `running` jobs under `limits`.
+fn job_fits(
+    builds: &Builds,
+    target: &mut Target,
+    rooms: &Rooms,
+    (limits, running): (&JobLimits, u32),
+    entry: &Waiting,
+    cost: capacity::JobCost,
+) -> Result<(), Unfit> {
+    builds.fits(cost.memory())?;
+    job_fit(limits, running)?;
+    claimed(target, entry, cost.memory())?;
+    rooms.fits_job(cost)
+}
+
+/// What holds back `entry` from `target`'s claim of `memory`, or else an
+/// agent's start.
+fn claimed(target: &mut Target, entry: &Waiting, memory: Option<u64>) -> Result<(), Unfit> {
+    match target.claim(entry, memory) {
+        Some(held) => Err(Some(held)),
+        None => Ok(()),
+    }
 }
 
 /// The target set's budget as one admission pass fills it, while measured
@@ -560,7 +633,7 @@ fn oneshot_activity(oneshot: AdmittedOneShot) -> Activity {
             memory: None,
         },
         OneShotWork::Measured(measured) => Activity::Measured {
-            expected: measured.expected,
+            expected: measured.expected().unwrap_or(0),
             using: oneshot.using,
         },
     }
@@ -615,6 +688,7 @@ impl Agents {
             },
             budget: capacity::budget(sample, counted(), overload),
             paced: overload.memory.enabled,
+            builds: counted().jobs + counted().commands,
             ..Limits::new(room, capacity::measured_room(sample, counted(), overload))
         };
         for id in repositories {

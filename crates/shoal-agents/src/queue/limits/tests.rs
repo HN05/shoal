@@ -23,7 +23,7 @@ fn dynamic(room: capacity::Room) -> Limits {
 fn command(id: &str, expected: u64) -> Waiting {
     Waiting {
         work: Work::Measured {
-            expected,
+            expected: Some(expected),
             after_stop: false,
         },
         ..job(id, 0)
@@ -39,6 +39,17 @@ fn job(id: &str, memory: u64) -> Waiting {
         },
         light: false,
         band: band(Priority::default(), Tier::New),
+    }
+}
+
+/// A command whose estimate is unknown.
+fn unestimated(id: &str) -> Waiting {
+    Waiting {
+        work: Work::Measured {
+            expected: None,
+            after_stop: false,
+        },
+        ..job(id, 0)
     }
 }
 
@@ -968,7 +979,7 @@ fn a_command_waits_for_low_disk_under_a_count() {
 fn a_stopped_command_waits_for_healthy_readings() {
     let stopped = Waiting {
         work: Work::Measured {
-            expected: GIB,
+            expected: Some(GIB),
             after_stop: true,
         },
         ..job("stopped", 0)
@@ -1178,4 +1189,58 @@ fn a_won_start_of_the_running_works_band_displaces_nothing() {
     };
     let pass = super::admit(&[], &[], &limits, false);
     assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
+}
+
+#[test]
+fn a_build_without_an_estimate_starts_while_no_other_build_runs() {
+    let limits = Limits {
+        measured: capacity::Room::Idle,
+        ..limits(None, &[])
+    };
+    assert_eq!(admit(&[], &[unestimated("new")], &limits, false), ["new"]);
+    let unknown_job = Waiting {
+        work: Work::Job {
+            cost: capacity::JobCost { estimate: None },
+        },
+        ..job("ci", 0)
+    };
+    assert_eq!(admit(&[], &[unknown_job], &limits, false), ["ci"]);
+}
+
+#[test]
+fn a_build_without_an_estimate_waits_beside_a_running_build() {
+    let limits = Limits {
+        measured: free(30 * GIB),
+        builds: 1,
+        ..limits(None, &[])
+    };
+    assert_eq!(
+        held(&[], &[unestimated("new")], &limits),
+        [("new".into(), HeldBy::Unestimated)]
+    );
+}
+
+#[test]
+fn a_build_without_an_estimate_never_passes_one_that_waits_ahead() {
+    let limits = Limits {
+        measured: free(GIB),
+        ..limits(None, &[])
+    };
+    let waiting = [command("big", 8 * GIB), unestimated("new")];
+    let held = held(&[], &waiting, &limits);
+    assert_eq!(held[1], ("new".into(), HeldBy::Unestimated));
+}
+
+#[test]
+fn a_build_without_an_estimate_waits_for_one_the_same_pass_starts() {
+    let limits = Limits {
+        measured: free(30 * GIB),
+        paced: false,
+        ..limits(None, &[])
+    };
+    let waiting = [command("small", GIB), unestimated("new")];
+    assert_eq!(
+        held(&[], &waiting, &limits),
+        [("new".into(), HeldBy::Unestimated)]
+    );
 }

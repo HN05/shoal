@@ -63,10 +63,31 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         job: None,
         command: None,
         held_by: None,
+        estimate: None,
         rank: None,
         error: None,
     };
     assert_eq!(queue_status_cell(&entry).0, "queued, position 2");
+    entry.held_by = Some(HeldBy::Unestimated);
+    assert_eq!(
+        queue_status_cell(&entry).0,
+        "queued, position 2, held by other builds, since it has no estimate yet"
+    );
+    entry.held_by = None;
+    let margin = shoal_protocol::runs::Margin {
+        memory: 1 << 30,
+        errors: shoal_protocol::runs::EstimateSource::Repository,
+    };
+    entry.estimate = Some(shoal_protocol::runs::Estimate {
+        memory: 3 << 30,
+        source: shoal_protocol::runs::EstimateSource::Own,
+        margin: Some(margin),
+    });
+    assert_eq!(
+        queue_status_cell(&entry).0,
+        "queued, position 2, estimate 3.0 GiB: 2.0 GiB from its own runs, 1.0 GiB margin from the repository's errors"
+    );
+    entry.estimate = None;
     entry.blockers = vec!["api".into(), "https://forge.example/o/r/issues/7".into()];
     assert_eq!(
         queue_status_cell(&entry).0,
@@ -393,6 +414,7 @@ fn queue_status_names_a_restore_that_waits_for_an_update() {
         job: None,
         command: None,
         held_by: None,
+        estimate: None,
         rank: None,
         error: None,
     };
