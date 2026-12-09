@@ -1489,7 +1489,7 @@ post = true                # Post a reviewer's PR review on the PR
 require_for_pr = "off"     # A new PR needs a finished, resolved review of HEAD
 require_for_ready = "off"  # `shoal ready` needs one too
 require_for_merge = "off"  # `shoal merge` needs one of what merges, a PR or a branch
-design_check_after = 3     # The review round from which the reviewer is asked about the design
+design_check_after = 3     # The review round from which the reviewer is asked about the design; 0 turns it off
 ```
 
 Each `require_for_` key takes `"off"`; `"agents"`, which holds agents and the
@@ -1497,8 +1497,8 @@ commands they run; or `"all"`, which also holds your own. A refused command
 names `shoal review request`. See
 [local reviews](../../../../../../docs/reference/reviews.md#local-reviews).
 
-`design_check_after` takes a round of 1 or more. From that round of reviews of
-the same work, the reviewer's request gives the round and the files the
+`design_check_after` takes a round, or `0`, which turns the question off. From
+that round of reviews of the same work, the reviewer's request gives the round and the files the
 earlier findings name most, and asks whether those findings are symptoms of
 the design. See
 [the design question](../../../../../../docs/reference/reviews.md#the-design-question).

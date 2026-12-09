@@ -1,5 +1,7 @@
 //! Review requests: what a request reviews, and the reviewer it wakes or
 //! starts for that, as `docs/design/reviews.md` describes them.
+use std::num::NonZeroU32;
+
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_daemon_base::callers::{Caller, Requester as _};
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
@@ -121,7 +123,7 @@ impl Reviews {
         let settings = subject_settings(daemon, &subject).await?;
         let agent = reviewer_agent(request.agent.clone(), &settings)?;
         let target = subject.target(settings.review.post);
-        let check_after = settings.review.design_check_after;
+        let check_after = NonZeroU32::new(settings.review.design_check_after);
         let rows = self.reviewer_rows(&subject).await?;
         let found = select::reviewer_of(&rows, &agent, subject.top_level_pull());
         let live = is_live(daemon, caller, found).await?;
@@ -169,14 +171,14 @@ impl Reviews {
     /// commit to review, then it is told; or, where no agent of its own has
     /// started there, as after a launch that failed, its agent starts with
     /// `model`, told by its start. Its message asks about the design from
-    /// round `check_after`.
+    /// round `check_after`, none when it is off.
     async fn wake(
         &self,
         daemon: &dyn Daemon,
         subject: &Subject,
         target: &ReviewTarget,
         (space, agent, model): (&Workspace, &Agent, &ModelChoice),
-        check_after: u32,
+        check_after: Option<NonZeroU32>,
     ) -> Result<Requested> {
         let reviewed = subject.reviewed.as_ref().unwrap_or(space);
         let earlier = self.earlier(daemon, subject, space).await?;
@@ -222,7 +224,7 @@ impl Reviews {
         id: ReviewId,
         row: &select::ReviewerRow,
         subject: &Subject,
-        (model, check_after): (&ModelChoice, u32),
+        (model, check_after): (&ModelChoice, Option<NonZeroU32>),
     ) -> Result<Option<ReviewerStart>> {
         let space = daemon.spaces().workspace_by_id(&row.reviewer).await?;
         let earlier = self.earlier(daemon, subject, &space).await?;
@@ -278,7 +280,7 @@ impl Reviews {
         target: &ReviewTarget,
         parent: Option<SpaceId>,
         (agent, model): (&Agent, &ModelChoice),
-        check_after: u32,
+        check_after: Option<NonZeroU32>,
     ) -> Result<Requested> {
         let new = NewReviewer {
             repository: subject.repository.clone(),

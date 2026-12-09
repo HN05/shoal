@@ -385,7 +385,7 @@
 # require_for_merge = "off"
 # From this review round of the same work, a reviewer's request gives the
 # round and the files earlier findings name, and asks whether the findings are
-# symptoms of the design.
+# symptoms of the design; 0 turns the question off.
 # design_check_after = 3
 
 # Hold agent alerts until none has arrived for this many seconds, so a run of

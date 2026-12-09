@@ -23,15 +23,6 @@ pub struct ReviewConfig {
     pub design_check_after: Option<u32>,
 }
 
-impl ReviewConfig {
-    pub(crate) fn validate(&self) -> Result<()> {
-        if let Some(round) = self.design_check_after {
-            anyhow::ensure!(round >= 1, "review.design_check_after must be at least 1");
-        }
-        Ok(())
-    }
-}
-
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ReviewRequirement {

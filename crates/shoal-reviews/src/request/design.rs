@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 use crate::reviews::Review;
 use shoal_protocol::threads::Thread;
@@ -6,11 +7,13 @@ use shoal_protocol::threads::Thread;
 /// The question a request asks once its round of reviews of the same work
 /// reaches `check_after`: whether the `earlier` reviews' findings are
 /// symptoms of the design, with the round and the files they name most;
-/// none before that round, or when no earlier review raised a finding.
-pub(super) fn question(earlier: &[Review], check_after: u32) -> Option<String> {
+/// none before that round, when the check is off, or when no earlier
+/// review raised a finding.
+pub(super) fn question(earlier: &[Review], check_after: Option<NonZeroU32>) -> Option<String> {
+    let first_round = usize::try_from(check_after?.get()).unwrap_or(usize::MAX);
     let round = earlier.len() + 1;
     let findings: Vec<&Thread> = earlier.iter().flat_map(Review::raised).collect();
-    if round < usize::try_from(check_after).unwrap_or(usize::MAX) || findings.is_empty() {
+    if round < first_round || findings.is_empty() {
         return None;
     }
     let places = match places(&findings).as_slice() {

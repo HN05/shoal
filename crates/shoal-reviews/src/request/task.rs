@@ -1,6 +1,7 @@
 //! What a reviewer is told of the review a request asks for: its first
 //! message when it starts, or the message that wakes it.
 use std::fmt::Write as _;
+use std::num::NonZeroU32;
 
 use crate::{
     model::Workspace,
@@ -20,7 +21,7 @@ pub(super) fn message(
     subject: &Subject,
     reviewer: &Workspace,
     earlier: &[Review],
-    design_check_after: u32,
+    design_check_after: Option<NonZeroU32>,
 ) -> String {
     let mut message = request(id, subject, reviewer);
     message.push_str(&earlier_findings(earlier, message.len()));

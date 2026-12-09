@@ -533,15 +533,6 @@ fn the_runner_takes_its_settings_and_refuses_labels_it_cannot_register() {
 }
 
 #[test]
-fn the_design_check_starts_from_the_first_round_at_the_earliest() {
-    let config = Config::from_toml("[review]\ndesign_check_after = 0").unwrap();
-    let error = config.repository.validate().unwrap_err().to_string();
-    assert!(error.contains("design_check_after"), "{error}");
-    let config = Config::from_toml("[review]\ndesign_check_after = 1").unwrap();
-    assert!(config.repository.validate().is_ok());
-}
-
-#[test]
 fn no_config_layer_or_file_defines_the_setup_root_or_system_mode() {
     for mode in ["setup", "root", "system"] {
         let home = tempfile::tempdir().unwrap();

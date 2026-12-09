@@ -185,7 +185,6 @@ impl RepoConfig {
         self.containers.validate()?;
         self.cleanup.validate()?;
         self.alerts.validate()?;
-        self.review.validate()?;
         self.gate.validate()?;
         self.conflicts.validate()?;
         self.runner.validate()?;
