@@ -11,8 +11,7 @@ use crate::fsutil::FileIdentity;
 
 pub(super) struct Kept {
     pub(super) current: io::Result<Option<String>>,
-    /// A program a wrapper started from its copy runs from it without its
-    /// lock.
+    /// A program a wrapper started from its copy runs from it without its lock.
     pub(super) running: Vec<PathBuf>,
 }
 

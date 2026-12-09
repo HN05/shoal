@@ -138,12 +138,11 @@ async fn merge_onto(
     Ok((applied, onto))
 }
 
-/// The tree with the unsaved files of the worktree `from` applied to
-/// `onto`, and the paths where it differs from both `onto` and the
-/// receiver's `own` files, which a rename in `onto` may have moved; none
-/// when there are none. Refused when they change a file the receiving
-/// worktree has `own` unsaved changes to or ignores, or do not apply to
-/// `onto`.
+/// The tree with the unsaved files of the worktree `from` applied to `onto`,
+/// and the paths where it differs from both `onto` and the receiver's `own`
+/// files, which a rename in `onto` may have moved; none when there are none.
+/// Refused when they change a file the receiving worktree has `own` unsaved
+/// changes to or ignores, or do not apply to `onto`.
 async fn carried_tree(
     repo: &Path,
     from: &Path,

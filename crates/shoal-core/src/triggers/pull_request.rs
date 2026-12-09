@@ -1,5 +1,5 @@
-//! A trigger that consumes its label has no default key, since each addition
-//! of the label is one request.
+//! A trigger that consumes its label has no default key, since each addition of
+//! the label is one request.
 use anyhow::{Result, ensure};
 use serde_json::json;
 

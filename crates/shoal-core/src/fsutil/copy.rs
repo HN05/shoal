@@ -91,8 +91,8 @@ pub async fn clone_tree(source: &Path, destination: &Path) -> anyhow::Result<()>
     reflink_tree(source, destination).await
 }
 
-/// A source holding subvolumes, whose files a snapshot leaves out, is left
-/// to a reflink.
+/// A source holding subvolumes, whose files a snapshot leaves out, is left to a
+/// reflink.
 fn snapshot_root(volumes: &impl Subvolumes, source: &Path, destination: &Path) -> bool {
     volumes.is_root(source)
         && !volumes.holds_subvolumes(source)
@@ -142,8 +142,7 @@ pub(crate) fn clone_or_copy(source: &Path, destination: &Path) -> io::Result<()>
     copied
 }
 
-/// A clonefile(2) that fails partway, as on a full disk, leaves nothing
-/// behind.
+/// A clonefile(2) that fails partway, as on a full disk, leaves nothing behind.
 #[cfg(target_os = "macos")]
 fn clone_file(source: &Path, destination: &Path) -> io::Result<()> {
     use std::os::unix::ffi::OsStrExt as _;
@@ -224,8 +223,8 @@ pub async fn move_directory(source: &Path, destination: &Path) -> anyhow::Result
     Ok(Moved::Copied)
 }
 
-/// The destination directory's own attributes, and with them its identity,
-/// stay unchanged.
+/// The destination directory's own attributes, and with them its identity, stay
+/// unchanged.
 pub async fn copy_directory(source: &Path, destination: &Path) -> anyhow::Result<()> {
     let entries = fs::read_dir(source)
         .and_then(|entries| {
@@ -268,8 +267,8 @@ pub async fn copy_missing(source: &Path, destination: &Path) -> anyhow::Result<u
     Ok(copied)
 }
 
-/// Only a directory on both sides is compared further down, so no symbolic
-/// link is followed.
+/// Only a directory on both sides is compared further down, so no symbolic link
+/// is followed.
 fn missing_entries(source: &Path, destination: &Path) -> io::Result<Vec<(PathBuf, PathBuf)>> {
     let mut missing = Vec::new();
     let mut pending = vec![(source.to_owned(), destination.to_owned())];

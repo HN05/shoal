@@ -52,8 +52,8 @@ impl Releases {
         Ok(removed)
     }
 
-    /// A copy of the installed release that could not be named goes, since
-    /// the next wrapper copies it again.
+    /// A copy of the installed release that could not be named goes, since the
+    /// next wrapper copies it again.
     fn remove_unkept(
         &self,
         unlocked: Vec<Unlocked>,

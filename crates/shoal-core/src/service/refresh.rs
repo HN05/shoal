@@ -1,6 +1,6 @@
-//! The service manager reads only the definition `shoal daemon install`
-//! wrote, so a release that changes it reaches an installed service only
-//! through the daemon that runs under it.
+//! The service manager reads only the definition `shoal daemon install` wrote,
+//! so a release that changes it reaches an installed service only through the
+//! daemon that runs under it.
 use super::{
     Platform,
     control::command,

@@ -26,8 +26,8 @@ pub struct Tool {
     pub(crate) runs_as_agent: bool,
     pub launch: LaunchProfile,
     pub integration: IntegrationKind,
-    /// Nearest first. A launcher is resolved per config layer, so it is
-    /// looked up along them there.
+    /// Nearest first. A launcher is resolved per config layer, so it is looked
+    /// up along them there.
     pub(crate) bases: Vec<String>,
     skill_dir: Option<SkillDir>,
     pub retry: bool,
@@ -38,8 +38,8 @@ pub struct Tool {
     pub review_result: &'static ResultFormat,
 }
 
-/// A guess that keeps idle stop from treating the cache as expired the moment
-/// a turn ends.
+/// A guess that keeps idle stop from treating the cache as expired the moment a
+/// turn ends.
 pub const DEFAULT_PROMPT_CACHE: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

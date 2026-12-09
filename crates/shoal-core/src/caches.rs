@@ -1,5 +1,5 @@
-//! Only caches whose tools lock or address entries by content are safe to
-//! share between live workspaces.
+//! Only caches whose tools lock or address entries by content are safe to share
+//! between live workspaces.
 #[cfg(test)]
 use shoal_ids::repository_ids::RepositoryId;
 use std::{
@@ -52,9 +52,8 @@ impl Layout {
             .collect()
     }
 
-    /// `None` unless Shoal created the caches directory for this repository
-    /// and no symlink leads out of it on the way, so its entries may be
-    /// deleted.
+    /// `None` unless Shoal created the caches directory for this repository and
+    /// no symlink leads out of it on the way, so its entries may be deleted.
     pub fn owned(&self, name: &str) -> Option<PathBuf> {
         let shared = self.root().join(SHARED);
         let cache = shared.join(name);

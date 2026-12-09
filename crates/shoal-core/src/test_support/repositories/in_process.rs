@@ -1,7 +1,7 @@
 //! In process through gix, since tests build thousands of repositories. Each
-//! operation leaves the repository as Git would: the index matches the
-//! commit, with the files' stat data, so Git reads the worktree as clean
-//! without refreshing the index.
+//! operation leaves the repository as Git would: the index matches the commit,
+//! with the files' stat data, so Git reads the worktree as clean without
+//! refreshing the index.
 use std::{fs, os::unix::fs::PermissionsExt as _, path::Path};
 
 use gix::bstr::{BStr, ByteSlice as _};

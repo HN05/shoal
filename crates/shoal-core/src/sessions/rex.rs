@@ -23,8 +23,8 @@ const SERVER: &str = "server";
 const BIN_DIR: &str = "bin_dir";
 const APP_BIN_DIR: &str = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS";
 const SHELL_FLAVOR: &str = "com.superlogical.terminal.shell";
-/// Only a hang guard: a `rex` that never ends, or leaves a process holding
-/// its output open, would hold the daemon's operation on it forever.
+/// Only a hang guard: a `rex` that never ends, or leaves a process holding its
+/// output open, would hold the daemon's operation on it forever.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Which `rex` reaches a server does not tell servers apart.

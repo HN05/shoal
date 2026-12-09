@@ -15,9 +15,9 @@ pub(crate) const BIN: &str = "bin";
 const PACKAGES: &str = "SourcePackages";
 pub const PINS: &str = "Package.resolved";
 
-/// Emptying caches can delete `data` while the files stay. Files whose
-/// content is current stay untouched, since Xcode rebuilds its build
-/// description when an xcconfig changes.
+/// Emptying caches can delete `data` while the files stay. Files whose content
+/// is current stay untouched, since Xcode rebuilds its build description when
+/// an xcconfig changes.
 pub(crate) fn prepare(directory: &Path, data: &Path) -> Result<()> {
     write_if_changed(&directory.join(XCCONFIG), &xcconfig(data), 0o644)?;
     fs::create_dir_all(directory.join(BIN))?;
@@ -55,9 +55,8 @@ pub fn checkouts_key(pins: &[u8]) -> String {
     hex::encode(&Sha256::digest(pins)[..8])
 }
 
-/// A build that resolves packages can rewrite its
-/// `Package.resolved` while it runs, so keys alone cannot show a checkout
-/// unused.
+/// A build that resolves packages can rewrite its `Package.resolved` while it
+/// runs, so keys alone cannot show a checkout unused.
 pub fn prune_checkouts(
     directory: &Path,
     used: &HashSet<String>,

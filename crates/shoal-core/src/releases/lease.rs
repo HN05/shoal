@@ -95,8 +95,8 @@ pub(super) fn in_bundle(executable: &Path) -> bool {
         .is_ok_and(|executable| crate::fsutil::executables::app_bundle(&executable).is_some())
 }
 
-/// Holds the start of the main program's SHA-256, so two builds of one
-/// version never share a copy.
+/// Holds the start of the main program's SHA-256, so two builds of one version
+/// never share a copy.
 fn copy_name(bundle: &Path, executable: &Path) -> io::Result<String> {
     let info =
         plist::Value::from_file(bundle.join("Contents/Info.plist")).map_err(io::Error::other)?;

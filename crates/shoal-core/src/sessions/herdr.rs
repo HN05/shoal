@@ -43,8 +43,7 @@ pub(crate) fn named_program(data: &BTreeMap<String, String>) -> Option<&str> {
         .map(String::as_str)
 }
 
-/// Herdr closes a tab with its last pane, so the user's other panes in it
-/// stay.
+/// Herdr closes a tab with its last pane, so the user's other panes in it stay.
 async fn close_pane(data: &BTreeMap<String, String>, pane: &str) -> Result<()> {
     let mut close = command(data);
     close.args(["pane", "close", pane]);

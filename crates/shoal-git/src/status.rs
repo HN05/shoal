@@ -259,11 +259,10 @@ pub async fn unkept_commits_by(
     Ok(run(repo, &args).await?.trim().parse()?)
 }
 
-/// Whether `target` already has `rev`'s changes: it is an ancestor, or
-/// shares history with the target and a trial merge of it leaves the
-/// target's tree unchanged (squash merges), or every commit since the fork
-/// point, none of them a merge, has an equivalent patch on it (rebase
-/// merges).
+/// Whether `target` already has `rev`'s changes: it is an ancestor, or shares
+/// history with the target and a trial merge of it leaves the target's tree
+/// unchanged (squash merges), or every commit since the fork point, none of
+/// them a merge, has an equivalent patch on it (rebase merges).
 ///
 /// The answer depends only on the two commits, so it is remembered by their
 /// IDs: cleanup asks again on every pass, and `git cherry` reads every commit

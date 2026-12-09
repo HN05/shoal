@@ -218,8 +218,8 @@ pub fn named_issue(launch: &Launch) -> Result<Option<ItemInput>> {
     })
 }
 
-/// A number names a repository of that name until the start decides it names
-/// an issue.
+/// A number names a repository of that name until the start decides it names an
+/// issue.
 pub fn positional_repository(launch: &Launch) -> Option<&str> {
     match &launch.target {
         Some(StartTarget::Repository(named) | StartTarget::Number(named)) => Some(named),

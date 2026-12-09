@@ -1,8 +1,8 @@
-//! The processes of each space, a workspace or chat, that Shoal does not
-//! track: those carrying its identity, and its leftovers, detached processes
-//! tied to it, as by running in the scope of its work, with every process
-//! they started. A process a tracked one started, or one that started a
-//! tracked one, belongs to that one instead.
+//! The processes of each space, a workspace or chat, that Shoal does not track:
+//! those carrying its identity, and its leftovers, detached processes tied to
+//! it, as by running in the scope of its work, with every process they started.
+//! A process a tracked one started, or one that started a tracked one, belongs
+//! to that one instead.
 use super::{
     Identity, Inventories, Lineage, MAX_ANCESTRY,
     attribution::Inventory,

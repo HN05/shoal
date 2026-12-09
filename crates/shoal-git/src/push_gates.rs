@@ -37,8 +37,8 @@ impl Launch {
         })
     }
 
-    /// The gate's system config file includes the one the child's
-    /// environment named so far.
+    /// The gate's system config file includes the one the child's environment
+    /// named so far.
     pub fn apply(
         &self,
         command: &mut tokio::process::Command,

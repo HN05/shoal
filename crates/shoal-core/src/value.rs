@@ -94,8 +94,8 @@ pub(crate) fn validate_command(setting: &str, command: &[String]) -> Result<()> 
     Ok(())
 }
 
-/// `command` runs without input, so it never consumes the launching
-/// terminal's or a tool's.
+/// `command` runs without input, so it never consumes the launching terminal's
+/// or a tool's.
 pub(crate) async fn command_output(command: &[String], path: Option<&OsStr>) -> Result<OsString> {
     use std::os::unix::ffi::OsStringExt;
     let program = &command[0];

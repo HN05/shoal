@@ -141,12 +141,12 @@ impl Scratch {
         command
     }
 
-    /// Git in `directory` without configuration beyond the repository's:
-    /// none from the system, the user's files or the `GIT_` variables this
-    /// process inherited, as `inherited` holds them, which could send it
-    /// elsewhere, sign it in as someone else or log what it sends, and with
-    /// the scratch directory as its home, which keeps out the user's
-    /// `.netrc`, whose login libcurl would send first.
+    /// Git in `directory` without configuration beyond the repository's: none
+    /// from the system, the user's files or the `GIT_` variables this process
+    /// inherited, as `inherited` holds them, which could send it elsewhere,
+    /// sign it in as someone else or log what it sends, and with the scratch
+    /// directory as its home, which keeps out the user's `.netrc`, whose login
+    /// libcurl would send first.
     fn unconfigured(&self, directory: &Path) -> Command {
         let mut command = crate::isolated_command(directory);
         for name in self.inherited.names() {

@@ -17,8 +17,8 @@ const META: &str = "#meta";
 
 pub type Action<C> = fn(&mut C, &Picks) -> Result<()>;
 
-/// A step whose action has no entry fails the replay, so a new action needs
-/// its decisions.
+/// A step whose action has no entry fails the replay, so a new action needs its
+/// decisions.
 pub struct Replay<C, S> {
     start: fn() -> C,
     observe: fn(&C) -> S,

@@ -67,8 +67,8 @@ impl Layout {
         Ok(directory)
     }
 
-    /// What works in the directory counts as the space's, so a link put in
-    /// its place must not lead elsewhere.
+    /// What works in the directory counts as the space's, so a link put in its
+    /// place must not lead elsewhere.
     pub fn existing(&self, id: &SpaceId) -> Option<PathBuf> {
         let directory = self.locate(id);
         (self.dir.is_own()

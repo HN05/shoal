@@ -11,8 +11,8 @@ use anyhow::{Context, Result};
 const PREFERENCES: &str = "Library/Preferences/com.apple.dt.Xcode.plist";
 const DEFAULT_LOCATION: &str = "Library/Developer/Xcode/DerivedData";
 
-/// A relative custom location keeps DerivedData beside each
-/// project, where it goes with the worktree, so there is nothing to find.
+/// A relative custom location keeps DerivedData beside each project, where it
+/// goes with the worktree, so there is nothing to find.
 pub fn location(home: &Path) -> Option<PathBuf> {
     let custom = plist::Value::from_file(home.join(PREFERENCES))
         .ok()

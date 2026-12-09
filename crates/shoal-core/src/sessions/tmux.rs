@@ -206,8 +206,8 @@ impl Tmux {
         parse_opened(&output).context("invalid tmux pane")
     }
 
-    /// A paste buffer of its own, since tmux reads arguments that end in `;`
-    /// as separators, while a buffer passes everything.
+    /// A paste buffer of its own, since tmux reads arguments that end in `;` as
+    /// separators, while a buffer passes everything.
     pub(crate) async fn send(&self, pane: &str, instance: &str, text: &str) -> Result<()> {
         static SENT: AtomicU32 = AtomicU32::new(0);
         let buffer = format!(

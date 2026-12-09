@@ -1,6 +1,6 @@
-//! An agent that exits or stops before its hooks report a session of its
-//! own, such as a converted agent whose first start in the new place fails,
-//! leaves the same restore behind instead of one without its session.
+//! An agent that exits or stops before its hooks report a session of its own,
+//! such as a converted agent whose first start in the new place fails, leaves
+//! the same restore behind instead of one without its session.
 use shoal_ids::agent_session_ids::AgentSessionId;
 
 use serde::{Deserialize, Serialize};

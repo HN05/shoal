@@ -42,12 +42,11 @@ impl Terminal {
         }))
     }
 
-    /// The command takes the terminal before it runs, as a shell's child
-    /// does. A command that reads or configures the terminal from the background
-    /// stops on SIGTTIN or SIGTTOU, and that stop can follow the SIGCONT
-    /// sent after [`Terminal::give_to`], leaving it stopped in the
-    /// foreground. A child whose standard input is another file keeps
-    /// waiting for `give_to`.
+    /// The command takes the terminal before it runs, as a shell's child does.
+    /// A command that reads or configures the terminal from the background
+    /// stops on SIGTTIN or SIGTTOU, and that stop can follow the SIGCONT sent
+    /// after [`Terminal::give_to`], leaving it stopped in the foreground. A
+    /// child whose standard input is another file keeps waiting for `give_to`.
     pub fn hand_over_at_start(&self, command: &mut Command) {
         // SAFETY: the hook makes only async-signal-safe calls.
         unsafe {

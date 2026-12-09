@@ -228,8 +228,8 @@ fn step(date: Date, back: bool) -> Date {
     stepped.unwrap_or(date)
 }
 
-/// The earlier of a time that occurs twice, and the next valid minute for one
-/// a daylight-saving change skips.
+/// The earlier of a time that occurs twice, and the next valid minute for one a
+/// daylight-saving change skips.
 fn instant(zone: &TimeZone, date: Date, time: ClockTime) -> UnixTime {
     let mut datetime: DateTime = date.at(time.hour, time.minute, 0, 0);
     // A gap lasts at most a day, in minutes.

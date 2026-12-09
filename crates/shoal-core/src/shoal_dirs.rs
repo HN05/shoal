@@ -1,6 +1,6 @@
-//! A directory outside repositories is marked with the state directory of
-//! the daemon that keeps it, so a daemon sharing `root_dir` neither uses nor
-//! sweeps another's.
+//! A directory outside repositories is marked with the state directory of the
+//! daemon that keeps it, so a daemon sharing `root_dir` neither uses nor sweeps
+//! another's.
 use shoal_ids::repository_ids::RepositoryId;
 use std::{
     fs::Permissions,
@@ -141,8 +141,8 @@ impl ShoalDir {
         Ok(())
     }
 
-    /// A real directory, so nothing created or deleted in it is reached
-    /// through a symlink or belongs to anyone else.
+    /// A real directory, so nothing created or deleted in it is reached through
+    /// a symlink or belongs to anyone else.
     pub fn is_own(&self) -> bool {
         is_marked_dir(&self.root, &self.owner)
     }

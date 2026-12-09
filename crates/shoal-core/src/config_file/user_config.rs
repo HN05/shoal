@@ -1,6 +1,5 @@
-//! A development build leaves the user's own config directory to the
-//! installed Shoal: running agents read their settings from it on every
-//! command.
+//! A development build leaves the user's own config directory to the installed
+//! Shoal: running agents read their settings from it on every command.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -17,8 +16,8 @@ pub fn keep_user_config_dirs(env: &Environment) {
     let _ = USER_CONFIG_DIRS.set(user_config_dirs(env));
 }
 
-/// Unit tests, this crate's and those of the crates that use its test
-/// support, always refuse it, whatever their environment.
+/// Unit tests, this crate's and those of the crates that use its test support,
+/// always refuse it, whatever their environment.
 pub fn refuse_user_config(path: &Path) -> Result<()> {
     if !cfg!(any(test, feature = "test-support")) && crate::build::changes_user_files() {
         return Ok(());

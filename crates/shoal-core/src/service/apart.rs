@@ -21,8 +21,8 @@ pub(crate) fn current() -> &'static [OsString] {
     LAUNCHER.get().map_or(&[], Vec::as_slice)
 }
 
-/// The daemon's weight is given explicitly, since a scope in its slice does
-/// not inherit it from the service.
+/// The daemon's weight is given explicitly, since a scope in its slice does not
+/// inherit it from the service.
 async fn launcher(env: &crate::env::Environment) -> Vec<OsString> {
     let Some(service) = std::fs::read_to_string("/proc/self/cgroup")
         .ok()

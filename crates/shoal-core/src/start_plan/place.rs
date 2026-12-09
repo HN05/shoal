@@ -83,9 +83,8 @@ fn plan_env(
     Ok(env)
 }
 
-/// Shoal removes the directive until the place runs its worker; then the
-/// shell removes it at its next prompt, or the watcher when it closes the
-/// place.
+/// Shoal removes the directive until the place runs its worker; then the shell
+/// removes it at its next prompt, or the watcher when it closes the place.
 struct ShellDirective(tempfile::TempPath);
 
 impl ShellDirective {

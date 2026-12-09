@@ -72,8 +72,7 @@ impl Launch {
         self.environment.iter().cloned()
     }
 
-    /// The launchers go ahead of directories an earlier step prepended to
-    /// PATH.
+    /// The launchers go ahead of directories an earlier step prepended to PATH.
     pub fn apply(&self, command: &mut tokio::process::Command, inherited: &Environment) {
         if !self.environment.is_empty() {
             for (name, value) in &self.environment {

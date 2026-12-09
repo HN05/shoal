@@ -223,8 +223,8 @@ pub fn detached_command(argv: &[OsString]) -> tokio::process::Command {
     command
 }
 
-/// The workers an agent's environment names for its whole run start through
-/// the [`crate::executable_link`], which outlives a move of Shoal's install.
+/// The workers an agent's environment names for its whole run start through the
+/// [`crate::executable_link`], which outlives a move of Shoal's install.
 fn program(state: &Path, worker: &Worker<'_>) -> Result<PathBuf> {
     Ok(match worker {
         Worker::GitCredential | Worker::PushGate | Worker::SecretTool { .. } => {

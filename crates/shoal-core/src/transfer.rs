@@ -34,8 +34,8 @@ use crate::{
 use shoal_protocol::transcripts;
 use shoal_protocol::transcripts::Environments;
 
-/// Another version refuses the package, since the shapes it holds change
-/// freely between versions.
+/// Another version refuses the package, since the shapes it holds change freely
+/// between versions.
 pub(crate) const FORMAT: &str = "shoal workspace";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -482,8 +482,8 @@ fn moved(removed: RemovedSpace) -> RemovedSpace {
     }
 }
 
-/// Executions of their own, since the original's may still run and each
-/// import is another copy.
+/// Executions of their own, since the original's may still run and each import
+/// is another copy.
 fn copied_sessions(sessions: Sessions, copied: Copied) -> Sessions {
     let execution = ExecutionId::generate;
     let agents = sessions.agents.into_iter().map(|agent| {

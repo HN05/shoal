@@ -38,8 +38,7 @@ const CONTRACT_DIR: &str = "/contract_version_1/";
 /// a loaded machine can take seconds.
 const PANE_POLL: Duration = Duration::from_millis(100);
 const PANE_WAIT: Duration = Duration::from_secs(30);
-/// Only a hang guard: Zellij finds the session once its server answers in
-/// time.
+/// Only a hang guard: Zellij finds the session once its server answers in time.
 const UNANSWERED_RETRY: Duration = Duration::from_millis(100);
 const UNANSWERED_ATTEMPTS: u32 = 100;
 /// Under load Zellij can list none of the clients that show a session. Few
@@ -149,8 +148,8 @@ impl Zellij {
         )])
     }
 
-    /// Commands on a place recorded without a socket directory reach its
-    /// server whatever this process's default directory.
+    /// Commands on a place recorded without a socket directory reach its server
+    /// whatever this process's default directory.
     pub(crate) async fn reaching(self, session: &str) -> Result<Self> {
         if self.socket_dir.is_some() {
             return Ok(self);
@@ -269,9 +268,9 @@ impl Zellij {
         Ok(listed.unwrap_or_default())
     }
 
-    /// Zellij reports a busy session missing without sending the
-    /// action, and under load a command can return before its answer or
-    /// without knowing it, so Shoal asks again while the server still runs.
+    /// Zellij reports a busy session missing without sending the action, and
+    /// under load a command can return before its answer or without knowing it,
+    /// so Shoal asks again while the server still runs.
     async fn answer(
         &self,
         session: &str,
@@ -286,8 +285,8 @@ impl Zellij {
         .await
     }
 
-    /// Zellij reports a busy session missing without sending the action, so Shoal
-    /// sends it again while the server still runs, but never once Zellij
+    /// Zellij reports a busy session missing without sending the action, so
+    /// Shoal sends it again while the server still runs, but never once Zellij
     /// sent it.
     async fn send(
         &self,
@@ -370,8 +369,8 @@ impl Zellij {
         Ok(parse_sessions(&listed))
     }
 
-    /// Zellij drops tabs opened in a session no client shows. A tab whose opening
-    /// has an unknown outcome is found once it shows.
+    /// Zellij drops tabs opened in a session no client shows. A tab whose
+    /// opening has an unknown outcome is found once it shows.
     pub(crate) async fn open_tab(&self, session: &str, shell: &Shell<'_>) -> Result<Opened> {
         let before = self.panes(session).await?;
         let acted = self
@@ -386,8 +385,8 @@ impl Zellij {
         self.opened(session, pane.id).await
     }
 
-    /// Zellij can list the pane only after it answers. Under load Zellij can open the pane
-    /// and print nothing, or leave the opening's outcome unknown.
+    /// Zellij can list the pane only after it answers. Under load Zellij can
+    /// open the pane and print nothing, or leave the opening's outcome unknown.
     pub(crate) async fn open_split(
         &self,
         beside: PaneRef<'_>,
@@ -551,8 +550,8 @@ impl Zellij {
         Ok(last_lines(&screen, lines))
     }
 
-    /// A step with an unknown outcome counts as taken, as the server carries
-    /// it out.
+    /// A step with an unknown outcome counts as taken, as the server carries it
+    /// out.
     pub(crate) async fn select(&self, session: &str, pane: &Pane) -> Result<()> {
         let tab = pane.tab.to_string();
         self.act(session, None, || {
@@ -620,8 +619,8 @@ impl Zellij {
     }
 
     /// A session left with no pane ends, as Zellij ends a session whose last
-    /// pane a client saw close. Without `instance` nothing tells the pane
-    /// apart from a later one, so it stays.
+    /// pane a client saw close. Without `instance` nothing tells the pane apart
+    /// from a later one, so it stays.
     pub(crate) async fn close(&self, place: PaneRef<'_>, instance: Option<&str>) -> Result<()> {
         let Some(instance) = instance else {
             return Ok(());
@@ -902,7 +901,8 @@ pub(crate) fn served_in(socket_dir: &Path) -> Result<Vec<String>> {
     Ok(names.into_iter().collect())
 }
 
-/// A server's command line is `zellij --server <socket dir>/<contract>/<socket>`.
+/// A server's command line is `zellij --server <socket
+/// dir>/<contract>/<socket>`.
 fn listening(process: &CommandLine) -> Option<Listening> {
     let (program, arguments) = process.arguments.split_first()?;
     if Path::new(program).file_name()? != "zellij" {
@@ -925,8 +925,7 @@ fn listening(process: &CommandLine) -> Option<Listening> {
 
 /// Zellij before 0.46 names a server's socket after its session; later ones
 /// name it by an ID, and the session's name is the one its server started with,
-/// which
-/// `started_as` reads.
+/// which `started_as` reads.
 fn serving(
     listening: Vec<Listening>,
     session: &str,
@@ -986,8 +985,8 @@ fn parse_panes(listed: &str) -> Result<Vec<Pane>> {
         .collect())
 }
 
-/// A header heads even a listing of no client: under load a command can return before its
-/// answer, or print the answer to another command.
+/// A header heads even a listing of no client: under load a command can return
+/// before its answer, or print the answer to another command.
 fn lists_clients(listed: &str) -> bool {
     listed.starts_with("CLIENT_ID ")
 }
@@ -1006,8 +1005,8 @@ fn lists_panes(listed: &str) -> bool {
     }
 }
 
-/// Every screen dumps at least its end of line, and under load Zellij can let the
-/// command return before its answer, printing nothing.
+/// Every screen dumps at least its end of line, and under load Zellij can let
+/// the command return before its answer, printing nothing.
 fn shows_screen(printed: &str) -> bool {
     !printed.is_empty()
 }

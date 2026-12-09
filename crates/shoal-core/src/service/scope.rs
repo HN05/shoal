@@ -20,8 +20,8 @@ const UNEXPANDED_ARGUMENTS: u32 = 254;
 /// What `systemd-run --user` finds the user's service manager by.
 const BUS_VARIABLES: [&str; 2] = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"];
 
-/// The scope goes once its processes have, and outlives the OOM killer's
-/// kill of one of them.
+/// The scope goes once its processes have, and outlives the OOM killer's kill
+/// of one of them.
 pub(crate) async fn launcher(
     (slice, weight): (Option<&str>, Option<u32>),
     env: &Environment,
@@ -57,8 +57,8 @@ fn systemd_run_with_bus(
     Some(command)
 }
 
-/// The launcher sets the bus variables to this process's, so the program
-/// gets its own back after `--`.
+/// The launcher sets the bus variables to this process's, so the program gets
+/// its own back after `--`.
 pub(crate) fn restore_bus(
     launcher: &[OsString],
     own: impl Fn(&str) -> Option<Option<OsString>>,

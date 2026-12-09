@@ -69,8 +69,8 @@ pub fn isolate<'a>(command: &'a mut Command, root: &Path) -> &'a mut Command {
 const GIT_CEILING: &str = "GIT_CEILING_DIRECTORIES";
 
 /// A repository a stray command made above the temporary directories, such as
-/// in the repository directory that holds a Shoal runner's `TMPDIR`, must
-/// never take in a test's directory.
+/// in the repository directory that holds a Shoal runner's `TMPDIR`, must never
+/// take in a test's directory.
 fn git_ceilings() -> OsString {
     let inherited = std::env::var_os(GIT_CEILING).unwrap_or_default();
     // An empty entry would stop Git resolving the symlinks of those after it.
@@ -175,8 +175,8 @@ pub fn global_config(text: &str) -> crate::config::Config {
     crate::config::Config::from_toml(&format!("{BASE_CONFIG}{text}")).unwrap()
 }
 
-/// Only the CLI runs the tracked setup `copy_ignored` needs. Messages settle
-/// at once, so a test reads one without waiting for a run of them to settle.
+/// Only the CLI runs the tracked setup `copy_ignored` needs. Messages settle at
+/// once, so a test reads one without waiting for a run of them to settle.
 const BASE_CONFIG: &str = "setup.copy_ignored = false\nalerts.settle_seconds = 0\n";
 
 pub fn write_global_config(paths: &Paths, text: &str) {
@@ -273,10 +273,9 @@ pub fn install_test_script_with_mode(path: impl AsRef<Path>, script: impl AsRef<
     copy_in_child(staged.path(), &path);
 }
 
-/// A child process writes the copy. A test that forks while this
-/// binary holds a file open for writing leaves the descriptor in its child
-/// until the child execs, and running the file meanwhile fails with "Text
-/// file busy".
+/// A child process writes the copy. A test that forks while this binary holds a
+/// file open for writing leaves the descriptor in its child until the child
+/// execs, and running the file meanwhile fails with "Text file busy".
 pub fn copy_in_child(source: &Path, destination: &Path) {
     let parent = destination.parent().unwrap();
     let staging = tempfile::tempdir_in(parent).unwrap();
@@ -513,8 +512,8 @@ pub(crate) fn run_until_stopped_in(dir: &Path) -> tokio::process::Command {
 
 const RUN_UNTIL_STOPPED: [&str; 3] = ["--exact", "helper_tests::run_until_stopped", "--ignored"];
 
-/// Each crate whose tests use the helpers above and below defines these as
-/// the `helper_tests` module at its root.
+/// Each crate whose tests use the helpers above and below defines these as the
+/// `helper_tests` module at its root.
 #[macro_export]
 macro_rules! helper_tests {
     () => {
@@ -585,8 +584,8 @@ pub unsafe fn forget_global_git_config() {
     }
 }
 
-/// The repository variables a Git hook or `git rebase --exec` running the
-/// tests exports would make the Git the code under test starts work in that
+/// The repository variables a Git hook or `git rebase --exec` running the tests
+/// exports would make the Git the code under test starts work in that
 /// repository instead of the fixtures'.
 #[macro_export]
 macro_rules! prepare_test_process {
@@ -652,10 +651,10 @@ fn without_runner_identity(command: &mut Command) {
     }
 }
 
-/// Linux resumes a `posix_spawn` caller before the child leaves
-/// the caller's memory, so until then the child's environment reads as the
-/// caller's. The helper prints libtest's header only after that. The child
-/// keeps its output's read end, so the helper's later writes still succeed.
+/// Linux resumes a `posix_spawn` caller before the child leaves the caller's
+/// memory, so until then the child's environment reads as the caller's. The
+/// helper prints libtest's header only after that. The child keeps its output's
+/// read end, so the helper's later writes still succeed.
 pub fn spawn_marked_child(command: &mut tokio::process::Command) -> tokio::process::Child {
     use std::io::Read as _;
     let mut child = command
