@@ -1272,7 +1272,7 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
     .into_iter()
     .enumerate()
     {
-        let number = index + 34;
+        let number = index as u64 + 34;
         let url = format!("https://{host}/team/project/issues/{number}");
         let remote = format!("git@{host}:team/project.git");
         if index == 0 {
