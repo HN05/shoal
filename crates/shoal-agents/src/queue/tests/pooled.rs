@@ -119,3 +119,34 @@ async fn a_claim_counts_toward_its_repositorys_limit() {
     let local = add(&fixture, "local").await;
     assert!(!admitted(&local));
 }
+
+#[tokio::test]
+async fn a_pooled_job_of_a_repository_this_machine_lacks_holds_back_no_local_work() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let job = serde_json::from_value(serde_json::json!({
+        "job": {"handle": "h1", "id": 1, "run": 1, "name": "rust", "labels": ["shoal"]},
+        "run": {"url": "https://forge.example/team/repo/actions/runs/1", "commit": "abc", "trigger": "other"},
+    }))
+    .unwrap();
+    fixture
+        .recorded
+        .pool_offers
+        .lock()
+        .unwrap()
+        .push(PooledOffer {
+            space: "unregistered".to_owned().into(),
+            name: "unregistered".into(),
+            repository: None,
+            priority: None,
+            queued_at: crate::time::UnixTime::now(),
+            scarcity: 1,
+            job: Some(job),
+        });
+    let local = add(&fixture, "local").await;
+    assert!(admitted(&local), "the offer stops no admission pass");
+    assert!(
+        bids(&fixture).is_empty(),
+        "this machine bids for no job it cannot run"
+    );
+}

@@ -983,12 +983,14 @@ fn waiting_in_spaces(
 }
 
 /// The pooled task `offer` as admission weighs it: a start as a heavy
-/// launch in its repository, a CI job as a job. None for a job its
-/// repository's permits hold back, which this machine bids no more for.
+/// launch in its repository, a CI job as a job. None for a job this machine
+/// bids no more for: its repository's permits hold it back, or the machine
+/// no longer registers its repository.
 async fn pooled_work(daemon: &dyn Daemon, offer: &PooledOffer) -> Result<Option<Waiting>> {
-    let work = match &offer.job {
-        None => Work::Pooled,
-        Some(job) => match job_cost(daemon, offer.repository.as_ref(), job).await? {
+    let work = match (&offer.job, &offer.repository) {
+        (None, _) => Work::Pooled,
+        (Some(_), None) => return Ok(None),
+        (Some(job), repository) => match job_cost(daemon, repository.as_ref(), job).await? {
             Ok(cost) => Work::PooledJob { cost },
             Err(_) => return Ok(None),
         },
