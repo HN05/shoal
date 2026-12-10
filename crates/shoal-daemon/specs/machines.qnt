@@ -479,10 +479,14 @@ module machines {
 
   // Retention forgets a record the directory no longer lists. The space
   // ends with the last record of it, once the hub lists it nowhere and
-  // keeps no package of it.
+  // keeps no package of it. A listing under a machine that reported the
+  // space moved away, and the package that machine sent, count as none:
+  // its copy ends, and its end drops both.
   action expires(m: str): bool = all {
     val x = at(m)
-    val last = hub.listed == NONE and hub.keptBy == NONE and not(holds(other(m)))
+    val listedNowhere = hub.listed == NONE or listedMovedAway
+    val keepsNone = hub.keptBy == NONE or (listedMovedAway and hub.keptBy == hub.listed)
+    val last = listedNowhere and keepsNone and not(holds(other(m)))
     all {
       x.here == Record,
       x.move == NoMove,
@@ -1680,6 +1684,27 @@ module machines {
       .then(restores("desk"))
       .then(sourceEnds("laptop"))
       .expect(hub.listed == "desk" and at("desk").here == Live and invariants)
+
+  // #4957: after the laptop's late report, the desk's record of the space
+  // it removed expires instead, which ends the space, and the laptop then
+  // ends its copy and its package on the hub.
+  run aRemovalEndsTheSpaceDespiteALateReportOfItTest =
+    init
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(destinationClaims("desk", true))
+      .then(destinationOpens("desk"))
+      .then(hearsArrived("laptop"))
+      .then(removes("desk"))
+      .then(sourceReportsLate("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(uploadArrives(LAPTOPS_PACKAGE))
+      .then(expires("desk"))
+      .expect(ended and invariants)
+      .then(sourceEnds("laptop"))
+      .expect(hub.listed == NONE and hub.keptBy == NONE and invariants)
 
   // #5029: a laptop that went dark, refused for its version, proves its key
   // in answer, which the hub counts as hearing back from it, so the hub
