@@ -165,6 +165,10 @@ pub(in crate::cli::commands) fn render(review: &Review, palette: Palette) {
     if let Some(verdict) = review.verdict {
         outln!("Verdict:  {verdict}");
     }
+    if let Some(influenced) = review.influenced() {
+        let attests = format!("{influenced}; attests nothing");
+        outln!("Influence: {}", palette.paint(Style::Warning, attests));
+    }
     match &review.posted {
         Some(Posted::Posted { url }) => outln!("Posted:   {url}"),
         Some(Posted::Failed { error }) => outln!(

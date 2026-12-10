@@ -319,10 +319,7 @@ impl Reviews {
         let workspaces = match (&subject.reviewed, subject.top_level_pull()) {
             (Some(workspace), _) => vec![workspace.id.clone()],
             (None, Some(pull)) => {
-                let rows = self
-                    .store
-                    .read(|db| store::by_top_level_reviewers(db))
-                    .await?;
+                let rows = self.store.read(store::by_top_level_reviewers).await?;
                 select::reviewers_of_pull(&rows, pull)
             }
             (None, None) => vec![space.id.clone()],

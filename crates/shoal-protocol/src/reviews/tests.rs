@@ -67,3 +67,32 @@ fn a_reviewers_pending_review_is_reviewing_and_a_writers_pending() {
     by_user.threads.push(thread(1, "nit"));
     assert_eq!(by_user.status(), "pending: 1 nit");
 }
+
+#[test]
+fn influences_read_as_one_line_naming_who_made_each() {
+    let mut review: Review = serde_json::from_value(serde_json::json!({
+        "id": 4, "workspace_id": "w1", "workspace": "cache", "target": {"kind": "workspace"},
+        "author": {"by": "reviewer", "space": {"id": "r1"}, "agent": "claude"},
+        "state": "finished", "created_at": 0,
+    }))
+    .unwrap();
+    assert_eq!(review.influenced(), None);
+    let by = ThreadSpace {
+        id: "w1".into(),
+        name: Some("cache".into()),
+        number: Some(3.into()),
+    };
+    for kind in [InfluenceKind::Message, InfluenceKind::Permissions] {
+        let at = crate::time::UnixTime::from_seconds(1);
+        review.influences.push(Influence {
+            kind,
+            by: by.clone(),
+            at,
+        });
+    }
+    let line = review.influenced().unwrap();
+    assert_eq!(
+        line,
+        format!("message by {0}, permissions by {0}", by.label())
+    );
+}

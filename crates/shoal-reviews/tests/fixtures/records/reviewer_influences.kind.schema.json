@@ -1,0 +1,64 @@
+{
+  "$defs": {
+    "InfluenceKind": {
+      "enum": [
+        "message",
+        "task",
+        "conversion",
+        "permissions"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredInfluence": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "by": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "kind": {
+          "$ref": "#/$defs/InfluenceKind"
+        },
+        "review": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "by",
+        "at"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "influences": {
+      "items": {
+        "$ref": "#/$defs/StoredInfluence"
+      },
+      "type": "array"
+    },
+    "reviewer": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "reviewer",
+    "influences"
+  ],
+  "title": "StoredInfluences",
+  "type": "object"
+}

@@ -44,6 +44,7 @@ fn reviewer_row(id: i64, reviewer: &str, by: &str, subject: u32) -> ReviewerRow 
         },
         state: ReviewState::Finished,
         head: None,
+        influenced: false,
     }
 }
 

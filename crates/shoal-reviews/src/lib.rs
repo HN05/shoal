@@ -20,6 +20,7 @@ use shoal_core::test_support;
 mod code;
 pub mod daemon;
 mod delivery;
+mod influences;
 mod migrations;
 mod post;
 pub mod request;

@@ -37,6 +37,7 @@ fn review(state: ReviewState, findings: u32) -> Review {
             .collect(),
         reopened: Vec::new(),
         posted: None,
+        influences: Vec::new(),
         outdated: None,
     }
 }

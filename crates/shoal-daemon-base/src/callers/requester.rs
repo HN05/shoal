@@ -54,6 +54,11 @@ pub trait Requester: Copy {
     /// coordinator's, does not.
     fn interacts_as_user(self) -> bool;
 
+    /// Whether what it sends or does to a reviewer's agent influences the
+    /// reviews that reviewer writes: a scoped caller's does, and the
+    /// user's does not.
+    fn influences_reviewers(self) -> bool;
+
     /// Whether its terminal attaches to an agent that runs on another
     /// machine, which lets placement start its `--here` launch there: the
     /// user's does, and a space's process cannot.
@@ -169,6 +174,10 @@ impl Requester for &Caller {
 
     fn interacts_as_user(self) -> bool {
         self.is_root()
+    }
+
+    fn influences_reviewers(self) -> bool {
+        !self.is_root()
     }
 
     fn attaches_elsewhere(self) -> bool {

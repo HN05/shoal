@@ -23,16 +23,17 @@ pub(crate) enum Plan {
 
 /// What a request of a review of `head` does, given the reviewer `found`
 /// for it, which is `live` while its space exists: a request for a new
-/// reviewer, `fresh`, or one without a live reviewer starts one; a live
-/// reviewer writing a review of `head` answers with that review, and one
-/// writing a review of another commit refuses the request until it ends.
+/// reviewer, `fresh`, or one without a live reviewer that nobody but the
+/// user influenced starts one; a live reviewer writing a review of `head`
+/// answers with that review, and one writing a review of another commit
+/// refuses the request until it ends.
 pub(crate) fn plan(
     found: Option<&ReviewerRow>,
     live: bool,
     fresh: bool,
     head: &CommitId,
 ) -> Result<Plan> {
-    let Some(found) = found.filter(|_| live && !fresh) else {
+    let Some(found) = found.filter(|found| live && !fresh && !found.influenced) else {
         return Ok(Plan::Start);
     };
     match (found.state, &found.head) {

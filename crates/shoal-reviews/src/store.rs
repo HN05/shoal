@@ -12,7 +12,11 @@ use records::{ReviewRecord, StoredReview};
 use crate::{
     agent::Agent,
     daemon::Records,
-    reviews::{Author, Posted, Review, ReviewId, ReviewState, ReviewStatus, ReviewTarget, Verdict},
+    influences,
+    reviews::{
+        Author, Influence, Posted, Review, ReviewId, ReviewState, ReviewStatus, ReviewTarget,
+        Verdict,
+    },
 };
 use shoal_protocol::threads::ThreadSpace;
 use shoal_protocol::{space_names::SpaceName, time::UnixTime};
@@ -136,6 +140,19 @@ pub fn written_by_reviewers(db: &Connection, spaces: &[SpaceId]) -> Result<Optio
     Ok(None)
 }
 
+/// Whether the space `id` is a reviewer's: one that a review names as its
+/// reviewer.
+pub(crate) fn is_reviewer(db: &Connection, id: &SpaceId) -> Result<bool> {
+    Ok(db
+        .query_row(
+            "SELECT 1 FROM reviews WHERE opener=?1 AND opener_id=?2 LIMIT 1",
+            params![OpenerKind::Reviewer, id],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
 /// The pending review the reviewer in the space `reviewer` writes.
 pub fn reviewing(db: &Connection, reviewer: &SpaceId) -> Result<Option<ReviewId>> {
     Ok(db
@@ -150,7 +167,7 @@ pub fn reviewing(db: &Connection, reviewer: &SpaceId) -> Result<Option<ReviewId>
 /// The reviews reviewers wrote of the workspace `workspace_id`, newest
 /// first, as the choice of a reviewer to wake reads them.
 pub(crate) fn by_reviewers(
-    db: &Connection,
+    db: &Read<'_>,
     workspace_id: &SpaceId,
 ) -> Result<Vec<select::ReviewerRow>> {
     reviewer_rows(
@@ -162,7 +179,7 @@ pub(crate) fn by_reviewers(
 
 /// The reviews top-level reviewers wrote, each of a PR in the reviewer's
 /// own workspace, newest first.
-pub(crate) fn by_top_level_reviewers(db: &Connection) -> Result<Vec<select::ReviewerRow>> {
+pub(crate) fn by_top_level_reviewers(db: &Read<'_>) -> Result<Vec<select::ReviewerRow>> {
     reviewer_rows(
         db,
         "opener=?1 AND opener_id=workspace_id",
@@ -171,7 +188,7 @@ pub(crate) fn by_top_level_reviewers(db: &Connection) -> Result<Vec<select::Revi
 }
 
 fn reviewer_rows(
-    db: &Connection,
+    db: &Read<'_>,
     condition: &str,
     params: impl rusqlite::Params,
 ) -> Result<Vec<select::ReviewerRow>> {
@@ -181,9 +198,11 @@ fn reviewer_rows(
                 ORDER BY id DESC"
         ))?
         .query_map(params, |row| {
+            let reviewer: SpaceId = row.get(1)?;
             Ok(select::ReviewerRow {
                 id: row.get(0)?,
-                reviewer: row.get(1)?,
+                influenced: influences::influenced(db.state(), &reviewer),
+                reviewer,
                 agent: row.get(2)?,
                 target: target::read(row.get(3)?),
                 state: row.get(4)?,
@@ -504,6 +523,8 @@ fn review(row: &Row) -> rusqlite::Result<Review> {
         threads: Vec::new(),
         reopened: Vec::new(),
         posted: row.get::<_, Option<_>>("posted")?.map(records::read_posted),
+        // Read from the influences' records by [`with_threads`].
+        influences: Vec::new(),
         outdated: None,
     })
 }
@@ -524,11 +545,32 @@ fn author(row: &Row) -> rusqlite::Result<Author> {
 }
 
 /// `review` with the threads it opened and those it reopened.
+/// `review` with the threads it opened and those it reopened, and the
+/// influences on its reviewer while it was pending.
 fn with_threads(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Review> {
     review.threads = records.threads().review_threads(db, review.id)?;
     let reopened = reopens::threads(db, review.id)?;
     review.reopened = records.threads().threads(db, &reopened)?;
+    if let Some(reviewer) = review.reviewer() {
+        let influences = influences::of_reviewer(db.state(), &reviewer.id);
+        review.influences = (influences::during(influences, review.id))
+            .map(|influence| influence_named(db, records, influence))
+            .collect::<Result<_>>()?;
+    }
     Ok(review)
+}
+
+/// `influence` with the space that made it, by its number and name.
+fn influence_named(
+    db: &Connection,
+    records: &dyn Records,
+    influence: influences::StoredInfluence,
+) -> Result<Influence> {
+    Ok(Influence {
+        kind: influence.kind,
+        by: records.spaces().thread_space(db, &influence.by)?,
+        at: influence.at,
+    })
 }
 
 #[cfg(test)]

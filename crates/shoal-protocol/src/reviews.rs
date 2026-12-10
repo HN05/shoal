@@ -52,6 +52,29 @@ states!(
     }
 );
 
+states!(
+    /// How a party other than the user steered a reviewer, which leaves the
+    /// review it writes unattested.
+    InfluenceKind {
+        /// An alert, or a post in a thread that is none of its findings.
+        Message => "message",
+        /// An agent started in its space with a task, a prompt or a fork.
+        Task => "task",
+        /// A conversion of its space or of its agent tool.
+        Conversion => "conversion",
+        /// A change to the permissions its agent was given.
+        Permissions => "permissions",
+    }
+);
+
+/// One influence on a reviewer: how, by which space, and when.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Influence {
+    pub kind: InfluenceKind,
+    pub by: ThreadSpace,
+    pub at: crate::time::UnixTime,
+}
+
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
@@ -173,6 +196,10 @@ pub struct Review {
     pub reopened: Vec<Thread>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posted: Option<Posted>,
+    /// How parties other than the user steered its reviewer while it was
+    /// pending.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub influences: Vec<Influence>,
     /// Whether the workspace's HEAD has moved past the reviewed commit;
     /// absent when HEAD was not read. Never stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -220,6 +247,16 @@ impl Review {
 
     pub fn raised(&self) -> impl Iterator<Item = &Thread> {
         self.threads.iter().chain(&self.reopened)
+    }
+
+    /// How parties other than the user steered its reviewer while it was
+    /// pending, as one line, such as "message by 3 fix-login"; none when
+    /// nobody did.
+    pub fn influenced(&self) -> Option<String> {
+        let each: Vec<String> = (self.influences.iter())
+            .map(|influence| format!("{} by {}", influence.kind, influence.by.label()))
+            .collect();
+        (!each.is_empty()).then(|| each.join(", "))
     }
 
     pub fn unresolved(&self) -> impl Iterator<Item = &Thread> {

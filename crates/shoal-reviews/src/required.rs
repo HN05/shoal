@@ -38,7 +38,7 @@ impl Reviews {
     ) -> Result<Option<Workspace>> {
         let rows = self
             .store
-            .read(|db| store::by_top_level_reviewers(db))
+            .read(store::by_top_level_reviewers)
             .await?;
         let Some(row) = store::select::of_pull(&rows, url) else {
             return Ok(None);

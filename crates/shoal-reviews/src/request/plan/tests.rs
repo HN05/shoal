@@ -9,6 +9,7 @@ fn found(state: ReviewState, head: &str) -> ReviewerRow {
         target: ReviewTarget::Workspace,
         state,
         head: Some(head.into()),
+        influenced: false,
     }
 }
 
@@ -62,4 +63,19 @@ fn a_reviewer_still_writing_answers_for_its_commit_and_refuses_another() {
         refused.to_string().contains("shoal review cancel 4"),
         "{refused}"
     );
+}
+
+#[test]
+fn an_influenced_reviewer_is_never_woken_again() {
+    for (state, head) in [
+        (ReviewState::Finished, "one"),
+        (ReviewState::Pending, "two"),
+    ] {
+        let influenced = ReviewerRow {
+            influenced: true,
+            ..found(state, "two")
+        };
+        let planned = plan(Some(&influenced), true, false, &head.into()).unwrap();
+        assert_eq!(planned, Plan::Start, "{state}");
+    }
 }

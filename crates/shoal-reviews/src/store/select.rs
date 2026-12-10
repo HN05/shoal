@@ -10,7 +10,8 @@ use crate::{
 };
 
 /// A reviewer's review as the choice of a reviewer to wake reads it: the
-/// reviewer's space and agent, what the review is of and how it stands.
+/// reviewer's space and agent, what the review is of, how it stands, and
+/// whether anyone but the user influenced the reviewer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ReviewerRow {
     pub id: ReviewId,
@@ -19,6 +20,7 @@ pub(crate) struct ReviewerRow {
     pub target: ReviewTarget,
     pub state: ReviewState,
     pub head: Option<CommitId>,
+    pub influenced: bool,
 }
 
 /// The pending review among `rows`, refused when several reviewers write

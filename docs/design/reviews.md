@@ -31,10 +31,12 @@ A request finds the newest review of the same work by the same agent. When
 that reviewer's space still exists, the request moves its workspace to the new
 head and wakes it with a message, so a later round keeps what the reviewer
 understood. A request for another agent, or a start in the `review` mode,
-starts a new reviewer. While a reviewer still writes a review of another
-commit, a request is refused, naming the review to wait for or cancel. One
-pure decision, over the reviewer found and whether its space lives, chooses
-among these.
+starts a new reviewer, and so does a request whose reviewer anyone but the
+user influenced: messaged it, started it with a task, converted it or changed
+its permissions. While a reviewer still writes a review of another commit, a
+request is refused, naming the review to wait for or cancel. One pure
+decision, over the reviewer found, whether its space lives and whether it was
+influenced, chooses among these.
 
 ### A request finishes a handoff a failure cut short
 

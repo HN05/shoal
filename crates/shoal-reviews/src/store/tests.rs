@@ -239,7 +239,7 @@ async fn a_reviewer_writes_one_review_at_a_time_and_the_newest_shows_while_it_do
             assert_eq!(submitted, Transition::Moved);
             assert_eq!(reviewing(tx, &"reviewer".into())?, None);
             let second = requested(tx, &ReviewTarget::Workspace, "two")?;
-            let rows = by_reviewers(tx, &SpaceId::from("work"))?;
+            let rows = by_reviewers(&tx.read(), &SpaceId::from("work"))?;
             let rows: Vec<_> = (rows.iter())
                 .map(|row| (row.id, row.state, row.head.clone()))
                 .collect();

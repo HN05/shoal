@@ -4,6 +4,8 @@
 //! migration conflict here.
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
+use crate::influences::InfluencesKind;
+
 /// The reviews' schema.
 pub static SCHEMA: Schema = Schema {
     name: "reviews",
@@ -13,7 +15,7 @@ pub static SCHEMA: Schema = Schema {
     migrations: MIGRATIONS,
     rebuilds: &[5, 6],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[],
+    kinds: &[InfluencesKind::INFO],
     table_references: &[],
 };
 
