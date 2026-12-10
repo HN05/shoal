@@ -59,8 +59,7 @@ pub(crate) fn samples() -> Vec<StoredFailedLaunch> {
         {
             "id": "failed-1",
             "space_id": "chat-1",
-            "issue_labels": [],
-            "plan": {
+                "plan": {
                 "launch": {
                     "model": {
                         "model": "sonnet"

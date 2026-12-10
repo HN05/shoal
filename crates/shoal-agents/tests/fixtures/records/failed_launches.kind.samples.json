@@ -58,7 +58,6 @@
     "error": "setup failed",
     "failed_at": 1795721040,
     "id": "failed-1",
-    "issue_labels": [],
     "name": "fix-login",
     "narrowing": {
       "control_any_space": "propose"

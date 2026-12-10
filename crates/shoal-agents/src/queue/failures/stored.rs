@@ -57,8 +57,8 @@ pub(crate) struct StoredFailedLaunch {
     pub space_id: SpaceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository_id: Option<RepositoryId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issue_labels: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub issue_labels: Vec<String>,
     pub plan: StoredStart,
     /// The variables its caller ran with.
     pub env: BTreeMap<String, String>,

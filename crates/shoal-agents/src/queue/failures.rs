@@ -129,7 +129,8 @@ fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, ended: Ended<'_>) ->
         blockers: Vec::new(),
         ended,
     };
-    insert(tx, failure, launch.planned())
+    insert(tx, failure, launch.planned());
+    Ok(true)
 }
 
 /// Keep `kept`, the launch of the agent of `space` that the space's removal
@@ -163,7 +164,7 @@ pub fn keep_carried(
         blockers: kept.blockers.clone(),
         ended,
     };
-    insert(tx, failure, Planned::of(&kept.start))?;
+    insert(tx, failure, Planned::of(&kept.start));
     Ok(())
 }
 
@@ -229,8 +230,8 @@ struct Failure<'a> {
 }
 
 /// Record `failure`, whose launch plans `planned`, replacing the failed
-/// launch of the same ID, returning whether it took.
-fn insert(tx: &Write<'_>, failure: Failure<'_>, planned: Planned) -> Result<bool> {
+/// launch of the same ID or space.
+fn insert(tx: &Write<'_>, failure: Failure<'_>, planned: Planned) {
     let Planned {
         fields,
         plan,
@@ -254,7 +255,7 @@ fn insert(tx: &Write<'_>, failure: Failure<'_>, planned: Planned) -> Result<bool
         id: failure.id.clone(),
         space_id: failure.space.clone(),
         repository_id: failure.repository,
-        issue_labels: Some(issue_labels),
+        issue_labels,
         plan,
         env: failure.env,
         narrowing,
@@ -263,7 +264,6 @@ fn insert(tx: &Write<'_>, failure: Failure<'_>, planned: Planned) -> Result<bool
         failure: record,
     };
     stored::put(tx, failed);
-    Ok(true)
 }
 
 /// Give the failed launch `id` the permissions whose keys `given` sets,
@@ -466,7 +466,7 @@ fn failed_start(failed: &stored::StoredFailedLaunch) -> Result<QueuedStart> {
         fields: failed.failure.planned(),
         plan: failed.plan.clone(),
         narrowing: failed.narrowing.clone(),
-        issue_labels: failed.issue_labels.clone().unwrap_or_default(),
+        issue_labels: failed.issue_labels.clone(),
         source: failed.source.clone(),
     };
     planned.start()

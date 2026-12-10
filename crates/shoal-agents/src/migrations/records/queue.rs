@@ -18,7 +18,7 @@ fn by_id(record: &Map<String, Value>) -> Result<Key> {
 
 const FAILED_LAUNCHES: Moved = Moved {
     kind: "failed_launches",
-    rows: "SELECT id,space_id,repository_id,issue_labels AS record_issue_labels,
+    rows: "SELECT id,space_id,repository_id,nullif(issue_labels,'[]') AS record_issue_labels,
             plan AS record_plan,env AS record_env,narrowing AS record_narrowing,priority,
             source AS record_source,record
         FROM failed_launches",
