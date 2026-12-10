@@ -7,21 +7,6 @@ CREATE TABLE queue_entries (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE saved_work (
-    execution_id TEXT PRIMARY KEY,
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    stage TEXT NOT NULL CHECK(stage IN ('stopping','stopped','last_session','command')),
-    restorer TEXT NOT NULL CHECK(restorer IN ('user','wrapper','queue')),
-    claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
-CREATE TABLE agent_sessions (
-    execution_id TEXT PRIMARY KEY,
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE queue_waits (
     started_at INTEGER NOT NULL,
     record TEXT NOT NULL CHECK (json_valid(record))

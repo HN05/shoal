@@ -242,7 +242,7 @@ impl Agents {
         };
         let id = id.clone();
         let saved = self.write_saved(move |tx| {
-            if crate::saved_agents::rows::of_execution(tx, &id)?.is_some() {
+            if crate::saved_agents::rows::of_execution(&tx.state(), &id).is_some() {
                 return Ok((false, FollowUps::default()));
             }
             let cause = Protection::restart().cause;

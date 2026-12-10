@@ -59,7 +59,7 @@ fn restore_completes_a_workspaces_checkpoints_with_their_names() {
 
 #[test]
 fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
-    let fixture = Fixture::with_config(Some(RESOURCE_CONFIG));
+    let mut fixture = Fixture::with_config(Some(RESOURCE_CONFIG));
     fixture.ok(&["repo", "rename", fixture.repo.to_str().unwrap(), "project"]);
     let first = fixture.add("first");
     fixture.add("second");
@@ -73,7 +73,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         "--name",
         "tests",
     ]);
-    let complete = |args: &[&str], cwd: &Path| {
+    let complete = |fixture: &Fixture, args: &[&str], cwd: &Path| {
         let state = fixture.root.path().join("state");
         let mut words = vec!["shoal", "--state-dir", state.to_str().unwrap()];
         words.extend_from_slice(args);
@@ -103,23 +103,23 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         vec!["start", "--wait", "103", "--repo", "pr"],
     ] {
         assert!(
-            complete(&args, fixture.root.path()).contains(&"project".into()),
+            complete(&fixture, &args, fixture.root.path()).contains(&"project".into()),
             "{args:?}"
         );
     }
-    let completions = complete(&["status", ""], fixture.root.path());
+    let completions = complete(&fixture, &["status", ""], fixture.root.path());
     assert!(completions.contains(&"s1".into()), "{completions:?}");
-    let choices = complete(&["rm", "--wait", "1", ""], fixture.root.path());
+    let choices = complete(&fixture, &["rm", "--wait", "1", ""], fixture.root.path());
     assert!(choices.contains(&"s2".into()), "{choices:?}");
     assert!(!choices.contains(&"s1".into()), "{choices:?}");
     for words in [
         vec!["run", "--workspace", ""],
         vec!["link", "pr42", "assigned", "--space", ""],
     ] {
-        let completions = complete(&words, fixture.root.path());
+        let completions = complete(&fixture, &words, fixture.root.path());
         assert!(completions.contains(&"s1".into()), "{completions:?}");
     }
-    let choices = complete(&["repo", "rm", ""], fixture.root.path());
+    let choices = complete(&fixture, &["repo", "rm", ""], fixture.root.path());
     let target = choices.iter().position(|v| v == "project").unwrap();
     assert!(
         choices
@@ -128,10 +128,11 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
             .filter(|(_, v)| v.starts_with('-'))
             .all(|(i, _)| i > target)
     );
-    let choices = complete(&["resume", ""], fixture.root.path());
+    let choices = complete(&fixture, &["resume", ""], fixture.root.path());
     assert_eq!(choices[0], "--all", "{choices:?}");
     assert!(choices.contains(&"s1".into()), "{choices:?}");
     assert_eq!(choices.iter().filter(|v| *v == "--all").count(), 1);
+    fixture.save_stopped_command(&first);
     let resumable = || {
         let output = fixture
             .command()
@@ -143,7 +144,6 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         assert!(output.status.success(), "{}", printed(&output));
         String::from_utf8(output.stdout).unwrap()
     };
-    fixture.save_stopped_command(&first);
     let choices = resumable();
     assert!(
         choices.contains("s1:first: stopped: 1 command"),
@@ -221,7 +221,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     ]);
     let completions = described(&["run", "--workspace", ""]);
     assert!(completions.contains(&"s2:second".into()), "{completions:?}");
-    let completions = complete(&["stop", "--all", ""], fixture.root.path());
+    let completions = complete(&fixture, &["stop", "--all", ""], fixture.root.path());
     assert!(!completions.contains(&"--all".into()), "{completions:?}");
     let cwd = Path::new(first["path"].as_str().unwrap());
     fs::write(cwd.join(".shoal.toml"), "[commands]\nreview = ['tuicr']\n").unwrap();
@@ -247,17 +247,18 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
             .lines()
             .any(|line| line == "review")
     );
-    let completions = complete(&["rev"], cwd);
+    let completions = complete(&fixture, &["rev"], cwd);
     assert!(completions.contains(&"review".into()), "{completions:?}");
-    let completions = complete(&["review", "ls", ""], cwd);
+    let completions = complete(&fixture, &["review", "ls", ""], cwd);
     assert!(completions.contains(&"s1".into()), "{completions:?}");
-    let completions = complete(&["acquire", "port", "w"], cwd);
+    let completions = complete(&fixture, &["acquire", "port", "w"], cwd);
     assert!(completions.contains(&"web".into()), "{completions:?}");
-    let completions = complete(&["release", "port", "w"], cwd);
+    let completions = complete(&fixture, &["release", "port", "w"], cwd);
     assert!(completions.contains(&"web".into()), "{completions:?}");
-    let completions = complete(&["acquire", "resource", "d"], cwd);
+    let completions = complete(&fixture, &["acquire", "resource", "d"], cwd);
     assert!(completions.contains(&"devices".into()), "{completions:?}");
     let completions = complete(
+        &fixture,
         &[
             "acquire",
             "resource",
@@ -271,6 +272,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     );
     assert!(completions.contains(&"beta".into()), "{completions:?}");
     let completions = complete(
+        &fixture,
         &[
             "release",
             "resource",
@@ -284,6 +286,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     );
     assert!(completions.contains(&"tests".into()), "{completions:?}");
     let completions = complete(
+        &fixture,
         &[
             "acquire",
             "resource",
@@ -297,7 +300,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     );
     assert!(!completions.contains(&"beta".into()), "{completions:?}");
     fixture.ok(&["rm", "--wait", &fixture.id("second")]);
-    let completions = complete(&["rm", "--wait", ""], cwd);
+    let completions = complete(&fixture, &["rm", "--wait", ""], cwd);
     assert!(!completions.contains(&"second".into()), "{completions:?}");
     fixture.add("second");
     let scoped = fixture.run(&[
@@ -1552,7 +1555,7 @@ fn workspace_pickers_offer_all_workspaces_after_the_workspaces() {
 
 #[test]
 fn resume_picker_describes_what_each_space_would_resume() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     let first = fixture.add("first");
     let second = fixture.add("second");
     let idle = fixture.add("idle");

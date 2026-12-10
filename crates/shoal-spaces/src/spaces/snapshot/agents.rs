@@ -27,7 +27,7 @@ impl Agents {
             turns: records.turns().agent_turns(db, among)?,
             executions: records.executions().agent_states(db, among)?,
             queued: records.queue().pending_starts(db, among)?,
-            saved: records.saved().of_spaces(db, among)?,
+            saved: records.saved().of_spaces(db.state(), among),
         })
     }
 

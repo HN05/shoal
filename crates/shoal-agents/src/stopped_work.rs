@@ -40,7 +40,7 @@ impl Agents {
         let spaces = daemon.scope().visible_spaces(caller).await?;
         let listed = self
             .store
-            .read(|db| crate::saved_agents::rows::by_space(db))
+            .read(|db| Ok(crate::saved_agents::rows::by_space(db.state())))
             .await?;
         let summary = |space: Space| {
             let entries = listed.get(&space.id).map_or(&[][..], Vec::as_slice);
@@ -160,7 +160,7 @@ impl Agents {
         let (id, ids) = (space.id.clone(), saved.execution_ids());
         (self.write_saved(move |tx| {
             use crate::saved_agents::rows;
-            rows::refuse_claimed(tx, &ids)?;
+            rows::refuse_claimed(&tx.state(), &ids)?;
             let mut follow_ups = rows::forget(tx, &id, &ids)?;
             if let Some(last) = then {
                 let now = crate::time::UnixTime::now();
@@ -222,7 +222,7 @@ impl Agents {
         // Every target changes in one transaction, refusing them all when a
         // restore holds an agent or a launch started or went since.
         (self.write_saved(move |tx| {
-            crate::saved_agents::rows::refuse_claimed(tx, &agents)?;
+            crate::saved_agents::rows::refuse_claimed(&tx.state(), &agents)?;
             crate::queue::setup_waits::give_launches(tx, waiting, failed)?;
             let mut follow_ups = crate::follow_ups::FollowUps::default();
             for execution in &agents {

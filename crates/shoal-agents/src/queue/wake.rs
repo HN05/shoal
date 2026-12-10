@@ -9,6 +9,7 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use rusqlite::Connection;
+use shoal_store::State;
 
 use super::asleep;
 use super::limits::Wake;
@@ -121,7 +122,7 @@ impl Agents {
             .read(move |db| {
                 let mut queued = queued_restores(db, &id)?;
                 queued.retain(|restore| {
-                    stopped_in(db, &restore.execution).ok() == Some(Stopped::BetweenTurns)
+                    stopped_in(db.state(), &restore.execution) == Stopped::BetweenTurns
                 });
                 Ok(queued)
             })
@@ -153,7 +154,7 @@ impl Agents {
             .read(|db| {
                 let mut waiting = HashSet::new();
                 for row in restore_rows(db)? {
-                    if stopped_in(db, &row.execution)? == Stopped::BetweenTurns {
+                    if stopped_in(db.state(), &row.execution) == Stopped::BetweenTurns {
                         waiting.insert(row.id);
                     }
                 }
@@ -326,7 +327,9 @@ impl Agents {
     /// says, in a workspace or a chat alike.
     pub async fn stopped_as(&self, execution: &ExecutionId) -> Result<Stopped> {
         let execution = execution.clone();
-        self.store.read(move |db| stopped_in(db, &execution)).await
+        (self.store)
+            .read(move |db| Ok(stopped_in(db.state(), &execution)))
+            .await
     }
 
     /// Whether the recovery record of `execution` says Shoal stopped it
@@ -337,15 +340,15 @@ impl Agents {
     }
 }
 
-/// Why Shoal stopped the agent of `execution`, as the record `db` keeps of
-/// it says.
-pub fn stopped_in(db: &rusqlite::Connection, execution: &ExecutionId) -> Result<Stopped> {
-    let saved = crate::saved_agents::rows::of_execution(db, execution)?;
-    Ok(Stopped::of(match &saved {
+/// Why Shoal stopped the agent of `execution`, as the record `state` keeps
+/// of it says.
+pub fn stopped_in(state: &State, execution: &ExecutionId) -> Stopped {
+    let saved = crate::saved_agents::rows::of_execution(state, execution);
+    Stopped::of(match &saved {
         Some((_, entry)) => match &entry.value {
             recovery::SavedValue::Stopped(record) => Some(&**record),
             _ => None,
         },
         None => None,
-    }))
+    })
 }

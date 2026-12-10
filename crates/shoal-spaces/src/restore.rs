@@ -353,11 +353,11 @@ impl Spaces {
         (self.store)
             .read(move |db| {
                 let saved = records.saved();
-                let listed = saved.by_space(db)?;
+                let listed = saved.by_space(db.state());
                 let mut held = HashMap::new();
                 for space in others.iter().filter(|space| space.id != id) {
                     let entries = listed.get(&space.id).map_or(&[][..], Vec::as_slice);
-                    let sessions = saved.running_sessions(db, &space.id)?;
+                    let sessions = saved.running_sessions(db.state(), &space.id);
                     for session in sessions
                         .into_iter()
                         .chain(entries.iter().filter_map(session_of))

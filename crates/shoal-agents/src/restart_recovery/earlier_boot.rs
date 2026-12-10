@@ -54,7 +54,7 @@ impl Agents {
         let place = execution.origin.clone();
         let inherited = self.config.inherited().clone();
         let saved = self.write_saved(move |tx| {
-            let record = match rows::of_execution(tx, &id)? {
+            let record = match rows::of_execution(&tx.state(), &id) {
                 Some((_, entry)) => match entry.value {
                     SavedValue::Stopped(record)
                         if record.stage == Some(Stage::Stopping)
@@ -154,7 +154,8 @@ pub(super) fn save_ended(
         stage: Some(Stage::Stopped),
         ..record
     };
-    let resumable = record.session.is_some() || (sessions::continued(tx, id)?.session).is_some();
+    let resumable =
+        record.session.is_some() || (sessions::continued(&tx.state(), id).session).is_some();
     let restore = match queues && resumable {
         true => Restore::Queue(detached_start_environment(
             record.origin.as_ref(),

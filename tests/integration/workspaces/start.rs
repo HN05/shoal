@@ -2270,7 +2270,7 @@ fn start_gives_the_agent_permissions_and_records_them() {
     );
 }
 
-fn stop_narrowed_agent(fixture: &Fixture, workspace: &Value) {
+fn stop_narrowed_agent(fixture: &mut Fixture, workspace: &Value) {
     fixture.save_agent(
         workspace["id"].as_str().unwrap(),
         "stopped-agent",
@@ -2280,13 +2280,14 @@ fn stop_narrowed_agent(fixture: &Fixture, workspace: &Value) {
 
 #[test]
 fn resume_changes_the_permissions_a_stopped_agent_was_given() {
-    let fixture = Fixture::with_config(Some(&format!(
+    let mut fixture = Fixture::with_config(Some(&format!(
         "{NO_BACKGROUND_HOST}[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'exit 0']\n",
     )));
     let workspace = fixture.add("stopped");
-    let narrowing =
-        || fixture.ok(&["status", &fixture.id("stopped")])["workspace"]["narrowing"].clone();
-    let resume = |args: &[&str]| {
+    let narrowing = |fixture: &Fixture| {
+        fixture.ok(&["status", &fixture.id("stopped")])["workspace"]["narrowing"].clone()
+    };
+    let resume = |fixture: &Fixture, args: &[&str]| {
         let resume = [
             "resume",
             &fixture.id("stopped"),
@@ -2296,13 +2297,13 @@ fn resume_changes_the_permissions_a_stopped_agent_was_given() {
         ];
         fixture.run(&[&resume[..], args].concat())
     };
-    stop_narrowed_agent(&fixture, &workspace);
-    let output = resume(&[]);
+    stop_narrowed_agent(&mut fixture, &workspace);
+    let output = resume(&fixture, &[]);
     assert!(output.status.success(), "{}", printed(&output));
-    assert_eq!(narrowing(), serde_json::json!({"push": "propose"}));
+    assert_eq!(narrowing(&fixture), serde_json::json!({"push": "propose"}));
 
-    stop_narrowed_agent(&fixture, &workspace);
-    let kept = || {
+    stop_narrowed_agent(&mut fixture, &workspace);
+    let kept = |fixture: &Fixture| {
         let record = fixture.saved_record(workspace["id"].as_str().unwrap(), "stopped-agent");
         serde_json::to_value(record.unwrap()).unwrap()
     };
@@ -2321,26 +2322,29 @@ fn resume_changes_the_permissions_a_stopped_agent_was_given() {
         .output()
         .unwrap();
     assert!(!output.status.success(), "{}", printed(&output));
-    assert_eq!(kept()["narrowing"], serde_json::json!({"push": "propose"}));
-    let output = resume(&["--permission", "merge=direct"]);
+    assert_eq!(
+        kept(&fixture)["narrowing"],
+        serde_json::json!({"push": "propose"})
+    );
+    let output = resume(&fixture, &["--permission", "merge=direct"]);
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(
-        narrowing(),
+        narrowing(&fixture),
         serde_json::json!({"push": "propose", "merge": "direct"})
     );
-    stop_narrowed_agent(&fixture, &workspace);
-    let output = resume(&["--permission", "push=mode"]);
+    stop_narrowed_agent(&mut fixture, &workspace);
+    let output = resume(&fixture, &["--permission", "push=mode"]);
     assert!(output.status.success(), "{}", printed(&output));
-    assert_eq!(narrowing(), Value::Null);
+    assert_eq!(narrowing(&fixture), Value::Null);
 }
 
 fn queued_restore_narrowing(args: &[&str]) -> Value {
-    let fixture = Fixture::with_config(Some(
+    let mut fixture = Fixture::with_config(Some(
         "[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let workspace = fixture.add("stopped");
-    stop_narrowed_agent(&fixture, &workspace);
+    stop_narrowed_agent(&mut fixture, &workspace);
     let queued = fixture.ok(&[&["resume", &fixture.id("stopped")][..], args].concat());
     assert_eq!(queued["queued"].as_array().unwrap().len(), 1, "{queued}");
     let path = Path::new(workspace["path"].as_str().unwrap());
@@ -3553,14 +3557,14 @@ fn a_start_without_a_terminal_leaves_its_agent_to_the_daemon() {
 
 #[test]
 fn resume_now_without_a_terminal_has_the_daemon_start_its_restores() {
-    let fixture = Fixture::with_config(Some(
+    let mut fixture = Fixture::with_config(Some(
         "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let mut paths = Vec::new();
     for (name, record) in [("first", "recovery"), ("second", "last-session")] {
         let workspace = fixture.add(name);
-        save_waiter(&fixture, &workspace, name, record == "last-session");
+        save_waiter(&mut fixture, &workspace, name, record == "last-session");
         paths.push(PathBuf::from(workspace["path"].as_str().unwrap()));
     }
     let (first, second) = (fixture.id("first"), fixture.id("second"));
@@ -3580,7 +3584,7 @@ fn resume_now_without_a_terminal_has_the_daemon_start_its_restores() {
 
 #[test]
 fn resume_without_a_terminal_or_host_is_refused_before_queuing() {
-    let fixture = Fixture::with_config(Some(&format!(
+    let mut fixture = Fixture::with_config(Some(&format!(
         "{NO_BACKGROUND_HOST}[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\n"
     )));
     let workspace = fixture.add("stopped");
@@ -3605,7 +3609,7 @@ fn resume_without_a_terminal_or_host_is_refused_before_queuing() {
     assert!(fixture.saved_record(id, "stopped-agent").is_some());
 }
 
-fn save_waiter(fixture: &Fixture, workspace: &Value, name: &str, last: bool) {
+fn save_waiter(fixture: &mut Fixture, workspace: &Value, name: &str, last: bool) {
     let id = workspace["id"].as_str().unwrap();
     if last {
         let last = format!(r#"{{"execution":"{name}-agent","agent":"waiter","mode":"worker"}}"#);
@@ -3621,7 +3625,7 @@ const NO_BACKGROUND_HOST: &str =
 
 #[test]
 fn resume_queues_restores_that_start_as_agent_slots_free() {
-    let fixture = Fixture::with_config(Some(
+    let mut fixture = Fixture::with_config(Some(
         "machine.max_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
@@ -3629,7 +3633,7 @@ fn resume_queues_restores_that_start_as_agent_slots_free() {
     for name in ["first", "second", "third", "finished"] {
         let workspace = fixture.add(name);
         numbers.push(workspace["number"].to_string());
-        save_waiter(&fixture, &workspace, name, name == "third");
+        save_waiter(&mut fixture, &workspace, name, name == "third");
         paths.push(PathBuf::from(workspace["path"].as_str().unwrap()));
     }
     fixture.ok(&["done", &fixture.id("finished")]);

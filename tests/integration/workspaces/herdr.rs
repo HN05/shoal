@@ -266,7 +266,8 @@ fn herdr_handoff_preserves_choices_and_literal_arguments() {
 
 #[test]
 fn herdr_resume_all_reuses_stopped_panes_and_labels_new_tabs_as_add_does() {
-    let fixture = Fixture::with_config(Some("[terminal.herdr]\ntab_name = 'resumed {branch}'\n"));
+    let mut fixture =
+        Fixture::with_config(Some("[terminal.herdr]\ntab_name = 'resumed {branch}'\n"));
     install_fake_herdr(&fixture);
     fs::write(fixture.root.path().join("idle-panes"), "w1:p5\n").unwrap();
     let mut expected = Vec::new();
@@ -328,7 +329,7 @@ fn herdr_resume_all_reuses_stopped_panes_and_labels_new_tabs_as_add_does() {
     resumed(&opened, &expected[1], close);
 }
 
-fn herdr_stopped_agents(fixture: &Fixture) {
+fn herdr_stopped_agents(fixture: &mut Fixture) {
     install_fake_herdr(fixture);
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fs::write(fixture.root.path().join("idle-panes"), "w1:p5\n").unwrap();
@@ -350,8 +351,8 @@ fn wait_for_zmx_restores(fixture: &Fixture, names: &[&str]) {
 
 #[test]
 fn herdr_resume_without_new_tabs_reuses_idle_panes() {
-    let fixture = Fixture::with_config(Some("[terminal.herdr]\nnew_tab = false\n"));
-    herdr_stopped_agents(&fixture);
+    let mut fixture = Fixture::with_config(Some("[terminal.herdr]\nnew_tab = false\n"));
+    herdr_stopped_agents(&mut fixture);
 
     let (output, transcript) = herdr_call(&fixture, &["resume", "--all", "--now"], "");
 
@@ -369,8 +370,8 @@ fn herdr_resume_without_new_tabs_reuses_idle_panes() {
 
 #[test]
 fn herdr_resume_turned_off_starts_in_the_default_host() {
-    let fixture = Fixture::with_config(Some("[terminal.herdr]\nenabled = false\n"));
-    herdr_stopped_agents(&fixture);
+    let mut fixture = Fixture::with_config(Some("[terminal.herdr]\nenabled = false\n"));
+    herdr_stopped_agents(&mut fixture);
 
     let (output, transcript) = herdr_call(&fixture, &["resume", "--all", "--now"], "");
 

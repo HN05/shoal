@@ -48,7 +48,7 @@ impl Agents {
     async fn saved_agent_spaces(&self) -> Result<HashSet<SpaceId>> {
         let saved = self
             .store
-            .read(|db| crate::saved_agents::rows::by_space(db))
+            .read(|db| Ok(crate::saved_agents::rows::by_space(db.state())))
             .await?;
         Ok(saved.into_keys().collect())
     }

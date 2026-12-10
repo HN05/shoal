@@ -1,12 +1,12 @@
 //! The claims that hold what an execution saved for one restore.
 use anyhow::{Result, bail};
-use rusqlite::{Connection, OptionalExtension, params};
 use shoal_daemon_base::claims::{ClaimId, ClaimKind, DaemonRun, Wanted, records as claims};
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_store::State;
 use shoal_store::Write;
 
-use super::{Saved, read};
+use super::{StoredSaved, read, update};
 use crate::execution::recovery::SavedEntry;
 use crate::follow_ups::FollowUps;
 use shoal_ids::space_ids::SpaceId;
@@ -14,7 +14,7 @@ use shoal_ids::space_ids::SpaceId;
 /// Claim what `execution` saved for a restore, for the daemon run `run`.
 /// Refuses what a restore holds already, or what is gone.
 pub fn claim(tx: &Write<'_>, run: &DaemonRun, execution: &ExecutionId) -> Result<SavedEntry> {
-    let Some(saved) = read(tx, execution)? else {
+    let Some(saved) = read(&tx.state(), execution).cloned() else {
         bail!("what execution {execution} saved was already restored or discarded");
     };
     if saved.claim.is_some() {
@@ -29,51 +29,41 @@ pub fn claim(tx: &Write<'_>, run: &DaemonRun, execution: &ExecutionId) -> Result
     let Some(claim) = claims::take(tx, run, &wanted)? else {
         bail!("execution {execution}'s saved agent is already being restored");
     };
-    tx.execute(
-        "UPDATE saved_work SET claim=?2 WHERE execution_id=?1",
-        params![execution, claim],
-    )?;
-    Ok(Saved {
-        claim: Some(claim),
+    let claimed = StoredSaved {
+        claim: Some(claim.into()),
         ..saved
-    }
-    .entry(execution.clone()))
+    };
+    let entry = claimed.entry();
+    update(tx, claimed);
+    Ok(entry)
 }
 
 /// The claims restores hold on what `executions` saved in `space`.
-pub fn claims_in(
-    db: &Connection,
-    space: &SpaceId,
-    executions: &[ExecutionId],
-) -> Result<Vec<ClaimId>> {
-    let mut held = Vec::new();
-    for execution in executions {
-        let saved = read(db, execution)?.filter(|saved| saved.space == *space);
-        held.extend(saved.and_then(|saved| saved.claim));
-    }
-    Ok(held)
+pub fn claims_in(state: &State, space: &SpaceId, executions: &[ExecutionId]) -> Vec<ClaimId> {
+    (executions.iter())
+        .filter_map(|execution| read(state, execution).filter(|saved| saved.space_id == *space))
+        .filter_map(StoredSaved::claim)
+        .collect()
 }
 
 /// The claims restores hold on what `executions` saved.
-pub fn claims_in_any(db: &Connection, executions: &[ExecutionId]) -> Result<Vec<ClaimId>> {
-    let mut held = Vec::new();
-    for execution in executions {
-        held.extend(claim_of(db, execution)?);
-    }
-    Ok(held)
+pub fn claims_in_any(state: &State, executions: &[ExecutionId]) -> Vec<ClaimId> {
+    (executions.iter())
+        .filter_map(|execution| claim_of(state, execution))
+        .collect()
 }
 
 /// The claim a restore holds on what `execution`, which the daemon tracks
 /// itself, saved.
-pub fn claim_of(db: &Connection, execution: &ExecutionId) -> Result<Option<ClaimId>> {
-    Ok(read(db, execution)?.and_then(|saved| saved.claim))
+pub fn claim_of(state: &State, execution: &ExecutionId) -> Option<ClaimId> {
+    read(state, execution).and_then(StoredSaved::claim)
 }
 
 /// Release the claim a restore in the wrapper of `execution` holds on what
 /// it saved, as the execution goes: its wrapper restores nothing more, even
 /// one that disconnected before its restore started.
 pub fn release_with_execution(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
-    let Some(claim) = claim_of(tx, execution)? else {
+    let Some(claim) = claim_of(&tx.state(), execution) else {
         return Ok(FollowUps::default());
     };
     let _ = claims::release(tx, claim)?;
@@ -85,15 +75,7 @@ pub fn release_with_execution(tx: &Write<'_>, execution: &ExecutionId) -> Result
 pub(super) fn release_all(tx: &Write<'_>, executions: &[ExecutionId]) -> Result<FollowUps> {
     let mut released = false;
     for execution in executions {
-        let claim: Option<ClaimId> = tx
-            .query_row(
-                "SELECT claim FROM saved_work WHERE execution_id=?1",
-                [execution],
-                |row| row.get(0),
-            )
-            .optional()?
-            .flatten();
-        if let Some(claim) = claim {
+        if let Some(claim) = claim_of(&tx.state(), execution) {
             let _ = claims::release(tx, claim)?;
             released = true;
         }
@@ -102,9 +84,9 @@ pub(super) fn release_all(tx: &Write<'_>, executions: &[ExecutionId]) -> Result<
 }
 
 /// Refuse what `executions` saved while a restore holds any of it.
-pub fn refuse_claimed(db: &Connection, executions: &[ExecutionId]) -> Result<()> {
+pub fn refuse_claimed(state: &State, executions: &[ExecutionId]) -> Result<()> {
     for execution in executions {
-        if read(db, execution)?.is_some_and(|saved| saved.claim.is_some()) {
+        if read(state, execution).is_some_and(|saved| saved.claim.is_some()) {
             bail!("execution {execution}'s saved agent is being restored");
         }
     }

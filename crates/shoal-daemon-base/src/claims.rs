@@ -175,6 +175,13 @@ impl From<ClaimId> for i64 {
     }
 }
 
+/// The claim a record keeps the number of, which its release clears.
+impl From<i64> for ClaimId {
+    fn from(id: i64) -> Self {
+        Self(id)
+    }
+}
+
 impl rusqlite::ToSql for ClaimId {
     fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
         self.0.to_sql()

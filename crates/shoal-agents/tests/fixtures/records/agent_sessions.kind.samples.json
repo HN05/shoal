@@ -1,13 +1,17 @@
 [
   {
-    "reported": "s1"
+    "execution_id": "session-0",
+    "reported": "s1",
+    "space_id": "space"
   },
   {
     "carried": {
       "converted": true,
       "moved": true,
       "session": "s0"
-    }
+    },
+    "execution_id": "session-1",
+    "space_id": "space"
   },
   {
     "carried": {
@@ -19,7 +23,9 @@
         "note": "note",
         "told": "Carry on"
       }
-    }
+    },
+    "execution_id": "session-2",
+    "space_id": "space"
   },
   {
     "carried": {
@@ -27,7 +33,12 @@
       "handoff": {
         "told": "Carry on"
       }
-    }
+    },
+    "execution_id": "session-3",
+    "space_id": "space"
   },
-  {}
+  {
+    "execution_id": "session-4",
+    "space_id": "space"
+  }
 ]

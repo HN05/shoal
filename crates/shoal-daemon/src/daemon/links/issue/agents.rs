@@ -1,9 +1,9 @@
 //! What the daemon records of a space's agent, which settling the agent
 //! account on the issues the space links reads.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::SpaceAgent;
+use shoal_store::State;
 
 use crate::daemon::{Manager, agent_queue};
 
@@ -22,7 +22,7 @@ impl Manager {
     pub(in crate::daemon::links) async fn issue_agent(&self, id: &SpaceId) -> Result<SpaceAgent> {
         let owned = id.to_owned();
         let (record, sleeps) = (self.store)
-            .read(move |tx| Ok((agent_record(tx, &owned)?, agent_sleeps(tx, &owned)?)))
+            .read(move |tx| Ok((agent_record(tx, &owned)?, agent_sleeps(tx.state(), &owned))))
             .await?;
         Ok(SpaceAgent {
             done: record.done,
@@ -33,8 +33,8 @@ impl Manager {
 
 /// Whether the agent of the space `id` is asleep, stopped by Shoal with a
 /// restore requested that the agent queue has yet to take.
-fn agent_sleeps(db: &Connection, id: &SpaceId) -> Result<bool> {
-    Ok(!shoal_agents::saved_agents::rows::restore_requests(db, id)?.is_empty())
+fn agent_sleeps(state: &State, id: &SpaceId) -> bool {
+    !shoal_agents::saved_agents::rows::restore_requests(state, id).is_empty()
 }
 
 /// What the store records of the agent of the space `id`.

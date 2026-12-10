@@ -10,6 +10,7 @@ use std::{
 use anyhow::Result;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::{hub::packages::Leaving, keep_awake::KeepAwake};
+use shoal_store::State;
 use tokio::{sync::watch, time::Instant};
 
 use crate::{
@@ -239,7 +240,7 @@ impl Agents {
             .read(move |db| {
                 let mut requested = Vec::new();
                 for space in open {
-                    if !saved_agents::rows::restore_requests(db, &space)?.is_empty() {
+                    if !saved_agents::rows::restore_requests(db.state(), &space).is_empty() {
                         requested.push(space);
                     }
                 }
@@ -274,7 +275,7 @@ impl Agents {
             .read(move |db| {
                 let mut restores = Vec::new();
                 for space in &spaces {
-                    let requested = saved_agents::rows::restore_requests(db, space)?;
+                    let requested = saved_agents::rows::restore_requests(db.state(), space);
                     let requested = requested.into_iter().map(|(execution, _)| Some(execution));
                     restores.extend(requested.map(|execution| (space.clone(), execution)));
                 }
@@ -282,7 +283,7 @@ impl Agents {
                 restores.extend(queued.into_iter().filter(|(id, _)| spaces.contains(id)));
                 let mut mid_turn = HashSet::new();
                 for (id, execution) in restores {
-                    if restores_mid_turn(db, execution.as_ref())? {
+                    if restores_mid_turn(db.state(), execution.as_ref()) {
                         mid_turn.insert(id);
                     }
                 }
@@ -328,17 +329,17 @@ fn launches_to_hand_over<'a>(
 /// Whether the restore of `execution` continues a turn: one whose record
 /// says its agent stopped mid-turn, or that names no execution or record to
 /// tell.
-fn restores_mid_turn(db: &rusqlite::Connection, execution: Option<&ExecutionId>) -> Result<bool> {
+fn restores_mid_turn(state: &State, execution: Option<&ExecutionId>) -> bool {
     let Some(execution) = execution else {
-        return Ok(true);
+        return true;
     };
-    Ok(match saved_agents::rows::of_execution(db, execution)? {
+    match saved_agents::rows::of_execution(state, execution) {
         Some((_, entry)) => match entry.value {
             SavedValue::Stopped(record) => !record.between_turns(),
             _ => true,
         },
         None => true,
-    })
+    }
 }
 
 #[cfg(test)]

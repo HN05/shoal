@@ -1,5 +1,5 @@
-//! The record each row of `saved_work` keeps, and how it becomes the agent's
-//! record or last session that a restore reads.
+//! What each record of `saved_work` keeps of an agent or command, and how
+//! it becomes the agent's record or last session that a restore reads.
 use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
@@ -14,14 +14,6 @@ use shoal_protocol::processes::Identity;
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::state::AgentState;
 use shoal_protocol::time::UnixTime;
-
-shoal_store::stored_record! {
-    /// What an execution saved for `shoal resume`, besides its key, stage,
-    /// restorer and claim.
-    pub SavedWorkRecord(SavedDetails) in saved_work.record;
-    schema = crate::migrations::SCHEMA;
-    samples = tests::samples();
-}
 
 /// What an execution saved: an agent, stopped or as a last session, or a
 /// stopped command.
@@ -204,4 +196,4 @@ impl AgentDetails {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

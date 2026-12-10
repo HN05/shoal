@@ -43,7 +43,7 @@ impl Agents {
         let (run, execution) = (self.claims.run().clone(), execution.clone());
         let (agent, commands, held) = (self.store)
             .write(move |tx| {
-                let saved = rows::of_space(tx, &space.id)?;
+                let saved = rows::of_space(&tx.state(), &space.id);
                 let chosen = saved.iter().find(|entry| entry.execution == execution);
                 let Some(chosen) = chosen.filter(|entry| entry.kind() != SavedKind::Command) else {
                     bail!(
@@ -58,7 +58,7 @@ impl Agents {
                     .collect::<Result<Vec<_>>>()?;
                 let taken = std::iter::once(&agent).chain(&commands);
                 let executions: Vec<_> = taken.map(|entry| entry.execution.clone()).collect();
-                let held = rows::claims_in_any(tx, &executions)?;
+                let held = rows::claims_in_any(&tx.state(), &executions);
                 Ok((agent, commands, held))
             })
             .await?;
@@ -85,7 +85,7 @@ impl Agents {
         let space = daemon.spaces().space(selector).await?;
         let executions = executions.to_vec();
         let held = (self.store)
-            .read(move |db| rows::claims_in(db, &space.id, &executions))
+            .read(move |db| Ok(rows::claims_in(db.state(), &space.id, &executions)))
             .await?;
         self.release_claims(held).await
     }
@@ -95,7 +95,7 @@ impl Agents {
     pub async fn release_tracked(&self, execution: &ExecutionId) -> Result<()> {
         let execution = execution.clone();
         let held = (self.store)
-            .read(move |db| rows::claim_of(db, &execution))
+            .read(move |db| Ok(rows::claim_of(db.state(), &execution)))
             .await?;
         self.release_claims(held).await
     }
@@ -137,7 +137,7 @@ impl Agents {
         (self.write_saved(move |tx| {
             let mut taken = Vec::new();
             for execution in &wanted {
-                let Some(entry) = rows::of_execution_in(tx, &space, execution)? else {
+                let Some(entry) = rows::of_execution_in(&tx.state(), &space, execution) else {
                     continue;
                 };
                 if let (SavedValue::Command(argv), false) = (entry.value, entry.claimed) {
@@ -170,7 +170,7 @@ impl Agents {
         self.release_abandoned_claims().await;
         let wanted = executions.to_vec();
         (self.write_saved(move |tx| {
-            let commands: Vec<SavedEntry> = (rows::of_space(tx, &space.id)?.into_iter())
+            let commands: Vec<SavedEntry> = (rows::of_space(&tx.state(), &space.id).into_iter())
                 .filter(|entry| entry.kind() == SavedKind::Command && !entry.claimed)
                 .filter(|entry| wanted.contains(&entry.execution))
                 .collect();

@@ -77,7 +77,7 @@ impl Spaces {
     pub async fn saved_entries(&self, id: &SpaceId) -> Result<Vec<SavedEntry>> {
         let (space, records) = (id.to_owned(), self.records.clone());
         (self.store)
-            .read(move |db| records.saved().of_space(db, &space))
+            .read(move |db| Ok(records.saved().of_space(db.state(), &space)))
             .await
     }
 
@@ -86,7 +86,7 @@ impl Spaces {
     pub async fn continued(&self, execution: &ExecutionId) -> Result<Carried> {
         let (records, execution) = (self.records.clone(), execution.clone());
         (self.store)
-            .read(move |db| records.saved().continued(db, &execution))
+            .read(move |db| Ok(records.saved().continued(db.state(), &execution)))
             .await
     }
 
@@ -123,7 +123,7 @@ impl Spaces {
             .read(move |db| {
                 let mut sessions = Vec::new();
                 for execution in executions {
-                    let continued = records.saved().continued(db, &execution.id)?;
+                    let continued = records.saved().continued(db.state(), &execution.id);
                     let (Some(session), Some(agent)) = (continued.session, execution.agent.clone())
                     else {
                         continue;
@@ -161,7 +161,7 @@ impl StoredAgents {
 pub fn stored_agents(db: &Read<'_>, records: &dyn Records, id: &SpaceId) -> Result<StoredAgents> {
     Ok(StoredAgents {
         running: crate::executions::newest_agent(db, id)?,
-        saved: newest_saved_agent(&records.saved().of_space(db, id)?),
+        saved: newest_saved_agent(&records.saved().of_space(db.state(), id)),
         queued: records.queue().queued_agent(db, id)?,
     })
 }

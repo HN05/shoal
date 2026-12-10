@@ -656,6 +656,9 @@
       ],
       "type": "string"
     },
+    "ExecutionId": {
+      "type": "string"
+    },
     "HandoffBrief": {
       "properties": {
         "note": {
@@ -996,6 +999,23 @@
       ],
       "type": "string"
     },
+    "Restorer": {
+      "enum": [
+        "user",
+        "wrapper",
+        "queue"
+      ],
+      "type": "string"
+    },
+    "SavedStage": {
+      "enum": [
+        "stopping",
+        "stopped",
+        "last_session",
+        "command"
+      ],
+      "type": "string"
+    },
     "SessionEnd": {
       "properties": {
         "reached": {
@@ -1016,6 +1036,9 @@
         "wrapper",
         "agent"
       ],
+      "type": "string"
+    },
+    "SpaceId": {
       "type": "string"
     },
     "UniqueId": {
@@ -1079,5 +1102,33 @@
       "type": "object"
     }
   ],
-  "title": "SavedDetails"
+  "properties": {
+    "claim": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "execution_id": {
+      "$ref": "#/$defs/ExecutionId"
+    },
+    "restorer": {
+      "$ref": "#/$defs/Restorer"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "stage": {
+      "$ref": "#/$defs/SavedStage"
+    }
+  },
+  "required": [
+    "execution_id",
+    "space_id",
+    "stage",
+    "restorer"
+  ],
+  "title": "StoredSaved",
+  "type": "object"
 }

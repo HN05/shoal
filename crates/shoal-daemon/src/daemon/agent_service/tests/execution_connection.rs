@@ -1176,7 +1176,7 @@ async fn a_paused_agent_the_store_refuses_keeps_its_execution() {
     (manager.store)
         .write(|tx| {
             tx.execute_batch(
-                "CREATE TRIGGER refuse BEFORE INSERT ON saved_work
+                "CREATE TRIGGER refuse BEFORE INSERT ON log WHEN NEW.kind='saved_work'
                  BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END",
             )?;
             Ok(())

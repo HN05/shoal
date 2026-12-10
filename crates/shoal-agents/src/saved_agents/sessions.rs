@@ -1,24 +1,63 @@
-//! The rows of `agent_sessions`: the session each running agent's hooks
+//! The records of `agent_sessions`: the session each running agent's hooks
 //! report, and what an agent restored from a saved one carries until they
 //! report one of its own.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::kinds::{Index, Reference};
+use shoal_store::{Key, State, Write};
 
 use crate::execution::recovery::{Carried, SavedValue};
+use crate::kind_references::{self, OfSpace};
 
 shoal_store::stored_record! {
     /// A running agent's session, as its hooks reported it or as it
-    /// carries it from the agent it restored.
-    pub AgentSessionRecord(SessionDetails) in agent_sessions.record;
-    schema = crate::migrations::SCHEMA;
-    samples = tests::samples();
+    /// carries it from the agent it restored, which goes with its space.
+    pub(crate) SessionKind(StoredSession) kind agent_sessions {
+        const REFERENCES: &'static [Reference<StoredSession>] = &[kind_references::space()];
+        const INDEXES: &'static [Index<StoredSession>] = &[BY_SPACE];
+
+        fn key(session: &StoredSession) -> Key {
+            Key::new(session.execution_id.as_str())
+        }
+
+        fn space(session: &StoredSession) -> Option<SpaceId> {
+            Some(session.space_id.clone())
+        }
+    }
+    schema = crate::SCHEMA;
+    writer = SessionWriter;
+    samples = (tests::samples().into_iter().enumerate())
+        .map(|(at, details)| StoredSession {
+            execution_id: format!("session-{at}").into(),
+            space_id: "space".into(),
+            details,
+        })
+        .collect();
+}
+
+/// The sessions of each space's agents.
+const BY_SPACE: Index<StoredSession> = Index {
+    name: "by_space",
+    key: |session| Some(Key::new(session.space_id.as_str())),
+};
+
+/// The session of the agent `execution_id` runs in `space_id`.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredSession {
+    execution_id: ExecutionId,
+    space_id: SpaceId,
+    #[serde(flatten)]
+    details: SessionDetails,
+}
+
+impl OfSpace for StoredSession {
+    fn space_id(&self) -> &SpaceId {
+        &self.space_id
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -85,15 +124,9 @@ impl From<CarriedDetails> for Carried {
     }
 }
 
-fn read(db: &Connection, execution: &ExecutionId) -> Result<Option<SessionDetails>> {
-    let row = db
-        .query_row(
-            "SELECT record FROM agent_sessions WHERE execution_id=?1",
-            [execution],
-            |row| row.get::<_, Json<AgentSessionRecord>>(0),
-        )
-        .optional()?;
-    Ok(row.map(Json::into_inner))
+fn read(state: &State, execution: &ExecutionId) -> Option<SessionDetails> {
+    let stored = state.get::<SessionKind>(&Key::new(execution.as_str()));
+    stored.map(|stored| stored.details.clone())
 }
 
 fn write(
@@ -104,11 +137,12 @@ fn write(
     if !shoal_store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [space])? {
         return Ok(());
     }
-    tx.execute(
-        "INSERT INTO agent_sessions(execution_id,space_id,record) VALUES (?1,?2,?3)
-         ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
-        params![execution, space, Json::<AgentSessionRecord>::new(details)],
-    )?;
+    let session = StoredSession {
+        execution_id: execution.clone(),
+        space_id: space.clone(),
+        details,
+    };
+    tx.put(&SessionWriter::new(), session);
     Ok(())
 }
 
@@ -119,7 +153,7 @@ pub fn report(
     (space, execution): (&SpaceId, &ExecutionId),
     session: &AgentSessionId,
 ) -> Result<bool> {
-    let details = read(tx, execution)?.unwrap_or_default();
+    let details = read(&tx.state(), execution).unwrap_or_default();
     if details.reported.as_ref() == Some(session) {
         return Ok(false);
     }
@@ -138,7 +172,7 @@ pub fn carry(
     (space, execution): (&SpaceId, &ExecutionId),
     carried: Carried,
 ) -> Result<()> {
-    let details = read(tx, execution)?.unwrap_or_default();
+    let details = read(&tx.state(), execution).unwrap_or_default();
     let carried = Some(carried.into());
     write(
         tx,
@@ -155,7 +189,7 @@ pub fn carry_restored(
     restored_from: &[ExecutionId],
 ) -> Result<()> {
     for restored in restored_from {
-        let Some(entry) = super::rows::of_execution_in(tx, space, restored)? else {
+        let Some(entry) = super::rows::of_execution_in(&tx.state(), space, restored) else {
             continue;
         };
         let carried = match entry.value {
@@ -170,43 +204,40 @@ pub fn carry_restored(
 
 /// The session the agent `execution` continues: the one its hooks
 /// reported, else what it carries from the saved agent it restored.
-pub fn continued(db: &Connection, execution: &ExecutionId) -> Result<Carried> {
-    let Some(details) = read(db, execution)? else {
-        return Ok(Carried::default());
+pub fn continued(state: &State, execution: &ExecutionId) -> Carried {
+    let Some(details) = read(state, execution) else {
+        return Carried::default();
     };
-    Ok(match details.reported {
+    match details.reported {
         Some(session) => Carried {
             session: Some(session),
             ..Carried::default()
         },
         None => details.carried.map(Carried::from).unwrap_or_default(),
-    })
+    }
 }
 
 /// The sessions the space's running agents continue.
-pub fn of_space(db: &Connection, space: &SpaceId) -> Result<Vec<AgentSessionId>> {
-    let mut statement = db.prepare("SELECT execution_id FROM agent_sessions WHERE space_id=?1")?;
-    let executions = statement.query_map([space], |row| row.get::<_, ExecutionId>(0))?;
-    let mut sessions = Vec::new();
-    for execution in executions {
-        sessions.extend(continued(db, &execution?)?.session);
-    }
-    Ok(sessions)
+pub fn of_space(state: &State, space: &SpaceId) -> Vec<AgentSessionId> {
+    (state.find::<SessionKind>(&BY_SPACE, &Key::new(space.as_str())))
+        .filter_map(|stored| continued(state, &stored.execution_id).session)
+        .collect()
 }
 
 /// Forget the sessions of the space's agents.
-pub fn forget_space(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    tx.execute("DELETE FROM agent_sessions WHERE space_id=?1", [space])?;
-    Ok(())
+pub fn forget_space(tx: &Write<'_>, space: &SpaceId) {
+    let state = tx.state();
+    for stored in state.find::<SessionKind>(&BY_SPACE, &Key::new(space.as_str())) {
+        tx.remove(
+            &SessionWriter::new(),
+            &Key::new(stored.execution_id.as_str()),
+        );
+    }
 }
 
 /// Forget the session of an execution that has ended, and what it carried.
-pub fn forget(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM agent_sessions WHERE execution_id=?1",
-        [execution],
-    )?;
-    Ok(())
+pub fn forget(tx: &Write<'_>, execution: &ExecutionId) {
+    tx.remove(&SessionWriter::new(), &Key::new(execution.as_str()));
 }
 
 #[cfg(test)]

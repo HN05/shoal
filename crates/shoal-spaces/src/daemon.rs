@@ -1372,22 +1372,22 @@ pub trait QueueRecords: Send + Sync {
 pub trait SavedRecords: Send + Sync {
     /// The stopped agents, then the last sessions, then the stopped
     /// commands the space saved.
-    fn of_space(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<SavedEntry>>;
+    fn of_space(&self, state: &State, id: &SpaceId) -> Vec<SavedEntry>;
 
     /// What each space `among` covers that saved anything saved, as
     /// [`Self::of_space`] lists it.
-    fn of_spaces(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, Vec<SavedEntry>>>;
+    fn of_spaces(&self, state: &State, among: &Among) -> HashMap<SpaceId, Vec<SavedEntry>>;
 
     /// What each space that saved anything saved, as [`Self::of_space`]
     /// lists it.
-    fn by_space(&self, db: &Read<'_>) -> Result<HashMap<SpaceId, Vec<SavedEntry>>>;
+    fn by_space(&self, state: &State) -> HashMap<SpaceId, Vec<SavedEntry>>;
 
     /// The session the running agent `execution` continues, with how its
     /// space changed since the agent that reported it ran.
-    fn continued(&self, db: &Read<'_>, execution: &ExecutionId) -> Result<Carried>;
+    fn continued(&self, state: &State, execution: &ExecutionId) -> Carried;
 
     /// The sessions the space's running agents continue.
-    fn running_sessions(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<AgentSessionId>>;
+    fn running_sessions(&self, state: &State, id: &SpaceId) -> Vec<AgentSessionId>;
 }
 
 /// The alerts queued for spaces' agents and the files they hold.

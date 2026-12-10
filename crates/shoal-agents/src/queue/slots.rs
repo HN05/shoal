@@ -107,7 +107,7 @@ fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
-    let stopped = (crate::saved_agents::rows::by_space(db)?.into_iter())
+    let stopped = (crate::saved_agents::rows::by_space(db.state()).into_iter())
         .flat_map(|(space, files)| {
             (files.into_iter())
                 .filter(|file| file.kind() == SavedKind::Stopped)

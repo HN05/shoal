@@ -47,7 +47,7 @@ and the wrapper show a cause as text, and nothing records that text.
 
 The cause is recorded wherever the stop is: on a protection stop's row, on a
 restore Shoal queued on its own, in the recovery record or last session the
-stop saves, and with it on the space's saved-agent row, and on the
+stop saves, and with it on the space's saved-agent record, and on the
 `agent_stopped` event. The daemon sends it to the wrapper in the stop, and the
 wrapper saves it with the agent. A signal or the OOM killer's end is the
 wrapper's own cause, which it saves the same way.
@@ -86,13 +86,14 @@ automatic restore from manual recovery, and both from a missing record.
 
 ### Where saved agents are recorded
 
-The store keeps what each space saved for `shoal resume`: a row for each
+The store keeps what each space saved for `shoal resume`: a record for each
 stopped agent, [last session](#last-sessions) and stopped command, keyed by
-its execution. A row's stage moves from `stopping` to `stopped`, or to a last
-session, through its transition. A space's rows go with it. The agent tool's
-own transcripts stay in its files.
+its execution. A record's stage moves from `stopping` to `stopped`, or to a
+last session, as its kind's lifecycle allows. A space's records go with it,
+and the release of a restore's claim clears the claim from the record it
+held. The agent tool's own transcripts stay in its files.
 
-Only the daemon writes these rows, so each decision about a saved agent
+Only the daemon writes these records, so each decision about a saved agent
 reads one transaction. The wrapper reports its pause, the end of the session
 it waits in and a command a pause stopped over its connection. The daemon
 saves what each report says, and answers a pause with what restores the

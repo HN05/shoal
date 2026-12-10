@@ -10,7 +10,7 @@ use shoal_ids::{
 };
 use shoal_protocol::agent_ends::EndCause;
 use shoal_selectors::Selector;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::collections::{BTreeMap, HashSet};
 
 use anyhow::{Context as _, Result, ensure};
@@ -210,7 +210,7 @@ fn requested_restores(db: &Read<'_>, records: &dyn Records) -> Result<Vec<Reques
     let recorded = recorded_executions(db)?;
     let mut requested = Vec::new();
     for space in open_spaces(db, records)? {
-        let requests = crate::saved_agents::rows::restore_requests(db, &space.id)?;
+        let requests = crate::saved_agents::rows::restore_requests(db.state(), &space.id);
         for (execution, env) in requests {
             if !recorded.contains(&execution) {
                 requested.push(RequestedRestore {
@@ -238,7 +238,7 @@ fn requests_queued_in_time(
     {
         return Ok(Vec::new());
     }
-    let requests = crate::saved_agents::rows::restore_requests(db, id)?;
+    let requests = crate::saved_agents::rows::restore_requests(db.state(), id);
     Ok(requests
         .into_iter()
         .map(|(execution, _)| execution)
@@ -407,10 +407,10 @@ fn automatic_restores(db: &Connection, state: QueueState) -> Result<Vec<Automati
 
 /// The IDs of the waiting restores whose stopped agent or last session is
 /// gone.
-fn resolved_restores(db: &Connection) -> Result<Vec<QueueEntryId>> {
+fn resolved_restores(db: &Read<'_>) -> Result<Vec<QueueEntryId>> {
     let mut resolved = Vec::new();
     for (id, _, execution) in waiting_restores(db)? {
-        if saved_agent(db, &execution)?.is_none() {
+        if saved_agent(db.state(), &execution).is_none() {
             resolved.push(id);
         }
     }
@@ -418,16 +418,14 @@ fn resolved_restores(db: &Connection) -> Result<Vec<QueueEntryId>> {
 }
 
 /// The record of the agent stopped as `execution`, if it saved one.
-fn saved_record(db: &Connection, execution: &ExecutionId) -> Result<Option<recovery::Record>> {
-    Ok(
-        match crate::saved_agents::rows::of_execution(db, execution)? {
-            Some((_, entry)) => match entry.value {
-                recovery::SavedValue::Stopped(record) => Some(*record),
-                _ => None,
-            },
-            None => None,
-        },
-    )
+fn saved_record(state: &State, execution: &ExecutionId) -> Option<recovery::Record> {
+    match crate::saved_agents::rows::of_execution(state, execution)?
+        .1
+        .value
+    {
+        recovery::SavedValue::Stopped(record) => Some(*record),
+        _ => None,
+    }
 }
 
 /// Why the agent whose stop saved `record` is asleep, for a restore Shoal
@@ -441,18 +439,18 @@ fn asleep(record: &recovery::Record) -> Asleep {
 
 /// Whether the last session `execution` kept is one a conversion kept, to
 /// continue in the space's new place.
-fn converted(db: &Connection, execution: &ExecutionId) -> Result<bool> {
-    let saved = crate::saved_agents::rows::of_execution(db, execution)?;
-    Ok(saved.is_some_and(|(_, entry)| {
+fn converted(state: &State, execution: &ExecutionId) -> bool {
+    let saved = crate::saved_agents::rows::of_execution(state, execution);
+    saved.is_some_and(|(_, entry)| {
         matches!(entry.value, recovery::SavedValue::LastSession(last) if last.converted)
-    }))
+    })
 }
 
 /// The agent stopped as `execution`, from its recovery record or else its
 /// last session.
-fn saved_agent(db: &Connection, execution: &ExecutionId) -> Result<Option<crate::agent::Agent>> {
-    let saved = crate::saved_agents::rows::of_execution(db, execution)?;
-    Ok(saved.and_then(|(_, entry)| entry.agent().cloned()))
+fn saved_agent(state: &State, execution: &ExecutionId) -> Option<crate::agent::Agent> {
+    let saved = crate::saved_agents::rows::of_execution(state, execution);
+    saved.and_then(|(_, entry)| entry.agent().cloned())
 }
 
 /// Delete the restores the daemon starts of `workspace_id`'s stopped agents,
@@ -559,7 +557,9 @@ impl Agents {
         now: bool,
     ) -> Result<QueueEntry> {
         let query = execution.clone();
-        let agent = (self.store.read(move |db| saved_agent(db, &query)).await?)
+        let agent = (self.store)
+            .read(move |db| Ok(saved_agent(db.state(), &query)))
+            .await?
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
         let restore = Restore::new(Target::of(space), execution, &agent, &env, None)?;
         // Read the entry before dispatch can start it and its agent take it.
@@ -592,7 +592,9 @@ impl Agents {
         + 'static,
     ) -> Result<Start> {
         let query = execution.clone();
-        let record = (self.store.read(move |db| saved_record(db, &query)).await?)
+        let record = (self.store)
+            .read(move |db| Ok(saved_record(db.state(), &query)))
+            .await?
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
         let env = crate::terminal::detached_start_environment(
             record.origin.as_ref(),
@@ -683,7 +685,7 @@ impl Agents {
         env: BTreeMap<String, String>,
     ) {
         let queued = self.write_saved(move |tx| {
-            let Some(record) = saved_record(tx, &execution)? else {
+            let Some(record) = saved_record(&tx.state(), &execution) else {
                 return Ok(((), crate::follow_ups::FollowUps::default()));
             };
             let asleep = Some(asleep(&record));
@@ -706,7 +708,7 @@ impl Agents {
         (self.store)
             .write(move |db| {
                 for (_, execution) in orphaned_restores(db)? {
-                    let record = saved_record(db, &execution)?;
+                    let record = saved_record(&db.state(), &execution);
                     take_over(db, &execution, record.as_ref(), &inherited)?;
                 }
                 Ok(())
@@ -763,8 +765,8 @@ impl Agents {
             .read(move |db| {
                 let mut restores = automatic_restores(db, state)?;
                 restores.retain(|restore| {
-                    let stopped = super::wake::stopped_in(db, &restore.execution).ok();
-                    stopped == Some(super::wake::Stopped::ForLoad)
+                    let stopped = super::wake::stopped_in(db.state(), &restore.execution);
+                    stopped == super::wake::Stopped::ForLoad
                 });
                 Ok(restores)
             })
@@ -790,7 +792,7 @@ impl Agents {
     /// after `shoal restore --now` or `--discard-agent`.
     pub async fn forget_resolved_restores(&self) -> Result<()> {
         self.store
-            .write(|db| delete_waiting(db, &resolved_restores(db)?))
+            .write(|db| delete_waiting(db, &resolved_restores(&db.read())?))
             .await
     }
 
@@ -813,7 +815,7 @@ impl Agents {
         (self.write_saved(move |db| {
             let mut follow_ups = crate::follow_ups::FollowUps::default();
             let mut cancelled = Vec::new();
-            for (execution, _) in crate::saved_agents::rows::restore_requests(db, &id)? {
+            for (execution, _) in crate::saved_agents::rows::restore_requests(&db.state(), &id) {
                 let cleared = crate::saved_agents::rows::clear_restore_request(db, &execution)?;
                 follow_ups = follow_ups.and(cleared);
                 cancelled.push(execution);
@@ -860,7 +862,9 @@ impl Agents {
                 let mut pending = restoring_workspaces(db)?;
                 pending.extend(crate::restarts::record::renewing_spaces(db.state())?);
                 for space in shoal_store::spaces::all_facts(db)? {
-                    if !crate::saved_agents::rows::restore_requests(db, &space.id)?.is_empty() {
+                    if !crate::saved_agents::rows::restore_requests(db.state(), &space.id)
+                        .is_empty()
+                    {
                         pending.insert(space.id);
                     }
                 }
@@ -883,7 +887,7 @@ impl Agents {
         (self.store)
             .read(move |tx| {
                 for (execution, starting) in space_restores(tx, &space)? {
-                    if starting || converted(tx, &execution)? {
+                    if starting || converted(tx.state(), &execution) {
                         return Ok(true);
                     }
                 }
@@ -920,7 +924,7 @@ pub fn requeue_failed_restore(
     execution: &ExecutionId,
     inherited: &Environment,
 ) -> Result<crate::follow_ups::FollowUps> {
-    let record = saved_record(tx, execution)?
+    let record = saved_record(&tx.state(), execution)
         .with_context(|| format!("execution {execution} saved no agent to restore"))?;
     let env = crate::terminal::detached_start_environment(record.origin.as_ref(), inherited);
     let asleep = Some(asleep(&record));

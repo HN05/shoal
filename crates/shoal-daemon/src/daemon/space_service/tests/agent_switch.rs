@@ -131,12 +131,12 @@ async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
     let (root, manager) = manager().await;
     manager.publish_config(global_config(TOOLS));
     let workspace = stopped_workspace(root.path(), &manager).await;
-    // The store refuses the new agent's row, as it does once the disk is
+    // The store refuses the new agent's record, as it does once the disk is
     // full.
     (manager.store)
         .write(|tx| {
             tx.execute_batch(
-                "CREATE TRIGGER refuse BEFORE INSERT ON saved_work
+                "CREATE TRIGGER refuse BEFORE INSERT ON log WHEN NEW.kind='saved_work'
                  BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END",
             )?;
             Ok(())

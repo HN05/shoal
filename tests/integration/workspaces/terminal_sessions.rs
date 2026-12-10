@@ -121,7 +121,7 @@ fn an_agent_shortcut_replaces_reused_zmx_ownership() -> anyhow::Result<()> {
 }
 
 fn assert_failed_labelling_refuses_launches(
-    fixture: &Fixture,
+    fixture: &mut Fixture,
     environment: impl Fn(&mut Command),
 ) -> anyhow::Result<()> {
     let workspace = fixture.add("new-owner");
@@ -193,18 +193,18 @@ fn assert_failed_labelling_refuses_launches(
 
 #[test]
 fn failed_zmx_labelling_refuses_agent_chat_resume_and_add_launches() -> anyhow::Result<()> {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     let old = fixture.add("old-owner");
     let old_id = old["id"]
         .as_str()
         .ok_or_else(|| anyhow::anyhow!("workspace ID"))?;
-    let home = fixture.root.path();
+    let home = fixture.root.path().to_path_buf();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
     let ownership = format!("name=reused\tpid=1\tshoal.workspace={old_id}\n");
     fs::write(home.join("zmx-sessions"), &ownership)?;
     fs::write(home.join("zmx-keep-sessions"), "")?;
     fs::write(home.join("zmx-label-fails"), "")?;
-    assert_failed_labelling_refuses_launches(&fixture, |command| {
+    assert_failed_labelling_refuses_launches(&mut fixture, |command| {
         command.env("ZMX_SESSION", "reused");
     })?;
     assert_eq!(fs::read_to_string(home.join("zmx-sessions"))?, ownership);
@@ -404,11 +404,11 @@ fn zmx_reassignment_waits_for_another_states_verified_close() -> anyhow::Result<
 
 #[test]
 fn a_resumed_session_ends_once_a_kept_completion_resolves_its_agent() -> anyhow::Result<()> {
-    let fixture = Fixture::with_config(Some(&format!(
+    let mut fixture = Fixture::with_config(Some(&format!(
         "[cleanup.done]\nenabled = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['{}', 'done']\n",
         support::shoal_binary()
     )));
-    let home = fixture.root.path();
+    let home = fixture.root.path().to_path_buf();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
     // The fake session outlives its agent, as one with a shell would.
     fs::write(home.join("zmx-keep-sessions"), "")?;

@@ -23,7 +23,9 @@ impl Agents {
         let (execution, agent) = self.forked_agent(&space, caller).await?;
         let continued = crate::saved_agents::sessions::continued;
         let query = execution.clone();
-        let carried = self.store.read(move |db| continued(db, &query)).await?;
+        let carried = (self.store)
+            .read(move |db| Ok(continued(db.state(), &query)))
+            .await?;
         let session = carried.session.with_context(|| {
             format!(
                 "{agent} in {} has not reported a session to fork",

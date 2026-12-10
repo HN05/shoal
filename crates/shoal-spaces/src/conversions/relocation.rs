@@ -771,7 +771,7 @@ impl Spaces {
     ) -> Result<Option<AgentSessionId>> {
         let (records, query) = (self.records.clone(), execution.clone());
         let carried = (self.store)
-            .read(move |db| records.saved().continued(db, &query))
+            .read(move |db| Ok(records.saved().continued(db.state(), &query)))
             .await?;
         if let Some(session) = carried.session {
             return Ok(Some(session));

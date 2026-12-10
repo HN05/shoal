@@ -18,6 +18,8 @@ use crate::places::OwnedKind;
 use crate::queue::blockers::records::BlockerRecordKind;
 use crate::queue::failures::stored::FailedLaunchKind;
 use crate::queue::started::StartedKind;
+use crate::saved_agents::rows::SavedWorkKind;
+use crate::saved_agents::sessions::SessionKind;
 use crate::sessions::pending::CloseKind;
 use crate::subagents::{RequestKind, SubagentKind};
 use crate::trust::EnvironmentKind;
@@ -33,7 +35,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 26,
+    version: 27,
     floor: 11,
     migrations: MIGRATIONS,
     rebuilds: &[19],
@@ -64,6 +66,8 @@ pub static SCHEMA: Schema = Schema {
         RetryKind::INFO,
         BlockerRecordKind::INFO,
         FailedLaunchKind::INFO,
+        SavedWorkKind::INFO,
+        SessionKind::INFO,
     ],
     table_references: &[],
 };
@@ -180,6 +184,11 @@ const MIGRATIONS: &[Migration] = &[
         26,
         include_str!("migrations/0026_queue_records.sql"),
         Some(Step::Before(records::queue::move_into_records)),
+    ),
+    (
+        27,
+        include_str!("migrations/0027_saved_records.sql"),
+        Some(Step::Before(records::saved::move_into_records)),
     ),
 ];
 

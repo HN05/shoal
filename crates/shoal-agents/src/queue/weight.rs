@@ -93,7 +93,7 @@ impl Agents {
                     execution_modes(tx, &spaces)?,
                     spaces,
                     queue_repositories(tx)?,
-                    crate::saved_agents::rows::by_space(tx)?,
+                    crate::saved_agents::rows::by_space(tx.state()),
                 ))
             })
             .await?;

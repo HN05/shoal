@@ -35,11 +35,11 @@ async fn a_stopped_command_the_store_refuses_fails_to_be_kept() {
     let fixture = Fixture::new().await;
     let space = fixture.workspace("stopped").await.id;
     let execution = ExecutionId::from("command");
-    // The store refuses the row, as it does once the disk is full.
+    // The store refuses the record, as it does once the disk is full.
     (fixture.agents.store)
         .write(|tx| {
             tx.execute_batch(
-                "CREATE TRIGGER refuse BEFORE INSERT ON saved_work
+                "CREATE TRIGGER refuse BEFORE INSERT ON log WHEN NEW.kind='saved_work'
                  BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END",
             )?;
             Ok(())

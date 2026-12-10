@@ -8,15 +8,13 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::executions::Restorer;
 use shoal_store::Write;
-use shoal_store::records::Json;
-use shoal_store::transitions::Transition;
 
 use super::claims::refuse_claimed;
 use super::saving::{Restore, applied};
-use super::{SavedLifecycle, moved, read, update};
+use super::{StoredSaved, read, update};
 use crate::execution::recovery::SavedStage;
 use crate::follow_ups::FollowUps;
-use crate::saved_agents::stored::{AgentDetails, SavedDetails, SavedWorkRecord};
+use crate::saved_agents::stored::{AgentDetails, SavedDetails};
 
 /// Keep `turn`, the state the agent of `execution` last reported, in the
 /// record it saved, unless that has one. An execution that saved nothing
@@ -51,7 +49,7 @@ pub fn name_cancellation(
 /// Clear the mark of an agent stopped for load or free disk space, whose
 /// restore healthy readings admitted already. Refuses one a restore holds.
 pub fn clear_load_mark(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
-    refuse_claimed(tx, std::slice::from_ref(execution))?;
+    refuse_claimed(&tx.state(), std::slice::from_ref(execution))?;
     change_agent(tx, execution, |agent| std::mem::take(&mut agent.for_load))
 }
 
@@ -62,7 +60,7 @@ pub fn change_permission(
     execution: &ExecutionId,
     change: &shoal_protocol::config::permissions::PermissionChange,
 ) -> Result<FollowUps> {
-    refuse_claimed(tx, std::slice::from_ref(execution))?;
+    refuse_claimed(&tx.state(), std::slice::from_ref(execution))?;
     change_agent(tx, execution, |agent| {
         let narrowing = change.applied_to(agent.narrowing);
         let changed = narrowing != agent.narrowing;
@@ -92,10 +90,10 @@ fn set_restorer(
     execution: &ExecutionId,
     restore: Restore,
 ) -> Result<(bool, FollowUps)> {
-    let Some(saved) = read(tx, execution)? else {
+    let Some(saved) = read(&tx.state(), execution).cloned() else {
         return Ok((false, FollowUps::default()));
     };
-    let SavedDetails::Agent(mut agent) = saved.details else {
+    let SavedDetails::Agent(mut agent) = saved.details.clone() else {
         return Ok((false, FollowUps::default()));
     };
     if saved.stage == SavedStage::LastSession {
@@ -105,8 +103,15 @@ fn set_restorer(
     if restorer == Restorer::User {
         agent.environment.clear();
     }
-    let record = Json::<SavedWorkRecord>::new(SavedDetails::Agent(agent));
-    update(tx, execution, restorer, &record)?;
+    let details = SavedDetails::Agent(agent);
+    update(
+        tx,
+        StoredSaved {
+            restorer,
+            details,
+            ..saved
+        },
+    );
     Ok((true, FollowUps::wake(Wake::Agents)))
 }
 
@@ -115,9 +120,14 @@ fn set_restorer(
 /// stop, a pause the daemon that sent it never heard. Whether it moved: a
 /// record at another stage stays.
 pub fn paused_unheard(tx: &Write<'_>, execution: &ExecutionId) -> Result<(bool, FollowUps)> {
-    let from = [SavedStage::Stopping];
-    let transition = SavedLifecycle::transition(tx, execution, &from, SavedStage::Stopped)?;
-    let moved = matches!(transition, Transition::Moved);
+    let stopping = read(&tx.state(), execution)
+        .filter(|saved| saved.stage == SavedStage::Stopping)
+        .cloned();
+    let moved = stopping.is_some();
+    if let Some(saved) = stopping {
+        let stage = SavedStage::Stopped;
+        update(tx, StoredSaved { stage, ..saved });
+    }
     Ok((moved, FollowUps::wake_if(moved, Wake::Agents)))
 }
 
@@ -125,10 +135,10 @@ pub fn paused_unheard(tx: &Write<'_>, execution: &ExecutionId) -> Result<(bool, 
 /// heavy slot and nothing restores on its own. Whether it did: an agent a
 /// restore holds stays stopped.
 pub fn keep_as_last_session(tx: &Write<'_>, execution: &ExecutionId) -> Result<(bool, FollowUps)> {
-    let Some(saved) = read(tx, execution)? else {
+    let Some(saved) = read(&tx.state(), execution).cloned() else {
         return Ok((false, FollowUps::default()));
     };
-    let SavedDetails::Agent(mut agent) = saved.details else {
+    let SavedDetails::Agent(mut agent) = saved.details.clone() else {
         return Ok((false, FollowUps::default()));
     };
     if saved.claim.is_some() || saved.stage == SavedStage::LastSession {
@@ -137,13 +147,13 @@ pub fn keep_as_last_session(tx: &Write<'_>, execution: &ExecutionId) -> Result<(
     agent.waiting = None;
     agent.environment.clear();
     agent.for_load = false;
-    let record = Json::<SavedWorkRecord>::new(SavedDetails::Agent(agent));
-    update(tx, execution, Restorer::User, &record)?;
-    let from = [SavedStage::Stopping, SavedStage::Stopped];
-    moved(
-        SavedLifecycle::transition(tx, execution, &from, SavedStage::LastSession)?,
-        execution,
-    )?;
+    let kept = StoredSaved {
+        stage: SavedStage::LastSession,
+        restorer: Restorer::User,
+        details: SavedDetails::Agent(agent),
+        ..saved
+    };
+    update(tx, kept);
     Ok((true, FollowUps::wake(Wake::Agents)))
 }
 
@@ -154,16 +164,16 @@ fn change_agent(
     execution: &ExecutionId,
     change: impl FnOnce(&mut AgentDetails) -> bool,
 ) -> Result<FollowUps> {
-    let Some(saved) = read(tx, execution)? else {
+    let Some(saved) = read(&tx.state(), execution).cloned() else {
         return Ok(FollowUps::default());
     };
-    let SavedDetails::Agent(mut agent) = saved.details else {
+    let SavedDetails::Agent(mut agent) = saved.details.clone() else {
         return Ok(FollowUps::default());
     };
     if !change(&mut agent) {
         return Ok(FollowUps::default());
     }
-    let record = Json::<SavedWorkRecord>::new(SavedDetails::Agent(agent));
-    update(tx, execution, saved.restorer, &record)?;
+    let details = SavedDetails::Agent(agent);
+    update(tx, StoredSaved { details, ..saved });
     Ok(FollowUps::wake(Wake::Agents))
 }

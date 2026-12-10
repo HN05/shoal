@@ -63,7 +63,7 @@ impl Spaces {
                         .executions()
                         .running_agents(db, &guarded)?
                         .is_empty()
-                    || !records.saved().of_space(db, &guarded)?.is_empty();
+                    || !records.saved().of_space(db.state(), &guarded).is_empty();
                 anyhow::ensure!(
                     !started,
                     "an agent of space {guarded} was started since its recording was cut off; the space stays"

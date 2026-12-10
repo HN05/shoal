@@ -5,7 +5,7 @@ use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::executions::{Record, TrackedAgent};
 use shoal_protocol::state::AgentState;
 use shoal_protocol::time::UnixTime;
-use shoal_store::test_support::{migrated_with, seeds, write};
+use shoal_store::test_support::{migrated_with, seeds, write, write_with};
 
 use super::*;
 use crate::execution::recovery::{RecordExt as _, SavedKind};
@@ -56,7 +56,7 @@ fn a_space_lists_its_stopped_agents_then_last_sessions_then_commands() -> Result
     let (s, e) = key("c");
     let _ = save_agent(&tx, (s, &e), record(Stage::Stopping, None), None, at(4))?;
 
-    let listed = of_space(&tx, &space)?;
+    let listed = of_space(&tx.state(), &space);
     assert_eq!(
         kinds(&listed),
         [
@@ -66,7 +66,7 @@ fn a_space_lists_its_stopped_agents_then_last_sessions_then_commands() -> Result
             ("command", SavedKind::Command),
         ]
     );
-    assert_eq!(by_space(&tx)?.get(&space), Some(&listed));
+    assert_eq!(by_space(&tx.state()).get(&space), Some(&listed));
     Ok(())
 }
 
@@ -87,7 +87,7 @@ fn a_later_save_keeps_what_the_first_named_and_the_stage_it_reached() -> Result<
     let _ = save_agent(&tx, key, record(Stage::Stopped, None), None, at(2))?;
     let _ = save_agent(&tx, key, record(Stage::Stopping, None), None, at(3))?;
 
-    let (_, entry) = of_execution(&tx, &execution)?.unwrap();
+    let (_, entry) = of_execution(&tx.state(), &execution).unwrap();
     let saved = stopped(&entry);
     assert_eq!(saved.stage, Some(Stage::Stopped));
     assert_eq!(saved.cause, Some(memory()));
@@ -109,17 +109,17 @@ fn what_restores_an_agent_follows_the_last_save_that_names_it() -> Result<()> {
     let queue = Some(Restore::Queue(environment.clone()));
     let _ = save_agent(&tx, key, record(Stage::Stopped, None), queue, at(1))?;
     assert_eq!(
-        restore_requests(&tx, &space)?,
+        restore_requests(&tx.state(), &space),
         [(execution.clone(), environment)]
     );
 
     // A save that names no restorer keeps the one before.
     let _ = save_agent(&tx, key, record(Stage::Stopped, None), None, at(2))?;
-    assert_eq!(restore_requests(&tx, &space)?.len(), 1);
+    assert_eq!(restore_requests(&tx.state(), &space).len(), 1);
 
     let _ = clear_restore_request(&tx, &execution)?;
-    assert!(restore_requests(&tx, &space)?.is_empty());
-    let (_, entry) = of_execution(&tx, &execution)?.unwrap();
+    assert!(restore_requests(&tx.state(), &space).is_empty());
+    let (_, entry) = of_execution(&tx.state(), &execution).unwrap();
     assert_eq!(entry.restorer, Restorer::User);
     Ok(())
 }
@@ -137,7 +137,7 @@ fn a_stopped_agent_kept_as_a_last_session_keeps_its_stop() -> Result<()> {
     let (kept, _) = keep_as_last_session(&tx, &execution)?;
 
     assert!(kept);
-    let (_, entry) = of_execution(&tx, &execution)?.unwrap();
+    let (_, entry) = of_execution(&tx.state(), &execution).unwrap();
     let SavedValue::LastSession(last) = entry.value else {
         panic!("a last session: {entry:?}");
     };
@@ -172,7 +172,7 @@ fn only_a_stop_that_never_reached_its_agent_is_undelivered() -> Result<()> {
     assert!(discard_undelivered(&tx, &stopping)?.0);
     assert!(!discard_undelivered(&tx, &stopped)?.0);
     assert_eq!(
-        kinds(&of_space(&tx, &space)?),
+        kinds(&of_space(&tx.state(), &space)),
         [("stopped", SavedKind::Stopped)]
     );
     Ok(())
@@ -197,10 +197,10 @@ fn a_pause_the_daemon_never_heard_moves_only_a_stopping_record() -> Result<()> {
 
     assert!(paused_unheard(&tx, &stopping)?.0);
     assert!(!paused_unheard(&tx, &last)?.0);
-    let (_, entry) = of_execution(&tx, &stopping)?.expect("the record stays");
+    let (_, entry) = of_execution(&tx.state(), &stopping).expect("the record stays");
     assert_eq!(stopped(&entry).stage, Some(Stage::Stopped));
     assert_eq!(
-        kinds(&of_space(&tx, &space)?),
+        kinds(&of_space(&tx.state(), &space)),
         [
             ("stopping", SavedKind::Stopped),
             ("last", SavedKind::LastSession)
@@ -212,7 +212,7 @@ fn a_pause_the_daemon_never_heard_moves_only_a_stopping_record() -> Result<()> {
 #[test]
 fn a_claimed_agent_refuses_another_claim_and_changes_until_released() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let tx = write(&mut db)?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
     let space = SpaceId::from("space");
     seeds::bare_space(&tx, &space)?;
     let execution = ExecutionId::from("execution");
@@ -231,9 +231,11 @@ fn a_claimed_agent_refuses_another_claim_and_changes_until_released() -> Result<
     assert!(change_permission(&tx, &execution, &change).is_err());
     assert!(!keep_as_last_session(&tx, &execution)?.0);
 
-    // Releasing the claim clears it from the row.
-    let held = claim_of(&tx, &execution)?.expect("the claim the restore took");
+    // Releasing the claim clears it from the record as its write commits.
+    let held = claim_of(&tx.state(), &execution).expect("the claim the restore took");
     let _ = shoal_daemon_base::claims::records::release(&tx, held)?;
+    tx.commit()?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
     assert!(claim(&tx, &run, &execution).is_ok());
     Ok(())
 }
@@ -256,7 +258,7 @@ fn forgetting_a_claimed_agent_releases_its_claim() -> Result<()> {
 
     let _ = forget(&tx, &space, std::slice::from_ref(&execution))?;
 
-    assert!(of_space(&tx, &space)?.is_empty());
+    assert!(of_space(&tx.state(), &space).is_empty());
     assert!(!shoal_store::exists(&tx, "SELECT 1 FROM claims", [])?);
     Ok(())
 }
@@ -279,11 +281,11 @@ fn a_request_naming_one_space_leaves_what_another_saved() -> Result<()> {
     let _ = claim(&tx, &DaemonRun::new(), &theirs)?;
     let named = std::slice::from_ref(&theirs);
 
-    assert_eq!(claims_in(&tx, &space, named)?, []);
-    assert!(of_execution_in(&tx, &space, &theirs)?.is_none());
+    assert_eq!(claims_in(&tx.state(), &space, named), []);
+    assert!(of_execution_in(&tx.state(), &space, &theirs).is_none());
     let _ = forget(&tx, &space, named)?;
 
-    let kept = of_space(&tx, &other)?;
+    let kept = of_space(&tx.state(), &other);
     assert_eq!(kinds(&kept), [("theirs", SavedKind::Stopped)]);
     assert!(kept[0].claimed);
     Ok(())
@@ -292,7 +294,7 @@ fn a_request_naming_one_space_leaves_what_another_saved() -> Result<()> {
 #[test]
 fn a_removed_space_takes_what_it_saved_with_it() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let tx = write(&mut db)?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
     let space = SpaceId::from("space");
     seeds::bare_space(&tx, &space)?;
     let execution = ExecutionId::from("a");
@@ -305,8 +307,10 @@ fn a_removed_space_takes_what_it_saved_with_it() -> Result<()> {
     )?;
 
     tx.execute("DELETE FROM spaces WHERE id=?1", [&space])?;
+    tx.commit()?;
 
-    assert!(by_space(&tx)?.is_empty());
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
+    assert!(by_space(&tx.state()).is_empty());
     Ok(())
 }
 
@@ -325,14 +329,14 @@ fn a_space_the_store_lacks_saves_nothing() -> Result<()> {
     )?;
 
     assert_eq!(follow_ups, FollowUps::default());
-    assert!(by_space(&tx)?.is_empty());
+    assert!(by_space(&tx.state()).is_empty());
     Ok(())
 }
 
 #[test]
 fn an_execution_that_goes_releases_the_claim_its_restore_held() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let tx = write(&mut db)?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
     let space = SpaceId::from("space");
     seeds::bare_space(&tx, &space)?;
     let execution = ExecutionId::from("execution");
@@ -346,9 +350,11 @@ fn an_execution_that_goes_releases_the_claim_its_restore_held() -> Result<()> {
     let _ = claim(&tx, &DaemonRun::new(), &execution)?;
 
     let _ = release_with_execution(&tx, &execution)?;
+    tx.commit()?;
 
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
     // The saved agent stays for `shoal resume`, unclaimed.
-    let kept = of_space(&tx, &space)?;
+    let kept = of_space(&tx.state(), &space);
     assert_eq!(kinds(&kept), [("execution", SavedKind::Stopped)]);
     assert!(!kept[0].claimed);
     Ok(())
@@ -373,31 +379,31 @@ fn a_start_takes_only_what_a_restore_holds() -> Result<()> {
     let _ = claim(&tx, &DaemonRun::new(), &claimed)?;
 
     let named = [claimed.clone(), unclaimed.clone()];
-    let held = restored_by_start(&tx, &space, &named, (None, false))?;
+    let held = restored_by_start(&tx.read(), &space, &named, (None, false))?;
     assert_eq!(held, std::slice::from_ref(&claimed));
     // A start whose caller may restore the space takes what no claim holds,
     // as once a daemon restart released its resume's claim, while its
     // permissions are the ones the start runs with.
     let same = PermissionsConfig::default();
     assert_eq!(
-        restored_by_start(&tx, &space, &named, (Some(&same), true))?,
+        restored_by_start(&tx.read(), &space, &named, (Some(&same), true))?,
         [claimed, unclaimed.clone()]
     );
     let change = PermissionChange::assigned("push=direct")?;
     let _ = change_permission(&tx, &unclaimed, &change)?;
-    assert!(restored_by_start(&tx, &space, &named, (Some(&same), true)).is_err());
+    assert!(restored_by_start(&tx.read(), &space, &named, (Some(&same), true)).is_err());
     // A claimed one is checked too, as another resume may have claimed it
     // after the change.
     let claimed_again = [unclaimed.clone()];
     let _ = claim(&tx, &DaemonRun::new(), &unclaimed)?;
-    assert!(restored_by_start(&tx, &space, &claimed_again, (Some(&same), false)).is_err());
+    assert!(restored_by_start(&tx.read(), &space, &claimed_again, (Some(&same), false)).is_err());
     Ok(())
 }
 
 #[test]
 fn a_claim_its_space_s_removal_left_gives_way_to_the_next() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
-    let tx = write(&mut db)?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
     let space = SpaceId::from("space");
     seeds::bare_space(&tx, &space)?;
     let execution = ExecutionId::from("execution");
@@ -412,12 +418,43 @@ fn a_claim_its_space_s_removal_left_gives_way_to_the_next() -> Result<()> {
     };
     let _ = save(&tx)?;
     let _ = claim(&tx, &DaemonRun::new(), &execution)?;
-    // The space goes with its rows, then a restore of it saves the agent
+    // The space goes with its records, then a restore of it saves the agent
     // again under its execution.
     tx.execute("DELETE FROM spaces WHERE id=?1", [&space])?;
+    tx.commit()?;
+    let tx = write_with(&mut db, crate::migrations::TESTED)?;
     seeds::bare_space(&tx, &space)?;
     let _ = save(&tx)?;
 
     assert!(claim(&tx, &DaemonRun::new(), &execution)?.claimed);
     Ok(())
+}
+
+/// What executions saved, as their records keep them: each kind of detail
+/// at the stage and restorer its migration sample's row gives it, and one
+/// a claim restores while its stop has yet to reach the agent.
+pub(crate) fn samples() -> Vec<StoredSaved> {
+    let details = crate::saved_agents::stored::tests::samples();
+    let mut samples: Vec<StoredSaved> = (details.into_iter().enumerate())
+        .map(|(at, details)| {
+            let (stage, restorer) = match at {
+                0 => (SavedStage::Stopped, Restorer::Queue),
+                1 => (SavedStage::LastSession, Restorer::User),
+                2 | 3 => (SavedStage::Stopped, Restorer::Wrapper),
+                4 => (SavedStage::Command, Restorer::User),
+                _ => (SavedStage::Stopped, Restorer::User),
+            };
+            let saved = (&SpaceId::from("space"), &format!("saved-{at}").into());
+            StoredSaved::new(saved, stage, restorer, details)
+        })
+        .collect();
+    let claimed = StoredSaved {
+        execution_id: format!("saved-{}", samples.len()).into(),
+        stage: SavedStage::Stopping,
+        claim: Some(7),
+        restorer: Restorer::User,
+        ..samples[0].clone()
+    };
+    samples.push(claimed);
+    samples
 }

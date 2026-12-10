@@ -4,7 +4,7 @@ use shoal_protocol::executions::TrackedAgent;
 
 /// Saved work as its rows keep it: an agent with the fields a stop saves,
 /// a last session, a command, and an agent of each cause.
-pub(super) fn samples() -> Vec<SavedDetails> {
+pub(crate) fn samples() -> Vec<SavedDetails> {
     let samples = serde_json::json!([
         {
             "kind": "agent",

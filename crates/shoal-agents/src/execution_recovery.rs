@@ -266,7 +266,7 @@ impl Resumes<'_> {
         agents.release_abandoned_claims().await;
         let claimed = (agents.store)
             .write(move |tx| {
-                if crate::saved_agents::rows::of_execution(tx, &execution)?.is_none() {
+                if crate::saved_agents::rows::of_execution(&tx.state(), &execution).is_none() {
                     return Ok(None);
                 }
                 crate::saved_agents::rows::claim(tx, &run, &execution).map(Some)

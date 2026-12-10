@@ -259,15 +259,19 @@ impl Fixture {
         (output, fs::read_to_string(&rows).unwrap_or_default())
     }
 
-    pub(crate) fn save_stopped_command(&self, workspace: &Value) {
+    pub(crate) fn save_stopped_command(&mut self, workspace: &Value) {
         let space = workspace["id"].as_str().unwrap();
-        shoal_agents::saved_agents::seeds::command_into(
-            &mut self.database(),
-            &space.into(),
-            &format!("saved-{space}").into(),
-            &["true"],
-        )
-        .unwrap();
+        let mut db = self.database();
+        self.restart_after(|| {
+            shoal_agents::saved_agents::seeds::command_into(
+                &mut db,
+                &space.into(),
+                // An execution saves in one space only.
+                &format!("saved-{space}").into(),
+                &["true"],
+            )
+            .unwrap();
+        });
     }
 
     /// Interactive commands open pickers for whatever agents and fzf they find,

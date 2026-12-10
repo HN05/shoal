@@ -8,11 +8,15 @@
     "environment": {
       "HERDR_ENV": "1"
     },
+    "execution_id": "saved-0",
     "for_load": true,
     "kind": "agent",
     "mode": "worker",
+    "restorer": "queue",
     "saved_at": 1700000000,
     "session": "s1",
+    "space_id": "space",
+    "stage": "stopped",
     "turn": "idle"
   },
   {
@@ -21,6 +25,7 @@
     "copied": {
       "earlier_files": true
     },
+    "execution_id": "saved-1",
     "exited": true,
     "handoff": {
       "note": "note",
@@ -32,13 +37,17 @@
       "effort": "high",
       "model": "m1"
     },
-    "saved_at": 1700000100
+    "restorer": "user",
+    "saved_at": 1700000100,
+    "space_id": "space",
+    "stage": "last_session"
   },
   {
     "agent": "claude",
     "copied": {
       "held_elsewhere": true
     },
+    "execution_id": "saved-2",
     "kind": "agent",
     "mode": "worker",
     "model": {
@@ -59,7 +68,10 @@
       "owned": true,
       "place": "demo"
     },
+    "restorer": "wrapper",
     "saved_at": 1700000150,
+    "space_id": "space",
+    "stage": "stopped",
     "turn": "working",
     "waiting": {
       "birth": "Sat Nov 28 10:00:00 2026",
@@ -73,6 +85,7 @@
   {
     "agent": "claude",
     "copied": {},
+    "execution_id": "saved-3",
     "handoff": {
       "told": "Carry on"
     },
@@ -81,7 +94,10 @@
     "model": {
       "effort": "low"
     },
+    "restorer": "wrapper",
     "saved_at": 1700000160,
+    "space_id": "space",
+    "stage": "stopped",
     "turn": "waiting",
     "waiting": {
       "birth": "Sat Nov 28 10:00:01 2026",
@@ -93,11 +109,16 @@
       "make",
       "test"
     ],
+    "execution_id": "saved-4",
     "kind": "command",
-    "saved_at": 1700000200
+    "restorer": "user",
+    "saved_at": 1700000200,
+    "space_id": "space",
+    "stage": "command"
   },
   {
     "agent": "claude",
+    "execution_id": "saved-5",
     "kind": "agent",
     "mode": "worker",
     "narrowing": {
@@ -120,10 +141,14 @@
       "triggers": "deny",
       "user_holds": "propose"
     },
-    "saved_at": 1700000250
+    "restorer": "user",
+    "saved_at": 1700000250,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
+    "execution_id": "saved-6",
     "kind": "agent",
     "mode": "worker",
     "narrowing": {
@@ -134,10 +159,14 @@
       "merge": "propose",
       "push": "gate"
     },
-    "saved_at": 1700000250
+    "restorer": "user",
+    "saved_at": 1700000250,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
+    "execution_id": "saved-7",
     "kind": "agent",
     "mode": "worker",
     "narrowing": {
@@ -145,108 +174,155 @@
       "pr_open": "direct",
       "push": "direct"
     },
-    "saved_at": 1700000250
+    "restorer": "user",
+    "saved_at": 1700000250,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
+    "execution_id": "saved-8",
     "kind": "agent",
     "mode": "worker",
     "narrowing": {
       "issue_other_repositories": "propose",
       "push": "propose"
     },
-    "saved_at": 1700000250
+    "restorer": "user",
+    "saved_at": 1700000250,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
+    "execution_id": "saved-9",
     "kind": "agent",
     "mode": "worker",
     "narrowing": {
       "merge": "deny",
       "pr_open": "gate"
     },
-    "saved_at": 1700000250
+    "restorer": "user",
+    "saved_at": 1700000250,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
+    "execution_id": "saved-10",
     "kind": "agent",
     "mode": "worker",
     "origin": {
       "host": "rex"
     },
-    "saved_at": 1700000250
+    "restorer": "user",
+    "saved_at": 1700000250,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
+    "execution_id": "saved-11",
     "kind": "agent",
     "mode": "worker",
     "origin": {
       "host": "tmux"
     },
-    "saved_at": 1700000250
+    "restorer": "user",
+    "saved_at": 1700000250,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
+    "execution_id": "saved-12",
     "kind": "agent",
     "mode": "worker",
     "origin": {
       "host": "zellij"
     },
-    "saved_at": 1700000250
+    "restorer": "user",
+    "saved_at": 1700000250,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
+    "execution_id": "saved-13",
     "kind": "agent",
     "mode": "worker",
     "origin": {
       "host": "terminal"
     },
-    "saved_at": 1700000250
+    "restorer": "user",
+    "saved_at": 1700000250,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "idle_sleep"
     },
+    "execution_id": "saved-14",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "making_room"
     },
+    "execution_id": "saved-15",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "blocked"
     },
+    "execution_id": "saved-16",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "rate_limited"
     },
+    "execution_id": "saved-17",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "turn_retry"
     },
+    "execution_id": "saved-18",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
@@ -254,9 +330,13 @@
       "kind": "pressure",
       "load": "memory"
     },
+    "execution_id": "saved-19",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
@@ -264,9 +344,13 @@
       "kind": "pressure",
       "load": "cpu"
     },
+    "execution_id": "saved-20",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
@@ -277,18 +361,26 @@
       "resume_gib": 5,
       "stop_gib": 2
     },
+    "execution_id": "saved-21",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "restart"
     },
+    "execution_id": "saved-22",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
@@ -299,144 +391,208 @@
       },
       "kind": "unrecorded"
     },
+    "execution_id": "saved-23",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "user_stop"
     },
+    "execution_id": "saved-24",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "restore_cancelled"
     },
+    "execution_id": "saved-25",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "moving"
     },
+    "execution_id": "saved-26",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "taken_over"
     },
+    "execution_id": "saved-27",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "repair"
     },
+    "execution_id": "saved-28",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "conversion"
     },
+    "execution_id": "saved-29",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "handoff"
     },
+    "execution_id": "saved-30",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "removal"
     },
+    "execution_id": "saved-31",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "shutdown"
     },
+    "execution_id": "saved-32",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "daemon_stop"
     },
+    "execution_id": "saved-33",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "walked_away"
     },
+    "execution_id": "saved-34",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "machine_sleep"
     },
+    "execution_id": "saved-35",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "machine_pause"
     },
+    "execution_id": "saved-36",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "machine_down"
     },
+    "execution_id": "saved-37",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "unreported"
     },
+    "execution_id": "saved-38",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
@@ -445,9 +601,13 @@
       "reached": "wrapper",
       "signal": "SIGHUP"
     },
+    "execution_id": "saved-39",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
@@ -456,9 +616,13 @@
       "reached": "agent",
       "signal": "SIGTERM"
     },
+    "execution_id": "saved-40",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
@@ -467,18 +631,26 @@
       "reached": "agent",
       "signal": "SIGKILL"
     },
+    "execution_id": "saved-41",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "oom_kill"
     },
+    "execution_id": "saved-42",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
@@ -486,18 +658,26 @@
       "error": "execution run-1 is unknown",
       "kind": "refused"
     },
+    "execution_id": "saved-43",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "recovery_disabled"
     },
+    "execution_id": "saved-44",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
@@ -505,36 +685,52 @@
       "error": "the session is gone",
       "kind": "restore_failed"
     },
+    "execution_id": "saved-45",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "work_done"
     },
+    "execution_id": "saved-46",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "restarts_elsewhere"
     },
+    "execution_id": "saved-47",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "demo_stop"
     },
+    "execution_id": "saved-48",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
@@ -542,27 +738,39 @@
       "kind": "demo_replaced",
       "name": "web"
     },
+    "execution_id": "saved-49",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "job_run_finished"
     },
+    "execution_id": "saved-50",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "job_untaken"
     },
+    "execution_id": "saved-51",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
@@ -572,17 +780,46 @@
       },
       "kind": "job_rerun"
     },
+    "execution_id": "saved-52",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
   },
   {
     "agent": "claude",
     "cause": {
       "kind": "unknown"
     },
+    "execution_id": "saved-53",
     "kind": "agent",
     "mode": "worker",
-    "saved_at": 1700000300
+    "restorer": "user",
+    "saved_at": 1700000300,
+    "space_id": "space",
+    "stage": "stopped"
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "pressure",
+      "load": "memory"
+    },
+    "claim": 7,
+    "environment": {
+      "HERDR_ENV": "1"
+    },
+    "execution_id": "saved-54",
+    "for_load": true,
+    "kind": "agent",
+    "mode": "worker",
+    "restorer": "user",
+    "saved_at": 1700000000,
+    "session": "s1",
+    "space_id": "space",
+    "stage": "stopping",
+    "turn": "idle"
   }
 ]

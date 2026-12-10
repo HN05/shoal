@@ -146,7 +146,7 @@ async fn record_child(
             crate::executions::record_child(tx, &*records, &execution, identity, group_id)?;
             let named = restored_from.len();
             let restored_from = rows::restored_by_start(
-                tx,
+                &tx.read(),
                 &space,
                 &restored_from,
                 (takes.narrowing.as_ref(), takes.unclaimed),

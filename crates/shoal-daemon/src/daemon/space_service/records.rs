@@ -283,24 +283,24 @@ impl QueueRecords for SpaceRecords {
 }
 
 impl SavedRecords for SpaceRecords {
-    fn of_space(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<SavedEntry>> {
-        shoal_agents::saved_agents::rows::of_space(db, id)
+    fn of_space(&self, state: &State, id: &SpaceId) -> Vec<SavedEntry> {
+        shoal_agents::saved_agents::rows::of_space(state, id)
     }
 
-    fn of_spaces(&self, db: &Read<'_>, among: &Among) -> Result<HashMap<SpaceId, Vec<SavedEntry>>> {
-        shoal_agents::saved_agents::rows::of_spaces(db, among)
+    fn of_spaces(&self, state: &State, among: &Among) -> HashMap<SpaceId, Vec<SavedEntry>> {
+        shoal_agents::saved_agents::rows::of_spaces(state, among)
     }
 
-    fn by_space(&self, db: &Read<'_>) -> Result<HashMap<SpaceId, Vec<SavedEntry>>> {
-        shoal_agents::saved_agents::rows::by_space(db)
+    fn by_space(&self, state: &State) -> HashMap<SpaceId, Vec<SavedEntry>> {
+        shoal_agents::saved_agents::rows::by_space(state)
     }
 
-    fn continued(&self, db: &Read<'_>, execution: &ExecutionId) -> Result<Carried> {
-        shoal_agents::saved_agents::sessions::continued(db, execution)
+    fn continued(&self, state: &State, execution: &ExecutionId) -> Carried {
+        shoal_agents::saved_agents::sessions::continued(state, execution)
     }
 
-    fn running_sessions(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<AgentSessionId>> {
-        shoal_agents::saved_agents::sessions::of_space(db, id)
+    fn running_sessions(&self, state: &State, id: &SpaceId) -> Vec<AgentSessionId> {
+        shoal_agents::saved_agents::sessions::of_space(state, id)
     }
 }
 

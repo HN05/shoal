@@ -6,11 +6,9 @@
 [owners]
 shoal-agents = [
     "agent_queue",
-    "agent_sessions",
     "executions",
     "queue_entries",
     "queue_waits",
-    "saved_work",
     "space_agent_state",
     "space_turn_retries",
 ]

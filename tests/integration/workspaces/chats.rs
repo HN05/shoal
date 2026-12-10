@@ -173,7 +173,7 @@ fn a_resume_takes_saved_chats_and_workspaces_together() {
         fixture.restart();
         chat["id"].as_str().unwrap().to_owned()
     };
-    let stop_agent = |fixture: &Fixture, workspace: &Value| {
+    let stop_agent = |fixture: &mut Fixture, workspace: &Value| {
         fixture.save_agent(
             workspace["id"].as_str().unwrap(),
             "worker-agent",
@@ -190,18 +190,18 @@ fn a_resume_takes_saved_chats_and_workspaces_together() {
     };
     let chat = save_chat(&mut fixture);
     let worker = fixture.add("worker");
-    stop_agent(&fixture, &worker);
+    stop_agent(&mut fixture, &worker);
     let discarded = fixture.ok(&["restore", &chat, &fixture.id("worker"), "--discard-agent"]);
     discarded_both(&fixture, &chat, &discarded);
     let chat = save_chat(&mut fixture);
-    stop_agent(&fixture, &worker);
+    stop_agent(&mut fixture, &worker);
     discarded_both(
         &fixture,
         &chat,
         &fixture.ok(&["restore", "--all", "--discard-agent"]),
     );
     let chat = save_chat(&mut fixture);
-    stop_agent(&fixture, &worker);
+    stop_agent(&mut fixture, &worker);
     let both = format!("{chat} {}", worker["id"].as_str().unwrap());
     let (output, rows) = fixture.pick(&["restore", "--discard-agent"], &both, "");
     assert!(output.status.success(), "{}", printed(&output));
@@ -2476,7 +2476,7 @@ fn a_chats_failed_launch_resumes_with_shoal_resume() {
 
 #[test]
 fn discarding_a_chats_agent_drops_its_failed_launch() {
-    let fixture = failed_chat_launch();
+    let mut fixture = failed_chat_launch();
     let chats = fixture.ok(&["list", "--chats"]);
     let chat = chats[0]["id"].as_str().unwrap().to_owned();
     fixture.save_stopped_command(&chats[0]);

@@ -31,14 +31,20 @@ fn a_reported_session_replaces_the_one_carried_until_it_ends() -> Result<()> {
         ..Carried::default()
     };
     carry(&tx, key, carried.clone())?;
-    assert_eq!(continued(&tx, &execution)?, carried);
+    assert_eq!(continued(&tx.state(), &execution), carried);
 
     assert!(report(&tx, key, &"reported".into())?);
     assert!(!report(&tx, key, &"reported".into())?);
-    assert_eq!(continued(&tx, &execution)?.session, Some("reported".into()));
-    assert_eq!(of_space(&tx, &space)?, [AgentSessionId::from("reported")]);
+    assert_eq!(
+        continued(&tx.state(), &execution).session,
+        Some("reported".into())
+    );
+    assert_eq!(
+        of_space(&tx.state(), &space),
+        [AgentSessionId::from("reported")]
+    );
 
-    forget(&tx, &execution)?;
-    assert_eq!(continued(&tx, &execution)?, Carried::default());
+    forget(&tx, &execution);
+    assert_eq!(continued(&tx.state(), &execution), Carried::default());
     Ok(())
 }

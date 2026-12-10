@@ -55,6 +55,9 @@
       },
       "type": "object"
     },
+    "ExecutionId": {
+      "type": "string"
+    },
     "HandoffBrief": {
       "properties": {
         "note": {
@@ -71,6 +74,9 @@
         "told"
       ],
       "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -85,6 +91,9 @@
         }
       ]
     },
+    "execution_id": {
+      "$ref": "#/$defs/ExecutionId"
+    },
     "reported": {
       "anyOf": [
         {
@@ -94,8 +103,15 @@
           "type": "null"
         }
       ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
     }
   },
-  "title": "SessionDetails",
+  "required": [
+    "execution_id",
+    "space_id"
+  ],
+  "title": "StoredSession",
   "type": "object"
 }

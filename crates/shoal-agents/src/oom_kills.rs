@@ -246,7 +246,7 @@ pub(crate) fn count_saved_kill(
     space: &SpaceId,
     execution: &ExecutionId,
 ) -> Result<bool> {
-    let saved = crate::saved_agents::rows::of_execution_in(tx, space, execution)?;
+    let saved = crate::saved_agents::rows::of_execution_in(&tx.state(), space, execution);
     let killed = saved.is_some_and(|entry| match entry.value {
         recovery::SavedValue::Stopped(record) => record.cause == Some(EndCause::OomKill),
         _ => false,

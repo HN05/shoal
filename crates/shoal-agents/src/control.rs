@@ -228,7 +228,7 @@ pub fn end_agent_session(
     use crate::saved_agents::{rows, sessions};
     let mut follow_ups = FollowUps::default();
     if session == Session::KeepLast {
-        let carried = sessions::continued(tx, execution)?;
+        let carried = sessions::continued(&tx.state(), execution);
         let last = crate::execution::recovery::LastSession {
             execution: execution.clone(),
             agent: agent.name.normalized(),
@@ -246,7 +246,7 @@ pub fn end_agent_session(
         };
         follow_ups = rows::save_last_session(tx, space, last, crate::time::UnixTime::now())?;
     }
-    sessions::forget(tx, execution)?;
+    sessions::forget(tx, execution);
     Ok(follow_ups)
 }
 

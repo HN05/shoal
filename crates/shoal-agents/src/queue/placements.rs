@@ -1,11 +1,13 @@
 //! Where the pooled starts this machine claimed stand, which its claims
 //! settle by; `docs/design/hub.md#the-pool` says why.
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::params;
 
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::{Read, State};
 
 use crate::Agents;
+use crate::execution::recovery::SavedKind;
 use crate::state::QueueKind;
 
 /// Where the pooled start of a space stands on this machine.
@@ -28,7 +30,7 @@ impl Agents {
     }
 }
 
-fn pooled_start(db: &Connection, space: &SpaceId) -> Result<Option<PooledStart>> {
+fn pooled_start(db: &Read<'_>, space: &SpaceId) -> Result<Option<PooledStart>> {
     if shoal_store::spaces::facts(db, space)?.is_none() {
         return Ok(None);
     }
@@ -43,7 +45,7 @@ fn pooled_start(db: &Connection, space: &SpaceId) -> Result<Option<PooledStart>>
     // Its setup runs as an execution too, before any agent starts.
     let executions = shoal_store::executions(db, space)?;
     let running = executions.iter().any(|execution| execution.agent.is_some());
-    Ok(Some(match running || agent_saved(db, space)? {
+    Ok(Some(match running || agent_saved(db.state(), space) {
         true => PooledStart::Started,
         false => PooledStart::Unqueued,
     }))
@@ -51,16 +53,8 @@ fn pooled_start(db: &Connection, space: &SpaceId) -> Result<Option<PooledStart>>
 
 /// Whether an agent of `space` ran and a stop saved it, or it left its last
 /// session, as once its execution went.
-fn agent_saved(db: &Connection, space: &SpaceId) -> Result<bool> {
-    let saved = shoal_store::exists(
-        db,
-        "SELECT 1 FROM saved_work WHERE space_id=?1 AND stage!='command'",
-        [space],
-    )?;
-    Ok(saved
-        || shoal_store::exists(
-            db,
-            "SELECT 1 FROM agent_sessions WHERE space_id=?1",
-            [space],
-        )?)
+fn agent_saved(state: &State, space: &SpaceId) -> bool {
+    let saved = crate::saved_agents::rows::of_space(state, space);
+    (saved.iter()).any(|entry| entry.kind() != SavedKind::Command)
+        || !crate::saved_agents::sessions::of_space(state, space).is_empty()
 }

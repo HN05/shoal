@@ -133,7 +133,7 @@ fn restore_refuses_focus_without_one_agent_before_reopening() {
 
 #[test]
 fn restore_refuses_a_live_space_and_keeps_its_stopped_work() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     let stopped = fixture.add("stopped");
     fixture.save_stopped_command(&stopped);
     let refused = fixture.run(&["restore", &fixture.id("stopped")]);
@@ -147,7 +147,7 @@ fn restore_refuses_a_live_space_and_keeps_its_stopped_work() {
 
 #[test]
 fn discarding_one_execution_of_several_spaces_is_refused_before_anything_goes() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     let (first, second) = (fixture.add("first"), fixture.add("second"));
     fixture.save_stopped_command(&first);
     fixture.save_stopped_command(&second);
@@ -168,7 +168,7 @@ fn discarding_one_execution_of_several_spaces_is_refused_before_anything_goes() 
 
 #[test]
 fn without_a_terminal_resume_lists_stopped_spaces_and_restore_removed_ones() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     let stopped = fixture.add("stopped");
     fixture.add("gone");
     fixture.ok(&["rm", "--wait", &fixture.id("gone"), "--yes"]);

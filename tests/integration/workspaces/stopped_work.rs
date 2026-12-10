@@ -93,7 +93,7 @@ impl Stopped {
         stopped
     }
 
-    fn save_record(&self, fixture: &Fixture, execution: &str, reason: &str) {
+    fn save_record(&self, fixture: &mut Fixture, execution: &str, reason: &str) {
         let record = serde_json::json!({
             "agent": "claude", "stop_reason": reason, "stage": "stopped", "mode": "worker",
         });
@@ -205,13 +205,13 @@ fn stop_saves_agents_and_commands_preserving_work_and_leases() {
 
 #[test]
 fn a_restored_stopped_agent_is_told_the_commands_stopped_with_it() {
-    let fixture = Fixture::with_config(Some(AGENT));
+    let mut fixture = Fixture::with_config(Some(AGENT));
     let workspace = Stopped::new(&fixture, "stopped");
     let agent = workspace.start_agent(&fixture);
     let command = workspace.start_command(&fixture);
     let execution = workspace.agent_execution(&fixture);
     workspace.stop(&fixture, vec![agent, command]);
-    workspace.save_record(&fixture, &execution, "the Shoal daemon is stopping");
+    workspace.save_record(&mut fixture, &execution, "the Shoal daemon is stopping");
     assert_eq!(
         (
             workspace.saved(&fixture, SavedKind::Stopped).len(),
@@ -311,16 +311,16 @@ fn resume_continues_an_agent_that_exited_on_its_own() {
 
 #[test]
 fn discarding_clears_pending_recovery_without_launching_an_agent() {
-    let fixture = Fixture::with_config(Some(AGENT));
+    let mut fixture = Fixture::with_config(Some(AGENT));
     let workspace = Stopped::new(&fixture, "stopped");
     let agent = workspace.start_agent(&fixture);
     let execution = workspace.agent_execution(&fixture);
-    workspace.save_record(&fixture, &execution, "test memory pressure");
+    workspace.save_record(&mut fixture, &execution, "test memory pressure");
     assert!(!workspace.discard(&fixture).status.success());
     assert!(workspace.has_record(&fixture, &execution));
     fixture.forget_saved(&execution);
     workspace.stop(&fixture, vec![agent]);
-    workspace.save_record(&fixture, &execution, "test memory pressure");
+    workspace.save_record(&mut fixture, &execution, "test memory pressure");
     fs::write(
         workspace.path.join(".shoal.toml"),
         "[agents.claude]\nresume_command = ['./missing', '{diff_base}']\n",
@@ -336,12 +336,12 @@ fn discarding_clears_pending_recovery_without_launching_an_agent() {
 
 #[test]
 fn manual_resume_consumes_the_record_on_start_even_if_other_commands_run_or_restore_fails() {
-    let fixture = Fixture::with_config(Some(AGENT));
+    let mut fixture = Fixture::with_config(Some(AGENT));
     let workspace = Stopped::new(&fixture, "stopped");
     let agent = workspace.start_agent(&fixture);
     let execution = workspace.agent_execution(&fixture);
     workspace.stop(&fixture, vec![agent]);
-    workspace.save_record(&fixture, &execution, "test memory pressure");
+    workspace.save_record(&mut fixture, &execution, "test memory pressure");
     fs::write(
         workspace.path.join("resume.sh"),
         "printf changed > restored\nexit 7\n",

@@ -315,7 +315,7 @@ fn stop_stops_named_or_all_running_workspaces_and_marks_them_stopped() {
 
 #[test]
 fn resume_all_skips_the_agents_of_done_workspaces() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     for name in ["active", "finished"] {
         let workspace = fixture.add(name);
@@ -341,7 +341,7 @@ fn resume_all_skips_the_agents_of_done_workspaces() {
 
 #[test]
 fn resuming_several_goes_on_after_one_fails() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     for name in ["good", "broken"] {
         let workspace = fixture.add(name);
         fixture.save_agent(
@@ -375,7 +375,7 @@ fn resuming_several_goes_on_after_one_fails() {
 
 #[test]
 fn a_parent_discards_only_the_stopped_agents_of_its_children() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     fixture.add("parent");
     fixture.add("other");
     let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
@@ -453,7 +453,7 @@ fn a_parents_stop_with_yes_acknowledges_nothing_the_daemon_proves() {
 
 #[test]
 fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
-    let fixture = Fixture::with_config(Some(
+    let mut fixture = Fixture::with_config(Some(
         "machine.max_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
@@ -515,7 +515,7 @@ fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
 
 #[test]
 fn stopping_a_workspace_stops_the_workspaces_below_it() {
-    let fixture = Fixture::with_config(Some(
+    let mut fixture = Fixture::with_config(Some(
         "machine.max_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n[agents.waiter]\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);

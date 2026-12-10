@@ -344,7 +344,7 @@ fn background_create_opens_the_workspace_shell_in_its_session() {
 
 #[test]
 fn terminal_resume_all_starts_each_agent_in_a_detached_session() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let mut expected = Vec::new();
     for branch in ["team/first", "team/second"] {
@@ -407,7 +407,7 @@ fn terminal_resume_all_starts_each_agent_in_a_detached_session() {
 
 #[test]
 fn terminal_resume_of_one_agent_runs_in_a_detached_session_unless_focused() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     // Claude's default restore command would run whatever `claude` the
     // runner has, which may never exit; this one fails at once.
@@ -930,10 +930,10 @@ fn attach_previous_returns_to_a_session_an_agent_launch_left_running() {
 
 #[test]
 fn attach_resumes_an_exited_agent_and_attaches_to_its_restored_session() {
-    let fixture = Fixture::with_config(Some(
+    let mut fixture = Fixture::with_config(Some(
         "[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
     ));
-    let home = fixture.root.path();
+    let home = fixture.root.path().to_path_buf();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
     fs::write(home.join("zmx-keep-sessions"), "").unwrap();
     let workspace = fixture.add("exited");
@@ -963,7 +963,7 @@ fn attach_resumes_an_exited_agent_and_attaches_to_its_restored_session() {
     assert_eq!(attached, ["attach", opened[1].as_str()]);
 
     fixture.ok(&["stop", &fixture.id("exited")]);
-    wait_zmx_sessions_ended(home);
+    wait_zmx_sessions_ended(&home);
 }
 
 #[test]

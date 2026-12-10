@@ -55,4 +55,6 @@ INSERT INTO saved_work(execution_id,space_id,stage,restorer,claim,record) VALUES
 INSERT INTO saved_work(execution_id,space_id,stage,restorer,claim,record) VALUES ('saved-51','space','stopped','user',NULL,'{"agent":"claude","cause":{"kind":"job_untaken"},"kind":"agent","mode":"worker","saved_at":1700000300}');
 INSERT INTO saved_work(execution_id,space_id,stage,restorer,claim,record) VALUES ('saved-52','space','stopped','user',NULL,'{"agent":"claude","cause":{"cause":{"kind":"user_stop"},"kind":"job_rerun"},"kind":"agent","mode":"worker","saved_at":1700000300}');
 INSERT INTO saved_work(execution_id,space_id,stage,restorer,claim,record) VALUES ('saved-53','space','stopped','user',NULL,'{"agent":"claude","cause":{"kind":"unknown"},"kind":"agent","mode":"worker","saved_at":1700000300}');
+INSERT INTO claims(id) VALUES (7);
+INSERT INTO saved_work(execution_id,space_id,stage,restorer,claim,record) VALUES ('saved-54','space','stopping','user',7,'{"agent":"claude","cause":{"kind":"pressure","load":"memory"},"environment":{"HERDR_ENV":"1"},"for_load":true,"kind":"agent","mode":"worker","saved_at":1700000000,"session":"s1","turn":"idle"}');
 COMMIT;

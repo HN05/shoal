@@ -223,29 +223,28 @@ impl Base {
         shoal_store::test_support::open_database(self.root.path().join("state/state.db")).unwrap()
     }
 
-    pub fn save_agent(&self, id: &str, execution: &str, json: &str) {
+    pub fn save_agent(&mut self, id: &str, execution: &str, json: &str) {
         let (space, execution) = (id.into(), execution.into());
-        shoal_agents::saved_agents::seeds::saved_json_into(
-            &mut self.database(),
-            &space,
-            &execution,
-            json,
-        )
-        .unwrap();
+        let mut db = self.database();
+        self.restart_after(|| {
+            let save = shoal_agents::saved_agents::seeds::saved_json_into;
+            save(&mut db, &space, &execution, json).unwrap();
+        });
     }
 
-    pub fn save_last_session(&self, id: &str, json: &str) {
-        shoal_agents::saved_agents::seeds::last_session_into(
-            &mut self.database(),
-            &id.into(),
-            json,
-        )
-        .unwrap();
+    pub fn save_last_session(&mut self, id: &str, json: &str) {
+        let mut db = self.database();
+        self.restart_after(|| {
+            let save = shoal_agents::saved_agents::seeds::last_session_into;
+            save(&mut db, &id.into(), json).unwrap();
+        });
     }
 
-    pub fn forget_saved(&self, execution: &str) {
-        shoal_agents::saved_agents::seeds::forget_in(&mut self.database(), &execution.into())
-            .unwrap();
+    pub fn forget_saved(&mut self, execution: &str) {
+        let mut db = self.database();
+        self.restart_after(|| {
+            shoal_agents::saved_agents::seeds::forget_in(&mut db, &execution.into()).unwrap();
+        });
     }
 
     pub fn saved_record(

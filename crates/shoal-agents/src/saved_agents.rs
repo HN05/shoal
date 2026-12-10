@@ -22,7 +22,7 @@ impl Agents {
     pub async fn saved_entries(&self, space: &SpaceId) -> Result<Vec<SavedEntry>> {
         let space = space.clone();
         (self.store)
-            .read(move |db| rows::of_space(db, &space))
+            .read(move |db| Ok(rows::of_space(db.state(), &space)))
             .await
     }
 
@@ -35,7 +35,7 @@ impl Agents {
     pub async fn saved_of(&self, execution: &ExecutionId) -> Result<Option<(SpaceId, SavedEntry)>> {
         let execution = execution.clone();
         (self.store)
-            .read(move |db| rows::of_execution(db, &execution))
+            .read(move |db| Ok(rows::of_execution(db.state(), &execution)))
             .await
     }
 
@@ -47,7 +47,7 @@ impl Agents {
     ) -> Result<std::collections::HashSet<ExecutionId>> {
         let space = space.clone();
         let requested = (self.store)
-            .read(move |db| rows::restore_requests(db, &space))
+            .read(move |db| Ok(rows::restore_requests(db.state(), &space)))
             .await?;
         Ok(requested
             .into_iter()
@@ -112,8 +112,8 @@ impl Agents {
     pub async fn forget_space_saved(&self, space: &SpaceId) {
         let id = space.clone();
         let forgotten = self.write_saved(move |tx| {
-            sessions::forget_space(tx, &id)?;
-            let executions: Vec<ExecutionId> = (rows::of_space(tx, &id)?.into_iter())
+            sessions::forget_space(tx, &id);
+            let executions: Vec<ExecutionId> = (rows::of_space(&tx.state(), &id).into_iter())
                 .map(|entry| entry.execution)
                 .collect();
             Ok(((), rows::forget(tx, &id, &executions)?))

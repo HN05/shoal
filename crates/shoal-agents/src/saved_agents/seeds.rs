@@ -201,15 +201,18 @@ impl Agents {
     ) -> Vec<(ExecutionId, BTreeMap<String, String>)> {
         let space = space.clone();
         (self.store)
-            .read(move |db| rows::restore_requests(db, &space))
+            .read(move |db| Ok(rows::restore_requests(db.state(), &space)))
             .await
             .unwrap()
     }
 }
 
+/// The schemas whose records the seeds of a daemon's store write.
+const SCHEMAS: shoal_store::Schemas = &[&crate::SCHEMA];
+
 /// Save the record `json`, as a stop's file kept it, as what `execution`
-/// saved in `space`, in the store of a running daemon that `db` opened, as
-/// a test of the binary does. The daemon reads it at its next request.
+/// saved in `space`, in the store of a stopped daemon that `db` opened, as
+/// a test of the binary does: a running daemon keeps the records it loaded.
 pub fn saved_json_into(
     db: &mut rusqlite::Connection,
     space: &SpaceId,
@@ -218,17 +221,17 @@ pub fn saved_json_into(
 ) -> Result<()> {
     let record: Record = serde_json::from_str(json)?;
     let restore = record.waiting.clone().map(Restore::Wrapper);
-    let tx = shoal_store::test_support::write(db)?;
+    let tx = shoal_store::test_support::write_with(db, SCHEMAS)?;
     let follow_ups = rows::save_agent(&tx, (space, execution), record, restore, UnixTime::now())?;
     drop(follow_ups);
     tx.commit()
 }
 
 /// Save the last session `json`, as an agent's exit kept it, in `space`, in
-/// the store of a running daemon that `db` opened.
+/// the store of a stopped daemon that `db` opened.
 pub fn last_session_into(db: &mut rusqlite::Connection, space: &SpaceId, json: &str) -> Result<()> {
     let last: LastSession = serde_json::from_str(json)?;
-    let tx = shoal_store::test_support::write(db)?;
+    let tx = shoal_store::test_support::write_with(db, SCHEMAS)?;
     drop(rows::save_last_session(&tx, space, last, UnixTime::now())?);
     tx.commit()
 }
@@ -239,19 +242,20 @@ pub fn saved_in(
     db: &rusqlite::Connection,
     space: &SpaceId,
 ) -> Result<Vec<crate::execution::recovery::SavedEntry>> {
-    rows::of_space(db, space)
+    let read = shoal_store::test_support::read_with(db, SCHEMAS)?;
+    Ok(rows::of_space(read.state(), space))
 }
 
-/// Forget what `execution` saved, in the store of a running daemon that
+/// Forget what `execution` saved, in the store of a stopped daemon that
 /// `db` opened.
 pub fn forget_in(db: &mut rusqlite::Connection, execution: &ExecutionId) -> Result<()> {
-    let tx = shoal_store::test_support::write(db)?;
+    let tx = shoal_store::test_support::write_with(db, SCHEMAS)?;
     drop(rows::forget_tracked(&tx, execution)?);
     tx.commit()
 }
 
 /// Save `argv` as the command `execution` ran in `space` when a stop ended
-/// it, in the store of a running daemon that `db` opened.
+/// it, in the store of a stopped daemon that `db` opened.
 pub fn command_into(
     db: &mut rusqlite::Connection,
     space: &SpaceId,
@@ -259,7 +263,7 @@ pub fn command_into(
     argv: &[&str],
 ) -> Result<()> {
     let argv = argv.iter().map(|arg| (*arg).to_owned()).collect();
-    let tx = shoal_store::test_support::write(db)?;
+    let tx = shoal_store::test_support::write_with(db, SCHEMAS)?;
     drop(rows::save_command(
         &tx,
         (space, execution),

@@ -11,7 +11,7 @@ use crate::executions::decide::{Records, SavedStop};
 /// What the store holds of execution `id` of the space `space`. What only
 /// the daemon keeps of it, the caller adds.
 pub(super) fn recorded(db: &Read<'_>, id: &ExecutionId, space: &SpaceId) -> Result<Records> {
-    let saved = crate::saved_agents::rows::of_execution(db, id)?;
+    let saved = crate::saved_agents::rows::of_execution(db.state(), id);
     Ok(Records {
         stop: crate::executions::stop_requests::get(db.state(), id),
         protection: crate::control::stops::get(db.state(), id),
