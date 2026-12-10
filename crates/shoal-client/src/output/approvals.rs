@@ -1,10 +1,7 @@
-//! What `shoal approvals` prints.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::approvals::ApprovalRequest;
 
-/// What `shoal approvals` prints: the request it shows or decides, or the
-/// requests it lists.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Approvals {

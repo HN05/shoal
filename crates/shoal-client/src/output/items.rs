@@ -1,4 +1,3 @@
-//! What issue and PR commands print, and what linking one does.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -8,8 +7,6 @@ use crate::forge::items::{
 };
 use shoal_protocol::model::Workspace;
 
-/// What `shoal issue edit` prints: the issue as its edit left it, and what
-/// changing its blockers did.
 #[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct IssueEdited {
     #[serde(flatten)]
@@ -32,7 +29,6 @@ impl std::fmt::Display for IssueEdited {
     }
 }
 
-/// A line for each change of an issue's blockers, saying what it did.
 pub fn blocker_lines(blockers: &[IssueBlocker]) -> Vec<String> {
     (blockers.iter())
         .map(|changed| format!("- {}: {}", changed.blocker, done(&changed.change)))
@@ -61,7 +57,6 @@ fn done(change: &BlockerChange) -> String {
     }
 }
 
-/// A revert and, when Git made it, the workspace its branch is in.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Revert {
     #[serde(flatten)]
@@ -70,8 +65,6 @@ pub struct Revert {
     pub workspace: Option<Workspace>,
 }
 
-/// Whether an item is linked, and how, with what assigning or unassigning
-/// an issue on the forge warned of.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Registered {
     pub registered: bool,
@@ -82,8 +75,6 @@ pub struct Registered {
 }
 
 crate::output::one_of! {
-    /// What `shoal pr open` and `shoal issue open` print: the item opened, or
-    /// the approval its opening waits for.
     pub enum ItemOpened {
         Opened(crate::forge::items::item::Opened),
         Proposed(shoal_protocol::links::Proposed),
@@ -91,8 +82,6 @@ crate::output::one_of! {
 }
 
 crate::output::one_of! {
-    /// What `shoal pr revert` prints: the revert opened, or the approval its
-    /// opening waits for.
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Reverted {
         Revert(Revert),
@@ -101,8 +90,6 @@ crate::output::one_of! {
 }
 
 crate::output::one_of! {
-    /// What `shoal link` and `unlink` print: the items linked or unlinked, or
-    /// the thread.
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Linked {
         Registered(Registered),
@@ -111,8 +98,6 @@ crate::output::one_of! {
 }
 
 crate::output::one_of! {
-    /// What `shoal view` prints: the linked items, a run, a check's log, the
-    /// URLs it opens, a thread or a review.
     pub enum Viewed {
         Items(Vec<crate::output::view::Shown>),
         Urls(Vec<String>),
@@ -124,7 +109,6 @@ crate::output::one_of! {
 }
 
 crate::output::one_of! {
-    /// What `shoal watch` prints: the items' updates, or the review that ended.
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Watched {
         Updates(shoal_protocol::links::Updates),
@@ -133,8 +117,6 @@ crate::output::one_of! {
 }
 
 crate::output::one_of! {
-    /// What `shoal merge` prints: the PR it merged or acted on, or the branch
-    /// it merged locally.
     pub enum Merged {
         Item(crate::forge::items::item::Item),
         Branch(shoal_protocol::model::MergedBranch),

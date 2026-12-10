@@ -1,4 +1,3 @@
-//! What `shoal catalog` prints.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -8,7 +7,6 @@ use shoal_protocol::{
     secrets::SecretCatalog, sim::SimulatorCatalog,
 };
 
-/// Every kind's catalog for one workspace.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Catalog {
     pub ports: PortCatalog,
@@ -19,7 +17,6 @@ pub struct Catalog {
 }
 
 one_of! {
-    /// What `shoal catalog` prints: every kind's catalog, or one kind's.
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Catalogs {
         All(Catalog),

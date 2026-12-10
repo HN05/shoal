@@ -1,8 +1,6 @@
-//! What a failed command prints with `--json`, on standard error.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// A failed command's JSON.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommandError {
     pub error: ErrorDetail,

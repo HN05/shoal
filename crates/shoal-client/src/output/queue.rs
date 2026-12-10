@@ -1,5 +1,3 @@
-//! What a start and the queue's lists say of work waiting in the agent
-//! queue, and of the memory it waits for.
 use shoal_protocol::{
     executions::ServiceLimit,
     model::{HeldBy, QueueEntry, Queues},
@@ -7,8 +5,6 @@ use shoal_protocol::{
     state::QueueState,
 };
 
-/// What still blocks `entry`, after a comma: `, blocked by its setup and
-/// the hub's pool`; nothing when nothing does.
 pub fn blocked_by(entry: &QueueEntry) -> String {
     match entry.blockers.as_slice() {
         [] => String::new(),
@@ -16,8 +12,6 @@ pub fn blocked_by(entry: &QueueEntry) -> String {
     }
 }
 
-/// What a start says of the agent of `entry`, queued in the space `name`,
-/// or without `name` after a line that named the space.
 pub fn queued_in(name: Option<&str>, entry: &QueueEntry) -> String {
     let place = name.map(|name| format!(" in {name}")).unwrap_or_default();
     match entry.state {
@@ -31,11 +25,6 @@ pub fn queued_in(name: Option<&str>, entry: &QueueEntry) -> String {
     }
 }
 
-/// What holds a waiting entry back: `memory: needs 4.0 GiB, 1.2 GiB left`,
-/// `memory kept for api-tests`, a limit's setting, low disk space, a failed
-/// reading, `CPU: 97% busy, 95% level`, its space's move or the upstream
-/// limit of what it would send: `upstream rate limited on glm-5.3 at
-/// https://gateway until 12-09 21:00, next probe at 12-08 15:40`.
 pub fn held_by_label(held: &HeldBy) -> String {
     match *held {
         HeldBy::Memory { needed, left } => format!(
@@ -84,10 +73,6 @@ pub fn held_by_label(held: &HeldBy) -> String {
     }
 }
 
-/// What holds a waiting `shoal run` command back, as [`held_by_label`]
-/// says it, followed while it waits for memory by its `estimate`:
-/// `memory: needs 4.0 GiB, 1.2 GiB left; estimate 4.0 GiB: 3.2 GiB from its
-/// family's runs, 0.8 GiB margin from its own errors`.
 pub fn command_held_label(held: &HeldBy, estimate: Option<&Estimate>) -> String {
     let label = held_by_label(held);
     match (held, estimate) {
@@ -98,9 +83,6 @@ pub fn command_held_label(held: &HeldBy, estimate: Option<&Estimate>) -> String 
     }
 }
 
-/// What a build is expected to use and whose runs say so: `4.0 GiB: 3.2
-/// GiB from its own runs, 0.8 GiB margin from its family's errors`, or
-/// `3.2 GiB from its own runs` for an estimate recorded without a margin.
 pub fn estimate_label(estimate: &Estimate) -> String {
     let central = format!(
         "{} from {}",
@@ -118,7 +100,6 @@ pub fn estimate_label(estimate: &Estimate) -> String {
     }
 }
 
-/// Whose runs a command's estimate read, as `its family's runs`.
 fn estimate_source_label(source: EstimateSource) -> &'static str {
     match source {
         EstimateSource::Own => "its own runs",
@@ -127,8 +108,6 @@ fn estimate_source_label(source: EstimateSource) -> &'static str {
     }
 }
 
-/// Whose prediction errors set an estimate's margin, as `its family's
-/// errors`.
 fn errors_source_label(source: EstimateSource) -> &'static str {
     match source {
         EstimateSource::Own => "its own errors",
@@ -137,7 +116,6 @@ fn errors_source_label(source: EstimateSource) -> &'static str {
     }
 }
 
-/// A size in bytes as lists show it: `512 B`, `12 KiB`, `640 MiB` or `1.5 GiB`.
 pub fn size_label(bytes: u64) -> String {
     const KIB: f64 = 1024.0;
     let bytes = bytes as f64;
@@ -152,21 +130,15 @@ pub fn size_label(bytes: u64) -> String {
     }
 }
 
-/// A pooled start `shoal queue start` had the hub grant a machine, which
-/// starts its agent now.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Granted {
     pub space: shoal_ids::space_ids::SpaceId,
     pub number: shoal_ids::space_ids::SpaceNumber,
     pub name: shoal_protocol::space_names::SpaceName,
-    /// The name of the machine the hub granted it to.
     pub machine: String,
 }
 
 crate::output::one_of! {
-    /// What `shoal queue` prints: every machine's queued agents, the
-    /// entry its picker started or cancelled, or the pooled start its
-    /// picker cancelled or started.
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Queue {
         Machines(Queues),
@@ -177,8 +149,6 @@ crate::output::one_of! {
 }
 
 crate::output::one_of! {
-    /// What `shoal queue start` prints: the entry it started, or the
-    /// pooled start the hub granted a machine.
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Started {
         Entry(QueueEntry),
@@ -187,8 +157,6 @@ crate::output::one_of! {
 }
 
 crate::output::one_of! {
-    /// What `shoal queue cancel` prints: the entry it cancelled, or the
-    /// space of the start it took out of the hub's pool.
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Cancelled {
         Entry(QueueEntry),

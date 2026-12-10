@@ -1,8 +1,6 @@
-//! What `shoal forge download` prints.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Where a download was written, for `--json`.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Written {
     pub path: std::path::PathBuf,

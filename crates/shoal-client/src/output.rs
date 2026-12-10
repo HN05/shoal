@@ -1,7 +1,3 @@
-//! What CLI commands print with `--json`: each command but `shoal shell`,
-//! whose output a shell reads, prints one of these types or a type of the
-//! protocol, so a Rust program that runs `shoal --json` parses its output
-//! with Shoal's own types.
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -42,8 +38,6 @@ pub mod update;
 pub mod view;
 pub mod workspaces;
 
-/// A type a command prints with `--json`: its JSON reads back as it, and its
-/// schema describes the JSON.
 pub trait Output: Serialize + DeserializeOwned + JsonSchema {}
 
 impl<T: Serialize + DeserializeOwned + JsonSchema> Output for T {}
@@ -54,8 +48,7 @@ impl<T: Serialize + DeserializeOwned + JsonSchema> Output for T {}
 #[derive(Serialize, serde::Deserialize, JsonSchema)]
 pub enum Text {}
 
-/// Declare an untagged enum of the types a command prints, which each of
-/// them converts into. Put a type that another's JSON also reads as first.
+/// Put a type that another's JSON also reads as first.
 #[macro_export]
 macro_rules! one_of {
     (
@@ -80,8 +73,6 @@ macro_rules! one_of {
 }
 pub use one_of;
 
-/// `value` as one line of JSON, which a development build checks reads back
-/// as the same value, as a program reading the output parses it.
 pub fn json<T: Output>(value: &T) -> serde_json::Result<String> {
     let text = serde_json::to_string(value)?;
     if cfg!(debug_assertions) {
