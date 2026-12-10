@@ -21,7 +21,6 @@ fn branch_create_takes_a_name_or_the_prs_head() -> anyhow::Result<()> {
     assert_eq!(create(&["fix"])?, (None, named.clone()));
     assert_eq!(create(&["7", "fix"])?, (Some("7".parse()?), named));
     assert_eq!(create(&["--head"])?, (None, NewBranch::PullHead));
-    // With --head, a lone argument names the workspace.
     assert_eq!(
         create(&["--head", "7"])?,
         (Some("7".parse()?), NewBranch::PullHead)

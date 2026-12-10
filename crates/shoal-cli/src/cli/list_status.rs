@@ -1,5 +1,3 @@
-//! How the CLI colors the status column of workspace and agent queue
-//! lists, and the marker that starts each row.
 use crate::cli::output::{Palette, Style};
 pub use shoal_protocol::list_status::{Group, ListStatus, marks_wait, queued_in};
 

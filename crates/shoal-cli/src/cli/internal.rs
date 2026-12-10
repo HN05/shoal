@@ -1,4 +1,3 @@
-//! Worker commands as shell text for the CLI's pickers to run.
 use anyhow::Result;
 
 use crate::{

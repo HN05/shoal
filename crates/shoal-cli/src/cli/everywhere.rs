@@ -1,5 +1,3 @@
-//! The spaces the caller sees on every machine: this machine's, and the
-//! other joined machines' as the hub lists them.
 use anyhow::Result;
 use shoal_protocol::reach::Question;
 use shoal_protocol::{

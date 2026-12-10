@@ -1,4 +1,3 @@
-//! Arguments of commands for leases and shared resources.
 use crate::cli::args::space_arg::SpaceArg;
 use crate::forge::items::reference::ItemInput;
 use clap::{Args, Subcommand, ValueEnum};

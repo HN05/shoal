@@ -22,14 +22,12 @@ use shoal_protocol::{
 };
 use shoal_workers::execution::SetupVerificationFailure;
 
-/// What the inherited environment says about the terminal, kept at startup.
 static TERMINAL: OnceLock<TerminalEnvironment> = OnceLock::new();
 
 #[derive(Default)]
 struct TerminalEnvironment {
     term: Option<OsString>,
     no_color: Option<OsString>,
-    /// The first locale variable set, which decides the character set.
     locale: Option<OsString>,
 }
 
@@ -53,7 +51,6 @@ fn terminal() -> &'static TerminalEnvironment {
     TERMINAL.get_or_init(TerminalEnvironment::default)
 }
 
-/// The terminal type the process inherited, as [`keep_terminal`] kept it.
 pub fn term() -> Option<&'static OsStr> {
     terminal().term.as_deref()
 }
@@ -178,7 +175,6 @@ impl Palette {
         }
     }
 
-    /// Clap's styled text, such as help, with its styles only when enabled.
     pub fn styled(self, text: &clap::builder::StyledStr) -> String {
         if self.enabled {
             text.ansi().to_string()

@@ -1,4 +1,3 @@
-//! Arguments of `shoal config`, `shoal update` and `shoal daemon`.
 use crate::cli::args::space_arg::SpaceArg;
 use std::{ffi::OsString, path::PathBuf};
 

@@ -1,4 +1,3 @@
-//! Arguments of `shoal approvals`.
 use clap::{Args, Subcommand, ValueEnum};
 
 use crate::cli::args::space_arg::SpaceArg;

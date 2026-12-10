@@ -7,7 +7,6 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Whether `args` resolve to JSON output under the `SHOAL_OUTPUT` `setting`.
 fn resolves_json(args: &[&str], setting: Option<&str>) -> anyhow::Result<bool> {
     let mut cli = Cli::try_parse_from(["shoal"].iter().chain(args)).unwrap();
     cli.resolve_output(setting.map(std::ffi::OsStr::new))?;

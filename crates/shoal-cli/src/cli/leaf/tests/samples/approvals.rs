@@ -1,4 +1,3 @@
-//! Approval requests of every kind, deciding state and gate step.
 use anyhow::Result;
 use serde_json::{Value, json};
 use shoal_protocol::approvals::ApprovalRequest;
@@ -6,7 +5,6 @@ use shoal_protocol::approvals::ApprovalRequest;
 use super::{COMMIT, OTHER_COMMIT, OTHER_SPACE, REPOSITORY, SPACE, with};
 use crate::{cli::leaf::tests::decoded, client::output::approvals::Approvals};
 
-/// What `shoal approvals` prints: one request, and a list of them.
 pub(in crate::cli::leaf::tests) fn shown() -> Result<Vec<Approvals>> {
     let requests = requests()?;
     Ok(vec![requests[0].clone().into(), requests.into()])
@@ -204,8 +202,6 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
     ])
 }
 
-/// A pending request numbered `item` for `target`, with `fields` in place
-/// of its defaults.
 fn request(item: u32, target: &str, specification: Value, fields: Value) -> Value {
     let request = json!({
         "number": format!("3.{item}"),

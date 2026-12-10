@@ -1,5 +1,3 @@
-//! What an argument that takes a space accepts: the space's own selector,
-//! or an issue or PR that selects the space whose own work it is.
 use anyhow::{Result, bail};
 use clap::Args;
 use shoal_protocol::space_names::SpaceSelector;
@@ -90,7 +88,6 @@ impl std::str::FromStr for SpaceArg {
     }
 }
 
-/// Arguments parse as text someone typed.
 impl clap::builder::ValueParserFactory for SpaceArg {
     type Parser = fn(&str) -> Result<Self>;
 
@@ -133,7 +130,6 @@ impl ItemSpace {
         }
     }
 
-    /// The spaces `given`, and the one these flags name after them.
     pub fn and(self, mut given: Vec<SpaceArg>) -> Vec<SpaceArg> {
         given.extend(self.item().map(SpaceArg::Item));
         given

@@ -1,5 +1,3 @@
-//! Shell integration: the wrapper `shoal shell init` prints, completions
-//! and the directory changes commands ask the shell for.
 use anyhow::{Context, Result, ensure};
 use std::path::{Path, PathBuf};
 

@@ -1,6 +1,3 @@
-//! The CLI's side of the agents Shoal launches: the names help and
-//! completion offer.
-
 use crate::{
     agents::{ADDED, Added},
     cli::args::space::DesktopApp,
@@ -9,7 +6,6 @@ use shoal_workers::launch::desktop::{self, App};
 
 pub(in crate::cli) use crate::agents::{installed, names};
 
-/// Agent names Shoal knows without configuration, for help and completion.
 pub(in crate::cli) fn builtin_names() -> Vec<String> {
     let mut names: Vec<String> = crate::ai::PROVIDERS
         .iter()

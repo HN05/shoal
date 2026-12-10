@@ -1,4 +1,3 @@
-//! Arguments of commands for a workspace's branch and changes, its PRs and issues, and merging it.
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};

@@ -1,4 +1,3 @@
-//! Opening web pages and files in the desktop's applications.
 use std::{
     ffi::OsStr,
     os::unix::process::CommandExt,

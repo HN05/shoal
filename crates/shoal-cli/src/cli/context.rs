@@ -1,4 +1,3 @@
-//! Per-invocation CLI settings shared by every command handler.
 use std::io::{self, IsTerminal};
 
 use crate::client::output::{self, Output, acquisition::NotAcquired};
@@ -21,15 +20,10 @@ pub(in crate::cli) use typed::{CommandContext, json_line};
 
 pub struct Context {
     pub paths: CommandPaths,
-    /// The environment the process read at startup.
     pub env: Environment,
-    /// The process's HTTP client, through the proxies `env` names.
     pub http: shoal_http::LazyClient,
-    /// What the process that started this one handed it for its launch.
     pub launch: Launch,
-    /// The place a backend opened for this process, when it runs in one.
     pub(in crate::cli) place: Option<shoal_workers::hosting::Place>,
-    /// Emit machine-readable output and never prompt.
     pub json: bool,
     pub(in crate::cli) recent: Option<String>,
     /// What the command sends for the space it acts on, as its declaration
@@ -70,8 +64,6 @@ impl Context {
         shoal_workers::caller::inherits_scope(&self.paths)
     }
 
-    /// Whether this process acts for a space, as [`Self::inherits_scope`]
-    /// says.
     pub fn scoping(&self) -> Scoping {
         Scoping::inherited(&self.paths.state, self.paths.is_scoped())
     }
@@ -82,8 +74,6 @@ impl Context {
         Scoping::of_workspace(&self.env, self.paths.is_scoped())
     }
 
-    /// This context for a launch that takes the slot of the queue entry
-    /// `entry`.
     pub(in crate::cli) fn in_slot_of(self, entry: QueueEntryId) -> Self {
         Self {
             launch: self.launch.in_slot_of(entry),
@@ -142,15 +132,10 @@ impl Context {
         !json && io::stdin().is_terminal() && io::stderr().is_terminal()
     }
 
-    /// Print that the command waits for an approval, or was denied one,
-    /// which every command prints the same way in place of its output.
     pub(in crate::cli) fn approval(&self, message: &str, outcome: NotAcquired) -> Result<()> {
         self.outcome(message, &outcome)
     }
 
-    /// Print that the hub holds the command's request for an offline
-    /// machine, which every command prints the same way in place of its
-    /// output.
     pub(in crate::cli) fn held(&self, message: &str, queued: &Queued) -> Result<()> {
         self.outcome(message, queued)
     }
@@ -166,7 +151,6 @@ impl Context {
     }
 }
 
-/// `" (detail)"`-style suffix for an optional field, empty when absent.
 pub fn optional(value: Option<&str>, format: impl FnOnce(&str) -> String) -> String {
     value.map(format).unwrap_or_default()
 }

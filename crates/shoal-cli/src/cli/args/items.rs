@@ -1,5 +1,3 @@
-//! Arguments of commands for the issues, PRs and CI runs linked to a space,
-//! a workspace or chat.
 use clap::{Args, Subcommand, ValueEnum};
 
 use anyhow::{Result, bail};
@@ -132,7 +130,6 @@ pub struct RelationArgs {
 }
 
 impl RelationArgs {
-    /// Split the trailing relation from the item before it.
     pub fn split(self) -> Result<(ItemArgs, Relation)> {
         let relation = self.relation()?;
         let item = match self.args.as_slice() {
@@ -154,7 +151,6 @@ impl RelationArgs {
     }
 }
 
-/// What an item argument names.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemWord {
     /// The linked items of one kind: its prefix alone, such as `pr`.
@@ -166,7 +162,6 @@ pub enum ItemWord {
     Item(NamedItem),
 }
 
-/// An issue, PR or CI run as its selector or URL names it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NamedItem {
     pub kind: LinkKind,
@@ -177,7 +172,6 @@ pub struct NamedItem {
 }
 
 impl NamedItem {
-    /// Its selector, where it is a number.
     pub fn selector(&self) -> Option<Selector> {
         let ItemInput::Number(number) = self.input else {
             return None;
@@ -230,9 +224,7 @@ pub struct ItemArgs {
 /// as completion and help list them.
 #[derive(Clone)]
 pub(in crate::cli::args) struct ItemWords {
-    /// The kinds whose prefix alone names their linked items.
     kinds: &'static [LinkKind],
-    /// Where a selector of an item goes.
     position: Position,
     review: bool,
 }
@@ -283,7 +275,6 @@ impl ItemWords {
         }
     }
 
-    /// What `word` names here.
     fn word(&self, word: &str) -> Result<ItemWord> {
         if let Some(kind) = self.kinds.iter().find(|kind| prefix(**kind) == word) {
             return Ok(ItemWord::Kind(*kind));
@@ -329,7 +320,6 @@ impl ItemWords {
     }
 }
 
-/// The prefix alone that names `kind`'s linked items.
 fn prefix(kind: LinkKind) -> &'static str {
     kind.selector_kind().prefix()
 }
@@ -365,7 +355,6 @@ impl clap::builder::TypedValueParser for ItemWords {
 }
 
 impl ItemArgs {
-    /// Whether the argument names CI runs.
     pub fn selects_ci(&self) -> bool {
         match &self.item {
             Some(ItemWord::Kind(kind)) => *kind == LinkKind::Ci,
@@ -374,7 +363,6 @@ impl ItemArgs {
         }
     }
 
-    /// The local review it names: the latest for `review`, or by its ID.
     pub fn review(&self) -> Option<Option<ReviewId>> {
         match &self.item {
             Some(ItemWord::Review(id)) => Some(*id),

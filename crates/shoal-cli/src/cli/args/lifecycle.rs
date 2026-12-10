@@ -1,4 +1,3 @@
-//! Arguments of commands that stop, remove and move workspaces.
 use clap::{Args, Subcommand};
 
 use crate::cli::args::space_arg::SpaceArg;

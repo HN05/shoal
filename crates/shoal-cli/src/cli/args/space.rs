@@ -1,4 +1,3 @@
-//! Arguments of commands that act on any space, a workspace or a chat.
 use std::ffi::OsString;
 
 use clap::{Args, Subcommand};

@@ -1,4 +1,3 @@
-//! Arguments of `shoal move`.
 use std::path::PathBuf;
 
 use clap::Args;

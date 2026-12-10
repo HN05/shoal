@@ -1,4 +1,3 @@
-//! Root help groups existing command definitions without changing their syntax.
 use std::sync::OnceLock;
 
 use clap::Subcommand;

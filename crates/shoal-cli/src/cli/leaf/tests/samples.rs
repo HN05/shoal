@@ -1,5 +1,3 @@
-//! Samples of what commands print, written as the JSON each prints, which
-//! together take every part of its schema.
 use serde_json::Value;
 
 pub(super) mod approvals;
@@ -14,7 +12,6 @@ const REPOSITORY: &str = "00eafea7-b7de-49a0-8a62-de4a346b4466";
 const COMMIT: &str = "4083579493ce993013b9bfcee66789b25d020efb";
 const OTHER_COMMIT: &str = "d023b987c29aee113b7b41b57045b1afe248c43f";
 
-/// `base` with each of `fields` in place of its own.
 fn with(mut base: Value, fields: Value) -> Value {
     if let (Some(base), Value::Object(fields)) = (base.as_object_mut(), fields) {
         base.extend(fields);
@@ -22,7 +19,6 @@ fn with(mut base: Value, fields: Value) -> Value {
     base
 }
 
-/// `base` without `keys`.
 fn without(mut base: Value, keys: &[&str]) -> Value {
     if let Some(base) = base.as_object_mut() {
         for key in keys {

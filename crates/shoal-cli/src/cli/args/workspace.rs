@@ -1,5 +1,3 @@
-//! Arguments of commands that enter and manage workspaces, which need a
-//! worktree.
 use std::{ffi::OsString, path::PathBuf};
 
 use clap::{Args, Subcommand};

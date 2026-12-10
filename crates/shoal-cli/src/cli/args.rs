@@ -1,4 +1,3 @@
-//! Clap definitions of the commands' arguments.
 pub mod approvals;
 pub mod changes;
 pub mod ci;
@@ -43,8 +42,6 @@ pub struct SpaceFilter {
     pub all: bool,
 }
 
-/// The spaces a command that acts on several takes, as [`SpaceTargetArgs`]
-/// select them once an issue or PR is resolved to its space.
 #[derive(Debug, Default)]
 pub struct SpaceTargets {
     pub space: Vec<SpaceSelector>,
@@ -198,7 +195,6 @@ pub(in crate::cli) fn permission_assignment(
         .map_err(|error| format!("{error:#}"))
 }
 
-/// clap parser for [`Agent`] that also advertises its values for completion.
 #[derive(Clone)]
 pub struct AgentParser;
 

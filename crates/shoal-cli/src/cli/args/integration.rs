@@ -1,4 +1,3 @@
-//! Arguments of `shoal skill` and `shoal shell`.
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};

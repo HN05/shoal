@@ -1,4 +1,3 @@
-//! Arguments of commands for agent sessions, demos and triggers.
 use shoal_ids::execution_ids::ExecutionId;
 use std::{ffi::OsString, path::PathBuf};
 
@@ -310,14 +309,16 @@ pub struct ViewedAgain {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum View {
-    /// The session an attach chose, at its place.
-    Session { place: crate::sessions::Origin },
+    Session {
+        place: crate::sessions::Origin,
+    },
     /// The session of the agent the start of `entry` starts.
     Started {
         entry: Box<crate::model::QueueEntry>,
     },
-    /// A terminal demo.
-    Demo { name: String },
+    Demo {
+        name: String,
+    },
 }
 
 fn viewed_again(json: &str) -> Result<ViewedAgain, String> {

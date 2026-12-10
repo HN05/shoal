@@ -1,4 +1,3 @@
-//! Arguments of `shoal ci`.
 use clap::{Args, Subcommand};
 
 use crate::cli::args::space_arg::SpaceArg;

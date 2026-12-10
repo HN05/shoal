@@ -40,7 +40,6 @@ macro_rules! pins {
     };
 }
 
-/// The samples of a pinned command: its builder's, or else its golden file's.
 macro_rules! samples_of {
     ($command:ty) => {
         golden_samples::<$command>()
@@ -50,7 +49,6 @@ macro_rules! samples_of {
     };
 }
 
-/// The paths of the commands.
 macro_rules! paths {
     ($($command:ty),* $(,)?) => {
         BTreeSet::from([$(path_of::<$command>()),*])
@@ -253,7 +251,6 @@ fn wire() -> BTreeSet<String> {
     ]
 }
 
-/// Commands that print no JSON, only text or nothing, which no pin holds.
 fn text() -> BTreeSet<String> {
     paths![
         integration::ShellCompletionsArgs,
@@ -301,7 +298,6 @@ fn pin_output<C: LeafCommand>(samples: &[C::Output]) -> Result<()> {
     pin(&format!("{OUTPUT}/{}", C::PATH.join("/")), samples)
 }
 
-/// Where the pins of commands' output lie below the package's pins.
 const OUTPUT: &str = "output";
 
 /// The samples in `C`'s golden samples file, which decide what it prints: a
@@ -323,7 +319,6 @@ fn path_of<C: LeafCommand>() -> String {
     C::PATH.join(" ")
 }
 
-/// Each sample, decoded as `T` from its JSON.
 fn decoded<T: DeserializeOwned>(samples: Vec<Value>) -> Result<Vec<T>> {
     (samples.into_iter().enumerate())
         .map(|(index, sample)| {
@@ -382,22 +377,17 @@ fn a_leaf_command_needs_a_declaration_and_golden_files_its_own() {
     );
 }
 
-/// What declares each command's output, by the command's path.
 struct Declarations {
     pinned: BTreeSet<String>,
     wire: BTreeSet<String>,
     text: BTreeSet<String>,
-    /// The commands whose golden files exist.
     golden: BTreeSet<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 enum Refusal {
-    /// A leaf command neither pinned, wire nor text.
     Undeclared(String),
-    /// A declared path that names no leaf command.
     NoCommand(String),
-    /// Golden files of a command no pin holds.
     Unpinned(String),
 }
 

@@ -56,7 +56,6 @@ use crate::config::permissions::PermissionKey;
 pub struct Cli {
     #[arg(skip)]
     pub(crate) daemon_handoff: Option<crate::daemon_handoff::Handoff>,
-    /// The subcommand path, such as `["repo", "rm"]`.
     #[arg(skip)]
     pub(crate) path: Vec<String>,
     /// Override Shoal's state directory (also isolates the daemon).

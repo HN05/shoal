@@ -1,5 +1,3 @@
-//! The spaces each command last acted on, so that `-` can name the previous
-//! one.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::reach::Question;
 

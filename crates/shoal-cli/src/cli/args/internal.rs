@@ -1,4 +1,3 @@
-//! Arguments of commands Shoal, its agent hooks and integrations run.
 use shoal_ids::space_ids::SpaceId;
 use std::{ffi::OsString, path::PathBuf};
 
@@ -573,7 +572,6 @@ pub struct PlaceWorkerArgs {
     pub plan: String,
 }
 
-/// The path of the `shoal internal` command `name`.
 macro_rules! internal {
     ($name:expr) => {
         &["internal", $name]

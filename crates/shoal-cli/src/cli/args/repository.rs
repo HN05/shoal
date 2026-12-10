@@ -1,4 +1,3 @@
-//! Arguments of `shoal repo` and `shoal forge`.
 use std::{ffi::OsString, path::PathBuf};
 
 use clap::{Args, Subcommand};

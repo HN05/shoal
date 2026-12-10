@@ -1,4 +1,3 @@
-//! The integration stream: each kind of log entry, and a gap.
 use anyhow::Result;
 use serde_json::json;
 use shoal_protocol::events::EventItem;

@@ -1,7 +1,3 @@
-//! What every command prints the same way in place of its output: an
-//! approval it waits for or was denied, and a request the hub holds for an
-//! offline machine. The busy refusals take the rest of what a request that
-//! acquired nothing prints.
 use anyhow::Result;
 use serde_json::{Value, json};
 use shoal_protocol::{approvals::DecisionStatus, hub::routing::Queued};
@@ -9,7 +5,6 @@ use shoal_protocol::{approvals::DecisionStatus, hub::routing::Queued};
 use super::{OTHER_SPACE, with};
 use crate::{cli::leaf::tests::decoded, client::output::acquisition::NotAcquired};
 
-/// Each kind of request, waiting or denied, and each busy refusal.
 pub(in crate::cli::leaf::tests) fn approvals() -> Result<Vec<NotAcquired>> {
     let mut samples = Vec::new();
     for request in super::approvals::requests()? {

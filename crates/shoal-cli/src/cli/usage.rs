@@ -1,5 +1,3 @@
-//! How the running command's line supplies one of its arguments, so a
-//! refusal to prompt without a terminal can name what to pass instead.
 use clap::{Arg, CommandFactory};
 
 use super::Cli;
@@ -44,7 +42,6 @@ fn positionals_through(command: &clap::Command, arg: &Arg) -> String {
         .join(" ")
 }
 
-/// `<value>`, named by the argument's value name or ID in lower case.
 fn placeholder(arg: &Arg) -> String {
     let value = value_name(arg).map_or_else(|| arg.get_id().to_string(), str::to_lowercase);
     format!("<{value}>")

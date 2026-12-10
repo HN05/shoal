@@ -1,4 +1,3 @@
-//! Arguments of `shoal run`.
 use std::ffi::OsString;
 
 use crate::cli::args::space_arg::SpaceArg;

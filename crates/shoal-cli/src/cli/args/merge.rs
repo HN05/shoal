@@ -1,4 +1,3 @@
-//! Arguments of `shoal merge`.
 use anyhow::{Result, bail, ensure};
 use clap::Args;
 
@@ -85,7 +84,6 @@ impl MergeArgs {
         }
     }
 
-    /// Whether `--push` or `--no-push` overrides `[merge] push`, and how.
     pub fn push(&self) -> Option<bool> {
         (self.push || self.no_push).then_some(self.push)
     }

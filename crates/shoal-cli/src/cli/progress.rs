@@ -1,4 +1,3 @@
-//! Transient CLI feedback while an operation is pending.
 use std::{
     future::Future,
     io::{self, IsTerminal, Write},
@@ -64,7 +63,6 @@ impl<W: Write> Spinner<W> {
         }
     }
 
-    /// Show `message` from the next frame on, keeping the elapsed time.
     pub fn set_message(&mut self, message: &str) {
         message.clone_into(&mut self.message);
     }

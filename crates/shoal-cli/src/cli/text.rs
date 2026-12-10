@@ -1,8 +1,5 @@
-//! Text a command builds before it prints it, so that tests read what it shows.
 use std::fmt;
 
-/// Lines written with `write!` and `writeln!`, which need no error handling
-/// since they write to memory.
 #[derive(Default)]
 pub(crate) struct Text(String);
 

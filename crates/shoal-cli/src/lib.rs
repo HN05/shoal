@@ -1,6 +1,5 @@
 //! Shoal's CLI: the `shoal` command's arguments and commands.
 
-// Every module sees the shared crate's print macros.
 #[macro_use]
 extern crate shoal_core;
 

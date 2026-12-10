@@ -1,5 +1,3 @@
-//! Log entries: each kind of space event with each value its details
-//! take, attached files and Shoal's own events.
 use anyhow::Result;
 use serde_json::{Value, json};
 use shoal_protocol::log::LogEntry;
@@ -39,20 +37,16 @@ struct Log {
 }
 
 impl Log {
-    /// An entry of `kind`, numbered after the ones before it.
     fn entry(&mut self, kind: &str, fields: Value) {
         let id = 101 + self.entries.len();
         let entry = json!({"type": kind, "id": id, "created_at": 1795900000 + id});
         self.entries.push(with(entry, fields));
     }
 
-    /// An event of a workspace, with `details`.
     fn event(&mut self, details: Value) {
         self.event_as(json!({}), details);
     }
 
-    /// An event of a workspace, `space` in place of its defaults, such as
-    /// the event's cause.
     fn event_as(&mut self, space: Value, details: Value) {
         let base = json!({
             "space_id": SPACE,
@@ -82,7 +76,6 @@ fn child_chat() -> Value {
     json!({"id": OTHER_SPACE, "name": "Plan"})
 }
 
-/// A space's lifecycle and links, with one cause each.
 fn lifecycle(log: &mut Log) {
     log.caused(
         "manual",
@@ -164,8 +157,6 @@ fn turns(log: &mut Log) {
     }
 }
 
-/// Each change Shoal made to an issue, PR or run, and each kind of
-/// activity on one.
 fn items(log: &mut Log) {
     let kinds = ["issue", "pr", "ci"];
     let actions = [
@@ -216,7 +207,6 @@ fn items(log: &mut Log) {
     }
 }
 
-/// Demos of each preset, and simulators.
 fn demos(log: &mut Log) {
     for (kind, name, preset, udid) in [
         ("demo_started", "web", json!("server"), Value::Null),
@@ -237,7 +227,6 @@ fn demos(log: &mut Log) {
     log.event(json!({"kind": "simulator_released", "simulator": released}));
 }
 
-/// Agents' starts, stops and exits, with every cause of a stop.
 fn agents(log: &mut Log) {
     let agent = json!({
         "name": "claude",
@@ -276,7 +265,6 @@ fn agents(log: &mut Log) {
     );
 }
 
-/// Threads, approvals, the gate's verdicts and alerts.
 fn conversation(log: &mut Log) {
     let thread = json!({
         "space_number": 3,
@@ -339,7 +327,6 @@ fn conversation(log: &mut Log) {
     log.event(json!({"kind": "alert_sent", "alert": {"message": "Ready for review"}}));
 }
 
-/// Progress, blockers of every kind, and children.
 fn progress(log: &mut Log) {
     let blocker = json!({"name": "#1468", "reason": "CI runner is down", "target": ISSUE});
     let blocked = |fields: Value| with(blocker.clone(), fields);
@@ -395,7 +382,6 @@ fn progress(log: &mut Log) {
     log.event(json!({"kind": "child_removed", "child": at_commit}));
 }
 
-/// Absorbs, conversions, jobs, commands and merges.
 fn work(log: &mut Log) {
     log.event(json!({"kind": "absorbed", "absorb": {
         "carried": ["notes.md"],
@@ -480,8 +466,6 @@ fn work(log: &mut Log) {
     );
 }
 
-/// Files added and removed, from each source and attacher, kept here or on
-/// another machine.
 fn files(log: &mut Log) {
     let attached = json!({
         "id": 9,
@@ -553,7 +537,6 @@ fn files(log: &mut Log) {
     }
 }
 
-/// The daemon's own events.
 fn shoal(log: &mut Log) {
     log.entry(
         "shoal",

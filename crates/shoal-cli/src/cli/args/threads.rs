@@ -1,5 +1,3 @@
-//! Arguments of `shoal thread` and of what `shoal send` takes for a post in
-//! a thread.
 use std::{path::PathBuf, str::FromStr};
 
 use anyhow::{Context as _, Result, ensure};
@@ -237,7 +235,6 @@ pub struct PostArgs {
 }
 
 impl PostArgs {
-    /// Whether any option only a post in a thread takes is given.
     pub fn given(&self) -> bool {
         self.ui.is_some()
             || !self.choices.is_empty()

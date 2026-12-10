@@ -1,4 +1,3 @@
-//! A space's exported environment, and a revoked scope.
 use crate::client::output::spaces::Environment;
 use anyhow::Result;
 use serde_json::json;

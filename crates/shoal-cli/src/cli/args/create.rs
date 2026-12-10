@@ -1,4 +1,3 @@
-//! Arguments of commands that create workspaces.
 use std::{ffi::OsString, path::PathBuf};
 
 use clap::{Args, Subcommand};
@@ -164,8 +163,6 @@ pub struct CarryingArgs {
 }
 
 impl CarryingArgs {
-    /// The change these arguments make to the agent, handing the work to
-    /// `agent` when given.
     pub fn change(self, agent: Option<Agent>) -> crate::protocol::AgentChange {
         crate::protocol::AgentChange {
             agent,
@@ -256,8 +253,6 @@ pub struct CreateArgs {
 }
 
 impl CreateArgs {
-    /// The start of a workspace without an agent these ask for, below
-    /// `parent`, apart from where it is made.
     pub(in crate::cli) fn launch(&self, parent: Option<SpaceSelector>) -> Launch {
         Launch {
             target: self.repository.clone(),

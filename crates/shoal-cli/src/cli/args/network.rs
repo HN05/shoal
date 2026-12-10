@@ -1,4 +1,3 @@
-//! Arguments of `shoal network`.
 use clap::{Args, Subcommand};
 use shoal_protocol::hub::pairing::PairingCode;
 

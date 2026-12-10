@@ -1,4 +1,3 @@
-//! Arguments of commands agents and the user coordinate with: alerts, threads and completion.
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};

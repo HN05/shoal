@@ -1,5 +1,3 @@
-//! How every process the `shoal` binary runs supervises its daemon
-//! connections.
 use crate::{
     client::connection::{CommandPaths, Reaching, Supervision},
     daemon_owner,

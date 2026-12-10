@@ -1,5 +1,3 @@
-//! The `shoal` process: parses its command line, prepares the process before
-//! any thread starts and runs the command.
 use crate::paths::StateFiles;
 use futures_util::future::LocalBoxFuture;
 
@@ -9,9 +7,6 @@ use crate::{
     releases, stdout,
 };
 
-/// Runs the daemon in this process, given its state, the environment it
-/// inherited, whether its service manager started it and the handoff from
-/// the daemon it replaces.
 pub type RunDaemon = fn(
     Paths,
     env::Environment,
@@ -19,8 +14,6 @@ pub type RunDaemon = fn(
     Option<Handoff>,
 ) -> LocalBoxFuture<'static, anyhow::Result<()>>;
 
-/// The daemon this build carries: what runs it, and the version of the
-/// state it writes.
 #[derive(Clone, Copy)]
 pub struct DaemonBuild {
     pub run: RunDaemon,

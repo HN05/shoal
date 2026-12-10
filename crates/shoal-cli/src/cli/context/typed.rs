@@ -1,4 +1,3 @@
-//! A command handler's context, which prints only what its command declares.
 use std::{marker::PhantomData, ops::Deref};
 
 use anyhow::Result;
@@ -20,7 +19,6 @@ pub(in crate::cli) struct CommandContext<C> {
 }
 
 impl Context {
-    /// This context, typed by the leaf command whose arguments are `_args`.
     pub(in crate::cli) fn typed<C: LeafCommand>(mut self, _args: &C) -> CommandContext<C> {
         self.command = C::PATH.iter().map(ToString::to_string).collect();
         CommandContext {
@@ -32,8 +30,6 @@ impl Context {
 
 #[cfg(test)]
 impl Context {
-    /// This context, typed by the leaf command `C`, for a test that has no
-    /// arguments to parse.
     pub(in crate::cli) fn typed_as<C: LeafCommand>(self) -> CommandContext<C> {
         CommandContext {
             context: self,
