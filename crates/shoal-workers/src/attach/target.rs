@@ -9,7 +9,9 @@ use shoal_protocol::{
 use shoal_selectors::Selector;
 
 use crate::{
+    agents::{Launch, agent_integration},
     client::connection::CommandPaths,
+    config::Effective,
     model::{Protection, Space},
     protocol::ConfigTarget,
     terminal::{self, Recorded, Session},
@@ -71,7 +73,7 @@ impl Target {
     /// The target's open sessions, each where an agent Shoal stopped waits
     /// marked with why.
     pub async fn sessions(&self, paths: &CommandPaths) -> Result<Vec<Session>> {
-        let settings = crate::settings::of(paths, self.config()).await?;
+        let settings = self.settings(paths).await?;
         let space = SpaceSelector::id(self.id());
         let places = crate::client::places::places(paths, space).await?;
         let recorded = Recorded::space(&places.executions, &places.places);
@@ -86,7 +88,12 @@ impl Target {
             .agent_moves)
     }
 
-    /// Whose settings choose the hosts to look in.
+    /// The settings the target's agent runs under, which choose the hosts
+    /// to look in.
+    pub(super) async fn settings(&self, paths: &CommandPaths) -> Result<Effective> {
+        crate::settings::of(paths, self.config()).await
+    }
+
     fn config(&self) -> ConfigTarget {
         match self {
             Self::Workspace(inspection) => {
@@ -104,8 +111,8 @@ impl Target {
     }
 
     /// Why the target shows no session to attach to, where no agent of it
-    /// waits to start or restore either.
-    pub(super) fn without_sessions(&self) -> String {
+    /// waits to start or restore either; `settings` say how its agent runs.
+    pub(super) fn without_sessions(&self, settings: &Effective) -> String {
         let space = format!("space {} {}", Selector::from(self.number()), self.name());
         let Some(agent) = self.agent() else {
             return match self {
@@ -116,12 +123,17 @@ impl Target {
                 Self::Chat(_) => format!("{space} has no agent"),
             };
         };
-        match (self, crate::agents::chat_place(agent)) {
+        match (self, agent_integration(settings, agent).launch()) {
             (Self::Workspace(_), _) => format!("{space}'s agent has no session to attach"),
-            (Self::Chat(_), Some(app)) => {
-                format!("{space} runs in {app}, which has no session to attach; open it there")
-            }
-            (Self::Chat(_), None) => format!(
+            (Self::Chat(_), Launch::App(app)) => format!(
+                "{space} runs in {}, which has no session to attach; open it there",
+                app.place()
+            ),
+            (Self::Chat(_), Launch::Acp) => format!(
+                "{space} has no session to attach; its agent runs over ACP, apart from any \
+                 terminal"
+            ),
+            (Self::Chat(_), Launch::Terminal) => format!(
                 "{space} has no session to attach; its agent runs in the terminal that started it"
             ),
         }

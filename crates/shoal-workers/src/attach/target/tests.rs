@@ -22,6 +22,11 @@ fn workspace(agent: Option<&str>) -> Target {
     }))
 }
 
+fn settings() -> Effective {
+    let config = crate::config::Config::from_toml("").unwrap();
+    config.resolve(&Default::default()).unwrap()
+}
+
 fn chat(agent: Option<&str>) -> Target {
     let mut chat = test_support::chat("c", None, "chat", Path::new("/root"));
     chat.number = SpaceNumber::new(7);
@@ -31,7 +36,7 @@ fn chat(agent: Option<&str>) -> Target {
 
 #[test]
 fn a_workspace_without_an_agent_names_the_start_that_gives_it_one() {
-    let refusal = workspace(None).without_sessions();
+    let refusal = workspace(None).without_sessions(&settings());
 
     assert!(
         refusal.contains("has no agent; shoal start --in s62 starts one"),
@@ -41,7 +46,7 @@ fn a_workspace_without_an_agent_names_the_start_that_gives_it_one() {
 
 #[test]
 fn a_workspace_whose_agent_shows_no_session_says_so_and_offers_no_start() {
-    let refusal = workspace(Some("claude")).without_sessions();
+    let refusal = workspace(Some("claude")).without_sessions(&settings());
 
     assert!(refusal.contains("agent has no session"), "{refusal}");
     assert!(!refusal.contains("shoal start"), "{refusal}");
@@ -49,7 +54,7 @@ fn a_workspace_whose_agent_shows_no_session_says_so_and_offers_no_start() {
 
 #[test]
 fn a_chat_says_where_its_agent_runs_or_that_it_has_none() {
-    let refusal = |agent| chat(agent).without_sessions();
+    let refusal = |agent| chat(agent).without_sessions(&settings());
 
     let none = refusal(None);
     assert!(none.ends_with("has no agent"), "{none}");
@@ -60,4 +65,6 @@ fn a_chat_says_where_its_agent_runs_or_that_it_has_none() {
         terminal.contains("the terminal that started it"),
         "{terminal}"
     );
+    let acp = refusal(Some("opencode"));
+    assert!(acp.contains("runs over ACP"), "{acp}");
 }

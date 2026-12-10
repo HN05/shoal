@@ -37,7 +37,7 @@ impl<A: Attaching> Steps<'_, A> {
         if named.is_none() && !shows_agent && self.wake(&target, sessions.is_empty()).await? {
             return self.awaited(target, None).await;
         }
-        let chosen = self.chosen(&target, named, &sessions)?.clone();
+        let chosen = self.chosen(&target, named, &sessions).await?.clone();
         let (Some(execution), Some(protection)) = (&chosen.execution, &chosen.stopped) else {
             return Ok((target, chosen));
         };
@@ -49,7 +49,7 @@ impl<A: Attaching> Steps<'_, A> {
 
     /// The one of `target`'s `sessions` that `named` names, else the only
     /// one [`offered`] offers, or one picked among them.
-    fn chosen<'s>(
+    async fn chosen<'s>(
         &self,
         target: &Target,
         named: Option<String>,
@@ -62,7 +62,10 @@ impl<A: Attaching> Steps<'_, A> {
                 .with_context(|| format!("{} has no session {name}", target.name()));
         }
         match offered(sessions).as_slice() {
-            [] => bail!("{}", target.without_sessions()),
+            [] => bail!(
+                "{}",
+                target.without_sessions(&target.settings(self.paths).await?)
+            ),
             [only] => Ok(only),
             several => self.attaching.pick_session(several),
         }
