@@ -86,7 +86,6 @@ fn conflicts_are_reported_again_for_a_new_head_or_base_once_confirmed() {
     assert!(messages.is_empty());
     let (_, messages) = poll(&unknown, "b", "m2", Some(true));
     assert!(messages[0].contains("base branch"), "{messages:?}");
-    // A conflict on a mergeable PR also waits for a second poll.
     let (mergeable, messages) = poll(&moved, "c", "m2", Some(false));
     assert!(messages.is_empty());
     let (conflicting, messages) = poll(&mergeable, "c", "m3", Some(true));
@@ -114,8 +113,6 @@ fn a_sources_failures_are_reported_once_per_outage() {
     };
     let (first, kinds) = poll(&Snapshot::default(), Some("did not finish"), start);
     assert_eq!(kinds, [UpdateKind::LookupFailed]);
-    // Neither another error nor a passing poll in between reports it again,
-    // however long the outage lasts.
     let (changed, kinds) = poll(&first, Some("could not resolve host"), start + second);
     assert!(kinds.is_empty());
     let (passed, kinds) = poll(&changed, None, start + second * 2);
@@ -132,7 +129,6 @@ fn a_sources_failures_are_reported_once_per_outage() {
         );
         outage = next;
     }
-    // A source that has not failed for the interval has recovered.
     let last_failure = start + FAILURE_REPORT_INTERVAL * 3;
     let (quiet, kinds) = poll(
         &outage,
@@ -150,8 +146,6 @@ fn a_sources_failures_are_reported_once_per_outage() {
         last_failure + FAILURE_REPORT_INTERVAL * 2,
     );
     assert_eq!(kinds, [UpdateKind::LookupFailed]);
-    // So has one whose first poll after the interval, as after a sleep or a
-    // restart, fails again.
     let (_, kinds) = poll(
         &outage,
         Some("did not finish"),
@@ -182,7 +176,6 @@ fn an_unread_item_keeps_its_activity_and_reports_its_failure_once() {
     assert_eq!(unread.comments, seen.comments);
     let (still, updates) = poll(&unread, 1001);
     assert!(updates.is_empty(), "{updates:?}");
-    // Reading the item again reports nothing it already showed.
     let mut read = seen.clone();
     read.normalize(&still, UnixTime::from_seconds(1002));
     assert!(still.changes(&read, "issue").is_empty());
@@ -424,7 +417,6 @@ fn an_authored_reply_to_an_existing_review_is_taken_once_it_changes() {
     let mut previous = Snapshot::default();
     previous.record_comments("reviews", Ok(vec![("7".into(), "1 comment".into())]));
     let mut authored = BTreeSet::from(["reviews:7".to_owned()]);
-    // A poll that read the review before the reply keeps waiting for it.
     previous.adopt_authored(&previous.clone(), &mut authored);
     assert_eq!(authored.len(), 1);
     let mut replied = Snapshot::default();
@@ -474,7 +466,6 @@ fn issue_closure_and_reopening_have_item_messages() {
     );
 }
 
-/// An open Forgejo PR at `head` with `conflict` and `checks` recorded.
 fn rest_snapshot(head: &str, conflict: bool, checks: &[(&str, CheckState)]) -> Snapshot {
     let forgejo = ForgeRepo::parse("https://forge.example/team/repo").unwrap();
     let pull = json!({"number": 7, "title": "Fix", "state": "open", "mergeable": !conflict,
@@ -698,7 +689,6 @@ fn a_finished_run_reports_another_finish_only_where_the_forge_tells_them_apart()
     let first = finished(Some("1"));
     assert_eq!(first.changes(&finished(Some("2")), url).len(), 1);
     assert!(first.changes(&finished(Some("1")), url).is_empty());
-    // A run read before its forge said may not have finished again.
     assert!(finished(None).changes(&first, url).is_empty());
 }
 
@@ -814,8 +804,6 @@ fn edits_to_an_items_details_are_reported_together() {
         after.changes(&cleared, "pr")[0].message,
         "Milestone removed"
     );
-    // A snapshot saved before details were recorded takes them as the
-    // baseline.
     let saved = details(serde_json::Value::Null);
     assert!(saved.details.is_none());
     assert!(saved.changes(&after, "pr").is_empty());
@@ -836,8 +824,6 @@ fn own_edits_are_taken_as_seen_leaving_other_changes_reported() {
     assert!(seen.changes(&snapshot("main", json!([])), "pr").is_empty());
     let labelled = seen.changes(&snapshot("main", json!(["bug"])), "pr");
     assert_eq!(labelled[0].message, "Labels added: bug");
-    // A label someone else added before the agent added its own is still
-    // reported, and one the agent removed is not.
     let labels = |names: serde_json::Value| snapshot("main", names).details.unwrap();
     let own = Edited {
         before: labels(json!(["bug", "wip"])),
@@ -851,7 +837,6 @@ fn own_edits_are_taken_as_seen_leaving_other_changes_reported() {
     });
     let updates = seen.changes(&snapshot("main", json!(["bug", "docs"])), "pr");
     assert_eq!(updates[0].message, "Labels added: bug");
-    // An item not observed yet takes its details from its first observation.
     let mut unobserved = Snapshot::default();
     unobserved.adopt_edited(&Edited::retarget(&"feature".into(), &"main".into()));
     assert!(unobserved.details.is_none());
@@ -873,7 +858,6 @@ fn a_merge_ends_activity_and_closing_ends_it_once_the_assignment_is_done() {
 fn a_finished_run_ends_activity_only_once_the_assignment_is_done() {
     use SnapshotState::*;
     let run = |state| Snapshot::of(SnapshotKind::Run, Some(state));
-    // A rerun starts another attempt of a run that finished.
     assert!(!run(Failed).activity_ended(false));
     assert!(run(Failed).activity_ended(true));
     assert!(!run(Running).activity_ended(true));
@@ -911,8 +895,6 @@ fn a_merged_prs_snapshot_keeps_the_merge_commit_the_forge_reports() {
     assert_eq!(pull(serde_json::Value::Null).merge_commit(), None);
 }
 
-/// An open issue's snapshot whose dependencies name the issues `blocked_by`
-/// numbers, or that has read none with `None`.
 fn blocked_issue(blocked_by: Option<&[u64]>) -> Snapshot {
     let mut snapshot = Snapshot {
         details: Some(ItemDetails::default()),
@@ -924,7 +906,6 @@ fn blocked_issue(blocked_by: Option<&[u64]>) -> Snapshot {
     snapshot
 }
 
-/// A dependency on open issue `number` of a Forgejo repository.
 fn dependency(number: u64) -> Dependency {
     let url = format!("https://forge.example/o/r/issues/{number}");
     Dependency {
@@ -946,8 +927,6 @@ fn dependencies_added_and_removed_are_reported_naming_the_blocking_item() {
         "Now blocked by https://forge.example/o/r/issues/3; \
          no longer blocked by https://forge.example/o/r/issues/1"
     );
-    // Nothing is reported while either side has not read the dependencies,
-    // as a snapshot stored before they were read has not.
     assert!(blocked_issue(None).changes(&next, "issue").is_empty());
     assert!(seen.changes(&blocked_issue(None), "issue").is_empty());
 }

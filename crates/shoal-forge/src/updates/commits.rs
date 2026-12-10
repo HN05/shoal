@@ -1,5 +1,3 @@
-//! A commit a snapshot may lack, such as an issue's head, stored as empty
-//! text.
 use serde::{Deserialize, Deserializer, Serializer};
 use shoal_refs::CommitId;
 

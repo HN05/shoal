@@ -1,16 +1,12 @@
-//! What an item's read reports besides its state, and the edits between
-//! two reads.
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use shoal_refs::BranchName;
 
 use shoal_forge_types::items::{dependency::Dependency, item::Current, reference::ItemRef};
 
-/// The source that reads an issue's dependencies, as a failed read names it.
 const DEPENDENCIES: &str = "dependencies";
 
-/// The parts of an issue or PR that people edit, as one read of the item
-/// reports them. Labels, assignees and blocking items are sorted, so a forge listing them
+/// Labels, assignees and blocking items are sorted, so a forge listing them
 /// in another order changes nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ItemDetails {
@@ -20,20 +16,14 @@ pub struct ItemDetails {
     pub(crate) assignees: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) milestone: Option<String>,
-    /// Whether a PR is a draft; `None` for an issue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) draft: Option<bool>,
-    /// A PR's base branch; `None` for an issue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) base: Option<BranchName>,
-    /// The URLs of the items an issue's dependencies say block it, sorted;
-    /// `None` for a PR, and before a read of the issue's dependencies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) blocked_by: Option<Vec<String>>,
 }
 
-/// What an action changed of an item's details: the item as it was read
-/// before the action and after it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Edited {
     pub(crate) before: ItemDetails,
@@ -55,8 +45,6 @@ impl ItemDetails {
         }
     }
 
-    /// The edits from `self` to `next`, such as `Labels added: bug; title
-    /// changed to "Fix"`; `None` when nothing changed.
     pub(crate) fn summary(&self, next: &Self) -> Option<String> {
         let mut edits = Vec::new();
         if next.title != self.title {
@@ -99,21 +87,18 @@ impl ItemDetails {
         Some(summary)
     }
 
-    /// Whether `next` shows the PR in draft where `self` showed it out of
-    /// draft, or the other way round.
     pub(crate) fn draft_changed(&self, next: &Self) -> bool {
         matches!((self.draft, next.draft), (Some(was), Some(is)) if was != is)
     }
 
-    /// Whether `next` lacks an assignee `self` showed, whatever its case.
     pub(crate) fn assignee_removed(&self, next: &Self) -> bool {
         (self.assignees.iter())
             .any(|was| !(next.assignees.iter()).any(|assignee| assignee.eq_ignore_ascii_case(was)))
     }
 
-    /// Take each part `edited` changed as it is after the action, and only
-    /// the names it added to or removed from a list, so a name someone else
-    /// changed since the cursor last saw the item is still reported.
+    /// Takes only the names the action added to or removed from a list, so a
+    /// name someone else changed since the cursor last saw the item is still
+    /// reported.
     fn adopt(&mut self, edited: &Edited) {
         let Edited { before, after } = edited;
         adopt(&mut self.title, &before.title, &after.title);
@@ -132,7 +117,6 @@ impl ItemDetails {
 }
 
 impl Edited {
-    /// A PR's change of base branch from `from` to `to`.
     pub fn retarget(from: &BranchName, to: &BranchName) -> Self {
         let base = |branch: &BranchName| ItemDetails {
             base: Some(branch.clone()),
@@ -144,8 +128,6 @@ impl Edited {
         }
     }
 
-    /// An issue's change of "blocked by" dependencies: `blocker`, its URL
-    /// as the forge lists it, joined them when `added`, and else left.
     pub fn dependency(blocker: &str, added: bool) -> Self {
         let blocked_by = |blocking: bool| ItemDetails {
             blocked_by: Some(blocking.then(|| blocker.to_owned()).into_iter().collect()),
@@ -157,29 +139,22 @@ impl Edited {
         }
     }
 
-    /// Whether the action changed none of the item's details.
     pub fn is_empty(&self) -> bool {
         self.before == self.after
     }
 
-    /// Whether the action moved a PR into or out of draft.
     pub fn changed_draft(&self) -> bool {
         self.before.draft_changed(&self.after)
     }
 }
 
 impl super::Snapshot {
-    /// Take the details an own action changed as already seen; an item not
-    /// observed yet takes them with its first observation.
     pub(crate) fn adopt_edited(&mut self, edited: &Edited) {
         if let Some(details) = &mut self.details {
             details.adopt(edited);
         }
     }
 
-    /// Record the items an issue's dependencies say block it. A failed read
-    /// records its error instead, and [`normalize`](Self::normalize) keeps
-    /// what the previous read saw.
     pub(crate) fn record_blocked_by(&mut self, dependencies: Result<Vec<Dependency>>) {
         match dependencies {
             Ok(dependencies) => {
@@ -191,8 +166,8 @@ impl super::Snapshot {
         }
     }
 
-    /// Keep the blocking items `previous` saw while the dependency read
-    /// fails, so the failure reports no dependency as removed.
+    /// Keeps what `previous` saw, so a failed read reports no dependency as
+    /// removed.
     pub(crate) fn retain_failed_dependencies(&mut self, previous: &Self) {
         if !self.errors.contains_key(DEPENDENCIES) {
             return;
@@ -202,8 +177,7 @@ impl super::Snapshot {
         }
     }
 
-    /// Take the details `previous` saw, from a poll that may have read the
-    /// item before an own action changed them.
+    /// A poll may have read the item before an own action changed it.
     pub(crate) fn adopt_details(&mut self, previous: &Self) {
         if previous.details.is_some() {
             self.details.clone_from(&previous.details);
@@ -211,15 +185,12 @@ impl super::Snapshot {
     }
 }
 
-/// `seen` as `after` when the action changed it from `before`.
 fn adopt<T: Clone + PartialEq>(seen: &mut T, before: &T, after: &T) {
     if before != after {
         seen.clone_from(after);
     }
 }
 
-/// `seen` with the names the action added from `before` to `after` and
-/// without those it removed.
 fn adopt_names(seen: &mut Vec<String>, before: &[String], after: &[String]) {
     seen.retain(|name| after.contains(name) || !before.contains(name));
     for name in after {
@@ -230,9 +201,6 @@ fn adopt_names(seen: &mut Vec<String>, before: &[String], after: &[String]) {
     seen.sort();
 }
 
-/// [`adopt_names`] for the URLs of items, compared by identity: a URL the
-/// action named another way, such as by another scheme, takes the place of
-/// none and is no new one.
 fn adopt_items(seen: &mut Vec<String>, before: &[String], after: &[String]) {
     let keys = |urls: &[String]| {
         urls.iter()
@@ -253,7 +221,6 @@ fn adopt_items(seen: &mut Vec<String>, before: &[String], after: &[String]) {
     seen.sort();
 }
 
-/// The URLs of the blockers of `dependencies`, sorted.
 fn blocker_urls(dependencies: &[Dependency]) -> Vec<String> {
     let mut urls: Vec<_> = (dependencies.iter())
         .map(|dependency| dependency.blocker.url().to_owned())
@@ -268,15 +235,11 @@ fn sorted(names: &[String]) -> Vec<String> {
     names
 }
 
-/// The names `next` adds to and removes from `previous`, such as
-/// `labels added: bug, docs`.
 fn set_changes(noun: &str, previous: &[String], next: &[String]) -> Vec<String> {
     let leads = (format!("{noun} added:"), format!("{noun} removed:"));
     described_changes(previous, next, (&leads.0, &leads.1), str::to_owned)
 }
 
-/// The blocking items `next` adds to and removes from `previous`, such as
-/// `now blocked by https://forge.example/o/r/issues/12`.
 /// Items compare by identity, so a URL another scheme or letter case names
 /// is no change.
 fn dependency_changes(previous: &[String], next: &[String]) -> Vec<String> {
@@ -284,15 +247,11 @@ fn dependency_changes(previous: &[String], next: &[String]) -> Vec<String> {
     described_changes(previous, next, leads, item_identity)
 }
 
-/// The identity of the item `url` names; a URL that names none is its own.
 fn item_identity(url: &str) -> String {
     url.parse::<ItemRef>()
         .map_or_else(|_| url.to_owned(), |item| item.identity())
 }
 
-/// The names `next` adds to and removes from `previous`, compared by
-/// `key`, those added after the first of `leads` and those removed after
-/// the second.
 fn described_changes(
     previous: &[String],
     next: &[String],

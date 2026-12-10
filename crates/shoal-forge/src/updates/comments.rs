@@ -1,11 +1,7 @@
-//! The comments and reviews a snapshot records, and the summary of what
-//! changed among them.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// A comment or review as a snapshot records it: what changes when it is
-/// edited, dismissed or answered, and who wrote it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Entry {
     pub(crate) fingerprint: String,
@@ -13,7 +9,6 @@ pub struct Entry {
     pub(crate) author: String,
 }
 
-/// An entry whose author is unknown.
 impl From<String> for Entry {
     fn from(fingerprint: String) -> Self {
         Self {
@@ -37,14 +32,13 @@ impl Entry {
         }
     }
 
-    /// Whether the entry records anything; an empty one reads as absent.
     fn recorded(&self) -> bool {
         !self.fingerprint.is_empty()
     }
 }
 
-/// One entry for each reviewer with their verdicts, so reviewers who share
-/// a name still change it when one of them changes theirs.
+/// One entry per reviewer, so reviewers who share a name still change it
+/// when one of them changes theirs.
 pub(crate) fn verdict_entries(
     verdicts: impl IntoIterator<Item = (String, String)>,
 ) -> Vec<(String, Entry)> {
@@ -77,7 +71,6 @@ enum Kind {
 }
 
 impl Kind {
-    /// The kind of the entry under `key`, named after its source.
     fn of(key: &str) -> Self {
         match key.split_once(':').map(|(source, _)| source) {
             Some("reviews") => Self::Review,
@@ -97,8 +90,6 @@ impl Kind {
         }
     }
 
-    /// The word for `change` to an entry of this kind. A review also
-    /// changes through replies, dismissal or new commits, not only edits.
     fn change(self, change: Change) -> &'static str {
         match (change, self) {
             (Change::New, _) => "new",
@@ -109,9 +100,6 @@ impl Kind {
     }
 }
 
-/// The comments and reviews `next` adds, edits or deletes since
-/// `previous`, counted by change, kind and author, such as `2 new comments
-/// from alice, 1 updated review from bot`; `None` when nothing changed.
 pub(crate) fn summary(
     previous: &BTreeMap<String, Entry>,
     next: &BTreeMap<String, Entry>,
@@ -150,7 +138,6 @@ pub(crate) fn summary(
     })
 }
 
-/// The entry under `key`, unless it records nothing.
 fn recorded<'a>(entries: &'a BTreeMap<String, Entry>, key: &str) -> Option<&'a Entry> {
     entries.get(key).filter(|entry| entry.recorded())
 }

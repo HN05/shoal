@@ -4,8 +4,6 @@ use super::*;
 use shoal_forge_types::updates::SnapshotState;
 use shoal_forge_types::updates::UpdateKind;
 
-/// A snapshot of a PR in `state` whose comments have the fingerprints
-/// `comments` holds.
 fn snapshot(comments: Value, state: &str) -> Snapshot {
     let record = json!({"kind": "pr", "comments": entries(comments), "checks": {},
         "conflict": null, "errors": {}});
@@ -15,7 +13,6 @@ fn snapshot(comments: Value, state: &str) -> Snapshot {
         .with_state(Some(state))
 }
 
-/// Each fingerprint of `comments` as an entry without an author.
 fn entries(comments: Value) -> Value {
     let entries = comments.as_object().into_iter().flatten();
     Value::Object(
@@ -42,8 +39,6 @@ fn new_updates_become_one_delivery_reported_until_acknowledged() {
             .iter()
             .all(|update| update.delivery == updates[0].delivery)
     );
-    // Until the caller clears them, the pending updates are reported again
-    // and the next observation waits.
     let reopened = record.observe(snapshot(json!({}), "open"), "pr", UnixTime::EPOCH);
     assert_eq!(reopened, updates);
     assert_eq!(record.snapshot.state(), Some(SnapshotState::Closed));
@@ -63,7 +58,6 @@ fn own_changes_are_not_reported_back() {
         Some(ItemState::Closed),
         &Edited::default(),
     );
-    // A poll that read the item before the change keeps the adopted state.
     let stale = snapshot(json!({"discussion:1": "theirs"}), "open");
     assert!(record.observe(stale, "pr", UnixTime::EPOCH).is_empty());
     let own = json!({"discussion:1": "theirs", "discussion:2": "mine"});
@@ -112,7 +106,6 @@ fn a_restart_keeps_only_the_queued_updates_of_the_items_condition() {
     assert_eq!(updates.len(), 2);
     let read = json!({"discussion:1": "one", "discussion:2": "two"});
     record.start_from(snapshot(read, "closed"), "pr", UnixTime::EPOCH);
-    // The queued comment goes; the item's closing stays, reported once.
     assert_eq!(
         record
             .pending
@@ -147,7 +140,6 @@ fn a_start_takes_the_spaces_own_comment_it_reads_as_seen() {
     record.adopt_own_change(vec!["discussion:1".into()], None, &Edited::default());
     let read = json!({"discussion:1": "mine"});
     record.start_from(snapshot(read, "open"), "pr", UnixTime::EPOCH);
-    // Someone else's edit of it is no longer taken for the space's own.
     let edited = json!({"discussion:1": "theirs"});
     let updates = record.observe(snapshot(edited, "open"), "pr", UnixTime::MAX);
     assert_eq!(
@@ -162,7 +154,6 @@ fn a_start_keeps_the_own_change_its_read_may_predate() {
     record.observe(snapshot(json!({}), "open"), "pr", UnixTime::EPOCH);
     record.pending.clear();
     record.adopt_own_change(Vec::new(), Some(ItemState::Closed), &Edited::default());
-    // A read that began before the change shows the item still open.
     record.start_from(snapshot(json!({}), "open"), "pr", UnixTime::EPOCH);
     assert!(record.pending.is_empty(), "{:?}", record.pending);
     let closed = snapshot(json!({}), "closed");
