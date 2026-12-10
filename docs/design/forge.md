@@ -314,6 +314,15 @@ pending, success and failure, onto its own. A pending status runs on GitLab,
 since nothing waits to start it. Bitbucket requires a link, so a status
 without one links its commit's page there.
 
+### A PR's diff
+
+`shoal diff` of a PR prints the diff its forge serves in Git's format. It never
+rebuilds one from a list of changed files where the forge serves the whole
+diff: GitHub's list leaves out the patch of a file too large to show, so the
+diff would not apply. A GitLab instance older than raw diffs serves only the
+list, and Shoal writes Git's format from it. It refuses a merge request with a
+file the list leaves out, rather than print a diff that applies without it.
+
 ### Merges
 
 A PR merge, now or automatic, names a head commit: the one a scoped request's

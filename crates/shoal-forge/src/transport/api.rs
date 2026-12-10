@@ -58,6 +58,8 @@ pub(crate) enum Accepts {
     Json,
     /// Plain text, such as a job's log.
     Text,
+    /// Text of a media type the forge names, such as GitHub's diff of a PR.
+    Media(&'static str),
     /// A file in whatever type it has, which may be a large video.
     File,
 }
@@ -68,6 +70,7 @@ impl Accepts {
         match self {
             Self::Json => Some("application/json"),
             Self::Text => Some("text/plain"),
+            Self::Media(media) => Some(media),
             Self::File => None,
         }
     }
@@ -136,6 +139,12 @@ impl Request {
     /// This request, asking for plain text.
     pub fn text(mut self) -> Self {
         self.accepts = Accepts::Text;
+        self
+    }
+
+    /// This request, asking for text of the media type `media`.
+    pub fn media(mut self, media: &'static str) -> Self {
+        self.accepts = Accepts::Media(media);
         self
     }
 
@@ -314,9 +323,25 @@ impl ForgeRepo {
     /// The text of the response to `request`, which need not be JSON, such
     /// as a job log; it is not remembered for a conditional read.
     pub(crate) async fn read_text(&self, account: &Account, request: &Request) -> Result<Text> {
+        let text = self.read_text_refusable(account, request, &[]).await?;
+        text.map_err(|status| anyhow::anyhow!("HTTP {status}"))
+    }
+
+    /// The text of the response to `request`, or the status of a refusal
+    /// among `refusals`, which tells the caller something about the
+    /// repository, such as an endpoint its forge lacks.
+    pub(crate) async fn read_text_refusable(
+        &self,
+        account: &Account,
+        request: &Request,
+        refusals: &[u16],
+    ) -> Result<Result<Text, u16>> {
         resending(request.resend, || async {
             let response = self.within_limit(account, request).await?;
-            response.success_text()
+            if refusals.contains(&response.status) {
+                return Ok(Err(response.status));
+            }
+            response.success_text().map(Ok)
         })
         .await
         .with_context(|| format!("{} {}", request.method.as_str(), request.endpoint))

@@ -11,6 +11,7 @@ pub mod item;
 pub mod list;
 pub(crate) mod merging;
 mod milestone;
+pub mod pull_diff;
 pub mod reaction;
 pub mod reference;
 pub mod retarget;

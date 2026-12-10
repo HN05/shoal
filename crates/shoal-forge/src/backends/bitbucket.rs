@@ -23,6 +23,7 @@ mod attachments;
 mod branches;
 mod checks;
 mod conventions;
+mod diffs;
 mod items;
 mod merging;
 mod reactions;

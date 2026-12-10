@@ -204,7 +204,9 @@ fn oversized(bound: usize, accepts: Accepts) -> anyhow::Error {
             "the response is larger than {}; request fewer items, such as with a smaller page",
             size(bound)
         ),
-        Accepts::Text => anyhow::anyhow!("the response is larger than {}", size(bound)),
+        Accepts::Text | Accepts::Media(_) => {
+            anyhow::anyhow!("the response is larger than {}", size(bound))
+        }
         Accepts::File => anyhow::anyhow!("the file is larger than {}", size(bound)),
     }
 }

@@ -1,0 +1,122 @@
+use serde_json::json;
+
+use super::*;
+
+/// What a merge request's diffs list for an edit, an added, an empty, a
+/// deleted, a renamed and edited file, and a mode change.
+fn listed() -> Vec<Value> {
+    let file =
+        |old: &str, new: &str, modes: (&str, &str), flags: (bool, bool, bool), diff: &str| {
+            let (added, deleted, renamed) = flags;
+            json!({
+                "old_path": old, "new_path": new, "a_mode": modes.0, "b_mode": modes.1,
+                "new_file": added, "deleted_file": deleted, "renamed_file": renamed, "diff": diff,
+            })
+        };
+    let kept = ("100644", "100644");
+    let edited = (false, false, false);
+    vec![
+        file(
+            "edited.txt",
+            "edited.txt",
+            kept,
+            edited,
+            "@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n",
+        ),
+        file(
+            "added.txt",
+            "added.txt",
+            ("0", "100644"),
+            (true, false, false),
+            "@@ -0,0 +1 @@\n+new\n",
+        ),
+        file(
+            "empty.txt",
+            "empty.txt",
+            ("0", "100644"),
+            (true, false, false),
+            "",
+        ),
+        file(
+            "gone.txt",
+            "gone.txt",
+            ("100644", "0"),
+            (false, true, false),
+            "@@ -1 +0,0 @@\n-gone\n",
+        ),
+        file(
+            "old.txt",
+            "new.txt",
+            kept,
+            (false, false, true),
+            "@@ -1,2 +1,2 @@\n a\n-b\n+B",
+        ),
+        file("run.sh", "run.sh", ("100644", "100755"), edited, ""),
+    ]
+}
+
+/// The files of the merge request's base.
+const BASE: &[(&str, &str)] = &[
+    ("edited.txt", "one\ntwo\nthree\n"),
+    ("gone.txt", "gone\n"),
+    ("old.txt", "a\nb\n"),
+    ("run.sh", "echo hi\n"),
+];
+
+#[test]
+fn a_rebuilt_diff_applies_to_the_merge_request_s_base() -> Result<()> {
+    let diff = rebuilt(&listed())?;
+    let base = tempfile::tempdir()?;
+    for (path, text) in BASE {
+        std::fs::write(base.path().join(path), text)?;
+    }
+    let checked = git_apply_check(base.path(), &diff)?;
+    let errors = String::from_utf8_lossy(&checked.stderr);
+    assert!(checked.status.success(), "{errors}\n{diff}");
+    Ok(())
+}
+
+#[test]
+fn a_rebuilt_diff_names_what_happened_to_each_file() -> Result<()> {
+    let diff = rebuilt(&listed())?;
+    for header in [
+        "diff --git a/added.txt b/added.txt\nnew file mode 100644\n--- /dev/null\n+++ b/added.txt\n",
+        "diff --git a/empty.txt b/empty.txt\nnew file mode 100644\ndiff --git",
+        "deleted file mode 100644\n--- a/gone.txt\n+++ /dev/null\n",
+        "rename from old.txt\nrename to new.txt\n--- a/old.txt\n+++ b/new.txt\n",
+        "+B\ndiff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n",
+    ] {
+        assert!(diff.contains(header), "{header:?} in:\n{diff}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_too_large_for_gitlab_to_list_refuses_the_rebuild() {
+    let mut files = listed();
+    files[0]["diff"] = "".into();
+    files[0]["too_large"] = true.into();
+    let refused = rebuilt(&files).unwrap_err().to_string();
+    assert!(refused.contains("edited.txt"), "{refused}");
+}
+
+/// What `git apply --check` says of `diff` in `directory`, run apart from
+/// any repository, config or Git variable of the test's own.
+fn git_apply_check(directory: &std::path::Path, diff: &str) -> Result<std::process::Output> {
+    let patch = tempfile::NamedTempFile::new()?.into_temp_path();
+    std::fs::write(&patch, diff)?;
+    let mut git = std::process::Command::new("git");
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            git.env_remove(name);
+        }
+    }
+    let parent = directory.parent().context("the directory has a parent")?;
+    git.args(["apply", "--check"])
+        .arg(&patch)
+        .current_dir(directory)
+        .env("HOME", directory)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CEILING_DIRECTORIES", parent);
+    Ok(git.output()?)
+}

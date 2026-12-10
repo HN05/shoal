@@ -21,6 +21,7 @@ mod branches;
 mod checks;
 mod conventions;
 mod dependencies;
+mod diffs;
 mod items;
 mod merging;
 mod reactions;

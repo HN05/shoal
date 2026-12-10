@@ -1,0 +1,146 @@
+//! GitLab's diff of a merge request: its raw diffs, or on an instance
+//! older than them, Git's format rebuilt from the files its diffs list.
+use anyhow::{Context, Result, ensure};
+use serde_json::Value;
+
+use super::GitLab;
+use crate::{
+    items::{item::ItemSteps, pull_diff::PullDiffs},
+    transport::{
+        account::Account,
+        api::{Request, TransportRequests},
+    },
+};
+use shoal_forge_types::{ForgeRepo, items::link::ItemKind, numbers::PullNumber};
+
+const NOT_FOUND: u16 = 404;
+
+impl PullDiffs for GitLab {
+    async fn pull_diff(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+    ) -> Result<String> {
+        let merge_request = repo.item_endpoint(ItemKind::Pr, number.get());
+        let raw = Request::get(format!("{merge_request}/raw_diffs")).text();
+        match repo
+            .read_text_refusable(account, &raw, &[NOT_FOUND])
+            .await?
+        {
+            Ok(diff) => Ok(diff.body),
+            Err(_) => {
+                let files = repo
+                    .pages(account, &format!("{merge_request}/diffs"))
+                    .await?;
+                rebuilt(&files)
+            }
+        }
+    }
+}
+
+/// The diff in Git's format of the changed `files` a merge request's
+/// diffs list.
+fn rebuilt(files: &[Value]) -> Result<String> {
+    files
+        .iter()
+        .map(|file| ChangedFile::read(file).and_then(|file| file.diff()))
+        .collect()
+}
+
+/// A changed file as a merge request's diffs list it.
+struct ChangedFile<'a> {
+    old_path: &'a str,
+    new_path: &'a str,
+    old_mode: &'a str,
+    new_mode: &'a str,
+    added: bool,
+    deleted: bool,
+    renamed: bool,
+    /// Its hunks, without the file's header.
+    hunks: &'a str,
+    too_large: bool,
+}
+
+impl<'a> ChangedFile<'a> {
+    fn read(file: &'a Value) -> Result<Self> {
+        let text = |field: &str| {
+            file[field]
+                .as_str()
+                .with_context(|| format!("a changed file has no {field}"))
+        };
+        let flag = |field: &str| file[field] == true;
+        Ok(Self {
+            old_path: text("old_path")?,
+            new_path: text("new_path")?,
+            old_mode: text("a_mode")?,
+            new_mode: text("b_mode")?,
+            added: flag("new_file"),
+            deleted: flag("deleted_file"),
+            renamed: flag("renamed_file"),
+            hunks: file["diff"].as_str().unwrap_or_default(),
+            too_large: flag("too_large"),
+        })
+    }
+
+    /// Its part of the diff: its header, then its hunks.
+    fn diff(&self) -> Result<String> {
+        ensure!(
+            !self.too_large,
+            "GitLab leaves out the diff of {}, which it finds too large",
+            self.new_path
+        );
+        let mut diff = self.header();
+        diff.push_str(&self.body());
+        Ok(diff)
+    }
+
+    /// The lines Git writes before a file's hunks: the paths, and what
+    /// happened to the file and its mode.
+    fn header(&self) -> String {
+        let mut header = format!("diff --git a/{} b/{}\n", self.old_path, self.new_path);
+        if self.added {
+            header.push_str(&format!("new file mode {}\n", self.new_mode));
+        } else if self.deleted {
+            header.push_str(&format!("deleted file mode {}\n", self.old_mode));
+        } else if self.old_mode != self.new_mode {
+            header.push_str(&format!(
+                "old mode {}\nnew mode {}\n",
+                self.old_mode, self.new_mode
+            ));
+        }
+        if self.renamed {
+            header.push_str(&format!(
+                "rename from {}\nrename to {}\n",
+                self.old_path, self.new_path
+            ));
+        }
+        header
+    }
+
+    /// Its hunks under the lines that name each side's file. A file
+    /// without hunks, such as an empty or a binary one, keeps what GitLab
+    /// says of it.
+    fn body(&self) -> String {
+        let mut body = String::new();
+        if self.hunks.starts_with("@@") {
+            let old = match self.added {
+                true => "/dev/null".to_owned(),
+                false => format!("a/{}", self.old_path),
+            };
+            let new = match self.deleted {
+                true => "/dev/null".to_owned(),
+                false => format!("b/{}", self.new_path),
+            };
+            body.push_str(&format!("--- {old}\n+++ {new}\n"));
+        }
+        body.push_str(self.hunks);
+        if !body.is_empty() && !body.ends_with('\n') {
+            body.push('\n');
+        }
+        body
+    }
+}
+
+#[cfg(test)]
+mod tests;

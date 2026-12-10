@@ -6,7 +6,10 @@ use serde_json::{Value, json};
 use super::{Forgejo, threads};
 use crate::{
     capability,
-    items::review::{PlacedReview, Reviews, Submission, diff::Diff},
+    items::{
+        pull_diff::PullDiffs,
+        review::{PlacedReview, Reviews, Submission, diff::Diff},
+    },
     transport::{
         account::Account,
         api::{Request, TransportRequests},
@@ -125,8 +128,8 @@ impl Reviews for Forgejo {
 
 /// The PR's diff as Forgejo serves it.
 async fn diff(repo: &ForgeRepo, account: &Account, current: &Current) -> Result<Diff> {
-    let endpoint = repo.repo_endpoint(&format!("pulls/{}.diff", current.item.number));
-    Diff::parse(&repo.read_text(account, &Request::get(endpoint)).await?.body)
+    let number = PullNumber::new(current.item.number);
+    Diff::parse(&Forgejo.pull_diff(repo, account, number).await?)
 }
 
 /// The request that posts `review` of PR `number` with its line comments,

@@ -10,6 +10,7 @@ mod branches;
 mod checks;
 mod conventions;
 mod dependencies;
+mod diffs;
 mod graphql;
 mod items;
 mod merging;
