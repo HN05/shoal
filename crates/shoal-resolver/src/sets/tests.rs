@@ -67,6 +67,9 @@ async fn a_pr_holds_the_prs_stacked_on_it_and_its_runs() {
 async fn machines_reach_what_their_spaces_link() {
     assert_eq!(named(&["m1/pr"]).await, "r12/pr42");
     assert_eq!(named(&["m2/i"]).await, "r12/i7");
+    assert_eq!(named(&["m1/pr:failing"]).await, "r12/pr42");
+    assert_eq!(named(&["m1/pr:-failing"]).await, "");
+    assert_eq!(named(&["m1/pr:open:-draft"]).await, "r12/pr42");
 }
 
 #[tokio::test]
