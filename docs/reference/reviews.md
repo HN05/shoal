@@ -227,9 +227,9 @@ commit since the workspace's base makes the same change as the one it
 replays.
 
 A reviewer's review opens no gate when a space's agent influenced the
-reviewer while it wrote it: messaged it, opened or posted in a thread with it
-other than a finding, started it with a task, converted it or changed its
-permissions. What you do never influences it. A request then starts a new
+reviewer while it wrote the review, or while a finding of the review was open:
+messaged it, opened or posted in a thread with it other than a finding,
+started it with a task, converted it or changed its permissions. What you do never influences it. A request then starts a new
 reviewer instead of waking the influenced one.
 
 `shoal view review` names each influence. Only you vouch for such a review,

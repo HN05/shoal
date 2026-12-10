@@ -200,7 +200,7 @@ pub struct Review {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posted: Option<Posted>,
     /// How parties other than the user steered its reviewer while it was
-    /// pending.
+    /// pending, or while its findings were open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub influences: Vec<Influence>,
     /// Whether the workspace's HEAD has moved past the reviewed commit;
@@ -252,15 +252,13 @@ impl Review {
         self.threads.iter().chain(&self.reopened)
     }
 
-    /// Whether a party other than the user steered its reviewer while it
-    /// was pending, in a way the user has not vouched for.
+    /// Whether one of its influences lacks the user's vouch.
     pub fn steered(&self) -> bool {
         self.influences.iter().any(|influence| !influence.vouched)
     }
 
-    /// How parties other than the user steered its reviewer while it was
-    /// pending, as one line, such as "message by 3 fix-login (vouched)";
-    /// none when nobody did.
+    /// Its influences as one line, such as "message by 3 fix-login
+    /// (vouched)"; none without any.
     pub fn influenced(&self) -> Option<String> {
         let each: Vec<String> = (self.influences.iter())
             .map(|influence| {
