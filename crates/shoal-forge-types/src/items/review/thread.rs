@@ -1,23 +1,16 @@
-//! Review threads on a PR: an inline comment and the replies to it.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::numbers::CommentId;
 
-/// A review thread, found from any of its comments.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Thread {
-    /// The comment that starts the thread.
     pub first: CommentId,
-    /// The comments after the first.
     pub replies: usize,
-    /// Unknown where the forge does not report it.
     pub resolved: Option<bool>,
     pub target: Target,
 }
 
-/// What a forge's reply and resolution requests name besides the first comment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Target {

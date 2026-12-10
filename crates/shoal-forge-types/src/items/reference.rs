@@ -1,7 +1,3 @@
-//! An issue, PR or CI run, parsed once from the URL or number that names it
-//! and passed on from there. Each serializes and stores as the text it was
-//! parsed from, its canonical URL or the number.
-
 use std::{borrow::Cow, fmt, hash, str::FromStr, sync::Arc};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -14,12 +10,10 @@ use crate::{
     numbers::{IssueNumber, PullNumber, RunNumber},
 };
 
-/// An item's number in its repository, typed by the item's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ItemNumber {
     Issue(IssueNumber),
     Pr(PullNumber),
-    /// The number a CI run's web URL holds.
     Run(RunNumber),
 }
 
@@ -40,18 +34,14 @@ impl ItemNumber {
         }
     }
 
-    /// Its selector in the reader's repository, such as `pr12`.
     pub fn selector(self) -> shoal_selectors::Selector {
         self.kind().selector(self.get())
     }
 }
 
-/// An issue, PR or CI run of a repository, read from its URL. Two are the
-/// same item when their canonical URLs are. Copies share what was read.
 #[derive(Debug, Clone)]
 pub struct ItemRef(Arc<Parsed>);
 
-/// What an [`ItemRef`] read from its URL.
 #[derive(Debug)]
 struct Parsed {
     repository: ForgeRepo,
@@ -60,8 +50,6 @@ struct Parsed {
 }
 
 impl ItemRef {
-    /// The `kind` item `url` names, read by the route its kind takes on any
-    /// forge, on the forge [`hosts::detect`](crate::hosts::detect) reads.
     pub fn parse_kind(kind: LinkKind, url: &str) -> Result<Self> {
         ensure!(
             IssueInput::parse(url) == IssueInput::Url,
@@ -73,8 +61,6 @@ impl ItemRef {
         Ok(Self::new(repository, kind, number, url))
     }
 
-    /// The `kind` item `input` names in `repository`, where a number takes
-    /// the repository's route and a URL must name one of its items.
     pub fn in_repository(
         repository: &ForgeRepo,
         kind: LinkKind,
@@ -93,7 +79,6 @@ impl ItemRef {
         }
     }
 
-    /// The `kind` item numbered `number` in `repository`.
     pub fn numbered(repository: &ForgeRepo, kind: LinkKind, number: u64) -> Result<Self> {
         ensure!(number > 0, "item number must be positive");
         Self::in_repository(repository, kind, &ItemInput::Number(number))
@@ -120,13 +105,10 @@ impl ItemRef {
         self.0.number
     }
 
-    /// Its selector without its repository, such as `pr12`, for a reader
-    /// in its repository.
     pub fn selector(&self) -> shoal_selectors::Selector {
         self.0.number.selector()
     }
 
-    /// Its number, refusing any item but an issue.
     pub fn issue(&self) -> Result<IssueNumber> {
         match self.0.number {
             ItemNumber::Issue(number) => Ok(number),
@@ -134,7 +116,6 @@ impl ItemRef {
         }
     }
 
-    /// Its number, refusing any item but a PR.
     pub fn pull(&self) -> Result<PullNumber> {
         match self.0.number {
             ItemNumber::Pr(number) => Ok(number),
@@ -142,7 +123,6 @@ impl ItemRef {
         }
     }
 
-    /// Its number, refusing any item but a CI run.
     pub fn run(&self) -> Result<RunNumber> {
         match self.0.number {
             ItemNumber::Run(number) => Ok(number),
@@ -150,10 +130,9 @@ impl ItemRef {
         }
     }
 
-    /// The repository the URL names, on the forge its route or its host's
-    /// name gives, which a GitHub Enterprise host's issue link misses.
-    /// Requests, and items built from a number, take the forge that
-    /// `shoal-forge`'s `forge` resolves.
+    /// The forge here comes from the URL's route or its host's name, which a
+    /// GitHub Enterprise host's issue link misses. Requests take the forge
+    /// that `shoal-forge`'s `forge` resolves.
     pub fn repository(&self) -> &ForgeRepo {
         &self.0.repository
     }
@@ -162,10 +141,6 @@ impl ItemRef {
         &self.0.url
     }
 
-    /// The item as its forge tells it apart: its host and repository path
-    /// in any letter case and its number, and its kind only where the
-    /// forge numbers PRs apart from issues. Two URLs that reach one item by
-    /// different routes or letter case have the same identity.
     pub fn identity(&self) -> String {
         use crate::backends::Routes as _;
         let repository = self.repository();
@@ -177,14 +152,11 @@ impl ItemRef {
         format!("{host}/{path}#{kind}{number}").to_ascii_lowercase()
     }
 
-    /// Refuse it unless it is an item of `kind`.
     pub fn of_kind(&self, kind: LinkKind) -> Result<()> {
         ensure!(self.kind() == kind, "{self} is not {}", article(kind));
         Ok(())
     }
 
-    /// Refuse it unless it is an item of `repository`, as one recorded
-    /// before the repository's origin changed is not.
     pub fn belongs_to(&self, repository: &ForgeRepo) -> Result<()> {
         ensure!(
             self.0.repository == *repository,
@@ -194,13 +166,11 @@ impl ItemRef {
         Ok(())
     }
 
-    /// Whether it belongs to the repository `remote` names.
     pub fn in_remote(&self, remote: &str) -> bool {
         self.0.repository.is_remote(remote)
     }
 }
 
-/// `kind` with its article, as in `an issue`.
 fn article(kind: LinkKind) -> String {
     match kind {
         LinkKind::Issue => "an issue".into(),
@@ -228,7 +198,6 @@ impl fmt::Display for ItemRef {
     }
 }
 
-/// The item a URL names, of whichever kind its route gives.
 impl FromStr for ItemRef {
     type Err = anyhow::Error;
 
@@ -237,9 +206,8 @@ impl FromStr for ItemRef {
             IssueInput::parse(url) == IssueInput::Url,
             "expected an issue, PR or CI run URL"
         );
-        // A kind's route may also appear in a repository's path, so every
-        // kind is tried before the first whose route the URL has says why
-        // it fails.
+        // A kind's route may also appear in a repository's path, so every kind is
+        // tried before the first whose route the URL has says why it fails.
         let mut routed = None;
         for kind in [LinkKind::Issue, LinkKind::Pr, LinkKind::Ci] {
             match Self::parse_kind(kind, url) {
@@ -267,7 +235,6 @@ impl<'de> Deserialize<'de> for ItemRef {
     }
 }
 
-/// The URL as text.
 impl JsonSchema for ItemRef {
     fn schema_name() -> Cow<'static, str> {
         "ItemRef".into()
@@ -299,17 +266,13 @@ impl rusqlite::types::FromSql for ItemRef {
     }
 }
 
-/// An issue, PR or CI run as a person names it: its number in the
-/// repository the context gives, `#42` included, or its URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ItemInput {
-    /// A positive number, whose kind the command or context decides.
     Number(u64),
     Url(ItemRef),
 }
 
 impl ItemInput {
-    /// The kind a URL names; a number names none.
     pub fn kind(&self) -> Option<LinkKind> {
         match self {
             Self::Number(_) => None,
@@ -368,7 +331,6 @@ impl<'de> Deserialize<'de> for ItemInput {
     }
 }
 
-/// The number or the URL, as text.
 impl JsonSchema for ItemInput {
     fn schema_name() -> Cow<'static, str> {
         "ItemInput".into()

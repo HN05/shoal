@@ -1,6 +1,3 @@
-//! Changes to an issue or PR: what each action asks for, and the checks of
-//! what the forge left once it applied one.
-
 use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -22,22 +19,16 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Action {
-    /// Boxed, as the largest change by far.
     Edit(Box<Edit>),
     Comment {
         body: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<Attachment>,
     },
-    /// Replace the body of a comment the acting login wrote.
     EditComment(CommentEdit),
     Close,
     Reopen,
-    /// `head` is the commit the merge is for, such as one an approval bound,
-    /// and else the head the PR has when read before merging; the forge
-    /// refuses to merge a head that moved from it. Without a method the PR
-    /// merges by the repository's default. `message` is a squash merge's
-    /// commit message.
+    /// The forge refuses the merge when the PR's head moved from `head`.
     Merge {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         method: Option<MergeMethod>,
@@ -47,8 +38,6 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         head: Option<CommitId>,
     },
-    /// Have the forge merge the PR once its required checks and approvals
-    /// pass, or now when they already do, at `head` as a merge takes it.
     AutoMerge {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         method: Option<MergeMethod>,
@@ -59,7 +48,6 @@ pub enum Action {
         head: Option<CommitId>,
     },
     CancelAutoMerge,
-    /// Bring a PR's branch up to date with its base on the forge.
     Update {
         method: UpdateMethod,
     },
@@ -68,9 +56,6 @@ pub enum Action {
     React(ReactionChange),
 }
 
-/// Fields left empty stay as they are; base, reviewers and draft state are
-/// PR-only. Attachments go into the new description, or after the current
-/// one.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Edit {
@@ -88,7 +73,6 @@ pub struct Edit {
     pub attachments: Vec<Attachment>,
 }
 
-/// A new milestone for an item, by its title, or none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MilestoneChange {
@@ -97,23 +81,18 @@ pub enum MilestoneChange {
 }
 
 impl Edit {
-    /// Whether the edit writes the item's body: anew, or to link the files
-    /// it attaches.
     pub fn rewrites_body(&self) -> bool {
         self.body.is_some() || !self.attachments.is_empty()
     }
 
-    /// Whether the edit changes the item's assignees.
     pub fn assigns(&self) -> bool {
         !self.add_assignees.is_empty() || !self.remove_assignees.is_empty()
     }
 
-    /// The assignees of `current` after the edit, in order.
     pub fn assignees_after(&self, current: &[String]) -> Vec<String> {
         changed_set(current, &self.add_assignees, &self.remove_assignees)
     }
 
-    /// The title of the milestone the edit sets, if it sets one.
     pub fn milestone_title(&self) -> Option<&str> {
         match &self.milestone {
             Some(MilestoneChange::Set(title)) => Some(title),
@@ -145,9 +124,7 @@ impl Edit {
     }
 }
 
-/// The users `current` names without `removed`, then with each of `added`
-/// it lacks, keeping the spelling `current` has: logins and account IDs name
-/// the same user whatever their case.
+/// Logins and account IDs name the same user whatever their case.
 pub fn changed_set(current: &[String], added: &[String], removed: &[String]) -> Vec<String> {
     let names = |set: &[String], name: &str| set.iter().any(|has| has.eq_ignore_ascii_case(name));
     let mut set: Vec<String> = current
@@ -163,11 +140,8 @@ pub fn changed_set(current: &[String], added: &[String], removed: &[String]) -> 
     set
 }
 
-/// A reply in the review thread of a PR's inline comment, a change to the
-/// thread's resolution, or both, replying first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ThreadChange {
-    /// Any comment of the thread.
     pub comment: CommentId,
     pub reply: Option<String>,
     pub resolve: Option<bool>,
@@ -185,7 +159,6 @@ states!(UpdateMethod: ValueEnum {
 });
 
 impl MergeMethod {
-    /// What a forge needs to merge this way.
     pub fn capability(self) -> Capability {
         match self {
             Self::Merge => Capability::MergeCommit,
@@ -196,7 +169,6 @@ impl MergeMethod {
 }
 
 impl UpdateMethod {
-    /// What a forge needs to update a PR's branch this way.
     pub fn capability(self) -> Capability {
         match self {
             Self::Merge => Capability::UpdateByMerge,
@@ -210,13 +182,10 @@ impl Action {
         Self::Edit(Box::new(edit))
     }
 
-    /// The action as an error names it, such as "request changes".
     pub fn verb(&self) -> String {
         self.name().verb()
     }
 
-    /// The change the log records; a review's is its verdict's, so the log
-    /// tells an approval from a comment.
     pub fn name(&self) -> ItemChange {
         match self {
             Self::Edit(_) => ItemChange::Edit,
@@ -243,12 +212,10 @@ impl Action {
         }
     }
 
-    /// Whether the action merges the PR, now or once it can.
     pub fn merges(&self) -> bool {
         matches!(self, Self::Merge { .. } | Self::AutoMerge { .. })
     }
 
-    /// The head commit a merge names.
     pub fn merge_head(&self) -> Option<&CommitId> {
         match self {
             Self::Merge { head, .. } | Self::AutoMerge { head, .. } => head.as_ref(),
@@ -256,23 +223,18 @@ impl Action {
         }
     }
 
-    /// Bind a merge that names no head yet to `read`, the head the PR had
-    /// when read; other actions stay as they are.
     pub fn bind_merge_head(&mut self, read: CommitId) {
         if let Self::Merge { head, .. } | Self::AutoMerge { head, .. } = self {
             head.get_or_insert(read);
         }
     }
 
-    /// Have a merge that names no method merge by `configured`; other
-    /// actions stay as they are.
     pub fn default_merge_method(&mut self, configured: MergeMethod) {
         if let Self::Merge { method, .. } | Self::AutoMerge { method, .. } = self {
             method.get_or_insert(configured);
         }
     }
 
-    /// The files the action attaches.
     pub fn attachments(&self) -> &[Attachment] {
         match self {
             Self::Edit(edit) => &edit.attachments,
@@ -282,8 +244,6 @@ impl Action {
         }
     }
 
-    /// The capabilities the forge needs for the action on an item of `kind`,
-    /// besides attachments, which uploads check.
     pub fn needs(&self, kind: ItemKind) -> Vec<Capability> {
         match self {
             Self::Edit(edit) => {
@@ -324,7 +284,6 @@ impl Action {
         }
     }
 
-    /// Refuse what no forge can do with an item of `kind`.
     pub fn validate(&self, kind: ItemKind) -> Result<()> {
         let pr_only = |what: &str| -> Result<()> {
             ensure!(kind == ItemKind::Pr, "issues have no {what}");
@@ -379,11 +338,8 @@ impl Action {
         Ok(())
     }
 
-    /// Refuse an edit whose labels, assignees or milestone `item`, as the
-    /// forge reports it afterwards, does not show: a forge can leave out an
-    /// unknown label, one of two exclusive ones, or an assignee it cannot
-    /// assign, without an error. `fold_case` is whether names that differ
-    /// only in case name the same label.
+    /// A forge can leave out an unknown label, one of two exclusive ones, or an
+    /// assignee it cannot assign, without an error.
     pub fn ensure_applied(&self, item: &Item, fold_case: bool) -> Result<()> {
         let Self::Edit(edit) = self else {
             return Ok(());
@@ -407,7 +363,6 @@ impl Action {
         edit.ensure_milestone_applied(item)
     }
 
-    /// The labels the action adds that `item` lacks.
     pub fn unadded_labels(&self, item: &Item, fold_case: bool) -> Vec<&str> {
         let Self::Edit(edit) = self else {
             return Vec::new();
@@ -425,13 +380,10 @@ impl Action {
     }
 }
 
-/// Whether label names `a` and `b` name the same label; `fold_case` is
-/// whether names that differ only in case do.
 pub fn same_label(a: &str, b: &str, fold_case: bool) -> bool {
     a == b || (fold_case && a.eq_ignore_ascii_case(b))
 }
 
-/// `names` as "the <noun> a, b", or "no <noun>".
 fn listing(noun: &str, names: &[String]) -> String {
     match names {
         [] => format!("no {noun}"),
@@ -439,10 +391,6 @@ fn listing(noun: &str, names: &[String]) -> String {
     }
 }
 
-/// Refuse the changes to `set`, `item`'s `noun` as the forge reports
-/// them afterwards, that it does not show: the names added first that it
-/// lacks and the names removed second that it has, each change named by its
-/// verb. `same` is whether a name of `set` names the one changed.
 fn ensure_set_applied(
     item: &Item,
     noun: &str,

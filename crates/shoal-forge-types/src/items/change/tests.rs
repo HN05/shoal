@@ -1,6 +1,5 @@
 use super::*;
 
-/// The spellings space logs already hold, which must read back unchanged.
 const RECORDED: &[&str] = &[
     "open",
     "edit",
