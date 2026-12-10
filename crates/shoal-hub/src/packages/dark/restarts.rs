@@ -46,6 +46,18 @@ impl PlannedRestart {
         }
     }
 
+    /// The restart of a machine the hub told to switch to its rollout's
+    /// release at `at`, as the hub's own restart ends its link, while its
+    /// last report said whether it was `at_risk`. The hub's restart ends
+    /// the link before the hub hears of it, so the drop counts from now.
+    pub(crate) fn switched(at: UnixTime, at_risk: bool) -> Self {
+        Self::Away {
+            since: at,
+            dropped_at: at,
+            at_risk,
+        }
+    }
+
     /// When its window ends: [`WINDOW`] after its link dropped, none
     /// while the link is open.
     pub(crate) fn window_ends(&self) -> Option<UnixTime> {
@@ -114,6 +126,26 @@ impl Hub {
         let recorded = (self.store)
             .write(move |tx| record::update(tx, &member, |stored| stored.restart = Some(restart)));
         recorded.await.map(drop)
+    }
+
+    /// As the hub: count the absence of each of `members`, which it told to
+    /// switch with its own restart, as a planned restart from now.
+    pub(crate) async fn hear_switching(&self, members: &[MemberId]) -> Result<()> {
+        let now = UnixTime::now();
+        let restarts: Vec<(MemberId, PlannedRestart)> = (members.iter())
+            .map(|member| {
+                let at_risk = self.capacities.at_risk(member);
+                (member.clone(), PlannedRestart::switched(now, at_risk))
+            })
+            .collect();
+        (self.store)
+            .write(move |tx| {
+                for (member, restart) in &restarts {
+                    record::update(tx, member, |stored| stored.restart = Some(*restart))?;
+                }
+                Ok(())
+            })
+            .await
     }
 
     /// As the hub: record each machine whose planned restart counts as

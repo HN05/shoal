@@ -33,6 +33,7 @@ use record::{End, HubRollout};
 pub(crate) mod decide;
 pub(crate) mod record;
 mod staging;
+mod switching;
 
 pub(crate) use staging::{homebrew_reaches, installed_version, upgraded};
 
@@ -47,6 +48,9 @@ pub(crate) struct Rollouts {
     /// Held by whatever keeps or takes the release in the state directory,
     /// a stage or a switch, the hub's or a machine's, so one at a time does.
     pub(crate) kept_release: tokio::sync::Mutex<()>,
+    /// The release the hub installed for its rollout's switch, which its
+    /// machines switch to as its daemon restarts onto it.
+    installed: std::sync::Mutex<Option<String>>,
 }
 
 impl Rollouts {
@@ -389,44 +393,6 @@ impl Hub {
         log!("hub: {message}");
         self.notify(daemon, About::named(None), AlertKind::Rollout, message)
             .await;
-    }
-
-    /// Switch the hub to the release its rollout staged: install it over
-    /// a downloaded installation, onto which its daemon then restarts, as
-    /// it restarts onto the release Homebrew installed. Its machines
-    /// follow once it refuses them.
-    async fn switch(&self, daemon: &dyn Daemon) {
-        let Some(version) =
-            (record::get(&self.store.state())).map(|rollout| rollout.target.clone())
-        else {
-            return;
-        };
-        log!("hub: the stage of Shoal {version} ended; switching to it");
-        // A stage of a newer request keeps its release where this one's is.
-        let _turn = self.rollouts.kept_release.lock().await;
-        match self.install_kept(&version).await {
-            Ok(()) if self.member.restarts() => {}
-            Ok(()) => {
-                let message = format!(
-                    "The hub switches to Shoal {version}, but its daemon runs in the foreground: restart it"
-                );
-                log!("hub: {message}");
-                self.notify(daemon, About::named(None), AlertKind::Rollout, message)
-                    .await;
-            }
-            Err(error) => self.switch_failed(version, &error).await,
-        }
-    }
-
-    /// Record that the switch to `version` failed with `error`, which ends
-    /// the rollout and tells the user.
-    async fn switch_failed(&self, version: String, error: &anyhow::Error) {
-        let error = crate::shown(&format!("could not install it: {error:#}"));
-        let failed =
-            move |current: Option<&HubRollout>| decide::switch_failed(current, &version, error);
-        if let Err(error) = self.decide_rollout(failed).await {
-            log!("hub: could not record its failed switch: {error:#}");
-        }
     }
 }
 

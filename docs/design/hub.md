@@ -341,8 +341,30 @@ after a fixed 30 minutes. A Homebrew machine still waiting for its upgrade has
 not reported yet. A machine that misses the stage, being offline or slow,
 follows once the hub refuses it, as before.
 
-The switch has the hub install its staged release and restart on it once idle.
-Each member it then refuses installs the copy it staged at once.
+The switch has the hub install its staged release, then hold new
+operations and wait for those running, as any restart onto a replaced
+binary does. Just before its daemon exits, the hub sends each connected
+machine that staged the release the switch, then its notice of a
+[planned restart](#planned-restarts). A machine that receives the switch
+lets its notice go and installs the copy it staged, and its daemon restarts
+onto it the same way, announcing its restart; a Homebrew machine's restart
+onto the binary in place goes ahead. So each machine is cut off only for its
+own wait, and nothing cuts its work off.
+
+The hub's restart ends every link before the hub hears of it. So the hub
+records the planned restart of each machine it sent the switch, with the
+risk its last report gave, from the moment it sent it. The window counts
+the machine as connected, and the machine's return, or its proof to a
+refusal, ends it.
+
+A hub that exits refuses a machine of another release as restarting,
+without signing its own release. A machine that switched before the hub's
+daemon exited thus never installs the release the hub leaves.
+
+A machine that missed the switch, being offline, slow to stage or one that
+does not follow, follows once the hub refuses it, as before: one that
+staged installs the copy at once. Following takes over no machine's spaces:
+the refused machine's proof of its key counts as back.
 
 `crates/shoal-hub/specs/rollouts.qnt` models the stage: requests, the hub's
 own stage, notices, reports, Homebrew upgrades, link drops and the time

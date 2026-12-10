@@ -330,3 +330,36 @@ fn a_failed_switch_ends_the_rollout_so_a_request_stages_again() {
         }]
     );
 }
+
+#[test]
+fn the_hub_switches_each_connected_machine_that_staged_its_release() {
+    let (hub, laptop, desk, server) = (id("hub"), id("laptop"), id("desk"), id("server"));
+    let connected = [laptop.clone(), desk.clone()];
+    let rollout = staged(&connected);
+    let at = moment(&hub, &connected, STAGE_LIMIT);
+    let rollout = recorded(reported(
+        Some(&rollout),
+        (&laptop, "1.1.0", Stage::Staged),
+        at,
+    ));
+    assert_eq!(rollout.end, Some(End::Switch));
+
+    // The desk never reported; the server connected after the stage.
+    let now = [laptop.clone(), desk, server];
+    assert_eq!(switching(Some(&rollout), "1.1.0", &now), vec![laptop]);
+    assert_eq!(
+        switching(Some(&rollout), "1.2.0", &now),
+        Vec::<MemberId>::new()
+    );
+}
+
+#[test]
+fn a_stage_under_way_switches_no_machine() {
+    let laptop = id("laptop");
+    let rollout = staged(std::slice::from_ref(&laptop));
+
+    assert_eq!(
+        switching(Some(&rollout), "1.1.0", &[laptop]),
+        Vec::<MemberId>::new()
+    );
+}

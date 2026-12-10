@@ -93,3 +93,27 @@ async fn a_machine_that_restarts_out_of_risk_never_goes_dark() {
         .unwrap();
     assert_eq!(super::super::dark_at(&hub.store.state(), &laptop()), None);
 }
+
+#[tokio::test]
+async fn a_machine_the_hub_switches_is_away_for_a_planned_restart_from_then() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub_with_laptop(&root, true).await;
+    let before = UnixTime::now();
+
+    hub.hear_switching(&[laptop()]).await.unwrap();
+
+    let restart = of(&hub.store.state(), &laptop());
+    let Some(PlannedRestart::Away {
+        dropped_at,
+        at_risk: true,
+        ..
+    }) = restart
+    else {
+        panic!("the switch left {restart:?}");
+    };
+    assert!(dropped_at >= before);
+    let daemon = StandIn::default();
+    let within = dropped_at + WINDOW - Duration::from_secs(1);
+    hub.darken_restarts(&daemon, within).await.unwrap();
+    assert_eq!(super::super::dark_at(&hub.store.state(), &laptop()), None);
+}

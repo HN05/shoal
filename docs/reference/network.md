@@ -211,10 +211,23 @@ gets the notice then. Each machine reports one of these stages:
   leave it.
 
 The stage ends once every connected machine reported, or after 30 minutes.
-It waits for a machine's `brew upgrade` until then. The hub then installs the
-release it staged, and its managed daemon restarts on it once idle;
-`shoal update` says when a foreground daemon needs a restart. `shoal network ls`
+It waits for a machine's `brew upgrade` until then. `shoal network ls`
 shows the rollout and each machine's stage.
+
+### The switch
+
+Once the stage ends, the hub installs the release it staged, and its managed
+daemon restarts on it once idle, with agents running through the restart;
+`shoal update` says when a foreground daemon needs a restart. Just before it
+restarts, the hub tells each connected machine that staged the release to
+switch. That machine installs its copy and restarts on it once idle too, so
+the machines come back together. A machine whose work in progress holds its
+restart stays off the hub only until that work ends, and the 10-minute alert
+names the work. No machine counts as gone dark, and none is taken over, for
+the switch's restarts.
+
+A machine that missed the switch follows the hub's version once the hub
+refuses it, as [Follow the hub's version](#follow-the-hubs-version) says.
 
 A machine the hub refuses for running another release cannot reach the hub.
 There, `shoal update` installs the hub's release, as following it does, or

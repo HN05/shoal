@@ -153,6 +153,25 @@ pub(crate) fn switch_failed(
     cancel(rollout, &hub, stage)
 }
 
+/// The machines to tell to switch to `installed`, the release the hub
+/// installed and restarts onto: each of `connected` that staged the
+/// release of the rollout `current` switches to.
+pub(crate) fn switching(
+    current: Option<&HubRollout>,
+    installed: &str,
+    connected: &[MemberId],
+) -> Vec<MemberId> {
+    let Some(rollout) =
+        current.filter(|rollout| rollout.target == installed && rollout.end == Some(End::Switch))
+    else {
+        return Vec::new();
+    };
+    (connected.iter())
+        .filter(|member| rollout.machines.get(*member) == Some(&Stage::Staged))
+        .cloned()
+        .collect()
+}
+
 /// What a machine's stage of a release found: the version of the state the
 /// release writes, or the stage that keeps the machine from it.
 #[derive(Debug, Clone, PartialEq, Eq)]
