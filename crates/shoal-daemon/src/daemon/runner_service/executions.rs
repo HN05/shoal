@@ -25,11 +25,8 @@ use crate::{
 
 impl shoal_runner::daemon::Executions for Manager {
     fn execution_recorded<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<bool>> {
-        let id = id.to_owned();
-        Box::pin(
-            self.store
-                .read(move |db| Ok(shoal_store::executions::get(db.state(), &id).is_some())),
-        )
+        let recorded = shoal_store::executions::get(&self.store.state(), id).is_some();
+        Box::pin(std::future::ready(Ok(recorded)))
     }
 
     fn workspace_has_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {

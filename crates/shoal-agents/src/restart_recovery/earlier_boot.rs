@@ -24,16 +24,10 @@ use shoal_protocol::agent_ends::EndCause;
 impl Agents {
     /// Forget the unknown executions of an earlier boot.
     pub async fn forget_earlier_boot(&self, daemon: &dyn Daemon) -> Result<()> {
-        let ended = self
-            .store
-            .read(|db| {
-                let mut executions = shoal_store::all_executions(db.state())?;
-                executions.retain(|execution| {
-                    execution.state == ExecutionState::Unknown && ran_in_earlier_boot(execution)
-                });
-                Ok(executions)
-            })
-            .await?;
+        let mut ended = shoal_store::all_executions(&self.store.state())?;
+        ended.retain(|execution| {
+            execution.state == ExecutionState::Unknown && ran_in_earlier_boot(execution)
+        });
         for execution in ended {
             self.save_ended_agent(&execution).await?;
             self.forget_execution(daemon, &execution.id).await?;

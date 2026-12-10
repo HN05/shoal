@@ -806,14 +806,10 @@ impl Agents {
     /// The agent and space the record of execution `id` names, if it ran
     /// one.
     async fn recorded_agent(&self, id: &ExecutionId) -> Option<(crate::agent::Agent, SpaceId)> {
-        let execution = id.to_owned();
-        let recorded = self
-            .store
-            .read(move |db| {
-                let execution = shoal_store::find_execution(db.state(), &execution)?;
-                Ok(execution.and_then(|execution| Some((execution.agent?, execution.space_id))))
-            })
-            .await;
+        let recorded = shoal_store::find_execution(&self.store.state(), id);
+        let recorded = recorded.map(|execution| {
+            execution.and_then(|execution| Some((execution.agent?, execution.space_id)))
+        });
         recorded.unwrap_or_else(|error| {
             log!("agent of execution {id} unreadable: {error:#}");
             None

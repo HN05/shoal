@@ -322,17 +322,10 @@ impl Agents {
     /// report when they exit.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn end_executions(&self, daemon: &dyn Daemon, id: &SpaceId) {
-        let space = id.clone();
-        let executions = self
-            .store
-            .read(move |db| {
-                let executions = shoal_store::executions::of_space(db.state(), &space);
-                Ok((executions.into_iter())
-                    .map(|execution| execution.id.clone())
-                    .collect::<Vec<_>>())
-            })
-            .await
-            .unwrap();
+        let executions: Vec<_> = (shoal_store::executions::of_space(&self.store.state(), id)
+            .into_iter())
+        .map(|execution| execution.id.clone())
+        .collect();
         for execution in executions {
             self.end_test_execution(daemon, execution).await;
         }
@@ -913,19 +906,12 @@ impl Agents {
         // unrelated process whose environment is disappearing. Skip that
         // inventory until a wrapper, child, or process group has been
         // recorded.
-        let query_id = id.clone();
-        let needs_scan = self
-            .store
-            .read(move |db| {
-                Ok(
-                    shoal_store::find_execution(db.state(), &query_id)?.is_none_or(|execution| {
-                        execution.wrapper.is_some()
-                            || execution.child.is_some()
-                            || execution.group_id.is_some()
-                    }),
-                )
-            })
-            .await?;
+        let needs_scan =
+            shoal_store::find_execution(&self.store.state(), id)?.is_none_or(|execution| {
+                execution.wrapper.is_some()
+                    || execution.child.is_some()
+                    || execution.group_id.is_some()
+            });
         Ok(if needs_scan {
             self.inventories.scan(HashSet::from([id.clone()])).await
         } else {

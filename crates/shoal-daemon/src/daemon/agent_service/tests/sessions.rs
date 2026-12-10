@@ -517,13 +517,7 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
         .set_session_hosts(vec![host.clone()]);
         reopened.agents.cleanup_orphan_sessions(&*reopened).await;
         assert!(host.closed()?.is_empty());
-        assert_eq!(
-            reopened
-                .store
-                .read(|db| Ok(pending::list(db.state(), None).len()))
-                .await?,
-            1
-        );
+        assert_eq!(pending::list(&reopened.store.state(), None).len(), 1);
         if replacement {
             host.demo("bad", "replacement-launch")?;
         }
@@ -533,13 +527,7 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
             host.closed()?,
             if replacement { vec![] } else { vec!["bad"] }
         );
-        assert!(
-            reopened
-                .store
-                .read(|db| Ok(pending::list(db.state(), None)))
-                .await?
-                .is_empty()
-        );
+        assert!(pending::list(&reopened.store.state(), None).is_empty());
         assert!(
             reopened
                 .spaces

@@ -135,19 +135,16 @@ impl Agents {
                 }
             })
             .collect();
-        self.store
-            .read(move |db| {
-                (entries.into_iter())
-                    .map(|(id, reach)| {
-                        let execution = match id {
-                            Some(id) => shoal_store::find_execution(db.state(), &id)?,
-                            None => None,
-                        };
-                        Ok(Scored { execution, reach })
-                    })
-                    .collect()
+        let state = self.store.state();
+        (entries.into_iter())
+            .map(|(id, reach)| {
+                let execution = match id {
+                    Some(id) => shoal_store::find_execution(&state, &id)?,
+                    None => None,
+                };
+                Ok(Scored { execution, reach })
             })
-            .await
+            .collect()
     }
 }
 

@@ -17,11 +17,8 @@ use shoal_protocol::state::ExecutionState;
 impl Executions for Recorded {
     fn execution<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<Option<Execution>>> {
         let verifying = self.0.verifying.lock().unwrap().contains(id);
-        let id = id.to_owned();
         Box::pin(async move {
-            let mut execution = (self.0.store)
-                .read(move |db| shoal_store::find_execution(db.state(), &id))
-                .await?;
+            let mut execution = shoal_store::find_execution(&self.0.store.state(), id)?;
             if let Some(execution) = execution.as_mut().filter(|_| verifying) {
                 execution.state = ExecutionState::Verifying;
             }

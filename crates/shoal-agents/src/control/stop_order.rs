@@ -102,17 +102,15 @@ impl Agents {
     /// as one whose wrapper has yet to reconnect after a daemon restart,
     /// short of those protection stopped; without the records none.
     async fn unreachable_agent_spaces(&self) -> HashSet<SpaceId> {
-        let recorded = (self.store)
-            .read(|db| {
-                let stopped = crate::control::stops::all(db.state());
-                Ok(
-                    (crate::executions::agent_executions(db.state())?.into_iter())
-                        .filter(|execution| !stopped.contains_key(&execution.id))
-                        .map(|execution| (execution.id, execution.space_id))
-                        .collect::<Vec<(ExecutionId, SpaceId)>>(),
-                )
+        let state = self.store.state();
+        let stopped = crate::control::stops::all(&state);
+        let recorded = crate::executions::agent_executions(&state)
+            .map(|executions| {
+                (executions.into_iter())
+                    .filter(|execution| !stopped.contains_key(&execution.id))
+                    .map(|execution| (execution.id, execution.space_id))
+                    .collect::<Vec<(ExecutionId, SpaceId)>>()
             })
-            .await
             .unwrap_or_else(|error| {
                 log!("agent records unavailable to the stop order: {error:#}");
                 Vec::new()

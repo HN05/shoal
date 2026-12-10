@@ -397,17 +397,9 @@ impl Spaces {
         workspace_id: &SpaceId,
         own: Option<&ExecutionId>,
     ) -> Result<Option<ExecutionId>> {
-        let (id, own) = (workspace_id.to_owned(), own.cloned());
-        let records = self.records.clone();
-        self.store
-            .read(move |db| {
-                let others =
-                    records
-                        .executions()
-                        .other_executions(db.state(), Some(&id), own.as_ref());
-                Ok(others.into_iter().next().map(|(_, execution)| execution))
-            })
-            .await
+        let executions = self.records.executions();
+        let others = executions.other_executions(&self.store.state(), Some(workspace_id), own);
+        Ok(others.into_iter().next().map(|(_, execution)| execution))
     }
 
     /// Takes, at once, the removal record the restore opened the space under

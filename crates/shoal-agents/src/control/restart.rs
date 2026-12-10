@@ -41,17 +41,14 @@ impl Agents {
         // Before the records, so an agent tracked meanwhile shows with what
         // its tracking left recorded, such as a stop a reattach forgot.
         let connections = self.executions.connections().await;
-        let (executions, reported, stops, renewals, restarted) = (self.store)
-            .read(|db| {
-                Ok((
-                    shoal_store::all_executions(db.state())?,
-                    turn_state::reported_turns(db.state()),
-                    stops::all(db.state()),
-                    record::renewals(db.state())?,
-                    crate::executions::registrations::restarted_from(db.state()),
-                ))
-            })
-            .await?;
+        let state = self.store.state();
+        let (executions, reported, stops, renewals, restarted) = (
+            shoal_store::all_executions(&state)?,
+            turn_state::reported_turns(&state),
+            stops::all(&state),
+            record::renewals(&state)?,
+            crate::executions::registrations::restarted_from(&state),
+        );
         let renewing: HashSet<&ExecutionId> =
             renewals.iter().map(|renewal| &renewal.execution).collect();
         let restarted_from = |id: &ExecutionId| restarted.get(id).cloned().unwrap_or_default();

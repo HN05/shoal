@@ -83,19 +83,11 @@ impl Agents {
     }
 
     async fn continue_renewals(&self, daemon: &dyn Daemon) -> Result<()> {
-        let unstarted = (self.store)
-            .read(|db| {
-                let mut unstarted = Vec::new();
-                for renewal in record::renewals(db.state())? {
-                    let finished =
-                        shoal_store::find_execution(db.state(), &renewal.execution)?.is_none();
-                    if renewal.entry.is_none() && finished {
-                        unstarted.push(renewal);
-                    }
-                }
-                Ok(unstarted)
-            })
-            .await?;
+        let state = self.store.state();
+        let unstarted: Vec<_> = (record::renewals(&state)?.into_iter())
+            .filter(|renewal| renewal.entry.is_none())
+            .filter(|renewal| shoal_store::executions::get(&state, &renewal.execution).is_none())
+            .collect();
         for renewal in unstarted {
             let space = SpaceSelector::id(&renewal.space_id);
             match daemon.spaces().space(&space).await {

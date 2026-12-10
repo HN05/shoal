@@ -2228,13 +2228,8 @@ pub(super) async fn sample_peaks(manager: &Manager) {
 
 /// Whether each claimed job's run is cut short.
 pub(super) async fn cut_short(manager: &Manager) -> Vec<bool> {
-    (manager.store)
-        .read(|db| {
-            let claims = shoal_runner::test_support::claims(db.state());
-            Ok(claims.iter().map(|claim| claim.stop.is_some()).collect())
-        })
-        .await
-        .unwrap()
+    let claims = shoal_runner::test_support::claims(&manager.store.state());
+    claims.iter().map(|claim| claim.stop.is_some()).collect()
 }
 
 /// How many runs of jobs the costs keep.

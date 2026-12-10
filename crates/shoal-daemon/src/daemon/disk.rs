@@ -532,17 +532,13 @@ async fn stop_executions(
 /// Workspaces with executions other than agents already stopped by protection.
 /// This inventory is advisory; stopping rechecks protection under its locks.
 async fn workspaces_with_unprotected_executions(manager: &Manager) -> Result<Vec<SpaceId>> {
-    let executions: Vec<(ExecutionId, SpaceId)> = manager
-        .store
-        .read(|db| {
-            let jobs: std::collections::HashSet<&SpaceId> =
-                shoal_runner::jobs::claimed_workspaces(db.state()).collect();
-            let executions = shoal_store::execution_spaces(db.state());
-            Ok((executions.into_iter())
-                .filter(|(_, space)| !jobs.contains(space))
-                .collect())
-        })
-        .await?;
+    let state = manager.store.state();
+    let jobs: std::collections::HashSet<&SpaceId> =
+        shoal_runner::jobs::claimed_workspaces(&state).collect();
+    let executions: Vec<(ExecutionId, SpaceId)> = (shoal_store::execution_spaces(&state)
+        .into_iter())
+    .filter(|(_, space)| !jobs.contains(space))
+    .collect();
     let mut workspaces = Vec::new();
     for (execution, workspace) in executions {
         if !manager.agents.agent_was_overloaded(&execution).await

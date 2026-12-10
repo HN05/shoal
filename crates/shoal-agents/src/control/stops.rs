@@ -245,16 +245,11 @@ impl Agents {
         if superseded != Some(false) {
             return None;
         }
-        let execution = id.to_owned();
-        let recorded = self
-            .store
-            .read(move |db| {
-                let restarting =
-                    crate::restarts::record::under_way(db.state(), &execution)?.is_some();
-                let stopped = stop_requests::get(db.state(), &execution).is_some();
-                Ok(awaited(get(db.state(), &execution), stopped, restarting))
-            })
-            .await;
+        let state = self.store.state();
+        let recorded = crate::restarts::record::under_way(&state, id).map(|under_way| {
+            let stopped = stop_requests::get(&state, id).is_some();
+            awaited(get(&state, id), stopped, under_way.is_some())
+        });
         recorded.unwrap_or_else(|error| {
             log!("stop of execution {id} unreadable: {error:#}");
             None
