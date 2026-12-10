@@ -129,3 +129,14 @@ async fn a_space_the_caller_does_not_read_is_refused_before_its_step() {
     let refused = format!("{refused:#}");
     assert!(refused.contains("s4 is not a space you read"), "{refused}");
 }
+
+#[tokio::test]
+async fn a_space_holds_only_the_threads_it_numbers() {
+    assert_eq!(named(&["s3/t"]).await, "s3/t2");
+}
+
+#[tokio::test]
+async fn a_space_of_another_machine_holds_the_threads_it_reported() {
+    assert_eq!(named(&["m2/t"]).await, "s5/t1");
+    assert_eq!(named(&["s5/t1/s"]).await, "s5 s3");
+}

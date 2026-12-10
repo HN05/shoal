@@ -36,14 +36,26 @@ fn a_space_without_a_reported_state_matches_its_status() {
 }
 
 #[test]
-fn each_pr_s_checks_come_from_the_runs_it_ran() {
+fn a_pr_s_checks_come_from_its_runs_or_those_on_its_branch() {
+    let on = |state: &str, pull: Option<u64>, branch: &str| {
+        let mut run = pull_run("ci.yml", state, pull);
+        run.branch = Some(branch.to_owned());
+        run
+    };
     let runs = [
-        pull_run("ci.yml", "running", Some(43)),
-        pull_run("ci.yml", "failed", Some(42)),
-        pull_run("ci.yml", "finished", None),
+        on("running", Some(43), "fix-ui"),
+        on("failed", Some(42), "fix"),
+        on("finished", None, "other"),
+        on("failed", None, "unnumbered"),
     ];
-    let checks = checks_by_pull(&runs);
-    assert_eq!(checks.get(&42), Some(&Filter::Failing));
-    assert_eq!(checks.get(&43), Some(&Filter::Pending));
-    assert_eq!(checks.len(), 2);
+    assert_eq!(of_pr_checks(&runs, 42, Some("fix")), Some(Filter::Failing));
+    assert_eq!(
+        of_pr_checks(&runs, 43, Some("fix-ui")),
+        Some(Filter::Pending)
+    );
+    assert_eq!(
+        of_pr_checks(&runs, 50, Some("unnumbered")),
+        Some(Filter::Failing)
+    );
+    assert_eq!(of_pr_checks(&runs, 51, None), None);
 }

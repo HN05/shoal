@@ -90,17 +90,16 @@ pub(crate) fn of_checks(runs: &[Run]) -> Option<Filter> {
     })
 }
 
-/// The checks state of each PR that `runs`, newest first, ran for.
-pub(crate) fn checks_by_pull(runs: &[Run]) -> std::collections::HashMap<u64, Filter> {
-    let mut by_pull: std::collections::HashMap<u64, Vec<Run>> = Default::default();
-    for run in runs {
-        if let Some(pull) = run.pull {
-            by_pull.entry(pull.get()).or_default().push(run.clone());
-        }
-    }
-    (by_pull.into_iter())
-        .filter_map(|(pull, runs)| Some((pull, of_checks(&runs)?)))
-        .collect()
+/// The checks state of the PR numbered `pull` on the branch `head`, from
+/// a repository's `runs`, newest first: those that ran for it, or, where
+/// the forge names no PR of a run, those on its head branch.
+pub(crate) fn of_pr_checks(runs: &[Run], pull: u64, head: Option<&str>) -> Option<Filter> {
+    let ran_for = |run: &&Run| match run.pull {
+        Some(number) => number.get() == pull,
+        None => head.is_some() && run.branch.as_deref() == head,
+    };
+    let runs: Vec<Run> = runs.iter().filter(ran_for).cloned().collect();
+    of_checks(&runs)
 }
 
 pub(crate) fn of_run(run: &Run) -> Filter {

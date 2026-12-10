@@ -62,6 +62,18 @@ pub struct SpaceFacts {
     pub status: ListStatus,
     /// The issues, PRs and CI runs it links, each with its relation.
     pub links: Vec<(Relation, ItemRef)>,
+    /// What its machine reported to the hub of its threads and approval
+    /// requests, for a space of another machine; none for this machine's,
+    /// which it reads itself.
+    pub reported: Option<Reported>,
+}
+
+/// The open threads and pending approval requests another machine
+/// reported of a space.
+#[derive(Debug, Clone)]
+pub struct Reported {
+    pub threads: Vec<Thread>,
+    pub approvals: Vec<ApprovalRequest>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

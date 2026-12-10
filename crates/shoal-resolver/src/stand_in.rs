@@ -16,19 +16,23 @@ use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::alerts::Alert;
+use shoal_protocol::alerts::Sender;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::Relation;
-use shoal_protocol::threads::Thread;
+use shoal_protocol::threads::{Holder, Thread, ThreadKind, ThreadSpace};
+use shoal_protocol::time::UnixTime;
 
 use crate::daemon::{
     Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Machines, NumberedItems,
-    Reach, RegisteredRepository, Repositories, SpaceFacts, Spaces,
+    Reach, RegisteredRepository, Reported, Repositories, SpaceFacts, Spaces,
 };
 
 pub(crate) struct StandIn {
     pub spaces: Vec<SpaceFacts>,
+    /// The threads this machine lists for each of its spaces.
+    pub threads: HashMap<SpaceId, Vec<Thread>>,
     pub unread: Vec<SpaceFacts>,
     pub machines: Vec<FoundMachine>,
     pub repositories: Vec<RegisteredRepository>,
@@ -61,6 +65,7 @@ fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts
         state: None,
         status,
         links: Vec::new(),
+        reported: None,
     }
 }
 
@@ -123,9 +128,43 @@ fn alert(number: i64, space: &str, read: bool) -> Alert {
     .unwrap()
 }
 
+/// A thread numbered `number` in space `owner`, which `opener` opened and
+/// `holder` holds.
+pub(crate) fn thread(number: (u32, u32), opener: &str, holder: &str) -> Thread {
+    let space = |id: &str| ThreadSpace {
+        id: SpaceId::from(id.to_owned()),
+        name: None,
+        number: None,
+    };
+    Thread {
+        id: 1,
+        number: ItemNumber {
+            space: SpaceNumber::new(number.0),
+            item: number.1,
+        },
+        space_id: SpaceId::from(opener.to_owned()),
+        space: opener.into(),
+        kind: ThreadKind::Question,
+        finding: None,
+        name: "Which database?".into(),
+        opener: Sender::Space,
+        opener_space: Some(space(opener)),
+        holder: Holder::Space(space(holder)),
+        created_at: UnixTime::from_seconds(1),
+        posts: Vec::new(),
+        resolution: None,
+        settling: None,
+        working: false,
+        held: false,
+        edits: Vec::new(),
+    }
+}
+
 /// Space 3 works PR 42 on branch `fix` and relates to issue 7, which
 /// space 5 works and is done. Space 6 is blocked. PR 43 stacks on PR 42,
-/// whose run 2765 failed, and PR 40 is merged.
+/// whose run 2765 failed, and PR 40 is merged. Space 3 numbers thread
+/// s3/t2 with space 6, and takes part in s4/t9; space 5, on machine m2,
+/// reported its thread s5/t1.
 pub(crate) fn stand_in() -> StandIn {
     let three = SpaceFacts {
         branch: Some("fix".into()),
@@ -138,6 +177,10 @@ pub(crate) fn stand_in() -> StandIn {
     let five = SpaceFacts {
         parent: Some(three.id.clone()),
         links: vec![(Relation::Assigned, url(LinkKind::Issue, 7))],
+        reported: Some(Reported {
+            threads: vec![thread((5, 1), "five", "three")],
+            approvals: Vec::new(),
+        }),
         ..space("five", 5, "m-two", ListStatus::Finished)
     };
     let six = SpaceFacts {
@@ -148,8 +191,16 @@ pub(crate) fn stand_in() -> StandIn {
         space: SpaceNumber::new(space),
         item,
     };
+    let threads = HashMap::from([(
+        three.id.clone(),
+        vec![
+            thread((3, 2), "three", "six"),
+            thread((4, 9), "four", "three"),
+        ],
+    )]);
     StandIn {
         spaces: vec![three, five, six],
+        threads,
         unread: vec![space("four", 4, "m-one", ListStatus::Working)],
         machines: vec![machine("m-one", 1, true), machine("m-two", 2, false)],
         repositories: vec![RegisteredRepository {
@@ -165,6 +216,7 @@ pub(crate) fn stand_in() -> StandIn {
         numbered: HashMap::from([
             (number(3, 2), ItemKind::Thread),
             (number(3, 5), ItemKind::Approval),
+            (number(5, 1), ItemKind::Thread),
         ]),
         items: vec![
             pr(43, "open", "fix-ui", "fix"),
@@ -296,8 +348,16 @@ impl NumberedItems for StandIn {
         ready(self.numbered.get(&number).copied())
     }
 
-    fn threads<'a>(&'a self, _: &'a Caller, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Thread>>> {
-        ready(Vec::new())
+    fn threads<'a>(&'a self, _: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Thread>>> {
+        let reported = self
+            .spaces
+            .iter()
+            .any(|space| &space.id == id && space.reported.is_some());
+        assert!(
+            !reported,
+            "{id} runs on another machine, which lists its threads"
+        );
+        ready(self.threads.get(id).cloned().unwrap_or_default())
     }
 
     fn approvals<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>> {

@@ -1,6 +1,4 @@
 //! Each step from an entity to the set one relation reaches.
-use std::collections::{HashMap, hash_map::Entry};
-
 use anyhow::{Result, bail};
 use futures_util::future::{BoxFuture, FutureExt as _};
 use futures_util::{StreamExt as _, TryStreamExt as _, stream};
@@ -17,6 +15,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::Alert;
 use shoal_protocol::entities::Entity;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
+use shoal_protocol::threads::Thread;
 use shoal_selectors::{Filter, Filters, Kind, Relation, RepositoryItem, Selector, SpaceItem};
 
 use super::graph::{self, Candidate, Graph};
@@ -136,12 +135,7 @@ async fn from_space(at: &Stepping<'_>, relation: Relation, id: &SpaceId) -> Resu
             .into_iter()
             .collect(),
         Relation::SpaceThreads => threads(at, id).await?,
-        Relation::SpaceApprovals => {
-            let requests = at.daemon.numbered_items().approvals(id).await?;
-            (requests.into_iter())
-                .map(|request| numbered(ItemKind::Approval, request.number))
-                .collect()
-        }
+        Relation::SpaceApprovals => approvals(at, space).await?,
         Relation::SpaceAlerts => {
             let alerts = at.daemon.alerts().held(at.caller).await?;
             let about = |alert: &&Alert| {
@@ -329,8 +323,7 @@ async fn thread_spaces(at: &Stepping<'_>, number: ItemNumber) -> Result<Vec<Cand
     let Some(owner) = at.graph.numbered_space(number.space) else {
         return Ok(Vec::new());
     };
-    let threads = at.daemon.numbered_items().threads(at.caller, &owner.id);
-    let threads = threads.await?;
+    let threads = listed_threads(at, owner).await?;
     let Some(thread) = threads.iter().find(|thread| thread.number == number) else {
         return Ok(Vec::new());
     };
@@ -366,14 +359,46 @@ async fn pr_spaces<'a>(
     Ok(spaces)
 }
 
-/// The threads the space `id` numbers that the caller reads.
+/// The threads the space `id` numbers that the caller reads: those another
+/// machine reported of it, or those this machine lists, without the
+/// threads it only takes part in.
 async fn threads(at: &Stepping<'_>, id: &SpaceId) -> Result<Vec<Candidate>> {
-    let threads = at.daemon.numbered_items().threads(at.caller, id).await?;
+    let Some(space) = at.graph.space(id) else {
+        return Ok(Vec::new());
+    };
+    let threads = listed_threads(at, space).await?;
     Ok((threads.iter())
+        .filter(|thread| thread.number.space == space.number)
         .map(|thread| Candidate {
             holds: states::of_thread(thread),
             ..numbered(ItemKind::Thread, thread.number)
         })
+        .collect())
+}
+
+/// The threads of `space` another machine reported, or else those this
+/// machine lists for the caller.
+async fn listed_threads(at: &Stepping<'_>, space: &SpaceFacts) -> Result<Vec<Thread>> {
+    match &space.reported {
+        Some(reported) => Ok(reported.threads.clone()),
+        None => {
+            at.daemon
+                .numbered_items()
+                .threads(at.caller, &space.id)
+                .await
+        }
+    }
+}
+
+/// The approval requests `space` numbers, as [`threads`] reads them.
+async fn approvals(at: &Stepping<'_>, space: &SpaceFacts) -> Result<Vec<Candidate>> {
+    let requests = match &space.reported {
+        Some(reported) => reported.approvals.clone(),
+        None => at.daemon.numbered_items().approvals(&space.id).await?,
+    };
+    Ok((requests.iter())
+        .filter(|request| request.number.space == space.number)
+        .map(|request| numbered(ItemKind::Approval, request.number))
         .collect())
 }
 
@@ -426,44 +451,44 @@ async fn listed(
 }
 
 /// `items` of `registered`, with the states they match, a PR's checks
-/// read only when a filter names them.
+/// read only when a filter names them, from one listing of the
+/// repository's runs.
 async fn item_candidates(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
     kind: ForgeKind,
     items: Vec<Item>,
 ) -> Result<Vec<Candidate>> {
-    let checks = match kind == ForgeKind::Pr && at.names_checks() {
-        true => checks(at, registered).await?,
-        false => HashMap::new(),
+    let runs = match kind == ForgeKind::Pr && at.names_checks() {
+        true => Some(
+            at.daemon
+                .forge()
+                .runs(at.caller, forge_here(registered)?, None),
+        ),
+        false => None,
+    };
+    let runs = match runs {
+        Some(runs) => runs.await?,
+        None => Vec::new(),
     };
     let number = registered.repository.number;
     Ok((items.into_iter())
         .map(|item| {
             let mut holds = states::of_item(&item);
-            holds.extend(checks.get(&item.number));
+            if kind == ForgeKind::Pr && at.names_checks() {
+                let head = item.pr.as_ref().map(|pr| pr.head.as_str());
+                holds.extend(states::of_pr_checks(&runs, item.number, head));
+            }
             graph::item_candidate(number, item.url, holds)
         })
         .collect())
-}
-
-/// The checks state of each PR of `registered` that its newest runs ran
-/// for, read in one listing.
-async fn checks(
-    at: &Stepping<'_>,
-    registered: &RegisteredRepository,
-) -> Result<HashMap<u64, Filter>> {
-    let id = forge_here(registered)?;
-    let runs = at.daemon.forge().runs(at.caller, id, None).await?;
-    Ok(states::checks_by_pull(&runs))
 }
 
 /// How many forge reads of linked items run at once.
 const CONCURRENT_READS: usize = 8;
 
 /// The items `urls` of registered repositories, with the states the named
-/// filters read from the forge: each item's own, read a few at once, and
-/// a repository's checks read once.
+/// filters read from the forge, read a few at once.
 async fn linked_items(at: &Stepping<'_>, urls: Vec<ItemRef>) -> Result<Vec<Candidate>> {
     let mut linked = Vec::new();
     for url in urls {
@@ -481,32 +506,32 @@ async fn linked_items(at: &Stepping<'_>, urls: Vec<ItemRef>) -> Result<Vec<Candi
         .buffered(CONCURRENT_READS)
         .try_collect()
         .await?;
-    let mut checked: HashMap<RepositoryNumber, HashMap<u64, Filter>> = HashMap::new();
-    let mut found = Vec::new();
-    for ((registered, url), mut holds) in linked.into_iter().zip(states) {
-        let number = registered.repository.number;
-        if url.kind() == LinkKind::Pr && at.names_checks() {
-            let checks = match checked.entry(number) {
-                Entry::Occupied(known) => known.into_mut(),
-                Entry::Vacant(unread) => unread.insert(checks(at, registered).await?),
-            };
-            holds.extend(checks.get(&url.number().get()));
-        }
-        found.push(graph::item_candidate(number, url, holds));
-    }
-    Ok(found)
+    Ok((linked.into_iter().zip(states))
+        .map(|((registered, url), holds)| {
+            graph::item_candidate(registered.repository.number, url, holds)
+        })
+        .collect())
 }
 
-/// The state the forge reports of `url`, where a filter names one.
+/// The states the named filters read of `url`: its own, and a PR's checks,
+/// from the runs the forge reports for it.
 async fn own_states(
     at: &Stepping<'_>,
     registered: &RegisteredRepository,
     url: &ItemRef,
 ) -> Result<Vec<Filter>> {
-    match at.names_state() {
-        true => linked_states(at, registered, url).await,
-        false => Ok(Vec::new()),
+    let mut holds = match at.names_state() {
+        true => linked_states(at, registered, url).await?,
+        false => Vec::new(),
+    };
+    if url.kind() == LinkKind::Pr && at.names_checks() {
+        let pull = url.number().get();
+        let runs = (at.daemon.forge())
+            .runs(at.caller, forge_here(registered)?, Some(pull))
+            .await?;
+        holds.extend(states::of_checks(&runs));
     }
+    Ok(holds)
 }
 
 /// The state the forge reports of the issue, PR or run `url`.

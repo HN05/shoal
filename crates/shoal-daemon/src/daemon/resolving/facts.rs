@@ -5,7 +5,7 @@ use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::hub::directory::{Listed, ListedRepository, RepositoryOrigin};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::{ItemRole, Relation, Repository, Space};
-use shoal_resolver::daemon::{FoundRepository, RegisteredRepository, SpaceFacts};
+use shoal_resolver::daemon::{FoundRepository, RegisteredRepository, Reported, SpaceFacts};
 
 /// A space of this machine, which runs on `machine` and whose repository is
 /// one of `repositories`.
@@ -31,6 +31,7 @@ pub(super) fn here(
         state: Some(space.space_state.clone()),
         status: ListStatus::of(space),
         links,
+        reported: None,
     }
 }
 
@@ -60,6 +61,10 @@ pub(super) fn elsewhere(listed: &Listed, repositories: &[ListedRepository]) -> S
         state: space.space_state.clone(),
         status: space.status,
         links,
+        reported: Some(Reported {
+            threads: space.threads.clone(),
+            approvals: space.approvals.clone(),
+        }),
     }
 }
 
