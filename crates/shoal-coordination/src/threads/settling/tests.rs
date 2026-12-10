@@ -1,3 +1,4 @@
+use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::threads::{Answer as Answering, OutcomeKind, Resolving, ThreadNumber};
 
 use super::*;
@@ -141,6 +142,8 @@ async fn a_disputed_blocker_stays_open_until_its_reviewer_agrees() {
     let outcome = agreed.resolution.map(|resolution| resolution.outcome);
     assert_eq!(outcome, Some(settling.outcome.outcome()));
     assert_eq!(agreed.settling, None);
+    // The reviewer agreed with what it was told, which its review records.
+    assert_eq!(fixture.agreements(), [ReviewId(1)]);
 }
 
 #[tokio::test]
@@ -152,6 +155,7 @@ async fn a_disagreement_keeps_the_blocker_open_without_its_proposal() {
     let disagreed = answer(fixture, &caller(&tree.sibling), full(&thread), "disagree").await;
     assert!(disagreed.is_open());
     assert_eq!(disagreed.settling, None);
+    assert_eq!(fixture.agreements(), []);
 }
 
 #[tokio::test]
@@ -162,6 +166,11 @@ async fn the_user_agrees_for_the_reviewer_and_settles_alone() {
     resolve(fixture, &caller(&tree.child), &thread, wont_fix()).await;
     let agreed = answer(fixture, Caller::root(), full(&thread), "agree").await;
     assert!(!agreed.is_open());
+    assert_eq!(
+        fixture.agreements(),
+        [],
+        "the user's agreement steers no review"
+    );
 
     let other = blocker(&tree, Severity::Blocker).await;
     let settled = resolve(fixture, Caller::root(), &other, wont_fix()).await;

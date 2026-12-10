@@ -541,6 +541,14 @@ impl ReviewRecords for CoordinationRecords {
         let writer = shoal_reviews::written::Writer::of(writer);
         shoal_reviews::written::store::joined(tx, workspace, &writer, starts)
     }
+
+    fn record_reviewer_agreement(
+        &self,
+        tx: &Write<'_>,
+        review: shoal_protocol::reviews::ReviewId,
+    ) -> Result<()> {
+        shoal_reviews::influences::record_reviewer_agreement(tx, review)
+    }
 }
 
 impl TurnRecords for CoordinationRecords {

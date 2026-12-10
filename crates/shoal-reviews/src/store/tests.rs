@@ -358,3 +358,42 @@ async fn a_series_records_a_review_of_each_commit_written_in_order_and_cancelled
         .await
         .unwrap();
 }
+
+/// The space of the reviewer that `requested` asks, which an influence
+/// names.
+fn reviewer_space(tx: &Write<'_>) -> Result<SpaceId> {
+    let path = std::path::Path::new("/reviewer");
+    let reviewer = shoal_protocol::test_support::workspace("reviewer", "repo", "reviewer", path);
+    shoal_store::test_support::seeds::workspace(tx, &reviewer)?;
+    Ok(reviewer.id)
+}
+
+#[tokio::test]
+async fn a_reviewer_s_agreement_brings_its_earlier_influences_into_the_review() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    store
+        .write(|tx| {
+            let first = requested(tx, &ReviewTarget::Workspace, "one")?;
+            submit_with(tx, &records(), first, (0, Vec::new()))?;
+            let reviewer = reviewer_space(tx)?;
+            let influence = influences::StoredInfluence {
+                kind: crate::reviews::InfluenceKind::Message,
+                by: SpaceId::from("work"),
+                at: UnixTime::from_seconds(3),
+                reviews: Vec::new(),
+            };
+            influences::record(tx, &reviewer, influence);
+            set_vouched(tx, first, 1);
+            influences::record_reviewer_agreement(tx, first)?;
+            let during = influences::during(influences::of_reviewer(&tx.state(), &reviewer), first);
+            assert_eq!(during.count(), 1);
+            assert_eq!(
+                stored(&tx.state(), first).map(|review| review.vouched),
+                Some(0)
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+}

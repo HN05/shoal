@@ -18,6 +18,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{Space, Workspace};
 use shoal_protocol::paths::Paths;
+use shoal_protocol::reviews::ReviewId;
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
 
@@ -40,6 +41,7 @@ pub(crate) mod hub;
 mod messages;
 mod queue;
 mod repositories;
+mod review_records;
 mod settings;
 mod space_records;
 mod spaces;
@@ -82,6 +84,7 @@ impl Fixture {
             spaces: Mutex::default(),
             agents: Mutex::default(),
             local: Mutex::default(),
+            agreements: Mutex::default(),
         }));
         let mut daemon = Supplied::recorded(&recorded);
         supply(&mut daemon);
@@ -250,6 +253,11 @@ impl Fixture {
         space.accesses.push(read);
     }
 
+    /// The reviews whose reviewer agreed to settle a finding, in order.
+    pub(crate) fn agreements(&self) -> Vec<ReviewId> {
+        self.recorded.0.agreements.lock().unwrap().clone()
+    }
+
     /// The space `id`, as the daemon reads it.
     pub(crate) fn space_of(&self, id: &SpaceId) -> Space {
         self.recorded.find(id).unwrap()
@@ -294,6 +302,8 @@ struct State {
     agents: Mutex<HashSet<SpaceId>>,
     /// Each repository's local config.
     local: Mutex<HashMap<RepositoryId, RepoConfig>>,
+    /// The reviews whose reviewer agreed to settle a finding, in order.
+    agreements: Mutex<Vec<ReviewId>>,
 }
 
 impl Recorded {
@@ -331,8 +341,8 @@ pub(crate) struct Supplied {
 
 impl Supplied {
     /// The fixture's records for the spaces, the repositories, the agents,
-    /// their alerts and the settings, an empty agent queue, and `Absent` for
-    /// the rest.
+    /// their alerts, the reviewers' agreements and the settings, an empty
+    /// agent queue, and `Absent` for the rest.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
@@ -350,7 +360,7 @@ impl Supplied {
             gate: Box::new(Absent),
             links: Box::new(Absent),
             space_records: Box::new(recorded.clone()),
-            review_records: Box::new(Absent),
+            review_records: Box::new(recorded.clone()),
             turn_records: Box::new(Absent),
             alert_records: Box::new(recorded.clone()),
             coordination: OnceLock::new(),

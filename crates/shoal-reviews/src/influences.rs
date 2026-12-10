@@ -206,6 +206,42 @@ pub(crate) fn touched(pending: Vec<ReviewId>, finished: &[Review]) -> Vec<Review
     pending.into_iter().chain(open).collect()
 }
 
+/// Record that the reviewer of review `id` agreed to settle one of its
+/// findings: every influence on the reviewer so far touches the review, as
+/// [`touch_all`] decides, since the reviewer agrees with what it was told,
+/// even to a finding reopened after the influence. An influence new to the
+/// review withdraws the user's vouch, for the user to vouch again over all
+/// of them.
+pub fn record_reviewer_agreement(tx: &Write<'_>, id: ReviewId) -> Result<()> {
+    let Some(reviewer) = store::reviewer(&tx.state(), id) else {
+        return Ok(());
+    };
+    let mut influences = of_reviewer(&tx.state(), &reviewer);
+    if !touch_all(&mut influences, id) {
+        return Ok(());
+    }
+    let record = StoredInfluences {
+        reviewer,
+        influences,
+    };
+    tx.put(&InfluencesWriter::new(), record);
+    store::set_vouched(tx, id, 0);
+    Ok(())
+}
+
+/// Make each of `influences` touch review `id`: whether one did not yet.
+pub(crate) fn touch_all(influences: &mut [StoredInfluence], id: ReviewId) -> bool {
+    let mut touched = false;
+    for influence in influences
+        .iter_mut()
+        .filter(|influence| !influence.reviews.contains(&id))
+    {
+        influence.reviews.push(id);
+        touched = true;
+    }
+    touched
+}
+
 /// Record `influence` on the reviewer in the space `reviewer`.
 pub(crate) fn record(tx: &Write<'_>, reviewer: &SpaceId, influence: StoredInfluence) {
     let mut influences = of_reviewer(&tx.state(), reviewer);

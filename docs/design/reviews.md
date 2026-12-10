@@ -279,6 +279,11 @@ reviews with findings still open. A reviewer agrees to settle a blocker after
 its review is submitted, so an argument then must leave that review
 unattested too.
 
+The reviewer's agreement to settle a finding brings every earlier influence on
+it into the finding's review, since the holder may reopen a finding it
+resolved after the influence came. An influence new to the review withdraws
+the user's vouch for it, so the user vouches again over all of them.
+
 ### The user vouches for an influenced review
 
 The user may vouch for a review whose reviewer was influenced, with

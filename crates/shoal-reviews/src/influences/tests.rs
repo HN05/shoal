@@ -69,3 +69,18 @@ fn a_broadcast_reaches_a_reviewer_the_sender_controls_in_its_repository() {
         "a reviewer gone meanwhile"
     );
 }
+
+#[test]
+fn an_agreement_brings_every_earlier_influence_into_its_review() {
+    let mut influences = influences().remove(0).influences;
+    assert!(touch_all(&mut influences, ReviewId(2)));
+    assert!(
+        (influences.iter()).all(|influence| influence.reviews.contains(&ReviewId(2))),
+        "{influences:?}"
+    );
+    assert_eq!(influences[1].reviews, [ReviewId(3), ReviewId(2)]);
+    assert!(
+        !touch_all(&mut influences, ReviewId(2)),
+        "none is new to it"
+    );
+}

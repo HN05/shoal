@@ -300,6 +300,24 @@ module attestation {
     }
   }
 
+  // `record_reviewer_agreement`: every influence on the reviewer so far
+  // touches the review its agreement settles, and one new to it withdraws
+  // the user's vouch.
+  pure def agreedBy(s: State, review: int): State = {
+    val reviewer = s.reviews.get(review).reviewer
+    val earlier = s.influences.keys().filter(i =>
+      s.influences.get(i).reviewer == reviewer and not(s.influences.get(i).touched.contains(review))
+    )
+    if (earlier == Set()) s else {
+      ...s,
+      influences: s.influences.keys().mapBy(i =>
+        if (earlier.contains(i)) { ...s.influences.get(i), touched: s.influences.get(i).touched.union(Set(review)) }
+        else s.influences.get(i)
+      ),
+      reviews: s.reviews.setBy(review, r => { ...r, vouched: 0 }),
+    }
+  }
+
   // `answered`: the reviewer answers the surface of the proposal `post`,
   // which settles the finding only while it is still its proposal. It
   // agrees with what its session holds.
@@ -316,7 +334,7 @@ module attestation {
       val review = st.findings.get(f).review
       val reviewer = st.reviews.get(review).reviewer
       if (agree) st' = {
-        ...resolved(st, f, outcome),
+        ...agreedBy(resolved(st, f, outcome), review),
         agreed: st.agreed.union(Set({ finding: f, outcome: outcome })),
         taint: st.taint.setBy(review, t => t.union(st.heard.get(reviewer))),
       } else st' = { ...st, findings: st.findings.setBy(f, x => { ...x, proposal: NoProposal }) },
@@ -524,4 +542,23 @@ module attestation {
       .then(openFinding(true))
       .then(cancel)
       .then(all { assert(st.findings == Map()), submit.fail() })
+
+  // The holder reopens a blocker it resolved `fixed` after the reviewed
+  // agent argued with the reviewer, and the reviewer agrees to dispute
+  // it: the review it settles stays unattested until the user vouches.
+  run anAgreementAfterAnInfluenceLeavesItsReviewUnattestedTest =
+    init
+      .then(plan(false))
+      .then(record)
+      .then(tell)
+      .then(openFinding(true))
+      .then(submit)
+      .then(holderResolves(Fixed))
+      .then(all { assert(attesting(st, "h1") == Set(1)), influence })
+      .then(all { assert(during(st, 1) == Set()), hear })
+      .then(undo)
+      .then(holderResolves(WontFix))
+      .then(reviewerAnswers(4, true))
+      .then(all { assert(attesting(st, "h1") == Set() and during(st, 1) == Set(3)), vouch })
+      .then(all { assert(attesting(st, "h1") == Set(1)), st' = st })
 }

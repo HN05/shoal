@@ -14,7 +14,11 @@ use super::posting::{self, Attached};
 use super::records;
 use super::stored::ThreadStateKind;
 use crate::scope::Caller;
-use crate::{Coordination, daemon::Daemon, ids};
+use crate::{
+    Coordination,
+    daemon::{Daemon, Records},
+    ids,
+};
 
 shoal_store::stored_record! {
     /// The outcome a finding's holder proposed for a reviewer's blocker,
@@ -230,10 +234,19 @@ pub(super) fn shown(state: &State, thread_id: i64) -> Result<Option<Settling>> {
     }))
 }
 
-/// Settle the thread `id` as `post` says when it answers the surface of
-/// the thread's proposal: an agreement resolves the thread with the
-/// proposed outcome, and a disagreement drops the proposal.
-pub(super) fn answered(tx: &Write<'_>, id: i64, post: &NewPost) -> Result<()> {
+/// Settle `thread` as `post` from `sender` says when it answers the
+/// surface of the thread's proposal: an agreement resolves the thread with
+/// the proposed outcome, and a disagreement drops the proposal. The
+/// reviewer's agreement settles its review's finding with everything it was
+/// told, which the review then records; the user's needs no record.
+pub(super) fn answered(
+    tx: &Write<'_>,
+    thread: &Thread,
+    sender: Sender,
+    post: &NewPost,
+    outside: &dyn Records,
+) -> Result<()> {
+    let id = thread.id;
     let Some(answer) = &post.answer else {
         return Ok(());
     };
@@ -244,20 +257,35 @@ pub(super) fn answered(tx: &Write<'_>, id: i64, post: &NewPost) -> Result<()> {
         return Ok(());
     }
     match Answer::of(&answer.action) {
-        Some(Answer::Agree) => {
-            let resolution = Resolution {
-                outcome: Disputed::from(settling.outcome).outcome(),
-                by: Sender::Space,
-                by_space: Some(settling.proposer),
-                resolved_at: crate::time::UnixTime::now(),
-            };
-            records::set_resolution(tx, id, Some(&resolution))
-        }
+        Some(Answer::Agree) => agree(tx, thread, settling, sender, outside),
         Some(Answer::Disagree) => {
             clear(tx, id);
             Ok(())
         }
         None => Ok(()),
+    }
+}
+
+/// Resolve `thread` with the outcome `settling` proposed, as `sender`
+/// agreed to; a reviewer's agreement is its review's to record.
+fn agree(
+    tx: &Write<'_>,
+    thread: &Thread,
+    settling: StoredSettling,
+    sender: Sender,
+    outside: &dyn Records,
+) -> Result<()> {
+    let resolution = Resolution {
+        outcome: Disputed::from(settling.outcome).outcome(),
+        by: Sender::Space,
+        by_space: Some(settling.proposer),
+        resolved_at: crate::time::UnixTime::now(),
+    };
+    records::set_resolution(tx, thread.id, Some(&resolution))?;
+    let review = thread.finding.as_ref().and_then(|finding| finding.review);
+    match (sender, review) {
+        (Sender::Space, Some(review)) => outside.reviews().record_reviewer_agreement(tx, review),
+        _ => Ok(()),
     }
 }
 

@@ -450,6 +450,10 @@ pub trait ReviewRecords: Send + Sync {
         writer: Option<&SpaceId>,
         starts: bool,
     ) -> Result<Option<ReviewId>>;
+
+    /// Record that the reviewer of review `review` agreed to settle one of
+    /// its findings, with what it was told by then.
+    fn record_reviewer_agreement(&self, tx: &Write<'_>, review: ReviewId) -> Result<()>;
 }
 
 /// The turns of agents.
