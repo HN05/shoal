@@ -113,22 +113,29 @@ async fn a_file_written_again_in_place_starts_over_as_a_reset_with_its_new_ident
 }
 
 #[tokio::test]
-async fn usage_reported_again_past_the_handoff_is_told_once() {
+async fn usage_appended_past_the_handoff_names_the_model_read_before() {
     let home = tempfile::tempdir().unwrap();
-    let count = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":5},"last_token_usage":{"input_tokens":5}}}}"#;
-    let (source, rollout) = session(home.path(), &format!("{count}\n"));
+    let context = r#"{"type":"turn_context","payload":{"model":"gpt-6-sol"}}"#;
+    let usage =
+        r#"{"type":"token_usage_record","payload":{"response_id":"r","usage":{"input_tokens":5}}}"#;
+    let (source, rollout) = session(home.path(), &format!("{context}\n"));
     let feed = Feeds::default().feed(&source).await.unwrap();
     let mut fed = feed.subscribe();
 
-    // As Codex reports usage again when only its rate limits changed.
     let mut file = fs::OpenOptions::new().append(true).open(&rollout).unwrap();
-    file.write_all(format!("{count}\n").as_bytes()).unwrap();
+    file.write_all(format!("{usage}\n").as_bytes()).unwrap();
     Shared::step(feed.shared.clone()).await.unwrap();
 
-    let Fed::Events(again) = fed.recv().await.unwrap() else {
+    let Fed::Events(appended) = fed.recv().await.unwrap() else {
         panic!("the feed failed");
     };
-    assert!(again.events.is_empty(), "{again:?}");
+    let [event] = appended.events.as_slice() else {
+        panic!("{appended:?}");
+    };
+    let agent_sessions::EventKind::Usage(usage) = &event.kind else {
+        panic!("{event:?}");
+    };
+    assert_eq!(usage.model.as_deref(), Some("gpt-6-sol"));
 }
 
 #[test]
