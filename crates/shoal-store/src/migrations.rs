@@ -7,7 +7,7 @@ use crate::applied_reports::AppliedKind;
 use crate::journal::bound::ReachedKind;
 use crate::kinds::OnRemove::Cascade;
 use crate::repositories::{RepositoryKind, table_reference};
-use crate::schema::{EACH, FieldEdit, Migration, Schema, Step, TableReference};
+use crate::schema::{EACH, FieldEdit, LOG, Migration, Schema, Step, TableReference};
 
 mod journal_in_log;
 mod records;
@@ -36,7 +36,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 464;
+pub const SCHEMA_VERSION: i64 = 465;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -162,6 +162,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0464_usage_class.sql"),
         Some(Step::After(insert_usage_dictionary)),
     ),
+    (
+        465,
+        include_str!("migrations/0465_no_blocker_recordings.sql"),
+        Some(Step::Fields(BLOCKER_RECORDING_FIELDS)),
+    ),
 ];
 
 /// Store the shipped dictionaries of usage, which the log keeps from
@@ -238,6 +243,18 @@ const SKIP_QUEUE_FIELDS: &[FieldEdit] = &[
 const SPACE_READS_FIELDS: &[FieldEdit] = &[
     FieldEdit::drop("removed_spaces", "record", &["chat", "workspace"]),
     FieldEdit::drop("space_operations", "record", &["chat", "within_id"]),
+];
+
+/// Where the forge showed a space's blocker, which the journal's blocker
+/// and progress events no longer keep.
+const BLOCKER_RECORDING_FIELDS: &[FieldEdit] = &[
+    FieldEdit::drop(LOG, "journal", &["blocker", "recorded"]),
+    FieldEdit::drop(LOG, "journal", &["progress", "blockers", EACH, "recorded"]),
+    FieldEdit::drop(
+        LOG,
+        "journal",
+        &["progress", "steps", EACH, "blockers", EACH, "recorded"],
+    ),
 ];
 
 #[cfg(test)]

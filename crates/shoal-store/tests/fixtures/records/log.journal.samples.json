@@ -803,12 +803,6 @@
       "kind": "issue",
       "name": "#9",
       "reason": "waits",
-      "recorded": {
-        "dependency": {
-          "issue": "https://forge.example/team/repo/issues/3",
-          "state": "written"
-        }
-      },
       "target": "https://forge.example/team/repo/issues/9"
     },
     "cause": "manual",
@@ -833,93 +827,48 @@
           "kind": "issue",
           "name": "#3",
           "reason": "needs a fix",
-          "recorded": {
-            "dependency": {
-              "issue": "https://forge.example/team/repo/issues/3",
-              "state": "writing"
-            }
-          },
           "target": "https://forge.example/team/repo/issues/9"
         },
         {
           "kind": "issue",
           "name": "#3",
           "reason": "needs a fix",
-          "recorded": {
-            "dependency": {
-              "issue": "https://forge.example/team/repo/issues/3",
-              "state": "written"
-            }
-          },
           "target": "https://forge.example/team/repo/issues/9"
         },
         {
           "kind": "issue",
           "name": "#3",
           "reason": "needs a fix",
-          "recorded": {
-            "dependency": {
-              "issue": "https://forge.example/team/repo/issues/3",
-              "state": "existing"
-            }
-          },
           "target": "https://forge.example/team/repo/issues/9"
         },
         {
           "kind": "issue",
           "name": "#3",
           "reason": "needs a fix",
-          "recorded": {
-            "section": {
-              "issue": "https://forge.example/team/repo/issues/3",
-              "state": "listing"
-            }
-          },
           "target": "https://forge.example/team/repo/issues/9"
         },
         {
           "kind": "issue",
           "name": "#3",
           "reason": "needs a fix",
-          "recorded": {
-            "section": {
-              "issue": "https://forge.example/team/repo/issues/3",
-              "state": "listed"
-            }
-          },
           "target": "https://forge.example/team/repo/issues/9"
         },
         {
           "kind": "issue",
           "name": "#3",
           "reason": "needs a fix",
-          "recorded": {
-            "shoal_only": {
-              "reason": "setting"
-            }
-          },
           "target": "https://forge.example/team/repo/issues/9"
         },
         {
           "kind": "issue",
           "name": "#3",
           "reason": "needs a fix",
-          "recorded": {
-            "shoal_only": {
-              "reason": "unassigned"
-            }
-          },
           "target": "https://forge.example/team/repo/issues/9"
         },
         {
           "kind": "issue",
           "name": "#3",
           "reason": "needs a fix",
-          "recorded": {
-            "shoal_only": {
-              "reason": "own_issue"
-            }
-          },
           "target": "https://forge.example/team/repo/issues/9"
         }
       ],

@@ -602,93 +602,48 @@
               "kind": "issue",
               "name": "fix-login",
               "reason": "reason 3",
-              "recorded": {
-                "dependency": {
-                  "issue": "https://forge.example/team/app/issues/42",
-                  "state": "writing"
-                }
-              },
               "target": "target 3"
             },
             {
               "kind": "issue",
               "name": "fix-login",
               "reason": "reason 3",
-              "recorded": {
-                "dependency": {
-                  "issue": "https://forge.example/team/app/issues/42",
-                  "state": "written"
-                }
-              },
               "target": "target 3"
             },
             {
               "kind": "issue",
               "name": "fix-login",
               "reason": "reason 3",
-              "recorded": {
-                "dependency": {
-                  "issue": "https://forge.example/team/app/issues/42",
-                  "state": "existing"
-                }
-              },
               "target": "target 3"
             },
             {
               "kind": "issue",
               "name": "fix-login",
               "reason": "reason 3",
-              "recorded": {
-                "shoal_only": {
-                  "reason": "setting"
-                }
-              },
               "target": "target 3"
             },
             {
               "kind": "issue",
               "name": "fix-login",
               "reason": "reason 3",
-              "recorded": {
-                "shoal_only": {
-                  "reason": "unassigned"
-                }
-              },
               "target": "target 3"
             },
             {
               "kind": "issue",
               "name": "fix-login",
               "reason": "reason 3",
-              "recorded": {
-                "shoal_only": {
-                  "reason": "own_issue"
-                }
-              },
               "target": "target 3"
             },
             {
               "kind": "issue",
               "name": "fix-login",
               "reason": "reason 3",
-              "recorded": {
-                "section": {
-                  "issue": "https://forge.example/team/app/issues/42",
-                  "state": "listing"
-                }
-              },
               "target": "target 3"
             },
             {
               "kind": "issue",
               "name": "fix-login",
               "reason": "reason 3",
-              "recorded": {
-                "section": {
-                  "issue": "https://forge.example/team/app/issues/42",
-                  "state": "listed"
-                }
-              },
               "target": "target 3"
             }
           ],

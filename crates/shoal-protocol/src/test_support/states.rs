@@ -262,7 +262,6 @@ fn blocking_progress() -> Progress {
             name: "https://forge.example/o/r/issues/1".into(),
             reason: "Needs it".into(),
             lookup_failed: None,
-            recorded: None,
         }],
         updated_at: UnixTime::EPOCH,
     }

@@ -48,7 +48,6 @@ fn a_section_shows_what_blocks_the_space_and_each_step() {
         name: "api".into(),
         reason: reason.into(),
         lookup_failed: None,
-        recorded: None,
     };
     let mut shown = progress(None, &[("Fix", false)]);
     shown.blockers = vec![blocker("CI is down")];

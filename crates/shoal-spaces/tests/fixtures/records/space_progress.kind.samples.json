@@ -44,93 +44,48 @@
         "kind": "issue",
         "name": "https://example.com/o/r/issues/1",
         "reason": "waits",
-        "recorded": {
-          "dependency": {
-            "issue": "https://example.com/o/r/issues/42",
-            "state": "writing"
-          }
-        },
         "target": "https://example.com/o/r/issues/1"
       },
       {
         "kind": "issue",
         "name": "https://example.com/o/r/issues/1",
         "reason": "waits",
-        "recorded": {
-          "dependency": {
-            "issue": "https://example.com/o/r/issues/42",
-            "state": "written"
-          }
-        },
         "target": "https://example.com/o/r/issues/1"
       },
       {
         "kind": "issue",
         "name": "https://example.com/o/r/issues/1",
         "reason": "waits",
-        "recorded": {
-          "dependency": {
-            "issue": "https://example.com/o/r/issues/42",
-            "state": "existing"
-          }
-        },
         "target": "https://example.com/o/r/issues/1"
       },
       {
         "kind": "issue",
         "name": "https://example.com/o/r/issues/1",
         "reason": "waits",
-        "recorded": {
-          "section": {
-            "issue": "https://example.com/o/r/issues/42",
-            "state": "listing"
-          }
-        },
         "target": "https://example.com/o/r/issues/1"
       },
       {
         "kind": "issue",
         "name": "https://example.com/o/r/issues/1",
         "reason": "waits",
-        "recorded": {
-          "section": {
-            "issue": "https://example.com/o/r/issues/42",
-            "state": "listed"
-          }
-        },
         "target": "https://example.com/o/r/issues/1"
       },
       {
         "kind": "issue",
         "name": "https://example.com/o/r/issues/1",
         "reason": "waits",
-        "recorded": {
-          "shoal_only": {
-            "reason": "setting"
-          }
-        },
         "target": "https://example.com/o/r/issues/1"
       },
       {
         "kind": "issue",
         "name": "https://example.com/o/r/issues/1",
         "reason": "waits",
-        "recorded": {
-          "shoal_only": {
-            "reason": "unassigned"
-          }
-        },
         "target": "https://example.com/o/r/issues/1"
       },
       {
         "kind": "issue",
         "name": "https://example.com/o/r/issues/1",
         "reason": "waits",
-        "recorded": {
-          "shoal_only": {
-            "reason": "own_issue"
-          }
-        },
         "target": "https://example.com/o/r/issues/1"
       }
     ],

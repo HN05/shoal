@@ -1132,14 +1132,6 @@
       ],
       "type": "string"
     },
-    "DependencyState": {
-      "enum": [
-        "writing",
-        "written",
-        "existing"
-      ],
-      "type": "string"
-    },
     "DetachedRun": {
       "properties": {
         "execution_id": {
@@ -3087,16 +3079,6 @@
         "reason": {
           "type": "string"
         },
-        "recorded": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Recording"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "target": {
           "type": "string"
         }
@@ -3108,78 +3090,6 @@
         "reason"
       ],
       "type": "object"
-    },
-    "Recording": {
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "dependency": {
-              "properties": {
-                "issue": {
-                  "$ref": "#/$defs/ItemRef"
-                },
-                "state": {
-                  "$ref": "#/$defs/DependencyState"
-                }
-              },
-              "required": [
-                "issue",
-                "state"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "dependency"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "section": {
-              "properties": {
-                "issue": {
-                  "$ref": "#/$defs/ItemRef"
-                },
-                "state": {
-                  "$ref": "#/$defs/SectionState"
-                }
-              },
-              "required": [
-                "issue",
-                "state"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "section"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "shoal_only": {
-              "properties": {
-                "reason": {
-                  "$ref": "#/$defs/ShoalOnly"
-                }
-              },
-              "required": [
-                "reason"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "shoal_only"
-          ],
-          "type": "object"
-        }
-      ]
     },
     "RefWorktree": {
       "properties": {
@@ -3310,13 +3220,6 @@
       "minimum": 0,
       "type": "integer"
     },
-    "SectionState": {
-      "enum": [
-        "listing",
-        "listed"
-      ],
-      "type": "string"
-    },
     "ServiceLimit": {
       "enum": [
         "rate_limited",
@@ -3356,14 +3259,6 @@
         "spaces"
       ],
       "type": "object"
-    },
-    "ShoalOnly": {
-      "enum": [
-        "setting",
-        "unassigned",
-        "own_issue"
-      ],
-      "type": "string"
     },
     "SignalTarget": {
       "enum": [

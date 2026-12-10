@@ -47,7 +47,6 @@ fn blocker(kind: BlockerKind, target: &str, step: Option<StepRef>) -> Stored {
         name: target.into(),
         reason: "waits".into(),
         lookup_failed: (kind == BlockerKind::Pr).then(|| "503".into()),
-        recorded: None,
     };
     Stored { blocker, step }
 }

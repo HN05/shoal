@@ -3,7 +3,7 @@ use shoal_forge_types::items::{
     link::LinkKind,
     reference::ItemRef,
 };
-use shoal_protocol::progress::{RecordedBlocker, Recording, SectionState};
+use shoal_protocol::progress::RecordedBlocker;
 
 use super::*;
 use crate::follow_ups::FollowUp;
@@ -22,22 +22,14 @@ fn pull(number: u64) -> ItemRef {
     format!("{REPO}/pulls/{number}").parse().unwrap()
 }
 
-/// A blocker of the space on `blocker`, recorded as `recorded`.
-fn blocker(blocker: &ItemRef, recorded: Recording) -> RecordedBlocker {
+/// A blocker of the space on `blocker`.
+fn blocker(blocker: &ItemRef) -> RecordedBlocker {
     RecordedBlocker {
-        kind: BlockerKind::Issue,
+        kind: BlockerKind::Pr,
         target: blocker.url().to_owned(),
         name: blocker.url().to_owned(),
         reason: "Needs the fix".into(),
         lookup_failed: None,
-        recorded: Some(recorded),
-    }
-}
-
-fn line_of(number: u64) -> Recording {
-    Recording::Section {
-        issue: issue(number),
-        state: SectionState::Listed,
     }
 }
 
@@ -96,7 +88,7 @@ fn removing_drops_the_line_and_leaves_the_space_s_blocker() -> anyhow::Result<()
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let id = shoal_ids::space_ids::SpaceId::from("space");
-    let blocked = plan(vec![blocker(&pull(13), line_of(42))]);
+    let blocked = plan(vec![blocker(&pull(13))]);
     rows::write(db, &id, &blocked, UnixTime::EPOCH);
     let _ = lines::add(db, &issue(42), &pull(13));
     let removed = record_removed(db, &issue(42), &pull(13), false);

@@ -145,10 +145,9 @@ workspace agent's wrapper does.
 ## Show progress
 
 `shoal progress` and `shoal status` list the status line, the numbered steps
-with the current one marked, and each blocker with its cause and reason. A
-blocker also says where it is recorded: a dependency of `#N`, a line in the
-body of `#N`, or Shoal only with the reason. The space's blockers follow the status line, and a
-step's blockers follow the step. `status` shows them in a `Progress` section.
+with the current one marked, and each blocker with its cause and reason. The
+space's blockers follow the status line, and a step's blockers follow the
+step. `status` shows them in a `Progress` section.
 
 `shoal list` shows how many steps are done and the current step, such as
 `3/5 Fix the timeout`. The status line follows, in place of the issue title,
@@ -166,15 +165,7 @@ which a space without progress lacks:
 
 Each blocker has its `kind` (`space`, `issue`, `pr` or `ci_run`), its
 `target` (the space's ID or the item's URL), `name` and `reason`. After a
-failed lookup it also has `lookup_failed`. An issue, PR, space or CI run
-blocker has `recorded`, which is one of these:
-
-- `dependency`, with the assigned `issue`'s URL and its `state`: `writing`
-  until the forge answers, `written` once Shoal wrote it, or `existing` when
-  it was there already.
-- `section`, with the assigned `issue`'s URL and its `state`: `listing`
-  until its line is written, then `listed`.
-- `shoal_only`, with its `reason`: `setting` or `unassigned`.
+failed lookup it also has `lookup_failed`.
 
 Each change is a `progress_changed` [event](log.md#space-events), which
 `shoal log --all` shows. Setting the same value again is no change. Progress

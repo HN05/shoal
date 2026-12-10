@@ -11,17 +11,6 @@
       ],
       "type": "string"
     },
-    "DependencyState": {
-      "enum": [
-        "writing",
-        "written",
-        "existing"
-      ],
-      "type": "string"
-    },
-    "ItemRef": {
-      "type": "string"
-    },
     "PlanStep": {
       "properties": {
         "key": {
@@ -42,93 +31,6 @@
         "state"
       ],
       "type": "object"
-    },
-    "Recording": {
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "dependency": {
-              "properties": {
-                "issue": {
-                  "$ref": "#/$defs/ItemRef"
-                },
-                "state": {
-                  "$ref": "#/$defs/DependencyState"
-                }
-              },
-              "required": [
-                "issue",
-                "state"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "dependency"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "section": {
-              "properties": {
-                "issue": {
-                  "$ref": "#/$defs/ItemRef"
-                },
-                "state": {
-                  "$ref": "#/$defs/SectionState"
-                }
-              },
-              "required": [
-                "issue",
-                "state"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "section"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "shoal_only": {
-              "properties": {
-                "reason": {
-                  "$ref": "#/$defs/ShoalOnly"
-                }
-              },
-              "required": [
-                "reason"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "shoal_only"
-          ],
-          "type": "object"
-        }
-      ]
-    },
-    "SectionState": {
-      "enum": [
-        "listing",
-        "listed"
-      ],
-      "type": "string"
-    },
-    "ShoalOnly": {
-      "enum": [
-        "setting",
-        "unassigned",
-        "own_issue"
-      ],
-      "type": "string"
     },
     "SpaceId": {
       "type": "string"
@@ -157,16 +59,6 @@
         },
         "reason": {
           "type": "string"
-        },
-        "recorded": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Recording"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "step_key": {
           "type": [

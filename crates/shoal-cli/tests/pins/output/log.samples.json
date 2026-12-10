@@ -2756,93 +2756,48 @@
           "kind": "issue",
           "name": "#1468",
           "reason": "CI runner is down",
-          "recorded": {
-            "dependency": {
-              "issue": "https://git.example.com/owner/repo/issues/12",
-              "state": "writing"
-            }
-          },
           "target": "https://git.example.com/owner/repo/issues/12"
         },
         {
           "kind": "issue",
           "name": "#1468",
           "reason": "CI runner is down",
-          "recorded": {
-            "dependency": {
-              "issue": "https://git.example.com/owner/repo/issues/12",
-              "state": "written"
-            }
-          },
           "target": "https://git.example.com/owner/repo/issues/12"
         },
         {
           "kind": "issue",
           "name": "#1468",
           "reason": "CI runner is down",
-          "recorded": {
-            "dependency": {
-              "issue": "https://git.example.com/owner/repo/issues/12",
-              "state": "existing"
-            }
-          },
           "target": "https://git.example.com/owner/repo/issues/12"
         },
         {
           "kind": "issue",
           "name": "#1468",
           "reason": "CI runner is down",
-          "recorded": {
-            "section": {
-              "issue": "https://git.example.com/owner/repo/issues/12",
-              "state": "listing"
-            }
-          },
           "target": "https://git.example.com/owner/repo/issues/12"
         },
         {
           "kind": "issue",
           "name": "#1468",
           "reason": "CI runner is down",
-          "recorded": {
-            "section": {
-              "issue": "https://git.example.com/owner/repo/issues/12",
-              "state": "listed"
-            }
-          },
           "target": "https://git.example.com/owner/repo/issues/12"
         },
         {
           "kind": "issue",
           "name": "#1468",
           "reason": "CI runner is down",
-          "recorded": {
-            "shoal_only": {
-              "reason": "setting"
-            }
-          },
           "target": "https://git.example.com/owner/repo/issues/12"
         },
         {
           "kind": "issue",
           "name": "#1468",
           "reason": "CI runner is down",
-          "recorded": {
-            "shoal_only": {
-              "reason": "unassigned"
-            }
-          },
           "target": "https://git.example.com/owner/repo/issues/12"
         },
         {
           "kind": "issue",
           "name": "#1468",
           "reason": "CI runner is down",
-          "recorded": {
-            "shoal_only": {
-              "reason": "own_issue"
-            }
-          },
           "target": "https://git.example.com/owner/repo/issues/12"
         }
       ],
@@ -2947,12 +2902,6 @@
       "lookup_failed": "timed out",
       "name": "#1468",
       "reason": "CI runner is down",
-      "recorded": {
-        "dependency": {
-          "issue": "https://git.example.com/owner/repo/issues/12",
-          "state": "written"
-        }
-      },
       "target": "https://git.example.com/owner/repo/issues/12"
     },
     "cause": null,

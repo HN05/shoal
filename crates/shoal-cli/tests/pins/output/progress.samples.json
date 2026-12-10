@@ -42,93 +42,48 @@
         "kind": "issue",
         "name": "laptop",
         "reason": "reason 1",
-        "recorded": {
-          "dependency": {
-            "issue": "https://forge.example/team/app/issues/42",
-            "state": "writing"
-          }
-        },
         "target": "target 1"
       },
       {
         "kind": "issue",
         "name": "laptop",
         "reason": "reason 1",
-        "recorded": {
-          "dependency": {
-            "issue": "https://forge.example/team/app/issues/42",
-            "state": "written"
-          }
-        },
         "target": "target 1"
       },
       {
         "kind": "issue",
         "name": "laptop",
         "reason": "reason 1",
-        "recorded": {
-          "dependency": {
-            "issue": "https://forge.example/team/app/issues/42",
-            "state": "existing"
-          }
-        },
         "target": "target 1"
       },
       {
         "kind": "issue",
         "name": "laptop",
         "reason": "reason 1",
-        "recorded": {
-          "shoal_only": {
-            "reason": "setting"
-          }
-        },
         "target": "target 1"
       },
       {
         "kind": "issue",
         "name": "laptop",
         "reason": "reason 1",
-        "recorded": {
-          "shoal_only": {
-            "reason": "unassigned"
-          }
-        },
         "target": "target 1"
       },
       {
         "kind": "issue",
         "name": "laptop",
         "reason": "reason 1",
-        "recorded": {
-          "shoal_only": {
-            "reason": "own_issue"
-          }
-        },
         "target": "target 1"
       },
       {
         "kind": "issue",
         "name": "laptop",
         "reason": "reason 1",
-        "recorded": {
-          "section": {
-            "issue": "https://forge.example/team/app/issues/42",
-            "state": "listing"
-          }
-        },
         "target": "target 1"
       },
       {
         "kind": "issue",
         "name": "laptop",
         "reason": "reason 1",
-        "recorded": {
-          "section": {
-            "issue": "https://forge.example/team/app/issues/42",
-            "state": "listed"
-          }
-        },
         "target": "target 1"
       }
     ],

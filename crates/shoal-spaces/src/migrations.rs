@@ -2,7 +2,7 @@
 //! daemon use, with the migrations that bring an older database to this
 //! build's version. They live apart from the rest of the subsystem so
 //! that two changes that each add a migration conflict here.
-use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
+use shoal_store::schema::{EACH, FieldChange, FieldEdit, Migration, RecordEdit, Schema, Step};
 
 use crate::accesses::records::AccessKind;
 use crate::chat_marks::MarkKind;
@@ -34,7 +34,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 30,
+    version: 31,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -148,6 +148,15 @@ const MIGRATIONS: &[Migration] = &[
         30,
         include_str!("migrations/0030_no_space_blocker_lines.sql"),
         Some(Step::Before(space_blockers::rewrite_space_blocker_sections)),
+    ),
+    (
+        31,
+        include_str!("migrations/0031_no_blocker_recordings.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "space_progress",
+            path: &["blockers", EACH, "recorded"],
+            change: FieldChange::Drop,
+        }])),
     ),
 ];
 
