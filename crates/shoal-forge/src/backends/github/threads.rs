@@ -1,5 +1,3 @@
-//! GitHub's review threads, which only its GraphQL API reports with their
-//! resolution.
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
@@ -11,7 +9,7 @@ use shoal_forge_types::{
     numbers::{CommentId, PullNumber},
 };
 
-/// A GitHub review thread, which only GraphQL reports.
+/// Only GitHub's GraphQL API reports a review thread with its resolution.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct GitHubThread {
     /// The GraphQL ID its resolution mutations take.
@@ -56,7 +54,6 @@ pub(crate) async fn threads(
     Ok(threads)
 }
 
-/// A thread with its first page of comments.
 fn thread_node(node: &Value) -> Result<GitHubThread> {
     let comments = node["comments"]["nodes"]
         .as_array()
@@ -79,7 +76,6 @@ fn comment_ids(comments: &[Value]) -> Vec<CommentId> {
         .collect()
 }
 
-/// The GitHub thread with `comment`.
 pub(crate) fn thread(threads: &[GitHubThread], comment: CommentId) -> Option<Thread> {
     let thread = threads
         .iter()

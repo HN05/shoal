@@ -1,4 +1,3 @@
-//! GitHub Actions, whose check runs link their jobs by URL.
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 
@@ -10,7 +9,6 @@ use shoal_forge_types::{
     repo::locator::id,
 };
 
-/// GitHub's latest check runs.
 pub(crate) fn checks(response: &Value) -> Result<Vec<CiCheck>> {
     let runs = response["check_runs"]
         .as_array()
@@ -24,7 +22,6 @@ pub(crate) fn checks(response: &Value) -> Result<Vec<CiCheck>> {
         .collect()
 }
 
-/// The state of a check run or workflow run from its status and conclusion.
 pub(crate) fn state(value: &Value) -> Result<JobState> {
     Ok(
         match (value["status"].as_str(), value["conclusion"].as_str()) {
@@ -40,8 +37,6 @@ pub(crate) fn state(value: &Value) -> Result<JobState> {
     )
 }
 
-/// The result of a finished check run, workflow run or job from its
-/// conclusion.
 pub(crate) fn result(value: &Value) -> Option<CheckState> {
     match value["status"].as_str() {
         Some("completed") => value["conclusion"].as_str().and_then(CheckState::parse),
@@ -49,8 +44,8 @@ pub(crate) fn result(value: &Value) -> Option<CheckState> {
     }
 }
 
-/// The state of a run's job. A cancelled job was cancelled, while a run's
-/// cancelled conclusion can also hide a failed job.
+/// A run's cancelled conclusion can hide a failed job, so a job's state
+/// comes from the job.
 pub(crate) fn job_state(job: &Value) -> Result<JobState> {
     match (job["status"].as_str(), job["conclusion"].as_str()) {
         (Some("completed"), Some("cancelled")) => Ok(JobState::Cancelled),
@@ -58,7 +53,6 @@ pub(crate) fn job_state(job: &Value) -> Result<JobState> {
     }
 }
 
-/// The job a check run's URL links in the repository.
 pub(crate) fn locate(repo: &ForgeRepo, target: &str) -> Option<Location> {
     let parts = repo.repository_path(target, "/actions/runs/")?;
     let [run, "job", job] = parts.as_slice() else {
@@ -70,10 +64,9 @@ pub(crate) fn locate(repo: &ForgeRepo, target: &str) -> Option<Location> {
     })
 }
 
-/// The operation that applies `action` to `job`, and the checks it reaches.
-/// A job rerun starts a new attempt of its run, which then refuses its
-/// other jobs, so several failed jobs of one run rerun together with the
-/// rest of its failed jobs. GitHub reruns only finished runs.
+/// A job rerun starts a new attempt of its run, which then refuses its other
+/// jobs, so several failed jobs of one run rerun together with the rest of
+/// its failed jobs. GitHub reruns only finished runs.
 pub(crate) fn operation(
     jobs: &[Job],
     selected: &[Job],
@@ -84,7 +77,6 @@ pub(crate) fn operation(
     let in_run = |run| move |other: &&Job| github_run(other) == Some(run);
     let only = |operation| Ok((operation, vec![job.name.clone()]));
     if let (Location::GitHub { run, .. }, CiAction::Rerun) = (location, action) {
-        // GitHub reruns only finished runs.
         let unfinished = jobs
             .iter()
             .filter(in_run(run))
@@ -121,7 +113,6 @@ pub(crate) fn operation(
     }
 }
 
-/// GitHub redirects a job's log to a download, which the read follows.
 pub(crate) fn log_endpoint(location: Location) -> Result<String> {
     let Location::GitHub { job, .. } = location else {
         bail!("not a GitHub Actions job");

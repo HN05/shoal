@@ -11,7 +11,6 @@ fn reply(status: u16, body: Value) -> Reply {
     (status, Vec::new(), body.to_string().into_bytes())
 }
 
-/// Item 3 of `other/repo`, on `repo`'s forge.
 fn blocker(repo: &ForgeRepo) -> ItemRef {
     let mut other = repo.clone();
     other.path = "other/repo".into();
@@ -94,7 +93,6 @@ async fn adding_reads_the_blockers_id_and_refuses_a_pr_without_posting() {
     let body: Value = serde_json::from_str(&post.body).unwrap();
     assert_eq!(body, json!({"issue_id": 9001}));
 
-    // GitHub reads a PR's number as an issue's.
     let mut other = repo.clone();
     other.path = "other/repo".into();
     let pull = ItemRef::numbered(&other, LinkKind::Issue, 5).unwrap();

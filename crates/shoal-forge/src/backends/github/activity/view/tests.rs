@@ -63,7 +63,6 @@ fn github_inline_comments_join_the_review_that_posted_them() {
         (fixed.id.get(), fixed.thread.get(), fixed.resolved),
         (11, 10, Some(true))
     );
-    // A thread GraphQL did not list has unknown resolution.
     assert_eq!(reviews[1].comments[1].resolved, None);
     assert!(parse_reviews(&[json!({"id": 4, "state": "LATER"})], &[], &[]).is_err());
 }

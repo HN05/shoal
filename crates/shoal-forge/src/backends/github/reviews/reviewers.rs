@@ -9,7 +9,6 @@ use crate::{
 };
 use shoal_forge_types::{ForgeRepo, items::review::reviewers::Reviewer};
 
-/// The users GitHub can assign the repository's items to.
 pub(super) async fn users(repo: &ForgeRepo, account: &Account) -> Result<Vec<Reviewer>> {
     let users = repo
         .pages(account, &repo.repo_endpoint("assignees"))
@@ -20,8 +19,6 @@ pub(super) async fn users(repo: &ForgeRepo, account: &Account) -> Result<Vec<Rev
         .collect())
 }
 
-/// The teams with access to the repository when an organization owns it;
-/// a user's repository has none.
 pub(super) async fn teams(repo: &ForgeRepo, account: &Account) -> Result<Vec<Reviewer>> {
     let read = repo
         .send(account, &Request::get(format!("repos/{}", repo.path)))

@@ -1,5 +1,3 @@
-//! GitHub's item activity, read through its REST API, which answers a
-//! repeated read as unchanged.
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
@@ -84,7 +82,6 @@ impl Views for GitHub {
         view::details(repo, account, kind, number, comments).await
     }
 
-    /// The comments are read with the item; this reads the reviews.
     async fn view_discussion(
         &self,
         repo: &ForgeRepo,
@@ -153,7 +150,6 @@ async fn pr_status(
     Ok(status)
 }
 
-/// The checks on `pull`'s head while it is open; a closed PR has none to read.
 async fn open_checks(
     repo: &ForgeRepo,
     account: &Account,
@@ -165,7 +161,6 @@ async fn open_checks(
     Some(checks(repo, account, pull).await)
 }
 
-/// The item's discussion comments.
 async fn discussion(
     repo: &ForgeRepo,
     account: &Account,
@@ -189,7 +184,6 @@ async fn inline_comments(
     comment_entries(&repo.pages(account, &endpoint).await?)
 }
 
-/// The check runs and commit statuses on the PR's head commit.
 async fn checks(
     repo: &ForgeRepo,
     account: &Account,
@@ -206,7 +200,6 @@ async fn checks(
     Ok(checks)
 }
 
-/// The latest check runs and the combined status of commit `head`.
 pub(super) async fn commit_checks(
     repo: &ForgeRepo,
     account: &Account,
@@ -262,7 +255,6 @@ fn commit_statuses(head: &str, combined: &Value) -> Result<Vec<(String, Check)>>
         .collect()
 }
 
-/// A check named `name` in `state`.
 fn rolled_up(name: &Value, state: &str, revision: String) -> Result<Check> {
     let name = name
         .as_str()
@@ -276,24 +268,21 @@ fn rolled_up(name: &Value, state: &str, revision: String) -> Result<Check> {
     })
 }
 
-/// The key of `check`, whose details are at `url`.
 fn check_key(url: &Value, check: &Check) -> String {
     format!("{}:{}", url.as_str().unwrap_or_default(), check.name)
 }
 
-/// A check's run on `head` that ended at `completed` and started at
-/// `started`, so a rerun on the same commit reads as another run.
+/// The start and end times make a rerun on the same commit read as another
+/// run.
 fn revision(head: &str, completed: &Value, started: &Value) -> String {
     Check::run_revision(head, &format!("{completed}:{started}"))
 }
 
-/// Each comment by its ID, which changes when it is edited. Its
-/// `updated_at` stays out: a reaction moves it too.
+/// A comment's `updated_at` stays out: a reaction moves it too.
 fn comment_entries(comments: &[Value]) -> Result<Vec<(String, Entry)>> {
     fingerprints(comments, &["body"], |comment| login(&comment["user"]))
 }
 
-/// Each review by its ID, which changes when it is edited or dismissed.
 fn review_entries(reviews: &[Value]) -> Result<Vec<(String, Entry)>> {
     fingerprints(reviews, &["body", "state"], |review| login(&review["user"]))
 }

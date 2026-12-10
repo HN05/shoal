@@ -29,8 +29,8 @@ use shoal_forge_types::{
 };
 
 impl Items for GitHub {
-    /// GitHub filters by text only through its search, which leaves out
-    /// a PR's branches, so each listed PR is read in full.
+    /// GitHub filters by text only through its search, which leaves out a PR's
+    /// branches, so each listed PR is read in full.
     async fn list_items(
         &self,
         repo: &ForgeRepo,
@@ -99,7 +99,6 @@ impl Items for GitHub {
 }
 
 impl GitHubShapes for GitHub {
-    /// GitHub keeps draft state in the PR's `draft` field.
     fn draft_marker(&self) -> Option<&DraftMarker> {
         None
     }
@@ -121,14 +120,10 @@ impl GitHubShapes for GitHub {
     }
 }
 
-/// The most items one search page returns.
 const SEARCH_PAGE: usize = 100;
 
-/// Up to `search.limit` issues or PRs of the repository that GitHub's
-/// search matches, in the search's [`Order`]. Matching both ways takes the
-/// keyword matches alone when the search by meaning fails, such as under
-/// its rate limit or on a server without it, since a keyword search matched
-/// them before there was one.
+/// Matching both ways takes the keyword matches alone when the search by
+/// meaning fails, such as under its rate limit or on a server without it.
 async fn searched(
     repo: &ForgeRepo,
     account: &Account,
@@ -151,24 +146,20 @@ async fn searched(
     }
 }
 
-/// How GitHub's search matches the query's words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SearchType {
     Keyword,
-    /// By keyword and by meaning, under a rate limit of its own.
     Hybrid,
 }
 
-/// The order GitHub's search lists its matches in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Order {
-    /// GitHub's best match first, so that the limit keeps the best matches.
+    /// So the limit keeps the best matches.
     BestMatch,
     Newest,
 }
 
 impl Order {
-    /// Best match first for a search with text, which GitHub ranks.
     fn of(search: &Search) -> Self {
         match search.text {
             Some(_) => Self::BestMatch,
@@ -176,8 +167,6 @@ impl Order {
         }
     }
 
-    /// The search request's parameters for the order; GitHub's own order
-    /// is best match first.
     fn parameters(self) -> &'static str {
         match self {
             Self::BestMatch => "",
@@ -186,8 +175,6 @@ impl Order {
     }
 }
 
-/// Up to `limit` items GitHub's search of `search_type` finds for the
-/// encoded `query`, in `order`.
 async fn search_pages(
     repo: &ForgeRepo,
     account: &Account,
@@ -212,8 +199,6 @@ async fn search_pages(
     Ok(found)
 }
 
-/// The request for `page` of GitHub's search of `search_type` for the
-/// encoded `query` in `order`, counted against that search's rate limit.
 fn search_request(query: &str, search_type: SearchType, order: Order, page: usize) -> Request {
     let (parameter, limit) = match search_type {
         SearchType::Keyword => ("", "search"),
@@ -225,9 +210,8 @@ fn search_request(query: &str, search_type: SearchType, order: Order, page: usiz
     Request::get(endpoint).counted_against(limit)
 }
 
-/// The `keyword` matches in their order, then the `meaning` matches they
-/// miss in theirs, cut to `limit`. Exact matches, such as of an error
-/// message or a flag, thus stay ahead of matches by meaning.
+/// The keyword matches come first, so exact matches, such as of an error
+/// message or a flag, stay ahead of matches by meaning.
 fn merged(keyword: Vec<Value>, meaning: Vec<Value>, limit: usize) -> Vec<Value> {
     let mut items = keyword;
     for item in meaning {
@@ -239,7 +223,6 @@ fn merged(keyword: Vec<Value>, meaning: Vec<Value>, limit: usize) -> Vec<Value> 
     items
 }
 
-/// GitHub's search query for `search` among the repository's items of `kind`.
 fn search_query(repo: &ForgeRepo, kind: ItemKind, search: &Search) -> String {
     let kind = match kind {
         ItemKind::Issue => "issue",

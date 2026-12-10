@@ -1,5 +1,3 @@
-//! GitHub's issue dependencies, which link only issues, each named by its
-//! ID across GitHub rather than its number.
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
@@ -28,8 +26,6 @@ impl Dependencies for GitHub {
         &[LinkKind::Issue]
     }
 
-    /// An issue of a repository with issues turned off, which GitHub
-    /// answers with 410, has none.
     async fn list_dependencies(
         &self,
         repo: &ForgeRepo,
@@ -94,11 +90,12 @@ impl Dependencies for GitHub {
     }
 }
 
-/// The status GitHub answers for the issues of a repository that has them
-/// turned off.
+/// GitHub answers this for the issues of a repository that has them turned
+/// off.
 const GONE: u16 = 410;
 
-/// The ID across GitHub of the issue `blocker`, or why it cannot block one.
+/// GitHub names a blocking issue by its ID across GitHub rather than its
+/// number.
 async fn blocking_issue_id(
     account: &Account,
     blocker: &ItemRef,
@@ -112,8 +109,7 @@ async fn blocking_issue_id(
     }
 }
 
-/// The ID of `issue`, as GitHub reports it, unless it is a PR: GitHub
-/// reads a PR's number as an issue's.
+/// GitHub reads a PR's number as an issue's.
 fn blocking_id(issue: &Value) -> Result<Result<u64, Unrecordable>> {
     if !issue["pull_request"].is_null() {
         return Ok(Err(Unrecordable::Kind(LinkKind::Pr)));
@@ -124,20 +120,15 @@ fn blocking_id(issue: &Value) -> Result<Result<u64, Unrecordable>> {
     Ok(Ok(id))
 }
 
-/// The path of issue `number`'s blocking issues, under its repository.
 fn blocked_by(number: IssueNumber) -> String {
     format!("issues/{number}/dependencies/blocked_by")
 }
 
-/// The request that records the issue with ID `id` as blocking issue
-/// `number`.
 fn add_request(repo: &ForgeRepo, number: IssueNumber, id: u64) -> Request {
     let endpoint = repo.repo_endpoint(&blocked_by(number));
     Request::new(HttpMethod::Post, endpoint, Some(json!({ "issue_id": id })))
 }
 
-/// An issue as GitHub lists it among dependencies, with its repository's
-/// path from its API URL.
 fn listed(issue: &Value) -> Result<Listed> {
     let api_url = issue["repository_url"].as_str();
     let path = (api_url.and_then(|url| url.rsplit_once("/repos/")))
@@ -161,7 +152,6 @@ fn listed(issue: &Value) -> Result<Listed> {
     })
 }
 
-/// Why GitHub would not record a dependency, as its refusal tells.
 fn unrecordable(refusal: &Refusal) -> Option<Unrecordable> {
     match refusal.status {
         GONE => Some(Unrecordable::Disabled),

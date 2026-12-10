@@ -1,6 +1,3 @@
-//! The family of forges that serve GitHub's REST shapes: GitHub, and
-//! Forgejo and Gitea. Each member implements [`GitHubShapes`] for what it
-//! serves its own way and gets from it what the family serves alike.
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use shoal_refs::BranchName;
@@ -40,40 +37,27 @@ use shoal_forge_types::{
     raw::HttpMethod,
 };
 
-/// What a forge serving GitHub's REST shapes serves its own way. The
-/// defaults are GitHub's where only some forges differ.
 pub(crate) trait GitHubShapes {
-    /// The title prefix that keeps a PR's draft state, where the forge keeps
-    /// it in the title rather than in the PR's `draft` field.
     fn draft_marker(&self) -> Option<&DraftMarker>;
 
-    /// Whether a PR the forge reports as `mergeable` or not, and as a
-    /// `draft` or not, conflicts with its base.
     fn conflict(&self, mergeable: bool, _draft: bool) -> bool {
         !mergeable
     }
 
-    /// The head branch of PR `number`, read from `pull`.
     fn head_branch(&self, _number: PullNumber, pull: &Value) -> Result<BranchName> {
         head_ref(pull).map(BranchName::from)
     }
 
-    /// The field of a PR that says whether the base repository's
-    /// maintainers may push to its head branch.
     fn maintainer_edit_field(&self) -> &'static str;
 
-    /// The milestone field's value that clears a milestone.
     fn cleared_milestone(&self) -> Value;
 
-    /// The field of a commit status that holds its state.
     fn status_field(&self) -> &'static str;
 
-    /// Whether a pending commit status waits to run rather than runs.
     fn status_waits(&self, _status: &Value) -> bool {
         false
     }
 
-    /// The path of the PR's inline comment `id` in the repository.
     fn review_comment_path(&self, id: CommentId) -> String;
 }
 
@@ -239,7 +223,6 @@ impl<T: GitHubShapes> Templates for T {
     }
 }
 
-/// Where the family looks for templates, Forgejo's own first.
 const TEMPLATE_DIRS: [&str; 5] = [".forgejo", ".gitea", ".github", "", "docs"];
 
 impl<T: GitHubShapes> ReactionShapes for T {
@@ -298,8 +281,6 @@ impl<T: GitHubShapes> OpenPulls for T {
         })
     }
 
-    /// The repository's read names the repository it is a fork of as its
-    /// `parent`.
     async fn outgoing_pulls(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<OpenPull>> {
         let read = repo.read_repository(account).await?;
         let Some(parent) = read["parent"]["full_name"].as_str() else {
@@ -341,7 +322,6 @@ impl<T: GitHubShapes> RepositoryEndpoints for T {
 }
 
 impl<T: GitHubShapes> RepositoryShapes for T {
-    /// The repository's read says whether `account` may push.
     async fn pushable(&self, repo: &ForgeRepo, account: &Account) -> Result<bool> {
         let read = repo
             .send(account, &Request::get(format!("repos/{}", repo.path)))
@@ -351,9 +331,6 @@ impl<T: GitHubShapes> RepositoryShapes for T {
     }
 }
 
-/// An issue or PR as its REST item reports it, for item views; its
-/// discussion and a PR's automatic merge are read apart. Teams that review
-/// a PR belong to the organization `owner` that owns its repository.
 pub(crate) fn details(item: &Value, kind: ItemKind, number: u64, owner: &str) -> Result<Details> {
     ensure!(
         item["number"] == number,
@@ -395,8 +372,7 @@ pub(crate) fn details(item: &Value, kind: ItemKind, number: u64, owner: &str) ->
     })
 }
 
-/// The users and teams with a review request on the PR, and on Forgejo
-/// also those with a verdict; GitHub names a team by its slug.
+/// Forgejo also lists those with a verdict; GitHub names a team by its slug.
 fn reviewers(item: &Value, owner: &str) -> Vec<String> {
     let list = |field: &str| item[field].as_array().into_iter().flatten();
     let users =
@@ -410,7 +386,6 @@ fn reviewers(item: &Value, owner: &str) -> Vec<String> {
     users.chain(teams).collect()
 }
 
-/// An item's comments as its REST comment list reports them.
 pub(crate) fn comments(comments: &[Value]) -> Vec<Comment> {
     comments
         .iter()
@@ -424,7 +399,7 @@ pub(crate) fn comments(comments: &[Value]) -> Vec<Comment> {
         .collect()
 }
 
-/// The state of the REST item `value`; a merged PR still reports `closed`.
+/// A merged PR still reports `closed`.
 fn item_state(value: &Value) -> Result<ItemState> {
     let merged =
         value["merged"].as_bool().unwrap_or_default() || value["merged_at"].as_str().is_some();
@@ -436,9 +411,6 @@ fn item_state(value: &Value) -> Result<ItemState> {
     })
 }
 
-/// How many commits the base branch of open PR `number` has that its head
-/// lacks: the count `field` of the comparison at the path `compare` gives
-/// for the base branch and the head commit.
 pub(crate) async fn behind(
     repo: &ForgeRepo,
     account: &Account,
@@ -457,7 +429,6 @@ pub(crate) async fn behind(
         .map(Some)
 }
 
-/// The count `field` of the comparison at `path` under the repository.
 async fn comparison_count(
     repo: &ForgeRepo,
     account: &Account,
@@ -472,13 +443,12 @@ async fn comparison_count(
         .context("the forge did not report how far the head is behind")
 }
 
-/// The ref a PR reports as its head.
 pub(crate) fn head_ref(pull: &Value) -> Result<String> {
     text(&pull["head"]["ref"]).context("PR has no head branch")
 }
 
-/// The requests that change `current` as `edit` says, except draft state
-/// a forge keeps outside the title, which only GitHub's GraphQL API changes.
+/// Only GitHub's GraphQL API changes draft state a forge keeps outside the
+/// title.
 pub(crate) fn edit(
     repo: &ForgeRepo,
     current: &Current,
@@ -567,8 +537,6 @@ pub(crate) fn edit(
     Ok(requests)
 }
 
-/// The issue fields that replace the item's assignees and milestone as
-/// `edit` says.
 fn assignment_fields(
     current: &Current,
     edit: &Edit,
@@ -591,8 +559,6 @@ fn assignment_fields(
     Ok(fields)
 }
 
-/// The body that requests or withdraws reviews from `names`, where
-/// `owner/team` names a team.
 fn review_requests(names: &[String]) -> Value {
     let mut users = Vec::new();
     let mut teams = Vec::new();
@@ -605,7 +571,6 @@ fn review_requests(names: &[String]) -> Value {
     json!({ "reviewers": users, "team_reviewers": teams })
 }
 
-/// The draft state `edit` changes the PR to, if it changes it.
 pub(crate) fn draft_change(current: &Current, edit: &Edit) -> Option<bool> {
     edit.draft.filter(|draft| {
         current
@@ -616,8 +581,6 @@ pub(crate) fn draft_change(current: &Current, edit: &Edit) -> Option<bool> {
     })
 }
 
-/// Ask the forge to fork the repository into the account's namespace and
-/// return the fork's `owner/repository`.
 pub(crate) async fn create_fork(
     repo: &ForgeRepo,
     account: &crate::transport::account::Account,
@@ -634,13 +597,10 @@ pub(crate) async fn create_fork(
     full_name(&fork)
 }
 
-/// The `owner/repository` a repository read reports.
 pub(crate) fn full_name(repository: &Value) -> Result<String> {
     text(&repository["full_name"]).context("the forge did not report the repository's name")
 }
 
-/// The `head` a new PR names: the branch, prefixed with its owner when it
-/// is in a fork.
 pub(crate) fn head_spec(pull: &NewPull) -> String {
     match &pull.head_repository {
         Some(repository) => {
@@ -654,8 +614,6 @@ pub(crate) fn head_spec(pull: &NewPull) -> String {
     }
 }
 
-/// The URLs of the open issues the list of blocking issues at `endpoint` names.
-/// The latest status of each context in a commit's combined status.
 pub(crate) fn commit_statuses(combined: &Value, forge: &impl GitHubShapes) -> Result<Vec<CiCheck>> {
     let statuses = match &combined["statuses"] {
         Value::Null => &[][..],
@@ -685,8 +643,6 @@ mod statuses;
 #[cfg(test)]
 mod tests;
 
-/// The path of the comment `subject` in the repository; none for the item
-/// itself.
 fn comment_path(subject: Subject, forge: &impl GitHubShapes) -> Option<String> {
     match subject {
         Subject::Item => None,

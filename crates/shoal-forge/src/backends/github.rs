@@ -1,5 +1,3 @@
-//! GitHub: its REST and GraphQL APIs, on GitHub.com or an Enterprise
-//! Server, signed in with the account's token for the host.
 use anyhow::Result;
 use serde_json::Value;
 
@@ -34,13 +32,13 @@ use crate::{
 };
 use shoal_forge_types::{ForgeRepo, backends::github::GitHub};
 
-/// GitHub.com's API host; an Enterprise Server serves its API under
-/// `/api/v3` of its own host.
+/// GitHub.com's API host; an Enterprise Server serves its API under `/api/v3`
+/// of its own host.
 const API: &str = "https://api.github.com";
 
 impl Hosting for GitHub {
-    /// GitHub's metadata names its SSH keys' password policy, and an
-    /// Enterprise Server its version.
+    /// GitHub's metadata names its SSH keys' password policy, and an Enterprise
+    /// Server its version.
     async fn serves(&self, host: &ForgeRepo, account: &Account) -> Result<bool> {
         let meta = host.send(account, &Request::get("meta".into())).await?;
         Ok(["verifiable_password_authentication", "installed_version"]
@@ -82,10 +80,9 @@ impl Backend for GitHub {
     }
 }
 
-/// Where `endpoint` is under GitHub's API, which takes GraphQL at
-/// `graphql` on GitHub.com and `/api/graphql` on an Enterprise Server. An
-/// endpoint that is already a URL, such as one on GitHub's upload host,
-/// stays as it is.
+/// GitHub takes GraphQL at `graphql` on GitHub.com and `/api/graphql` on an
+/// Enterprise Server. An endpoint that is already a URL, such as one on
+/// GitHub's upload host, stays as it is.
 fn api_url(repo: &ForgeRepo, endpoint: &str) -> String {
     if endpoint.starts_with("https://") {
         return endpoint.to_owned();
@@ -100,7 +97,6 @@ fn api_url(repo: &ForgeRepo, endpoint: &str) -> String {
     }
 }
 
-/// The messages of a GraphQL response's `errors`, when it has any.
 fn graphql_errors(body: &Value) -> Option<String> {
     let errors = body["errors"]
         .as_array()
@@ -114,7 +110,6 @@ fn graphql_errors(body: &Value) -> Option<String> {
     )
 }
 
-/// GitHub answers every capability alike on every server.
 impl crate::capability::ServerSupport for GitHub {}
 
 #[cfg(test)]

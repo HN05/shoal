@@ -57,8 +57,6 @@ async fn reviews_post_their_verdict_line_comments_and_head_in_one_request() -> R
             "comments": [{"path": "a.rs", "line": 1, "side": "LEFT", "body": "Why?"}],
         }))
     );
-    // Without line comments the review's own key is the only one, read
-    // from its response.
     let approval = PlacedReview {
         verdict: ReviewVerdict::Approve,
         body: "",

@@ -42,12 +42,10 @@ impl Runs for GitHub {
         ))
     }
 
-    /// A run's number is its API ID.
     fn run_path(&self, number: RunNumber) -> String {
         format!("actions/runs/{number}")
     }
 
-    /// A run names its workflow by the file's path in the repository.
     fn run_item(&self, repo: &ForgeRepo, value: &Value) -> Result<Run> {
         let path = text(&value["path"]);
         Ok(Run {
@@ -82,7 +80,6 @@ impl Runs for GitHub {
         Ok(path)
     }
 
-    /// GitHub filters the runs that wait for approval itself.
     fn waiting_runs_path(&self, head: &str, page: u32) -> Option<String> {
         Some(format!(
             "actions/runs?head_sha={}&status=action_required&per_page={RUNS_PAGE}&page={page}",
@@ -143,9 +140,9 @@ impl Runs for GitHub {
     }
 }
 
-/// The PR of `repo` a PR event's run ran for. GitHub lists the PRs whose
-/// head commit or branch is the run's, which may belong to another
-/// repository, also for a push's run, which ran for its branch instead.
+/// GitHub lists the PRs whose head commit or branch is the run's, which may
+/// belong to another repository, also for a push's run, which ran for its
+/// branch instead.
 fn pull_of(repo: &ForgeRepo, run: &Value) -> Option<PullNumber> {
     if !run["event"].as_str()?.starts_with("pull_request") {
         return None;
