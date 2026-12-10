@@ -9,6 +9,7 @@ pub mod identity;
 pub mod load;
 pub mod machine;
 pub mod oom;
+pub mod programs;
 pub mod scoped;
 #[cfg(target_os = "macos")]
 mod sysctl;

@@ -3,7 +3,7 @@
 #[cfg(target_os = "linux")]
 use super::identity::stat::{Field, Stat};
 use anyhow::{Context, Result};
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reading {
@@ -24,22 +24,29 @@ impl Reading {
     }
 }
 
-/// What a process tree holds and used when it was read.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// What a process tree holds, used and runs when it was read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TreeUsage {
     /// Bytes of memory its processes hold, with what they swapped out.
     pub memory: u64,
     /// CPU time its processes used, with that of the children they reaped.
     pub cpu: Duration,
+    /// How many of its processes run each program, as
+    /// [`programs`](super::programs::programs) counts them.
+    pub programs: BTreeMap<String, u32>,
 }
 
-/// What `root` and the processes below it hold and used now, each as
+/// What `root` and the processes below it hold, used and run now, each as
 /// [`read`] reads it, its memory with what it swapped out; nothing once they
 /// ended. A run's peak thus counts its swapped pages at full size, as a
 /// scope's does.
 pub fn tree_usage(root: u32) -> Result<TreeUsage> {
-    let mut usage = TreeUsage::default();
-    for pid in super::identity::tree(root)? {
+    let tree = super::identity::tree(root)?;
+    let mut usage = TreeUsage {
+        programs: super::programs::programs(tree.iter().copied()),
+        ..TreeUsage::default()
+    };
+    for pid in tree {
         if let Some(reading) = read(pid)? {
             let memory = reading.memory.saturating_add(swapped(pid));
             usage.memory = usage.memory.saturating_add(memory);
