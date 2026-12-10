@@ -353,11 +353,12 @@ module machines {
   // move's worker or for a restore of the record it moved
   // (`settle_record_moves`), which a claim of its own carries. A ticket no
   // claim settled reads whether the directory lists the space at the
-  // destination, as after a takeover (`tickets::settle`).
+  // destination, as after a takeover, but for a listing there that
+  // reported the space moved away (`tickets::settle`, `records::holder`).
   action settles(s: str): bool = all {
     val x = at(s)
     val key = (s, x.moveNumber)
-    val settled = settleTicket(hub.ticket.get(key), hub.listed == other(s))
+    val settled = settleTicket(hub.ticket.get(key), hub.listed == other(s) and not(listedMovedAway))
     all {
       x.move == Settling,
       x.moveClaimed or x.here == Record,
@@ -1705,6 +1706,29 @@ module machines {
       .expect(ended and invariants)
       .then(sourceEnds("laptop"))
       .expect(hub.listed == NONE and hub.keptBy == NONE and invariants)
+
+  // #4957: after the laptop's late report, the desk moves the record of
+  // the space it removed, and the move's answer is lost. The laptop's
+  // listing reported the space moved away, so the move settles as kept,
+  // and the record stays for a restore once the laptop ends its copy.
+  run aRecordsMoveToAMachineThatMovedTheSpaceAwayStaysTest =
+    init
+      .then(moveStarts("laptop", 1, false))
+      .then(packs("laptop"))
+      .then(delivers("laptop"))
+      .then(destinationRecords("desk"))
+      .then(destinationClaims("desk", true))
+      .then(destinationOpens("desk"))
+      .then(hearsArrived("laptop"))
+      .then(removes("desk"))
+      .then(sourceReportsLate("laptop"))
+      .then(moveStarts("desk", 1, false))
+      .then(hearsNothing("desk"))
+      .then(settles("desk"))
+      .expect(at("desk").move == NoMove and at("desk").here == Record
+        and hub.ticket.get(("desk", 1)) == Fenced and invariants)
+      .then(sourceEnds("laptop"))
+      .expect(mayRestore("desk") and invariants)
 
   // #5029: a laptop that went dark, refused for its version, proves its key
   // in answer, which the hub counts as hearing back from it, so the hub

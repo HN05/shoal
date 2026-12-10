@@ -75,7 +75,7 @@ pub(super) fn record_claim(
 }
 
 /// Settle the move `ticket` of the space `id` to `member`: whether
-/// `member` claimed the space with it, or owns it since its claim; when
+/// `member` claimed the space with it, or has it since its claim; when
 /// not, refuse its claims that carry the ticket from now on.
 pub(super) fn settle(
     tx: &Write<'_>,
@@ -86,7 +86,7 @@ pub(super) fn settle(
     expire(tx);
     let recorded = outcome(&tx.state(), member, id, ticket)?;
     let holds = super::space_claims::claimed_by(&tx.state(), id, member)
-        || records::owner(&tx.state(), id).as_ref() == Some(member);
+        || records::holder(&tx.state(), id).as_ref() == Some(member);
     let (arrived, outcome) = settled(recorded, holds);
     if let Some(outcome) = outcome {
         start(tx, member, id, ticket, outcome)?;

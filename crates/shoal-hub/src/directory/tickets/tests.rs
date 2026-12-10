@@ -1,6 +1,6 @@
 use rusqlite::Connection;
 use serde_json::json;
-use shoal_protocol::hub::directory::Report;
+use shoal_protocol::hub::directory::{Report, SpaceSummary};
 
 use super::*;
 
@@ -85,6 +85,27 @@ fn a_move_settles_as_arrived_once_its_destination_owns_the_space() {
     report(&mut db, "laptop", "a");
     let tx = crate::test_support::write(&mut db).unwrap();
     assert!(settle(&tx, &space, &laptop, &MoveTicket::generate()).unwrap());
+}
+
+#[test]
+fn a_move_settles_as_kept_while_its_destination_reported_the_space_moved_away() {
+    use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
+    use shoal_protocol::transfer::MovePhase;
+    let mut db = crate::test_support::with_machines(&["desk", "laptop"]);
+    let (space, laptop) = ids();
+    let snapshot = SpaceSnapshot {
+        moving: Some(MovePhase::Delivered),
+        ..SpaceSnapshot::chat()
+    };
+    let mut moved_away: SpaceSummary = serde_json::from_value(json!({
+        "id": "a", "number": 1, "name": "moving", "kind": "chat", "status": "working",
+    }))
+    .unwrap();
+    moved_away.space_state = Some(SpaceState::of(&snapshot));
+    let tx = crate::test_support::write(&mut db).unwrap();
+    records::apply(&tx, &laptop, Report::Whole(vec![moved_away])).unwrap();
+    assert_eq!(records::owner(&tx.state(), &space), Some(laptop.clone()));
+    assert!(!settle(&tx, &space, &laptop, &MoveTicket::generate()).unwrap());
 }
 
 #[test]

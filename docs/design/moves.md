@@ -327,9 +327,10 @@ goes to that machine, though another one come to have its name.
 Each recorded move holds a ticket, which its destination's claims carry. A
 source may fail to learn whether the destination claimed the space. It then
 records the move as settling and asks the hub to settle it. The hub answers
-from the ticket's outcome, or else from its claims and owners. When the
-destination has not claimed the space, the hub fences the ticket and refuses
-its later claims. So an import still running there cannot take the space
+from the ticket's outcome, or else from its claims and owners. An owner that
+last reported the space moved away has it no longer. When the destination
+has not claimed the space, the hub fences the ticket and refuses its later
+claims. So an import still running there cannot take the space
 after its source restored it.
 
 While the hub cannot be asked, the source keeps the agents stopped and asks

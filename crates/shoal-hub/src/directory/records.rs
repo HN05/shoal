@@ -179,6 +179,12 @@ pub(crate) fn owner(state: &State, id: &SpaceId) -> Option<MemberId> {
     listing(state, id).map(|listing| listing.member_id.clone())
 }
 
+/// The machine that has the space `id`: its owner, unless that machine
+/// last reported it [moved away](listed_moved_away).
+pub(super) fn holder(state: &State, id: &SpaceId) -> Option<MemberId> {
+    owner(state, id).filter(|_| !listed_moved_away(state, id))
+}
+
 /// The spaces the directory lists under `member`.
 pub(crate) fn listed_under(state: &State, member: &MemberId) -> Vec<SpaceId> {
     (state.find::<ListingKind>(&LISTED_UNDER, &Key::new(member.as_str())))
