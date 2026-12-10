@@ -1908,10 +1908,8 @@ shows what it read. The stages, in order:
 `balanced` never clones a repository onto a machine; that stays with
 `--machine`.
 
-`balanced`'s stages also rank the machines for a pooled CI job, which
-delays the claims of those ranked behind, as
-[The hub pools the jobs](runner.md#the-hub-pools-the-jobs) says, and the
-bidders for a pooled start, as [Bids](#bids) says.
+`balanced`'s stages also rank the bidders for a pooled start or CI job, as
+[Bids](#bids) says.
 
 `external` lets an app on the hub's machine take the decision over, registered
 as the placer. A start waits for it only briefly, and otherwise places by
