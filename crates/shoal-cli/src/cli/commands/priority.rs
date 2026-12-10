@@ -1,5 +1,8 @@
 use crate::cli::args::coordination::PriorityArgs;
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::Result;
 use futures_util::future::join_all;
 
@@ -18,6 +21,7 @@ use shoal_protocol::{
 
 impl LeafCommand for PriorityArgs {
     const PATH: &'static [&'static str] = &["priority"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Output;
 }
 

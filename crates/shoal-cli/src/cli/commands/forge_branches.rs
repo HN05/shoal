@@ -1,5 +1,8 @@
 use crate::cli::args::changes::{BranchDeleteArgs, BranchLsArgs};
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::Result;
 use shoal_selectors::Selector;
 
@@ -24,11 +27,13 @@ impl MergedFilter {
 
 impl LeafCommand for BranchLsArgs {
     const PATH: &'static [&'static str] = &["branch", "ls"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<shoal_protocol::branches::ListedBranch>;
 }
 
 impl LeafCommand for BranchDeleteArgs {
     const PATH: &'static [&'static str] = &["branch", "delete"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<shoal_protocol::branches::DeletedBranch>;
 }
 

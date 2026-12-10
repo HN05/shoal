@@ -1,6 +1,6 @@
 use crate::cli::args::resources::{AcquireSimArgs, HistorySimArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
-use crate::cli::leaf::LeafCommand;
+use crate::cli::leaf::{Effect, LeafCommand};
 use crate::cli::ui::Acting;
 use crate::client::output::leases::SimulatorAcquired;
 use anyhow::Result;
@@ -101,11 +101,13 @@ pub(super) async fn history(
 /// returns only once acquired or denied.
 impl LeafCommand for AcquireSimArgs {
     const PATH: &'static [&'static str] = &["acquire", "sim"];
+    const EFFECT: Effect = Effect::Action;
     type Output = SimulatorAcquired;
 }
 
 impl LeafCommand for HistorySimArgs {
     const PATH: &'static [&'static str] = &["history", "sim"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<shoal_protocol::sim::AuditEntry>;
 }
 

@@ -33,6 +33,7 @@ pub(super) struct Menu;
 
 impl crate::cli::leaf::LeafCommand for Menu {
     const PATH: &'static [&'static str] = &[];
+    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
     type Output = crate::client::output::menu::Picked;
 }
 

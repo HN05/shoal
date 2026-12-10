@@ -1,5 +1,8 @@
 use crate::cli::ui::Acting;
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use crate::client::output::items::Merged as MergeOutcome;
 use anyhow::Result;
 
@@ -19,6 +22,7 @@ mod pull;
 
 impl LeafCommand for MergeArgs {
     const PATH: &'static [&'static str] = &["merge"];
+    const EFFECT: Effect = Effect::Action;
     type Output = MergeOutcome;
 }
 

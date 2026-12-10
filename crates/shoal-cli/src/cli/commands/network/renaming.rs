@@ -3,13 +3,17 @@ use shoal_protocol::hub::Renamed;
 
 use crate::{
     cli::{
-        args::network::NetworkRenameArgs, context::CommandContext, leaf::LeafCommand, output::Style,
+        args::network::NetworkRenameArgs,
+        context::CommandContext,
+        leaf::{Effect, LeafCommand},
+        output::Style,
     },
     time::UnixTime,
 };
 
 impl LeafCommand for NetworkRenameArgs {
     const PATH: &'static [&'static str] = &["network", "rename"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Renamed;
 }
 

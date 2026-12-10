@@ -9,7 +9,7 @@ use crate::{
     cli::{
         args::integration::{SkillArgs, SkillLsArgs},
         context::{CommandContext, json_line},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::Palette,
     },
     client::output::skill::Skill,
@@ -23,11 +23,13 @@ pub(super) use change::{add, remove};
 
 impl LeafCommand for SkillArgs {
     const PATH: &'static [&'static str] = &["skill"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Skill;
 }
 
 impl LeafCommand for SkillLsArgs {
     const PATH: &'static [&'static str] = &["skill", "ls"];
+    const EFFECT: Effect = Effect::Read;
     type Output = SkillListing;
 }
 

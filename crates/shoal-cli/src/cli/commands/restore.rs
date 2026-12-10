@@ -9,6 +9,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl crate::cli::leaf::LeafCommand for RestoreArgs {
     const PATH: &'static [&'static str] = &["restore"];
+    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
     type Output = crate::client::output::restore::Restored;
 }
 

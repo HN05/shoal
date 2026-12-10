@@ -11,7 +11,7 @@ use crate::{
     cli::{
         args::service::DaemonDumpArgs,
         context::{CommandContext, json_line},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         ui,
     },
     client::{
@@ -26,6 +26,7 @@ use crate::{
 
 impl LeafCommand for DaemonDumpArgs {
     const PATH: &'static [&'static str] = &["daemon", "dump"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Dumped;
 }
 

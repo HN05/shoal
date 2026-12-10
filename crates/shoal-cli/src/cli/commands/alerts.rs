@@ -1,7 +1,7 @@
 use crate::cli::args::coordination::{AlertClearArgs, AlertWithdrawArgs};
 use crate::cli::{
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
 };
 use crate::client::output::alerts::AlertListing;
 use std::io::{IsTerminal, Write};
@@ -36,16 +36,19 @@ struct Listing {
 
 impl LeafCommand for AlertListArgs {
     const PATH: &'static [&'static str] = &["alert", "list"];
+    const EFFECT: Effect = Effect::Read;
     type Output = AlertListing;
 }
 
 impl LeafCommand for AlertClearArgs {
     const PATH: &'static [&'static str] = &["alert", "clear"];
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::alerts::Cleared;
 }
 
 impl LeafCommand for AlertWithdrawArgs {
     const PATH: &'static [&'static str] = &["alert", "withdraw"];
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::alerts::Alert;
 }
 

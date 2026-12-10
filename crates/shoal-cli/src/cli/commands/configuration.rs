@@ -15,7 +15,7 @@ use crate::{
         },
         client,
         context::{CommandContext, Context},
-        leaf::{LeafCommand, Prints},
+        leaf::{Effect, LeafCommand, Prints},
         output::{Palette, Style},
         ui,
     },
@@ -36,31 +36,37 @@ pub(super) use check::check;
 
 impl LeafCommand for ConfigSetArgs {
     const PATH: &'static [&'static str] = &["config", "set"];
+    const EFFECT: Effect = Effect::Action;
     type Output = ConfigEdit;
 }
 
 impl LeafCommand for ConfigUnsetArgs {
     const PATH: &'static [&'static str] = &["config", "unset"];
+    const EFFECT: Effect = Effect::Action;
     type Output = ConfigEdit;
 }
 
 impl LeafCommand for ConfigShowArgs {
     const PATH: &'static [&'static str] = &["config", "show"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<Entry>;
 }
 
 impl LeafCommand for ConfigReferenceArgs {
     const PATH: &'static [&'static str] = &["config", "reference"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Reference;
 }
 
 impl LeafCommand for ConfigCheckArgs {
     const PATH: &'static [&'static str] = &["config", "check"];
+    const EFFECT: Effect = Effect::Read;
     type Output = ConfigCheck;
 }
 
 impl LeafCommand for ConfigReloadArgs {
     const PATH: &'static [&'static str] = &["config", "reload"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Reloaded;
 }
 

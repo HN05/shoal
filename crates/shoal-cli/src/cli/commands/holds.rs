@@ -1,6 +1,6 @@
 use crate::cli::args::resources::{AcquireHoldArgs, LeasesArgs, ReleaseHoldArgs};
 use crate::cli::context::CommandContext;
-use crate::cli::leaf::LeafCommand;
+use crate::cli::leaf::{Effect, LeafCommand};
 use crate::cli::ui::Acting;
 use crate::client::output::leases::HoldAcquired;
 use anyhow::{Result, ensure};
@@ -24,11 +24,13 @@ use shoal_protocol::space_names::SpaceSelector;
 /// own space asks first.
 impl LeafCommand for AcquireHoldArgs {
     const PATH: &'static [&'static str] = &["acquire", "hold"];
+    const EFFECT: Effect = Effect::Action;
     type Output = HoldAcquired;
 }
 
 impl LeafCommand for ReleaseHoldArgs {
     const PATH: &'static [&'static str] = &["release", "hold"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Released;
 }
 

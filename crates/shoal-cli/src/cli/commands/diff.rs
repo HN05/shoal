@@ -1,7 +1,10 @@
 mod elsewhere;
 mod output;
 
-use crate::cli::{args::changes::DiffArgs, leaf::LeafCommand};
+use crate::cli::{
+    args::changes::DiffArgs,
+    leaf::{Effect, LeafCommand},
+};
 use std::{ffi::OsString, path::Path};
 
 use anyhow::{Context as _, Result};
@@ -23,6 +26,7 @@ use shoal_protocol::space_names::SpaceSelector;
 /// A thread's edits print as JSON; a workspace's diff passes Git's through.
 impl LeafCommand for DiffArgs {
     const PATH: &'static [&'static str] = &["diff"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<shoal_protocol::edits::EditDiff>;
 }
 

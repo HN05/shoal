@@ -7,7 +7,7 @@ use crate::{
             CleanupArgs, CleanupBranchesArgs, CleanupCachesArgs, CleanupKind, CleanupSpacesArgs,
         },
         context::{CommandContext, Context},
-        leaf::{LeafCommand, Prints},
+        leaf::{Effect, LeafCommand, Prints},
         output::{Palette, Style},
         ui,
     },
@@ -21,21 +21,25 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for CleanupArgs {
     const PATH: &'static [&'static str] = &["cleanup"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Report;
 }
 
 impl LeafCommand for CleanupSpacesArgs {
     const PATH: &'static [&'static str] = &["cleanup", "spaces"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Report;
 }
 
 impl LeafCommand for CleanupBranchesArgs {
     const PATH: &'static [&'static str] = &["cleanup", "branches"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Report;
 }
 
 impl LeafCommand for CleanupCachesArgs {
     const PATH: &'static [&'static str] = &["cleanup", "caches"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Report;
 }
 

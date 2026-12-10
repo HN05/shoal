@@ -7,7 +7,7 @@ use crate::{
     cli::{
         args::repository::RepoAddArgs,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::Palette,
         ui,
     },
@@ -17,6 +17,7 @@ use crate::{
 
 impl LeafCommand for RepoAddArgs {
     const PATH: &'static [&'static str] = &["repo", "add"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Repository;
 }
 

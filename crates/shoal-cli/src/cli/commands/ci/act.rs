@@ -1,7 +1,7 @@
 use crate::cli::args::ci::{CiApproveArgs, CiCancelArgs, CiRerunArgs, RunArgs as CiRunArgs};
 use crate::cli::{
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
 };
 use crate::client::output::forge::CiActOutcome;
 use crate::forge::ci::{CiActed, run_action::RunActed};
@@ -26,21 +26,25 @@ use shoal_forge::ci::{run::validate_run, workflow::is_workflow_url};
 
 impl LeafCommand for CiRunArgs {
     const PATH: &'static [&'static str] = &["ci", "run"];
+    const EFFECT: Effect = Effect::Action;
     type Output = crate::forge::ci::run::StartedRun;
 }
 
 impl LeafCommand for CiRerunArgs {
     const PATH: &'static [&'static str] = &["ci", "rerun"];
+    const EFFECT: Effect = Effect::Action;
     type Output = CiActOutcome;
 }
 
 impl LeafCommand for CiCancelArgs {
     const PATH: &'static [&'static str] = &["ci", "cancel"];
+    const EFFECT: Effect = Effect::Action;
     type Output = CiActOutcome;
 }
 
 impl LeafCommand for CiApproveArgs {
     const PATH: &'static [&'static str] = &["ci", "approve"];
+    const EFFECT: Effect = Effect::Action;
     type Output = crate::forge::ci::approval::RunsApproved;
 }
 

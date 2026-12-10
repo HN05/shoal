@@ -17,6 +17,7 @@ use shoal_protocol::space_names::SpaceName;
 /// with it straight away.
 impl crate::cli::leaf::LeafCommand for ConfigSetupArgs {
     const PATH: &'static [&'static str] = &["config", "setup"];
+    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
     type Output = crate::client::output::starts::Started;
 }
 

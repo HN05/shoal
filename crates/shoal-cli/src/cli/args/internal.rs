@@ -4,7 +4,10 @@ use std::{ffi::OsString, path::PathBuf};
 use clap::{Args, Subcommand};
 
 use crate::{
-    cli::{commands, leaf::LeafCommand},
+    cli::{
+        commands,
+        leaf::{Effect, LeafCommand},
+    },
     client::output::{self, Text},
     sessions::HostName,
     workers,
@@ -580,200 +583,240 @@ macro_rules! internal {
 
 impl LeafCommand for EventsArgs {
     const PATH: &'static [&'static str] = internal!("events");
+    const EFFECT: Effect = Effect::Read;
     type Output = shoal_protocol::events::EventItem;
 }
 
 impl LeafCommand for EnvArgs {
     const PATH: &'static [&'static str] = internal!("env");
+    const EFFECT: Effect = Effect::Read;
     type Output = output::spaces::Environment;
 }
 
 impl LeafCommand for MenuRowsArgs {
     const PATH: &'static [&'static str] = internal!("menu-rows");
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for StateVersionArgs {
     const PATH: &'static [&'static str] = internal!("state-version");
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for MenuNextArgs {
     const PATH: &'static [&'static str] = internal!("menu-next");
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for ApprovalRowsArgs {
     const PATH: &'static [&'static str] = internal!(workers::APPROVAL_ROWS);
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for ApprovalDecideArgs {
     const PATH: &'static [&'static str] = internal!(workers::APPROVAL_DECIDE);
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::approvals::ApprovalRequest;
 }
 
 impl LeafCommand for ProxyReportArgs {
     const PATH: &'static [&'static str] = internal!(workers::PROXY_REPORT);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for AgentStateArgs {
     const PATH: &'static [&'static str] = internal!("agent-state");
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::model::AgentStatus;
 }
 
 impl LeafCommand for TurnFailedArgs {
     const PATH: &'static [&'static str] = internal!("turn-failed");
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::model::AgentStatus;
 }
 
 impl LeafCommand for PlanArgs {
     const PATH: &'static [&'static str] = internal!("plan");
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for EditHookArgs {
     const PATH: &'static [&'static str] = internal!("edit");
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for RefusedCallArgs {
     const PATH: &'static [&'static str] = internal!("refused-call");
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for DeliverArgs {
     const PATH: &'static [&'static str] = internal!("deliver");
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for WakeArgs {
     const PATH: &'static [&'static str] = internal!("wake");
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for SubagentStartArgs {
     const PATH: &'static [&'static str] = internal!("subagent-start");
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for SubagentArgs {
     const PATH: &'static [&'static str] = internal!("subagent");
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for WorktreeCreateArgs {
     const PATH: &'static [&'static str] = internal!("worktree-create");
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for WorktreeRemoveArgs {
     const PATH: &'static [&'static str] = internal!("worktree-remove");
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::model::Completion;
 }
 
 impl LeafCommand for MergeWorkerArgs {
     const PATH: &'static [&'static str] = internal!(workers::MERGE);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for UnmergeWorkerArgs {
     const PATH: &'static [&'static str] = internal!(workers::UNMERGE);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for PlaceWatchArgs {
     const PATH: &'static [&'static str] = internal!(workers::PLACE_WATCH);
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for HerdrWatchArgs {
     const PATH: &'static [&'static str] = internal!(workers::HERDR_WATCH);
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for DetachedArgs {
     const PATH: &'static [&'static str] = internal!(workers::DETACHED);
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::protocol::Launched;
 }
 
 impl LeafCommand for SecretToolArgs {
     const PATH: &'static [&'static str] = internal!(workers::SECRET_TOOL);
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for PushGateArgs {
     const PATH: &'static [&'static str] = internal!(workers::PUSH_GATE);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for GitCredentialArgs {
     const PATH: &'static [&'static str] = internal!(workers::GIT_CREDENTIAL);
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for OperationArgs {
     const PATH: &'static [&'static str] = internal!(workers::OPERATION);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for ImportMovedArgs {
     const PATH: &'static [&'static str] = internal!(workers::IMPORT_MOVED);
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::transfer::ImportedMove;
 }
 
 impl LeafCommand for PlaceWorkerArgs {
     const PATH: &'static [&'static str] = internal!(workers::PLACE);
+    const EFFECT: Effect = Effect::Action;
     type Output = output::starts::Started;
 }
 
 impl LeafCommand for PlaceSessionsArgs {
     const PATH: &'static [&'static str] = internal!(workers::PLACE_SESSIONS);
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for AttachWorkerArgs {
     const PATH: &'static [&'static str] = internal!(workers::ATTACH);
+    const EFFECT: Effect = Effect::Read;
     type Output = crate::model::QueueEntry;
 }
 
 impl LeafCommand for ShowDemoArgs {
     const PATH: &'static [&'static str] = internal!(workers::SHOW_DEMO);
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for QueueStartArgs {
     const PATH: &'static [&'static str] = internal!(workers::QUEUE_START);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for SessionArgs {
     const PATH: &'static [&'static str] = internal!(workers::SESSION);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for DemoWorkerArgs {
     const PATH: &'static [&'static str] = internal!(workers::DEMO);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for PlaceDemoArgs {
     const PATH: &'static [&'static str] = internal!(workers::PLACE_DEMO);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for LaunchArgs {
     const PATH: &'static [&'static str] = internal!(workers::LAUNCH);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for TakeOverArgs {
     const PATH: &'static [&'static str] = internal!(workers::TAKE_OVER);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for CopyIgnoredArgs {
     const PATH: &'static [&'static str] = internal!(workers::COPY_IGNORED);
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }

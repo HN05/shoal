@@ -10,7 +10,7 @@ use crate::{
         args::sessions::DemoStartArgs,
         commands::acquisition::Finish as _,
         context::CommandContext,
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::Style,
         ui::{self, Acting, Fallback},
     },
@@ -22,6 +22,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for DemoStartArgs {
     const PATH: &'static [&'static str] = &["demo", "start"];
+    const EFFECT: Effect = Effect::Action;
     type Output = DemoStart;
 }
 

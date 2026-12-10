@@ -1,5 +1,8 @@
 use crate::cli::args::changes::ConflictsArgs;
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::Result;
 
 use crate::cli::ui::{self, Acting, Fallback};
@@ -7,6 +10,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for ConflictsArgs {
     const PATH: &'static [&'static str] = &["conflicts"];
+    const EFFECT: Effect = Effect::Read;
     type Output = shoal_protocol::model::ConflictCheck;
 }
 

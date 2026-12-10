@@ -11,7 +11,7 @@ use crate::{
             PrUnresolveArgs, PrUpdateArgs,
         },
         context::{CommandContext, Context},
-        leaf::{LeafCommand, Prints},
+        leaf::{Effect, LeafCommand, Prints},
         ui,
     },
     forge::items::{
@@ -51,106 +51,127 @@ pub(super) use revert::reverting;
 
 impl LeafCommand for PrLsArgs {
     const PATH: &'static [&'static str] = &["pr", "ls"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<Item>;
 }
 
 impl LeafCommand for PrOpenArgs {
     const PATH: &'static [&'static str] = &["pr", "open"];
+    const EFFECT: Effect = Effect::Action;
     type Output = ItemOpened;
 }
 
 impl LeafCommand for PrRevertArgs {
     const PATH: &'static [&'static str] = &["pr", "revert"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Reverted;
 }
 
 impl LeafCommand for PrEditArgs {
     const PATH: &'static [&'static str] = &["pr", "edit"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for PrReviewersArgs {
     const PATH: &'static [&'static str] = &["pr", "reviewers"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<crate::forge::items::review::reviewers::Reviewer>;
 }
 
 impl LeafCommand for PrCommentArgs {
     const PATH: &'static [&'static str] = &["pr", "comment"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for PrReviewArgs {
     const PATH: &'static [&'static str] = &["pr", "review"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for PrReactArgs {
     const PATH: &'static [&'static str] = &["pr", "react"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for PrReplyArgs {
     const PATH: &'static [&'static str] = &["pr", "reply"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for PrResolveArgs {
     const PATH: &'static [&'static str] = &["pr", "resolve"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for PrUnresolveArgs {
     const PATH: &'static [&'static str] = &["pr", "unresolve"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for PrCloseArgs {
     const PATH: &'static [&'static str] = &["pr", "close"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for PrReopenArgs {
     const PATH: &'static [&'static str] = &["pr", "reopen"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for PrUpdateArgs {
     const PATH: &'static [&'static str] = &["pr", "update"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for IssueLsArgs {
     const PATH: &'static [&'static str] = &["issue", "ls"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<Item>;
 }
 
 impl LeafCommand for IssueOpenArgs {
     const PATH: &'static [&'static str] = &["issue", "open"];
+    const EFFECT: Effect = Effect::Action;
     type Output = ItemOpened;
 }
 
 impl LeafCommand for IssueEditArgs {
     const PATH: &'static [&'static str] = &["issue", "edit"];
+    const EFFECT: Effect = Effect::Action;
     type Output = IssueEdited;
 }
 
 impl LeafCommand for IssueCommentArgs {
     const PATH: &'static [&'static str] = &["issue", "comment"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for IssueReactArgs {
     const PATH: &'static [&'static str] = &["issue", "react"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for IssueCloseArgs {
     const PATH: &'static [&'static str] = &["issue", "close"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 
 impl LeafCommand for IssueReopenArgs {
     const PATH: &'static [&'static str] = &["issue", "reopen"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Item;
 }
 

@@ -1,6 +1,9 @@
 use crate::cli::args::coordination::ProgressArgs;
 use crate::cli::args::space_arg::SpaceArg;
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use std::io::Read;
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -31,6 +34,7 @@ pub(super) struct BlockerFlags {
 
 impl LeafCommand for ProgressArgs {
     const PATH: &'static [&'static str] = &["progress"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Option<Progress>;
 }
 

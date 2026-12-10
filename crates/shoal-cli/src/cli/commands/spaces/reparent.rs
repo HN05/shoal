@@ -1,10 +1,15 @@
 use anyhow::Result;
 
-use crate::cli::{args::space::ReparentArgs, context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    args::space::ReparentArgs,
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use shoal_protocol::model::{Reparented, SpaceRef};
 
 impl LeafCommand for ReparentArgs {
     const PATH: &'static [&'static str] = &["reparent"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Reparented;
 }
 

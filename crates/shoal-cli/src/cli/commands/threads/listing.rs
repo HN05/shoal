@@ -1,7 +1,7 @@
 use crate::cli::args::threads::ThreadListArgs;
 use crate::cli::{
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
 };
 use crate::client::output::threads::ThreadListing;
 use anyhow::{Context as _, Result};
@@ -24,6 +24,7 @@ use crate::{
 
 impl LeafCommand for ThreadListArgs {
     const PATH: &'static [&'static str] = &["thread", "list"];
+    const EFFECT: Effect = Effect::Read;
     type Output = ThreadListing;
 }
 

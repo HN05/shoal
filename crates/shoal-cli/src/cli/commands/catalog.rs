@@ -9,7 +9,7 @@ use super::{
 use crate::cli::{
     args::resources::{CatalogArgs, CatalogKind},
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
     output::{Palette, Style},
     ui::{self, Fallback},
 };
@@ -18,6 +18,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for CatalogArgs {
     const PATH: &'static [&'static str] = &["catalog"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Catalogs;
 }
 

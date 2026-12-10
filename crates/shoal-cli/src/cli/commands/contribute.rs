@@ -16,6 +16,7 @@ use crate::{
 
 impl crate::cli::leaf::LeafCommand for ContributeArgs {
     const PATH: &'static [&'static str] = &["contribute"];
+    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
     type Output = crate::client::output::starts::Start;
 }
 

@@ -3,7 +3,10 @@ use shoal_protocol::hub::{HubUpdate, Updating};
 
 use crate::{
     cli::{
-        args::service::UpdateArgs, commands::network, context::CommandContext, leaf::LeafCommand,
+        args::service::UpdateArgs,
+        commands::network,
+        context::CommandContext,
+        leaf::{Effect, LeafCommand},
         output::Style,
     },
     client::output::update::{Executable, Update},
@@ -12,6 +15,7 @@ use crate::{
 
 impl LeafCommand for UpdateArgs {
     const PATH: &'static [&'static str] = &["update"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Update;
 }
 

@@ -7,7 +7,7 @@ use crate::{
         args::{SpaceTargets, lifecycle::StopArgs},
         commands::{machines, queued_agents, space_selection},
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::Style,
         ui::{self, Acting},
     },
@@ -29,6 +29,7 @@ pub(super) use targets::{ensure_below, here, resolve};
 
 impl LeafCommand for StopArgs {
     const PATH: &'static [&'static str] = &["stop"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Stop;
 }
 

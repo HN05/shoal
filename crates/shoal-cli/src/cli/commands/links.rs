@@ -1,5 +1,8 @@
 use crate::cli::args::items::{LinkArgs, ReadyArgs, UnlinkArgs, WatchArgs};
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use crate::client::output::items::Linked;
 use anyhow::{Result, bail, ensure};
 
@@ -138,21 +141,25 @@ async fn resolve_kind(
 
 impl LeafCommand for LinkArgs {
     const PATH: &'static [&'static str] = &["link"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Linked;
 }
 
 impl LeafCommand for UnlinkArgs {
     const PATH: &'static [&'static str] = &["unlink"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Linked;
 }
 
 impl LeafCommand for WatchArgs {
     const PATH: &'static [&'static str] = &["watch"];
+    const EFFECT: Effect = Effect::Read;
     type Output = crate::client::output::items::Watched;
 }
 
 impl LeafCommand for ReadyArgs {
     const PATH: &'static [&'static str] = &["ready"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<shoal_protocol::model::ReviewMark>;
 }
 

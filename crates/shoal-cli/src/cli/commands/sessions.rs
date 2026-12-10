@@ -32,6 +32,7 @@ use shoal_protocol::{
 
 impl crate::cli::leaf::LeafCommand for crate::cli::args::sessions::AttachArgs {
     const PATH: &'static [&'static str] = &["attach"];
+    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Read;
     type Output = QueueEntry;
 }
 

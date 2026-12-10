@@ -1,7 +1,7 @@
 use crate::cli::{
     args::{space::RenameArgs, space_arg::SpaceArg},
     context::CommandContext,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
 };
 use crate::client::output::spaces::Renamed;
 use anyhow::{Result, ensure};
@@ -28,6 +28,7 @@ const NAME_REQUEST: &str = "The user asks you to rename this space: name the wor
 
 impl LeafCommand for RenameArgs {
     const PATH: &'static [&'static str] = &["rename"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Renamed;
 }
 

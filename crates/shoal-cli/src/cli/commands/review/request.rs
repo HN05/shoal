@@ -2,7 +2,10 @@ use anyhow::{Result, bail};
 
 use crate::cli::args::changes::ReviewRequestArgs;
 use crate::cli::ui::{self, Acting, Fallback};
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use crate::client::reviews;
 use crate::forge::{
     IssueInput,
@@ -16,6 +19,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for ReviewRequestArgs {
     const PATH: &'static [&'static str] = &["review", "request"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Review;
 }
 

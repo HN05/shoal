@@ -1,5 +1,8 @@
 use crate::cli::args::changes::BranchRenameArgs;
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::Result;
 
 use crate::cli::ui::{self, Acting, Fallback};
@@ -7,6 +10,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for BranchRenameArgs {
     const PATH: &'static [&'static str] = &["branch", "rename"];
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::model::Workspace;
 }
 

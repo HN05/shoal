@@ -1,4 +1,8 @@
-use crate::cli::{args::space::ListArgs, context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    args::space::ListArgs,
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::Result;
 use shoal_protocol::hub::{
     MachineSelector,
@@ -19,6 +23,7 @@ use std::collections::HashSet;
 
 impl LeafCommand for ListArgs {
     const PATH: &'static [&'static str] = &["list"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<ListedSpace>;
 }
 

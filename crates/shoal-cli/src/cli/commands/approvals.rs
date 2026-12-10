@@ -11,7 +11,7 @@ use crate::{
     cli::{
         args::approvals::{ApprovalsArgs, WithdrawArgs},
         context::{CommandContext, Context},
-        leaf::{LeafCommand, Prints},
+        leaf::{Effect, LeafCommand, Prints},
         output::{Palette, Style},
         ui::{self, Cell},
     },
@@ -29,11 +29,13 @@ use shoal_protocol::{
 
 impl LeafCommand for ApprovalsArgs {
     const PATH: &'static [&'static str] = &["approvals"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Approvals;
 }
 
 impl LeafCommand for WithdrawArgs {
     const PATH: &'static [&'static str] = &["approvals", "withdraw"];
+    const EFFECT: Effect = Effect::Action;
     type Output = ApprovalRequest;
 }
 

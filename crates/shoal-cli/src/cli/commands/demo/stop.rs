@@ -5,7 +5,7 @@ use crate::{
     cli::{
         args::sessions::DemoStopArgs,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::Style,
         ui::{self, Acting, Fallback},
     },
@@ -16,6 +16,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for DemoStopArgs {
     const PATH: &'static [&'static str] = &["demo", "stop"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Stopping;
 }
 

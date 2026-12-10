@@ -11,17 +11,19 @@ use crate::cli::{
     args::service::{DaemonCommand, DaemonConnectArgs, DaemonRunArgs},
     context::Context,
     entry::Daemon,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
 };
 use crate::client::output::Text;
 
 impl LeafCommand for DaemonRunArgs {
     const PATH: &'static [&'static str] = &["daemon", "run"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 
 impl LeafCommand for DaemonConnectArgs {
     const PATH: &'static [&'static str] = &["daemon", "connect"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 

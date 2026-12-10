@@ -1,7 +1,7 @@
 //! `shoal acquire secret`. The value is fetched only where the secret is used.
 use crate::cli::args::resources::AcquireSecretArgs;
 use crate::cli::context::CommandContext;
-use crate::cli::leaf::LeafCommand;
+use crate::cli::leaf::{Effect, LeafCommand};
 use crate::client::output::leases::SecretAcquired;
 use anyhow::Result;
 
@@ -18,6 +18,7 @@ use shoal_protocol::space_names::SpaceSelector;
 /// once approved or denied.
 impl LeafCommand for AcquireSecretArgs {
     const PATH: &'static [&'static str] = &["acquire", "secret"];
+    const EFFECT: Effect = Effect::Action;
     type Output = SecretAcquired;
 }
 

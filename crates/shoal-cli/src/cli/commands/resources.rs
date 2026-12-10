@@ -1,6 +1,6 @@
 use crate::cli::args::resources::{AcquireRepoArgs, AcquireResourceArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
-use crate::cli::leaf::{LeafCommand, Prints};
+use crate::cli::leaf::{Effect, LeafCommand, Prints};
 use crate::cli::ui::Acting;
 use crate::client::output::leases::ResourceAcquired;
 use anyhow::{Result, ensure};
@@ -24,11 +24,13 @@ use shoal_protocol::space_names::SpaceSelector;
 /// queued request returns only once acquired or denied.
 impl LeafCommand for AcquireResourceArgs {
     const PATH: &'static [&'static str] = &["acquire", "resource"];
+    const EFFECT: Effect = Effect::Action;
     type Output = ResourceAcquired;
 }
 
 impl LeafCommand for AcquireRepoArgs {
     const PATH: &'static [&'static str] = &["acquire", "repo"];
+    const EFFECT: Effect = Effect::Action;
     type Output = ResourceAcquired;
 }
 

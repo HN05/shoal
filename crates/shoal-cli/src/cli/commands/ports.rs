@@ -1,6 +1,6 @@
 use crate::cli::args::resources::{AcquirePortArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
-use crate::cli::leaf::LeafCommand;
+use crate::cli::leaf::{Effect, LeafCommand};
 use crate::cli::ui::Acting;
 use crate::client::output::leases::PortAcquired;
 use anyhow::{Result, ensure};
@@ -23,6 +23,7 @@ use super::workspace_overviews;
 /// Exit 2 means nothing was reserved.
 impl LeafCommand for AcquirePortArgs {
     const PATH: &'static [&'static str] = &["acquire", "port"];
+    const EFFECT: Effect = Effect::Action;
     type Output = PortAcquired;
 }
 

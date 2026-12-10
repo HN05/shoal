@@ -1,6 +1,6 @@
 use crate::cli::{
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
 };
 use crate::client::output::items::Viewed;
 use anyhow::{Result, ensure};
@@ -28,6 +28,7 @@ use crate::{
 
 impl LeafCommand for ViewArgs {
     const PATH: &'static [&'static str] = &["view"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Viewed;
 }
 

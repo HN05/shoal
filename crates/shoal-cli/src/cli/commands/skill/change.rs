@@ -9,17 +9,19 @@ use shoal_protocol::skills::{
 use crate::cli::{
     args::integration::{SkillAddArgs, SkillRmArgs},
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
     ui,
 };
 
 impl LeafCommand for SkillAddArgs {
     const PATH: &'static [&'static str] = &["skill", "add"];
+    const EFFECT: Effect = Effect::Action;
     type Output = SkillChanged;
 }
 
 impl LeafCommand for SkillRmArgs {
     const PATH: &'static [&'static str] = &["skill", "rm"];
+    const EFFECT: Effect = Effect::Action;
     type Output = SkillChanged;
 }
 

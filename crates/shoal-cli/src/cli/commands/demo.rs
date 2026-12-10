@@ -14,7 +14,7 @@ use crate::cli::{
         DemoArgs, DemoCommand, DemoScreenArgs, DemoSendArgs, DemoStartArgs, DemoStopArgs,
     },
     context::Context,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
     ui::{self, Acting},
 };
 use crate::client::output::demo::Forwarding;
@@ -24,6 +24,7 @@ use shoal_protocol::demos::DemoUse;
 /// opens in its place.
 impl LeafCommand for DemoArgs {
     const PATH: &'static [&'static str] = &["demo"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Forwarding;
 }
 

@@ -6,13 +6,14 @@ use crate::{
         client,
         commands::items::select_repo_context,
         context::CommandContext,
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
     },
     forge::capability::Capabilities,
 };
 
 impl LeafCommand for CapabilitiesArgs {
     const PATH: &'static [&'static str] = &["forge", "capabilities"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Capabilities;
 }
 

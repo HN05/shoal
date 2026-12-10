@@ -1,5 +1,8 @@
 use crate::cli::args::changes::ReviewCancelArgs;
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::{Context as _, Result};
 
 use crate::client::reviews::{self, PreparedReview};
@@ -16,6 +19,7 @@ use shoal_protocol::space_names::SpaceSelector;
 /// outside every space, the caller's only pending review.
 impl LeafCommand for ReviewCancelArgs {
     const PATH: &'static [&'static str] = &["review", "cancel"];
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::reviews::Review;
 }
 

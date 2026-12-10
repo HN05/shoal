@@ -5,7 +5,7 @@ use crate::{
     cli::{
         args::repository::{RepoShareArgs, RepoUnshareArgs},
         context::CommandContext,
-        leaf::{LeafCommand, Prints},
+        leaf::{Effect, LeafCommand, Prints},
         output::Palette,
         ui,
     },
@@ -14,11 +14,13 @@ use crate::{
 
 impl LeafCommand for RepoShareArgs {
     const PATH: &'static [&'static str] = &["repo", "share"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Repository;
 }
 
 impl LeafCommand for RepoUnshareArgs {
     const PATH: &'static [&'static str] = &["repo", "unshare"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Repository;
 }
 

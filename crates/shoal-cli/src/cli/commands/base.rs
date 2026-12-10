@@ -1,7 +1,7 @@
 use crate::cli::{
     args::changes::{BaseClearArgs, BaseSetArgs, BranchBaseArgs},
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
 };
 use anyhow::{Result, bail, ensure};
 use shoal_protocol::reach::Question;
@@ -21,16 +21,19 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for BranchBaseArgs {
     const PATH: &'static [&'static str] = &["branch", "base"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Bases;
 }
 
 impl LeafCommand for BaseSetArgs {
     const PATH: &'static [&'static str] = &["branch", "base", "set"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Bases;
 }
 
 impl LeafCommand for BaseClearArgs {
     const PATH: &'static [&'static str] = &["branch", "base", "clear"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Bases;
 }
 

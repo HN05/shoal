@@ -6,7 +6,7 @@ use super::lookup::{running, scope};
 use crate::cli::{
     args::sessions::DemoLsArgs,
     context::CommandContext,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
     output::{Palette, Style},
     ui,
 };
@@ -16,6 +16,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for DemoLsArgs {
     const PATH: &'static [&'static str] = &["demo", "ls"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Listing;
 }
 

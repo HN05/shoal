@@ -2,7 +2,7 @@ use crate::cli::args::ci::ListArgs as CiListArgs;
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
 };
 use anyhow::{Context as _, Result};
 
@@ -30,6 +30,7 @@ use shoal_protocol::protocol::RunsOf;
 
 impl LeafCommand for CiListArgs {
     const PATH: &'static [&'static str] = &["ci", "ls"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<Run>;
 }
 

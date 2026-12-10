@@ -5,8 +5,11 @@ use anyhow::{Context as _, Result};
 use crate::client::output::download::Written;
 use crate::{
     cli::{
-        args::repository::DownloadArgs, client, commands::items::select_repo_context,
-        context::CommandContext, leaf::LeafCommand,
+        args::repository::DownloadArgs,
+        client,
+        commands::items::select_repo_context,
+        context::CommandContext,
+        leaf::{Effect, LeafCommand},
     },
     forge::download::Download,
 };
@@ -14,6 +17,7 @@ use crate::{
 /// `--output -` passes the file's bytes through instead.
 impl LeafCommand for DownloadArgs {
     const PATH: &'static [&'static str] = &["forge", "download"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Written;
 }
 

@@ -5,7 +5,7 @@ use crate::{
     cli::{
         args::repository::RepoRenameArgs,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::Palette,
         ui,
     },
@@ -15,6 +15,7 @@ use crate::{
 
 impl LeafCommand for RepoRenameArgs {
     const PATH: &'static [&'static str] = &["repo", "rename"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Repository;
 }
 

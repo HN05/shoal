@@ -16,7 +16,7 @@ use crate::{
         args::run::RunArgs,
         client,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         recent,
         ui::{self, Fallback},
     },
@@ -31,6 +31,7 @@ use crate::{
 /// definitions.
 impl LeafCommand for RunArgs {
     const PATH: &'static [&'static str] = &["run"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<CommandDefinition>;
 }
 

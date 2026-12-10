@@ -4,7 +4,7 @@ use crate::{
     cli::{
         args::network::NetworkPairArgs,
         context::CommandContext,
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::{Palette, Style},
     },
     client::output::hub::Paired,
@@ -12,6 +12,7 @@ use crate::{
 
 impl LeafCommand for NetworkPairArgs {
     const PATH: &'static [&'static str] = &["network", "pair"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Paired;
 }
 

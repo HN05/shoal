@@ -1,5 +1,8 @@
 use crate::cli::args::coordination::SleepArgs;
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::Result;
 
 use crate::{
@@ -19,6 +22,7 @@ use shoal_protocol::{
 
 impl LeafCommand for SleepArgs {
     const PATH: &'static [&'static str] = &["sleep"];
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::sleep::Slept;
 }
 

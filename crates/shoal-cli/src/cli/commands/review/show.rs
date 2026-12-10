@@ -1,7 +1,7 @@
 use crate::cli::args::changes::ReviewLsArgs;
 use crate::cli::{
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
 };
 use anyhow::Result;
 
@@ -20,6 +20,7 @@ use shoal_protocol::{space_names::SpaceSelector, threads::Thread};
 /// the repository's, else every one, newest first.
 impl LeafCommand for ReviewLsArgs {
     const PATH: &'static [&'static str] = &["review", "ls"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<Review>;
 }
 

@@ -9,23 +9,26 @@ use anyhow::Result;
 use crate::cli::{
     args::sessions::{QueueArgs, QueueCancelArgs, QueueCommand, QueueStartArgs},
     context::Context,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
 };
 use crate::client::output::queue::{Cancelled, Queue, Started};
 
 /// Its picker starts or cancels the entry picked, which prints that entry.
 impl LeafCommand for QueueArgs {
     const PATH: &'static [&'static str] = &["queue"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Queue;
 }
 
 impl LeafCommand for QueueStartArgs {
     const PATH: &'static [&'static str] = &["queue", "start"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Started;
 }
 
 impl LeafCommand for QueueCancelArgs {
     const PATH: &'static [&'static str] = &["queue", "cancel"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Cancelled;
 }
 

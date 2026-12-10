@@ -5,13 +5,14 @@ use shoal_selectors::Selector;
 use crate::cli::{
     args::repository::RepoLsArgs,
     context::CommandContext,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
     output::{Palette, Style},
     ui,
 };
 
 impl LeafCommand for RepoLsArgs {
     const PATH: &'static [&'static str] = &["repo", "ls"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<Entry>;
 }
 

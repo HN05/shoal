@@ -3,7 +3,7 @@ use anyhow::{Context as _, Result};
 use crate::cli::{
     args::lifecycle::AbsorbArgs,
     context::CommandContext,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
     output::{Palette, Style},
     ui,
 };
@@ -11,6 +11,7 @@ use shoal_protocol::absorb::{Absorb, Absorbed};
 
 impl LeafCommand for AbsorbArgs {
     const PATH: &'static [&'static str] = &["absorb"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Absorbed;
 }
 

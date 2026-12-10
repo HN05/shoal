@@ -13,7 +13,7 @@ use anyhow::{Result, ensure};
 use crate::cli::{
     args::transfer::MoveArgs,
     context::{CommandContext, Context},
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
     ui,
 };
 use crate::client::operations::{Following, MoveStarted};
@@ -28,6 +28,7 @@ pub(super) const STANDARD_STREAM: &str = "-";
 /// `--output -` writes the package to stdout instead.
 impl LeafCommand for MoveArgs {
     const PATH: &'static [&'static str] = &["move"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Move;
 }
 

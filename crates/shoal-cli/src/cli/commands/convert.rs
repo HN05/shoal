@@ -24,16 +24,19 @@ use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
 impl crate::cli::leaf::LeafCommand for ConvertWorkspaceArgs {
     const PATH: &'static [&'static str] = &["convert", "workspace"];
+    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
     type Output = Converted;
 }
 
 impl crate::cli::leaf::LeafCommand for ConvertChatArgs {
     const PATH: &'static [&'static str] = &["convert", "chat"];
+    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
     type Output = Converted;
 }
 
 impl crate::cli::leaf::LeafCommand for ConvertAgentArgs {
     const PATH: &'static [&'static str] = &["convert", "agent"];
+    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
     type Output = shoal_protocol::protocol::AgentSwitch;
 }
 

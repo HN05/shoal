@@ -2,13 +2,18 @@ use anyhow::Result;
 use shoal_protocol::{hub::MachineSelector, slow_units::SlowUnit};
 
 use crate::{
-    cli::{args::service::DaemonSlowArgs, context::CommandContext, leaf::LeafCommand},
+    cli::{
+        args::service::DaemonSlowArgs,
+        context::CommandContext,
+        leaf::{Effect, LeafCommand},
+    },
     client::slow_units as client,
     time::UnixTime,
 };
 
 impl LeafCommand for DaemonSlowArgs {
     const PATH: &'static [&'static str] = &["daemon", "slow"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<SlowUnit>;
 }
 

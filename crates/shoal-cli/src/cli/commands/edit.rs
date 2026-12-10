@@ -7,7 +7,7 @@ use crate::{
         args::workspace::EditArgs,
         commands::configured,
         context::Context,
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         ui::{self, Acting, Fallback},
     },
     client::output::Text,
@@ -20,6 +20,7 @@ const EDIT: &str = "edit";
 /// The editor's own output is what it prints.
 impl LeafCommand for EditArgs {
     const PATH: &'static [&'static str] = &["edit"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 

@@ -8,7 +8,7 @@ use crate::{
     cli::{
         args::workspace::SetupArgs,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::{Palette, Style},
         ui::{self, Acting, Fallback},
     },
@@ -20,6 +20,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for SetupArgs {
     const PATH: &'static [&'static str] = &["setup"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Workspace;
 }
 

@@ -18,7 +18,7 @@ use crate::{
             },
         },
         context::{CommandContext, Context},
-        leaf::{LeafCommand, Prints},
+        leaf::{Effect, LeafCommand, Prints},
         output::{Palette, Style},
         ui::{self, Fallback},
     },
@@ -421,41 +421,49 @@ async fn release_one(ctx: &Context, workspace: &SpaceSelector, held: &Held) -> R
 
 impl LeafCommand for LeasesArgs {
     const PATH: &'static [&'static str] = &["leases"];
+    const EFFECT: Effect = Effect::Read;
     type Output = LeaseListing;
 }
 
 impl LeafCommand for ReleaseEveryArgs {
     const PATH: &'static [&'static str] = &["release"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Releases;
 }
 
 impl LeafCommand for ReleasePortArgs {
     const PATH: &'static [&'static str] = &["release", "port"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Releases;
 }
 
 impl LeafCommand for ReleaseSimArgs {
     const PATH: &'static [&'static str] = &["release", "sim"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Releases;
 }
 
 impl LeafCommand for crate::cli::args::resources::ReleaseContainersArgs {
     const PATH: &'static [&'static str] = &["release", "containers"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Releases;
 }
 
 impl LeafCommand for ReleaseResourceArgs {
     const PATH: &'static [&'static str] = &["release", "resource"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Releases;
 }
 
 impl LeafCommand for ReleaseRepoArgs {
     const PATH: &'static [&'static str] = &["release", "repo"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Releases;
 }
 
 impl LeafCommand for ReleaseSecretArgs {
     const PATH: &'static [&'static str] = &["release", "secret"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Releases;
 }
 

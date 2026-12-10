@@ -1,5 +1,8 @@
 use crate::cli::args::threads::{ThreadAddArgs, ThreadRemoveArgs, ThreadSwitchArgs};
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::Result;
 use shoal_protocol::{
     edits::EditNumber,
@@ -23,16 +26,19 @@ pub(in crate::cli::commands) enum Switch {
 
 impl LeafCommand for ThreadSwitchArgs {
     const PATH: &'static [&'static str] = &["thread", "switch"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Option<Thread>;
 }
 
 impl LeafCommand for ThreadAddArgs {
     const PATH: &'static [&'static str] = &["thread", "add"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<shoal_protocol::edits::Edit>;
 }
 
 impl LeafCommand for ThreadRemoveArgs {
     const PATH: &'static [&'static str] = &["thread", "remove"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<shoal_protocol::edits::Edit>;
 }
 

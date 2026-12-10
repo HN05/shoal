@@ -9,7 +9,7 @@ use crate::{
         args::service::DaemonInstallArgs,
         client,
         context::{CommandContext, Context},
-        leaf::{LeafCommand, Prints},
+        leaf::{Effect, LeafCommand, Prints},
         output::Style,
         shell,
     },
@@ -22,6 +22,7 @@ mod notes;
 
 impl LeafCommand for DaemonInstallArgs {
     const PATH: &'static [&'static str] = &["daemon", "install"];
+    const EFFECT: Effect = Effect::Action;
     type Output = DaemonInstall;
 }
 

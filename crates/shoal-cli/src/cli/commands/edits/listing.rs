@@ -1,5 +1,8 @@
 use crate::cli::args::coordination::{EditsArgs, EditsClaimArgs, EditsUnclaimArgs};
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::{
@@ -20,16 +23,19 @@ use crate::{
 
 impl LeafCommand for EditsArgs {
     const PATH: &'static [&'static str] = &["edits"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<Edit>;
 }
 
 impl LeafCommand for EditsClaimArgs {
     const PATH: &'static [&'static str] = &["edits", "claim"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<Edit>;
 }
 
 impl LeafCommand for EditsUnclaimArgs {
     const PATH: &'static [&'static str] = &["edits", "unclaim"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<Edit>;
 }
 

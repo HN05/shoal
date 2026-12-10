@@ -4,17 +4,19 @@ use shoal_protocol::pause::{Paused, Unpaused};
 use crate::cli::{
     args::sessions::{PauseArgs, UnpauseArgs},
     context::CommandContext,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
     output::Style,
 };
 
 impl LeafCommand for PauseArgs {
     const PATH: &'static [&'static str] = &["pause"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Paused;
 }
 
 impl LeafCommand for UnpauseArgs {
     const PATH: &'static [&'static str] = &["unpause"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Unpaused;
 }
 

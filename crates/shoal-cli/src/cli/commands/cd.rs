@@ -3,7 +3,7 @@ use anyhow::Result;
 use crate::cli::{
     args::workspace::CdArgs,
     context::CommandContext,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
     recent, shell,
     ui::{self, Acting},
 };
@@ -12,6 +12,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for CdArgs {
     const PATH: &'static [&'static str] = &["cd"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Directory;
 }
 

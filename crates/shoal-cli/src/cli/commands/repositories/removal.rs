@@ -7,7 +7,7 @@ use crate::{
     cli::{
         args::repository::RepoRmArgs,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         ui,
     },
     model::Repository,
@@ -23,6 +23,7 @@ use targets::{Registered, Resolved, Target};
 
 impl LeafCommand for RepoRmArgs {
     const PATH: &'static [&'static str] = &["repo", "rm"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<RemovedRepository>;
 }
 

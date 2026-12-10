@@ -1,7 +1,11 @@
 mod render;
 mod reported;
 
-use crate::cli::{args::space::StatusArgs, context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    args::space::StatusArgs,
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use crate::client::output::status::Statuses;
 use crate::forge::items::{
     link::LinkKind,
@@ -23,6 +27,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for StatusArgs {
     const PATH: &'static [&'static str] = &["status"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Statuses;
 }
 

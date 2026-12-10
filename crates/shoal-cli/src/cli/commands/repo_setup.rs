@@ -31,6 +31,7 @@ pub(super) struct Options {
 
 impl crate::cli::leaf::LeafCommand for RepoSetupArgs {
     const PATH: &'static [&'static str] = &["repo", "setup"];
+    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
     type Output = crate::client::output::starts::Start;
 }
 

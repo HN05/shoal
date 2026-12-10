@@ -11,7 +11,7 @@ use crate::{
         args::service::{DaemonRestartArgs, DaemonStartArgs, DaemonStopArgs},
         client,
         context::{CommandContext, Context},
-        leaf::{LeafCommand, Prints},
+        leaf::{Effect, LeafCommand, Prints},
         output::Style,
         progress::Spinner,
         ui,
@@ -26,16 +26,19 @@ use crate::{
 
 impl LeafCommand for DaemonStartArgs {
     const PATH: &'static [&'static str] = &["daemon", "start"];
+    const EFFECT: Effect = Effect::Action;
     type Output = DaemonStart;
 }
 
 impl LeafCommand for DaemonStopArgs {
     const PATH: &'static [&'static str] = &["daemon", "stop"];
+    const EFFECT: Effect = Effect::Action;
     type Output = DaemonExit;
 }
 
 impl LeafCommand for DaemonRestartArgs {
     const PATH: &'static [&'static str] = &["daemon", "restart"];
+    const EFFECT: Effect = Effect::Action;
     type Output = DaemonExit;
 }
 

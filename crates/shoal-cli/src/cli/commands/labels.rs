@@ -6,13 +6,14 @@ use crate::{
         client,
         commands::items::select_repo_context,
         context::CommandContext,
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
     },
     forge::conventions::labels::Label,
 };
 
 impl LeafCommand for LabelsArgs {
     const PATH: &'static [&'static str] = &["repo", "labels"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<Label>;
 }
 

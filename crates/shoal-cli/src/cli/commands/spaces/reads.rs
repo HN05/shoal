@@ -3,7 +3,7 @@ use anyhow::Result;
 use crate::cli::{
     args::space::{ReadArgs, UnreadArgs},
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
     ui::{self, Acting, Fallback},
 };
 use crate::client::spaces;
@@ -14,11 +14,13 @@ use shoal_protocol::{
 
 impl LeafCommand for ReadArgs {
     const PATH: &'static [&'static str] = &["read"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Reads;
 }
 
 impl LeafCommand for UnreadArgs {
     const PATH: &'static [&'static str] = &["unread"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Reads;
 }
 

@@ -1,6 +1,9 @@
 use crate::cli::args::coordination::SendArgs;
 use crate::cli::args::space_arg::SpaceArg;
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use crate::client::output::alerts::Delivered;
 use std::path::{Path, PathBuf};
 
@@ -93,6 +96,7 @@ pub(super) enum Recipients {
 
 impl LeafCommand for SendArgs {
     const PATH: &'static [&'static str] = &["send"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Delivered;
 }
 

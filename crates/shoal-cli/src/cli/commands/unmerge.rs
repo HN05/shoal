@@ -1,6 +1,9 @@
 use crate::cli::args::changes::UnmergeArgs;
 use crate::cli::ui::Acting;
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::Result;
 
 use crate::{
@@ -15,6 +18,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for UnmergeArgs {
     const PATH: &'static [&'static str] = &["unmerge"];
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::model::Unmerged;
 }
 

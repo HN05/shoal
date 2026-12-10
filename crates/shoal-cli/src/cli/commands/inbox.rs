@@ -1,4 +1,8 @@
-use crate::cli::{args::space::InboxArgs, context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    args::space::InboxArgs,
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::reach::Question;
@@ -37,6 +41,7 @@ pub(in crate::cli) struct Inbox {
 
 impl LeafCommand for InboxArgs {
     const PATH: &'static [&'static str] = &["inbox"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<Item>;
 }
 

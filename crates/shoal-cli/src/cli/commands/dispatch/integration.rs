@@ -7,7 +7,7 @@ use crate::cli::{
     },
     commands::skill,
     context::Context,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
     shell,
 };
 use crate::client::output::Text;
@@ -16,16 +16,19 @@ use crate::client::output::Text;
 // an agent's shell inherits `SHOAL_OUTPUT=json`.
 impl LeafCommand for ShellCompletionsArgs {
     const PATH: &'static [&'static str] = &["shell", "completions"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for ShellInitArgs {
     const PATH: &'static [&'static str] = &["shell", "init"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 
 impl LeafCommand for ShellRecoverArgs {
     const PATH: &'static [&'static str] = &["shell", "recover"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 

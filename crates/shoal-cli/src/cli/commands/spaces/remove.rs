@@ -8,7 +8,7 @@ use crate::{
         args::lifecycle::RmArgs,
         commands::queued_agents,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::Style,
         ui::{self, Acting},
     },
@@ -21,6 +21,7 @@ use shoal_protocol::space_names::{self, SpaceName, SpaceSelector};
 
 impl LeafCommand for RmArgs {
     const PATH: &'static [&'static str] = &["rm"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Removal;
 }
 

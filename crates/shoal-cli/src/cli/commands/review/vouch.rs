@@ -1,5 +1,8 @@
 use crate::cli::args::changes::ReviewVouchArgs;
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::Result;
 
 use crate::client::reviews;
@@ -7,6 +10,7 @@ use crate::reviews::ReviewId;
 
 impl LeafCommand for ReviewVouchArgs {
     const PATH: &'static [&'static str] = &["review", "vouch"];
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::reviews::Review;
 }
 

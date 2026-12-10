@@ -6,14 +6,18 @@ use serde_json::Value;
 use crate::client::output::forge::ApiResponse;
 use crate::{
     cli::{
-        args::repository::ApiArgs, client, commands::items::select_repo_context,
-        context::CommandContext, leaf::LeafCommand,
+        args::repository::ApiArgs,
+        client,
+        commands::items::select_repo_context,
+        context::CommandContext,
+        leaf::{Effect, LeafCommand},
     },
     forge::raw::{HttpMethod, RawRequest},
 };
 
 impl LeafCommand for ApiArgs {
     const PATH: &'static [&'static str] = &["forge", "api"];
+    const EFFECT: Effect = Effect::Action;
     type Output = ApiResponse;
 }
 

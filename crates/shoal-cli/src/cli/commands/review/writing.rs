@@ -1,6 +1,9 @@
 use crate::cli::args::changes::ReviewSubmitArgs;
 use crate::cli::args::space_arg::SpaceArg;
-use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{Effect, LeafCommand},
+};
 use anyhow::{Result, bail};
 
 use super::super::items::content::read_body;
@@ -13,6 +16,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for ReviewSubmitArgs {
     const PATH: &'static [&'static str] = &["review", "submit"];
+    const EFFECT: Effect = Effect::Action;
     type Output = shoal_protocol::reviews::Review;
 }
 

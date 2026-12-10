@@ -11,7 +11,7 @@ use crate::{
     cli::{
         args::{SpaceTargets, sessions::ResumeArgs},
         context::{CommandContext, Context},
-        leaf::{LeafCommand, Prints},
+        leaf::{Effect, LeafCommand, Prints},
     },
     config::permissions::PermissionChange,
 };
@@ -22,6 +22,7 @@ use targets::{Selected, Taking, Target};
 
 impl LeafCommand for ResumeArgs {
     const PATH: &'static [&'static str] = &["resume"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Resumed;
 }
 

@@ -1,6 +1,9 @@
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::ui::Acting;
-use crate::cli::{args::space::OpenArgs, leaf::LeafCommand};
+use crate::cli::{
+    args::space::OpenArgs,
+    leaf::{Effect, LeafCommand},
+};
 use crate::client::output::Text;
 use std::ffi::OsString;
 
@@ -22,6 +25,7 @@ use shoal_protocol::space_names::SpaceSelector;
 /// The app it opens prints nothing here.
 impl LeafCommand for OpenArgs {
     const PATH: &'static [&'static str] = &["open"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 

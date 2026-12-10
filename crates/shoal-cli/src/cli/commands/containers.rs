@@ -1,6 +1,6 @@
 use crate::cli::args::resources::{AcquireContainersArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
-use crate::cli::leaf::LeafCommand;
+use crate::cli::leaf::{Effect, LeafCommand};
 use crate::cli::ui::Acting;
 use crate::client::output::leases::ContainersAcquired;
 use anyhow::Result;
@@ -24,6 +24,7 @@ use super::workspace_overviews;
 /// approval, or its preferred port is taken.
 impl LeafCommand for AcquireContainersArgs {
     const PATH: &'static [&'static str] = &["acquire", "containers"];
+    const EFFECT: Effect = Effect::Action;
     type Output = ContainersAcquired;
 }
 

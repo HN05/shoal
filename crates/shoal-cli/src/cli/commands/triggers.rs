@@ -13,7 +13,7 @@ use crate::{
             TriggerCommand, TriggerLsArgs, TriggerPauseArgs, TriggerResumeArgs, TriggerRunArgs,
         },
         context::{CommandContext, Context},
-        leaf::{LeafCommand, Prints},
+        leaf::{Effect, LeafCommand, Prints},
         output::{Palette, Style},
         ui,
     },
@@ -24,21 +24,25 @@ use crate::{
 
 impl LeafCommand for TriggerLsArgs {
     const PATH: &'static [&'static str] = &["trigger", "ls"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<TriggerStatus>;
 }
 
 impl LeafCommand for TriggerPauseArgs {
     const PATH: &'static [&'static str] = &["trigger", "pause"];
+    const EFFECT: Effect = Effect::Action;
     type Output = TriggerStatus;
 }
 
 impl LeafCommand for TriggerResumeArgs {
     const PATH: &'static [&'static str] = &["trigger", "resume"];
+    const EFFECT: Effect = Effect::Action;
     type Output = TriggerStatus;
 }
 
 impl LeafCommand for TriggerRunArgs {
     const PATH: &'static [&'static str] = &["trigger", "run"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<Fired>;
 }
 

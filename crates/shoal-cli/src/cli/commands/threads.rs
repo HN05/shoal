@@ -3,7 +3,7 @@ use crate::cli::args::threads::{ThreadForwardArgs, ThreadOpenArgs, ThreadResolve
 use crate::cli::ui::Acting;
 use crate::cli::{
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
 };
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::threads::Thread;
@@ -78,16 +78,19 @@ impl Opening {
 /// Without a kind, it joins the caller's pending review of that space.
 impl LeafCommand for ThreadOpenArgs {
     const PATH: &'static [&'static str] = &["thread", "open"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Thread;
 }
 
 impl LeafCommand for ThreadForwardArgs {
     const PATH: &'static [&'static str] = &["thread", "forward"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Thread;
 }
 
 impl LeafCommand for ThreadResolveArgs {
     const PATH: &'static [&'static str] = &["thread", "resolve"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Thread;
 }
 

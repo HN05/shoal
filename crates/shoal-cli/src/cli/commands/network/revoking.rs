@@ -6,14 +6,18 @@ use shoal_protocol::{
 
 use crate::{
     cli::{
-        args::network::NetworkRevokeArgs, context::CommandContext, leaf::LeafCommand,
-        output::Style, ui,
+        args::network::NetworkRevokeArgs,
+        context::CommandContext,
+        leaf::{Effect, LeafCommand},
+        output::Style,
+        ui,
     },
     time::UnixTime,
 };
 
 impl LeafCommand for NetworkRevokeArgs {
     const PATH: &'static [&'static str] = &["network", "revoke"];
+    const EFFECT: Effect = Effect::Action;
     type Output = NetworkRevoked;
 }
 

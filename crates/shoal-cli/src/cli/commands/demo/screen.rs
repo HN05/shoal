@@ -5,7 +5,7 @@ use super::lookup::named;
 use crate::cli::{
     args::sessions::{DemoScreenArgs, DemoSendArgs},
     context::CommandContext,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
 };
 use crate::client::output::demo::{Screen, Sent};
 use shoal_protocol::demos::{DemoUse, last_lines};
@@ -13,11 +13,13 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for DemoScreenArgs {
     const PATH: &'static [&'static str] = &["demo", "screen"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Screen;
 }
 
 impl LeafCommand for DemoSendArgs {
     const PATH: &'static [&'static str] = &["demo", "send"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Sent;
 }
 

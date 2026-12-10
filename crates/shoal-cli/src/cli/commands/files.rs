@@ -3,7 +3,7 @@ use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::ui::Acting;
 use crate::cli::{
     context::CommandContext,
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
 };
 use anyhow::{Result, ensure};
 use shoal_protocol::reach::Question;
@@ -35,21 +35,25 @@ pub(super) enum Listing {
 
 impl LeafCommand for FilesArgs {
     const PATH: &'static [&'static str] = &["files"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<AttachedFile>;
 }
 
 impl LeafCommand for FilesAddArgs {
     const PATH: &'static [&'static str] = &["files", "add"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<AttachedFile>;
 }
 
 impl LeafCommand for FilesCpArgs {
     const PATH: &'static [&'static str] = &["files", "cp"];
+    const EFFECT: Effect = Effect::Read;
     type Output = Vec<std::path::PathBuf>;
 }
 
 impl LeafCommand for FilesRmArgs {
     const PATH: &'static [&'static str] = &["files", "rm"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<AttachedFile>;
 }
 

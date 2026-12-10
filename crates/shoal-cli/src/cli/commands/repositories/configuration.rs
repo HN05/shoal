@@ -6,12 +6,13 @@ use super::selection::chosen;
 use crate::cli::{
     args::repository::RepoConfigArgs,
     context::{CommandContext, Context},
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
 };
 use crate::client::output::repositories::LocalConfig;
 
 impl LeafCommand for RepoConfigArgs {
     const PATH: &'static [&'static str] = &["repo", "config"];
+    const EFFECT: Effect = Effect::Action;
     type Output = LocalConfig;
 }
 

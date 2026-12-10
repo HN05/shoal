@@ -4,18 +4,20 @@ use shoal_protocol::protocol::JoinVia;
 use crate::cli::{
     args::network::{JoinArgs, NetworkLeaveArgs},
     context::CommandContext,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
     output::Style,
 };
 use shoal_protocol::hub::{Left, Membership};
 
 impl LeafCommand for JoinArgs {
     const PATH: &'static [&'static str] = &["network", "join"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Membership;
 }
 
 impl LeafCommand for NetworkLeaveArgs {
     const PATH: &'static [&'static str] = &["network", "leave"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Left;
 }
 

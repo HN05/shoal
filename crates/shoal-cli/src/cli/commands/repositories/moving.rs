@@ -17,7 +17,7 @@ use crate::{
         args::repository::RepoMoveArgs,
         client,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::{Palette, Style},
         ui,
     },
@@ -30,6 +30,7 @@ use crate::{
 /// The stopped agents' restores are queued even when the move fails.
 impl LeafCommand for RepoMoveArgs {
     const PATH: &'static [&'static str] = &["repo", "move"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Vec<MovedRepository>;
 }
 

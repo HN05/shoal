@@ -11,7 +11,7 @@ use crate::cli::{
         },
     },
     context::Context,
-    leaf::LeafCommand,
+    leaf::{Effect, LeafCommand},
     ui::{self, Key, KeyBindings},
 };
 use crate::client::output::Text;
@@ -20,6 +20,7 @@ use shoal_protocol::launches::StartTarget;
 /// The menu runs the command it picks, which prints its own output.
 impl LeafCommand for RepoMenuArgs {
     const PATH: &'static [&'static str] = &["repo"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }
 

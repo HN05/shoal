@@ -5,7 +5,7 @@ use crate::{
     cli::{
         args::repository::RepoSyncArgs,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         ui,
     },
     model::SyncedRepository,
@@ -14,6 +14,7 @@ use crate::{
 
 impl LeafCommand for RepoSyncArgs {
     const PATH: &'static [&'static str] = &["repo", "sync"];
+    const EFFECT: Effect = Effect::Action;
     type Output = SyncedRepository;
 }
 

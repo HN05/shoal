@@ -6,7 +6,7 @@ use crate::{
     cli::{
         args::network::NetworkLsArgs,
         context::CommandContext,
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::{Palette, Style},
         ui,
     },
@@ -16,6 +16,7 @@ use crate::{
 
 impl LeafCommand for NetworkLsArgs {
     const PATH: &'static [&'static str] = &["network", "ls"];
+    const EFFECT: Effect = Effect::Read;
     type Output = NetworkListing;
 }
 

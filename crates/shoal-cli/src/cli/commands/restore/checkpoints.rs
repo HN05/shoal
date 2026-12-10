@@ -8,7 +8,7 @@ use crate::{
     cli::{
         args::workspace::CheckpointArgs,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::{Palette, Style},
         ui::{self, Fallback},
     },
@@ -19,6 +19,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for CheckpointArgs {
     const PATH: &'static [&'static str] = &["checkpoint"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Checkpoint;
 }
 

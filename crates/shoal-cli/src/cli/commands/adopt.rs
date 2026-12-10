@@ -10,7 +10,7 @@ use crate::{
         args::workspace::AdoptArgs,
         commands::repositories,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::{Palette, Style},
         shell, ui,
     },
@@ -22,6 +22,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for AdoptArgs {
     const PATH: &'static [&'static str] = &["adopt"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Workspace;
 }
 

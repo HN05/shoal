@@ -4,7 +4,7 @@ use crate::{
     cli::{
         args::space::LogArgs,
         context::CommandContext,
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::{Palette, Style},
         ui::{self, Fallback},
     },
@@ -19,6 +19,7 @@ mod entries;
 
 impl LeafCommand for LogArgs {
     const PATH: &'static [&'static str] = &["log"];
+    const EFFECT: Effect = Effect::Read;
     type Output = LogEntry;
 }
 

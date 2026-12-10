@@ -10,7 +10,7 @@ use crate::{
     cli::{
         args::sessions::CaffeinateArgs,
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         output::Style,
         ui,
     },
@@ -27,6 +27,7 @@ const PICKED: [KeepAwake; 4] = [
 
 impl LeafCommand for CaffeinateArgs {
     const PATH: &'static [&'static str] = &["caffeinate"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Caffeine;
 }
 

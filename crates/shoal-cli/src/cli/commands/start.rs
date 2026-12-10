@@ -10,6 +10,7 @@ use crate::cli::{args::create::StartArgs, context::Context};
 
 impl crate::cli::leaf::LeafCommand for crate::cli::args::create::StartArgs {
     const PATH: &'static [&'static str] = &["start"];
+    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
     type Output = crate::client::output::starts::Start;
 }
 

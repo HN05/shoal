@@ -8,7 +8,7 @@ use crate::{
     cli::{
         args::{SpaceTargets, sessions::RestartArgs},
         context::{CommandContext, Context},
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
         ui::Acting,
     },
     config::permissions::PermissionChange,
@@ -31,6 +31,7 @@ const PARALLEL_RESTARTS: usize = 16;
 
 impl LeafCommand for RestartArgs {
     const PATH: &'static [&'static str] = &["restart"];
+    const EFFECT: Effect = Effect::Action;
     type Output = Restart;
 }
 

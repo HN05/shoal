@@ -4,18 +4,20 @@ use crate::cli::{
     args::service::{ConfigInstallArgs, ConfigResetArgs},
     commands::configuration,
     context::{CommandContext, Context},
-    leaf::{LeafCommand, Prints},
+    leaf::{Effect, LeafCommand, Prints},
     ui,
 };
 use crate::client::output::daemon::ConfigInstalled;
 
 impl LeafCommand for ConfigInstallArgs {
     const PATH: &'static [&'static str] = &["config", "install"];
+    const EFFECT: Effect = Effect::Action;
     type Output = ConfigInstalled;
 }
 
 impl LeafCommand for ConfigResetArgs {
     const PATH: &'static [&'static str] = &["config", "reset"];
+    const EFFECT: Effect = Effect::Action;
     type Output = ConfigInstalled;
 }
 

@@ -31,6 +31,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 impl crate::cli::leaf::LeafCommand for CreateArgs {
     const PATH: &'static [&'static str] = &["create"];
+    const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
     type Output = crate::client::output::create::Created;
 }
 

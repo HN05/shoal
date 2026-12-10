@@ -32,6 +32,9 @@ pub struct Context {
     /// The subcommand path, such as `["repo", "rm"]`, whose arguments
     /// refusals name.
     pub(in crate::cli) command: Vec<String>,
+    /// Whether the command reads or acts; an action until the command is
+    /// known.
+    pub(in crate::cli) effect: crate::cli::leaf::Effect,
 }
 
 impl Context {
@@ -55,6 +58,7 @@ impl Context {
             recent: None,
             acting: None,
             command: Vec::new(),
+            effect: crate::cli::leaf::Effect::Action,
         }
     }
 
@@ -94,6 +98,7 @@ impl Context {
             recent: None,
             acting: None,
             command: self.command.clone(),
+            effect: self.effect,
         }
     }
 

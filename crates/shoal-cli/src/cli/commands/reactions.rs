@@ -6,13 +6,14 @@ use crate::{
         client,
         commands::items::select_repo_context,
         context::CommandContext,
-        leaf::LeafCommand,
+        leaf::{Effect, LeafCommand},
     },
     forge::items::reaction::allowed::AllowedReactions,
 };
 
 impl LeafCommand for ReactionsArgs {
     const PATH: &'static [&'static str] = &["forge", "reactions"];
+    const EFFECT: Effect = Effect::Read;
     type Output = AllowedReactions;
 }
 
