@@ -16,8 +16,8 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_daemon_base::alerts::AlertKind;
 
 use crate::{Agents, daemon::Daemon, log, model::Repository};
-use shoal_store::Key;
 use shoal_store::kinds::{Index, Kind};
+use shoal_store::{Key, Write};
 
 shoal_store::stored_record! {
     /// The environment an agent of a repository ran in, whose locations the
@@ -45,6 +45,14 @@ const BY_REPOSITORY: Index<StoredEnvironment> = Index {
     name: "by_repository",
     key: |kept| Some(Key::new(kept.repository_id.as_str())),
 };
+
+/// Forget the environments kept for the repository `id`.
+fn forget_environments(tx: &Write<'_>, id: &RepositoryId) {
+    let state = tx.state();
+    for kept in state.find::<EnvironmentKind>(&BY_REPOSITORY, &Key::new(id.as_str())) {
+        tx.remove(&EnvironmentWriter::new(), &EnvironmentKind::key(kept));
+    }
+}
 
 /// An environment kept for a repository.
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -276,11 +284,7 @@ impl Agents {
                     shoal_store::repository(&tx.state(), &id).is_none(),
                     "the repository is still registered"
                 );
-                let state = tx.state();
-                let kept = state.find::<EnvironmentKind>(&BY_REPOSITORY, &Key::new(id.as_str()));
-                for kept in kept {
-                    tx.remove(&EnvironmentWriter::new(), &EnvironmentKind::key(kept));
-                }
+                forget_environments(tx, &id);
                 Ok(())
             })
             .await
