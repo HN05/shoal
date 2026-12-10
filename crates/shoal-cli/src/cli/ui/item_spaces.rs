@@ -120,13 +120,14 @@ async fn look_up_among(
 }
 
 /// Every target looked up, and `-` and every number checked when a picker
-/// will open, before it does.
+/// will open or a set is among them, before a picker or a set's
+/// confirmation asks anything.
 async fn look_up_all(ctx: &Context, given: Vec<SpaceArg>, flags: ItemSpace) -> Result<Vec<Target>> {
     let mut looked_up = Vec::new();
     for space in flags.and(given) {
         looked_up.push(look_up(ctx, space).await?.0);
     }
-    if looked_up.iter().any(Target::picks) {
+    if looked_up.iter().any(Target::chooses) {
         resolve_previous(ctx, &mut looked_up).await?;
         check_numbers(ctx, &mut looked_up).await?;
     }

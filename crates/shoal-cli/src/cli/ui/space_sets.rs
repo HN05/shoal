@@ -25,12 +25,18 @@ pub struct Member {
 }
 
 /// The spaces of `set`, every page of it, which takes an owner it leaves
-/// out from the space the command acts in.
+/// out from the space the command acts in, warning of what it may lack.
 pub(super) async fn resolve(ctx: &Context, set: Set) -> Result<SetSpaces> {
     let query = vec![Query::Set(set.clone())];
     let context = super::space_here(ctx, super::Workspaces::Any).await?;
     let resolved = crate::client::spaces::resolve_set(&ctx.paths, query, context, Page::default());
-    let members = (resolved.await?.members.into_iter())
+    let resolved = resolved.await?;
+    // Before anything is picked or confirmed, so the user knows what the
+    // set may lack.
+    for note in &resolved.partial {
+        eprintln!("warning: {note}");
+    }
+    let members = (resolved.members.into_iter())
         .filter_map(|member| match member.entity {
             Entity::Space { id, name } => Some(Member {
                 id,
