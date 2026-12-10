@@ -220,6 +220,19 @@ async fn a_failed_listing_fails_every_project() {
 }
 
 #[tokio::test]
+async fn a_failed_listing_of_ci_jobs_containers_fails_the_whole_reading() {
+    let engine = StandIn::serve(&[(
+        "/containers/json?all=true",
+        500,
+        r#"{"message": "database is locked"}"#,
+    )]);
+    let owner = shoal_daemon_base::containers::ContainerOwner::of_state(Path::new("/state"));
+    let read = super::super::read_jobs(Some(ContainerRuntime::Podman), &engine.environment, &owner);
+    let error = format!("{:#}", read.await.unwrap_err());
+    assert!(error.contains("database is locked"), "{error}");
+}
+
+#[tokio::test]
 async fn a_socket_nothing_serves_is_unreachable() {
     let dir = tempfile::tempdir().unwrap();
     let environment = podman_on(&dir.path().join("podman.sock"));

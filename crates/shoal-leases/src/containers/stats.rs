@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 use shoal_ids::space_ids::SpaceId;
 
 use super::{engine::Engine, jobs, records};
-use crate::{Leases, env::Environment, log};
+use crate::{Leases, env::Environment};
 use shoal_protocol::containers::{ContainerProject, ContainerRuntime};
 
 /// The label Compose gives each container of a project, holding its name.
@@ -48,35 +48,32 @@ impl Leases {
         let read = async {
             let (mut usage, jobs) =
                 tokio::join!(projects, read_jobs(configured, environment, owner));
-            usage.extend(jobs);
-            usage
+            usage.extend(jobs?);
+            Ok(usage)
         };
         (tokio::time::timeout(limit, read).await).with_context(|| {
             format!(
                 "the container runtime did not answer within {} seconds",
                 limit.as_secs()
             )
-        })
+        })?
     }
 }
 
 /// What the running containers of each CI job `owner` ran use, by the job's
-/// space, on the runtime that runs them.
+/// space, on the runtime that runs them. Fails when the runtime cannot list
+/// them, since no job's usage would then be complete.
 async fn read_jobs(
     configured: Option<ContainerRuntime>,
     environment: &Environment,
     owner: &ContainerOwner,
-) -> Vec<(SpaceId, Result<ContainerUsage>)> {
+) -> Result<Vec<(SpaceId, Result<ContainerUsage>)>> {
     let Some(engine) = jobs::job_engine(configured, environment).await else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    match jobs::running_job_containers(&engine, owner).await {
-        Ok(groups) => api::grouped_usage(&engine, groups).await,
-        Err(error) => {
-            log!("container usage of CI jobs: {error:#}");
-            Vec::new()
-        }
-    }
+    let groups = (jobs::running_job_containers(&engine, owner).await)
+        .context("list the containers of CI jobs")?;
+    Ok(api::grouped_usage(&engine, groups).await)
 }
 
 /// What the running containers of each of `projects` on `runtime` use: as
