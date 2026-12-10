@@ -3,21 +3,26 @@
 //! the start. `docs/design/hub.md` (Policies) says why.
 use shoal_protocol::{
     config::modes::ModeName,
-    placement::snapshot::{AgentStart, Launches, Machine, Mode, Request, Snapshot},
+    placement::{
+        Policy,
+        snapshot::{AgentStart, Launches, Machine, Mode, Request, Snapshot},
+    },
 };
 
 use super::fitting::Fits;
 
 /// Each mode, once by its name, that the start of `snapshot` may take on a
-/// machine there that fits it in that mode, in the order the machines
-/// report them. None for a start that names its mode, or starts no agent.
-pub fn open_modes(snapshot: &Snapshot) -> Vec<Mode> {
+/// machine there that `policy` may place it on and that fits it in that
+/// mode, in the order the machines report them: the caller's alone under
+/// `local`. None for a start that names its mode, or starts no agent.
+pub fn open_modes(snapshot: &Snapshot, policy: Policy) -> Vec<Mode> {
     let request = &snapshot.request;
     let Some(start) = (request.agent.as_ref()).filter(|start| start.mode.is_none()) else {
         return Vec::new();
     };
     let mut open: Vec<Mode> = Vec::new();
-    for machine in &snapshot.machines {
+    let placeable = |machine: &&Machine| policy != Policy::Local || machine.id == request.caller;
+    for machine in snapshot.machines.iter().filter(placeable) {
         let Some(capacity) = machine.capacity.as_ref() else {
             continue;
         };

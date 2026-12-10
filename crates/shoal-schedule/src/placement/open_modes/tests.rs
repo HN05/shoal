@@ -1,8 +1,11 @@
 use shoal_protocol::{
     config::modes::ModeName,
-    placement::snapshot::{
-        AgentStart, Capacity, Launches, Lifetime, Machine, Mode, Registered, Request, Snapshot,
-        Weight,
+    placement::{
+        Policy,
+        snapshot::{
+            AgentStart, Capacity, Launches, Lifetime, Machine, Mode, Registered, Request, Snapshot,
+            Weight,
+        },
     },
 };
 
@@ -115,7 +118,10 @@ fn an_unlabelled_start_may_take_any_mode_a_fitting_machine_reports_once() {
         request: request(None, &[]),
         machines,
     };
-    assert_eq!(names(open_modes(&snapshot)), ["worker", "plan", "chat"]);
+    assert_eq!(
+        names(open_modes(&snapshot, Policy::Balanced)),
+        ["worker", "plan", "chat"]
+    );
 }
 
 #[test]
@@ -124,7 +130,22 @@ fn labels_narrow_the_open_modes_to_those_they_select() {
         request: request(None, &["needs-plan"]),
         machines: machines(),
     };
-    assert_eq!(names(open_modes(&snapshot)), ["plan"]);
+    assert_eq!(names(open_modes(&snapshot, Policy::Balanced)), ["plan"]);
+}
+
+#[test]
+fn under_the_local_policy_only_the_callers_modes_are_open() {
+    let mut machines = machines();
+    machines[0] = machine("fedora", "claude", vec![worker()], Capacity::default());
+    let snapshot = Snapshot {
+        request: request(None, &[]),
+        machines,
+    };
+    assert_eq!(names(open_modes(&snapshot, Policy::Local)), ["worker"]);
+    assert_eq!(
+        names(open_modes(&snapshot, Policy::Balanced)),
+        ["worker", "plan"]
+    );
 }
 
 #[test]
@@ -133,7 +154,7 @@ fn a_start_that_names_its_mode_leaves_none_open() {
         request: request(Some("plan"), &[]),
         machines: machines(),
     };
-    assert_eq!(open_modes(&snapshot), []);
+    assert_eq!(open_modes(&snapshot, Policy::Balanced), []);
 }
 
 #[test]

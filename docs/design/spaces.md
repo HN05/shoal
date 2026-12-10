@@ -513,7 +513,8 @@ which needs a repository.
 A start the hub places asks for its mode before placement, where the caller
 picks and nothing else settles the mode: it names none, takes none from a
 setup, and picks no item whose labels could. The hub answers with each mode,
-by its name, that a machine fitting the start could run it in: those the
+by its name, that a machine fitting the start could run it in, among those
+its policy may choose, which under `local` is the caller's alone: those the
 item's labels select there, else every mode that fits. The caller picks
 among them, the usual mode first, even where only one is offered, and the
 picked mode goes into the launch as a named one. Placement then weighs the

@@ -226,7 +226,8 @@ impl Hub {
         let skipped = request.skipped.clone();
         let eligible = |member: &Member| !skipped.contains(&member.id);
         let (snapshot, _) = self.described_snapshot(daemon, request, eligible).await?;
-        Ok(open_modes(&snapshot))
+        let policy = self.config.current().machine.hub.placement;
+        Ok(open_modes(&snapshot, policy))
     }
 
     /// As the hub: where a start of `request` goes among the connected
