@@ -1,13 +1,11 @@
 use anyhow::Result;
 
 use super::*;
-use crate::test_support::queries::{check_query_growth, populated_database};
-use crate::test_support::rows::{check_columns, mapped_rows};
 use crate::test_support::{migrated, seeds};
 
-/// Executions' records as their rows keep them, which take every part of
-/// their shape.
-pub(super) fn executions() -> Vec<StoredExecution> {
+/// What executions keep beside their space and state, which takes every
+/// part of its shape.
+pub(crate) fn details() -> Vec<StoredExecution> {
     let executions = serde_json::json!([
         {
             "wrapper": {"pid": 123, "birth": "Sat Nov 28 10:00:00 2026"},
@@ -37,47 +35,53 @@ pub(super) fn executions() -> Vec<StoredExecution> {
     serde_json::from_value(executions).unwrap()
 }
 
-#[test]
-fn the_execution_mapper_uses_named_columns() -> Result<()> {
-    check_columns(
-        &mapped_rows()?,
-        "executions",
-        EXECUTION_COLUMNS,
-        execution,
-        serde_json::json!({
-            "id": "execution", "space_id": "workspace", "state": "unknown",
-            "wrapper": {"pid": 123, "birth": "wrapper"},
-            "child": {"pid": 456, "birth": "child"}, "group_id": 456,
-            "agent": "claude"
-        }),
-    )
+/// Executions as their records keep them: each shape of what they keep,
+/// in each state, numbered in order.
+pub(crate) fn samples() -> Vec<RecordedExecution> {
+    let states = [
+        ExecutionState::Running,
+        ExecutionState::Stopping,
+        ExecutionState::Finished,
+        ExecutionState::StoppingSurvivors,
+        ExecutionState::Verifying,
+        ExecutionState::Unknown,
+    ];
+    (details().into_iter().enumerate())
+        .map(|(at, details)| RecordedExecution {
+            id: format!("run-{at}").into(),
+            space_id: "work".into(),
+            state: states[at % states.len()],
+            number: at as i64 + 1,
+            details,
+        })
+        .collect()
 }
 
 #[test]
-fn execution_owner_reads_search_their_index() -> Result<()> {
-    let db = populated_database()?;
-    check_query_growth(
-        &db,
-        &executions_query(),
-        "executions",
-        "space_id",
-        "owner-0",
-    )
-}
-
-#[test]
-fn each_execution_is_read_with_its_space() -> Result<()> {
+fn each_execution_is_read_with_its_space_in_the_order_recorded() -> Result<()> {
     let mut db = migrated()?;
     let db = crate::test_support::write(&mut db)?;
     let topic = seeds::ready_workspace(&db, "repo", "topic", "topic")?;
     let other = seeds::ready_workspace(&db, "repo", "other", "other")?;
-    for (id, space) in [("first", &topic.id), ("second", &other.id)] {
+    for (id, space) in [
+        ("first", &topic.id),
+        ("second", &other.id),
+        ("third", &topic.id),
+    ] {
         seeds::bare_execution(&db, id, space, ExecutionState::Running)?;
     }
-    let read = execution_spaces(&db)?;
+    let state = db.state();
     assert_eq!(
-        read,
-        [("first".into(), topic.id), ("second".into(), other.id)]
+        execution_spaces(&state),
+        [
+            ("first".into(), topic.id.clone()),
+            ("second".into(), other.id),
+            ("third".into(), topic.id.clone()),
+        ]
     );
+    let ids: Vec<_> = (of_space(&state, &topic.id).into_iter())
+        .map(|execution| execution.id.as_str())
+        .collect();
+    assert_eq!(ids, ["first", "third"]);
     Ok(())
 }

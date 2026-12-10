@@ -1,10 +1,8 @@
 //! Persist verified execution completion and setup readiness in one transaction.
 use anyhow::Result;
-use rusqlite::Connection;
-use rusqlite::OptionalExtension;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 
 use super::ExecutionKind;
 use crate::Agents;
@@ -189,7 +187,7 @@ fn record_setup_result(
             format!("setup failed (exit {code}, processes stopped: {complete}){reason}; retry with shoal setup")
         }
     });
-    match execution_space(tx, id)? {
+    match execution_space(&tx.state(), id) {
         Some(workspace) => records.setups().end_setup(tx, &workspace, error.as_deref()),
         None => Ok(()),
     }
@@ -197,7 +195,7 @@ fn record_setup_result(
 
 /// Fail the preparing workspace of setup execution `id`, which never ran.
 fn record_setup_not_started(tx: &Write<'_>, records: &dyn Records, id: &ExecutionId) -> Result<()> {
-    match execution_space(tx, id)? {
+    match execution_space(&tx.state(), id) {
         Some(workspace) => records
             .setups()
             .end_setup(tx, &workspace, Some(SETUP_NOT_STARTED)),
@@ -206,12 +204,8 @@ fn record_setup_not_started(tx: &Write<'_>, records: &dyn Records, id: &Executio
 }
 
 /// The space execution `id` runs in, while it is recorded.
-fn execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option<SpaceId>> {
-    Ok(tx
-        .query_row("SELECT space_id FROM executions WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?)
+fn execution_space(state: &State, id: &ExecutionId) -> Option<SpaceId> {
+    shoal_store::executions::get(state, id).map(|execution| execution.space_id.clone())
 }
 
 /// Why a workspace whose setup never ran is failed.
@@ -226,12 +220,7 @@ fn release_attended_decisions(
     records: &dyn Records,
     id: &ExecutionId,
 ) -> Result<Option<Released>> {
-    let space: Option<SpaceId> = tx
-        .query_row("SELECT space_id FROM executions WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?;
-    match space {
+    match execution_space(&tx.state(), id) {
         Some(space) if shoal_store::spaces::is_chat(tx, &space)? => {
             records.approvals().release_decided_by(tx, &space).map(Some)
         }
@@ -246,7 +235,7 @@ fn record_agent_end(
     records: &dyn Records,
     id: &ExecutionId,
 ) -> Result<Option<SpaceId>> {
-    let space = agent_execution_space(tx, id)?;
+    let space = agent_execution_space(&tx.state(), id)?;
     if let Some(space) = &space {
         records.links().agent_ended(tx, space)?;
     }
@@ -254,8 +243,8 @@ fn record_agent_end(
 }
 
 /// The space whose agent execution `id` runs; none for another execution.
-pub fn agent_execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option<SpaceId>> {
-    let execution = shoal_store::find_execution(tx, id)?;
+pub fn agent_execution_space(state: &State, id: &ExecutionId) -> Result<Option<SpaceId>> {
+    let execution = shoal_store::find_execution(state, id)?;
     Ok(execution
         .filter(|execution| execution.agent.is_some())
         .map(|execution| execution.space_id))
@@ -267,7 +256,7 @@ pub fn agent_execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option
 /// end keeps the restart for the wrapper that reattaches. It wakes the
 /// reconciliation of stopped agents, and an agent's end what watches agents.
 fn record_execution_end(tx: &Write<'_>, id: &ExecutionId, complete: bool) -> Result<FollowUps> {
-    let agent = agent_execution_space(tx, id)?.is_some();
+    let agent = agent_execution_space(&tx.state(), id)?.is_some();
     let mut follow_ups = FollowUps::default();
     if complete {
         super::lifecycle::forget(tx, id, None)?;

@@ -1,4 +1,3 @@
-use rusqlite::Connection;
 use shoal_store::test_support::queries::statements_run;
 use shoal_store::test_support::read_with;
 use shoal_store::test_support::seeds;
@@ -9,7 +8,7 @@ use crate::state::{ExecutionState, QueueKind, QueueState};
 
 /// Record the space `id` with its agent asleep: a restore Shoal queued on
 /// its own for its stopped execution.
-fn asleep(db: &Connection, id: &SpaceId) {
+fn asleep(db: &shoal_store::Write<'_>, id: &SpaceId) {
     let execution = format!("{id}-stopped");
     seeds::bare_space(db, id).unwrap();
     seeds::bare_execution(db, &execution, id, ExecutionState::Unknown).unwrap();
@@ -30,9 +29,11 @@ fn asleep(db: &Connection, id: &SpaceId) {
 fn reading_more_asleep_agents_runs_no_more_statements() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let spaces = ["first", "second", "third"].map(SpaceId::from);
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     for space in &spaces {
-        asleep(&db, space);
+        asleep(&tx, space);
     }
+    tx.commit().unwrap();
     let (one, alone) = statements_run(&mut db, |db| {
         let read = read_with(db, crate::migrations::TESTED).unwrap();
         among(&read, &Among::new(&spaces[..1]), false).unwrap()

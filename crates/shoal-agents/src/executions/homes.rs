@@ -214,11 +214,7 @@ impl Home {
                     "the chat is being removed"
                 );
                 ensure!(
-                    !shoal_store::exists(
-                        tx,
-                        "SELECT 1 FROM executions WHERE space_id=?1",
-                        [&chat.id]
-                    )?,
+                    shoal_store::executions::of_space(&tx.state(), &chat.id).is_empty(),
                     "chat {} already runs its agent",
                     chat.name
                 );

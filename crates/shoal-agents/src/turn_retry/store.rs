@@ -2,7 +2,6 @@
 //! execution it retries and whether it was delivered, and the agents'
 //! record the rest, keyed on it.
 use anyhow::Result;
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
@@ -251,15 +250,15 @@ pub fn execution_ended(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
 /// one stays until the turn it started ends, which a restore the daemon
 /// starts runs in a new execution.
 pub fn restore_ended(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
-    if !execution_recorded(tx, execution)? {
+    if !execution_recorded(&tx.state(), execution) {
         forget_of_execution(tx, execution, |retried| !retried.delivered);
     }
     Ok(())
 }
 
 /// Whether the store still records the execution `id`.
-fn execution_recorded(db: &Connection, id: &ExecutionId) -> Result<bool> {
-    shoal_store::exists(db, "SELECT 1 FROM executions WHERE id=?1", [id])
+fn execution_recorded(state: &State, id: &ExecutionId) -> bool {
+    shoal_store::executions::get(state, id).is_some()
 }
 
 /// Forget the retries of the failed turns of `execution` that `forgets`.

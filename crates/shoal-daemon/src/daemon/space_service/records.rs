@@ -210,11 +210,11 @@ impl WakeRecords for SpaceRecords {
 impl ExecutionRecords for SpaceRecords {
     fn other_executions(
         &self,
-        db: &Read<'_>,
+        state: &State,
         space: Option<&SpaceId>,
         own: Option<&ExecutionId>,
-    ) -> Result<Vec<(SpaceId, ExecutionId)>> {
-        executions::other_executions(db, space, own)
+    ) -> Vec<(SpaceId, ExecutionId)> {
+        executions::other_executions(state, space, own)
     }
 
     fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {

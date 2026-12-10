@@ -26,9 +26,10 @@ use crate::{
 impl shoal_runner::daemon::Executions for Manager {
     fn execution_recorded<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<bool>> {
         let id = id.to_owned();
-        Box::pin(self.store.read(move |db| {
-            crate::daemon::store::exists(db, "SELECT 1 FROM executions WHERE id=?1", [id])
-        }))
+        Box::pin(
+            self.store
+                .read(move |db| Ok(shoal_store::executions::get(db.state(), &id).is_some())),
+        )
     }
 
     fn workspace_has_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {

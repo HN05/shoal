@@ -146,7 +146,7 @@ pub fn stopping_with_daemon(db: &Read<'_>) -> Result<HashMap<ExecutionId, SpaceI
     let mut stopping = HashMap::new();
     let registered = db.state().all::<RegistrationKind>();
     for stored in registered.filter(|stored| stored.registration.stops_with_daemon) {
-        let execution = shoal_store::find_execution(db, &stored.execution_id)?;
+        let execution = shoal_store::find_execution(db.state(), &stored.execution_id)?;
         if let Some(execution) = execution.filter(|e| e.state != ExecutionState::Unknown) {
             stopping.insert(execution.id, execution.space_id);
         }

@@ -11,7 +11,7 @@ use shoal_protocol::events::{DemoEvent, SpaceEvent};
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::kinds::{Index, OnRemove, Reference};
-use shoal_store::{Key, State, Write};
+use shoal_store::{ExecutionKind, Key, State, Write};
 
 use crate::starts::records as starts;
 use crate::time::UnixTime;
@@ -21,9 +21,8 @@ shoal_store::stored_record! {
     /// execution that runs it.
     pub(crate) DemoKind(StoredDemo) kind demos {
         const REFERENCES: &'static [Reference<StoredDemo>] = &[
-            Reference::table(
+            Reference::kind::<ExecutionKind>(
                 "execution",
-                ("executions", "id"),
                 |demo| Some(Key::new(demo.execution_id.as_str())),
                 OnRemove::Cascade,
             ),

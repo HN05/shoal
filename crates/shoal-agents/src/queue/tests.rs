@@ -738,7 +738,7 @@ async fn restart_keeps_restores_in_order_without_starting_one_twice() {
     let gone = agents[1].0.clone();
     (restarted.agents.store)
         .write(move |db| {
-            db.execute("DELETE FROM executions WHERE id=?1", [gone])?;
+            shoal_store::test_support::seeds::ended_execution(db, &gone)?;
             Ok(())
         })
         .await

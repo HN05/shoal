@@ -255,7 +255,7 @@ async fn a_stop_ends_a_new_sessions_wait_for_its_spaces_watches() {
     let id = loop {
         let space = chat.id.clone();
         let executions = (manager.store)
-            .write(move |db| crate::daemon::store::executions(db, &space))
+            .write(move |db| crate::daemon::store::executions(&db.state(), &space))
             .await
             .unwrap();
         if let Some(execution) = executions.into_iter().next() {

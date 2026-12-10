@@ -245,7 +245,7 @@ impl Agents {
             let id = space.id.clone();
             let executions = self
                 .store
-                .read(move |db| shoal_store::executions(db, &id))
+                .read(move |db| shoal_store::executions(db.state(), &id))
                 .await?;
             for execution in executions {
                 if execution.state != ExecutionState::Unknown {
@@ -383,7 +383,7 @@ impl Agents {
         let id = id.to_owned();
         let execution = self
             .store
-            .read(move |db| shoal_store::find_execution(db, &id))
+            .read(move |db| shoal_store::find_execution(db.state(), &id))
             .await?;
         Ok(execution.is_some_and(|execution| execution.state == ExecutionState::Unknown))
     }
@@ -424,7 +424,7 @@ fn forget_unknown_execution(
     records: &dyn Records,
     id: &ExecutionId,
 ) -> Result<Option<Option<shoal_ids::space_ids::SpaceId>>> {
-    let space = crate::executions::agent_execution_space(tx, id)?;
+    let space = crate::executions::agent_execution_space(&tx.state(), id)?;
     if !crate::executions::lifecycle::forget(tx, id, Some(ExecutionState::Unknown))? {
         return Ok(None);
     }

@@ -80,7 +80,7 @@ async fn an_agent_waiting_for_its_restore_refuses_another_worker() {
     // Its wrapper is gone, and the daemon takes over its restore.
     (fixture.agents.store)
         .write(move |db| {
-            db.execute("DELETE FROM executions WHERE id=?1", [execution])?;
+            shoal_store::test_support::seeds::ended_execution(db, &execution)?;
             Ok(())
         })
         .await
@@ -113,7 +113,7 @@ async fn asleep_agent(fixture: &Fixture, workspace: &Workspace) {
         .unwrap();
     (fixture.agents.store)
         .write(move |db| {
-            db.execute("DELETE FROM executions WHERE id=?1", [execution])?;
+            shoal_store::test_support::seeds::ended_execution(db, &execution)?;
             Ok(())
         })
         .await

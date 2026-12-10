@@ -47,7 +47,7 @@ async fn turn_generations_count_turn_starts_and_continue_after_the_state_goes() 
     // The state goes with its execution, and the next one counts on.
     let ended = id.clone();
     (fixture.agents.store)
-        .write(move |db| Ok(db.execute("DELETE FROM executions WHERE space_id=?1", [ended])?))
+        .write(move |db| seeds::ended_space_executions(db, &ended))
         .await
         .unwrap();
     execution("next").await.unwrap();
@@ -231,17 +231,22 @@ async fn a_chat_stopped_or_removed_before_the_write_takes_no_report() {
     let chat = fixture.chat("talk").await;
     // The report was checked against the running chat; the stop, then the
     // removal, commit before it is written.
-    for ended in [
-        "DELETE FROM executions WHERE space_id=?1",
-        "DELETE FROM spaces WHERE id=?1",
-    ] {
+    type End = fn(&shoal_store::Write<'_>, &SpaceId) -> anyhow::Result<()>;
+    let ends: [(&str, End); 2] = [
+        ("stopped", |tx, id| seeds::ended_space_executions(tx, id)),
+        ("removed", |tx, id| {
+            tx.execute("DELETE FROM spaces WHERE id=?1", [id])?;
+            Ok(())
+        }),
+    ];
+    for (ended, end) in ends {
         let id = chat.clone();
         let records = fixture.agents.records.clone();
         let saved = fixture
             .agents
             .store
             .write(move |tx| {
-                tx.execute(ended, [&id])?;
+                end(tx, &id)?;
                 let report = Report {
                     space: id.clone(),
                     state: AgentState::Working,

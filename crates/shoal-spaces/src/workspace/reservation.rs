@@ -222,7 +222,7 @@ fn reservable_from(
     let mut from = vec![WorkspaceState::Ready, WorkspaceState::Failed];
     // Setup registers its execution as it reserves the workspace, so none
     // recorded means none started.
-    if rules.awaiting_setup && crate::executions::execution_count(db, id, None)? == 0 {
+    if rules.awaiting_setup && crate::executions::execution_count(db.state(), id, None) == 0 {
         from.push(WorkspaceState::Preparing);
     }
     Ok(from)

@@ -27,7 +27,7 @@ impl Agents {
         let ended = self
             .store
             .read(|db| {
-                let mut executions = shoal_store::all_executions(db)?;
+                let mut executions = shoal_store::all_executions(db.state())?;
                 executions.retain(|execution| {
                     execution.state == ExecutionState::Unknown && ran_in_earlier_boot(execution)
                 });
@@ -112,7 +112,7 @@ impl Agents {
         let id = execution.id.clone();
         let agent = self
             .store
-            .read(move |db| crate::executions::execution_agent(db, &id))
+            .read(move |db| Ok(crate::executions::execution_agent(db.state(), &id)))
             .await?;
         let Some(name) = agent else {
             return Ok(None);

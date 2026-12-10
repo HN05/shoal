@@ -235,7 +235,7 @@ async fn completion_cleanup_waits_for_a_poll_to_see_a_done_chats_merge() {
     let id = chat.id.clone();
     (manager.store)
         .write(move |db| {
-            db.execute("DELETE FROM executions WHERE space_id=?1", [id])?;
+            shoal_store::test_support::seeds::ended_space_executions(db, &id)?;
             Ok(())
         })
         .await

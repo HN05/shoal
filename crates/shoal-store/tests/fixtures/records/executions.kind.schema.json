@@ -1,0 +1,271 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "ExecutionState": {
+      "enum": [
+        "running",
+        "stopping",
+        "finished",
+        "stopping_survivors",
+        "verifying",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "HostName": {
+      "enum": [
+        "herdr",
+        "rex",
+        "zmx",
+        "tmux",
+        "zellij",
+        "terminal"
+      ],
+      "type": "string"
+    },
+    "Identity": {
+      "properties": {
+        "birth": {
+          "type": "string"
+        },
+        "pid": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unique": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UniqueId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "pid",
+        "birth"
+      ],
+      "type": "object"
+    },
+    "Origin": {
+      "properties": {
+        "data": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host": {
+          "$ref": "#/$defs/HostName"
+        },
+        "instance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nested": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owned": {
+          "type": "boolean"
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredOrigin": {
+      "properties": {
+        "data": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host": {
+          "$ref": "#/$defs/HostName"
+        },
+        "instance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nested": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owned": {
+          "type": "boolean"
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "UniqueId": {
+      "properties": {
+        "boot": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "boot",
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Agent"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "child": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Identity"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "effort": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "group_id": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "id": {
+      "$ref": "#/$defs/ExecutionId"
+    },
+    "mode": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "narrowing": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "number": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "origin": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "state": {
+      "$ref": "#/$defs/ExecutionState"
+    },
+    "wrapper": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Identity"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "space_id",
+    "state",
+    "number"
+  ],
+  "title": "RecordedExecution",
+  "type": "object"
+}

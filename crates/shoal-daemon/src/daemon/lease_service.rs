@@ -1,7 +1,7 @@
 //! What leases need of the rest of the daemon, which [`Manager`] gives
 //! them.
 use shoal_store::transitions::Transition;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -178,7 +178,7 @@ impl Agents for Manager {
     }
 
     fn recorded_executions(&self) -> BoxFuture<'_, Result<HashSet<ExecutionId>>> {
-        Box::pin(self.store.read(|db| recorded_executions(db)))
+        Box::pin(self.store.read(|db| Ok(recorded_executions(db.state()))))
     }
 
     fn agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
@@ -225,10 +225,10 @@ impl Messages for Manager {
 }
 
 /// Every execution with a record.
-fn recorded_executions(db: &Connection) -> Result<HashSet<ExecutionId>> {
-    let mut statement = db.prepare("SELECT id FROM executions")?;
-    let ids = statement.query_map([], |row| row.get(0))?;
-    Ok(ids.collect::<rusqlite::Result<_>>()?)
+fn recorded_executions(state: &State) -> HashSet<ExecutionId> {
+    (shoal_store::executions::all(state).into_iter())
+        .map(|execution| execution.id.clone())
+        .collect()
 }
 
 impl Approvals for Manager {

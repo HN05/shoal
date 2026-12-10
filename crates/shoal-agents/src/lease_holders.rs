@@ -2,8 +2,9 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Read;
 
 use crate::Agents;
 use crate::state::{QueueKind, QueueState};
@@ -29,13 +30,13 @@ impl Agents {
     /// agent queue, which it entered as the agent stopped and leaves once
     /// it runs again, whatever wakes it meanwhile.
     pub async fn asleep_agents(&self) -> Result<HashMap<SpaceId, UnixTime>> {
-        self.store.read(|db| asleep_agents(db)).await
+        self.store.read(asleep_agents).await
     }
 }
 
 /// [`Agents::asleep_agents`] as the store records them.
-fn asleep_agents(db: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
-    let running: HashSet<SpaceId> = (crate::executions::agent_executions(db)?.into_iter())
+fn asleep_agents(db: &Read<'_>) -> Result<HashMap<SpaceId, UnixTime>> {
+    let running: HashSet<SpaceId> = (crate::executions::agent_executions(db.state())?.into_iter())
         .filter(|execution| execution.child.is_some() || execution.group_id.is_some())
         .map(|execution| execution.space_id)
         .collect();
@@ -63,12 +64,12 @@ fn asleep_agents(db: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
 }
 
 /// The spaces with an agent execution or a queued restore.
-fn recorded_agent_spaces(db: &Connection) -> Result<HashSet<SpaceId>> {
+fn recorded_agent_spaces(db: &Read<'_>) -> Result<HashSet<SpaceId>> {
     let mut spaces: HashSet<SpaceId> = db
         .prepare("SELECT space_id FROM agent_queue WHERE kind=?1 AND space_id IS NOT NULL")?
         .query_map(params![QueueKind::Restore], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    let agents = crate::executions::agent_executions(db)?.into_iter();
+    let agents = crate::executions::agent_executions(db.state())?.into_iter();
     spaces.extend(agents.map(|execution| execution.space_id));
     Ok(spaces)
 }

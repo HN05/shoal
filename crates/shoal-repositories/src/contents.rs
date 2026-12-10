@@ -36,29 +36,29 @@ fn by_name(mut spaces: Vec<(SpaceName, SpaceId)>) -> Vec<SpaceId> {
 }
 
 /// Whether any workspace of the repository has a tracked execution.
-pub fn repository_has_executions(db: &Connection, repository_id: &RepositoryId) -> Result<bool> {
-    store::exists(
-        db,
-        "SELECT 1 FROM executions e JOIN spaces s ON s.id=e.space_id
-            JOIN workspaces w ON w.id=s.id WHERE s.repository_id=?1",
-        [repository_id],
-    )
+pub fn repository_has_executions(db: &Read<'_>, repository_id: &RepositoryId) -> Result<bool> {
+    let workspaces = repository_workspaces(db, repository_id)?;
+    Ok((workspaces.iter()).any(|id| !store::executions::of_space(db.state(), id).is_empty()))
 }
 
 /// The executions running in the workspaces of repository `repository_id`.
 pub fn repository_executions(
-    db: &Connection,
+    db: &Read<'_>,
     repository_id: &RepositoryId,
 ) -> Result<Vec<Execution>> {
+    let mut executions = Vec::new();
+    for id in repository_workspaces(db, repository_id)? {
+        executions.extend(store::executions(db.state(), &id)?);
+    }
+    Ok(executions)
+}
+
+/// The workspaces of repository `repository_id`.
+fn repository_workspaces(db: &Connection, repository_id: &RepositoryId) -> Result<Vec<SpaceId>> {
     Ok(db
-        .prepare(&format!(
-            "SELECT {} FROM executions
-                WHERE space_id IN (SELECT id FROM spaces JOIN workspaces USING(id)
-                    WHERE repository_id=?1)",
-            store::EXECUTION_COLUMNS
-        ))?
-        .query_map([repository_id], store::execution)?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
+        .prepare("SELECT id FROM spaces JOIN workspaces USING(id) WHERE repository_id=?1")?
+        .query_map([repository_id], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// A recorded checkout or workspace that lies in `directory`.

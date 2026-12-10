@@ -9,7 +9,6 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 
 use crate::{
     Agents,
@@ -197,7 +196,7 @@ fn reported_by(db: &Read<'_>, id: &ExecutionId) -> Result<Option<StoppedTurn>> {
     };
     Ok(Some(StoppedTurn {
         state: recorded.state,
-        execution: shoal_store::find_execution(db, id)?,
+        execution: shoal_store::find_execution(db.state(), id)?,
         subagent: crate::subagents::runs_one(db.state(), id, UnixTime::now()),
     }))
 }
@@ -740,7 +739,7 @@ fn save(
     records: &dyn Records,
     report: &Report,
 ) -> Result<(Option<AgentStatus>, FollowUps)> {
-    if !takes_report(tx, &report.space)? {
+    if !takes_report(&tx.read(), &report.space)? {
         return Ok((None, FollowUps::default()));
     }
     let recorded = store::recorded(&tx.state(), &report.space);
@@ -790,9 +789,9 @@ fn stopped(state: &State, report: &Report) -> bool {
 /// Whether the space `id` takes a state report: a workspace, or a chat
 /// whose agent runs. A chat's stop or removal clears its state, so a report
 /// checked against the chat before either would otherwise outlive it.
-fn takes_report(db: &Connection, id: &SpaceId) -> Result<bool> {
+fn takes_report(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
     Ok(shoal_store::spaces::is_workspace(db, id)?
-        || shoal_store::exists(db, "SELECT 1 FROM executions WHERE space_id=?1", [id])?)
+        || !shoal_store::executions::of_space(db.state(), id).is_empty())
 }
 
 /// Write `report` over the space's last state, `recorded`. A report that

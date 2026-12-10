@@ -50,7 +50,7 @@ fn agent_record(db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<AgentRecord>
 /// queue: an agent that runs, or a conversion that waits to restart it.
 fn recorded_outside_queue(db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<AgentRecord> {
     let done = shoal_spaces::spaces::done::is_done(db.state(), id);
-    let runs = (crate::daemon::store::executions(db, id)?.iter())
+    let runs = (crate::daemon::store::executions(db.state(), id)?.iter())
         .any(|execution| execution.agent.is_some());
     Ok(AgentRecord {
         done,

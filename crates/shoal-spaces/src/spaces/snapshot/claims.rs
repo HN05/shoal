@@ -3,11 +3,11 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_coordination::approvals::proposals;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::{ClaimRecords, HeldLeases};
 use shoal_store::Read;
+use shoal_store::State;
 use shoal_store::among::Among;
 
 use crate::daemon::Records;
@@ -46,7 +46,7 @@ impl Claims {
             pr_watch: links.watching_prs(db.state(), among)?,
             issue: links.with_assigned_issues(db.state(), among)?,
             leases: records.leases().held_leases(db, among)?,
-            running_commands: running_commands(db, among)?,
+            running_commands: running_commands(db.state(), among)?,
         })
     }
 
@@ -71,8 +71,8 @@ impl Claims {
 }
 
 /// The spaces `among` covers where a command runs.
-fn running_commands(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    Ok((shoal_store::executions_among(db, among)?.into_iter())
+fn running_commands(state: &State, among: &Among) -> Result<HashSet<SpaceId>> {
+    Ok((shoal_store::executions_among(state, among)?.into_iter())
         .filter(|execution| execution.agent.is_none())
         .map(|execution| execution.space_id)
         .collect())

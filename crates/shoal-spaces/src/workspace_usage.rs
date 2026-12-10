@@ -493,7 +493,7 @@ pub async fn sample(
     oneshot_runs: HashSet<String>,
 ) -> Result<Sample> {
     let (ids, commands) = store
-        .read(|db| Ok((crate::spaces::space_ids(db)?, command_pids(db)?)))
+        .read(|db| Ok((crate::spaces::space_ids(db)?, command_pids(db.state())?)))
         .await?;
     let running = inventories.scan_workspaces(ids).await?;
     let oneshots = inventories.scan_oneshot_runs(oneshot_runs).await?;
@@ -575,8 +575,8 @@ pub fn read(
 }
 
 /// The PIDs of the commands Shoal runs in spaces besides their agents.
-fn command_pids(db: &rusqlite::Connection) -> Result<HashSet<u32>> {
-    Ok((shoal_store::all_executions(db)?.into_iter())
+fn command_pids(state: &shoal_store::State) -> Result<HashSet<u32>> {
+    Ok((shoal_store::all_executions(state)?.into_iter())
         .filter(|execution| execution.agent.is_none())
         .filter_map(|execution| Some(execution.child?.pid))
         .collect())

@@ -97,7 +97,7 @@ async fn changes_record_events_and_end_with_the_reporting_execution() {
     manager
         .store
         .write(|db| {
-            db.execute("DELETE FROM executions WHERE id='agent'", [])?;
+            shoal_store::test_support::seeds::ended_execution(db, &"agent".into())?;
             Ok(())
         })
         .await

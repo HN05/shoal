@@ -5,6 +5,7 @@
 use crate::agent_handoffs::HandoffKind;
 use crate::agent_states::AgentStateKind;
 use crate::applied_reports::AppliedKind;
+use crate::executions::ExecutionKind;
 use crate::journal::bound::ReachedKind;
 use crate::kinds::OnRemove::Cascade;
 use crate::repositories::{RepositoryKind, table_reference};
@@ -35,12 +36,13 @@ pub static CORE: Schema = Schema {
         ReachedKind::INFO,
         AgentStateKind::INFO,
         TurnRetryKind::INFO,
+        ExecutionKind::INFO,
     ],
     table_references: TABLE_REFERENCES,
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 466;
+pub const SCHEMA_VERSION: i64 = 467;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -175,6 +177,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         466,
         include_str!("migrations/0466_turn_records.sql"),
         Some(Step::Before(records::move_turns_into_records)),
+    ),
+    (
+        467,
+        include_str!("migrations/0467_execution_records.sql"),
+        Some(Step::Before(records::move_executions)),
     ),
 ];
 

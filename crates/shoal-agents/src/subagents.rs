@@ -82,7 +82,7 @@ fn record(
     change: &SubagentChange,
     now: UnixTime,
 ) -> Result<()> {
-    if shoal_store::find_execution(tx, execution)?.is_none() {
+    if shoal_store::find_execution(&tx.state(), execution)?.is_none() {
         return Ok(());
     }
     let state = tx.state();
@@ -130,7 +130,7 @@ fn record_request(
     execution: &ExecutionId,
     at: UnixTime,
 ) -> Result<()> {
-    let recorded = shoal_store::find_execution(tx, execution)?;
+    let recorded = shoal_store::find_execution(&tx.state(), execution)?;
     if recorded.is_none_or(|recorded| recorded.space_id != *space) {
         return Ok(());
     }

@@ -537,10 +537,7 @@ async fn workspaces_with_unprotected_executions(manager: &Manager) -> Result<Vec
         .read(|db| {
             let jobs: std::collections::HashSet<&SpaceId> =
                 shoal_runner::jobs::claimed_workspaces(db.state()).collect();
-            let executions = db
-                .prepare("SELECT id, space_id FROM executions")?
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-                .collect::<rusqlite::Result<Vec<(ExecutionId, SpaceId)>>>()?;
+            let executions = shoal_store::execution_spaces(db.state());
             Ok((executions.into_iter())
                 .filter(|(_, space)| !jobs.contains(space))
                 .collect())

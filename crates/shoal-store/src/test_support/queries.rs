@@ -9,8 +9,8 @@ use rusqlite::{Connection, StatementStatus};
 
 use crate::Schema;
 
-/// A database with the current core schema whose ten owners each hold two
-/// executions.
+/// A database with the current core schema holding ten owners, each a
+/// ready workspace.
 pub fn populated_database() -> Result<Connection> {
     populated_database_with(&[])
 }
@@ -34,14 +34,6 @@ fn add_owners(db: &Connection, start: i64, end: i64) -> Result<()> {
             "INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,worktree_number) VALUES (?1,?1,'main','ready','abc','/admin',(SELECT COALESCE(MAX(worktree_number),0)+1 FROM workspaces))",
             [&owner],
         )?;
-        // Insert in reverse name order to exercise the explicit list ordering.
-        for name in ["z", "a"] {
-            let id = format!("{owner}-{name}");
-            db.execute(
-                "INSERT INTO executions(id,space_id,state) VALUES (?1,?2,'running')",
-                [&id, &owner],
-            )?;
-        }
     }
     Ok(())
 }

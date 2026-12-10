@@ -2,7 +2,6 @@
 //! their ended sessions. What the daemon tracks of a connected agent stays in
 //! memory, so a daemon restart never turns an unknown execution into an
 //! automatic signal target.
-use rusqlite::OptionalExtension;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::EndCause;
@@ -415,14 +414,9 @@ impl Agents {
                     record.effort = agent.model.effort.clone();
                     record.mode = Some(agent.mode.clone());
                     record.narrowing = shoal_store::narrowings::narrowing_keys(&agent.narrowing);
-                })?;
-                let space: Option<SpaceId> = tx
-                    .query_row(
-                        "SELECT space_id FROM executions WHERE id=?1",
-                        [&execution],
-                        |row| row.get(0),
-                    )
-                    .optional()?;
+                });
+                let space = shoal_store::executions::get(&tx.state(), &execution)
+                    .map(|recorded| recorded.space_id.clone());
                 if let Some(space) = space {
                     records.spaces().record_space_mode(
                         tx,
@@ -468,7 +462,7 @@ impl Agents {
                 crate::executions::records::update(db, &record_id, |record| {
                     record.child = None;
                     record.group_id = None;
-                })?;
+                });
                 Ok(())
             })
             .await?;
@@ -490,7 +484,7 @@ impl Agents {
         let stopped = async {
             let record = self
                 .store
-                .read(move |db| shoal_store::find_execution(db, &query_id))
+                .read(move |db| shoal_store::find_execution(db.state(), &query_id))
                 .await?
                 .ok_or_else(|| anyhow::anyhow!("execution no longer exists"))?;
             let scan = self.scan_processes(&record).await?;
@@ -820,7 +814,7 @@ impl Agents {
         let recorded = self
             .store
             .read(move |db| {
-                let execution = shoal_store::find_execution(db, &execution)?;
+                let execution = shoal_store::find_execution(db.state(), &execution)?;
                 Ok(execution.and_then(|execution| Some((execution.agent?, execution.space_id))))
             })
             .await;
@@ -859,7 +853,7 @@ impl Agents {
     pub async fn recorded_agent_spaces(&self) -> anyhow::Result<HashSet<SpaceId>> {
         let agents = self
             .store
-            .read(|db| shoal_store::agent_executions(db))
+            .read(|db| Ok(shoal_store::agent_executions(db.state())))
             .await?;
         Ok(agents.into_keys().collect())
     }

@@ -24,18 +24,17 @@ fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {
             [state],
         )?;
     }
-    db.execute_batch(
-        "INSERT INTO executions(id,space_id,state) VALUES ('execution','preparing','running');",
-    )?;
-    Ok(())
+    let preparing = WorkspaceState::Preparing.as_str().into();
+    let running = shoal_protocol::state::ExecutionState::Running;
+    crate::test_support::seeded(db, |tx| {
+        crate::test_support::seeds::bare_execution(tx, "execution", &preparing, running)
+    })
 }
 
 fn operation_snapshot(db: &mut Connection) -> Result<Vec<String>> {
     let mut rows = crate::test_support::workspace_states(db)?;
-    rows.extend(crate::test_support::text_rows(
-        db,
-        &["SELECT id,state FROM executions"],
-    )?);
+    let read = crate::test_support::read_with(db, &[])?;
+    rows.extend(crate::test_support::execution_states(read.state())?);
     rows.sort();
     Ok(rows)
 }

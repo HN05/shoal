@@ -224,7 +224,7 @@ async fn a_lost_report_waits_for_its_agent_to_register() {
         .write(|db| {
             crate::executions::records::update(db, &"agent".into(), |record| {
                 record.agent = Some("claude".into())
-            })?;
+            });
             Ok(())
         })
         .await

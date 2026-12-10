@@ -7,6 +7,13 @@ use crate::test_support::schemas::generated::{Contents, contents, rows};
 
 crate::schema_tests!(CORE);
 
+crate::stored_record! {
+    /// What core's executions table, which no build reads since its rows
+    /// moved into records, keeps beside an execution's space and state.
+    ExecutionTableRecord(crate::StoredExecution) in executions.record;
+    samples = crate::executions::tests::details();
+}
+
 /// Bring `db` to every schema of core, as the store opens it.
 fn migrate(db: &mut Connection) -> Result<()> {
     migrate::migrate(db, &[&CORE])

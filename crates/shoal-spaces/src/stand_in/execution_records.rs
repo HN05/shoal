@@ -1,5 +1,5 @@
 //! The records of executions: those of the agents a test runs.
-use shoal_store::Read;
+use shoal_store::{Read, State};
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -17,13 +17,13 @@ use crate::stand_in::Recorded;
 impl ExecutionRecords for Recorded {
     fn other_executions(
         &self,
-        _: &Read<'_>,
+        _: &State,
         space: Option<&SpaceId>,
         own: Option<&ExecutionId>,
-    ) -> Result<Vec<(SpaceId, ExecutionId)>> {
+    ) -> Vec<(SpaceId, ExecutionId)> {
         let mut executions = self.agents.executions(space);
         executions.retain(|(_, execution)| Some(execution) != own);
-        Ok(executions)
+        executions
     }
 
     fn running_agents(&self, _: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
@@ -71,11 +71,11 @@ pub(crate) struct Commandless(pub(crate) Recorded);
 impl ExecutionRecords for Commandless {
     fn other_executions(
         &self,
-        db: &Read<'_>,
+        state: &State,
         space: Option<&SpaceId>,
         own: Option<&ExecutionId>,
-    ) -> Result<Vec<(SpaceId, ExecutionId)>> {
-        ExecutionRecords::other_executions(&self.0, db, space, own)
+    ) -> Vec<(SpaceId, ExecutionId)> {
+        ExecutionRecords::other_executions(&self.0, state, space, own)
     }
 
     fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
@@ -110,11 +110,11 @@ pub(crate) struct Unforgettable(pub(crate) Recorded);
 impl ExecutionRecords for Unforgettable {
     fn other_executions(
         &self,
-        db: &Read<'_>,
+        state: &State,
         space: Option<&SpaceId>,
         own: Option<&ExecutionId>,
-    ) -> Result<Vec<(SpaceId, ExecutionId)>> {
-        ExecutionRecords::other_executions(&self.0, db, space, own)
+    ) -> Vec<(SpaceId, ExecutionId)> {
+        ExecutionRecords::other_executions(&self.0, state, space, own)
     }
 
     fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
@@ -149,11 +149,11 @@ pub(crate) struct Uninterrupted(pub(crate) Recorded);
 impl ExecutionRecords for Uninterrupted {
     fn other_executions(
         &self,
-        db: &Read<'_>,
+        state: &State,
         space: Option<&SpaceId>,
         own: Option<&ExecutionId>,
-    ) -> Result<Vec<(SpaceId, ExecutionId)>> {
-        ExecutionRecords::other_executions(&self.0, db, space, own)
+    ) -> Vec<(SpaceId, ExecutionId)> {
+        ExecutionRecords::other_executions(&self.0, state, space, own)
     }
 
     fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {

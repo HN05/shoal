@@ -1320,10 +1320,10 @@ pub trait ExecutionRecords: Send + Sync {
     /// Of `space`, or of every space when it is `None`.
     fn other_executions(
         &self,
-        db: &Read<'_>,
+        state: &State,
         space: Option<&SpaceId>,
         own: Option<&ExecutionId>,
-    ) -> Result<Vec<(SpaceId, ExecutionId)>>;
+    ) -> Vec<(SpaceId, ExecutionId)>;
 
     /// Leaves out those whose restore waits in the queue.
     fn running_agents(&self, db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>>;

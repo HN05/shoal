@@ -107,7 +107,7 @@ impl Agents {
             return Ok(());
         }
         let gone = (self.store)
-            .read(move |db| gone_executions(db, kept))
+            .read(move |db| Ok(gone_executions(db.state(), kept)))
             .await?;
         tokio::task::spawn_blocking(move || {
             for execution in gone {

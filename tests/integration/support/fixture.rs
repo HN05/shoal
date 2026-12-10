@@ -247,6 +247,36 @@ impl Base {
         });
     }
 
+    /// Record `execution` in place of its earlier record, as the daemon
+    /// does.
+    pub fn record_execution(&mut self, execution: &shoal_protocol::model::Execution) {
+        let mut db = self.database();
+        self.restart_after(|| {
+            let seed = |tx: &shoal_store::Write<'_>| {
+                shoal_store::test_support::seeds::execution(tx, execution)
+            };
+            shoal_store::test_support::seeded(&mut db, seed).unwrap();
+        });
+    }
+
+    /// Forget the execution `id`, as its end does.
+    pub fn forget_execution(&mut self, id: &str) {
+        let mut db = self.database();
+        self.restart_after(|| {
+            let seed = |tx: &shoal_store::Write<'_>| {
+                shoal_store::test_support::seeds::ended_execution(tx, &id.into())
+            };
+            shoal_store::test_support::seeded(&mut db, seed).unwrap();
+        });
+    }
+
+    /// The execution `id` the daemon's store records.
+    pub fn recorded_execution(&self, id: &str) -> Option<shoal_protocol::model::Execution> {
+        let db = self.database();
+        let read = shoal_store::test_support::read_with(&db, &[]).unwrap();
+        shoal_store::find_execution(read.state(), &id.into()).unwrap()
+    }
+
     pub fn saved_record(
         &self,
         id: &str,

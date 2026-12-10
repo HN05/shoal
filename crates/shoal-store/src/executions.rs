@@ -1,10 +1,8 @@
 //! The executions spaces record, and the reads of them that the subsystems
-//! tracking agents share.
+//! tracking agents share. `shoal-agents` alone writes them.
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
-use rusqlite::types::Type;
-use rusqlite::{Connection, OptionalExtension, Row};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
@@ -14,17 +12,87 @@ use shoal_protocol::model::Execution;
 use shoal_protocol::processes::Identity;
 use shoal_protocol::state::ExecutionState;
 
+use crate::kinds::{Index, Lifecycle, OnRemove, Reference};
 use crate::origins::StoredOrigin;
-use crate::records::Json;
+use crate::{Key, State};
 
 crate::stored_record! {
-    /// What an execution keeps beside its space and state: its processes,
-    /// where it runs, and the agent it runs.
-    pub ExecutionRecord(StoredExecution) in executions.record;
-    samples = tests::executions();
+    /// An execution of a space: where its state stands, its processes,
+    /// where it runs and the agent it runs. It goes with its space.
+    pub ExecutionKind(RecordedExecution) kind executions {
+        const REFERENCES: &'static [Reference<RecordedExecution>] = &[SPACE];
+        const INDEXES: &'static [Index<RecordedExecution>] = &[BY_SPACE];
+        const LIFECYCLE: Option<Lifecycle<RecordedExecution>> = Some(Lifecycle {
+            field: "state",
+            state: |execution| execution.state.as_str(),
+            moves: MOVES,
+        });
+
+        fn key(execution: &RecordedExecution) -> Key {
+            Key::new(execution.id.as_str())
+        }
+
+        fn space(execution: &RecordedExecution) -> Option<SpaceId> {
+            Some(execution.space_id.clone())
+        }
+    }
+    schema = crate::CORE;
+    writer = pub ExecutionWriter;
+    samples = tests::samples();
 }
 
-/// What an execution's row keeps in its record.
+/// An execution goes with its space.
+const SPACE: Reference<RecordedExecution> = Reference::table(
+    "space",
+    ("spaces", "id"),
+    |execution| Some(Key::new(execution.space_id.as_str())),
+    OnRemove::Cascade,
+);
+
+/// The executions of each space.
+const BY_SPACE: Index<RecordedExecution> = Index {
+    name: "by_space",
+    key: |execution| Some(Key::new(execution.space_id.as_str())),
+};
+
+/// The moves an execution's state makes: running while a wrapper reports
+/// for it, stopping once the daemon asked it to stop, then through the
+/// steps that record its reported exit, and unknown while no wrapper
+/// reports for it.
+const MOVES: &[(&str, &str)] = {
+    use ExecutionState::*;
+    &[
+        (Running.as_str(), Stopping.as_str()),
+        (Running.as_str(), Finished.as_str()),
+        (Running.as_str(), Verifying.as_str()),
+        (Running.as_str(), Unknown.as_str()),
+        (Stopping.as_str(), Finished.as_str()),
+        (Stopping.as_str(), Verifying.as_str()),
+        (Stopping.as_str(), Unknown.as_str()),
+        (Finished.as_str(), StoppingSurvivors.as_str()),
+        (Finished.as_str(), Verifying.as_str()),
+        (Finished.as_str(), Unknown.as_str()),
+        (StoppingSurvivors.as_str(), Verifying.as_str()),
+        (StoppingSurvivors.as_str(), Unknown.as_str()),
+        (Verifying.as_str(), Unknown.as_str()),
+        (Unknown.as_str(), Running.as_str()),
+        (Unknown.as_str(), Stopping.as_str()),
+    ]
+};
+
+/// An execution of the space `space_id`, numbered in the order the
+/// executions were recorded.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub struct RecordedExecution {
+    pub id: ExecutionId,
+    pub space_id: SpaceId,
+    pub state: ExecutionState,
+    pub number: i64,
+    #[serde(flatten)]
+    pub details: StoredExecution,
+}
+
+/// What an execution keeps beside its space and state.
 #[derive(Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct StoredExecution {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -49,8 +117,7 @@ pub struct StoredExecution {
 }
 
 impl StoredExecution {
-    /// The record that keeps what `execution` holds beside its space and
-    /// state.
+    /// What `execution` keeps beside its space and state.
     pub fn of(execution: &Execution) -> Self {
         Self {
             wrapper: execution.wrapper.clone(),
@@ -66,79 +133,97 @@ impl StoredExecution {
     }
 }
 
-pub const EXECUTION_COLUMNS: &str = "id,space_id,state,record";
+impl RecordedExecution {
+    /// The record of `execution`, numbered `number`.
+    pub fn of(execution: &Execution, number: i64) -> Self {
+        Self {
+            id: execution.id.clone(),
+            space_id: execution.space_id.clone(),
+            state: execution.state,
+            number,
+            details: StoredExecution::of(execution),
+        }
+    }
 
-pub fn execution(row: &Row<'_>) -> rusqlite::Result<Execution> {
-    let StoredExecution {
-        wrapper,
-        child,
-        group_id,
-        origin,
-        agent,
-        model,
-        effort,
-        mode,
-        narrowing,
-    } = record(row)?;
-    Ok(Execution {
-        id: row.get("id")?,
-        space_id: row.get("space_id")?,
-        state: row.get("state")?,
-        wrapper,
-        child,
-        group_id,
-        origin: origin.map(StoredOrigin::origin),
-        agent,
-        model: ModelChoice { model, effort },
-        mode,
-        narrowing: crate::narrowings::assigned(narrowing).map_err(|error| {
-            let index = row.as_ref().column_index("record").unwrap_or_default();
-            rusqlite::Error::FromSqlConversionFailure(index, Type::Text, error.into())
-        })?,
-        stopped: None,
-    })
+    /// The execution this record keeps.
+    pub fn execution(&self) -> Result<Execution> {
+        let StoredExecution {
+            wrapper,
+            child,
+            group_id,
+            origin,
+            agent,
+            model,
+            effort,
+            mode,
+            narrowing,
+        } = self.details.clone();
+        Ok(Execution {
+            id: self.id.clone(),
+            space_id: self.space_id.clone(),
+            state: self.state,
+            wrapper,
+            child,
+            group_id,
+            origin: origin.map(StoredOrigin::origin),
+            agent,
+            model: ModelChoice { model, effort },
+            mode,
+            narrowing: crate::narrowings::assigned(narrowing)?,
+            stopped: None,
+        })
+    }
 }
 
-/// The record `row` keeps.
-pub fn record(row: &Row<'_>) -> rusqlite::Result<StoredExecution> {
-    Ok(row.get::<_, Json<ExecutionRecord>>("record")?.into_inner())
+/// The record of the execution `id`.
+pub fn get<'s>(state: &'s State, id: &ExecutionId) -> Option<&'s RecordedExecution> {
+    state.get::<ExecutionKind>(&Key::new(id.as_str()))
 }
 
-fn executions_query() -> String {
-    format!("SELECT {EXECUTION_COLUMNS} FROM executions WHERE space_id=?1")
+/// Whether a wrapper reports for the execution `id`, so the daemon knows
+/// its state.
+pub fn connected(state: &State, id: &ExecutionId) -> bool {
+    get(state, id).is_some_and(|execution| execution.state.connected())
 }
 
-pub fn find_execution(db: &Connection, id: &ExecutionId) -> Result<Option<Execution>> {
-    Ok(db
-        .query_row(
-            &format!("SELECT {EXECUTION_COLUMNS} FROM executions WHERE id=?1"),
-            [id],
-            execution,
-        )
-        .optional()?)
+/// The records of the space `space_id`'s executions, in the order they
+/// were recorded.
+pub fn of_space<'s>(state: &'s State, space_id: &SpaceId) -> Vec<&'s RecordedExecution> {
+    let key = Key::new(space_id.as_str());
+    in_order(state.find::<ExecutionKind>(&BY_SPACE, &key))
+}
+
+/// Every execution's record, in the order they were recorded.
+pub fn all(state: &State) -> Vec<&RecordedExecution> {
+    in_order(state.all::<ExecutionKind>())
+}
+
+fn in_order<'s>(
+    executions: impl Iterator<Item = &'s RecordedExecution>,
+) -> Vec<&'s RecordedExecution> {
+    let mut executions: Vec<_> = executions.collect();
+    executions.sort_by_key(|execution| execution.number);
+    executions
+}
+
+/// The execution `id`.
+pub fn find_execution(state: &State, id: &ExecutionId) -> Result<Option<Execution>> {
+    get(state, id).map(RecordedExecution::execution).transpose()
 }
 
 /// The executions of the space `space_id`.
-pub fn executions(db: &Connection, space_id: &SpaceId) -> Result<Vec<Execution>> {
-    Ok(db
-        .prepare(&executions_query())?
-        .query_map([space_id], execution)?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
+pub fn executions(state: &State, space_id: &SpaceId) -> Result<Vec<Execution>> {
+    (of_space(state, space_id).into_iter())
+        .map(RecordedExecution::execution)
+        .collect()
 }
 
 /// The wrappers of the recorded executions that run an agent.
-pub fn agent_wrappers(db: &Connection) -> Result<Vec<Identity>> {
-    Ok((records(db)?.into_iter())
-        .filter(|(_, _, record)| record.agent.is_some())
-        .filter_map(|(_, _, record)| record.wrapper)
-        .collect())
-}
-
-/// Each execution's space and state, with its record.
-fn records(db: &Connection) -> Result<Vec<(SpaceId, ExecutionState, StoredExecution)>> {
-    let mut statement = db.prepare_cached("SELECT space_id,state,record FROM executions")?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, record(row)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+pub fn agent_wrappers(state: &State) -> Vec<Identity> {
+    (all(state).into_iter())
+        .filter(|execution| execution.details.agent.is_some())
+        .filter_map(|execution| execution.details.wrapper.clone())
+        .collect()
 }
 
 /// A recorded execution that runs an agent.
@@ -163,53 +248,49 @@ impl AgentExecution {
 }
 
 /// The agent execution saying most about each space's agent, by space ID.
-pub fn agent_executions(db: &Connection) -> Result<HashMap<SpaceId, AgentExecution>> {
+pub fn agent_executions(state: &State) -> HashMap<SpaceId, AgentExecution> {
     let mut agents: HashMap<SpaceId, AgentExecution> = HashMap::new();
-    for (space, state, record) in records(db)? {
-        let Some(agent) = record.agent else {
+    for recorded in all(state) {
+        let Some(agent) = recorded.details.agent.clone() else {
             continue;
         };
         let execution = AgentExecution {
             agent,
-            state,
-            started: record.child.is_some(),
+            state: recorded.state,
+            started: recorded.details.child.is_some(),
         };
-        match agents.get(&space) {
+        match agents.get(&recorded.space_id) {
             Some(known) if known.weight() >= execution.weight() => {}
             _ => {
-                agents.insert(space, execution);
+                agents.insert(recorded.space_id.clone(), execution);
             }
         }
     }
-    Ok(agents)
+    agents
 }
 
 /// The executions of the spaces `among` covers.
-pub fn executions_among(db: &Connection, among: &crate::among::Among) -> Result<Vec<Execution>> {
-    let sql = format!(
-        "SELECT {EXECUTION_COLUMNS} FROM executions WHERE {}",
-        crate::among::Among::condition("space_id")
-    );
-    Ok(db
-        .prepare_cached(&sql)?
-        .query_map([among], execution)?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
+pub fn executions_among(state: &State, among: &crate::among::Among) -> Result<Vec<Execution>> {
+    let mut executions = Vec::new();
+    for space in among.ids() {
+        executions.extend(self::executions(state, space)?);
+    }
+    Ok(executions)
 }
 
-pub fn all_executions(db: &Connection) -> Result<Vec<Execution>> {
-    Ok(db
-        .prepare(&format!("SELECT {EXECUTION_COLUMNS} FROM executions"))?
-        .query_map([], execution)?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
+/// Every recorded execution.
+pub fn all_executions(state: &State) -> Result<Vec<Execution>> {
+    (all(state).into_iter())
+        .map(RecordedExecution::execution)
+        .collect()
 }
 
 /// Each recorded execution's ID, with the space it runs in.
-pub fn execution_spaces(db: &Connection) -> Result<Vec<(ExecutionId, SpaceId)>> {
-    Ok(db
-        .prepare("SELECT id,space_id FROM executions ORDER BY rowid")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn execution_spaces(state: &State) -> Vec<(ExecutionId, SpaceId)> {
+    (all(state).into_iter())
+        .map(|execution| (execution.id.clone(), execution.space_id.clone()))
+        .collect()
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

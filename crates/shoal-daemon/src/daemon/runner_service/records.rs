@@ -1,6 +1,6 @@
 //! The agent queue's rows, and the executions, that the runner reads or
 //! changes in its own transactions.
-use shoal_store::Write;
+use shoal_store::{State, Write};
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -151,13 +151,13 @@ impl QueueRecords for RunnerRecords {
 }
 
 impl ExecutionRecords for RunnerRecords {
-    fn recorded_executions(&self, db: &Connection) -> Result<RecordedExecutions> {
+    fn recorded_executions(&self, state: &State) -> RecordedExecutions {
         let mut recorded = RecordedExecutions::default();
-        for (id, space) in shoal_store::execution_spaces(db)? {
+        for (id, space) in shoal_store::execution_spaces(state) {
             recorded.ids.insert(id);
             recorded.spaces.insert(space);
         }
-        Ok(recorded)
+        recorded
     }
 }
 

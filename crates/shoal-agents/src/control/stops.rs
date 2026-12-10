@@ -155,7 +155,7 @@ fn still_between(db: &Read<'_>, id: &ExecutionId, between: Between) -> Result<bo
 
 /// When the user last interacted with the agent of execution `id`.
 fn interacted_with(db: &Read<'_>, id: &ExecutionId) -> Result<Interacted> {
-    let space: Option<SpaceId> = shoal_store::find_execution(db, id)?.map(|e| e.space_id);
+    let space: Option<SpaceId> = shoal_store::find_execution(db.state(), id)?.map(|e| e.space_id);
     let interacted = match space {
         Some(space) => crate::engagement::get(db.state(), &space).interacted_at,
         None => None,

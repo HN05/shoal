@@ -36,7 +36,7 @@ fn seeded_spaces_read_back_as_their_records() -> Result<()> {
     run.agent = Some("claude".into());
     run.mode = seeded.mode.clone();
     execution(&db, &run)?;
-    let read = crate::find_execution(&db, &run.id)?.expect("the execution is recorded");
+    let read = crate::find_execution(&db.state(), &run.id)?.expect("the execution is recorded");
     assert_eq!(serde_json::to_value(read)?, serde_json::to_value(&run)?);
     Ok(())
 }

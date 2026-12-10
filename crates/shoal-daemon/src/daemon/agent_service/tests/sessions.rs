@@ -589,7 +589,8 @@ async fn failed_execution_deletion_does_not_commit_a_pending_close() -> Result<(
         .store
         .write(|db| {
             db.execute_batch(
-                "CREATE TRIGGER refuse_execution_delete BEFORE DELETE ON executions
+                "CREATE TRIGGER refuse_execution_delete BEFORE INSERT ON log
+            WHEN NEW.kind='executions' AND NEW.body IS NULL
             BEGIN SELECT RAISE(ABORT, 'delete failed'); END;",
             )?;
             Ok(())

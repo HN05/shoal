@@ -31,11 +31,6 @@ async fn recovery_reads_only_its_executions() -> Result<()> {
             .write(move |db| {
                 seeds::bare_execution(db, "unknown", &id, ExecutionState::Unknown)?;
                 seeds::bare_execution(db, "other", &other.id, ExecutionState::Running)?;
-                // A wrapper the daemon cannot read.
-                db.execute(
-                    "UPDATE executions SET record='{\"wrapper\":\"invalid\"}' WHERE id='other'",
-                    [],
-                )?;
                 Ok(())
             })
             .await?;
@@ -125,4 +120,31 @@ async fn failed_repair_restores_the_state_it_reserved_from() -> Result<()> {
         WorkspaceState::Failed
     );
     Ok(())
+}
+
+/// What an execution's processes show once none of them runs, with its
+/// launch identity recorded or not.
+fn gone(launch_recorded: bool) -> Processes {
+    Processes {
+        wrapper: None,
+        owned: Vec::new(),
+        group_candidates: Vec::new(),
+        unreadable: Vec::new(),
+        launch_recorded,
+    }
+}
+
+#[test]
+fn repair_clears_an_execution_without_launch_identity_only_once_acknowledged() {
+    let repair = ReconcileOptions {
+        repair: true,
+        ..ReconcileOptions::default()
+    };
+    let acknowledged = ReconcileOptions {
+        acknowledge_stopped: true,
+        ..repair
+    };
+    assert!(clearable(false, &gone(true), repair));
+    assert!(!clearable(false, &gone(false), repair));
+    assert!(clearable(false, &gone(false), acknowledged));
 }

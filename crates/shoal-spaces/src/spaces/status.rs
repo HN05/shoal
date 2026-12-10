@@ -134,7 +134,7 @@ impl Spaces {
             .read(move |tx| {
                 Ok((
                     records.wakes().turn_retry(tx, &id)?,
-                    store::executions(tx, &id)?,
+                    store::executions(tx.state(), &id)?,
                 ))
             })
             .await?;

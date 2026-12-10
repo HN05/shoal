@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use rusqlite::Connection;
+use shoal_store::State;
 
 use super::store::QueuedRow;
 use crate::Agents;
@@ -90,7 +91,7 @@ impl Agents {
                     .map(|space| (space.id, space.repository))
                     .collect();
                 Ok((
-                    execution_modes(tx, &spaces)?,
+                    execution_modes(tx.state(), &spaces)?,
                     spaces,
                     queue_repositories(tx)?,
                     crate::saved_agents::rows::by_space(tx.state()),
@@ -180,11 +181,11 @@ impl Agents {
 /// The agent's execution of each of `spaces`, given with their
 /// repositories, with its space's repository and mode.
 fn execution_modes(
-    db: &Connection,
+    state: &State,
     spaces: &[(SpaceId, Option<RepositoryId>)],
 ) -> Result<Vec<ExecutionMode>> {
     let repositories: HashMap<_, _> = spaces.iter().cloned().collect();
-    Ok((crate::executions::agent_executions(db)?.into_iter())
+    Ok((crate::executions::agent_executions(state)?.into_iter())
         .filter_map(|execution| {
             let repository = repositories.get(&execution.space_id)?.clone();
             Some((execution.id, repository, execution.mode))

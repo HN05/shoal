@@ -39,7 +39,7 @@ fn journal(
 }
 
 /// Record that the execution `id` of the space `space` runs now.
-fn runs(db: &Connection, space: &str, id: &str) {
+fn runs(db: &shoal_store::Write<'_>, space: &str, id: &str) {
     seeds::bare_execution(db, id, &SpaceId::from(space), ExecutionState::Running).unwrap();
 }
 
@@ -61,7 +61,7 @@ async fn running(journaled: impl FnOnce(&shoal_store::Write<'_>) + Send + 'stati
             seeds::ready_workspace(db, "other", "c", "c")?;
             journaled(db);
             let (since, now) = (UnixTime::from_seconds(1000), UnixTime::from_seconds(2000));
-            running_since(db, since, now)
+            running_since(&db.read(), since, now)
         })
         .await
         .unwrap()

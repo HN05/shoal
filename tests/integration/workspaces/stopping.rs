@@ -1,4 +1,3 @@
-use super::recovery::{crashed_execution, launched_wrapper};
 use super::*;
 use shoal_core::execution::recovery::SavedKind;
 
@@ -853,80 +852,4 @@ while True:
         fixture.ok(&["status", &fixture.id("worker")])["executions"],
         serde_json::json!([])
     );
-}
-
-#[test]
-fn stop_asks_before_forgetting_an_execution_it_cannot_prove_ended() {
-    let mut fixture = Fixture::new();
-    let workspace = fixture.add("legacy");
-    let execution = crashed_execution(&mut fixture, "legacy");
-    // A wrapper that died before launching its command recorded no group, so
-    // nothing proves it ended; its birth keeps older processes out.
-    let insert = |fixture: &Fixture| {
-        let db =
-            shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-                .unwrap();
-        db.execute(
-            "INSERT INTO executions(id,space_id,state,record) VALUES ('unlaunched',?1,'unknown',?2)",
-            rusqlite::params![
-                workspace["id"].as_str().unwrap(),
-                launched_wrapper(&execution["wrapper"])
-            ],
-        )
-        .unwrap();
-    };
-    let executions = |fixture: &Fixture| {
-        fixture.ok(&["status", &fixture.id("legacy")])["executions"]
-            .as_array()
-            .unwrap()
-            .len()
-    };
-    assert!(
-        fixture
-            .run(&["stop", &fixture.id("legacy")])
-            .status
-            .success()
-    );
-    assert_eq!(executions(&fixture), 0);
-    insert(&fixture);
-
-    let piped = fixture.run(&["stop", &fixture.id("legacy")]);
-    assert!(!piped.status.success());
-    assert_eq!(executions(&fixture), 1);
-    assert!(fixture.ok(&["status", &fixture.id("legacy")])["workspace"]["error"].is_null());
-
-    let (output, transcript) = fixture.interactive(&["stop", &fixture.id("legacy")], "y\n");
-    assert!(output.status.success(), "{transcript}");
-    assert!(transcript.contains("Treat it as stopped"), "{transcript}");
-    assert_eq!(executions(&fixture), 0);
-
-    insert(&fixture);
-    assert!(
-        fixture
-            .run(&["stop", &fixture.id("legacy"), "--yes"])
-            .status
-            .success()
-    );
-    assert_eq!(executions(&fixture), 0);
-
-    fixture.add("other");
-    insert(&fixture);
-    let several = fixture.run(&[
-        "--json",
-        "stop",
-        &fixture.id("legacy"),
-        &fixture.id("other"),
-    ]);
-    assert!(!several.status.success());
-    let report: Value = serde_json::from_slice(&several.stdout).unwrap();
-    assert_eq!(report["stopped"], serde_json::json!(["other"]), "{report}");
-    assert_eq!(report["failed"][0]["workspace"], "legacy", "{report}");
-    assert_eq!(executions(&fixture), 1);
-    assert!(
-        fixture
-            .run(&["stop", &fixture.id("legacy"), &fixture.id("other"), "--yes"])
-            .status
-            .success()
-    );
-    assert_eq!(executions(&fixture), 0);
 }

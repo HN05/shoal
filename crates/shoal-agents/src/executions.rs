@@ -47,10 +47,9 @@ use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store;
 use shoal_store::StoredExecution;
-use shoal_store::Write;
 use shoal_store::among::Among;
 use shoal_store::lifecycle::Generation;
-use shoal_store::records::Json;
+use shoal_store::{Read, State, Write};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
@@ -234,7 +233,7 @@ impl ExecutionKindExt for ExecutionKind {
                 shoal_store::require_ready(tx, workspace_id)?
             }
             Self::Setup => {
-                let blocking = other_executions(tx, Some(workspace_id), parent_execution)?;
+                let blocking = other_executions(&tx.state(), Some(workspace_id), parent_execution);
                 if let Some((_, blocking)) = blocking.into_iter().next() {
                     bail!(
                         "workspace has active or unknown execution {blocking}; setup is unavailable until it finishes or is cleared"
@@ -327,9 +326,10 @@ impl Agents {
         let executions = self
             .store
             .read(move |db| {
-                let mut statement = db.prepare("SELECT id FROM executions WHERE space_id=?1")?;
-                let rows = statement.query_map([&space], |row| row.get::<_, ExecutionId>(0))?;
-                Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+                let executions = shoal_store::executions::of_space(db.state(), &space);
+                Ok((executions.into_iter())
+                    .map(|execution| execution.id.clone())
+                    .collect::<Vec<_>>())
             })
             .await
             .unwrap();
@@ -348,7 +348,7 @@ impl Agents {
         let query = id.clone();
         let recorded = self
             .store
-            .read(move |db| shoal_store::find_execution(db, &query))
+            .read(move |db| shoal_store::find_execution(db.state(), &query))
             .await
             .unwrap();
         if let Some(execution) = &recorded
@@ -640,8 +640,8 @@ impl Agents {
             .write_unclaimed(unclosed, move |tx| {
                 let space_id = home.id();
                 home.reserve(tx, &*records, kind, agent, parent_execution.as_ref())?;
-                // Under the write lock emptying caches takes, and undone with
-                // the execution's row when the directories cannot be prepared.
+                // Under the write lock emptying caches takes, and undone with the
+                // execution's record when the directories cannot be prepared.
                 let provisions = home.provide(&tx.state(), &*records, &caches)?;
                 let scope_token = home.scope_token(&tx.state())?;
                 // Only commands may reattach: setup and merge hold daemon
@@ -651,15 +651,7 @@ impl Agents {
                     wrapper: wrapper.clone(),
                     ..StoredExecution::default()
                 };
-                tx.execute(
-                    "INSERT INTO executions(id,space_id,state,record) VALUES (?1,?2,?3,?4)",
-                    params![
-                        id,
-                        space_id,
-                        ExecutionState::Running,
-                        Json::<shoal_store::ExecutionRecord>::new(record)
-                    ],
-                )?;
+                records::insert(tx, (&id, space_id), record);
                 let registration = registrations::Registration {
                     scope_token: reattach_token.cloned(),
                     agent_execution: agent_execution.clone(),
@@ -931,7 +923,7 @@ impl Agents {
             .store
             .read(move |db| {
                 Ok(
-                    shoal_store::find_execution(db, &query_id)?.is_none_or(|execution| {
+                    shoal_store::find_execution(db.state(), &query_id)?.is_none_or(|execution| {
                         execution.wrapper.is_some()
                             || execution.child.is_some()
                             || execution.group_id.is_some()
@@ -1128,7 +1120,7 @@ impl Agents {
         let request = request.clone();
         self.store
             .write(move |tx| {
-                let execution = shoal_store::find_execution(tx, &request.execution)?
+                let execution = shoal_store::find_execution(&tx.state(), &request.execution)?
                     .context("execution record is missing")?;
                 let registrations::Registration {
                     scope_token: token,
@@ -1212,7 +1204,7 @@ impl Agents {
         let query_id = id.to_owned();
         let execution = self
             .store
-            .read(move |db| shoal_store::find_execution(db, &query_id))
+            .read(move |db| shoal_store::find_execution(db.state(), &query_id))
             .await?;
         let Some(execution) = execution else {
             return Ok(Some("execution record is missing".into()));
@@ -1229,7 +1221,7 @@ impl Agents {
     pub async fn execution(&self, id: &ExecutionId) -> Result<Option<Execution>> {
         let id = id.to_owned();
         (self.store)
-            .read(move |db| shoal_store::find_execution(db, &id))
+            .read(move |db| shoal_store::find_execution(db.state(), &id))
             .await
     }
 
@@ -1258,7 +1250,9 @@ impl Agents {
     /// The wrappers of the executions that run agents, each of which owns
     /// its agent wherever the process that started it runs.
     pub async fn agent_wrappers(&self) -> Result<Vec<process::Identity>> {
-        self.store.read(|db| shoal_store::agent_wrappers(db)).await
+        (self.store)
+            .read(|db| Ok(shoal_store::agent_wrappers(db.state())))
+            .await
     }
 
     /// What the agents of executions run now, which is theirs wherever the
@@ -1288,22 +1282,21 @@ impl Agents {
 /// The executions, with their spaces, other than `own`, which a setup in
 /// their space leaves running, of the space `space` or of every space.
 pub fn other_executions(
-    db: &rusqlite::Connection,
+    state: &State,
     space: Option<&SpaceId>,
     own: Option<&ExecutionId>,
-) -> Result<Vec<(SpaceId, ExecutionId)>> {
-    let mut query = db.prepare(
-        "SELECT space_id, id FROM executions
-         WHERE (?1 IS NULL OR space_id=?1) AND (?2 IS NULL OR id != ?2)",
-    )?;
-    let rows = query.query_map(params![space, own], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+) -> Vec<(SpaceId, ExecutionId)> {
+    (shoal_store::executions::all(state).into_iter())
+        .filter(|execution| space.is_none_or(|space| execution.space_id == *space))
+        .filter(|execution| own != Some(&execution.id))
+        .map(|execution| (execution.space_id.clone(), execution.id.clone()))
+        .collect()
 }
 
 /// Delete the executions of the space `id`, and the queue entries that
 /// restore or opened them, as its kind changes under it.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    for execution in shoal_store::executions(tx, id)? {
+    for execution in shoal_store::executions(&tx.state(), id)? {
         lifecycle::forget(tx, &execution.id, None)?;
     }
     crate::queue::store::delete_entries(
@@ -1316,7 +1309,7 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 
 /// Delete the executions of the space `id` that run no agent.
 pub fn forget_commands(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let commands = shoal_store::executions(tx, id)?.into_iter();
+    let commands = shoal_store::executions(&tx.state(), id)?.into_iter();
     for command in commands.filter(|execution| execution.agent.is_none()) {
         lifecycle::forget(tx, &command.id, None)?;
     }
@@ -1324,8 +1317,8 @@ pub fn forget_commands(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 }
 
 /// The recorded executions that run an agent.
-pub fn agent_executions(db: &rusqlite::Connection) -> Result<Vec<Execution>> {
-    let executions = shoal_store::all_executions(db)?.into_iter();
+pub fn agent_executions(state: &State) -> Result<Vec<Execution>> {
+    let executions = shoal_store::all_executions(state)?.into_iter();
     Ok(executions
         .filter(|execution| execution.agent.is_some())
         .collect())
@@ -1333,7 +1326,7 @@ pub fn agent_executions(db: &rusqlite::Connection) -> Result<Vec<Execution>> {
 
 /// The executions of the space `id` that run an agent, other than those
 /// whose restore waits in the queue, which run none yet.
-pub fn running_agents(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+pub fn running_agents(db: &Read<'_>, id: &SpaceId) -> Result<Vec<ExecutionId>> {
     let agents = unrestored_agents(db, &Among::new([id]))?.into_iter();
     Ok(agents.map(|execution| execution.id).collect())
 }
@@ -1341,7 +1334,7 @@ pub fn running_agents(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<Exe
 /// The states of the executions [`running_agents`] lists, of each space
 /// `among` covers that has any.
 pub fn agent_states(
-    db: &rusqlite::Connection,
+    db: &Read<'_>,
     among: &Among,
 ) -> Result<HashMap<SpaceId, Vec<crate::state::ExecutionState>>> {
     let mut states: HashMap<SpaceId, Vec<_>> = HashMap::new();
@@ -1355,7 +1348,7 @@ pub fn agent_states(
 }
 
 /// The executions [`running_agents`] lists, of the spaces `among` covers.
-fn unrestored_agents(db: &rusqlite::Connection, among: &Among) -> Result<Vec<Execution>> {
+fn unrestored_agents(db: &Read<'_>, among: &Among) -> Result<Vec<Execution>> {
     use crate::state::{QueueKind, QueueState};
     let restoring: HashSet<ExecutionId> = db
         .prepare_cached(
@@ -1366,17 +1359,16 @@ fn unrestored_agents(db: &rusqlite::Connection, among: &Among) -> Result<Vec<Exe
             row.get(0)
         })?
         .collect::<rusqlite::Result<_>>()?;
-    Ok((shoal_store::executions_among(db, among)?.into_iter())
-        .filter(|execution| execution.agent.is_some() && !restoring.contains(&execution.id))
-        .collect())
+    Ok(
+        (shoal_store::executions_among(db.state(), among)?.into_iter())
+            .filter(|execution| execution.agent.is_some() && !restoring.contains(&execution.id))
+            .collect(),
+    )
 }
 
 /// The agent execution `id` runs, when it runs one.
-pub fn execution_agent(
-    db: &rusqlite::Connection,
-    id: &ExecutionId,
-) -> Result<Option<crate::agent::Agent>> {
-    Ok(records::get(db, id)?.and_then(|record| record.agent))
+pub fn execution_agent(state: &State, id: &ExecutionId) -> Option<crate::agent::Agent> {
+    records::get(state, id).and_then(|record| record.agent)
 }
 
 /// Whether a reattaching wrapper is the one the record names. One awaiting a
@@ -1409,7 +1401,8 @@ pub(crate) fn record_child(
         child.as_ref().is_none_or(|child| child.pid == group_id),
         "child must lead its execution process group"
     );
-    let unregistered = records::get(tx, id)?.is_some_and(|record| record.group_id.is_none());
+    let unregistered =
+        records::get(&tx.state(), id).is_some_and(|record| record.group_id.is_none());
     ensure!(
         unregistered,
         "execution already registered or no longer exists"
@@ -1417,7 +1410,7 @@ pub(crate) fn record_child(
     records::update(tx, id, |record| {
         record.child = child;
         record.group_id = Some(group_id);
-    })?;
+    });
     records.demos().mark_demo_run(tx, id)?;
     // A restored agent takes over the slot its restore kept.
     crate::queue::store::delete_entries(

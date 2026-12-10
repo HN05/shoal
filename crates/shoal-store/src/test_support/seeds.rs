@@ -18,7 +18,7 @@ use shoal_protocol::{
 };
 
 use crate::Write;
-use crate::executions::{ExecutionRecord, StoredExecution};
+use crate::executions::{ExecutionWriter, RecordedExecution};
 use crate::records::Json;
 use crate::repositories::{RegisteredRepositoryWriter, StoredRepository};
 use crate::{made_for_column, narrowing_column};
@@ -218,37 +218,42 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
     Ok(number)
 }
 
-/// Record `execution`.
-pub fn execution(db: &Connection, execution: &Execution) -> Result<()> {
-    db.execute(
-        "INSERT INTO executions(id,space_id,state,record) VALUES (?1,?2,?3,?4)",
-        params![
-            execution.id,
-            execution.space_id,
-            execution.state,
-            Json::<ExecutionRecord>::new(StoredExecution::of(execution)),
-        ],
-    )?;
+/// Record `execution` in place of its earlier record, or else after the
+/// executions recorded before it.
+pub fn execution(tx: &Write<'_>, execution: &Execution) -> Result<()> {
+    let writer = ExecutionWriter::new();
+    let earlier = crate::executions::get(&tx.state(), &execution.id).map(|earlier| earlier.number);
+    let number = earlier.unwrap_or_else(|| crate::kind_ids::next(tx, &writer));
+    tx.put(&writer, RecordedExecution::of(execution, number));
     Ok(())
 }
 
-/// Delete the execution `id`'s records, as its finish does.
-pub fn ended_execution(db: &Connection, id: &ExecutionId) -> Result<()> {
-    db.execute("DELETE FROM executions WHERE id=?1", [id])?;
+/// Forget the execution `id`, as its finish does.
+pub fn ended_execution(tx: &Write<'_>, id: &ExecutionId) -> Result<()> {
+    tx.remove(&ExecutionWriter::new(), &crate::Key::new(id.as_str()));
+    Ok(())
+}
+
+/// Forget the executions of the space `space`, as their ends do.
+pub fn ended_space_executions(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
+    let state = tx.state();
+    for execution in crate::executions::of_space(&state, space) {
+        ended_execution(tx, &execution.id)?;
+    }
     Ok(())
 }
 
 /// Record the execution `id` of the space `space` in `state`, which
 /// registered nothing of its processes or agent.
 pub fn bare_execution(
-    db: &Connection,
+    tx: &Write<'_>,
     id: &str,
     space: &SpaceId,
     state: ExecutionState,
 ) -> Result<()> {
     let mut recorded = test_support::execution(id, space.as_str());
     recorded.state = state;
-    execution(db, &recorded)
+    execution(tx, &recorded)
 }
 
 /// Record the space `child` below `parent`.

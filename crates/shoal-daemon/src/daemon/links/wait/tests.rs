@@ -3812,7 +3812,7 @@ async fn a_stopped_chat_is_polled_as_a_workspace_is() {
     let id = chat.id.clone();
     (manager.store)
         .write(move |db| {
-            db.execute("DELETE FROM executions WHERE space_id=?1", [id])?;
+            shoal_store::test_support::seeds::ended_space_executions(db, &id)?;
             Ok(())
         })
         .await

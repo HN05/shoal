@@ -20,7 +20,7 @@ impl Executions for Recorded {
         let id = id.to_owned();
         Box::pin(async move {
             let mut execution = (self.0.store)
-                .read(move |db| shoal_store::find_execution(db, &id))
+                .read(move |db| shoal_store::find_execution(db.state(), &id))
                 .await?;
             if let Some(execution) = execution.as_mut().filter(|_| verifying) {
                 execution.state = ExecutionState::Verifying;

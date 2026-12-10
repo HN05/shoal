@@ -541,7 +541,7 @@ async fn a_removed_chat_takes_its_executions_restores_and_recovery_records() {
     let left = manager
         .store
         .write(|db| {
-            let executions = shoal_store::all_executions(db)?.len();
+            let executions = shoal_store::all_executions(&db.state())?.len();
             Ok(executions + seeds::entry_count(db)?)
         })
         .await

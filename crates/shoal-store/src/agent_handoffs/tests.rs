@@ -36,13 +36,19 @@ pub(super) fn samples() -> Vec<StoredHandoff> {
 
 /// A chat without a repository, whose agent `codex` runs as `codex-run`.
 fn chat() -> Result<Connection> {
-    let db = crate::test_support::migrated()?;
+    let mut db = crate::test_support::migrated()?;
     db.execute_batch(
-        "INSERT INTO spaces(id,record) VALUES ('chat','{\"name\":\"chat\",\"mode\":\"chat\",\"created_at\":0}');
-         INSERT INTO executions(id,space_id,state,record)
-             VALUES ('codex-run','chat','running','{\"agent\":\"codex\"}');",
+        "INSERT INTO spaces(id,record) VALUES ('chat','{\"name\":\"chat\",\"mode\":\"chat\",\"created_at\":0}');",
     )?;
+    crate::test_support::seeded(&mut db, |tx| running(tx, "codex-run", "codex"))?;
     Ok(db)
+}
+
+/// Record the execution `id` of the chat, which runs `agent`.
+fn running(tx: &crate::Write<'_>, id: &str, agent: &str) -> Result<()> {
+    let mut execution = shoal_protocol::test_support::execution(id, "chat");
+    execution.agent = Some(agent.into());
+    crate::test_support::seeds::execution(tx, &execution)
 }
 
 fn side(agent: &str, session: Option<&str>, integration: IntegrationKind) -> HandedOverSession {
@@ -106,11 +112,7 @@ fn the_new_tools_first_session_completes_the_handoff_and_journals_it() -> Result
 fn a_session_of_another_agent_leaves_the_handoff_waiting() -> Result<()> {
     let mut db = chat()?;
     let db = &crate::test_support::write(&mut db)?;
-    db.execute(
-        "INSERT INTO executions(id,space_id,state,record)
-         VALUES ('claude-run','chat','running','{\"agent\":\"claude\"}')",
-        [],
-    )?;
+    running(db, "claude-run", "claude")?;
     let from = side("claude", Some("before"), IntegrationKind::Claude);
     record(
         db,

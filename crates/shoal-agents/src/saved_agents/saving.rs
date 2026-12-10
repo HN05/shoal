@@ -39,7 +39,7 @@ impl Agents {
         let (agent, halt) = (paused.agent.clone(), paused.halt.clone());
         let (restores, environment) = (paused.restores, paused.environment);
         let saved = self.write_saved(move |tx| {
-            let recorded = shoal_store::find_execution(tx, &execution)?;
+            let recorded = shoal_store::find_execution(&tx.state(), &execution)?;
             let (place, wrapper) = match recorded {
                 Some(recorded) => (recorded.origin, recorded.wrapper),
                 None => (None, None),

@@ -1,8 +1,8 @@
 //! Emptying a repository's shared tool caches, which only happens while
 //! nothing Shoal started can be using them.
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_store::Read;
 
 use shoal_core::caches::Layout;
 use shoal_protocol::{cleanup::Emptying, model::Repository};
@@ -29,7 +29,7 @@ impl Repositories {
         let (repository_id, moving) = (repo.id.clone(), layout.clone());
         let moved = self
             .store
-            .write(move |tx| move_unless_running(tx, &repository_id, &moving, dry_run))
+            .write(move |tx| move_unless_running(&tx.read(), &repository_id, &moving, dry_run))
             .await?;
         let Some(caches) = moved else {
             return Ok(Some(Emptying::Busy {
@@ -48,7 +48,7 @@ impl Repositories {
 /// an execution prepares the caches under the same write lock, so none can
 /// start in between.
 fn move_unless_running(
-    tx: &Connection,
+    tx: &Read<'_>,
     repository_id: &RepositoryId,
     layout: &Layout,
     dry_run: bool,

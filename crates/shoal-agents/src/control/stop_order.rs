@@ -105,10 +105,12 @@ impl Agents {
         let recorded = (self.store)
             .read(|db| {
                 let stopped = crate::control::stops::all(db.state());
-                Ok((crate::executions::agent_executions(db)?.into_iter())
-                    .filter(|execution| !stopped.contains_key(&execution.id))
-                    .map(|execution| (execution.id, execution.space_id))
-                    .collect::<Vec<(ExecutionId, SpaceId)>>())
+                Ok(
+                    (crate::executions::agent_executions(db.state())?.into_iter())
+                        .filter(|execution| !stopped.contains_key(&execution.id))
+                        .map(|execution| (execution.id, execution.space_id))
+                        .collect::<Vec<(ExecutionId, SpaceId)>>(),
+                )
             })
             .await
             .unwrap_or_else(|error| {

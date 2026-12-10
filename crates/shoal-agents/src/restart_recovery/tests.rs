@@ -346,7 +346,7 @@ async fn reconciliation_forgets_an_unstarted_execution_whose_wrapper_exited() {
         .write(move |db| {
             crate::executions::records::update(db, &"started".into(), |record| {
                 record.group_id = Some(group)
-            })?;
+            });
             Ok(())
         })
         .await

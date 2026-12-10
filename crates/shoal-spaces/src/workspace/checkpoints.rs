@@ -401,9 +401,10 @@ impl Spaces {
         let records = self.records.clone();
         self.store
             .read(move |db| {
-                let others = records
-                    .executions()
-                    .other_executions(db, Some(&id), own.as_ref())?;
+                let others =
+                    records
+                        .executions()
+                        .other_executions(db.state(), Some(&id), own.as_ref());
                 Ok(others.into_iter().next().map(|(_, execution)| execution))
             })
             .await

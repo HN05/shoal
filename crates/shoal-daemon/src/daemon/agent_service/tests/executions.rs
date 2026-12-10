@@ -66,7 +66,7 @@ async fn registration_rolls_back_setup_reservation_when_insertion_fails() {
         .store
         .write(|db| {
             db.execute_batch(
-                "CREATE TRIGGER reject_execution BEFORE INSERT ON executions
+                "CREATE TRIGGER reject_execution BEFORE INSERT ON log WHEN NEW.kind='executions'
                  BEGIN SELECT RAISE(ABORT, 'injected registration failure'); END;",
             )?;
             Ok(())
@@ -131,7 +131,7 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
             let id = workspace.id.clone();
             let executions = manager
                 .store
-                .write(move |db| store::executions(db, &id))
+                .write(move |db| store::executions(&db.state(), &id))
                 .await
                 .unwrap();
             if !executions.is_empty() {
@@ -251,7 +251,7 @@ async fn pre_setup_failure_and_identity_change_close_registration() {
         // closes the connection/scope, retaining any uncertain record as unknown.
         let executions = manager
             .store
-            .write(move |db| store::executions(db, &id))
+            .write(move |db| store::executions(&db.state(), &id))
             .await
             .unwrap();
         assert!(
@@ -336,7 +336,7 @@ async fn unreadable_process_keeps_finished_execution_unknown() {
         let query_id = started.plan.id.clone();
         let execution = manager
             .store
-            .read(move |db| store::find_execution(db, &query_id))
+            .read(move |db| store::find_execution(db.state(), &query_id))
             .await
             .unwrap()
             .unwrap();
@@ -395,7 +395,7 @@ async fn unreadable_process_keeps_finished_execution_unknown() {
         assert!(
             manager
                 .store
-                .read(move |db| store::find_execution(db, &query_id))
+                .read(move |db| store::find_execution(db.state(), &query_id))
                 .await
                 .unwrap()
                 .is_none()

@@ -219,7 +219,7 @@ impl Agents {
     ) -> anyhow::Result<Vec<model::Execution>> {
         let id = id.to_owned();
         self.store
-            .read(move |db| shoal_store::executions(db, &id))
+            .read(move |db| shoal_store::executions(db.state(), &id))
             .await
     }
 

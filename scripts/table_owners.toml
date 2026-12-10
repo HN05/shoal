@@ -77,6 +77,7 @@ shoal-store = [
 # `stored_record!` declares with `writer = pub Writer;`, as `Writer = "crate"`.
 [writers]
 AgentStateWriter = "shoal-agents"
+ExecutionWriter = "shoal-agents"
 RegisteredRepositoryWriter = "shoal-repositories"
 TurnRetryWriter = "shoal-agents"
 

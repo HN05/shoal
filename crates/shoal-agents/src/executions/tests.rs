@@ -69,7 +69,7 @@ async fn a_wrapper_between_runs_reattaches_after_its_child_was_forgotten() {
             crate::executions::records::update(db, &forget, |record| {
                 record.child = None;
                 record.group_id = None;
-            })?;
+            });
             Ok(())
         })
         .await

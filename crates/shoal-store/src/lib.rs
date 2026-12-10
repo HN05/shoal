@@ -6,7 +6,7 @@ pub mod among;
 pub mod applied_reports;
 mod boundary;
 pub mod end_causes;
-mod executions;
+pub mod executions;
 mod guards;
 pub mod jobs;
 pub mod journal;
@@ -45,9 +45,9 @@ pub mod workspace_records;
 mod write;
 
 pub use executions::{
-    AgentExecution, EXECUTION_COLUMNS, ExecutionRecord, StoredExecution, agent_executions,
-    agent_wrappers, all_executions, execution, execution_spaces, executions, executions_among,
-    find_execution, record as execution_record,
+    AgentExecution, ExecutionKind, ExecutionWriter, RecordedExecution, StoredExecution,
+    agent_executions, agent_wrappers, all_executions, execution_spaces, executions,
+    executions_among, find_execution,
 };
 pub use guards::{
     ensure_no_pending_move, ensure_path_unrecorded, ensure_repository_not_moving, not_ready,

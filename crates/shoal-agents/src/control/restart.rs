@@ -44,7 +44,7 @@ impl Agents {
         let (executions, reported, stops, renewals, restarted) = (self.store)
             .read(|db| {
                 Ok((
-                    shoal_store::all_executions(db)?,
+                    shoal_store::all_executions(db.state())?,
                     turn_state::reported_turns(db.state()),
                     stops::all(db.state()),
                     record::renewals(db.state())?,
@@ -487,7 +487,7 @@ impl Agents {
         let execution = id.to_owned();
         match self
             .store
-            .read(move |db| shoal_store::find_execution(db, &execution))
+            .read(move |db| shoal_store::find_execution(db.state(), &execution))
             .await
         {
             Ok(execution) => execution.and_then(|execution| execution.origin),

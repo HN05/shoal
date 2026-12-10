@@ -43,7 +43,7 @@ fn pooled_start(db: &Read<'_>, space: &SpaceId) -> Result<Option<PooledStart>> {
         return Ok(Some(PooledStart::Queued));
     }
     // Its setup runs as an execution too, before any agent starts.
-    let executions = shoal_store::executions(db, space)?;
+    let executions = shoal_store::executions(db.state(), space)?;
     let running = executions.iter().any(|execution| execution.agent.is_some());
     Ok(Some(match running || agent_saved(db.state(), space) {
         true => PooledStart::Started,

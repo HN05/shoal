@@ -16,6 +16,7 @@ use crate::model::HeldBy;
 use crate::state::QueueKind;
 use crate::time::UnixTime;
 use crate::upstream_limits::QueuedSender;
+use shoal_store::State;
 
 impl Agents {
     /// The agents of `queued` that an upstream limit standing now holds,
@@ -80,7 +81,9 @@ impl Agents {
             .filter(|row| row.kind == QueueKind::Restore)
             .filter_map(|row| row.execution.clone())
             .collect();
-        (self.store).read(move |db| models_run(db, &restored)).await
+        (self.store)
+            .read(move |db| Ok(models_run(db.state(), &restored)))
+            .await
     }
 
     /// The settings of `row`'s repository, or the global ones without one,
@@ -129,18 +132,15 @@ fn sender(row: &QueuedRow, settings: &Effective, requested: ModelChoice) -> Queu
 
 /// The model each of `executions` ran with, of those whose record names
 /// one.
-fn models_run(
-    db: &rusqlite::Connection,
-    executions: &[ExecutionId],
-) -> Result<HashMap<ExecutionId, String>> {
+fn models_run(state: &State, executions: &[ExecutionId]) -> HashMap<ExecutionId, String> {
     let mut models = HashMap::new();
     for id in executions {
-        let record = crate::executions::records::get(db, id)?;
+        let record = crate::executions::records::get(state, id);
         if let Some(model) = record.and_then(|record| record.model) {
             models.insert(id.clone(), model);
         }
     }
-    Ok(models)
+    models
 }
 
 #[cfg(test)]

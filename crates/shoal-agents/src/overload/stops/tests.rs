@@ -229,7 +229,7 @@ async fn load_leaves_a_coordinator_running_above_an_agent_it_cannot_reach() {
         .write(move |db| {
             crate::executions::records::update(db, &id, |record| {
                 record.agent = Some("claude".into())
-            })?;
+            });
             Ok(())
         })
         .await

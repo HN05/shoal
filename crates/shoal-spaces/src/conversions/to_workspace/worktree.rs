@@ -284,7 +284,7 @@ impl Spaces {
         self.store
             .write(move |tx| {
                 let conversion = crate::conversions::pending::conversion(&tx.state(), &id)?;
-                let others = (crate::store::executions(tx, &id)?.into_iter())
+                let others = (crate::store::executions(&tx.state(), &id)?.into_iter())
                     .filter(|execution| execution.id != agent)
                     .map(|execution| execution.id.to_string())
                     .collect();

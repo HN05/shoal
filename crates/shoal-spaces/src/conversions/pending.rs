@@ -398,7 +398,7 @@ pub fn record_chat_conversion(
     carrying: Carrying,
 ) -> Result<FollowUps> {
     let ready = crate::store::lifecycle::in_state(tx, id, crate::state::WorkspaceState::Ready)?;
-    let running = crate::executions::execution_state(tx, &chat.execution)?
+    let running = crate::executions::execution_state(&tx.state(), &chat.execution)
         == Some((id.to_owned(), crate::state::ExecutionState::Running));
     anyhow::ensure!(
         ready && (running || carrying.taking.is_some()),
@@ -421,7 +421,7 @@ pub fn record_agent_switch(
     execution: ExecutionId,
     taking: Taking,
 ) -> Result<FollowUps> {
-    let running = crate::executions::execution_state(tx, &execution)?
+    let running = crate::executions::execution_state(&tx.state(), &execution)
         == Some((id.to_owned(), crate::state::ExecutionState::Running));
     ensure!(running, "the agent was stopped meanwhile; convert it again");
     let pending = Pending::Agent(ToAgent {

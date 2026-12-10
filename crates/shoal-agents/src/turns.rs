@@ -36,7 +36,7 @@ fn reported(db: &Read<'_>, now: UnixTime) -> Result<(HashMap<ExecutionId, Turn>,
     count_subagents(&mut turns, subagents::running(db.state(), now));
     let mut idle = Vec::new();
     for (id, _) in turns.iter().filter(|(_, turn)| turn.idle()) {
-        idle.extend(shoal_store::find_execution(db, id)?);
+        idle.extend(shoal_store::find_execution(db.state(), id)?);
     }
     Ok((turns, idle))
 }

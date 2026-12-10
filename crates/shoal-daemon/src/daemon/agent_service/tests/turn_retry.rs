@@ -258,7 +258,7 @@ async fn end_execution(manager: &Manager, id: &ExecutionId) {
     let id = id.clone();
     (manager.store)
         .write(move |db| {
-            db.execute("DELETE FROM executions WHERE id=?1", [id])?;
+            shoal_store::test_support::seeds::ended_execution(db, &id)?;
             Ok(())
         })
         .await

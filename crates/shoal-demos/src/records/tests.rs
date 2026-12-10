@@ -95,7 +95,7 @@ fn a_demo_journals_its_start_and_its_stop_when_its_execution_ends() -> anyhow::R
     super::mark_run(&tx, &execution.id)?;
     tx.commit()?;
     let tx = write_with(&mut db, tested)?;
-    tx.execute("DELETE FROM executions", [])?;
+    shoal_store::test_support::seeds::ended_execution(&tx, &execution.id)?;
     tx.commit()?;
     let tx = write_with(&mut db, tested)?;
     assert!(!super::runs_demo(&tx.state(), &execution.id));

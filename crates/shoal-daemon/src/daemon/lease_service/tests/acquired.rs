@@ -564,7 +564,7 @@ async fn releasing_an_ended_agents_leases_leaves_the_workspace_idle() {
 
     // The agent's record goes, as its end deletes it.
     let ended = manager.store.write(move |db| {
-        db.execute("DELETE FROM executions WHERE id=?1", [execution_id])?;
+        shoal_store::test_support::seeds::ended_execution(db, &execution_id)?;
         Ok(())
     });
     ended.await.unwrap();

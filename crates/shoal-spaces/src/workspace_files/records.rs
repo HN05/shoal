@@ -3,7 +3,7 @@
 //! stay.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -331,8 +331,8 @@ pub fn count(db: &Connection, space_id: &SpaceId) -> Result<usize> {
 
 /// Files whose workspace has no recorded execution, running or unresolved,
 /// and that no running chat owns. Oldest first.
-pub(super) fn idle(db: &Connection, home: &HomeKey) -> Result<Vec<AttachedFile>> {
-    let running = crate::executions::spaces_with_executions(db)?;
+pub(super) fn idle(db: &Read<'_>, home: &HomeKey) -> Result<Vec<AttachedFile>> {
+    let running = crate::executions::spaces_with_executions(db.state());
     let files: Vec<AttachedFile> = db
         .prepare(&format!(
             "SELECT {COLUMNS} FROM space_files WHERE {IN_HOME}

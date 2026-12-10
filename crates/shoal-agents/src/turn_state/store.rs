@@ -3,10 +3,7 @@
 //! and the tree's walks read, and the agents' record the rest, keyed on
 //! it. The space's turn count is a record of its own, which outlasts the
 //! state.
-use std::collections::HashSet;
-
 use anyhow::Result;
-use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
@@ -16,7 +13,7 @@ use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, Read, State, Write};
 
 use crate::kind_references::{self, OfSpace};
-use crate::state::{AgentState, ExecutionState};
+use crate::state::AgentState;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
@@ -155,50 +152,32 @@ pub(crate) fn all(state: &State) -> Vec<(SpaceId, Recorded)> {
 /// one a wrapper reports for.
 pub(crate) fn current(db: &Read<'_>, id: Option<&SpaceId>) -> Result<Vec<(SpaceId, Recorded)>> {
     let reported = all(db.state()).into_iter();
-    still_current(
-        db,
+    Ok(still_current(
+        db.state(),
         reported.filter(|(space, _)| id.is_none_or(|id| id == space)),
-    )
+    ))
 }
 
 /// The states [`current`] reads, of the spaces `among` covers.
 pub(crate) fn current_among(db: &Read<'_>, among: &Among) -> Result<Vec<(SpaceId, Recorded)>> {
     let reported = all(db.state()).into_iter();
-    still_current(
-        db,
+    Ok(still_current(
+        db.state(),
         reported.filter(|(space, _)| among.ids().contains(space)),
-    )
+    ))
 }
 
 /// Those of `reported` an agent can still be in.
 fn still_current(
-    db: &Connection,
+    state: &State,
     reported: impl Iterator<Item = (SpaceId, Recorded)>,
-) -> Result<Vec<(SpaceId, Recorded)>> {
-    let reported: Vec<_> = reported.collect();
-    let executions = (reported.iter()).filter_map(|(_, recorded)| recorded.execution.as_ref());
-    let reporting = reporting_executions(db, executions)?;
-    Ok(reported
-        .into_iter()
+) -> Vec<(SpaceId, Recorded)> {
+    (reported)
         .filter(|(_, recorded)| {
-            (recorded.execution.as_ref()).is_none_or(|execution| reporting.contains(execution))
+            (recorded.execution.as_ref())
+                .is_none_or(|execution| shoal_store::executions::connected(state, execution))
         })
-        .collect())
-}
-
-/// Those of `executions` a wrapper reports for, whose state the daemon
-/// knows.
-fn reporting_executions<'e>(
-    db: &Connection,
-    executions: impl Iterator<Item = &'e ExecutionId>,
-) -> Result<HashSet<ExecutionId>> {
-    let ids: Vec<&str> = executions.map(ExecutionId::as_str).collect();
-    let ids = serde_json::Value::from(ids).to_string();
-    let mut statement = db.prepare_cached(
-        "SELECT id FROM executions WHERE state<>?1 AND id IN (SELECT value FROM json_each(?2))",
-    )?;
-    let rows = statement.query_map(params![ExecutionState::Unknown, ids], |row| row.get(0))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+        .collect()
 }
 
 /// Record `recorded` as the space `id`'s last state.

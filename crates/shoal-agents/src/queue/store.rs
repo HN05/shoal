@@ -333,7 +333,7 @@ fn end_failed_starts(tx: &Write<'_>, workspace: &SpaceId) -> Result<()> {
 /// The starting launches whose setup failed there do not count, since the
 /// launch left waiting for that setup takes their place. Nor does an asleep
 /// agent's waiting restore, which counts as its stopped agent.
-pub fn queues_agent_in(tx: &Connection, workspace: &SpaceId) -> Result<bool> {
+pub fn queues_agent_in(tx: &Read<'_>, workspace: &SpaceId) -> Result<bool> {
     let failed_setup = setup_failed(tx, workspace)?;
     Ok(
         (agent_starts_in(tx, workspace)?.into_iter()).any(|(state, queued)| match &queued {
@@ -603,16 +603,14 @@ pub fn queued_agent(
 /// Whether `workspace`'s setup failed, or never started and runs in no
 /// execution, as when the daemon refused it, either of which a retried
 /// setup can ready.
-fn setup_failed(tx: &Connection, workspace: &SpaceId) -> Result<bool> {
+fn setup_failed(tx: &Read<'_>, workspace: &SpaceId) -> Result<bool> {
     use crate::state::WorkspaceState;
     let state = shoal_store::spaces::facts(tx, workspace)?.and_then(|space| space.state);
     Ok(match state {
         Some(WorkspaceState::Failed) => true,
-        Some(WorkspaceState::Preparing) => !shoal_store::exists(
-            tx,
-            "SELECT 1 FROM executions WHERE space_id=?1",
-            [workspace],
-        )?,
+        Some(WorkspaceState::Preparing) => {
+            shoal_store::executions::of_space(tx.state(), workspace).is_empty()
+        }
         _ => false,
     })
 }

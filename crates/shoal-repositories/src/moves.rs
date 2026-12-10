@@ -226,7 +226,9 @@ impl Repositories {
         }
         let executions = self.repository_executions(id).await?;
         let workspaces = self.repository_workspaces(id).await?;
-        let agents = self.store.read(|db| store::agent_wrappers(db)).await?;
+        let agents = (self.store)
+            .read(|db| Ok(store::agent_wrappers(db.state())))
+            .await?;
         execution_processes(&self.inventories, &executions, &workspaces, &agents).await
     }
 

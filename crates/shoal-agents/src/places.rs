@@ -2,7 +2,6 @@
 //! the places Shoal created for spaces, workspaces and chats alike, which it
 //! closes with them.
 use anyhow::Result;
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_core::sessions::OriginExt;
@@ -48,7 +47,7 @@ pub fn record_execution_place(
 ) -> Result<()> {
     crate::executions::records::update(tx, execution, |record| {
         record.origin = Some(StoredOrigin::of(&place.origin));
-    })?;
+    });
     if place.agent {
         take_over(tx, workspace, &place.origin);
     }
@@ -71,8 +70,8 @@ pub fn record_chat_place(db: &Write<'_>, chat: &SpaceId, place: &Origin) -> Resu
 /// Whether an agent of a space other than `space` is recorded at `place`,
 /// which it took over even before a record or label of the place says so;
 /// a nested command takes nothing.
-pub fn runs_elsewhere(db: &Connection, place: &Origin, space: &SpaceId) -> Result<bool> {
-    Ok((shoal_store::all_executions(db)?.iter())
+pub fn runs_elsewhere(state: &State, place: &Origin, space: &SpaceId) -> Result<bool> {
+    Ok((shoal_store::all_executions(state)?.iter())
         .filter(|execution| execution.space_id != *space && execution.agent.is_some())
         .any(|execution| {
             execution
@@ -84,13 +83,15 @@ pub fn runs_elsewhere(db: &Connection, place: &Origin, space: &SpaceId) -> Resul
 
 /// Whether an execution of any space, an agent or a command, is recorded at
 /// `place`.
-pub fn occupied(db: &Connection, place: &Origin) -> Result<bool> {
-    Ok((shoal_store::all_executions(db)?.iter()).any(|execution| {
-        execution
-            .origin
-            .as_ref()
-            .is_some_and(|at| same_place(at, place))
-    }))
+pub fn occupied(state: &State, place: &Origin) -> Result<bool> {
+    Ok(
+        (shoal_store::all_executions(state)?.iter()).any(|execution| {
+            execution
+                .origin
+                .as_ref()
+                .is_some_and(|at| same_place(at, place))
+        }),
+    )
 }
 
 /// Whether `origin` is `place`: of its host, under its ID, on its server,
@@ -156,7 +157,7 @@ impl Agents {
     pub async fn place_runs_elsewhere(&self, place: &Origin, space: &SpaceId) -> Result<bool> {
         let (place, space) = (place.clone(), space.clone());
         self.store
-            .read(move |db| runs_elsewhere(db, &place, &space))
+            .read(move |db| runs_elsewhere(db.state(), &place, &space))
             .await
     }
 

@@ -13,6 +13,7 @@ use shoal_protocol::config::modes::ModeName;
 use super::{EventItem, EventKind, journal_query, read_events};
 use crate::time::UnixTime;
 use shoal_store::log::{Query, Sequence};
+use shoal_store::{Read, State};
 
 /// How long the agents of a repository's spaces ran in one mode, none
 /// for those whose events record none.
@@ -43,7 +44,7 @@ struct Row {
 /// started counts nothing. A start without an end runs until `now` only
 /// while the store keeps its execution, so one whose end went unrecorded
 /// counts nothing.
-pub fn running_since(db: &Connection, since: UnixTime, now: UnixTime) -> Result<AgentTime> {
+pub fn running_since(db: &Read<'_>, since: UnixTime, now: UnixTime) -> Result<AgentTime> {
     let rows = rows(db, since)?;
     let mut running = running_at(db, since, rows.iter().map(|row| &row.space))?;
     let mut time = AgentTime::new();
@@ -61,7 +62,7 @@ pub fn running_since(db: &Connection, since: UnixTime, now: UnixTime) -> Result<
         }
     }
     for start in running.into_values() {
-        if runs(db, start.execution.as_ref())? {
+        if runs(db.state(), start.execution.as_ref()) {
             add(start, now);
         }
     }
@@ -90,11 +91,8 @@ fn running_at<'a>(
 
 /// Whether the store still keeps the execution `id`, which it forgets once
 /// its agent ended.
-fn runs(db: &Connection, id: Option<&ExecutionId>) -> Result<bool> {
-    let Some(id) = id else {
-        return Ok(false);
-    };
-    Ok(shoal_store::find_execution(db, id)?.is_some())
+fn runs(state: &State, id: Option<&ExecutionId>) -> bool {
+    id.is_some_and(|id| shoal_store::executions::get(state, id).is_some())
 }
 
 /// The agent events of spaces in a repository since `since`, oldest first.

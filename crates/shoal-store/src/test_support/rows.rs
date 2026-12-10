@@ -5,7 +5,7 @@ use rusqlite::{Connection, Row};
 use serde::Serialize;
 
 /// A database with the current schema holding the workspace `workspace` of
-/// the repository `repo` and that workspace's execution `execution`.
+/// the repository `repo`.
 pub fn mapped_rows() -> Result<Connection> {
     let db = super::migrated()?;
     db.execute_batch(
@@ -14,10 +14,7 @@ pub fn mapped_rows() -> Result<Connection> {
             INSERT INTO workspaces(id,path,branch,state,record,
                 base_commit,base_ref,git_dir,setup_finished,worktree_number)
                 VALUES ('workspace','/work','feature','failed','{"error":"setup error"}',
-                    'abc','refs/heads/main','/git/worktrees/worker',1,1);
-            INSERT INTO executions(id,space_id,state,record)
-                VALUES ('execution','workspace','unknown','{"wrapper":{"pid":123,"birth":"wrapper"},
-                    "child":{"pid":456,"birth":"child"},"group_id":456,"agent":"claude"}');"#,
+                    'abc','refs/heads/main','/git/worktrees/worker',1,1);"#,
     )?;
     Ok(db)
 }

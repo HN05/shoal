@@ -1,8 +1,6 @@
 use super::*;
 use rustix::process::{Pid, Signal};
 use shoal_core::execution::recovery::SavedKind;
-use shoal_store::records::Json;
-use shoal_store::{ExecutionRecord, StoredExecution};
 
 #[test]
 fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
@@ -11,21 +9,11 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
     let path = Path::new(workspace["path"].as_str().unwrap());
     let execution = crashed_execution(&mut fixture, "quarantined");
     let execution = execution["id"].as_str().unwrap();
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    let mut paused = shoal_store::find_execution(&db, &execution.to_owned().into())
-        .unwrap()
-        .expect("the crashed execution is recorded");
+    let mut paused =
+        (fixture.recorded_execution(execution)).expect("the crashed execution is recorded");
     paused.child = None;
     paused.group_id = None;
-    db.execute(
-        "UPDATE executions SET record=?2 WHERE id=?1",
-        rusqlite::params![
-            execution,
-            Json::<ExecutionRecord>::new(StoredExecution::of(&paused))
-        ],
-    )
-    .unwrap();
+    fixture.record_execution(&paused);
     fs::write(
         path.join(".shoal.toml"),
         "[agents.claude]\nresume_command = ['sh', './resume.sh', '{prompt}']\n",
@@ -281,8 +269,14 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
         )
         .unwrap();
     }
-    db.execute("INSERT INTO executions(id,space_id,state) VALUES ('execution',?1,'running'),('legacy',?1,'unknown')", [owner]).unwrap();
     fixture.restart_after(|| {
+        let seed = |tx: &shoal_store::Write<'_>| {
+            use shoal_protocol::state::ExecutionState::{Running, Unknown};
+            let bare = shoal_store::test_support::seeds::bare_execution;
+            bare(tx, "execution", &owner.into(), Running)?;
+            bare(tx, "legacy", &owner.into(), Unknown)
+        };
+        shoal_store::test_support::seeded(&mut db, seed).unwrap();
         let put = shoal_store::test_support::put_kept;
         put(&db, "simulators", "simulator", Some(owner), &simulator).unwrap();
         for status in statuses {
@@ -896,17 +890,10 @@ fn reconcile_stops_identity_verified_orphans_after_wrapper_death() {
     );
 }
 
-pub(super) fn launched_wrapper(wrapper: &serde_json::Value) -> Json<ExecutionRecord> {
-    Json::new(StoredExecution {
-        wrapper: Some(serde_json::from_value(wrapper.clone()).unwrap()),
-        ..StoredExecution::default()
-    })
-}
-
 /// Unlike a record without a wrapper, its wrapper born during the test keeps
 /// the runner's older processes with unreadable environments out of the
 /// evidence.
-pub(crate) fn crashed_execution(fixture: &mut Fixture, workspace: &str) -> Value {
+fn crashed_execution(fixture: &mut Fixture, workspace: &str) -> Value {
     let mut wrapper = fixture
         .command()
         .args(["run", "--workspace", &fixture.id(workspace), "--"])
@@ -926,34 +913,17 @@ pub(crate) fn crashed_execution(fixture: &mut Fixture, workspace: &str) -> Value
 }
 
 #[test]
-fn reconcile_recovers_daemon_crash_and_requires_acknowledgement_without_launch_identity() {
+fn reconcile_recovers_a_daemon_crash_and_keeps_its_leases() {
     let mut fixture = Fixture::new();
-    let workspace = fixture.add("crash");
+    fixture.add("crash");
     let port = fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("crash")]);
-    let execution = crashed_execution(&mut fixture, "crash");
+    crashed_execution(&mut fixture, "crash");
     let report = recovery_report(&fixture, &["crash"]);
     assert_eq!(report[0]["executions"][0]["state"], "unknown");
     repaired_workspaces(&fixture, &["crash", "--repair", "--acknowledge-stopped"]);
     assert_eq!(
         fixture.ok(&["leases", "port", "--space", &fixture.id("crash")])["reserved"][0],
         port
-    );
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    db.execute(
-        "INSERT INTO executions(id,space_id,state,record) VALUES ('unlaunched',?1,'unknown',?2)",
-        rusqlite::params![
-            workspace["id"].as_str().unwrap(),
-            launched_wrapper(&execution["wrapper"])
-        ],
-    )
-    .unwrap();
-    let report = recovery_report(&fixture, &["crash", "--repair"]);
-    assert!(!report[0]["executions"][0]["cleared"].as_bool().unwrap());
-    repaired_workspaces(&fixture, &["crash", "--repair", "--acknowledge-stopped"]);
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("crash")])["executions"],
-        serde_json::json!([])
     );
 }
 

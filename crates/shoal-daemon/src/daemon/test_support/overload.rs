@@ -244,7 +244,7 @@ pub fn wait_launched<'a>(
             let recorded = manager
                 .store
                 .write(move |db| {
-                    Ok(store::executions(db, &id)?
+                    Ok(store::executions(&db.state(), &id)?
                         .iter()
                         .filter(|record| record.group_id.is_some())
                         .count())
@@ -272,7 +272,7 @@ pub fn wait_paused<'a>(
             let paused = manager
                 .store
                 .write(move |db| {
-                    Ok(store::executions(db, &id)?
+                    Ok(store::executions(&db.state(), &id)?
                         .iter()
                         .any(|record| record.wrapper.is_some() && record.group_id.is_none()))
                 })
@@ -331,10 +331,10 @@ pub async fn record_group(
     manager
         .store
         .write(move |db| {
-            for execution in shoal_store::executions(db, &id)? {
+            for execution in shoal_store::executions(&db.state(), &id)? {
                 shoal_agents::executions::records::update(db, &execution.id, |record| {
                     record.group_id = group
-                })?;
+                });
             }
             Ok(())
         })
@@ -346,7 +346,7 @@ pub async fn record_group(
 pub async fn execution_agent(manager: &Manager, id: ExecutionId) -> Option<crate::agent::Agent> {
     manager
         .store
-        .write(move |db| crate::daemon::executions::execution_agent(db, &id))
+        .write(move |db| Ok(crate::daemon::executions::execution_agent(&db.state(), &id)))
         .await
         .unwrap()
 }

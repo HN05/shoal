@@ -6,6 +6,8 @@
 //! nothing else keeps.
 use std::{collections::HashMap, fmt::Display, time::Duration};
 
+use shoal_store::State;
+
 use crate::time::UnixTime;
 use anyhow::Result;
 use shoal_core::paths::StateFiles as _;
@@ -167,7 +169,7 @@ impl Agents {
     async fn forget_gone_upstream_limits(&self) -> Result<()> {
         let kept = self.upstream_limits.lock().unwrap().last_executions();
         let gone = (self.store)
-            .read(move |db| gone_executions(db, kept))
+            .read(move |db| Ok(gone_executions(db.state(), kept)))
             .await?;
         self.change_upstream_limits(UnixTime::now(), |limits| {
             for execution in &gone {
@@ -197,7 +199,7 @@ impl Agents {
     async fn execution_tool(&self, execution: &ExecutionId) -> Result<Option<Agent>> {
         let execution = execution.clone();
         (self.store)
-            .read(move |db| execution_agent(db, &execution))
+            .read(move |db| Ok(execution_agent(db.state(), &execution)))
             .await
     }
 
@@ -255,17 +257,10 @@ fn sends(limits: &standing::Limits, queued: &QueuedSender) -> holds::Sends {
 }
 
 /// Those of `executions` whose records are gone.
-fn gone_executions(
-    db: &rusqlite::Connection,
-    executions: Vec<ExecutionId>,
-) -> Result<Vec<ExecutionId>> {
-    let mut gone = Vec::new();
-    for execution in executions {
-        if crate::executions::records::get(db, &execution)?.is_none() {
-            gone.push(execution);
-        }
-    }
-    Ok(gone)
+fn gone_executions(state: &State, executions: Vec<ExecutionId>) -> Vec<ExecutionId> {
+    (executions.into_iter())
+        .filter(|execution| crate::executions::records::get(state, execution).is_none())
+        .collect()
 }
 
 /// A limit of `key`, by the execution whose proxy reported it, as the

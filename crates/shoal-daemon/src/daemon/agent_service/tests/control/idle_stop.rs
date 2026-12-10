@@ -1178,7 +1178,7 @@ async fn a_pr_comment_restores_an_agent_asleep_while_away_whose_wrapper_is_gone(
     let ended = execution.plan.id.clone();
     (manager.store)
         .write(move |db| {
-            db.execute("DELETE FROM executions WHERE id=?1", [ended])?;
+            shoal_store::test_support::seeds::ended_execution(db, &ended)?;
             Ok(())
         })
         .await

@@ -132,7 +132,7 @@ async fn a_disconnected_stop_leaves_an_agent_wrapper_its_process_started() -> Re
         .write(move |db| {
             shoal_agents::executions::records::update(db, &agent_id, |record| {
                 record.agent = Some("claude".into())
-            })?;
+            });
             Ok(())
         })
         .await?;
@@ -188,7 +188,7 @@ async fn disconnected_stop_saves_its_agent(policy: StopPolicy) -> Result<()> {
         .write(move |db| {
             shoal_agents::executions::records::update(db, &recorded, |record| {
                 record.agent = Some("claude".into())
-            })?;
+            });
             Ok(())
         })
         .await?;

@@ -492,7 +492,7 @@ async fn the_users_removal_takes_a_workspace_whose_setup_never_started() {
     manager
         .store
         .write(|db| {
-            db.execute("DELETE FROM executions WHERE id='setup'", [])?;
+            shoal_store::test_support::seeds::ended_execution(db, &"setup".into())?;
             Ok(())
         })
         .await

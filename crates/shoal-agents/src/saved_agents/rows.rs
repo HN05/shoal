@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::claims::ClaimId;
@@ -206,27 +206,10 @@ pub fn pausing(db: &Read<'_>) -> Result<HashMap<ExecutionId, SpaceId>> {
     let stopping: Vec<_> = (db.state().all::<SavedWorkKind>())
         .filter(|saved| saved.stage == SavedStage::Stopping)
         .collect();
-    let connected = connected_executions(db, stopping.iter().map(|saved| &saved.execution_id))?;
     Ok((stopping.into_iter())
-        .filter(|saved| connected.contains(&saved.execution_id))
+        .filter(|saved| shoal_store::executions::connected(db.state(), &saved.execution_id))
         .map(|saved| (saved.execution_id.clone(), saved.space_id.clone()))
         .collect())
-}
-
-/// Those of `executions` in a connected phase.
-fn connected_executions<'e>(
-    db: &Connection,
-    executions: impl Iterator<Item = &'e ExecutionId>,
-) -> Result<HashSet<ExecutionId>> {
-    let ids: Vec<&str> = executions.map(ExecutionId::as_str).collect();
-    let ids = serde_json::Value::from(ids).to_string();
-    let mut statement = db.prepare_cached(
-        "SELECT id FROM executions WHERE state<>?1 AND id IN (SELECT value FROM json_each(?2))",
-    )?;
-    let rows = statement.query_map(params![crate::state::ExecutionState::Unknown, ids], |row| {
-        row.get(0)
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// What the space saved: its stopped agents, then its last sessions, then

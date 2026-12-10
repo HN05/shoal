@@ -68,8 +68,7 @@ fn requested_clean(workspace: SpaceId) -> CleanRequest {
 /// status, as rows of text.
 fn operation_snapshot(db: &Read<'_>) -> Result<Vec<String>> {
     let mut rows = shoal_store::test_support::workspace_states(db)?;
-    let executions = ["SELECT id,state FROM executions"];
-    rows.extend(shoal_store::test_support::text_rows(db, &executions)?);
+    rows.extend(shoal_store::test_support::execution_states(db.state())?);
     let requests = shoal_leases::sim::recorded_clean_requests(db.state());
     rows.extend((requests.iter()).map(|request| serde_json::json!([request.status]).to_string()));
     rows.sort();
@@ -141,7 +140,7 @@ async fn failed_quarantine_rolls_back_until_a_retry_succeeds() -> Result<()> {
     store
         .write(|db| {
             db.execute_batch(
-                "CREATE TRIGGER fail_quarantine BEFORE UPDATE OF state ON executions
+                "CREATE TRIGGER fail_quarantine BEFORE INSERT ON log WHEN NEW.kind='executions'
                     BEGIN SELECT RAISE(ABORT, 'quarantine blocked'); END;",
             )?;
             Ok(())

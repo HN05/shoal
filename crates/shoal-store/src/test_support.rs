@@ -145,6 +145,19 @@ pub async fn unsynced_store_with(path: PathBuf, schemas: Schemas) -> Result<Stor
     Store::open_with(path, schemas, crate::store::Syncs::Skipped).await
 }
 
+/// Each execution's ID and state, each as `text_rows` prints a row of
+/// them.
+pub fn execution_states(state: &crate::State) -> Result<Vec<String>> {
+    (crate::executions::all(state).into_iter())
+        .map(|execution| {
+            Ok(serde_json::to_string(&[
+                execution.id.as_str(),
+                execution.state.as_str(),
+            ])?)
+        })
+        .collect()
+}
+
 /// Each workspace's ID, state and error, each as `text_rows` prints a row
 /// of them.
 pub fn workspace_states(db: &Connection) -> Result<Vec<String>> {

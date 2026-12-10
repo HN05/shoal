@@ -126,10 +126,11 @@ pub fn started(
     execution: &ExecutionId,
     session: &AgentSessionId,
 ) -> Result<()> {
-    let Some(agent) = crate::find_execution(tx, execution)?.and_then(|run| run.agent) else {
+    let state = tx.state();
+    let recorded = crate::executions::get(&state, execution);
+    let Some(agent) = recorded.and_then(|run| run.details.agent.clone()) else {
         return Ok(());
     };
-    let state = tx.state();
     let waiting = (of_space(&state, space_id).into_iter())
         .filter(|handoff| handoff.session.is_none() && handoff.to.agent == agent);
     for handoff in waiting {

@@ -145,3 +145,27 @@ fn object(text: &str) -> Result<Map<String, Value>> {
         other => bail!("a record holds {other}, not an object"),
     }
 }
+
+/// Each execution, numbered by its row's order, before core stops reading
+/// its table.
+pub(super) fn move_executions(db: &Connection) -> Result<()> {
+    let mut statement =
+        db.prepare("SELECT rowid,id,space_id,state,record FROM executions ORDER BY rowid")?;
+    let mut rows = statement.query([])?;
+    let mut last = 0;
+    while let Some(row) = rows.next()? {
+        let (number, id, space): (i64, String, String) = (row.get(0)?, row.get(1)?, row.get(2)?);
+        let mut execution = object(&row.get::<_, String>(4)?)?;
+        execution.insert("id".into(), Value::from(id.as_str()));
+        execution.insert("space_id".into(), Value::from(space.as_str()));
+        execution.insert("state".into(), Value::from(row.get::<_, String>(3)?));
+        execution.insert("number".into(), Value::from(number));
+        let space = SpaceId::from(space);
+        put_moved(db, "executions", &Key::new(id), Some(&space), &execution)?;
+        last = number;
+    }
+    if last > 0 {
+        crate::kind_ids::moved(db, "executions", last)?;
+    }
+    Ok(())
+}

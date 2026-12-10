@@ -132,11 +132,7 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
         return Ok(());
     }
     ensure!(
-        !shoal_store::exists(
-            tx,
-            "SELECT 1 FROM executions WHERE id=?1",
-            [&restore.execution],
-        )?,
+        shoal_store::executions::get(&tx.state(), &restore.execution).is_none(),
         "execution {} has not ended; stop it with shoal stop {} first",
         restore.execution,
         Selector::from(restore.target.number)
@@ -229,7 +225,7 @@ struct RequestedRestore {
 /// The restores that stopped agents of open spaces requested and whose
 /// execution has ended, which the agent queue's pass queues.
 fn requested_restores(db: &Read<'_>, records: &dyn Records) -> Result<Vec<RequestedRestore>> {
-    let recorded = recorded_executions(db)?;
+    let recorded = recorded_executions(db.state());
     let mut requested = Vec::new();
     for space in open_spaces(db, records)? {
         let requests = crate::saved_agents::rows::restore_requests(db.state(), &space.id);
@@ -291,11 +287,10 @@ fn open_spaces(db: &Read<'_>, records: &dyn Records) -> Result<Vec<Target>> {
 }
 
 /// The recorded executions, which have not ended.
-fn recorded_executions(db: &Connection) -> Result<HashSet<ExecutionId>> {
-    Ok(db
-        .prepare("SELECT id FROM executions")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+fn recorded_executions(state: &State) -> HashSet<ExecutionId> {
+    (shoal_store::executions::all(state).into_iter())
+        .map(|execution| execution.id.clone())
+        .collect()
 }
 
 /// The workspaces with a restore in the queue.
@@ -335,13 +330,13 @@ fn waiting_restores(db: &Connection) -> Result<Vec<(QueueEntryId, SpaceId, Execu
 
 /// Each restore whose waiting wrapper is gone, since its execution has
 /// ended and no wrapper can reattach to it: its space and execution.
-fn orphaned_restores(db: &Connection) -> Result<Vec<(SpaceId, ExecutionId)>> {
+fn orphaned_restores(db: &Read<'_>) -> Result<Vec<(SpaceId, ExecutionId)>> {
     let mut orphaned = Vec::new();
     for queued in restores(db)?
         .into_iter()
         .filter(|queued| queued.restore.env.is_none())
     {
-        if shoal_store::find_execution(db, &queued.execution)?.is_none() {
+        if shoal_store::executions::get(db.state(), &queued.execution).is_none() {
             orphaned.push((queued.space, queued.execution));
         }
     }
@@ -731,7 +726,7 @@ impl Agents {
         let inherited = self.config.inherited().clone();
         (self.store)
             .write(move |db| {
-                for (_, execution) in orphaned_restores(db)? {
+                for (_, execution) in orphaned_restores(&db.read())? {
                     let record = saved_record(&db.state(), &execution);
                     take_over(db, &execution, record.as_ref(), &inherited)?;
                 }

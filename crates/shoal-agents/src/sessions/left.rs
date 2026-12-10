@@ -78,7 +78,7 @@ impl Agents {
         let _closing = self.claim_place(place).await?;
         let lookup = place.clone();
         if (self.store)
-            .read(move |db| places::occupied(db, &lookup))
+            .read(move |db| places::occupied(db.state(), &lookup))
             .await?
         {
             return Ok(());

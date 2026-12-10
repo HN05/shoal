@@ -87,7 +87,8 @@ impl Agents {
             .read(|db| {
                 let mut unstarted = Vec::new();
                 for renewal in record::renewals(db.state())? {
-                    let finished = shoal_store::find_execution(db, &renewal.execution)?.is_none();
+                    let finished =
+                        shoal_store::find_execution(db.state(), &renewal.execution)?.is_none();
                     if renewal.entry.is_none() && finished {
                         unstarted.push(renewal);
                     }

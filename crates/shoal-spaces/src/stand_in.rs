@@ -579,7 +579,7 @@ impl StandIn {
         self.agents.end(execution);
         let recorded = execution.clone();
         (self.store.write(move |tx| {
-            tx.execute("DELETE FROM executions WHERE id=?1", [recorded])?;
+            shoal_store::test_support::seeds::ended_execution(tx, &recorded)?;
             Ok(())
         }))
         .await

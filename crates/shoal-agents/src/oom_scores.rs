@@ -108,7 +108,7 @@ impl Agents {
     async fn wrappers(&self) -> Result<Wrappers> {
         let executions = self
             .store
-            .read(|db| shoal_store::all_executions(db))
+            .read(|db| shoal_store::all_executions(db.state()))
             .await?;
         Ok((executions.into_iter())
             .filter_map(|execution| execution.wrapper)
@@ -143,7 +143,7 @@ impl Agents {
                 (entries.into_iter())
                     .map(|(id, reach)| {
                         let execution = match id {
-                            Some(id) => shoal_store::find_execution(db, &id)?,
+                            Some(id) => shoal_store::find_execution(db.state(), &id)?,
                             None => None,
                         };
                         Ok(Scored { execution, reach })

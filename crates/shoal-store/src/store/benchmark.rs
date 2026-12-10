@@ -1,9 +1,7 @@
 //! Opt-in storage benchmark: cargo test --release connection_setup -- --ignored --nocapture
 use super::*;
-use crate::executions::{ExecutionRecord, StoredExecution};
-use crate::records::Json;
 use crate::schema::migrate::migrate;
-use crate::{WORKSPACE_COLUMNS, executions, require_ready, workspace};
+use crate::{WORKSPACE_COLUMNS, require_ready, workspace};
 use shoal_core::outln;
 use shoal_ids::space_ids::SpaceId;
 use std::{
@@ -128,10 +126,6 @@ fn fixture(path: &std::path::Path, rows: usize) -> Result<()> {
                 row as i64 + 1
             ],
         )?;
-        tx.execute(
-            "INSERT INTO executions(id,space_id,state) VALUES (?1,?1,'running')",
-            [&id],
-        )?;
     }
     tx.commit()?;
     Ok(())
@@ -153,12 +147,6 @@ async fn inspection(backend: &Backend, metrics: &Arc<Metrics>, id: SpaceId) -> R
         })
         .await?;
     backend
-        .run(metrics.clone(), move |db| {
-            assert_eq!(executions(db, &id)?.len(), 1);
-            Ok(())
-        })
-        .await?;
-    backend
         .run(metrics.clone(), |db| {
             let count: i64 = db.query_row("SELECT count(*) FROM threads", [], |r| r.get(0))?;
             assert_eq!(count, 0);
@@ -167,23 +155,18 @@ async fn inspection(backend: &Backend, metrics: &Arc<Metrics>, id: SpaceId) -> R
         .await
 }
 
-/// Record the model the execution of space `id` runs, then clear it, each
-/// in a write of its own, as the daemon rewrites an execution's record while
-/// it runs.
+/// Rename the space `id`, then name it back, each in a write of its own,
+/// as the daemon rewrites a space's record.
 async fn recording(backend: &Backend, metrics: &Arc<Metrics>, id: SpaceId) -> Result<()> {
-    let running = StoredExecution {
-        model: Some("opus".into()),
-        ..StoredExecution::default()
-    };
-    for record in [running, StoredExecution::default()] {
-        let id = id.clone();
+    for name in ["renamed", id.as_str()] {
+        let (id, record) = (id.clone(), crate::test_support::seeds::space_record(name));
         backend
             .run(metrics.clone(), move |db| {
                 let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
                 require_ready(&tx, &id)?;
                 let updated = tx.execute(
-                    "UPDATE executions SET record=?2 WHERE id=?1",
-                    rusqlite::params![id, Json::<ExecutionRecord>::new(record)],
+                    "UPDATE spaces SET record=?2 WHERE id=?1",
+                    rusqlite::params![id, record],
                 )?;
                 assert_eq!(updated, 1);
                 tx.commit()?;

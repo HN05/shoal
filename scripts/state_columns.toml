@@ -8,6 +8,9 @@ observations = [
     # Core keeps approval requests' table, unwritten, until the floor
     # passes coordination's migration that moved its rows into records.
     "access_requests.status",
+    # Core keeps the executions table, unwritten, until the floor passes
+    # the migrations of the schemas whose rows refer to it.
+    "executions.state",
     # Core keeps the repositories' operations table, unwritten, until the
     # floor passes the repositories' migration that moved its rows into
     # records.

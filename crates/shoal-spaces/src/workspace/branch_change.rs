@@ -111,10 +111,10 @@ impl Spaces {
                 store::require_ready(tx, &workspace.id)?;
                 ensure!(
                     (records.executions().other_executions(
-                        &tx.read(),
+                        &tx.state(),
                         Some(&workspace.id),
                         caller_execution.as_ref()
-                    )?)
+                    ))
                     .is_empty(),
                     "workspace has other active or unknown executions; stop them before changing its branch"
                 );
@@ -172,10 +172,10 @@ impl Spaces {
             .write(move |tx| {
                 ensure!(
                     (records.executions().other_executions(
-                        &tx.read(),
+                        &tx.state(),
                         Some(&id),
                         caller_execution.as_ref()
-                    )?)
+                    ))
                     .is_empty(),
                     "workspace has other active or unknown executions; stop them before changing its branch"
                 );

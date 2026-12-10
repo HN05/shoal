@@ -418,7 +418,7 @@ impl Agents {
     pub async fn record_agent_interaction(&self, execution: &ExecutionId) {
         let id = execution.to_owned();
         let recorded = self.store.write(move |tx| {
-            let Some(execution) = shoal_store::find_execution(tx, &id)? else {
+            let Some(execution) = shoal_store::find_execution(&tx.state(), &id)? else {
                 return Ok(());
             };
             interact(tx, &execution.space_id, UnixTime::now());

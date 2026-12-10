@@ -80,15 +80,13 @@ fn persisted_slots(db: &shoal_store::Read<'_>, records: &dyn Records) -> Result<
         }
     }
     let jobs = records.jobs().recorded_job_workspaces(db.state());
-    let mut unknown: Vec<UnknownExecution> = db
-        .prepare("SELECT id,space_id FROM executions WHERE state=?1")?
-        .query_map([ExecutionState::Unknown], |row| {
-            Ok(UnknownExecution {
-                id: row.get("id")?,
-                space: row.get("space_id")?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
+    let mut unknown: Vec<UnknownExecution> = (shoal_store::executions::all(db.state()).into_iter())
+        .filter(|execution| execution.state == ExecutionState::Unknown)
+        .map(|execution| UnknownExecution {
+            id: execution.id.clone(),
+            space: execution.space_id.clone(),
+        })
+        .collect();
     // A CI job's runner holds no agent's slot.
     unknown.retain(|execution| !jobs.contains(&execution.space));
     let starting = db

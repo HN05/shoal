@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn workspace_rename_cli_infers_context_and_enforces_execution_scope() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     let workspace = fixture.add("original");
     fixture.add("other");
     let path = Path::new(workspace["path"].as_str().unwrap());
@@ -79,21 +79,17 @@ fn workspace_rename_cli_infers_context_and_enforces_execution_scope() {
         let error: Value = serde_json::from_slice(&output.stderr).unwrap();
         assert_eq!(error["error"]["code"], code, "{args:?}: {error}");
     }
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    db.execute(
-        "INSERT INTO executions(id,space_id,state) VALUES ('unknown',?1,'unknown')",
-        [workspace["id"].as_str().unwrap()],
-    )
-    .unwrap();
+    let mut unknown =
+        shoal_protocol::test_support::execution("unknown", workspace["id"].as_str().unwrap());
+    unknown.state = shoal_protocol::state::ExecutionState::Unknown;
+    fixture.record_execution(&unknown);
     let denied = fixture.rename_branch("original", "blocked");
     assert_eq!(denied["type"], "error");
     assert_eq!(
         fixture.ok(&["status", &fixture.id("original")])["workspace"]["branch"],
         "explicit"
     );
-    db.execute("DELETE FROM executions WHERE id='unknown'", [])
-        .unwrap();
+    fixture.forget_execution("unknown");
     let output = fixture.run(&[
         "run",
         "--workspace",
@@ -367,18 +363,20 @@ fn work_rename_finishes_an_interrupted_rename() {
         if git_branch != "original" {
             git(path, &["branch", "-m", git_branch]);
         }
-        db.execute(
-            "INSERT INTO executions(id,space_id,state) VALUES ('leftover',?1,'unknown')",
-            [id],
-        )
-        .unwrap();
-        fixture.restart_after(|| interrupted_rename(&db, id));
+        let mut leftover = shoal_protocol::test_support::execution("leftover", id);
+        leftover.state = shoal_protocol::state::ExecutionState::Unknown;
+        fixture.restart_after(|| {
+            let seed = |tx: &shoal_store::Write<'_>| {
+                shoal_store::test_support::seeds::execution(tx, &leftover)
+            };
+            shoal_store::test_support::seeded(&mut db, seed).unwrap();
+            interrupted_rename(&db, id);
+        });
         assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
         let refused = fixture.run(&["branch", "rename", id, requested]);
         assert!(!refused.status.success());
         assert_eq!(fixture.ok(&["status", id])["workspace"]["state"], "failed");
-        db.execute("DELETE FROM executions WHERE id='leftover'", [])
-            .unwrap();
+        fixture.forget_execution("leftover");
         let renamed = fixture.ok(&["branch", "rename", id, requested]);
         assert_eq!(renamed["branch"], "new/topic");
         assert_eq!(renamed["state"], "ready");

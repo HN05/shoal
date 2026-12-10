@@ -2086,7 +2086,7 @@ async fn a_runner_gone_while_the_daemon_was_away_gives_its_job_up_once_nothing_o
                 record.group_id = Some(child.pid);
                 record.wrapper = Some(wrapper);
                 record.child = Some(child);
-            })?;
+            });
             Ok(())
         })
     };

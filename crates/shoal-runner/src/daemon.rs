@@ -1,7 +1,7 @@
 //! What the triggers and the runner need of the rest of the daemon, one
 //! interface per capability of the subsystem that provides it.
 use shoal_protocol::agent_ends::EndCause;
-use shoal_store::Write;
+use shoal_store::{State, Write};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -491,5 +491,5 @@ pub trait QueueRecords: Send + Sync {
 pub trait ExecutionRecords: Send + Sync {
     /// The executions the daemon records, running or awaiting
     /// reattachment.
-    fn recorded_executions(&self, db: &Connection) -> Result<RecordedExecutions>;
+    fn recorded_executions(&self, state: &State) -> RecordedExecutions;
 }
