@@ -3744,6 +3744,7 @@ name = "shoal-agents"
 version = "0.27.4"
 dependencies = [
  "anyhow",
+ "backon",
  "futures-util",
  "proptest",
  "rusqlite",
@@ -3759,6 +3760,7 @@ dependencies = [
  "shoal-protocol",
  "shoal-proxy",
  "shoal-refs",
+ "shoal-retry",
  "shoal-schedule",
  "shoal-selectors",
  "shoal-states",
@@ -4138,12 +4140,14 @@ name = "shoal-http"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "backon",
  "futures-util",
  "http",
  "hyper-util",
  "reqwest",
  "rustls",
  "rustls-platform-verifier",
+ "shoal-retry",
  "shoal-time",
  "tokio",
  "url",
@@ -4331,6 +4335,7 @@ name = "shoal-proxy"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "backon",
  "bytes",
  "futures-util",
  "http-body-util",
@@ -4339,6 +4344,7 @@ dependencies = [
  "hyper-util",
  "serde",
  "serde_json",
+ "shoal-retry",
  "shoal-time",
  "tokio",
 ]

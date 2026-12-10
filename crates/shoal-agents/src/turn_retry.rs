@@ -12,6 +12,7 @@ use std::{
 };
 
 use anyhow::Result;
+use backon::ExponentialBuilder;
 use shoal_daemon_base::signals::Wake;
 
 use rusqlite::Connection;
@@ -70,12 +71,8 @@ impl OfExecution for StoredReset {
     }
 }
 
-/// The wait before the first attempt, doubling for each later one.
-const FIRST_DELAY_SECS: u64 = 30;
-/// The longest wait before an attempt.
-const MAX_DELAY_SECS: u64 = 15 * 60;
-/// Usage limits may last a week, so keep checking at roughly hourly intervals.
-const RATE_LIMIT_MAX_DELAY_SECS: u64 = 60 * 60;
+/// The wait before the first attempt.
+const FIRST_DELAY: Duration = Duration::from_secs(30);
 /// How far each wait is spread, as a fraction either way, so agents that
 /// failed together do not all retry at once.
 const JITTER: f64 = 0.2;
@@ -109,15 +106,23 @@ pub(crate) fn follow_state(db: &Write<'_>, space_id: &SpaceId, state: AgentState
     store::delete(db, space_id, Some(delivered))
 }
 
+/// The waits before the attempts for `failure`, which [`delay`] spreads.
+/// Usage limits may last a week, so their attempts go on roughly hourly.
+fn retry_delays(failure: TurnFailure) -> ExponentialBuilder {
+    let longest = match failure {
+        TurnFailure::RateLimited => Duration::from_secs(60 * 60),
+        _ => Duration::from_secs(15 * 60),
+    };
+    ExponentialBuilder::new()
+        .with_min_delay(FIRST_DELAY)
+        .with_max_delay(longest)
+}
+
 /// The wait before `attempt` for `failure`, spread by `spread` in `[0, 1)`.
 fn delay(failure: TurnFailure, attempt: u32, spread: f64) -> Duration {
-    let maximum = match failure {
-        TurnFailure::RateLimited => RATE_LIMIT_MAX_DELAY_SECS,
-        _ => MAX_DELAY_SECS,
-    };
-    let doublings = attempt.saturating_sub(1).min(16);
-    let base = FIRST_DELAY_SECS.saturating_mul(1 << doublings).min(maximum);
-    Duration::from_secs((base as f64 * (1.0 - JITTER + 2.0 * JITTER * spread)).round() as u64)
+    let base = shoal_retry::delay_before(retry_delays(failure), attempt);
+    let spread = 1.0 - JITTER + 2.0 * JITTER * spread;
+    Duration::from_secs((base.as_secs_f64() * spread).round() as u64)
 }
 
 /// A random spread in `[0, 1)`.
@@ -536,7 +541,7 @@ impl Agents {
             Ok(follow_ups) => self.follow_up(follow_ups),
             Err(error) => {
                 log!("turn retry for {space_id} not delivered: {error:#}");
-                let due_at = now + Duration::from_secs(FIRST_DELAY_SECS);
+                let due_at = now + FIRST_DELAY;
                 (self.store)
                     .write(move |tx| postpone(tx, &space_id, due_at))
                     .await?;
@@ -561,7 +566,7 @@ pub async fn run(agents: Arc<Agents>) {
             Ok(None) => IDLE_RECHECK,
             Err(error) => {
                 log!("turn retries: {error:#}");
-                Duration::from_secs(FIRST_DELAY_SECS)
+                FIRST_DELAY
             }
         };
         tokio::select! {

@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use backon::ExponentialBuilder;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::{
@@ -134,8 +135,9 @@ impl FakeUpstream {
 
 /// Waits short enough for a test, with a budget no test reaches.
 const RETRYING: retry::Policy = retry::Policy {
-    first_wait: Duration::from_millis(10),
-    max_wait: Duration::from_millis(40),
+    waits: ExponentialBuilder::new()
+        .with_min_delay(Duration::from_millis(10))
+        .with_max_delay(Duration::from_millis(40)),
     budget: Duration::from_secs(60),
 };
 
@@ -303,13 +305,13 @@ async fn transient_failures_are_retried_until_the_upstream_recovers() {
             Event::Retrying {
                 failure: Failure::Overloaded,
                 attempt: 1,
-                wait: RETRYING.first_wait,
+                wait: RETRYING.backoff(1),
                 requested: messages(),
             },
             Event::Retrying {
                 failure: Failure::RateLimited,
                 attempt: 2,
-                wait: RETRYING.first_wait * 2,
+                wait: RETRYING.backoff(2),
                 requested: messages(),
             },
             Event::Answered(messages()),
@@ -432,7 +434,7 @@ async fn an_overload_before_any_content_is_retried_unseen() {
             Event::Retrying {
                 failure: Failure::Overloaded,
                 attempt: 1,
-                wait: RETRYING.first_wait,
+                wait: RETRYING.backoff(1),
                 requested: messages(),
             },
             Event::Answered(messages()),

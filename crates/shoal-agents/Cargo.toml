@@ -18,6 +18,7 @@ test-support = ["dep:rustix", "shoal-store/test-support"]
 
 [dependencies]
 anyhow.workspace = true
+backon.workspace = true
 futures-util.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
 # The test executions end their process groups.
@@ -33,6 +34,7 @@ shoal-interface-derive.workspace = true
 shoal-proxy.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs = { workspace = true, features = ["rusqlite"] }
+shoal-retry.workspace = true
 shoal-schedule.workspace = true
 shoal-selectors.workspace = true
 shoal-states = { workspace = true, features = ["rusqlite"] }

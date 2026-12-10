@@ -479,7 +479,7 @@ async fn a_postponed_delivery_keeps_a_reset_recorded_after_it_failed() -> Result
             )?;
             // The reset lands between the failed delivery and its postponement.
             let _held = record_reset(tx, &execution, Some(reset))?;
-            postpone(tx, &id, failed_at + secs(FIRST_DELAY_SECS))?;
+            postpone(tx, &id, failed_at + FIRST_DELAY)?;
             Ok::<_, anyhow::Error>(get(tx, &id)?.context("held retry")?.due_at)
         })
         .await?;

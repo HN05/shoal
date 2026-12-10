@@ -1,6 +1,7 @@
 //! Which upstream failures the proxy retries, and how long it waits.
 use std::{str::FromStr, sync::Mutex, time::Duration};
 
+use backon::ExponentialBuilder;
 use hyper::{HeaderMap, StatusCode};
 use shoal_time::UnixTime;
 use std::sync::Arc;
@@ -63,12 +64,10 @@ impl Failure {
 }
 
 /// How long the proxy waits between attempts and retries one outage.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Policy {
-    /// The first wait after a failed attempt, doubling for each later one.
-    pub first_wait: Duration,
-    /// The longest wait between attempts.
-    pub max_wait: Duration,
+    /// The waits after failed attempts.
+    pub waits: ExponentialBuilder,
     /// How long the proxy retries through one outage before it passes
     /// failures on to the agent, until a request succeeds again.
     pub budget: Duration,
@@ -76,16 +75,16 @@ pub(crate) struct Policy {
 
 /// The policy every proxy runs with; it has no options.
 pub(crate) const POLICY: Policy = Policy {
-    first_wait: Duration::from_secs(1),
-    max_wait: Duration::from_secs(30),
+    waits: ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(1))
+        .with_max_delay(Duration::from_secs(30)),
     budget: Duration::from_secs(5 * 60),
 };
 
 impl Policy {
-    fn backoff(&self, attempt: u32) -> Duration {
-        self.first_wait
-            .saturating_mul(1 << attempt.saturating_sub(1).min(16))
-            .min(self.max_wait)
+    /// The wait after the failed attempt `attempt`, counting from 1.
+    pub(crate) fn backoff(&self, attempt: u32) -> Duration {
+        shoal_retry::delay_before(self.waits, attempt)
     }
 }
 

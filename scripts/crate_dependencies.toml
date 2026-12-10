@@ -38,6 +38,7 @@ dependencies = [
     "shoal-protocol",
     "shoal-proxy",
     "shoal-refs",
+    "shoal-retry",
     "shoal-schedule",
     "shoal-selectors",
     "shoal-states",
@@ -211,7 +212,7 @@ dependencies = [
 ]
 
 [shoal-http]
-dependencies = ["shoal-time"]
+dependencies = ["shoal-retry", "shoal-time"]
 
 [shoal-hub]
 dependencies = [
@@ -282,7 +283,7 @@ dependencies = [
 ]
 
 [shoal-proxy]
-dependencies = ["shoal-time"]
+dependencies = ["shoal-retry", "shoal-time"]
 
 [shoal-refs]
 dependencies = []

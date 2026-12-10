@@ -7,12 +7,16 @@ use std::{
     time::Duration,
 };
 
+use backon::ExponentialBuilder;
 use shoal_time::UnixTime;
 use tokio::time::Instant;
 
-/// The hold after the first failure, doubled after each further one.
-const FIRST_HOLD: Duration = Duration::from_secs(30);
-const LONGEST_HOLD: Duration = Duration::from_secs(5 * 60);
+/// How long a host is held after each failure in a row.
+fn hold_lengths() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(30))
+        .with_max_delay(Duration::from_secs(5 * 60))
+}
 
 /// The hosts on hold, which every account's requests share, since the
 /// network fails alike for all of them.
@@ -28,10 +32,29 @@ struct State {
 
 struct Hold {
     until: Instant,
-    /// How long the hold lasted, which the next failure doubles.
-    length: Duration,
+    /// The failures in a row that put the host on hold.
+    failures: u32,
     /// The request that checks the host after the hold, while one does.
     probe: Option<Probe>,
+}
+
+impl Hold {
+    /// The hold that `failures` in a row, the last at `now`, start.
+    fn after(failures: u32, now: Instant) -> Self {
+        let hold = Self {
+            until: now,
+            failures,
+            probe: None,
+        };
+        Self {
+            until: now + hold.length(),
+            ..hold
+        }
+    }
+
+    fn length(&self) -> Duration {
+        shoal_retry::delay_before(hold_lengths(), self.failures)
+    }
 }
 
 struct Probe {
@@ -129,16 +152,12 @@ impl Admission {
     pub(crate) fn unreached(self, now: Instant) {
         let mut state = self.holds.lock();
         let holds = &mut state.hosts;
-        let length = match holds.get(&self.host) {
+        let failures = match holds.get(&self.host) {
             Some(hold) if !self.checks(hold) && now < hold.until => return,
-            Some(hold) => (hold.length * 2).min(LONGEST_HOLD),
-            None => FIRST_HOLD,
+            Some(hold) => hold.failures.saturating_add(1),
+            None => 1,
         };
-        let hold = Hold {
-            until: now + length,
-            length,
-            probe: None,
-        };
+        let hold = Hold::after(failures, now);
         holds.insert(self.host.clone(), hold);
     }
 }

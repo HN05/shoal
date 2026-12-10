@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use anyhow::Result;
+use backon::ExponentialBuilder;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
@@ -60,14 +61,19 @@ impl OomKills {
 }
 
 /// How long the restore after the `kills`th kill waits: none after the
-/// first, then 5, 10, 20 and 40 minutes, and 2 hours from then on.
+/// first, then the delays of [`restore_delays`].
 fn backoff(kills: u32) -> Duration {
-    const FIRST: Duration = Duration::from_secs(5 * 60);
-    const LONGEST: Duration = Duration::from_secs(2 * 60 * 60);
     match kills {
         0 | 1 => Duration::ZERO,
-        kills => FIRST.saturating_mul(1 << (kills - 2).min(5)).min(LONGEST),
+        kills => shoal_retry::delay_before(restore_delays(), kills - 1),
     }
+}
+
+/// The waits before restoring an agent that the OOM killer kept killing.
+fn restore_delays() -> ExponentialBuilder {
+    ExponentialBuilder::new()
+        .with_min_delay(Duration::from_secs(5 * 60))
+        .with_max_delay(Duration::from_secs(2 * 60 * 60))
 }
 
 shoal_store::stored_record! {

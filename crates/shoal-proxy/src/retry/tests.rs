@@ -20,13 +20,13 @@ fn waits_double_from_a_second_to_half_a_minute() {
         .map(|attempt| POLICY.backoff(attempt).as_secs())
         .collect();
     assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30]);
-    assert_eq!(POLICY.backoff(u32::MAX), POLICY.max_wait);
+    assert_eq!(POLICY.backoff(u32::MAX).as_secs(), 30);
 }
 
 #[tokio::test(start_paused = true)]
 async fn an_outage_is_retried_for_its_budget_until_a_request_succeeds() {
     let outage = Outage::new(POLICY, Arc::new(crate::clock::Tokio::new()));
-    assert_eq!(outage.next_wait(1, None), Some(POLICY.first_wait));
+    assert_eq!(outage.next_wait(1, None), Some(POLICY.backoff(1)));
     // The upstream's own wait wins, but not past the budget.
     let asked = Some(Duration::from_secs(90));
     assert_eq!(outage.next_wait(2, asked), asked);
@@ -40,7 +40,7 @@ async fn an_outage_is_retried_for_its_budget_until_a_request_succeeds() {
     assert_eq!(outage.bound(), Bound::GivenUp);
     outage.ended();
     assert_eq!(outage.bound(), Bound::Unbounded);
-    assert_eq!(outage.next_wait(1, None), Some(POLICY.first_wait));
+    assert_eq!(outage.next_wait(1, None), Some(POLICY.backoff(1)));
 }
 
 #[test]
@@ -82,9 +82,9 @@ fn a_failure_read_before_the_outage_started_does_not_break_it() {
         POLICY,
         Arc::new(Backwards(Mutex::new(Duration::from_secs(60)))),
     );
-    assert_eq!(outage.next_wait(1, None), Some(POLICY.first_wait));
+    assert_eq!(outage.next_wait(1, None), Some(POLICY.backoff(1)));
     // Earlier than the recorded start: the outage keeps its budget.
-    assert_eq!(outage.next_wait(2, None), Some(POLICY.first_wait * 2));
+    assert_eq!(outage.next_wait(2, None), Some(POLICY.backoff(2)));
     assert_eq!(outage.bound(), Bound::Within(POLICY.budget));
 }
 

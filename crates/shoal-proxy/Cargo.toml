@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+backon.workspace = true
 bytes = "1"
 futures-util.workspace = true
 http-body-util = "0.1"
@@ -20,6 +21,7 @@ hyper-rustls = { version = "0.27", default-features = false, features = ["http1"
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 serde.workspace = true
 serde_json.workspace = true
+shoal-retry.workspace = true
 shoal-time.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
 
