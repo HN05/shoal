@@ -263,7 +263,11 @@ cluster's nodes.
 Each pass predicts when each running build ends: its start plus its expected
 duration, its pauses left out. Its end frees what it holds in RAM and has yet
 to use, less the part of its margin that swap on disk held, since [the
-reserve](#the-reserve) then needs that swap no more. An agent holds its memory
+reserve](#the-reserve) then needs that swap no more. Only a scope's or the
+work slice's reading shows what a build holds in RAM. A process tree's sum
+counts a shared page once per process, and on macOS pages out of RAM too, so
+the end of a build read that way, or of a job outside the work slice, counts
+only what it has yet to use, and its booking errs late. An agent holds its memory
 without end, and memory outside Shoal holds what it reads now.
 
 The highest-ranked build that waits for memory, the head, books the earliest

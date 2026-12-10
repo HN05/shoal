@@ -55,7 +55,9 @@ impl Running {
     }
 
     /// The running CI job of `activity`, none for other work, where a job
-    /// without an estimate counts at an agent's start, `agent`.
+    /// without an estimate counts at an agent's start, `agent`. A job whose
+    /// swap nothing reads frees only what it has yet to use: what it holds
+    /// may be out of RAM.
     pub fn job(activity: &Activity, agent: u64) -> Option<Self> {
         let Activity::Job {
             age,
@@ -67,7 +69,8 @@ impl Running {
             return None;
         };
         let expected = cost.memory().unwrap_or(agent);
-        let holds = in_ram(expected, memory.unwrap_or(0), swapped);
+        let using = memory.unwrap_or(0);
+        let holds = in_ram(expected, using, swapped.unwrap_or(using));
         let runs_for = cost.estimate.and_then(|estimate| estimate.runs_for());
         let margin =
             (cost.estimate.and_then(|estimate| estimate.margin)).map_or(0, |margin| margin.memory);

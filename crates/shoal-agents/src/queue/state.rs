@@ -99,7 +99,8 @@ struct OneShot {
     /// Where it stands toward a pause for higher-ranked work.
     pause_state: PauseState,
     /// What it holds in swap, which `using` counts while it runs and
-    /// leaves out while it is paused.
+    /// leaves out while it is paused; all of `using` where a process tree's
+    /// sum reads it, which shows none of it in RAM.
     swapped: u64,
     /// How long each of its ended pauses lasted.
     pauses: Vec<Duration>,
@@ -347,7 +348,9 @@ pub struct RunningMeasured {
     pub expected: u64,
     /// What its estimate adds for how far its predictions miss, in bytes.
     pub margin: u64,
-    /// The memory, in bytes, of what it holds that is in swap.
+    /// The memory, in bytes, of what it holds that its reading does not
+    /// show in RAM: what it holds in swap, or all of it where a process
+    /// tree's sum reads it.
     pub swapped: u64,
     /// Where it stands toward a pause for higher-ranked work.
     pub pause: PauseState,
@@ -1132,7 +1135,7 @@ impl OneShotAdmission<'_> {
     }
 
     /// Record that the run holds `memory` bytes now, and `swapped` bytes
-    /// in swap while paused.
+    /// of it its reading does not show in RAM.
     pub fn using(&self, memory: u64, swapped: u64) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {

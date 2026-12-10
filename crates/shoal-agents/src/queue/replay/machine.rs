@@ -186,7 +186,7 @@ impl Work {
                 age,
                 cost: self.job_cost(),
                 memory: Some(arrival.peak),
-                swapped: 0,
+                swapped: Some(0),
             },
             WaitKind::Command | WaitKind::SeedBuild => Activity::Measured {
                 expected: self.estimate,

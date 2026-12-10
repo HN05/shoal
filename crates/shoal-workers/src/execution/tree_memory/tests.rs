@@ -9,8 +9,8 @@ fn write_kills(group: &Path, kills: u64) {
 async fn a_command_counts_the_kills_in_its_control_group_while_it_ran() {
     let group = tempfile::tempdir().unwrap();
     write_kills(group.path(), 2);
-    let (using, _) = watch::channel(0);
-    let watch = Watch::start_in(std::process::id(), Some(group.path().to_owned()), using);
+    let usage = (watch::channel(0).0, watch::channel(0).0);
+    let watch = Watch::start_in(std::process::id(), Some(group.path().to_owned()), usage);
     write_kills(group.path(), 3);
     assert_eq!(watch.finish().oom_kills, 1);
 }
@@ -18,8 +18,8 @@ async fn a_command_counts_the_kills_in_its_control_group_while_it_ran() {
 #[tokio::test]
 async fn a_command_in_no_readable_control_group_counts_no_kills() {
     let group = tempfile::tempdir().unwrap();
-    let (using, _) = watch::channel(0);
-    let watch = Watch::start_in(std::process::id(), Some(group.path().to_owned()), using);
+    let usage = (watch::channel(0).0, watch::channel(0).0);
+    let watch = Watch::start_in(std::process::id(), Some(group.path().to_owned()), usage);
     write_kills(group.path(), 3);
     assert_eq!(watch.finish().oom_kills, 0);
 }

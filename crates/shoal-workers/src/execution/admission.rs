@@ -191,6 +191,12 @@ impl Admission {
         self.0.using.clone()
     }
 
+    /// Where the reads of a run in no scope report what of its usage they
+    /// cannot show in RAM, which a scope's reads report as its swap.
+    pub(super) fn swap_usage(&self) -> watch::Sender<u64> {
+        self.0.swapped.clone()
+    }
+
     /// What tells the run's supervision that protection stopped it.
     pub(super) fn stops(&self) -> watch::Receiver<Option<String>> {
         self.0.stopped.subscribe()

@@ -165,7 +165,7 @@ fn a_build_s_end_frees_only_what_it_holds_in_ram() {
         age: MINUTE,
         cost: crate::capacity::JobCost::counted_at(8 * GIB),
         memory: Some(8 * GIB),
-        swapped: 4 * GIB,
+        swapped: Some(4 * GIB),
     };
     let running = Running::job(&job, 2 * GIB).map(|run| Running {
         ends_in: Some(5 * MINUTE),
@@ -212,4 +212,44 @@ fn builds_that_end_together_free_their_memory_together() {
         }
     );
     assert_eq!(booking.passes(3 * GIB, None), None);
+}
+
+#[test]
+fn a_command_s_end_frees_only_what_it_holds_in_ram() {
+    // A command reports what of what it holds its reading does not show
+    // in RAM: its scope's swap, or all of it where its process tree's sum
+    // reads it.
+    let run = RunningMeasured {
+        id: "command".into(),
+        repository: "repo".into(),
+        space: None,
+        running_for: MINUTE,
+        active: MINUTE,
+        runs_for: Some(5 * MINUTE),
+        using: 8 * GIB,
+        expected: 8 * GIB,
+        margin: 0,
+        swapped: 4 * GIB,
+        pause: PauseState::Running,
+        backfilled: false,
+    };
+
+    let running = Running::command(&run);
+
+    assert_eq!(running.map(|running| running.holds), Some(4 * GIB));
+}
+
+#[test]
+fn a_job_whose_swap_nothing_reads_frees_only_what_it_has_yet_to_use() {
+    // Outside a slice, as on macOS, what a job holds may be out of RAM.
+    let job = Activity::Job {
+        age: MINUTE,
+        cost: crate::capacity::JobCost::counted_at(8 * GIB),
+        memory: Some(6 * GIB),
+        swapped: None,
+    };
+
+    let running = Running::job(&job, 2 * GIB);
+
+    assert_eq!(running.map(|running| running.holds), Some(2 * GIB));
 }

@@ -13,6 +13,10 @@ use shoal_core::process::{control_group, oom, usage::tree_memory};
 use shoal_protocol::protocol::ScopeMemory;
 use tokio::sync::watch;
 
+/// Where a tree's reads report what it holds, and what of that they cannot
+/// show in RAM.
+pub(super) type Usage = (watch::Sender<u64>, watch::Sender<u64>);
+
 /// How often the command's tree is read.
 const INTERVAL: Duration = Duration::from_secs(1);
 
@@ -35,14 +39,16 @@ impl Drop for Watch {
 
 impl Watch {
     /// Read the tree of the command `pid`, telling `using` what it holds
-    /// after each read.
-    pub(super) fn start(pid: u32, using: watch::Sender<u64>) -> Self {
+    /// after each read, and `unproven` that none of it is shown in RAM: a
+    /// tree's sum counts a shared page once per process, and on macOS
+    /// pages out of RAM too.
+    pub(super) fn start(pid: u32, using: Usage) -> Self {
         let group = oom::group_of(pid).ok().flatten();
         Self::start_in(pid, group, using)
     }
 
     /// [`Self::start`] for the command `pid` in the control group `group`.
-    fn start_in(pid: u32, group: Option<PathBuf>, using: watch::Sender<u64>) -> Self {
+    fn start_in(pid: u32, group: Option<PathBuf>, (using, unproven): Usage) -> Self {
         let kills = group.and_then(|group| {
             let before = oom_kills(&group)?;
             Some((group, before))
@@ -59,6 +65,7 @@ impl Watch {
                 };
                 let mut peak = reading.lock().expect("tree reads do not panic");
                 *peak = (*peak).max(memory);
+                unproven.send_replace(memory);
                 using.send_replace(memory);
             }
         });
