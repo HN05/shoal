@@ -121,9 +121,9 @@ fn stays_behind(start: &QueuedStart) -> Option<&'static str> {
 }
 
 /// The launch the record of `space` keeps, as [`kept`] says.
-pub fn read(db: &rusqlite::Connection, space: &SpaceId) -> Result<Option<KeptLaunch>> {
+pub fn read(db: &shoal_store::Read<'_>, space: &SpaceId) -> Result<Option<KeptLaunch>> {
     let waiting = super::store::waiting_launch(db, space)?;
-    let failed = super::failures::failed_launch_of_space(db, space)?;
+    let failed = super::failures::failed_launch_of_space(db.state(), space)?;
     Ok(kept(waiting, failed))
 }
 

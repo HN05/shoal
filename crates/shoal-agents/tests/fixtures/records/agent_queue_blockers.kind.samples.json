@@ -1,0 +1,38 @@
+[
+  {
+    "entry_id": "entry-0",
+    "kind": "space",
+    "number": 1,
+    "target": "space-0"
+  },
+  {
+    "entry_id": "entry-0",
+    "kind": "launch",
+    "number": 2,
+    "target": "entry-1"
+  },
+  {
+    "entry_id": "entry-0",
+    "kind": "issue",
+    "number": 3,
+    "target": "https://forge.example/o/r/issues/1"
+  },
+  {
+    "entry_id": "entry-1",
+    "kind": "pr",
+    "number": 4,
+    "target": "https://forge.example/o/r/pulls/2"
+  },
+  {
+    "entry_id": "entry-1",
+    "kind": "ci_run",
+    "number": 5,
+    "target": "https://forge.example/o/r/actions/runs/3"
+  },
+  {
+    "entry_id": "entry-1",
+    "kind": "setup",
+    "number": 6,
+    "target": "space-1"
+  }
+]

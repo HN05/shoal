@@ -1,0 +1,112 @@
+[
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "env": {
+      "TERM": "xterm"
+    },
+    "error": "its space left this machine, where shoal resume queues it again",
+    "failed_at": 1795721040,
+    "id": "failed-0",
+    "issue_labels": [
+      "bug",
+      "area/daemon"
+    ],
+    "issue_title": "Fix the login",
+    "mode": "worker",
+    "name": "fix-login",
+    "narrowing": {
+      "merge": "gate",
+      "push": "propose"
+    },
+    "plan": {
+      "launch": {
+        "args": [
+          "--fast"
+        ],
+        "env": {
+          "TERM": "xterm"
+        },
+        "fork": "parent-session",
+        "here": true,
+        "issue": "https://forge.example/team/repo/issues/7",
+        "model": {
+          "effort": "high",
+          "model": "opus"
+        },
+        "now": true,
+        "prompt": "Fix the login",
+        "replace": true,
+        "run": "https://forge.example/team/repo/actions/runs/3"
+      },
+      "pr": "12"
+    },
+    "priority": 80,
+    "repository_id": "app",
+    "scope": "coordinator",
+    "set_aside": "left",
+    "source": {
+      "kind": "trigger",
+      "name": "nightly"
+    },
+    "space_id": "chat-0"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "env": {},
+    "error": "setup failed",
+    "failed_at": 1795721040,
+    "id": "failed-1",
+    "issue_labels": [],
+    "name": "fix-login",
+    "narrowing": {
+      "control_any_space": "propose"
+    },
+    "plan": {
+      "launch": {
+        "model": {
+          "model": "sonnet"
+        }
+      }
+    },
+    "source": {
+      "kind": "manual"
+    },
+    "space_id": "chat-1"
+  },
+  {
+    "agent": "claude",
+    "blockers": [
+      "https://forge.example/team/repo/pulls/4"
+    ],
+    "created_at": 1795721037,
+    "env": {},
+    "error": "it waits for the resume of its restored space's agents",
+    "failed_at": 1795721040,
+    "id": "failed-2",
+    "name": "fix-login",
+    "plan": {
+      "launch": {
+        "model": {
+          "effort": "low"
+        }
+      }
+    },
+    "set_aside": "restored",
+    "space_id": "chat-2"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "env": {},
+    "error": "setup failed",
+    "failed_at": 1795721040,
+    "id": "failed-3",
+    "name": "fix-login",
+    "plan": {
+      "launch": {}
+    },
+    "space_id": "chat-3"
+  }
+]

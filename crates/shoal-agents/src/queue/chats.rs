@@ -43,8 +43,8 @@ impl Agents {
                     ],
                 )?;
                 if attached == 1 {
-                    blockers::replace_launch(tx, &id, &chat)?;
-                    super::failures::replace(tx, &chat)?;
+                    blockers::replace_launch(tx, &id, &chat);
+                    super::failures::replace(tx, &chat);
                 }
                 Ok(attached)
             })

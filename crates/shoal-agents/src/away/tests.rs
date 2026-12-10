@@ -95,10 +95,9 @@ fn seed_launch(
 
 /// Hold the queued launch `id` back until the space `blocker` is done.
 fn block(db: &shoal_store::Write<'_>, id: &str, blocker: &SpaceId) -> anyhow::Result<()> {
-    db.execute(
-        "INSERT INTO agent_queue_blockers(entry_id,kind,target) VALUES (?1,?2,?3)",
-        rusqlite::params![id, crate::state::BlockerKind::Space, blocker],
-    )?;
+    let entry = id.to_owned().into();
+    let kind = crate::state::BlockerKind::Space;
+    crate::queue::blockers::records::add(db, &entry, kind, blocker.as_str());
     Ok(())
 }
 
@@ -122,7 +121,8 @@ async fn a_space_has_something_to_do_while_its_agent_works_waits_to_be_restored_
             seed_launch(db, "launch", &launching_id, serde_json::json!({"launch": {}}))?;
             // Its space's preparation holds it back, which goes with it.
             seed_launch(db, "prepared", &preparing_id, serde_json::json!({"launch": {}}))?;
-            crate::queue::blockers::wait_for_setup(db, &"prepared".into(), &preparing_id)
+            crate::queue::blockers::wait_for_setup(db, &"prepared".into(), &preparing_id);
+            Ok(())
         })
         .await
         .unwrap();

@@ -16,7 +16,7 @@ fn waiting_in_chat(db: &Write<'_>) -> SpaceId {
 
 /// The launch the removal record of `space` would keep.
 fn kept_by_record(db: &Write<'_>, space: &SpaceId) -> Option<KeptLaunch> {
-    crate::queue::kept_launches::read(db, space).unwrap()
+    crate::queue::kept_launches::read(&db.read(), space).unwrap()
 }
 
 fn state(db: &Write<'_>, id: &str) -> Option<QueueState> {
@@ -59,7 +59,7 @@ fn a_launch_set_aside_as_its_space_leaves_stays_carried() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     let chat = waiting_in_chat(&db);
-    let carried = crate::queue::store::carried_launches(&db)
+    let carried = crate::queue::store::carried_launches(&db.read())
         .unwrap()
         .remove(&chat);
     assert!(carried.is_some());
@@ -91,7 +91,7 @@ fn a_kept_failed_launch_stays_failed() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     let chat = waiting_in_chat(&db);
-    let start = crate::queue::store::carried_launches(&db)
+    let start = crate::queue::store::carried_launches(&db.read())
         .unwrap()
         .remove(&chat)
         .unwrap();
@@ -113,7 +113,7 @@ fn a_carried_launch_waiting_for_its_resume_stays_carried() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     let chat = waiting_in_chat(&db);
-    let carried = crate::queue::store::carried_launches(&db)
+    let carried = crate::queue::store::carried_launches(&db.read())
         .unwrap()
         .remove(&chat)
         .unwrap();

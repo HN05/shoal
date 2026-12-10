@@ -55,11 +55,13 @@ impl Agents {
             .read(move |tx| {
                 let released = tx
                     .query_row(
-                        "SELECT (SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record,NOT EXISTS (SELECT 1 FROM agent_queue_blockers b
-                            WHERE b.entry_id=agent_queue.id)
+                        "SELECT (SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record
                          FROM agent_queue WHERE id=?1 AND state=?2",
                         params![id, QueueState::Queued],
-                        |row| Ok(super::store::record::of(row)?.starts_at_once && row.get(1)?),
+                        |row| {
+                            let at_once = super::store::record::of(row)?.starts_at_once;
+                            Ok(at_once && !super::blockers::records::blocked(tx.state(), &id))
+                        },
                     )
                     .optional()?;
                 Ok(released.unwrap_or(false))

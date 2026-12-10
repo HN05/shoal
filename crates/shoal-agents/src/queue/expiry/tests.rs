@@ -112,9 +112,11 @@ async fn expiry_commits_deletions_and_returns_only_reportable_failures() -> Resu
                 failures.contains(&FailedStart::KeptLaunch("workspace".into())),
                 "{failures:?}"
             );
-            let kept: String =
-                tx.query_row("SELECT id FROM failed_launches", [], |row| row.get(0))?;
-            assert_eq!(kept, "opened");
+            let state = tx.state();
+            let kept: Vec<String> = (crate::queue::failures::stored::all(&state))
+                .map(|failed| failed.id.to_string())
+                .collect();
+            assert_eq!(kept, ["opened"]);
             assert!(
                 failures.contains(&FailedStart::UnstartedRestore(
                     "restore".into(),

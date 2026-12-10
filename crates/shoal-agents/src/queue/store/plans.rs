@@ -1,5 +1,5 @@
 //! How a launch keeps the start it plans, in the agent queue's record and
-//! among failed launches' columns alike: its agent, mode and issue title,
+//! a failed launch's alike: its agent, mode and issue title,
 //! its permissions, source and issue labels, and the rest as a
 //! [`StoredStart`].
 use std::collections::BTreeMap;
@@ -16,63 +16,8 @@ use crate::forge::items::reference::{ItemInput, ItemRef};
 use crate::model::QueuedStart;
 use crate::protocol::operations::{LaunchIssue, QueuedLaunch};
 
-shoal_store::stored_record! {
-    /// The start a failed launch planned.
-    pub FailedPlan(StoredStart) in failed_launches.plan;
-    schema = crate::SCHEMA;
-    samples = tests::plans();
-}
-
-shoal_store::stored_record! {
-    /// The labels of the issue a failed launch works on.
-    pub FailedIssueLabels(Vec<String>) in failed_launches.issue_labels;
-    schema = crate::SCHEMA;
-    samples = issue_labels();
-}
-
-/// Labels as a launch keeps them, which take every part of their shape.
-#[cfg(test)]
-fn issue_labels() -> Vec<Vec<String>> {
-    vec![vec!["bug".into(), "area/daemon".into()], Vec::new()]
-}
-
-shoal_store::stored_record! {
-    /// The variables a failed launch's caller ran with.
-    pub FailedEnv(BTreeMap<String, String>) in failed_launches.env;
-    schema = crate::SCHEMA;
-    samples = environments();
-}
-
-/// Environments as a launch keeps them, which take every part of their
-/// shape.
-#[cfg(test)]
-fn environments() -> Vec<BTreeMap<String, String>> {
-    vec![
-        [("TERM".to_owned(), "xterm".to_owned())].into(),
-        BTreeMap::new(),
-    ]
-}
-
-shoal_store::stored_record! {
-    /// What made a failed launch.
-    pub FailedSource(StoredSource) in failed_launches.source;
-    schema = crate::SCHEMA;
-    samples = sources();
-}
-
-/// Sources as a launch keeps them, which take every part of their shape.
-#[cfg(test)]
-fn sources() -> Vec<StoredSource> {
-    vec![
-        StoredSource::Manual,
-        StoredSource::Trigger {
-            name: "nightly".into(),
-        },
-    ]
-}
-
-/// What a launch plans, as the queue's record and a failed launch's
-/// columns keep it.
+/// What a launch plans, as the queue's record and a failed launch's record
+/// keep it.
 pub struct Planned {
     pub fields: PlannedFields,
     pub plan: StoredStart,

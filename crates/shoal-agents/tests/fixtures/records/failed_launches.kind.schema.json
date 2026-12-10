@@ -1,0 +1,317 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "ItemInput": {
+      "type": "string"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "ModelChoice": {
+      "properties": {
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Priority": {
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "QueueEntryId": {
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SetAside": {
+      "oneOf": [
+        {
+          "const": "left",
+          "type": "string"
+        },
+        {
+          "const": "restored",
+          "type": "string"
+        }
+      ]
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "StoredLaunch": {
+      "properties": {
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "fork": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "here": {
+          "type": "boolean"
+        },
+        "issue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "$ref": "#/$defs/ModelChoice"
+        },
+        "now": {
+          "type": "boolean"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "replace": {
+          "type": "boolean"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "StoredSource": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "manual",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "trigger",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "StoredStart": {
+      "properties": {
+        "launch": {
+          "$ref": "#/$defs/StoredLaunch"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "launch"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/Agent"
+    },
+    "blockers": {
+      "items": {
+        "$ref": "#/$defs/ItemRef"
+      },
+      "type": "array"
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "env": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "error": {
+      "type": "string"
+    },
+    "failed_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "$ref": "#/$defs/QueueEntryId"
+    },
+    "issue_labels": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "issue_title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mode": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "$ref": "#/$defs/SpaceName"
+    },
+    "narrowing": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "plan": {
+      "$ref": "#/$defs/StoredStart"
+    },
+    "priority": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Priority"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "repository_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "set_aside": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SetAside"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredSource"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "id",
+    "space_id",
+    "plan",
+    "env",
+    "name",
+    "agent",
+    "created_at",
+    "error",
+    "failed_at"
+  ],
+  "title": "StoredFailedLaunch",
+  "type": "object"
+}

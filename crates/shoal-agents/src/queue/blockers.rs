@@ -4,7 +4,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
@@ -18,6 +18,8 @@ use crate::model::Workspace;
 use crate::state::BlockerKind;
 use crate::state::QueueKind;
 use crate::state::QueueState;
+
+pub(crate) mod records;
 
 /// What Shoal tells an agent it stops because its space is blocked, which
 /// waits for the agent's restore and so starts its turn there. The restore
@@ -62,10 +64,7 @@ pub fn record(
                 space(&db.read(), records, Some(entry), repository, selector)?
             }
         };
-        db.execute(
-            "INSERT OR IGNORE INTO agent_queue_blockers(entry_id,kind,target) VALUES (?1,?2,?3)",
-            params![entry, kind, target],
-        )?;
+        records::add(db, entry, kind, &target);
     }
     Ok(())
 }
@@ -150,34 +149,20 @@ fn space_of(db: &Connection, id: &SpaceId, repository: Option<&RepositoryId>) ->
 
 /// Hold back `entry` until a preparation of `workspace`, the one it opens,
 /// whose setup failed, gets past its post-setup hook.
-pub fn wait_for_setup(db: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId) -> Result<()> {
-    db.execute(
-        "INSERT OR IGNORE INTO agent_queue_blockers(entry_id,kind,target) VALUES (?1,?2,?3)",
-        params![entry, BlockerKind::Setup, workspace],
-    )?;
-    Ok(())
+pub fn wait_for_setup(db: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId) {
+    records::add(db, entry, BlockerKind::Setup, workspace.as_str());
 }
 
 /// Let the launches that wait for the setup of `workspace` go.
-fn release_setup_blockers(db: &Write<'_>, workspace: &SpaceId) -> Result<FollowUps> {
-    db.execute(
-        "DELETE FROM agent_queue_blockers WHERE kind=?1 AND target=?2",
-        params![BlockerKind::Setup, workspace],
-    )?;
-    Ok(FollowUps::wake_queue())
+fn release_setup_blockers(db: &Write<'_>, workspace: &SpaceId) -> FollowUps {
+    records::forget(db, BlockerKind::Setup, workspace.as_str());
+    FollowUps::wake_queue()
 }
 
 /// Let `workspace`, which launch `entry` opened, stand for the launch.
-pub fn replace_launch(db: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId) -> Result<()> {
-    db.execute(
-        "UPDATE OR IGNORE agent_queue_blockers SET kind=?3,target=?2 WHERE kind=?4 AND target=?1",
-        params![entry, workspace, BlockerKind::Space, BlockerKind::Launch],
-    )?;
-    db.execute(
-        "DELETE FROM agent_queue_blockers WHERE kind=?2 AND target=?1",
-        params![entry, BlockerKind::Launch],
-    )?;
-    Ok(())
+pub fn replace_launch(db: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId) {
+    let from = (BlockerKind::Launch, entry.as_str());
+    records::replace(db, from, (BlockerKind::Space, workspace.as_str()));
 }
 
 impl Agents {
@@ -199,7 +184,7 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashMap<QueueEntryId, Readiness>> {
-        let recorded = self.store.read(|db| waiting_blockers(db)).await?;
+        let recorded = self.store.read(waiting_blockers).await?;
         let mut readiness = HashMap::new();
         for (entry, progress) in self.entry_progress(daemon, recorded).await? {
             readiness.insert(entry, readiness_of(progress));
@@ -239,7 +224,7 @@ impl Agents {
     ) -> Result<()> {
         let released = workspace.to_owned();
         let follow_ups = (self.store)
-            .write(move |db| release_setup_blockers(db, &released))
+            .write(move |db| Ok(release_setup_blockers(db, &released)))
             .await?;
         self.start_released_at_once(daemon, workspace).await?;
         self.follow_up(follow_ups);
@@ -396,7 +381,7 @@ impl Agents {
 
     /// The issues, PRs and CI runs queued launches wait for.
     pub async fn queued_forge_blockers(&self) -> Result<HashSet<Target>> {
-        self.store.read(|db| forge_blockers(db)).await
+        Ok(forge_blockers(&self.store.state()))
     }
 
     /// Forget the queued launches' blockers that `lookups` says cleared.
@@ -406,30 +391,33 @@ impl Agents {
             .map(|(target, _)| target.clone())
             .collect();
         self.store
-            .write(move |db| forget_blockers(db, &cleared))
+            .write(move |db| {
+                forget_blockers(db, &cleared);
+                Ok(())
+            })
             .await
     }
 }
 
 /// Each blocker of the waiting launches with its entry, in queue order.
-fn waiting_blockers(db: &Connection) -> Result<Vec<(QueueEntryId, Recorded)>> {
-    Ok(db
-        .prepare(
-            "SELECT d.entry_id,q.repository_id,d.kind,d.target
-             FROM agent_queue_blockers d JOIN agent_queue q ON q.id=d.entry_id
-             WHERE q.state=?1 ORDER BY q.seq,d.rowid",
-        )?
-        .query_map([QueueState::Queued], |row| {
-            Ok((
-                row.get::<_, QueueEntryId>(0)?,
-                Recorded {
-                    repository: row.get(1)?,
-                    kind: row.get(2)?,
-                    target: row.get(3)?,
-                },
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
+fn waiting_blockers(db: &Read<'_>) -> Result<Vec<(QueueEntryId, Recorded)>> {
+    let mut statement =
+        db.prepare("SELECT id,repository_id FROM agent_queue WHERE state=?1 ORDER BY seq")?;
+    let waiting =
+        statement.query_map([QueueState::Queued], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let mut recorded = Vec::new();
+    for entry in waiting {
+        let (entry, repository): (QueueEntryId, Option<RepositoryId>) = entry?;
+        for blocker in records::of_entry(db.state(), &entry) {
+            let blocker = Recorded {
+                repository: repository.clone(),
+                kind: blocker.kind,
+                target: blocker.target.clone(),
+            };
+            recorded.push((entry.clone(), blocker));
+        }
+    }
+    Ok(recorded)
 }
 
 /// A blocker of a waiting entry, with the space the entry starts in or
@@ -443,22 +431,26 @@ pub struct WaitingBlocker {
 }
 
 /// Each blocker of the waiting entries, in queue order.
-pub fn waiting_on(db: &Connection) -> Result<Vec<WaitingBlocker>> {
-    Ok(db
-        .prepare(
-            "SELECT b.entry_id,q.space_id,b.kind,b.target
-             FROM agent_queue_blockers b JOIN agent_queue q ON q.id=b.entry_id
-             WHERE q.state=?1 ORDER BY q.seq,b.rowid",
-        )?
-        .query_map([QueueState::Queued], |row| {
-            Ok(WaitingBlocker {
-                entry: row.get(0)?,
-                space: row.get(1)?,
-                kind: row.get(2)?,
-                target: row.get(3)?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+pub fn waiting_on(db: &Read<'_>) -> Result<Vec<WaitingBlocker>> {
+    let mut statement =
+        db.prepare("SELECT id,space_id FROM agent_queue WHERE state=?1 ORDER BY seq")?;
+    let waiting =
+        statement.query_map([QueueState::Queued], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let mut blockers = Vec::new();
+    for entry in waiting {
+        let (entry, space): (QueueEntryId, Option<SpaceId>) = entry?;
+        blockers.extend(
+            records::of_entry(db.state(), &entry)
+                .into_iter()
+                .map(|blocker| WaitingBlocker {
+                    entry: entry.clone(),
+                    space: space.clone(),
+                    kind: blocker.kind,
+                    target: blocker.target.clone(),
+                }),
+        );
+    }
+    Ok(blockers)
 }
 
 /// The space the queued launch `id` starts its agent in, once it has one.
@@ -475,7 +467,7 @@ pub fn launch_space(db: &Connection, id: &str) -> Result<Option<SpaceId>> {
 
 /// The blockers besides its setup of the launch waiting to open
 /// `workspace`, if one does.
-fn opening_blockers(db: &Connection, workspace: &SpaceId) -> Result<Option<Vec<Recorded>>> {
+fn opening_blockers(db: &Read<'_>, workspace: &SpaceId) -> Result<Option<Vec<Recorded>>> {
     let launch: Option<(QueueEntryId, RepositoryId)> = db
         .query_row(
             "SELECT id,repository_id FROM agent_queue
@@ -487,19 +479,14 @@ fn opening_blockers(db: &Connection, workspace: &SpaceId) -> Result<Option<Vec<R
     let Some((entry, repository)) = launch else {
         return Ok(None);
     };
-    let recorded = db
-        .prepare(
-            "SELECT kind,target FROM agent_queue_blockers WHERE entry_id=?1 AND kind IS NOT ?2
-             ORDER BY rowid",
-        )?
-        .query_map(params![entry, BlockerKind::Setup], |row| {
-            Ok(Recorded {
-                repository: Some(repository.clone()),
-                kind: row.get(0)?,
-                target: row.get(1)?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
+    let recorded = (records::of_entry(db.state(), &entry).into_iter())
+        .filter(|blocker| blocker.kind != BlockerKind::Setup)
+        .map(|blocker| Recorded {
+            repository: Some(repository.clone()),
+            kind: blocker.kind,
+            target: blocker.target.clone(),
+        })
+        .collect();
     Ok(Some(recorded))
 }
 
@@ -510,24 +497,18 @@ fn launch_name(db: &Connection, id: &str) -> Result<Option<String>> {
 }
 
 /// The issues, PRs and CI runs queued launches wait for.
-fn forge_blockers(db: &Connection) -> Result<HashSet<Target>> {
-    Ok(db
-        .prepare("SELECT DISTINCT kind,target FROM agent_queue_blockers WHERE kind IN (?1,?2,?3)")?
-        .query_map(
-            params![BlockerKind::Issue, BlockerKind::Pr, BlockerKind::CiRun],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )?
-        .collect::<rusqlite::Result<_>>()?)
+fn forge_blockers(state: &State) -> HashSet<Target> {
+    let forge = [BlockerKind::Issue, BlockerKind::Pr, BlockerKind::CiRun];
+    (records::all(state))
+        .filter(|blocker| forge.contains(&blocker.kind))
+        .map(|blocker| (blocker.kind, blocker.target.clone()))
+        .collect()
 }
 
-fn forget_blockers(db: &Write<'_>, cleared: &[Target]) -> Result<()> {
+fn forget_blockers(db: &Write<'_>, cleared: &[Target]) {
     for (kind, target) in cleared {
-        db.execute(
-            "DELETE FROM agent_queue_blockers WHERE kind=?1 AND target=?2",
-            params![kind, target],
-        )?;
+        records::forget(db, *kind, target);
     }
-    Ok(())
 }
 
 /// Ready once nothing blocks it.

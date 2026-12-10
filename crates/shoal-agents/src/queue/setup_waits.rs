@@ -2,7 +2,7 @@
 use rusqlite::Connection;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_store::{State, Write};
+use shoal_store::{Read, State, Write};
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
@@ -166,10 +166,9 @@ fn given_keys(
 
 /// The launches waiting to open `workspace` that their start asked to
 /// start at once and that nothing blocks any longer.
-fn released_at_once(db: &rusqlite::Connection, workspace: &SpaceId) -> Result<Vec<QueueEntryId>> {
+fn released_at_once(db: &Read<'_>, workspace: &SpaceId) -> Result<Vec<QueueEntryId>> {
     let query = format!(
-        "SELECT id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record {AWAITING_SETUP}
-            AND NOT EXISTS (SELECT 1 FROM agent_queue_blockers b WHERE b.entry_id=agent_queue.id)"
+        "SELECT id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record {AWAITING_SETUP}"
     );
     let selection = params![workspace, QueueKind::Launch, QueueState::Queued];
     let waiting = db
@@ -179,7 +178,7 @@ fn released_at_once(db: &rusqlite::Connection, workspace: &SpaceId) -> Result<Ve
         })?
         .collect::<rusqlite::Result<Vec<(QueueEntryId, bool)>>>()?;
     Ok((waiting.into_iter())
-        .filter(|(_, at_once)| *at_once)
+        .filter(|(id, at_once)| *at_once && !super::blockers::records::blocked(db.state(), id))
         .map(|(id, _)| id)
         .collect())
 }
@@ -192,7 +191,7 @@ fn won_start(state: &State, records: &dyn Records, workspace: &SpaceId) -> bool 
 /// Let the at-once admission of each launch waiting to open `workspace`
 /// lapse.
 fn lapse_at_once(db: &Write<'_>, workspace: &SpaceId) -> Result<()> {
-    for id in released_at_once(db, workspace)? {
+    for id in released_at_once(&db.read(), workspace)? {
         super::store::record::update(db, &id, |record| record.starts_at_once = false)?;
     }
     Ok(())
@@ -242,7 +241,7 @@ fn failed_starts(tx: &Connection) -> Result<Vec<FailedStart>> {
 fn return_start(tx: &Write<'_>, start: FailedStart) -> Result<(QueueEntryId, SpaceId)> {
     let id = QueueEntryId::generate();
     copy_launch_waiting(tx, &start.id, &id, &start.workspace)?;
-    blockers::wait_for_setup(tx, &id, &start.workspace)?;
+    blockers::wait_for_setup(tx, &id, &start.workspace);
     tx.execute("DELETE FROM agent_queue WHERE id=?1", [&start.id])?;
     Ok((id, start.workspace))
 }

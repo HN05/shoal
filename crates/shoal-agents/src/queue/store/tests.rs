@@ -161,7 +161,7 @@ fn each_space_starts_its_first_queued_start_or_else_has_its_failed_launch() {
     let (_, _follow_ups) =
         crate::queue::failures::end_start(db, &"doomed".into(), "no agent").unwrap();
     let among = Among::new([&queued, &failed, &idle]);
-    let pending = pending_starts(db, &among).unwrap();
+    let pending = pending_starts(&db.read(), &among).unwrap();
     let first = PendingStart {
         kind: StartKind::Restore,
         state: QueueState::Queued,

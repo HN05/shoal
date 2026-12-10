@@ -2,9 +2,7 @@
 //! only it and the daemon use, with the migrations that bring an older
 //! database to this build's version. They live apart from the rest of the subsystem so
 //! that two changes that each add a migration conflict here.
-use shoal_store::kinds::OnRemove::Cascade;
-use shoal_store::repositories::table_reference;
-use shoal_store::schema::{FieldEdit, Migration, Schema, Step, TableReference};
+use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
 use crate::agent_operations::AgentOperations;
 use crate::caffeine::CaffeineKind;
@@ -17,6 +15,8 @@ use crate::oom_kills::KillKind;
 use crate::pause::PauseKind;
 use crate::place_watchers::WatchKind;
 use crate::places::OwnedKind;
+use crate::queue::blockers::records::BlockerRecordKind;
+use crate::queue::failures::stored::FailedLaunchKind;
 use crate::queue::started::StartedKind;
 use crate::sessions::pending::CloseKind;
 use crate::subagents::{RequestKind, SubagentKind};
@@ -33,7 +33,7 @@ mod records;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 25,
+    version: 26,
     floor: 11,
     migrations: MIGRATIONS,
     rebuilds: &[19],
@@ -62,17 +62,15 @@ pub static SCHEMA: Schema = Schema {
         StateKind::INFO,
         TurnKind::INFO,
         RetryKind::INFO,
+        BlockerRecordKind::INFO,
+        FailedLaunchKind::INFO,
     ],
-    table_references: TABLE_REFERENCES,
+    table_references: &[],
 };
 
 /// The schemas beside core that the stores of the subsystem's tests keep.
 #[cfg(test)]
 pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::SCHEMA];
-
-/// The columns of the schema's tables that name a repository's record.
-const TABLE_REFERENCES: &[TableReference] =
-    &[table_reference("failed_launches", "repository_id", Cascade)];
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`.
@@ -177,6 +175,11 @@ const MIGRATIONS: &[Migration] = &[
         25,
         include_str!("migrations/0025_turn_records.sql"),
         Some(Step::Before(records::turns::move_into_records)),
+    ),
+    (
+        26,
+        include_str!("migrations/0026_queue_records.sql"),
+        Some(Step::Before(records::queue::move_into_records)),
     ),
 ];
 

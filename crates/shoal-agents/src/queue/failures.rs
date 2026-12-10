@@ -2,8 +2,8 @@
 //! `shoal resume` queues it again, a new launch replaces it or the space goes.
 use shoal_daemon_base::callers::Caller;
 use shoal_selectors::Selector;
-use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::among::Among;
+use shoal_store::{Read, State, Write};
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
@@ -15,9 +15,7 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 use super::limits::Unadmittable;
 use super::store::{
-    Awaits, Launch, LaunchRequest, Planned, PlannedFields, insert_launch,
-    plans::{FailedEnv, FailedIssueLabels, FailedPlan, FailedSource},
-    record,
+    Awaits, Launch, LaunchRequest, Planned, PlannedFields, insert_launch, record,
     record::StoredQueued,
 };
 use crate::Agents;
@@ -148,7 +146,7 @@ pub fn keep_carried(
 ) -> Result<()> {
     let facts = shoal_store::spaces::facts(tx, space)?
         .with_context(|| format!("space {space} was removed"))?;
-    replace(tx, space)?;
+    replace(tx, space);
     let ended = match &kept.failed {
         Some(error) => Ended::Failed(error),
         None => Ended::SetAside(SetAside::Restored),
@@ -252,24 +250,20 @@ fn insert(tx: &Write<'_>, failure: Failure<'_>, planned: Planned) -> Result<bool
         blockers: failure.blockers,
         failed_at: UnixTime::now(),
     };
-    let kept = tx.execute(
-        "INSERT OR REPLACE INTO failed_launches(id,space_id,repository_id,issue_labels,plan,env,
-            narrowing,priority,source,record)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
-        params![
-            failure.id,
-            failure.space,
-            failure.repository,
-            Json::<FailedIssueLabels>::new(issue_labels),
-            Json::<FailedPlan>::new(plan),
-            Json::<FailedEnv>::new(failure.env),
-            (!narrowing.is_empty()).then(|| Json::<FailedNarrowing>::new(narrowing)),
-            failure.priority,
-            source.map(Json::<FailedSource>::new),
-            Json::<FailureRecord>::new(record)
-        ],
-    )?;
-    Ok(kept == 1)
+    let failed = stored::StoredFailedLaunch {
+        id: failure.id.clone(),
+        space_id: failure.space.clone(),
+        repository_id: failure.repository,
+        issue_labels: Some(issue_labels),
+        plan,
+        env: failure.env,
+        narrowing,
+        priority: failure.priority,
+        source,
+        failure: record,
+    };
+    stored::put(tx, failed);
+    Ok(true)
 }
 
 /// Give the failed launch `id` the permissions whose keys `given` sets,
@@ -279,12 +273,13 @@ pub fn give(
     id: &QueueEntryId,
     given: std::collections::BTreeMap<String, String>,
 ) -> Result<()> {
-    let column = (!given.is_empty()).then(|| Json::<FailedNarrowing>::new(given));
-    let updated = tx.execute(
-        "UPDATE failed_launches SET narrowing=?2 WHERE id=?1",
-        params![id, column],
-    )?;
-    anyhow::ensure!(updated == 1, "{id} no longer waits to be restored");
+    let state = tx.state();
+    let failed = stored::get(&state, id).context(format!("{id} no longer waits to be restored"))?;
+    let given = stored::StoredFailedLaunch {
+        narrowing: given,
+        ..failed.clone()
+    };
+    stored::put(tx, given);
     Ok(())
 }
 
@@ -309,67 +304,14 @@ fn set_waiting_aside(tx: &Write<'_>, space: &SpaceId) -> Result<FollowUps> {
 }
 
 /// Drop the failed launch of `space`, which a new launch there replaces.
-pub fn replace(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    tx.execute("DELETE FROM failed_launches WHERE space_id=?1", [space])?;
-    Ok(())
+pub fn replace(tx: &Write<'_>, space: &SpaceId) {
+    if let Some(failed) = stored::of_space(&tx.state(), space) {
+        stored::forget(tx, &failed.id);
+    }
 }
 
-shoal_store::stored_record! {
-    /// What a failed launch keeps beside the columns of the start it plans.
-    pub FailureRecord(StoredFailure) in failed_launches.record;
-    schema = crate::SCHEMA;
-    samples = vec![
-        StoredFailure {
-            name: "fix-login".into(),
-            agent: "claude".into(),
-            created_at: UnixTime::from_seconds(1_795_721_037),
-            mode: Some("worker".into()),
-            issue_title: Some("Fix the login".into()),
-            scope: Some("coordinator".into()),
-            error: SetAside::Left.error().into(),
-            set_aside: Some(SetAside::Left),
-            blockers: Vec::new(),
-            failed_at: UnixTime::from_seconds(1_795_721_040),
-        },
-        StoredFailure {
-            name: "fix-login".into(),
-            agent: "claude".into(),
-            created_at: UnixTime::from_seconds(1_795_721_037),
-            mode: None,
-            issue_title: None,
-            scope: None,
-            error: "setup failed".into(),
-            set_aside: None,
-            blockers: Vec::new(),
-            failed_at: UnixTime::from_seconds(1_795_721_040),
-        },
-        StoredFailure {
-            name: "fix-login".into(),
-            agent: "claude".into(),
-            created_at: UnixTime::from_seconds(1_795_721_037),
-            mode: None,
-            issue_title: None,
-            scope: None,
-            error: SetAside::Restored.error().into(),
-            set_aside: Some(SetAside::Restored),
-            blockers: vec!["https://forge.example/team/repo/pulls/4".parse().unwrap()],
-            failed_at: UnixTime::from_seconds(1_795_721_040),
-        },
-    ];
-}
-
-shoal_store::stored_record! {
-    /// The permissions a failed launch was given, by key.
-    pub FailedNarrowing(std::collections::BTreeMap<String, String>) in failed_launches.narrowing;
-    schema = crate::SCHEMA;
-    samples = vec![
-        [("merge".to_owned(), "gate".to_owned()), ("push".to_owned(), "propose".to_owned())].into(),
-        [("control_any_space".to_owned(), "propose".to_owned())].into(),
-    ];
-}
-
-/// What a failed launch's row keeps in its record.
-#[derive(Serialize, Deserialize, JsonSchema)]
+/// What a failed launch keeps of its failure and of the entry it was.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StoredFailure {
     /// The name of the space it starts in.
     name: SpaceName,
@@ -405,22 +347,22 @@ impl StoredFailure {
     }
 }
 
-/// The failed launch `row` records, as a failed entry with its error.
-fn failed_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<(StoredFailure, QueueEntry)> {
-    let failure = row.get::<_, Json<FailureRecord>>("record")?.into_inner();
-    let entry = QueueEntry {
-        id: row.get("id")?,
+/// The failed launch `failed` as a failed entry with its error.
+fn failed_entry(failed: &stored::StoredFailedLaunch) -> Result<QueueEntry> {
+    let failure = &failed.failure;
+    Ok(QueueEntry {
+        id: failed.id.clone(),
         kind: QueueKind::Launch,
-        repository_id: row.get("repository_id")?,
+        repository_id: failed.repository_id.clone(),
         name: failure.name.clone(),
         agent: failure.agent.clone(),
         mode: failure.mode.clone(),
-        narrowing: shoal_store::narrowing(row, "narrowing")?,
+        narrowing: shoal_store::narrowings::assigned(failed.narrowing.clone())?,
         issue_title: failure.issue_title.clone(),
         state: QueueState::Failed,
         position: None,
         created_at: failure.created_at,
-        space_id: row.get("space_id")?,
+        space_id: Some(failed.space_id.clone()),
         execution: None,
         queued_by: failure.scope.clone(),
         blockers: Vec::new(),
@@ -431,27 +373,28 @@ fn failed_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<(StoredFailure, Que
         estimate: None,
         rank: None,
         error: Some(failure.error.clone()),
-    };
-    Ok((failure, entry))
+    })
 }
 
 /// Every failed launch of a recorded space as a failed entry with its
 /// error, the oldest failure first.
-pub fn entries(db: &rusqlite::Connection) -> Result<Vec<QueueEntry>> {
+pub fn entries(db: &Read<'_>) -> Result<Vec<QueueEntry>> {
     let recorded: HashSet<SpaceId> = (shoal_store::spaces::all_facts(db)?.into_iter())
         .map(|space| space.id)
         .collect();
-    let mut failed = db
-        .prepare("SELECT id,repository_id,narrowing,space_id,record FROM failed_launches")?
-        .query_map([], failed_entry)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    failed.sort_by(|(a, a_entry), (b, b_entry)| {
-        (a.failed_at, &a_entry.id).cmp(&(b.failed_at, &b_entry.id))
-    });
-    Ok((failed.into_iter())
-        .map(|(_, entry)| entry)
-        .filter(|entry| (entry.space_id.as_ref()).is_some_and(|space| recorded.contains(space)))
-        .collect())
+    let mut failed: Vec<_> = (stored::all(db.state()))
+        .filter(|failed| recorded.contains(&failed.space_id))
+        .collect();
+    failed.sort_by(|a, b| (a.failure.failed_at, &a.id).cmp(&(b.failure.failed_at, &b.id)));
+    failed.into_iter().map(failed_entry).collect()
+}
+
+/// The spaces `among` covers whose launch failed.
+pub(crate) fn failed_spaces(state: &State, among: &Among) -> HashSet<SpaceId> {
+    (stored::all(state))
+        .filter(|failed| among.ids().contains(&failed.space_id))
+        .map(|failed| failed.space_id.clone())
+        .collect()
 }
 
 /// Queue the failed launch `id` again as it was, behind the work already
@@ -464,90 +407,69 @@ fn requeue(
     records: &dyn Records,
     removals: &dyn Removals,
 ) -> Result<(SpaceId, QueueEntryId, FollowUps)> {
-    let space: SpaceId = tx
-        .query_row(
-            "SELECT space_id FROM failed_launches WHERE id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .context("the launch no longer waits to be restored")?;
+    let state = tx.state();
+    let failed = stored::get(&state, id).context("the launch no longer waits to be restored")?;
+    let space = failed.space_id.clone();
     (shoal_store::spaces::facts(tx, &space)?)
         .context("the launch no longer waits to be restored")?;
     let launch = Launch {
         id: QueueEntryId::generate(),
-        ..tx.query_row(
-            "SELECT * FROM failed_launches WHERE id=?1",
-            [id],
-            failed_launch,
-        )?
+        ..failed_launch(failed)?
     };
     insert_launch(tx, records, removals, &launch)?;
     Ok((space, launch.id, FollowUps::wake_queue()))
 }
 
-/// The launch the failed launch `row` keeps, waiting in the queue again.
-fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
-    let (failure, start) = failed_start(row)?;
+/// The launch `failed` keeps, waiting in the queue again.
+fn failed_launch(failed: &stored::StoredFailedLaunch) -> Result<Launch> {
+    let start = failed_start(failed)?;
     let request = LaunchRequest {
         start,
-        name: failure.name,
-        env: row.get::<_, Json<FailedEnv>>("env")?.into_inner(),
-        blockers: failure.blockers.into_iter().map(Blocker::from).collect(),
-        priority: row.get("priority")?,
+        name: failed.failure.name.clone(),
+        env: failed.env.clone(),
+        blockers: (failed.failure.blockers.iter().cloned())
+            .map(Blocker::from)
+            .collect(),
+        priority: failed.priority,
     };
     Ok(Launch {
-        id: row.get("id")?,
-        repository: row.get("repository_id")?,
+        id: failed.id.clone(),
+        repository: failed.repository_id.clone(),
         request,
         state: QueueState::Queued,
-        space: Some(row.get("space_id")?),
-        scope: failure.scope,
+        space: Some(failed.space_id.clone()),
+        scope: failed.failure.scope.clone(),
         awaits: Awaits::FailedSetup,
     })
 }
 
 /// The failed launch of `space`, with the start it plans.
 pub fn failed_launch_of_space(
-    db: &rusqlite::Connection,
+    state: &State,
     space: &SpaceId,
 ) -> Result<Option<super::kept_launches::Failed>> {
-    let mut statement = db.prepare("SELECT * FROM failed_launches WHERE space_id=?1")?;
-    let found = statement
-        .query_row([space], |row| {
-            Ok((failed_start(row)?, row.get("priority")?))
-        })
-        .optional()?;
-    Ok(found.map(
-        |((failure, start), priority)| super::kept_launches::Failed {
-            start,
-            error: failure.error,
-            set_aside: failure.set_aside.is_some(),
-            blockers: failure.blockers,
-            priority,
-        },
-    ))
+    let Some(failed) = stored::of_space(state, space) else {
+        return Ok(None);
+    };
+    Ok(Some(super::kept_launches::Failed {
+        start: failed_start(failed)?,
+        error: failed.failure.error.clone(),
+        set_aside: failed.failure.set_aside.is_some(),
+        blockers: failed.failure.blockers.clone(),
+        priority: failed.priority,
+    }))
 }
 
-/// What the failed launch `row` records, with the start it plans.
-fn failed_start(row: &rusqlite::Row<'_>) -> rusqlite::Result<(StoredFailure, QueuedStart)> {
-    let failure = row.get::<_, Json<FailureRecord>>("record")?.into_inner();
+/// The start `failed` plans.
+fn failed_start(failed: &stored::StoredFailedLaunch) -> Result<QueuedStart> {
     let planned = Planned {
-        fields: failure.planned(),
-        plan: row.get::<_, Json<FailedPlan>>("plan")?.into_inner(),
-        narrowing: (row.get::<_, Option<Json<FailedNarrowing>>>("narrowing")?)
-            .map(Json::into_inner)
-            .unwrap_or_default(),
-        issue_labels: (row.get::<_, Option<Json<FailedIssueLabels>>>("issue_labels")?)
-            .map(Json::into_inner)
-            .unwrap_or_default(),
-        source: (row.get::<_, Option<Json<FailedSource>>>("source")?).map(Json::into_inner),
+        fields: failed.failure.planned(),
+        plan: failed.plan.clone(),
+        narrowing: failed.narrowing.clone(),
+        issue_labels: failed.issue_labels.clone().unwrap_or_default(),
+        source: failed.source.clone(),
     };
-    let start = planned.start().map_err(|error| {
-        let index = row.as_ref().column_index("plan").unwrap_or_default();
-        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, error.into())
-    })?;
-    Ok((failure, start))
+    planned.start()
 }
 
 impl Agents {
@@ -632,7 +554,7 @@ impl Agents {
 
     /// The failed launch of the space `space`, if it has one.
     pub async fn failed_launch_of(&self, space: &SpaceId) -> Result<Option<QueueEntry>> {
-        let entries = self.store.read(|db| entries(db)).await?;
+        let entries = self.store.read(entries).await?;
         Ok((entries.into_iter()).find(|entry| entry.space() == Some(space)))
     }
 
@@ -640,7 +562,7 @@ impl Agents {
     pub async fn drop_failed_launch(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.to_owned();
         (self.store)
-            .write(move |tx| Ok(tx.execute("DELETE FROM failed_launches WHERE id=?1", [id])? == 1))
+            .write(move |tx| Ok(stored::forget(tx, &id)))
             .await
     }
 
@@ -662,6 +584,8 @@ impl Agents {
         .await;
     }
 }
+
+pub(crate) mod stored;
 
 #[cfg(test)]
 mod tests;

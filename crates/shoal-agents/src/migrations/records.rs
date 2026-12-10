@@ -11,6 +11,7 @@ use shoal_store::{Key, kinds::put_moved};
 pub(super) mod executions;
 pub(super) mod machine;
 pub(super) mod operations;
+pub(super) mod queue;
 pub(super) mod spaces;
 pub(super) mod turns;
 
@@ -57,8 +58,9 @@ fn fields(row: &Row<'_>, columns: &[String]) -> Result<Map<String, Value>> {
             continue;
         }
         if let Some(field) = column.strip_prefix("record_") {
-            let value = serde_json::from_str(&row.get::<_, String>(at)?)?;
-            record.insert(field.to_owned(), value);
+            if let Some(text) = row.get::<_, Option<String>>(at)? {
+                record.insert(field.to_owned(), serde_json::from_str(&text)?);
+            }
             continue;
         }
         let value = match row.get_ref(at)? {

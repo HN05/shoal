@@ -22,32 +22,9 @@ CREATE TABLE agent_sessions (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "agent_queue_blockers" (
-    entry_id TEXT NOT NULL REFERENCES agent_queue(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL
-        CHECK(kind IN ('space','launch','issue','pr','ci_run','setup')),
-    target TEXT NOT NULL,
-    PRIMARY KEY(entry_id, kind, target)
-);
-
 CREATE TABLE queue_waits (
     started_at INTEGER NOT NULL,
     record TEXT NOT NULL CHECK (json_valid(record))
 );
-
-CREATE TABLE "failed_launches" (
-    id TEXT PRIMARY KEY,
-    space_id TEXT NOT NULL UNIQUE REFERENCES spaces(id) ON DELETE CASCADE,
-    repository_id TEXT,
-    issue_labels TEXT CHECK (json_valid(issue_labels)),
-    plan TEXT NOT NULL CHECK (json_valid(plan)),
-    env TEXT NOT NULL CHECK (json_valid(env)),
-    narrowing TEXT CHECK (json_valid(narrowing)),
-    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
-    source TEXT CHECK (json_valid(source)),
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
-CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
 
 CREATE INDEX queue_waits_started ON queue_waits(started_at);

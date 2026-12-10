@@ -1,9 +1,0 @@
-[
-  {
-    "merge": "gate",
-    "push": "propose"
-  },
-  {
-    "control_any_space": "propose"
-  }
-]

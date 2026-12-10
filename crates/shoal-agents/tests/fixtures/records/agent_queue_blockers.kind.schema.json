@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "BlockerKind": {
+      "enum": [
+        "space",
+        "launch",
+        "issue",
+        "pr",
+        "ci_run",
+        "setup"
+      ],
+      "type": "string"
+    },
+    "QueueEntryId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "entry_id": {
+      "$ref": "#/$defs/QueueEntryId"
+    },
+    "kind": {
+      "$ref": "#/$defs/BlockerKind"
+    },
+    "number": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "target": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "entry_id",
+    "number",
+    "kind",
+    "target"
+  ],
+  "title": "StoredBlocker",
+  "type": "object"
+}

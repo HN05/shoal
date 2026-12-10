@@ -127,7 +127,13 @@ async fn a_released_start_now_is_left_to_its_start_on_a_machine_without_heavy_ag
     let workspace = preparing(&fixture).await;
     let entry = awaiting_preparation(&fixture, &workspace, true).await;
     (fixture.agents.store)
-        .write(|db| Ok(db.execute("DELETE FROM agent_queue_blockers", [])?))
+        .write(|db| {
+            let state = db.state();
+            for blocker in crate::queue::blockers::records::all(&state) {
+                crate::queue::blockers::records::forget(db, blocker.kind, &blocker.target);
+            }
+            Ok(())
+        })
         .await
         .unwrap();
 

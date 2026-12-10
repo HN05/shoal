@@ -432,7 +432,7 @@ impl Agents {
                     params![id, workspace.id, QueueState::Starting],
                 )?;
                 if started == 1 {
-                    blockers::replace_launch(tx, &id, &workspace.id)?;
+                    blockers::replace_launch(tx, &id, &workspace.id);
                 }
                 Ok(started)
             })
