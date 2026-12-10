@@ -253,3 +253,79 @@ fn a_job_whose_swap_nothing_reads_frees_only_what_it_has_yet_to_use() {
 
     assert_eq!(running.map(|running| running.holds), Some(2 * GIB));
 }
+
+/// A machine's free memory, a waiting build's need and the running builds,
+/// in GiB and minutes small enough that ends often fall together.
+fn bookings() -> impl proptest::strategy::Strategy<Value = (Timeline, u64, i128)> {
+    use proptest::prelude::*;
+    let run =
+        (0..8u64, 0..4u64, proptest::option::of(0..6u64)).prop_map(|(holds, margin, ends_in)| {
+            Running {
+                holds: holds * GIB,
+                margin: margin * GIB,
+                ends_in: ends_in.map(|minutes| MINUTE * minutes as u32),
+            }
+        });
+    let running = proptest::collection::vec(run, 0..6);
+    (running, 0..8u64, 1..20u64, -2..8i64).prop_map(|(running, swap, needed, free)| {
+        let timeline = Timeline {
+            running,
+            swap: swap * GIB,
+            ..timeline(&[])
+        };
+        (timeline, needed * GIB, i128::from(free) * i128::from(GIB))
+    })
+}
+
+/// What is free once every build predicted to end by `at` has, recounted
+/// from scratch: what they hold, less the swap cover their margins lose.
+fn free_at(timeline: &Timeline, free: i128, at: Duration) -> i128 {
+    let ended = |run: &Running| run.ends_in.is_some_and(|ends_in| ends_in <= at);
+    let cover = |runs: &mut dyn Iterator<Item = &Running>| {
+        let margins: u128 = runs.map(|run| u128::from(run.margin)).sum();
+        i128::try_from(margins.min(u128::from(timeline.swap))).unwrap()
+    };
+    let before = cover(&mut timeline.running.iter());
+    let after = cover(&mut timeline.running.iter().filter(|run| !ended(run)));
+    let freed: i128 = (timeline.running.iter())
+        .filter(|run| ended(run))
+        .map(|run| i128::from(run.holds))
+        .sum();
+    free + freed - (before - after)
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// The order the running builds come in changes no booking.
+    #[test]
+    fn a_booking_ignores_the_order_of_the_running_builds(
+        (timeline, needed, free) in bookings(),
+    ) {
+        let mut reversed = timeline.clone();
+        reversed.running.reverse();
+        proptest::prop_assert_eq!(timeline.booking(needed, free), reversed.booking(needed, free));
+    }
+
+    /// A booked build fits at its booking, with more than it needs left
+    /// once a build beside it takes all the spare, and fits at no earlier
+    /// end.
+    #[test]
+    fn a_booking_is_the_first_end_the_build_fits_after_whatever_passes_beside_it(
+        (timeline, needed, free) in bookings(),
+    ) {
+        let Booking::At { after, spare } = timeline.booking(needed, free) else {
+            return Ok(());
+        };
+        let fits = |at| free_at(&timeline, free, at) > i128::from(needed);
+        let every_end_known = timeline.running.iter().all(|run| run.ends_in.is_some());
+        if !(every_end_known && !fits(after)) {
+            let left = free_at(&timeline, free, after) - i128::from(spare);
+            proptest::prop_assert!(left > i128::from(needed), "{left} left for {needed}");
+        }
+        let earlier = (timeline.running.iter()).filter_map(|run| run.ends_in).filter(|end| *end < after);
+        for end in earlier {
+            proptest::prop_assert!(!fits(end), "fits at {end:?} before {after:?}");
+        }
+    }
+}
