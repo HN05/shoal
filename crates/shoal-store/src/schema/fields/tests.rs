@@ -10,6 +10,7 @@ const EDITS: &[FieldEdit] = &[
     FieldEdit::drop("notes", "record", &["legacy"]),
     FieldEdit::rename("notes", "record", &["parts", EACH, "size"], "bytes"),
     FieldEdit::value("notes", "record", &["kinds"], "old", "new"),
+    FieldEdit::insert("notes", "record", &["limits", "skills"], r#""deny""#),
 ];
 
 /// A schema whose second version renames and drops fields of its records.
@@ -117,6 +118,26 @@ fn a_path_through_an_array_edits_the_field_of_each_item() -> Result<()> {
         [
             json!({"parts": [{"bytes": 1}, {"name": "a"}, "plain", {"bytes": 2}]}),
             json!({"parts": {"size": 3}}),
+        ]
+    );
+    assert_eq!(updated(&db)?, [0]);
+    Ok(())
+}
+
+#[test]
+fn an_insert_fills_the_field_only_where_its_object_lacks_it() -> Result<()> {
+    let mut db = at_first_version(&[
+        json!({"limits": {"push": "direct"}}),
+        json!({"limits": {"skills": "direct"}}),
+        json!({"other": true}),
+    ])?;
+    migrate::migrate_registered(&mut db, &[&FIELDED])?;
+    assert_eq!(
+        records(&db)?,
+        [
+            json!({"limits": {"push": "direct", "skills": "deny"}}),
+            json!({"limits": {"skills": "direct"}}),
+            json!({"other": true}),
         ]
     );
     assert_eq!(updated(&db)?, [0]);

@@ -613,7 +613,9 @@ fill the columns and tables the SQL adds.
 A migration that renames or drops a record's field declares the change as a
 `Step::Fields` instead of rewriting the rows itself. So does one that renames
 a value of a field, such as a member of a closed set, in the field or in the
-items of its array. A field's path can pass through each item of an array.
+items of its array. So does one that adds a field every record must hold,
+such as a key of a type stored whole, with the value the older records take.
+A field's path can pass through each item of an array.
 Before its SQL, the store edits each record that holds the field, and leaves
 the others, such as records of another kind, as they are. A rename onto a
 field the record holds already fails the migration. The pin and the migration samples check the

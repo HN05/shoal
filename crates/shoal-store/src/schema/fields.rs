@@ -1,6 +1,6 @@
-//! Renames and drops of a stored record's fields, and renames of their
-//! values, which a migration declares as a [`Step::Fields`](super::Step::Fields)
-//! instead of rewriting the rows itself.
+//! Renames, drops and additions of a stored record's fields, and renames of
+//! their values, which a migration declares as a
+//! [`Step::Fields`](super::Step::Fields) instead of rewriting the rows itself.
 use anyhow::{Context, Result, bail};
 use rusqlite::Connection;
 use rusqlite::functions::FunctionFlags;
@@ -42,6 +42,9 @@ pub enum FieldChange {
         from: &'static str,
         to: &'static str,
     },
+    /// The field joins each object at its path that lacks it, with this
+    /// value as JSON, as when a record gains a field every row must hold.
+    Insert(&'static str),
 }
 
 impl FieldEdit {
@@ -86,6 +89,23 @@ impl FieldEdit {
         to: &'static str,
     ) -> Self {
         let change = FieldChange::Value { from, to };
+        Self {
+            table,
+            column,
+            path,
+            change,
+        }
+    }
+
+    /// Add the field at `path` of `table.column`'s records, with `value` as
+    /// JSON, to each object there that lacks it.
+    pub const fn insert(
+        table: &'static str,
+        column: &'static str,
+        path: &'static [&'static str],
+        value: &'static str,
+    ) -> Self {
+        let change = FieldChange::Insert(value);
         Self {
             table,
             column,
@@ -183,6 +203,15 @@ impl FieldChange {
                 Some(value) => renamed(value, from, to),
                 None => false,
             }),
+            Self::Insert(value) => {
+                if object.contains_key(name) {
+                    return Ok(false);
+                }
+                let value = serde_json::from_str(value)
+                    .with_context(|| format!("the value of {name} is no JSON"))?;
+                object.insert(name.to_owned(), value);
+                Ok(true)
+            }
         }
     }
 }

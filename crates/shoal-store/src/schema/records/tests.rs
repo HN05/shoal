@@ -57,6 +57,30 @@ fn field_edits_rename_drop_and_rename_values_through_arrays() -> Result<()> {
 }
 
 #[test]
+fn an_insert_adds_the_field_where_its_map_lacks_it() -> Result<()> {
+    let limits = |fields: &[(&str, Value)]| record(&[("limits", record(fields))]);
+    let insert = field(
+        "notes",
+        &["limits", "skills"],
+        FieldChange::Insert(r#"{"from": "mode", "value": "deny"}"#),
+    );
+    let mut lacking = limits(&[("push", Value::from("direct"))]);
+    insert.make(&mut lacking)?;
+    let filled = record(&[
+        ("from", Value::from("mode")),
+        ("value", Value::from("deny")),
+    ]);
+    assert_eq!(
+        lacking,
+        limits(&[("push", Value::from("direct")), ("skills", filled)])
+    );
+    let mut holding = limits(&[("skills", Value::from("direct"))]);
+    insert.make(&mut holding)?;
+    assert_eq!(holding, limits(&[("skills", Value::from("direct"))]));
+    Ok(())
+}
+
+#[test]
 fn a_rename_onto_a_field_the_record_holds_fails() {
     let mut value = record(&[("a", Value::from(1)), ("b", Value::from(2))]);
     let rename = field("notes", &["a"], FieldChange::Rename("b"));

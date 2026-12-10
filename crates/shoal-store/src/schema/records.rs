@@ -134,8 +134,36 @@ impl FieldChange {
                     }
                 }
             }
+            Self::Insert(value) => {
+                if at(object, name).is_none() {
+                    let value: serde_json::Value = serde_json::from_str(value)
+                        .with_context(|| format!("the value of {name} is no JSON"))?;
+                    object.push((Value::from(name), packed(value)));
+                }
+            }
         }
         Ok(())
+    }
+}
+
+/// `value` as a MessagePack value, as the store packs a record.
+fn packed(value: serde_json::Value) -> Value {
+    use serde_json::Value as Json;
+    match value {
+        Json::Null => Value::Nil,
+        Json::Bool(flag) => Value::from(flag),
+        Json::Number(number) => match (number.as_u64(), number.as_i64()) {
+            (Some(unsigned), _) => Value::from(unsigned),
+            (None, Some(signed)) => Value::from(signed),
+            (None, None) => Value::from(number.as_f64().unwrap_or_default()),
+        },
+        Json::String(text) => Value::from(text),
+        Json::Array(items) => Value::Array(items.into_iter().map(packed).collect()),
+        Json::Object(fields) => Value::Map(
+            (fields.into_iter())
+                .map(|(name, value)| (Value::from(name), packed(value)))
+                .collect(),
+        ),
     }
 }
 
