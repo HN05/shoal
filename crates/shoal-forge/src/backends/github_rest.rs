@@ -680,6 +680,8 @@ pub(crate) fn commit_statuses(combined: &Value, forge: &impl GitHubShapes) -> Re
         .collect()
 }
 
+mod statuses;
+
 #[cfg(test)]
 mod tests;
 

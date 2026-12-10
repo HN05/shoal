@@ -304,6 +304,16 @@ to a forge's web UI, so it cannot resolve threads on Forgejo, whose API has no
 endpoint for it. Resolving a thread nobody has answered needs confirmation,
 because the reply tells the reviewer why.
 
+### Commit statuses
+
+Shoal posts a commit status on a commit, such as the
+[review status](reviews.md#the-review-status), on every forge. A post
+replaces the status of the same context on that commit: GitLab's `name` and
+Bitbucket's `key` hold the context. Each forge maps Shoal's three states,
+pending, success and failure, onto its own. A pending status runs on GitLab,
+since nothing waits to start it. Bitbucket requires a link, so a status
+without one links its commit's page there.
+
 ### Merges
 
 A PR merge, now or automatic, names a head commit: the one a scoped request's

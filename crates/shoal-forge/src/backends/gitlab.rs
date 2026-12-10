@@ -27,6 +27,7 @@ mod reactions;
 mod repository;
 mod reviews;
 mod runs;
+mod statuses;
 
 use super::rest;
 

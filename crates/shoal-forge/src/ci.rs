@@ -7,6 +7,7 @@ pub mod run_action;
 pub mod run_view;
 pub mod runner;
 pub(crate) mod runs;
+pub mod statuses;
 pub mod workflow;
 
 use anyhow::{Context, Result, ensure};

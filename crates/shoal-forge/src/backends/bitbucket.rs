@@ -29,6 +29,7 @@ mod reactions;
 mod repository;
 mod reviews;
 mod runs;
+mod statuses;
 
 /// Bitbucket Cloud's API, which is not served from its web host.
 const API: &str = "https://api.bitbucket.org/2.0";

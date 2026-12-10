@@ -2,6 +2,7 @@
 pub mod approval;
 pub mod check_state;
 pub mod checks;
+pub mod commit_status;
 pub mod run;
 pub mod run_action;
 pub mod run_view;
