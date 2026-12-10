@@ -148,6 +148,9 @@ use of its estimate.
 - With no CI job, command or seed build running and memory healthy, one
   starts whatever it needs, since the agents beside it free no memory by its
   waiting.
+- One whose estimate passes what the machine's work may use, below the memory
+  warning threshold, counts at that while it waits and while it runs, and its
+  wait says it needs the whole machine.
 - A waiting command ranks with its workspace.
 - A seed build prepares the CI jobs of its repository and the launches of
   its workspaces whose worktree is yet to be made, which start from the
@@ -592,7 +595,9 @@ machine, and:
 
 What holds an entry back is one of:
 
-- memory, with what the entry needs and what is left,
+- memory, with what the entry needs and what is left, and that it needs the
+  whole machine where a build's estimate passes what the machine's work may
+  use,
 - memory and its booking, for the highest-ranked build that waits for
   memory: when it is booked to start, or that a build of unknown length must
   end first,
@@ -654,7 +659,8 @@ Each `entry` gives:
 - `waits_for_update` for a restore of an idle agent;
 - `held_by`, with its `reason`:
   - `memory`, with `needed` bytes and the `left` bytes that the work ranked
-    above it leaves,
+    above it leaves, and `whole_machine` true where `needed` is all the
+    machine's work may use, which a build's estimate passes,
   - `booked`, for the highest-ranked build that waits for memory, with
     `needed` and `left` as for `memory`, and the Unix-seconds `at` it is
     booked to start by, absent while a running build of unknown length must

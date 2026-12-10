@@ -9,6 +9,8 @@ use crate::model::HeldBy;
 use crate::process::load;
 pub use shoal_protocol::executions::STAGGER;
 
+pub use cap::MachineCap;
+
 /// How long a new agent counts at a settled agent's memory instead of its own.
 pub const WARM_UP: Duration = Duration::from_secs(3 * 60);
 /// The memory a starting agent counts at before any agent has settled.
@@ -244,7 +246,11 @@ impl Room {
                 let needed = memory.unwrap_or(agent);
                 match needed < left {
                     true => Ok(()),
-                    false => Err(Some(HeldBy::Memory { needed, left })),
+                    false => Err(Some(HeldBy::Memory {
+                        needed,
+                        left,
+                        whole_machine: false,
+                    })),
                 }
             }
         }
@@ -365,39 +371,71 @@ impl Agents {
     }
 }
 
-/// Probe the memory `memory` reads, with the swap on disk that paused
-/// commands hold, `set_aside`, unused in the work's, and the disk sources
-/// overload protection reads. The first path is daemon state; later paths are
-/// workspaces awaiting cleanup. A failed probe never authorizes more work;
-/// deleted workspaces are skipped. Free swap on disk holds `covered` bytes
-/// of the reserve for mispredictions, which the machine's RAM then leaves
-/// for new work.
+/// One reading of the machine's memory as admission takes it.
+#[derive(Debug)]
+pub enum MemoryRead {
+    /// Memory protection is off, which reads nothing.
+    Off,
+    /// The reading failed.
+    Failed,
+    Read(load::MemoryReading),
+}
+
+/// Read the memory `memory` reads, with the swap on disk that paused
+/// commands hold, `set_aside`, unused in the work's.
+pub fn read_memory(
+    settings: &Overload,
+    memory: &(impl Memory + ?Sized),
+    set_aside: u64,
+) -> MemoryRead {
+    if !settings.memory.enabled {
+        return MemoryRead::Off;
+    }
+    match memory.read_memory(&settings.memory_levels(), set_aside) {
+        Ok(reading) => MemoryRead::Read(reading),
+        Err(_) => MemoryRead::Failed,
+    }
+}
+
+impl MemoryRead {
+    /// What the machine's work may use in all: the least that the
+    /// machine's memory, and the work's under its limit, hold below the
+    /// warning threshold. None without a reading.
+    pub fn cap(&self, settings: &Overload) -> MachineCap {
+        let Self::Read(reading) = self else {
+            return MachineCap::default();
+        };
+        let machine = below_warning(reading.memory.total, settings);
+        let work = match reading.work {
+            Some(load::WorkMemory::Read { memory, .. }) => below_warning(memory.total, settings),
+            Some(load::WorkMemory::Unread) | None => machine,
+        };
+        MachineCap::at(machine.min(work))
+    }
+}
+
+/// Sample the memory `memory` read and the disk sources overload protection
+/// reads. The first path is daemon state; later paths are workspaces
+/// awaiting cleanup. A failed probe never authorizes more work; deleted
+/// workspaces are skipped. Free swap on disk holds `covered` bytes of the
+/// reserve for mispredictions, which the machine's RAM then leaves for new
+/// work.
 pub fn sample(
     paths: &[&Path],
     settings: &Overload,
-    (memory, set_aside, covered): (&(impl Memory + ?Sized), u64, u64),
+    (memory, covered): (&MemoryRead, u64),
     free_space: &FreeSpace,
 ) -> HostSample {
-    let (memory, memory_room) = sample_memory(settings, memory, (set_aside, covered));
+    let (memory, memory_room) = match memory {
+        MemoryRead::Off => (MemoryState::Healthy, Some(u64::MAX)),
+        MemoryRead::Failed => (MemoryState::Unavailable, None),
+        MemoryRead::Read(reading) => reading_memory(reading, settings, covered),
+    };
     HostSample {
         memory,
         memory_room,
         disk_free: free_space.least(paths, settings),
     }
-}
-
-/// The memory state and room of one reading: healthy and unlimited with
-/// memory protection off.
-fn sample_memory(
-    settings: &Overload,
-    memory: &(impl Memory + ?Sized),
-    (set_aside, covered): (u64, u64),
-) -> (MemoryState, Option<u64>) {
-    if !settings.memory.enabled {
-        return (MemoryState::Healthy, Some(u64::MAX));
-    }
-    let levels = settings.memory_levels();
-    reading_memory(memory.read_memory(&levels, set_aside), settings, covered)
 }
 
 /// A reading of a machine with all its memory free, which a test daemon's
@@ -424,24 +462,20 @@ pub fn ample_memory() -> load::MemoryReading {
 }
 
 /// The memory state and room of `reading`, where swap on disk holds
-/// `covered` bytes of the reserve: unavailable without room after a failed
-/// reading.
+/// `covered` bytes of the reserve.
 fn reading_memory(
-    reading: anyhow::Result<load::MemoryReading>,
+    reading: &load::MemoryReading,
     settings: &Overload,
     covered: u64,
 ) -> (MemoryState, Option<u64>) {
-    match reading {
-        // Work that could not be read admits nothing, as a failed probe.
-        Ok(reading) if reading.work == Some(load::WorkMemory::Unread) => {
-            (MemoryState::Unavailable, None)
-        }
-        Ok(reading) => (
-            memory_state(reading.pressure),
-            Some(reading_room(&reading, settings, covered)),
-        ),
-        Err(_) => (MemoryState::Unavailable, None),
+    // Work that could not be read admits nothing, as a failed probe.
+    if reading.work == Some(load::WorkMemory::Unread) {
+        return (MemoryState::Unavailable, None);
     }
+    (
+        memory_state(reading.pressure),
+        Some(reading_room(reading, settings, covered)),
+    )
 }
 
 /// Stall that has yet to hold counts as critical here: it starts nothing,
@@ -476,9 +510,14 @@ fn reading_room(reading: &load::MemoryReading, settings: &Overload, covered: u64
 /// The bytes new work may use before `memory` in use reaches the warning
 /// threshold.
 fn memory_room(memory: load::Memory, settings: &Overload) -> u64 {
-    let warning = u128::from(memory.total) * u128::from(settings.warning.memory_used_percent) / 100;
-    let used = u128::from(memory.total - memory.available);
-    warning.saturating_sub(used).try_into().unwrap_or(u64::MAX)
+    let used = memory.total - memory.available;
+    below_warning(memory.total, settings).saturating_sub(used)
+}
+
+/// The bytes of `total` below the warning threshold.
+fn below_warning(total: u64, settings: &Overload) -> u64 {
+    let warning = u128::from(total) * u128::from(settings.warning.memory_used_percent) / 100;
+    warning.try_into().unwrap_or(u64::MAX)
 }
 
 /// Where admission reads each filesystem's free space: on the host, unless
@@ -643,5 +682,6 @@ fn blocked(sample: HostSample, settings: &Overload) -> bool {
     ) || disk(sample.disk_free, settings) == Disk::Critical
 }
 
+mod cap;
 #[cfg(test)]
 mod tests;

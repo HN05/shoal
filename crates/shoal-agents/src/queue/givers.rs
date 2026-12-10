@@ -12,6 +12,7 @@ use super::state::{PauseState, RunningMeasured};
 use super::target::{Giver, Giving};
 use super::timeline::Running;
 use crate::Agents;
+use crate::capacity::MachineCap;
 use crate::control::idle_stop::Candidate;
 use crate::daemon::Daemon;
 use crate::engagement::FLOOR;
@@ -24,12 +25,12 @@ use std::time::Duration;
 impl Agents {
     /// The running work that gives its memory back, in stop order, each
     /// with what it holds and has yet to use, at `now`, where an agent's
-    /// start counts at `agent`.
+    /// start counts at `agent` and a build at no more than `cap`.
     pub async fn memory_givers(
         &self,
         daemon: &dyn Daemon,
         now: UnixTime,
-        agent: u64,
+        (agent, cap): (u64, MachineCap),
     ) -> Result<Vec<Giver>> {
         // An agent with work in flight outside its process group counts as
         // working, as its sleep would find it.
@@ -41,7 +42,7 @@ impl Agents {
         let order = self.stop_order(daemon, &turns).await;
         let owned = self.owned_memory(turns.keys().cloned().collect()).await?;
         let commands: HashMap<_, _> = (self.agent_queue.running_measured().into_iter())
-            .filter_map(|run| Some((run.id.clone(), CommandGiver::of(&run)?)))
+            .filter_map(|run| Some((run.id.clone(), CommandGiver::of(&run.capped(cap))?)))
             .collect();
         let mut givers = Vec::new();
         for stop in order.stops() {

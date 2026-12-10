@@ -28,14 +28,23 @@ pub fn queued_in(name: Option<&str>, entry: &QueueEntry) -> String {
 
 pub fn held_by_label(held: &HeldBy) -> String {
     match *held {
-        HeldBy::Memory { needed, left } => format!(
+        HeldBy::Memory {
+            needed,
+            left,
+            whole_machine,
+        } => format!(
             "memory: needs {}, {} left",
-            size_label(needed),
+            needed_label(needed, whole_machine),
             size_label(left)
         ),
-        HeldBy::Booked { needed, left, at } => format!(
+        HeldBy::Booked {
+            needed,
+            left,
+            at,
+            whole_machine,
+        } => format!(
             "memory: needs {}, {} left; {}",
-            size_label(needed),
+            needed_label(needed, whole_machine),
             size_label(left),
             match at {
                 Some(at) => format!("booked for {}", at.local_minutes()),
@@ -97,6 +106,15 @@ fn behind_booking_label(booked: Option<UnixTime>, ends: Option<UnixTime>) -> Str
         "a build booked for {} ranked above it; this one {ends} and does not fit beside it",
         booked.local_minutes()
     )
+}
+
+/// The memory a build needs, which is the whole machine where its estimate
+/// passes what the machine's work may use.
+fn needed_label(needed: u64, whole_machine: bool) -> String {
+    match whole_machine {
+        true => format!("{}, the whole machine", size_label(needed)),
+        false => size_label(needed),
+    }
 }
 
 pub fn command_held_label(held: &HeldBy, estimate: Option<&Estimate>) -> String {

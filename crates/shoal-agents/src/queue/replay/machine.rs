@@ -15,7 +15,7 @@ use shoal_schedule::{
 use super::estimator::{Ended, Estimator};
 use super::report::Tallies;
 use super::{Arrival, Memory, Report, band, ranked, reason};
-use crate::capacity::{self, Activity, HostSample, JobCost, MemoryState};
+use crate::capacity::{self, Activity, HostSample, JobCost, MachineCap, MemoryState};
 use crate::config::overload::Overload;
 use crate::queue::dispatch::PAUSE_LIMIT;
 use crate::queue::givers::SHOWS_SIZE;
@@ -148,16 +148,19 @@ impl Work {
         cost
     }
 
-    /// When the build ends, as the timeline predicts it at `now`, none for
-    /// other work and for a build that does not run.
-    fn running_build(&self, now: UnixTime) -> Option<timeline::Running> {
+    /// When the build ends, as the timeline predicts it at `now` with its
+    /// estimate counted at no more than `cap`, none for other work and for
+    /// a build that does not run.
+    fn running_build(&self, now: UnixTime, cap: MachineCap) -> Option<timeline::Running> {
         let State::Running { ends, .. } = self.state else {
             return None;
         };
         let build = self.measured() || self.arrival.kind == WaitKind::Job;
         build.then(|| timeline::Running {
             margin: 0,
-            holds: self.estimate.unwrap_or(0).max(self.arrival.peak),
+            holds: cap
+                .memory(self.estimate.unwrap_or(0))
+                .max(self.arrival.peak),
             ends_in: ends.map(|ends| ends.duration_since(now)),
         })
     }
@@ -486,8 +489,10 @@ impl Machine {
     /// work holds, with the commands that give memory back in `stops`'
     /// order.
     fn limits(&self, stops: &StopOrder) -> Limits {
+        let cap = self.cap();
         let activities: Vec<Activity> = (self.work.iter())
             .filter_map(|work| work.activity(self.now))
+            .map(|activity| cap.activity(activity))
             .collect();
         let used = self.used();
         let sample = HostSample {
@@ -512,11 +517,12 @@ impl Machine {
                 ..JobLimits::default()
             },
             givers: self.givers(stops),
+            cap,
             budget: capacity::budget(sample, counted(), &overload),
             timeline: Timeline {
                 now: self.now,
                 running: (self.work.iter())
-                    .filter_map(|work| work.running_build(self.now))
+                    .filter_map(|work| work.running_build(self.now, cap))
                     .collect(),
                 swap: 0,
             },
@@ -535,7 +541,7 @@ impl Machine {
                     return None;
                 };
                 let work = self.work.iter().find(|work| work.arrival.id == *id)?;
-                let running = work.running_build(self.now)?;
+                let running = work.running_build(self.now, self.cap())?;
                 Some(Giver {
                     ends_in: running.ends_in,
                     settling: work.running_for(self.now)? < SHOWS_SIZE,
@@ -543,6 +549,12 @@ impl Machine {
                 })
             })
             .collect()
+    }
+
+    /// What admission counts a build at most at: all the machine's work
+    /// may use.
+    fn cap(&self) -> MachineCap {
+        MachineCap::at(self.memory.work)
     }
 
     /// The memory the running work holds.

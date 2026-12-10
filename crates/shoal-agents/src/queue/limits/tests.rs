@@ -456,6 +456,7 @@ fn each_entry_passed_over_names_what_holds_it() {
     let booked = HeldBy::Booked {
         needed: 4 * GIB,
         left: GIB,
+        whole_machine: false,
         at: None,
     };
     assert_eq!(
@@ -644,6 +645,7 @@ fn higher_ranked_work_takes_the_memory_of_lower_ranked_running_work() {
     let memory = HeldBy::Memory {
         needed: 4 * GIB,
         left: GIB,
+        whole_machine: false,
     };
     assert_eq!(pass.held.get("pr-job"), Some(&memory));
     let behind = HeldBy::BehindBooking {
@@ -738,6 +740,7 @@ fn an_entry_needing_all_that_is_left_takes_none_of_it() {
     let booked = HeldBy::Booked {
         needed: GIB,
         left: GIB,
+        whole_machine: false,
         at: None,
     };
     assert_eq!(pass.held.get("exact"), Some(&booked));
@@ -808,6 +811,7 @@ fn a_count_with_room_left_holds_an_entry_memory_does_not_fit() {
     let booked = HeldBy::Booked {
         needed: 2 * GIB,
         left: GIB,
+        whole_machine: false,
         at: None,
     };
     let behind = HeldBy::BehindBooking {
@@ -981,6 +985,7 @@ fn commands_start_while_their_memory_fits_and_take_it_from_those_after_them() {
             HeldBy::Booked {
                 needed: 6 * GIB,
                 left: 4 * GIB,
+                whole_machine: false,
                 at: None,
             }
         )]
@@ -1156,6 +1161,7 @@ fn a_bid_keeps_its_room_from_local_work_after_it() {
     let booked = HeldBy::Booked {
         needed: GIB / 4,
         left: 0,
+        whole_machine: false,
         at: None,
     };
     assert_eq!(pass.held.get("small"), Some(&booked));
@@ -1172,6 +1178,7 @@ fn no_bid_is_made_for_a_start_that_displacing_would_not_fit() {
     let memory = HeldBy::Memory {
         needed: 2 * GIB,
         left: GIB,
+        whole_machine: false,
     };
     assert_eq!(pass.held.get("pooled"), Some(&memory));
 }
@@ -1268,6 +1275,7 @@ fn a_build_without_an_estimate_counts_at_an_agent_s_start_beside_others() {
     let needs = HeldBy::Memory {
         needed: 2 * GIB,
         left: GIB,
+        whole_machine: false,
     };
     assert_eq!(
         held(&[], &[unestimated("new")], &tight),
@@ -1300,6 +1308,7 @@ fn builds_ranked_below_one_without_an_estimate_wait_until_it_starts() {
     let needs = HeldBy::Memory {
         needed: 2 * GIB,
         left: GIB,
+        whole_machine: false,
     };
     assert_eq!(
         held(&[], &waiting, &limits),
@@ -1381,6 +1390,7 @@ fn the_highest_ranked_build_waiting_for_memory_books_the_end_that_frees_it() {
     let booked = HeldBy::Booked {
         needed: 10 * GIB,
         left: 4 * GIB,
+        whole_machine: false,
         at: at(10 * MINUTE),
     };
     assert_eq!(held, [("big".into(), booked)]);
@@ -1437,6 +1447,7 @@ fn nothing_passes_a_build_booked_past_a_running_build_of_unknown_length() {
     let booked = HeldBy::Booked {
         needed: 10 * GIB,
         left: 4 * GIB,
+        whole_machine: false,
         at: None,
     };
     assert_eq!(pass.held.get("big"), Some(&booked));
@@ -1578,4 +1589,57 @@ fn a_job_beside_a_booked_job_leaves_it_the_only_job_slot() {
         command("beside", GIB),
     ];
     assert_eq!(admit(&[], &command, &limits, false), ["beside"]);
+}
+
+#[test]
+fn a_build_above_the_machine_waits_for_the_machine_rather_than_its_estimate() {
+    // The work may use 11 GiB in all: the first end frees 12 GiB, enough
+    // for it, though its 100 GiB estimate would wait for every build.
+    let limits = Limits {
+        cap: MachineCap::at(11 * GIB),
+        ..beside_running(
+            4 * GIB,
+            &[(8 * GIB, Some(10 * MINUTE)), (8 * GIB, Some(20 * MINUTE))],
+        )
+    };
+
+    let held = held(&[], &[command("huge", 100 * GIB)], &limits);
+
+    let booked = HeldBy::Booked {
+        needed: 11 * GIB,
+        left: 4 * GIB,
+        at: at(10 * MINUTE),
+        whole_machine: true,
+    };
+    assert_eq!(held, [("huge".into(), booked)]);
+}
+
+#[test]
+fn a_build_above_the_machine_claims_only_the_machine() {
+    let limits = Limits {
+        budget: Some(capacity::Budget {
+            free: 20 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+        }),
+        cap: MachineCap::at(16 * GIB),
+        ..dynamic(free(20 * GIB))
+    };
+
+    let pass = super::admit(&[], &[command("huge", 100 * GIB)], &limits, false);
+
+    assert_eq!(pass.admitted, ["huge"]);
+}
+
+#[test]
+fn the_first_build_above_the_machine_starts_whatever_is_left() {
+    let limits = Limits {
+        measured: capacity::Room::Idle,
+        cap: MachineCap::at(16 * GIB),
+        ..one_gib_beside(Vec::new())
+    };
+
+    let pass = super::admit(&[], &[job("huge", 100 * GIB)], &limits, false);
+
+    assert_eq!(pass.admitted, ["huge"]);
 }

@@ -338,6 +338,24 @@
         "state": "starting"
       },
       {
+        "agent": "agent 4",
+        "created_at": 1795900240,
+        "held_by": {
+          "left": 7,
+          "needed": 7,
+          "reason": "memory",
+          "whole_machine": true
+        },
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "issue_title": "issue_title 4",
+        "kind": "seed_build",
+        "name": "laptop",
+        "position": 7,
+        "repository_id": null,
+        "space_id": null,
+        "state": "starting"
+      },
+      {
         "agent": "agent 5",
         "created_at": 1795900300,
         "held_by": {
@@ -737,6 +755,39 @@
       "left": 4294967296,
       "needed": 12884901888,
       "reason": "booked"
+    },
+    "id": "00000000-0000-0000-0000-000050140001",
+    "issue_title": "issue_title 3",
+    "kind": "command",
+    "name": "fix-login",
+    "position": 6,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
+  },
+  {
+    "agent": "agent 3",
+    "created_at": 1795900180,
+    "estimate": {
+      "duration": {
+        "errors": "family",
+        "margin": 120,
+        "seconds": 720,
+        "source": "own"
+      },
+      "margin": {
+        "errors": "family",
+        "memory": 1073741824
+      },
+      "memory": 5368709120,
+      "source": "own"
+    },
+    "held_by": {
+      "at": 1795900660,
+      "left": 4294967296,
+      "needed": 12884901888,
+      "reason": "booked",
+      "whole_machine": true
     },
     "id": "00000000-0000-0000-0000-000050140001",
     "issue_title": "issue_title 3",

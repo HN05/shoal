@@ -631,6 +631,16 @@ builds fits every machine.
 With no job, command or seed build running, one starts whatever its estimate.
 The agents beside it free no memory by its waiting, so it would wait for good.
 
+Admission counts a job, command or seed build, waiting or running, at no more
+than the machine's work may use: the memory below the warning threshold, of
+the machine or of the work's limit, whichever holds less. Its margin gives
+way first. A build whose estimate passes the machine would otherwise never
+fit beside other work, and while it runs it would hold back every other start.
+Capped, it waits until the machine's work is free, books its start where that
+happens, and while it runs leaves what the machine holds beyond it to other
+work. Its estimate stays whole, so its runs keep calibrating it, and its wait
+names the whole machine beside the estimate.
+
 Low disk holds back every job, command and seed build, the first too. A build
 writes much of what it uses to disk.
 

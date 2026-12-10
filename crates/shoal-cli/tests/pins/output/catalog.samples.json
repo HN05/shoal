@@ -1811,6 +1811,131 @@
   },
   {
     "containers": {
+      "compose": "compose 10",
+      "ports": [],
+      "runtime": null,
+      "start": "acquire"
+    },
+    "ports": {
+      "configured": {
+        "key10": {
+          "approval_lifetime": "lease",
+          "env": "env 10",
+          "on_conflict": null,
+          "port": 13,
+          "reason": "reason 10",
+          "requires_approval": true
+        }
+      },
+      "end": 13,
+      "on_conflict": "auto",
+      "start": 13,
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "pressure",
+            "load": "cpu"
+          },
+          "held_by": {
+            "left": 13,
+            "needed": 13,
+            "reason": "memory",
+            "whole_machine": true
+          },
+          "readings": true
+        },
+        "base_workspace": null,
+        "branch": "fix-login",
+        "checkout": {
+          "state": "pending"
+        },
+        "completion": {
+          "cleanup": true,
+          "error": null,
+          "head": "4083579493ce993013b9bfcee66789b25d020efb",
+          "integrated": false
+        },
+        "disposable": true,
+        "error": "error 10",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
+        "latest_review": {
+          "id": 13,
+          "reviewer": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb0",
+            "name": "Review of fix-login",
+            "number": 7
+          },
+          "state": "cancelled",
+          "status": "status 10",
+          "unresolved": 13
+        },
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "laptop",
+        "number": 13,
+        "parent": null,
+        "path": "/home/user/src/repo-10/path",
+        "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+        "setup_skipped": true,
+        "space_state": {
+          "agent": {
+            "state": "running"
+          },
+          "presence": {
+            "state": "removing"
+          },
+          "retention": [
+            {
+              "claim": "agent_running"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900420,
+        "state": "updating",
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-10/path"
+        },
+        "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
+        "worktree_number": 0
+      }
+    },
+    "resources": {
+      "pools": []
+    },
+    "secrets": {
+      "secrets": []
+    },
+    "simulators": {
+      "device_types": [],
+      "policy": {
+        "allow_any": true,
+        "default": "default 10",
+        "idle_seconds": 13,
+        "max_booted": 13,
+        "max_devices": 13,
+        "profiles": {
+          "key10": {
+            "approval_lifetime": "lease",
+            "device": "device 10",
+            "requires_approval": true,
+            "runtime": "runtime 10"
+          }
+        }
+      },
+      "preferred": [],
+      "runtimes": []
+    }
+  },
+  {
+    "containers": {
       "compose": "compose 11",
       "ports": [],
       "runtime": null,
@@ -4339,6 +4464,95 @@
           "left": 4294967296,
           "needed": 12884901888,
           "reason": "booked"
+        }
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-13/git_dir",
+        "state": "created"
+      },
+      "completion": {
+        "cleanup": true,
+        "error": null,
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "integrated": false
+      },
+      "disposable": false,
+      "error": "error 13",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 16,
+      "parent": null,
+      "path": "/home/user/src/repo-13/path",
+      "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+      "setup_skipped": false,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "walked_away"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "waiting",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "started_at": 1795900600,
+      "state": "restoring",
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-13/path"
+      },
+      "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
+      "worktree_number": 0
+    }
+  },
+  {
+    "configured": {
+      "key13": {
+        "approval_lifetime": "workspace",
+        "env": "env 13",
+        "on_conflict": null,
+        "port": 16,
+        "reason": "reason 13",
+        "requires_approval": false
+      }
+    },
+    "end": 16,
+    "on_conflict": "suggest",
+    "start": 16,
+    "workspace": {
+      "asleep": {
+        "cause": {
+          "kind": "unreported"
+        },
+        "held_by": {
+          "at": 1795900660,
+          "left": 4294967296,
+          "needed": 12884901888,
+          "reason": "booked",
+          "whole_machine": true
         }
       },
       "at": {

@@ -16,6 +16,7 @@ fn a_command_waiting_for_memory_names_its_estimate() {
     let memory = HeldBy::Memory {
         needed: 4 << 30,
         left: 1 << 30,
+        whole_machine: false,
     };
     assert_eq!(
         command_held_label(&memory, Some(&estimate)),
@@ -28,6 +29,29 @@ fn a_command_waiting_for_memory_names_its_estimate() {
     assert_eq!(
         command_held_label(&HeldBy::Disk, Some(&estimate)),
         "low disk space"
+    );
+}
+
+#[test]
+fn a_build_counted_at_the_whole_machine_says_so_beside_its_estimate() {
+    let margin = Margin {
+        memory: 108 << 30,
+        errors: EstimateSource::Family,
+    };
+    let estimate = Estimate {
+        memory: 122 << 30,
+        source: EstimateSource::Own,
+        margin: Some(margin),
+        duration: None,
+    };
+    let memory = HeldBy::Memory {
+        needed: 51 << 30,
+        left: 8 << 30,
+        whole_machine: true,
+    };
+    assert_eq!(
+        command_held_label(&memory, Some(&estimate)),
+        "memory: needs 51.0 GiB, the whole machine, 8.0 GiB left; estimate 122.0 GiB: 14.0 GiB from its own runs, 108.0 GiB margin from its family's errors"
     );
 }
 
@@ -145,6 +169,7 @@ fn the_highest_ranked_build_waiting_for_memory_names_its_booking() {
     let booked = |at| HeldBy::Booked {
         needed: 4 << 30,
         left: 1 << 30,
+        whole_machine: false,
         at,
     };
     assert_eq!(

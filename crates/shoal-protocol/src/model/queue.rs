@@ -60,19 +60,25 @@ pub struct QueueEntry {
 pub enum HeldBy {
     /// What memory below the warning threshold leaves the entry, once the
     /// work that outranks it has taken its share, is `left` bytes, no more
-    /// than the `needed` bytes the entry is expected to use.
+    /// than the `needed` bytes the entry is expected to use. `whole_machine`
+    /// says `needed` is all the machine's work may use, at which admission
+    /// counts a build whose estimate passes it.
     Memory {
         needed: u64,
         left: u64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        whole_machine: bool,
     },
     /// The highest-ranked build that waits for memory, booked to start by
     /// `at`, or once a running build of unknown length ends where `at` is
-    /// none.
+    /// none. `needed` and `whole_machine` are as for `Memory`.
     Booked {
         needed: u64,
         left: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<crate::time::UnixTime>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        whole_machine: bool,
     },
     BehindBuild,
     /// A build that neither ends before the booking of one ranked above it

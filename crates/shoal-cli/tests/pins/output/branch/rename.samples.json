@@ -3191,6 +3191,125 @@
       "held_by": {
         "left": 13,
         "needed": 13,
+        "reason": "memory",
+        "whole_machine": true
+      }
+    },
+    "base_workspace": null,
+    "branch": "fix-login",
+    "checkout": {
+      "state": "pending"
+    },
+    "disposable": true,
+    "error": "error 10",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "laptop",
+    "number": 13,
+    "parent": null,
+    "path": "/home/user/src/repo-10/path",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "setup_skipped": true,
+    "space_state": {
+      "agent": {
+        "cause": {
+          "kind": "idle_sleep"
+        },
+        "state": "stopped"
+      },
+      "presence": {
+        "phase": "delivered",
+        "state": "moving"
+      },
+      "retention": [
+        {
+          "claim": "held"
+        },
+        {
+          "claim": "waiting_thread"
+        },
+        {
+          "claim": "pr_proposal"
+        },
+        {
+          "claim": "push_request"
+        },
+        {
+          "claim": "converting"
+        },
+        {
+          "claim": "merge_runs"
+        },
+        {
+          "claim": "queued_agent"
+        },
+        {
+          "claim": "agent_running"
+        },
+        {
+          "claim": "agent_saved"
+        },
+        {
+          "claim": "ancestor_completed",
+          "id": "lead-id",
+          "name": "lead"
+        },
+        {
+          "claim": "pr_watch"
+        },
+        {
+          "claim": "completed"
+        },
+        {
+          "claim": "issue"
+        },
+        {
+          "claim": "coordinator_running"
+        },
+        {
+          "claim": "running_commands"
+        },
+        {
+          "claim": "permits"
+        },
+        {
+          "claim": "simulators"
+        },
+        {
+          "claim": "containers"
+        }
+      ],
+      "work": {
+        "blocked": false,
+        "done": {
+          "cleanup": true,
+          "head": "abc123",
+          "integrated": false
+        }
+      }
+    },
+    "started_at": 1795900660,
+    "state": "stopping",
+    "workdir": {
+      "kind": "checkout",
+      "path": "/home/user/src/repo-10/path"
+    },
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
+    "worktree_number": 0
+  },
+  {
+    "asleep": {
+      "cause": {
+        "kind": "job_run_finished"
+      },
+      "held_by": {
+        "left": 13,
+        "needed": 13,
         "reason": "memory"
       }
     },
@@ -3843,6 +3962,70 @@
         "left": 4294967296,
         "needed": 12884901888,
         "reason": "booked"
+      }
+    },
+    "at": {
+      "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+    },
+    "base_workspace": null,
+    "checkout": {
+      "base": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "git_dir": "/home/user/src/repo-7/git_dir",
+      "state": "created"
+    },
+    "disposable": false,
+    "error": "error 7",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "laptop",
+    "number": 10,
+    "parent": null,
+    "path": "/home/user/src/repo-7/path",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "setup_skipped": false,
+    "space_state": {
+      "agent": {
+        "state": "restarting"
+      },
+      "presence": {
+        "state": "failed"
+      },
+      "retention": [
+        {
+          "claim": "agent_running"
+        }
+      ],
+      "work": {
+        "blocked": false
+      }
+    },
+    "started_at": 1795900480,
+    "state": "failed",
+    "workdir": {
+      "kind": "checkout",
+      "path": "/home/user/src/repo-7/path"
+    },
+    "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+    "worktree_number": 0
+  },
+  {
+    "asleep": {
+      "cause": {
+        "kind": "repair"
+      },
+      "held_by": {
+        "at": 1795900660,
+        "left": 4294967296,
+        "needed": 12884901888,
+        "reason": "booked",
+        "whole_machine": true
       }
     },
     "at": {

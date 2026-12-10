@@ -50,7 +50,9 @@ turns instead of running it out of memory together. The
 [agent queue](queue.md#commands-and-seed-builds) admits the command at that
 estimate. Meanwhile `shoal queue` lists it and the command prints what it
 waits for, such as
-`waits for memory: needs 12.0 GiB, 7.0 GiB left; estimated from its family's runs`.
+`waits for memory: needs 12.0 GiB, 7.0 GiB left; estimate 12.0 GiB: 9.0 GiB from its family's runs, 3.0 GiB margin from its own errors`.
+A command whose estimate passes what the machine's work may use waits for
+that instead, and says it needs the whole machine.
 `--now` runs it at once, as the space's
 [`skip_queue` permission](modes.md#permitted-actions) allows. It starts only the
 first run at once: a run that protection stopped waits for healthy readings all

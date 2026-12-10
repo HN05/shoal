@@ -76,7 +76,11 @@ async fn accept_waiting(listener: &UnixListener) -> Result<(AdmitAs, tokio::net:
     };
     protocol::write(stream.get_mut(), &Response::new(request.id, Body::Ok)).await?;
     let waiting = AdmissionFrame::Waiting {
-        held: Some(HeldBy::Memory { needed: 2, left: 1 }),
+        held: Some(HeldBy::Memory {
+            needed: 2,
+            left: 1,
+            whole_machine: false,
+        }),
         estimate: None,
     };
     protocol::write(stream.get_mut(), &waiting).await?;

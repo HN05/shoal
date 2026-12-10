@@ -2534,6 +2534,95 @@
     },
     {
       "chat": {
+        "agent": "agent 1",
+        "agent_state": {
+          "since": 1795900060,
+          "state": "waiting"
+        },
+        "asleep": {
+          "cause": {
+            "kind": "restart"
+          },
+          "held_by": {
+            "left": 1,
+            "needed": 2,
+            "reason": "memory",
+            "whole_machine": true
+          }
+        },
+        "completion": {
+          "cleanup": false,
+          "error": "error 1",
+          "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "integrated": false
+        },
+        "disposable": false,
+        "hidden": true,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "mode": "mode 1",
+        "name": "laptop",
+        "number": 4,
+        "parent": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "laptop"
+        },
+        "progress": {
+          "current": 4,
+          "status": "status 1",
+          "steps": [],
+          "updated_at": 1795900060
+        },
+        "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "restart": {
+          "change": {
+            "dropped": [
+              "pr_open"
+            ]
+          }
+        },
+        "sleep": "permanent",
+        "space_state": {
+          "agent": {
+            "cause": {
+              "cause": {
+                "kind": "pressure",
+                "load": "memory"
+              },
+              "kind": "unrecorded"
+            },
+            "state": "asleep"
+          },
+          "presence": {
+            "phase": "delivering",
+            "state": "moving"
+          },
+          "retention": [
+            {
+              "claim": "agent_saved"
+            }
+          ],
+          "work": {
+            "blocked": false
+          }
+        },
+        "started_at": 1795900060,
+        "task": "seed_build",
+        "wake_at": 1795900060,
+        "workdir": {
+          "kind": "checkout",
+          "path": "/home/user/src/repo-1/path"
+        }
+      },
+      "kind": "chat_needs_input"
+    },
+    {
+      "chat": {
         "children": [
           {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
@@ -3600,6 +3689,61 @@
             "left": 4294967296,
             "needed": 12884901888,
             "reason": "booked"
+          },
+          "oom_kills": {
+            "kills": 1
+          }
+        },
+        "disposable": false,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "Plan",
+        "number": 8,
+        "parent": null,
+        "repository_id": null,
+        "space_state": {
+          "agent": {
+            "start": "launch",
+            "state": "queued"
+          },
+          "presence": {
+            "state": "preparing"
+          },
+          "retention": [
+            {
+              "claim": "queued_agent"
+            }
+          ],
+          "work": {
+            "blocked": true
+          }
+        },
+        "started_at": 1795900300,
+        "workdir": {
+          "kind": "root_dir",
+          "path": "/home/user/src/repo-5/path"
+        }
+      },
+      "kind": "chat_done"
+    },
+    {
+      "chat": {
+        "asleep": {
+          "between_turns": true,
+          "cause": {
+            "kind": "moving"
+          },
+          "held_by": {
+            "at": 1795900660,
+            "left": 4294967296,
+            "needed": 12884901888,
+            "reason": "booked",
+            "whole_machine": true
           },
           "oom_kills": {
             "kills": 1

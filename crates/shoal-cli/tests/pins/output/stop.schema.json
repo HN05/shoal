@@ -181,6 +181,9 @@
             "reason": {
               "const": "memory",
               "type": "string"
+            },
+            "whole_machine": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -215,6 +218,9 @@
             "reason": {
               "const": "booked",
               "type": "string"
+            },
+            "whole_machine": {
+              "type": "boolean"
             }
           },
           "required": [

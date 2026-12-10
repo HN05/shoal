@@ -31,6 +31,7 @@ use super::{
     weight::Light,
 };
 use crate::Agents;
+use crate::capacity::MachineCap;
 use crate::daemon::Daemon;
 use crate::model::{HeldBy, QueueEntry};
 use crate::state::QueueKind;
@@ -549,26 +550,29 @@ impl Agents {
         limits.won = work.won(&slots);
         let now = UnixTime::now();
         if let Some(budget) = limits.budget {
-            limits.givers = self.memory_givers(daemon, now, budget.agent).await?;
+            let counted = (budget.agent, limits.cap);
+            limits.givers = self.memory_givers(daemon, now, counted).await?;
         }
         let agent = limits.budget.map_or(0, |budget| budget.agent);
-        limits.timeline = self.timeline(daemon, &jobs, (agent, now));
+        limits.timeline = self.timeline(daemon, &jobs, (agent, limits.cap), now);
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(admit(&occupied, &work.admissible(), &limits, recovered))
     }
 
     /// The running builds at `now`: the admitted commands and seed builds,
     /// and the `jobs`, where a job without an estimate counts at an agent's
-    /// start, `agent`; with the swap on disk that holds their margins.
+    /// start, `agent`, and each at no more than `cap`; with the swap on disk
+    /// that holds their margins.
     fn timeline(
         &self,
         daemon: &dyn Daemon,
         jobs: &[crate::capacity::Activity],
-        (agent, now): (u64, UnixTime),
+        (agent, cap): (u64, MachineCap),
+        now: UnixTime,
     ) -> Timeline {
-        let commands = self.agent_queue.running_measured();
-        let commands = commands.iter().filter_map(Running::command);
-        let jobs = jobs.iter().filter_map(|job| Running::job(job, agent));
+        let commands = self.agent_queue.running_measured().into_iter();
+        let commands = commands.filter_map(|run| Running::command(&run.capped(cap)));
+        let jobs = (jobs.iter()).filter_map(|job| Running::job(&cap.activity(*job), agent));
         Timeline {
             now,
             running: commands.chain(jobs).collect(),

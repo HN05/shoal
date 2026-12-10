@@ -19,6 +19,7 @@ use super::{
 use crate::Agents;
 use crate::capacity;
 use crate::capacity::Activity;
+use crate::capacity::MachineCap;
 use crate::capacity::Unfit;
 use crate::config::MachineLimit;
 use crate::config::RunLimit;
@@ -61,6 +62,8 @@ pub struct Limits {
     pub paced: bool,
     /// The running builds, with when each is predicted to end.
     pub timeline: Timeline,
+    /// What admission counts a build's memory at most at.
+    pub cap: MachineCap,
 }
 
 /// The machine's limits on CI jobs, which agents' limits do not count.
@@ -91,6 +94,7 @@ impl Limits {
             won: Vec::new(),
             paced: true,
             timeline: Timeline::default(),
+            cap: MachineCap::default(),
         }
     }
 
@@ -136,6 +140,35 @@ pub enum Work {
 }
 
 impl Work {
+    /// The job, command or seed build `self` as admission counts it under
+    /// `cap`, and whether that cut its memory.
+    fn capped(self, cap: MachineCap) -> (Self, bool) {
+        match self {
+            Work::Measured {
+                expected: Some(expected),
+                runs_for,
+                after_stop,
+            } => {
+                let work = Work::Measured {
+                    expected: Some(cap.memory(expected)),
+                    runs_for,
+                    after_stop,
+                };
+                (work, cap.caps(expected))
+            }
+            Work::Job { cost } => {
+                let capped = cost.memory().is_some_and(|memory| cap.caps(memory));
+                (
+                    Work::Job {
+                        cost: cap.cost(cost),
+                    },
+                    capped,
+                )
+            }
+            work => (work, false),
+        }
+    }
+
     /// How long a job, command or seed build is expected to take, none
     /// while that is unknown, and for an agent, which holds its memory
     /// without end.
@@ -360,10 +393,24 @@ impl<'a> AdmissionPass<'a> {
         }
     }
 
-    /// Weigh the job, command or seed build `entry`: it starts where it
-    /// fits and passes any booking, and otherwise waits, booking its start
-    /// where it is the first to wait for memory.
+    /// Weigh the job, command or seed build `entry`, counted at no more
+    /// than the machine's work may use.
     fn admit_build(&mut self, entry: &Waiting) {
+        let (work, capped) = entry.work.capped(self.limits.cap);
+        let entry = &Waiting {
+            work,
+            ..entry.clone()
+        };
+        if let Err(held) = self.weigh_build(entry) {
+            let held = held.map(|held| needs_whole_machine(held, capped));
+            self.admission.hold(entry, held);
+        }
+    }
+
+    /// Weigh the build `entry`: it starts where it fits and passes any
+    /// booking, and otherwise waits for what this returns, booking its
+    /// start where it is the first to wait for memory.
+    fn weigh_build(&mut self, entry: &Waiting) -> Result<(), Unfit> {
         let (memory, after_stop, slotted) = match entry.work {
             Work::Measured {
                 expected,
@@ -371,24 +418,19 @@ impl<'a> AdmissionPass<'a> {
                 ..
             } => (expected, after_stop, false),
             Work::Job { cost } => (cost.memory(), false, true),
-            _ => return,
+            _ => return Ok(()),
         };
         if after_stop && !self.recovered {
-            return;
+            return Ok(());
         }
-        let pass = match self.build_fit(entry) {
-            Ok(pass) => pass,
-            Err(held) => {
-                let held = self.builds.held((memory, slotted), *held);
-                self.admission.hold(entry, held);
-                return;
-            }
-        };
+        let pass =
+            (self.build_fit(entry)).map_err(|held| self.builds.held((memory, slotted), *held))?;
         self.builds.passed(pass);
         self.rooms.start(memory, slotted);
         self.jobs += u32::from(slotted);
         self.recovered &= !after_stop;
         self.admission.admit_build(entry, pass);
+        Ok(())
     }
 
     /// What holds back the build `entry`, or how it passes a booking.
@@ -633,7 +675,7 @@ impl<'a> Builds<'a> {
         self.waiting = true;
         self.unestimated_waits |= memory.is_none();
         match (held.unfit, memory, self.booking) {
-            (Some(HeldBy::Memory { needed, left }), Some(_), None) => {
+            (Some(HeldBy::Memory { needed, left, .. }), Some(_), None) => {
                 self.booked_job = job;
                 self.book(needed, left, held.target)
             }
@@ -649,7 +691,11 @@ impl<'a> Builds<'a> {
             // Its start waits only for the memory displaced work gives back.
             InTarget::Claimed => {
                 self.booking = Some(Booking::now());
-                return Some(HeldBy::Memory { needed, left });
+                return Some(HeldBy::Memory {
+                    needed,
+                    left,
+                    whole_machine: false,
+                });
             }
             InTarget::Short(free) => free,
             InTarget::Unweighed => i128::from(left),
@@ -657,7 +703,12 @@ impl<'a> Builds<'a> {
         let booking = self.timeline.booking(needed, free);
         self.booking = Some(booking);
         let at = self.booked_at(booking);
-        Some(HeldBy::Booked { needed, left, at })
+        Some(HeldBy::Booked {
+            needed,
+            left,
+            at,
+            whole_machine: false,
+        })
     }
 
     /// Leave less beside the booking once a build that passed it started.
@@ -673,6 +724,30 @@ impl<'a> Builds<'a> {
             Booking::At { after, .. } => Some(self.timeline.at(after)),
             Booking::Unknown => None,
         }
+    }
+}
+
+/// `held` for a build that `capped` counts at all the machine's work may
+/// use, which its estimate passes.
+fn needs_whole_machine(held: HeldBy, capped: bool) -> HeldBy {
+    if !capped {
+        return held;
+    }
+    match held {
+        HeldBy::Memory { needed, left, .. } => HeldBy::Memory {
+            needed,
+            left,
+            whole_machine: true,
+        },
+        HeldBy::Booked {
+            needed, left, at, ..
+        } => HeldBy::Booked {
+            needed,
+            left,
+            at,
+            whole_machine: true,
+        },
+        held => held,
     }
 }
 
@@ -796,7 +871,11 @@ impl Target {
             budget.claim_all(entry.band);
             return None;
         }
-        Some(HeldBy::Memory { needed, left })
+        Some(HeldBy::Memory {
+            needed,
+            left,
+            whole_machine: false,
+        })
     }
 
     /// Take an agent's start for the pooled start `entry` bids for, from
@@ -811,7 +890,11 @@ impl Target {
         if let Err(left) = budget.clone().claim_guarded(entry.band, needed, None)
             && !first
         {
-            return Err(HeldBy::Memory { needed, left });
+            return Err(HeldBy::Memory {
+                needed,
+                left,
+                whole_machine: false,
+            });
         }
         self.first_agent = false;
         // An idle machine's exception displaces nothing, as nothing runs.
@@ -972,8 +1055,9 @@ impl Agents {
         let config = self.config.current();
         let overload = &config.machine.overload;
         let activities = self.activities(slots, jobs);
-        let (sample, room) = self.measure(daemon, overload, &activities).await?;
+        let (sample, cap, activities) = self.measure(daemon, overload, activities).await?;
         let counted = || capacity::Agents::count(activities.iter().copied());
+        let room = capacity::room(sample, counted(), overload);
         let max_jobs = config.machine.max_jobs;
         let mut limits = Limits {
             global: config.machine.max_heavy_agents.fixed(),
@@ -984,6 +1068,7 @@ impl Agents {
             },
             budget: capacity::budget(sample, counted(), overload),
             paced: overload.memory.enabled,
+            cap,
             ..Limits::new(room, capacity::measured_room(sample, counted(), overload))
         };
         for id in repositories {
@@ -1030,21 +1115,27 @@ impl Agents {
             .collect()
     }
 
-    /// A reading of the machine's memory and disk, and what it leaves
-    /// beside the slots `activities` use.
+    /// A reading of the machine's memory and disk, the cap it sets on
+    /// what admission counts a build at, and `activities` as it counts
+    /// them under that cap.
     async fn measure(
         &self,
         daemon: &dyn Daemon,
         overload: &Overload,
-        activities: &[Activity],
-    ) -> Result<(capacity::HostSample, capacity::Room)> {
+        activities: Vec<Activity>,
+    ) -> Result<(capacity::HostSample, MachineCap, Vec<Activity>)> {
         let paths = self.admission_paths(daemon).await?;
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-        let agents = capacity::Agents::count(activities.iter().copied());
-        let covered = self.covered_reserve(daemon, agents.margins);
-        let memory = (daemon.memory(), self.agent_queue.paused_swap(), covered);
-        let sample = capacity::sample(&paths, overload, memory, &self.free_space);
-        Ok((sample, capacity::room(sample, agents, overload)))
+        let memory =
+            capacity::read_memory(overload, daemon.memory(), self.agent_queue.paused_swap());
+        let cap = memory.cap(overload);
+        let activities: Vec<_> = (activities.into_iter())
+            .map(|activity| cap.activity(activity))
+            .collect();
+        let margins = capacity::Agents::count(activities.iter().copied()).margins;
+        let covered = self.covered_reserve(daemon, margins);
+        let sample = capacity::sample(&paths, overload, (&memory, covered), &self.free_space);
+        Ok((sample, cap, activities))
     }
 
     /// The bytes of the reserve for the running work's mispredictions,

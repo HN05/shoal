@@ -15,6 +15,7 @@ use tokio::sync::{Notify, futures::Notified, watch};
 use super::Grant;
 use super::target::CommandHold;
 use super::waits::{self, Hold, Tally, WaitReason};
+use crate::capacity::MachineCap;
 use crate::model::HeldBy;
 use shoal_daemon_base::run_usage::RunStop;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
@@ -357,6 +358,18 @@ pub struct RunningMeasured {
     /// Whether it passed the booking of a build ranked above it, as
     /// predicted to end first.
     pub backfilled: bool,
+}
+
+impl RunningMeasured {
+    /// The run as admission counts it under `cap`.
+    pub fn capped(self, cap: MachineCap) -> Self {
+        let (expected, margin) = cap.split((self.expected, self.margin));
+        Self {
+            expected,
+            margin,
+            ..self
+        }
+    }
 }
 
 /// An admitted one-shot run, as measured memory counts it.

@@ -387,6 +387,24 @@
     "state": "starting"
   },
   {
+    "agent": "agent 10",
+    "created_at": 1795900600,
+    "held_by": {
+      "left": 13,
+      "needed": 13,
+      "reason": "memory",
+      "whole_machine": true
+    },
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
+    "issue_title": "issue_title 10",
+    "kind": "launch",
+    "name": "laptop",
+    "position": 13,
+    "repository_id": null,
+    "space_id": null,
+    "state": "starting"
+  },
+  {
     "agent": "agent 11",
     "created_at": 1795900660,
     "held_by": {
@@ -548,6 +566,39 @@
       "left": 4294967296,
       "needed": 12884901888,
       "reason": "booked"
+    },
+    "id": "00000000-0000-0000-0000-000050140001",
+    "issue_title": "issue_title 8",
+    "kind": "command",
+    "name": "Plan",
+    "position": 11,
+    "repository_id": null,
+    "space_id": null,
+    "state": "queued"
+  },
+  {
+    "agent": "agent 8",
+    "created_at": 1795900480,
+    "estimate": {
+      "duration": {
+        "errors": "family",
+        "margin": 120,
+        "seconds": 720,
+        "source": "own"
+      },
+      "margin": {
+        "errors": "family",
+        "memory": 1073741824
+      },
+      "memory": 5368709120,
+      "source": "own"
+    },
+    "held_by": {
+      "at": 1795900660,
+      "left": 4294967296,
+      "needed": 12884901888,
+      "reason": "booked",
+      "whole_machine": true
     },
     "id": "00000000-0000-0000-0000-000050140001",
     "issue_title": "issue_title 8",

@@ -168,6 +168,7 @@ fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
         Err(Some(HeldBy::Memory {
             needed: 6 * GIB,
             left: 5 * GIB,
+            whole_machine: false,
         }))
     );
     assert_eq!(
@@ -180,6 +181,7 @@ fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
         Err(Some(HeldBy::Memory {
             needed: 6 * GIB,
             left: 6 * GIB,
+            whole_machine: false,
         }))
     );
     // Using its expected peak or more, it reserves nothing.
@@ -242,6 +244,7 @@ fn memory_disk_and_the_stagger_stop_starts_and_critical_readings_block_even_the_
         Err(Some(HeldBy::Memory {
             needed: GIB,
             left: 0,
+            whole_machine: false,
         }))
     );
     // So does low disk, a missing memory reading and, without a reason to
@@ -269,6 +272,7 @@ fn memory_disk_and_the_stagger_stop_starts_and_critical_readings_block_even_the_
             Err(Some(HeldBy::Memory {
                 needed: 2 * GIB,
                 left: 0,
+                whole_machine: false,
             }))
         );
     }
@@ -419,6 +423,40 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
 }
 
 #[test]
+fn the_machine_caps_a_build_at_the_least_its_memory_and_the_work_s_limit_hold() {
+    let settings = Overload::default();
+    let pressure = load::MemoryPressure {
+        critical: false,
+        stalled: false,
+        warning: false,
+        safe: true,
+    };
+    let memory = |total: u64| load::Memory {
+        total: total * GIB,
+        available: GIB,
+    };
+    let cap = |work| {
+        let reading = load::MemoryReading {
+            memory: memory(100),
+            swap: None,
+            stall: None,
+            swap_ins: None,
+            work,
+            pressure,
+        };
+        MemoryRead::Read(reading).cap(&settings).memory(u64::MAX)
+    };
+    let warning = u64::from(settings.warning.memory_used_percent);
+    assert_eq!(cap(None), 100 * GIB * warning / 100);
+    let limited = load::WorkMemory::Read {
+        memory: memory(10),
+        stall: None,
+    };
+    assert_eq!(cap(Some(limited)), 10 * GIB * warning / 100);
+    assert_eq!(MemoryRead::Off.cap(&settings), MachineCap::default());
+}
+
+#[test]
 fn unread_work_admits_nothing() {
     let machine = load::Memory {
         total: 100 << 30,
@@ -439,7 +477,7 @@ fn unread_work_admits_nothing() {
         pressure,
     };
     assert_eq!(
-        reading_memory(Ok(reading), &Overload::default(), 0),
+        reading_memory(&reading, &Overload::default(), 0),
         (MemoryState::Unavailable, None)
     );
 }
@@ -493,6 +531,7 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
         Err(Some(HeldBy::Memory {
             needed: GIB,
             left: 0,
+            whole_machine: false,
         }))
     );
     // Low disk holds it back all the same.
