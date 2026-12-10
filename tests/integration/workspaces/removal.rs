@@ -1,5 +1,3 @@
-//! Removing workspaces: confirmation, kept branches, holds, cleanup, and
-//! restoring removed workspaces.
 use super::chats::start_test_chat;
 use super::forge::wait_removed;
 use super::zmx::wait_zmx_sessions_ended;
@@ -25,7 +23,6 @@ fn cleanup_removes_idle_candidates_on_request() {
         "cleanup",
     ]);
     assert!(!denied.status.success());
-    // Chats are spaces too: one whose agent stopped goes, a running one stays.
     let (mut talking, _) = start_test_chat(&fixture, "talk");
     let (mut parked, parked_id) = start_test_chat(&fixture, "parked");
     fixture.end_chat_agent(&parked_id);
@@ -43,10 +40,8 @@ fn cleanup_removes_idle_candidates_on_request() {
             {"space": "talk", "reason": {"reason": "agent_running"}},
         ])
     );
-    // Without a terminal, cleanup without a kind only lists.
     assert_eq!(fixture.ok(&["cleanup"])["dry_run"], true);
     assert!(Path::new(clean["path"].as_str().unwrap()).exists());
-    // A named workspace that stays says why.
     let named = fixture.ok(&["cleanup", "spaces", &fixture.id("dirty")]);
     assert_eq!(named["removed"], serde_json::json!([]));
     assert_eq!(named["kept"][0]["space"], "dirty");
@@ -78,7 +73,6 @@ fn restore_reopens_a_removed_workspace_with_its_unsaved_files() {
     let workspace = fixture.add("scratch");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     fs::write(path.join("notes"), "draft\n").unwrap();
-    // A name of its own, which the restore gives back.
     fixture.ok(&["rename", &fixture.id("scratch"), "Scratch notes"]);
     fixture.ok(&["rm", "--wait", &fixture.id("Scratch notes"), "--yes"]);
     assert!(!path.exists());
@@ -98,8 +92,6 @@ fn restore_reopens_a_removed_workspace_with_its_unsaved_files() {
     let missing = fixture.run(&["restore", &fixture.id("missing")]);
     assert!(!missing.status.success());
 
-    // The restored workspace keeps the removal's checkpoint, and returns to
-    // any checkpoint after keeping the state it replaces.
     let checkpoints = fixture.ok(&["restore", &fixture.id("Scratch notes"), "--checkpoint"]);
     assert_eq!(checkpoints[0]["number"], 1);
     assert_eq!(checkpoints[0]["cause"], "removal");
@@ -114,7 +106,6 @@ fn restore_reopens_a_removed_workspace_with_its_unsaved_files() {
     let restored = fixture.ok(&["restore", &fixture.id("Scratch notes"), "--checkpoint", "2"]);
     assert_eq!(restored["replaced"]["number"], 3);
     assert_eq!(fs::read_to_string(path.join("notes")).unwrap(), "draft\n");
-    // A checkpoint is one workspace's, which no agent restore goes with.
     let workspace = fixture.id("Scratch notes");
     for args in [
         &[workspace.as_str(), workspace.as_str(), "--checkpoint", "2"][..],
@@ -125,7 +116,6 @@ fn restore_reopens_a_removed_workspace_with_its_unsaved_files() {
         let refused = fixture.run(&[&["restore"][..], args].concat());
         assert!(!refused.status.success(), "{args:?}");
     }
-    // None of them kept the state in another checkpoint.
     let checkpoints = fixture.ok(&["restore", &workspace, "--checkpoint"]);
     assert_eq!(checkpoints.as_array().unwrap().len(), 3, "{checkpoints}");
 }
@@ -135,7 +125,6 @@ fn restore_refuses_focus_without_one_agent_before_reopening() {
     let fixture = Fixture::new();
     fixture.add("gone");
     fixture.ok(&["rm", "--wait", &fixture.id("gone"), "--yes"]);
-    // Its removal saved no agent, so --focus has none to restore.
     let refused = fixture.run(&["restore", &fixture.id("gone"), "--focus"]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     let listed = fixture.ok(&["restore"]);
@@ -195,7 +184,6 @@ fn without_a_terminal_resume_lists_stopped_spaces_and_restore_removed_ones() {
         "{listed}"
     );
 
-    // --all resumes the stopped work and leaves the removed workspace.
     let resumed = fixture.ok(&["resume", "--all"]);
     assert_eq!(resumed["commands"][0]["workspace"], "stopped", "{resumed}");
     assert_eq!(resumed.get("reopened"), None, "{resumed}");
@@ -283,8 +271,6 @@ fn restore_pickers_reopen_the_picked_workspace_and_return_to_the_picked_checkpoi
     assert_eq!(fs::read_to_string(path.join("notes")).unwrap(), "draft\n");
 }
 
-/// A workspace removed while its agent and a command ran, with the fixture
-/// that removed it, its path, and the execution its removal saved.
 struct RemovedWithAgent {
     fixture: Fixture,
     path: PathBuf,
@@ -326,8 +312,6 @@ impl RemovedWithAgent {
         }
     }
 
-    /// Restore the removed workspace with `args`, returning the report and
-    /// what its reopening reported.
     fn restore(&self, args: &[&str]) -> (Value, Value) {
         let id = self.fixture.id("removed");
         let restored = self
@@ -339,7 +323,6 @@ impl RemovedWithAgent {
         (restored, reopened)
     }
 
-    /// The recovery and command records the reopened workspace keeps.
     fn saved(&self, reopened: &Value) -> Vec<String> {
         let saved = self
             .fixture
@@ -373,7 +356,6 @@ fn restoring_a_removed_workspace_without_agents_keeps_them_for_a_later_resume() 
     let (restored, reopened) = removed.restore(&["--no-resume"]);
     assert_eq!(restored["queued"], serde_json::json!([]), "{restored}");
     assert_eq!(reopened["agents_saved"], true, "{restored}");
-    // The interrupted command is not saved, so only the agent restores.
     assert_eq!(
         removed.saved(&reopened),
         std::slice::from_ref(&removed.execution)
@@ -391,7 +373,6 @@ fn discard_agent_drops_the_agents_a_reopened_workspace_kept() {
     let removed = RemovedWithAgent::new();
     let (_, reopened) = removed.restore(&["--no-resume"]);
     let id = reopened["space"]["id"].as_str().unwrap();
-    // A removed space has no agent to discard until it is reopened.
     let discarded = removed.fixture.ok(&["restore", id, "--discard-agent"]);
     assert_eq!(
         discarded["discarded"],
@@ -440,8 +421,6 @@ fn removal_accepts_switched_branch_but_refuses_replaced_repository() {
     );
 }
 
-/// Git deleted the worktree's admin directory, as a removal stopped partway
-/// leaves it, so only the user's confirmation lets what is left go.
 #[test]
 fn removal_asks_before_deleting_a_worktree_git_no_longer_knows() {
     let fixture = Fixture::new();
@@ -486,7 +465,6 @@ fn absorb_merges_a_done_workspace_into_another_and_removes_it() {
     commit_file(&worker_path, "feature", "feature\n");
     fs::write(worker_path.join("notes"), "unsaved\n").unwrap();
     let (worker_id, taker_id) = (fixture.id("worker"), fixture.id("taker"));
-    // A top-level space has no parent to take its work by default.
     assert!(
         !fixture
             .run(&["absorb", &worker_id, "--force"])
@@ -509,7 +487,6 @@ fn absorb_merges_a_done_workspace_into_another_and_removes_it() {
         fs::read_to_string(taker_path.join("notes")).unwrap(),
         "unsaved\n"
     );
-    // The absorber's log shows what it took over.
     let log = fixture.run(&["log", &taker_id, "--json"]);
     let printed = String::from_utf8_lossy(&log.stdout);
     assert!(
@@ -627,13 +604,11 @@ fn kept_branches_are_listed_and_deleted_on_request() {
             .is_empty()
     };
 
-    // --repo resolves an inferred repository name as other commands do.
     let inferred = fixture.repo.file_name().unwrap().to_str().unwrap();
     assert_eq!(
         names(&fixture.ok(&["cleanup", "branches", "--dry-run", "--repo", inferred])),
         ["first", "second", "third"]
     );
-    // A dry run lists only the named branches, and refuses unknown ones.
     assert_eq!(
         names(&fixture.ok(&["cleanup", "branches", "second", "--dry-run"])),
         ["second"]
@@ -658,8 +633,6 @@ fn kept_branches_are_listed_and_deleted_on_request() {
     );
     assert!(branch_exists("first"));
 
-    // One picker offers every kind; Tab selects several, and deleting
-    // branches asks first.
     let picker = fixture.root.path().join("bin/fzf");
     install_test_script(
         &picker,
@@ -707,7 +680,6 @@ fn branch_removal_deletes_branches_main_or_a_remote_has() {
     );
     git(path, &["update-ref", "refs/remotes/origin/pushed", "HEAD"]);
     git(path, &["branch", "--set-upstream-to=origin/pushed"]);
-    // Automatic removal keeps branches while the default branch is unknown.
     git(
         &fixture.repo,
         &["update-ref", "refs/remotes/origin/main", "main"],
@@ -725,7 +697,6 @@ fn branch_removal_deletes_branches_main_or_a_remote_has() {
         true
     );
 
-    // The fake remote above models pushed history, not a fetchable upstream.
     let divergent = fixture.ok(&[
         "create",
         fixture.repo.to_str().unwrap(),
@@ -751,7 +722,6 @@ fn a_parent_removes_a_child_an_interrupted_create_left_preparing() {
     fixture.add("other");
     let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
     assert!(split.status.success(), "{}", printed(&split));
-    // The creation was interrupted before the child's setup started.
     let mut db =
         shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
             .unwrap();
@@ -769,8 +739,6 @@ fn a_parent_removes_a_child_an_interrupted_create_left_preparing() {
         );
         assert!(!output.status.success(), "{name}: {}", printed(&output));
     }
-    // A held child asks for the user_holds permission: a batch naming it
-    // removes none.
     let held = scoped_command(&fixture, "parent", &["create", "--branch", "held"]);
     assert!(held.status.success(), "{}", printed(&held));
     fixture.ok(&[
@@ -821,7 +789,6 @@ fn removal_confirmation_says_when_the_checkpoint_cannot_keep_the_files() {
     let workspace = fixture.add("nested");
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(path.join("uncommitted"), "kept only by the worktree").unwrap();
-    // A checkpoint cannot hold a nested repository's files.
     git(path, &["init", "-q", "nested"]);
     let (no, prompt) = fixture.interactive(&["rm", "--wait", &fixture.id("nested")], "n\n");
     assert!(!no.status.success());
@@ -840,14 +807,11 @@ fn interactive_removal_confirms_and_defaults_to_no_without_affecting_scripts() {
     assert!(!piped.status.success());
     let (no, prompt) = fixture.interactive(&["rm", "--wait", &fixture.id("worker")], "n\n");
     assert!(!no.status.success());
-    // Changes a checkpoint keeps can be restored.
     assert!(!prompt.contains("cannot be restored"), "{prompt}");
     assert!(path.join("uncommitted").exists());
-    // An answer that is neither is asked again.
     let (yes, prompt) = fixture.interactive(&["rm", "--wait", &fixture.id("worker")], "maybe\ny\n");
     assert!(yes.status.success(), "{prompt}");
     assert!(!path.exists());
-    // The branch had no commits of its own.
     let branch_exists = git(
         &fixture.repo,
         &["branch", "--list", workspace["branch"].as_str().unwrap()],
@@ -884,7 +848,6 @@ fn removal_of_several_workspaces_confirms_once_and_checks_all_first() {
     ]);
     assert!(!refused.status.success());
     assert!(path(0).exists());
-    // So does one in another lifecycle operation, which the check accepts.
     let mut db =
         shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
             .unwrap();
@@ -903,7 +866,6 @@ fn removal_of_several_workspaces_confirms_once_and_checks_all_first() {
     assert!(!refused.status.success());
     assert!(path(0).exists());
     set_state(shoal_protocol::state::WorkspaceState::Ready);
-    // And one whose removal closes this tab, ending the removal of the others.
     let state = fixture
         .root
         .path()
@@ -959,14 +921,12 @@ fn removal_of_several_workspaces_confirms_once_and_checks_all_first() {
     assert!(!path(0).exists() && !path(1).exists() && path(2).exists());
 
     let second = fixture.add("fourth");
-    // One still preparing, whose setup never started, goes with the others.
     shoal_store::test_support::lifecycles::put_workspace_in(
         &mut db,
         &fixture.id("fourth"),
         shoal_protocol::state::WorkspaceState::Preparing,
     )
     .unwrap();
-    // A workspace named by its name and its ID is removed once.
     let third = workspaces[2]["id"].as_str().unwrap();
     let removed = fixture.ok(&[
         "rm",
@@ -1168,8 +1128,6 @@ fn holds_are_visible_and_manual_removal_confirms_holders() {
         fixture.ok(&["leases", "hold", "--all"])[0]["holds"],
         expected
     );
-    // Workspace processes list their holds, ask to hold their own workspace
-    // and release only the holds agents placed.
     let held_id = fixture.id("held");
     let scoped = |args: &[&str]| {
         let mut command = vec![
@@ -1218,7 +1176,6 @@ fn holds_are_visible_and_manual_removal_confirms_holders() {
     let removed = fixture.ok(&["rm", "--wait", &fixture.id("held"), "--yes"]);
     assert_eq!(removed["holds"], expected);
     let missing = fixture.add("missing-held");
-    // A commit of its own keeps the branch from the kept-branch sweep.
     commit_file(
         Path::new(missing["path"].as_str().unwrap()),
         "missing-held",
@@ -1250,7 +1207,6 @@ fn removing_a_parent_lists_and_removes_its_children() {
         &fixture.id("parent"),
     ]);
     let child_path = Path::new(child["path"].as_str().unwrap()).to_owned();
-    // A clean parent still asks, naming the children it takes.
     let piped = fixture.run(&["rm", "--wait", &fixture.id("parent")]);
     assert!(!piped.status.success());
     let (no, prompt) = fixture.interactive(&["rm", "--wait", &fixture.id("parent")], "n\n");
@@ -1298,7 +1254,6 @@ fn a_named_child_its_failed_parent_took_is_not_removed_again() {
     let output = fixture.run(&["--json", "rm", "--wait", child_id, &parent, "--yes"]);
     assert!(!output.status.success());
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    // The parent's removal took the child before its own hook failed.
     let failed: Vec<_> = report["failed"]
         .as_array()
         .unwrap()
@@ -1329,7 +1284,6 @@ fn a_disposable_workspace_goes_whatever_it_holds_without_a_checkpoint() {
     let child_path = PathBuf::from(child["path"].as_str().unwrap());
     fs::write(child_path.join("untracked"), "draft\n").unwrap();
 
-    // No confirmation: nothing in it is worth keeping.
     let removed = fixture.ok(&["rm", "--wait", &fixture.id("scratch")]);
     assert_eq!(removed["branch_deleted"], true, "{removed}");
     assert!(!path.exists() && !child_path.exists());
@@ -1339,8 +1293,6 @@ fn a_disposable_workspace_goes_whatever_it_holds_without_a_checkpoint() {
         serde_json::json!([])
     );
 
-    // Its removal keeps nothing to export, which refuses a batch before
-    // removing any of it.
     fixture.add("kept");
     fixture.ok(&["create", repo, "--branch", "scratch-2", "--disposable"]);
     let directory = fixture.root.path().join("exports");

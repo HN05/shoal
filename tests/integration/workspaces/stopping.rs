@@ -1,11 +1,7 @@
-//! Stopping and resuming agents and commands, the stop levels, and leftover
-//! processes.
 use super::recovery::{crashed_execution, launched_wrapper};
 use super::*;
 use shoal_core::execution::recovery::SavedKind;
 
-/// Stopping takes chats, so completion offers them to plain `stop` as to
-/// the stop levels.
 #[test]
 fn completion_offers_chats_to_stop() {
     let fixture = Fixture::new();
@@ -43,8 +39,6 @@ fn completion_offers_chats_to_stop() {
     agent.wait().unwrap();
 }
 
-/// Outside any space, the stop levels pick several spaces at once, chats
-/// among them.
 #[test]
 fn the_stop_levels_pick_several_spaces() {
     let fixture = Fixture::new();
@@ -64,10 +58,6 @@ fn the_stop_levels_pick_several_spaces() {
     agent.wait().unwrap();
 }
 
-/// `stop --leftovers` takes only processes left behind, `stop --processes`
-/// every process carrying the workspace's identity too, and plain `stop`
-/// both after its agents and commands. None takes the workspace's own
-/// commands that run them.
 #[test]
 fn stop_levels_take_leftovers_then_every_untracked_process() {
     use std::os::unix::process::ExitStatusExt as _;
@@ -109,8 +99,6 @@ fn stop_levels_take_leftovers_then_every_untracked_process() {
         .unwrap();
 
     let leftover = leave("leftover");
-    // An unknown space, or a workspace in another lifecycle operation,
-    // refuses the batch before any stops.
     let refused = fixture.run(&["stop", "--leftovers", &fixture.id("procs"), "missing"]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     fixture.add("busy");
@@ -169,8 +157,6 @@ fn stop_levels_take_leftovers_then_every_untracked_process() {
     assert!(!process_running(leftover));
 }
 
-/// The sweep finds a process left running from the worktree, which status
-/// lists and the agent's hook names once, with the command that stops it.
 #[test]
 fn leftovers_reach_status_and_the_agent_hook_once() {
     let mut fixture = Fixture::new();
@@ -193,7 +179,6 @@ fn leftovers_reach_status_and_the_agent_hook_once() {
         .parse()
         .unwrap();
 
-    // The daemon sweeps as it starts.
     fixture.restart();
     let leftovers = wait_for("the sweep to find the leftover", || {
         let status = fixture.ok(&["status", &fixture.id("leaky")]);
@@ -280,7 +265,6 @@ fn stop_stops_named_or_all_running_workspaces_and_marks_them_stopped() {
         names.sort();
         names
     };
-    // One in another lifecycle operation refuses them all, leaving the others running.
     let mut db =
         shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
             .unwrap();
@@ -314,7 +298,6 @@ fn stop_stops_named_or_all_running_workspaces_and_marks_them_stopped() {
     for mut child in children {
         assert!(!child.wait().unwrap().success());
     }
-    // Without agents, every workspace's commands are reported once.
     let resumed = fixture.ok(&["resume", "--all"]);
     assert_eq!(
         resumed["commands"].as_array().unwrap().len(),
@@ -333,7 +316,6 @@ fn stop_stops_named_or_all_running_workspaces_and_marks_them_stopped() {
 #[test]
 fn resume_all_skips_the_agents_of_done_workspaces() {
     let fixture = Fixture::new();
-    // The daemon starts the restore from the background.
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     for name in ["active", "finished"] {
         let workspace = fixture.add(name);
@@ -344,13 +326,11 @@ fn resume_all_skips_the_agents_of_done_workspaces() {
         );
     }
     fixture.ok(&["done", &fixture.id("finished")]);
-    // Without a terminal the daemon starts the restore at once.
     let all = fixture.ok(&["resume", "--all", "--now"]);
     let queued = all["queued"].as_array().unwrap();
     assert_eq!(queued.len(), 1, "{all}");
     assert_eq!(queued[0]["name"], "active", "{all}");
     assert_eq!(queued[0]["state"], "starting", "{all}");
-    // Discarding still discards the done workspace's stopped agent.
     let discarded = fixture.ok(&["restore", "--all", "--discard-agent"]);
     assert_eq!(
         discarded["discarded"],
@@ -370,13 +350,10 @@ fn resuming_several_goes_on_after_one_fails() {
             r#"{"agent":"claude","mode":"worker"}"#,
         );
         if name == "broken" {
-            // Its config file cannot be read, so its agent cannot start.
             let path = Path::new(workspace["path"].as_str().unwrap());
             fs::create_dir(path.join(".shoal.toml")).unwrap();
         }
     }
-    // On a terminal this process starts each restore, which reads its
-    // workspace's settings.
     let (output, transcript) = fixture.terminal_command(
         fixture.command().args([
             "resume",
@@ -418,14 +395,12 @@ fn a_parent_discards_only_the_stopped_agents_of_its_children() {
         &["restore", &fixture.id("parent"), "--discard-agent"][..],
         &["restore", &fixture.id("other"), "--discard-agent"],
         &["resume", &fixture.id("other")],
-        // Starting regardless of the limits is the user's.
         &["resume", &fixture.id("child"), "--now"],
         &["resume"],
     ] {
         let output = scoped_command(&fixture, "parent", args);
         assert!(!output.status.success(), "{args:?}: {}", printed(&output));
     }
-    // Clearing the token leaves the process scoped by its shell's ancestry.
     let output = fixture
         .command()
         .args([
@@ -457,7 +432,6 @@ fn a_parent_discards_only_the_stopped_agents_of_its_children() {
         .unwrap();
     assert!(!output.status.success(), "{}", printed(&output));
     assert!(spaces.iter().all(kept));
-    // Every space below it is the parent's, whoever stopped its agent.
     let output = scoped_command(&fixture, "parent", &["restore", "--all", "--discard-agent"]);
     assert!(output.status.success(), "{}", printed(&output));
     let discarded: Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -466,8 +440,6 @@ fn a_parent_discards_only_the_stopped_agents_of_its_children() {
     assert!(spaces[..2].iter().all(kept));
 }
 
-/// `--yes` acknowledges only a stop the daemon cannot prove, so a parent's
-/// `--yes` stops a child whose stop it proves.
 #[test]
 fn a_parents_stop_with_yes_acknowledges_nothing_the_daemon_proves() {
     let fixture = Fixture::new();
@@ -479,9 +451,6 @@ fn a_parents_stop_with_yes_acknowledges_nothing_the_daemon_proves() {
     assert!(output.status.success(), "{}", printed(&output));
 }
 
-/// A parent's stop of its child stops the workspaces below it too, and the
-/// parent resumes the agents below it, whoever stopped them, which the
-/// daemon starts outside the parent.
 #[test]
 fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
     let fixture = Fixture::with_config(Some(
@@ -513,7 +482,6 @@ fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
             printed(&output)
         );
     }
-    // The parent resumes what the user stopped.
     fixture.ok(&["stop", &fixture.id("child")]);
     for path in &paths {
         fs::remove_file(path.join("restored")).unwrap();
@@ -545,8 +513,6 @@ fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
     fixture.ok(&["stop", &fixture.id("child")]);
 }
 
-/// Stopping a workspace stops the workspaces split from it, whose agents work
-/// for it, unless `--skip-children`.
 #[test]
 fn stopping_a_workspace_stops_the_workspaces_below_it() {
     let fixture = Fixture::with_config(Some(
@@ -556,7 +522,6 @@ fn stopping_a_workspace_stops_the_workspaces_below_it() {
     fixture.add("parent");
     let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
     assert!(split.status.success(), "{}", printed(&split));
-    // Only the child has an agent, stopped so its restore queues.
     let child = fixture.ok(&["status", &fixture.id("child")])["workspace"].clone();
     fixture.save_agent(
         child["id"].as_str().unwrap(),
@@ -612,7 +577,6 @@ fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
             .spawn()
             .unwrap()
     };
-    // Agents get JSON output unless they inherit a setting; commands get none.
     let mut children = vec![
         spawn_with(
             &[
@@ -687,7 +651,6 @@ fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
             .map(|entry| entry.execution.to_string())
             .collect::<Vec<_>>()
     };
-    // The agents stay down as last sessions; the command is stopped work.
     for id in &ids {
         assert!(saved_as(SavedKind::LastSession).contains(id), "{id}");
     }
@@ -708,7 +671,6 @@ fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
         );
         assert!(!saved_as(SavedKind::LastSession).contains(id), "{id}");
     }
-    // The stopped command reaches the first restored session only.
     let restored = fs::read_to_string(path.join("restored")).unwrap();
     let prompts = restored.split('|').collect::<Vec<_>>();
     assert_eq!(prompts.len(), 2, "{restored}");
@@ -716,13 +678,11 @@ fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
         prompts[0].contains("- sh -c 'printf %s \"${SHOAL_OUTPUT-unset}\" > command-output; touch command-started; while :; do sleep 1; done'"),
         "{restored}"
     );
-    // The restored session learns why it stopped.
     assert!(prompts[0].contains("(stopped by shoal stop)"), "{restored}");
     assert_eq!(
         fs::read_to_string(path.join("restored-output")).unwrap(),
         "json|"
     );
-    // The restored agent exited on its own, leaving only its session.
     let left = fixture.saved(space);
     assert_eq!(left.len(), 1, "{left:?}");
     assert!(
@@ -737,7 +697,6 @@ fn status_shows_where_each_reported_session_keeps_its_transcript() {
     let fixture = Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
     let workspace = fixture.add("talked");
     let path = Path::new(workspace["path"].as_str().unwrap());
-    // The agent reports its session as Claude Code's hooks do, then quits.
     fs::write(
         path.join("agent.sh"),
         format!(
@@ -761,7 +720,6 @@ fn status_shows_where_each_reported_session_keeps_its_transcript() {
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 
-    // Its files are not on this machine yet.
     let status = fixture.ok(&["status", &fixture.id("talked")]);
     assert_eq!(
         status["transcripts"],
@@ -796,7 +754,6 @@ fn a_reopened_workspace_continues_the_session_of_an_agent_that_exited_on_its_own
     let fixture = Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
     let workspace = fixture.add("quit");
     let path = Path::new(workspace["path"].as_str().unwrap());
-    // The agent reports its session as Claude Code's hooks do, then quits.
     fs::write(
         path.join("agent.sh"),
         format!(
@@ -820,7 +777,6 @@ fn a_reopened_workspace_continues_the_session_of_an_agent_that_exited_on_its_own
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    // The removal record keeps the last session for the restored workspace.
     fixture.ok(&["rm", "--wait", &fixture.id("quit"), "--yes"]);
     let removed = fixture.ok(&["restore"])["removed"].clone();
     let last = &removed[0]["last_sessions"][0];
@@ -832,7 +788,6 @@ fn a_reopened_workspace_continues_the_session_of_an_agent_that_exited_on_its_own
         ),
         "{removed}"
     );
-    // Reopening continues the last session in this terminal.
     let output = fixture
         .command()
         .args(["restore", &fixture.id("quit"), "--focus"])
@@ -926,7 +881,6 @@ fn stop_asks_before_forgetting_an_execution_it_cannot_prove_ended() {
             .unwrap()
             .len()
     };
-    // The crashed execution has a full launch record, so stop proves it ended.
     assert!(
         fixture
             .run(&["stop", &fixture.id("legacy")])
@@ -955,7 +909,6 @@ fn stop_asks_before_forgetting_an_execution_it_cannot_prove_ended() {
     );
     assert_eq!(executions(&fixture), 0);
 
-    // Stopping several does not ask: the unproven one fails unless --yes.
     fixture.add("other");
     insert(&fixture);
     let several = fixture.run(&[
