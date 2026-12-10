@@ -7,7 +7,6 @@ use shoal_forge_types::{
     updates::{SnapshotState, UpdateKind},
 };
 
-/// An open PR at `head` with `checks` by name and state, `pending` unfinished.
 fn snapshot(head: &str, checks: &[(&str, &str)]) -> Snapshot {
     let checks = checks
         .iter()
@@ -105,7 +104,6 @@ fn a_finished_check_that_did_not_pass_delivers_the_held_passes_at_once() {
         );
         let delivered = held.deliver(&failed, vec![completed("lint", result)]);
         assert_eq!(names(&delivered), ["fmt", "lint"], "{result}");
-        // Later passes wait for the rest again.
         let rerun = snapshot(
             "a",
             &[("fmt", "success"), ("lint", "pending"), ("test", "success")],
@@ -143,7 +141,6 @@ fn held_passes_are_delivered_once_nothing_is_pending() {
         held.deliver(&first, vec![completed("fmt", "success")])
             .is_empty()
     );
-    // The pending check disappeared without finishing.
     let gone = snapshot("a", &[("fmt", "success")]);
     assert_eq!(names(&held.deliver(&gone, Vec::new())), ["fmt"]);
 }

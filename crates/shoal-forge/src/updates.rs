@@ -1,5 +1,3 @@
-//! Issue, PR and CI run activity as snapshots, and the updates between two
-//! of them.
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::Duration,
@@ -19,18 +17,14 @@ use shoal_forge_types::{
     updates::{SnapshotKind, SnapshotState, Update, UpdateKind},
 };
 
-/// How long a source's reported failure stands after the source last
-/// failed, however its error changes or it passes in between, so a source
-/// failing intermittently cannot end a wait on every poll.
+/// A reported failure stands this long after its source last failed, so a
+/// source failing intermittently cannot end a wait on every poll.
 const FAILURE_REPORT_INTERVAL: Duration = Duration::from_secs(600);
 
-/// The failed jobs a finished run's update names; `view ci` lists them all.
 pub(crate) const MAX_LISTED_JOBS: usize = 10;
 
-/// The bytes of a failed job's name or step its run's update keeps.
 const MAX_JOB_TEXT: usize = 120;
 
-/// The comment source of an item's discussion, where Shoal posts comments.
 pub(crate) const DISCUSSION: &str = "discussion";
 
 mod comments;
@@ -44,71 +38,46 @@ pub use watch::WatchRecord;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Snapshot {
-    /// What the snapshot read; `None` before a first observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) kind: Option<SnapshotKind>,
     pub(crate) comments: BTreeMap<String, Entry>,
     pub(crate) checks: BTreeMap<String, Check>,
-    /// The PR's head commit, which its checks run on; `None` for an issue.
     #[serde(default, with = "commits", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<String>")]
     pub(crate) head: Option<CommitId>,
-    /// The PR's base commit, which its mergeability compares against; `None`
-    /// for an issue or when the forge does not say.
     #[serde(default, with = "commits", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<String>")]
     pub(crate) base: Option<CommitId>,
-    /// The commit a merged PR's merge left at the tip of its base branch, as
-    /// the forge reports it; `None` for an open PR, an issue, a run, or a
-    /// forge that does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) merge_commit: Option<CommitId>,
     pub(crate) conflict: Option<bool>,
-    /// The head and base commits the conflict observation covers.
     #[serde(default)]
     pub(crate) conflict_at: MergeRevision,
-    /// The revision of the last reported conflict, cleared once the item is
-    /// seen mergeable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) reported_conflict: Option<MergeRevision>,
-    /// Replaces the PR conflict message for a local branch check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) conflict_message: Option<String>,
-    /// Whether the conflict observation is exact when made, as a local merge
-    /// check is, rather than what the forge last computed.
     #[serde(skip)]
     pub(crate) conflict_exact: bool,
-    /// The item's or run's state; `None` for a branch, and before a first
-    /// observation. A store keeps it in a field of its own record, apart
-    /// from the snapshot, as [`Snapshot::with_state`] takes it.
+    /// A store keeps the state in a field of its own record, as
+    /// [`Snapshot::with_state`] takes it.
     #[serde(skip)]
     pub(crate) state: Option<SnapshotState>,
-    /// What people edit of an issue or PR; `None` for a CI run or branch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) details: Option<ItemDetails>,
-    /// A failed run's failed jobs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) failed_jobs: Vec<FailedJob>,
-    /// What tells a run's latest finish from an earlier attempt's, where
-    /// the forge says, as [`Run::finish`](shoal_forge_types::ci::run_action::Run::finish)
-    /// holds it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) finish: Option<String>,
     pub(crate) errors: BTreeMap<String, String>,
-    /// When each source whose failure stands reported last failed.
     #[serde(default)]
     pub(crate) reported: BTreeMap<String, UnixTime>,
-    /// The rate limit a source's lookup ran into, which leaves the snapshot
-    /// incomplete without that source having failed.
     #[serde(skip)]
     pub(crate) limited: Option<RateLimited>,
-    /// Whether the lookup read nothing of the item, so the previous
-    /// observation stands beside the failure in `errors`.
     #[serde(skip)]
     pub(crate) unread: bool,
 }
 
-/// A failed job of a run, with the step that failed where its log names one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct FailedJob {
     pub(crate) name: String,
@@ -116,7 +85,6 @@ pub(crate) struct FailedJob {
     pub(crate) step: Option<String>,
 }
 
-/// The commits a merge check compares; `None` when the forge does not say.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct MergeRevision {
     #[serde(with = "commits")]
@@ -135,16 +103,12 @@ pub(crate) struct Check {
     pub(crate) revision: String,
 }
 
-/// A CI check on a PR's head, by its name, as a forge lists it; [`Check`]
-/// adds the revision it ran at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HeadCheck {
     pub name: String,
     pub state: CheckState,
 }
 
-/// A local merge of `head` into `base`; `conflict` reports its conflicts
-/// and is empty when it merges cleanly.
 pub struct MergeCheck {
     pub head: CommitId,
     pub base: CommitId,
@@ -152,8 +116,6 @@ pub struct MergeCheck {
 }
 
 impl Snapshot {
-    /// Retain unavailable activity and schedule reports against the preceding
-    /// observation at `now`.
     pub fn normalize(&mut self, previous: &Self, now: UnixTime) {
         if self.unread {
             self.keep_previous(previous);
@@ -165,12 +127,10 @@ impl Snapshot {
         self.schedule_failure_reports(previous, now);
     }
 
-    /// Whether the lookup read nothing of the item, only its failure.
     pub fn unread(&self) -> bool {
         self.unread
     }
 
-    /// Take everything but this lookup's failures from `previous`.
     fn keep_previous(&mut self, previous: &Self) {
         *self = Self {
             kind: self.kind,
@@ -180,7 +140,6 @@ impl Snapshot {
         };
     }
 
-    /// A local merge check, observed like PR mergeability.
     pub fn merge_check(check: Result<MergeCheck>) -> Self {
         let mut snapshot = Self::of(SnapshotKind::Branch, None);
         match check {
@@ -253,8 +212,6 @@ impl Snapshot {
         updates
     }
 
-    /// The update for the state `next` saw, of the item or run at `url`,
-    /// when it reports a change from `self`'s.
     fn state_change(&self, next: &Self, url: &str) -> Option<(UpdateKind, String)> {
         use SnapshotState::*;
         if next.state == self.state && !self.finished_again(next) {
@@ -281,8 +238,7 @@ impl Snapshot {
         Some(change)
     }
 
-    /// Whether `next` shows a later attempt of the finished run `self`
-    /// finished too, which a rerun between two reads leaves in one state.
+    /// A rerun between two reads leaves the run in one state.
     fn finished_again(&self, next: &Self) -> bool {
         self.run_finished()
             && next.run_finished()
@@ -290,19 +246,15 @@ impl Snapshot {
             && next.finish != self.finish
     }
 
-    /// Whether `self`, a run read now, shows the finish `known` recorded.
     pub(crate) fn same_finish(&self, known: &Self) -> bool {
         known.run_finished() && self.finish.is_some() && known.finish == self.finish
     }
 
-    /// Take how the run `known` recorded at the same finish stopped, and
-    /// its failed jobs.
     pub(crate) fn keep_failure(&mut self, known: &Self) {
         self.state = known.state;
         self.failed_jobs = known.failed_jobs.clone();
     }
 
-    /// Whether the snapshot shows a finished run.
     pub fn run_finished(&self) -> bool {
         matches!(
             self.state,
@@ -310,7 +262,6 @@ impl Snapshot {
         )
     }
 
-    /// Whether the item was seen merged or closed, ending its activity.
     pub fn concluded(&self) -> bool {
         matches!(
             self.state,
@@ -318,22 +269,16 @@ impl Snapshot {
         )
     }
 
-    /// Whether the item's activity ended: a PR merged, or, once the
-    /// assignment watching it is `done`, an item closed or a run finished.
-    /// Until then a finished run may start another attempt.
+    /// Until its assignment is done, a finished run may start another attempt.
     pub fn activity_ended(&self, done: bool) -> bool {
         self.state == Some(SnapshotState::Merged)
             || (done && (self.concluded() || self.run_finished()))
     }
 
-    /// Whether the PR merged with `head` as its head, so its base branch
-    /// has that head's work, under new commits where the merge rebased or
-    /// squashed it.
     pub fn merged_at(&self, head: &CommitId) -> bool {
         self.state == Some(SnapshotState::Merged) && self.head.as_ref() == Some(head)
     }
 
-    /// The message for a conflict `next` reports that `self` had not.
     fn new_conflict(&self, next: &Self) -> Option<String> {
         let reported = next.reported_conflict.as_ref()?;
         if let Some(message) = &next.conflict_message {
@@ -354,8 +299,7 @@ impl Snapshot {
         )
     }
 
-    /// The message of the local check's conflict last reported, which
-    /// names its files: a conflict that keeps them is the same conflict
+    /// A local check's conflict that keeps its files is the same conflict
     /// whatever commits it was seen at.
     fn reported_message(&self) -> Option<&String> {
         self.reported_conflict
@@ -363,11 +307,10 @@ impl Snapshot {
             .and(self.conflict_message.as_ref())
     }
 
-    /// Takes a conflict as reported once two polls in a row see it at the same
+    /// A conflict counts as reported once two polls in a row see it at the same
     /// head and base, since right after a push or base change the forge may
     /// still show its result for the previous commits, or report a PR it is
-    /// still checking as not mergeable. An exact observation is taken at once.
-    /// Unknown mergeability keeps the previous observation.
+    /// still checking as not mergeable. An exact observation counts at once.
     fn schedule_conflict_reports(&mut self, previous: &Self) {
         if self.conflict.is_none() {
             self.conflict = previous.conflict;
@@ -389,7 +332,6 @@ impl Snapshot {
         if self.errors.contains_key("CI") {
             self.checks = previous.checks.clone();
         }
-        // Each comment source records its entries under its own name.
         for source in self.errors.keys() {
             let prefix = format!("{source}:");
             self.comments.extend(
@@ -402,8 +344,6 @@ impl Snapshot {
         }
     }
 
-    /// Take entries in `authored` that `next` shows new or changed as already
-    /// seen, and stop tracking each one taken.
     pub(crate) fn adopt_authored(&mut self, next: &Self, authored: &mut BTreeSet<String>) {
         authored.retain(|key| match next.comments.get(key) {
             Some(comment)
@@ -421,16 +361,13 @@ impl Snapshot {
         self.state
     }
 
-    /// The snapshot a store keeps as JSON, with `state`, which it keeps
-    /// apart.
     pub fn with_state(mut self, state: Option<SnapshotState>) -> Self {
         self.state = state;
         self
     }
 
-    /// The snapshot as a store keeps it: without its state, which the store
-    /// keeps apart, and without what only the lookup's caller reads. A store
-    /// that holds it in memory thus reads back what it reads after a
+    /// Leaves out the state and what only the lookup's caller reads, so a store
+    /// that holds the snapshot in memory reads back what it reads after a
     /// restart.
     pub fn kept(&self) -> Self {
         Self {
@@ -442,58 +379,42 @@ impl Snapshot {
         }
     }
 
-    /// Whether the snapshot holds no read of the item yet, as a watch's
-    /// does before its first observation.
     pub(crate) fn before_first_read(&self) -> bool {
         self.kind.is_none()
     }
 
-    /// The issue's or PR's title, once a read of it has been recorded.
     pub fn title(&self) -> Option<&str> {
         (self.details.as_ref()).map(|details| details.title.as_str())
     }
 
-    /// The labels of the issue or PR, none before its details are read.
     pub fn labels(&self) -> &[String] {
         (self.details.as_ref()).map_or(&[], |details| &details.labels)
     }
 
-    /// Whether the PR is a draft; `None` for an issue, and before its
-    /// details are read.
     pub fn draft(&self) -> Option<bool> {
         self.details.as_ref()?.draft
     }
 
-    /// Whether `next` shows the PR in or out of draft where `self` showed
-    /// the other; false while either has not read its details.
     pub fn draft_changed(&self, next: &Self) -> bool {
         matches!((&self.details, &next.details), (Some(seen), Some(details)) if seen.draft_changed(details))
     }
 
-    /// Whether `next` lacks an assignee `self` showed; false while either
-    /// has not read its details.
     pub fn assignee_removed(&self, next: &Self) -> bool {
         matches!((&self.details, &next.details), (Some(seen), Some(details)) if seen.assignee_removed(details))
     }
 
-    /// The PR's head commit, `None` for an issue.
     pub fn head(&self) -> Option<&CommitId> {
         self.head.as_ref()
     }
 
-    /// The commit the PR's merge left at the tip of its base branch, where
-    /// the forge reported one for the merged PR.
     pub fn merge_commit(&self) -> Option<&CommitId> {
         self.merge_commit.as_ref()
     }
 
-    /// The PR's base branch, once a read of its details has been recorded.
     pub fn base_branch(&self) -> Option<&shoal_refs::BranchName> {
         (self.details.as_ref()).and_then(|details| details.base.as_ref())
     }
 
-    /// Each check that ran on the head commit, by name. Failures kept from
-    /// an earlier head are left out.
     pub fn head_checks(&self) -> impl Iterator<Item = (&str, CheckState)> {
         self.checks
             .values()
@@ -501,15 +422,12 @@ impl Snapshot {
             .map(|check| (check.name.as_str(), check.state))
     }
 
-    /// Each source the observation could not read, such as CI checks, and why.
     pub fn errors(&self) -> impl Iterator<Item = (&str, &str)> {
         self.errors
             .iter()
             .map(|(source, error)| (source.as_str(), error.as_str()))
     }
 
-    /// Whether the PR's head conflicts with its base; `None` when unknown,
-    /// as it is while an observation kept from an earlier head or base stands.
     pub fn head_conflict(&self) -> Option<bool> {
         let covers = |observed: &Option<CommitId>, current: &Option<CommitId>| {
             current.is_none() || observed == current
@@ -519,32 +437,22 @@ impl Snapshot {
         })
     }
 
-    /// Whether Shoal reported the PR's head `head` conflicting with its
-    /// base, as a `merge_conflict` update does.
     pub fn conflict_reported_at(&self, head: &CommitId) -> bool {
         (self.reported_conflict.as_ref())
             .is_some_and(|reported| reported.head.as_ref() == Some(head))
     }
 
-    /// Whether a check on the head commit has not finished.
     pub(crate) fn checks_pending(&self) -> bool {
         self.checks.values().any(|check| !check.state.complete())
     }
 
-    /// Take `state` as already seen, even before a first observation, whose
-    /// other activity is still reported.
     pub fn adopt_state(&mut self, state: Option<SnapshotState>) {
         self.state = state;
     }
 
-    /// Keeps each source's reported failure until the source has not failed
-    /// for the interval, moved to `now` while the source fails with any
-    /// error, and reports a failing source without one at `now`. So
-    /// `changes` reports a source's failures once per outage, since each
-    /// repeat would only wake an idle agent with nothing new: an outage
-    /// varies its error, as a timeout turns into a host that does not
-    /// resolve, and a source that passes between failures, as one whose
-    /// host resolves only at times, has not recovered.
+    /// Reports a source's failures once per outage, since each repeat would only
+    /// wake an idle agent with nothing new: an outage varies its error, and a
+    /// source that passes between failures has not recovered.
     fn schedule_failure_reports(&mut self, previous: &Self, now: UnixTime) {
         self.reported = (previous.reported.iter())
             .filter(|(_, failed)| now.duration_since(**failed) < FAILURE_REPORT_INTERVAL)
@@ -555,9 +463,6 @@ impl Snapshot {
         }
     }
 
-    /// Whether `source`, failing in `next`, had recovered since `self`: it
-    /// had no reported failure, or had not failed for the interval when
-    /// `next` was read, as after a gap between polls.
     fn failure_recovered(&self, next: &Self, source: &str) -> bool {
         match (self.reported.get(source), next.reported.get(source)) {
             (Some(last), Some(now)) => now.duration_since(*last) >= FAILURE_REPORT_INTERVAL,
@@ -565,7 +470,6 @@ impl Snapshot {
         }
     }
 
-    /// Record each comment of `source` by its ID.
     pub(crate) fn record_comments(&mut self, source: &str, result: Result<Vec<(String, Entry)>>) {
         match result {
             Ok(comments) => {
@@ -579,8 +483,6 @@ impl Snapshot {
         }
     }
 
-    /// Record `error` as the failure of `source`, unless a rate limit
-    /// caused it.
     fn record_error(&mut self, source: &str, error: anyhow::Error) {
         match rate_limited(&error) {
             Some(limit) => self.limited = Some(limit.clone()),
@@ -590,7 +492,6 @@ impl Snapshot {
         }
     }
 
-    /// This snapshot, or the rate limit that left it incomplete.
     pub(crate) fn complete(mut self) -> Result<Self> {
         match self.limited.take() {
             Some(limit) => Err(limit.into()),
@@ -599,9 +500,7 @@ impl Snapshot {
     }
 }
 
-/// The failed jobs of a run and the steps that failed, after a colon.
-/// Only the first [`MAX_LISTED_JOBS`] are named, each name and step cut to
-/// [`MAX_JOB_TEXT`] bytes, so the update fits a protocol frame however
+/// The names and steps are cut so the update fits a protocol frame however
 /// many jobs failed.
 fn failed_jobs_text(jobs: &[FailedJob]) -> String {
     if jobs.is_empty() {
@@ -627,7 +526,6 @@ fn failed_jobs_text(jobs: &[FailedJob]) -> String {
     format!(": {}", listed.join(", "))
 }
 
-/// A forge ID as text: strings without JSON quotes, numbers as digits.
 pub(crate) fn id_text(id: &serde_json::Value) -> String {
     match id {
         serde_json::Value::String(id) => id.clone(),
@@ -635,17 +533,12 @@ pub(crate) fn id_text(id: &serde_json::Value) -> String {
     }
 }
 
-/// The activity key of `source`'s comment or review `id`.
 pub(crate) fn activity_key(source: &str, id: &serde_json::Value) -> String {
     format!("{source}:{}", id_text(id))
 }
 
-/// Where activity records a posted discussion comment: its source, and the
-/// response field that holds its ID.
 pub(crate) const COMMENT_KEY: (&str, &str) = (DISCUSSION, "id");
 
-/// The activity key of what a post's `response` describes, which holds
-/// its ID in `field` and is recorded under `source`; none without an ID.
 pub(crate) fn posted_key(
     (source, field): (&str, &str),
     response: &serde_json::Value,
@@ -656,13 +549,11 @@ pub(crate) fn posted_key(
         .map(|id| activity_key(source, id))
 }
 
-/// The activity key of the discussion comment `id`.
 pub(crate) fn discussion_key(id: &serde_json::Value) -> String {
     activity_key(DISCUSSION, id)
 }
 
 impl Snapshot {
-    /// A snapshot of a `kind` in `state`, before anything else is recorded.
     pub(crate) fn of(kind: SnapshotKind, state: Option<SnapshotState>) -> Self {
         Self {
             kind: Some(kind),
@@ -671,9 +562,6 @@ impl Snapshot {
         }
     }
 
-    /// A snapshot of the `kind` item whose read on another machine could
-    /// not read the sources `errors` names: the previous observation stands
-    /// beside those failures, as after a lookup of its own that failed.
     pub fn failed_elsewhere(kind: LinkKind, errors: BTreeMap<String, String>) -> Self {
         Self {
             errors,
@@ -682,7 +570,6 @@ impl Snapshot {
         }
     }
 
-    /// A snapshot of the `kind` item whose lookup failed with `error`.
     pub fn unread_item(kind: LinkKind, error: &anyhow::Error) -> Self {
         Self {
             errors: BTreeMap::from([(kind.noun().into(), format!("{error:#}"))]),
@@ -691,8 +578,6 @@ impl Snapshot {
         }
     }
 
-    /// A snapshot of the issue or PR `current`, with a merged PR's merge
-    /// commit, before its discussion and checks are recorded.
     pub(crate) fn item(current: &Current) -> Self {
         let item = &current.item;
         Self {
@@ -702,8 +587,6 @@ impl Snapshot {
         }
     }
 
-    /// An open PR's mergeability and the CI checks on its head commit, each
-    /// under its name. A failed check lookup keeps the previous checks.
     pub(crate) fn record_checks(&mut self, pull: &Current, checks: Result<Vec<HeadCheck>>) {
         let head = (pull.head_sha.as_ref()).map_or_else(String::new, CommitId::to_string);
         let checks = checks.map(|checks| {
@@ -722,8 +605,6 @@ impl Snapshot {
         self.record_keyed_checks(pull, checks);
     }
 
-    /// An open PR's mergeability and the CI checks on its head commit, each
-    /// under its key. A failed check lookup keeps the previous checks.
     pub(crate) fn record_keyed_checks(
         &mut self,
         pull: &Current,
@@ -742,14 +623,12 @@ impl Snapshot {
         }
     }
 
-    /// The checks as a PR status reports them.
     pub(crate) fn check_results(&self) -> Vec<CheckResult> {
         self.checks.values().map(Check::result).collect()
     }
 }
 
 impl Check {
-    /// The check as a PR status reports it.
     fn result(&self) -> CheckResult {
         CheckResult {
             name: self.name.clone(),
