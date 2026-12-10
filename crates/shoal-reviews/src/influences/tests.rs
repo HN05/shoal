@@ -130,3 +130,101 @@ fn a_copy_tells_an_influence_from_another_in_the_same_second() {
     ));
     assert_eq!(own.len(), 2, "{own:?}");
 }
+
+/// Influences on one reviewer: originals and copies of influences first
+/// recorded on the reviewers `a`, `b` and `c`, touching reviews 1 to 4.
+fn recorded() -> impl proptest::strategy::Strategy<Value = Vec<StoredInfluence>> {
+    use proptest::prelude::*;
+    let kinds = prop_oneof![
+        Just(InfluenceKind::Message),
+        Just(InfluenceKind::Task),
+        Just(InfluenceKind::Conversion),
+        Just(InfluenceKind::Permissions),
+    ];
+    let origin = prop_oneof![Just("a"), Just("b"), Just("c")]
+        .prop_flat_map(|reviewer| (Just(reviewer), 0..4usize))
+        .prop_map(|(reviewer, index)| Origin {
+            reviewer: reviewer.into(),
+            index,
+        });
+    let influence = (
+        kinds,
+        prop_oneof![Just("work"), Just("parent")],
+        0..3i64,
+        proptest::collection::btree_set(1..5i64, 0..4),
+        proptest::option::of(origin),
+    )
+        .prop_map(|(kind, by, at, reviews, copy_of)| StoredInfluence {
+            kind,
+            by: by.into(),
+            at: UnixTime::from_seconds(at),
+            reviews: reviews.into_iter().map(ReviewId).collect(),
+            copy_of,
+        });
+    proptest::collection::vec(influence, 0..6)
+}
+
+/// Where each of `influences`, those on `reviewer`, was recorded first.
+fn origins(reviewer: &SpaceId, influences: &[StoredInfluence]) -> Vec<Origin> {
+    (influences.iter().enumerate())
+        .map(|(index, influence)| influence.origin(reviewer, index))
+        .collect()
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    #[test]
+    fn touching_brings_each_influence_into_the_review_once(
+        influences in recorded(),
+        id in 1..6i64,
+    ) {
+        let id = ReviewId(id);
+        let mut touched = influences.clone();
+        let new = touch_all(&mut touched, id);
+        proptest::prop_assert_eq!(
+            new,
+            influences.iter().any(|influence| !influence.reviews.contains(&id))
+        );
+        proptest::prop_assert_eq!(touched.len(), influences.len());
+        for (after, before) in touched.iter().zip(&influences) {
+            proptest::prop_assert!(after.reviews.contains(&id), "{after:?}");
+            let kept = StoredInfluence { reviews: before.reviews.clone(), ..after.clone() };
+            proptest::prop_assert_eq!(&kept, before);
+        }
+        let again = touched.clone();
+        proptest::prop_assert!(!touch_all(&mut touched, id));
+        proptest::prop_assert_eq!(touched, again);
+    }
+
+    #[test]
+    fn copying_brings_each_heard_origin_into_the_review_once(
+        held in recorded(),
+        heard in recorded(),
+        id in 1..6i64,
+    ) {
+        let id = ReviewId(id);
+        let (reviewer, agreeing) = (SpaceId::from("b"), SpaceId::from("a"));
+        let mut copied = held.clone();
+        let new = copy_into((&reviewer, &mut copied), (&agreeing, &heard), id);
+        proptest::prop_assert_eq!(&copied[..held.len()], &held[..]);
+        proptest::prop_assert_eq!(new, copied.len() > held.len());
+        let touching: Vec<Origin> = (origins(&reviewer, &copied).into_iter())
+            .zip(&copied)
+            .filter(|(_, influence)| influence.reviews.contains(&id))
+            .map(|(origin, _)| origin)
+            .collect();
+        let heard_origins = origins(&agreeing, &heard);
+        for origin in &heard_origins {
+            proptest::prop_assert!(touching.contains(origin), "{origin:?} in {copied:?}");
+        }
+        for copy in &copied[held.len()..] {
+            proptest::prop_assert_eq!(&copy.reviews, &vec![id]);
+            let origin = copy.copy_of.clone().expect("a copy names its origin");
+            proptest::prop_assert!(heard_origins.contains(&origin), "{copy:?}");
+        }
+        let again = copied.clone();
+        proptest::prop_assert!(!copy_into((&reviewer, &mut copied), (&agreeing, &heard), id));
+        proptest::prop_assert_eq!(copied, again);
+    }
+}
