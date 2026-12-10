@@ -616,11 +616,12 @@ async fn the_background_poll_follows_the_merge_of_a_pr_linked_as_opened() {
 }
 
 #[tokio::test]
-async fn a_pr_linked_as_opened_is_not_read_where_the_option_is_off() {
+async fn a_pr_linked_as_opened_is_not_followed_where_the_option_is_off() {
     let following = opening(false, json!([listed_run("running")])).await;
     following.poll().await;
-    assert_eq!(following.pr_reads(), 0);
+    following.poll().await;
     assert!(!following.awaits().await);
+    assert!(following.related().await.is_empty());
 }
 
 #[tokio::test]

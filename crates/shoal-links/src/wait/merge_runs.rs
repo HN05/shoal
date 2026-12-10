@@ -157,26 +157,6 @@ impl Links {
         }
     }
 
-    /// The PRs the space `id` links as opened, and does not watch, that the
-    /// background poll reads for their merges, where `[pr] watch_merge_runs`
-    /// is on, or for their conflicts, where `[ci] cancel_on_conflict` is:
-    /// those no poll has seen merged or closed.
-    pub async fn opened_prs_to_follow(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-    ) -> Result<Vec<ItemRef>> {
-        let opened = opened_open_prs(&self.store.state(), id)?;
-        if opened.is_empty() {
-            return Ok(Vec::new());
-        }
-        let follows_merges = (self.configured_merge_target(daemon, id).await?).is_some();
-        if !follows_merges && !self.cancels_on_conflict(daemon, id).await? {
-            return Ok(Vec::new());
-        }
-        Ok(opened)
-    }
-
     /// Whether a PR whose merges the space `id` follows may have merged
     /// without a read of Shoal's own seeing it. That read starts the lookup
     /// of the merge's runs, so PR cleanup waits for it.

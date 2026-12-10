@@ -356,7 +356,8 @@ The status links the deciding review where it was posted to the PR.
 
 Each background poll of a space's open PRs, those it is assigned or opened,
 compares the status the reviews give each head with the checks it read
-there. A pure decision posts the status when it differs from
+there. The poll reads the PRs a space opened for their statuses whatever
+other settings say. A pure decision posts the status when it differs from
 what the daemon last posted on that commit of that repository, or when the
 forge shows it in another state. So
 settling a finding reaches the forge within a poll, and nothing posts while

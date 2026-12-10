@@ -103,7 +103,7 @@ impl Links {
     /// the reads other machines of the hub share where it is their turn to
     /// read.
     async fn poll_space_items(&self, daemon: &dyn Daemon, space: &LinkSpace) -> SpacePoll {
-        let lookups = match self.space_lookups(daemon, space).await {
+        let lookups = match self.space_lookups(space).await {
             Ok(lookups) => lookups,
             Err(error) => return SpacePoll::failed(error),
         };
@@ -115,11 +115,12 @@ impl Links {
     }
 
     /// The items the background poll looks up for `space`: those it follows
-    /// whose activity is still to come, and the opened PRs whose merges it
-    /// follows.
-    async fn space_lookups(&self, daemon: &dyn Daemon, space: &LinkSpace) -> Result<SpaceLookups> {
-        let followed = followed_items(&self.store.state(), &space.id, None)?;
-        let opened = self.opened_prs_to_follow(daemon, &space.id).await?;
+    /// whose activity is still to come, and the open PRs it opened, read
+    /// for their merges, conflicts and review statuses.
+    async fn space_lookups(&self, space: &LinkSpace) -> Result<SpaceLookups> {
+        let state = self.store.state();
+        let followed = followed_items(&state, &space.id, None)?;
+        let opened = opened_open_prs(&state, &space.id)?;
         let any = !followed.is_empty() || !opened.is_empty();
         // The poll begins before it reads what the space knows of each item.
         let start = self.poll_start();
