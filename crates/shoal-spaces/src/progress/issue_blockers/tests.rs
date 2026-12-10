@@ -214,11 +214,6 @@ fn removing_drops_the_line_and_lifts_the_space_s_blocker() -> anyhow::Result<()>
     let _ = lines::add(db, &issue(42), &pull(13));
     let removed = record_removed(db, &issue(42), &pull(13), false, UnixTime::EPOCH)?;
     assert!(removed.line);
-    assert!(
-        format!("{:?}", removed.follow_ups).contains("WriteSections"),
-        "{:?}",
-        removed.follow_ups
-    );
     let lifted: Vec<_> = removed
         .cleared
         .iter()
@@ -238,5 +233,16 @@ fn removing_what_nothing_records_removes_no_line() -> anyhow::Result<()> {
     let removed = record_removed(db, &issue(42), &issue(12), false, UnixTime::EPOCH)?;
     assert!(!removed.line);
     assert!(removed.cleared.is_empty());
+    Ok(())
+}
+
+#[test]
+fn removing_an_issue_s_line_wakes_the_section_writer() -> anyhow::Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
+    let _ = lines::add(db, &issue(42), &pull(13));
+    let removed = lines::remove(db, &issue(42), &pull(13));
+    assert_eq!(removed, Some(FollowUps::call(FollowUp::WriteSections)));
+    assert_eq!(lines::remove(db, &issue(42), &pull(13)), None);
     Ok(())
 }
