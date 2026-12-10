@@ -1,6 +1,6 @@
-use crate::daemon::Hub;
+use crate::daemon::{BelowElsewhere, Hub, Machines, Relay};
 use crate::scope::Caller;
-use crate::stand_in::{Fixture, hub::Alone};
+use crate::stand_in::{Fixture, hub::Alone, machines, relay};
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::launches::SpaceRepository;
@@ -8,10 +8,19 @@ use shoal_core::test_support::repository;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::SpaceNumber;
+use shoal_protocol::hub::Machine;
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
+use shoal_protocol::hub::placement::Decision;
+use shoal_protocol::hub::pool::PooledTask;
+use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::model::SpaceRef;
+use shoal_protocol::placement::snapshot::Request;
+use shoal_protocol::protocol::{ApprovalMethod, Body, Operation};
+use shoal_protocol::space_names::SpaceName;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use crate::model::Workspace;
@@ -174,10 +183,13 @@ async fn a_space_moved_out_survives_its_old_parent_s_removal() {
 }
 
 /// A hub whose one space elsewhere is `far`, a chat without a repository
-/// on another machine, which takes any space but `refused`.
+/// on another machine, which takes any space but `refused`. With
+/// `below`, every space has a space below it elsewhere. It lists each
+/// report at once.
 struct Far {
     far: SpaceRef,
     refused: Arc<Mutex<Option<SpaceId>>>,
+    below: bool,
 }
 
 impl Far {
@@ -206,8 +218,9 @@ impl Hub for Far {
         Alone.descendants_elsewhere(id)
     }
 
-    fn below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Alone.below_elsewhere(id)
+    fn below_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        let below = self.below;
+        Box::pin(async move { Ok(below) })
     }
 
     fn ensure_parent_elsewhere<'a>(
@@ -247,8 +260,8 @@ impl Hub for Far {
         Alone.kept_package(id)
     }
 
-    fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
-        Alone.listed(id)
+    fn listed<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Box::pin(async { true })
     }
 
     fn waiting_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, usize> {
@@ -322,6 +335,7 @@ async fn with_far(
         supplied.hub = Box::new(Far {
             far: Far::far(),
             refused: held.clone(),
+            below: false,
         });
     })
     .await;
@@ -373,4 +387,164 @@ async fn a_parent_elsewhere_that_refuses_the_space_leaves_it_where_it_was() {
     let refusal = refused.to_string();
     assert!(refusal.contains("below the space"), "{refusal}");
     assert_eq!(parent_of(&manager, &middle.id).await, Some(root.id));
+}
+
+/// One other machine, `desk`, joined to the hub.
+struct Desk;
+
+impl Desk {
+    fn member() -> Member {
+        Member::unlisted(shoal_ids::member_ids::MemberId::from("desk".to_owned()))
+    }
+}
+
+impl Machines for Desk {
+    fn machine_name(&self) -> BoxFuture<'_, String> {
+        machines::Alone.machine_name()
+    }
+
+    fn other_machines(&self) -> BoxFuture<'_, Vec<Member>> {
+        Box::pin(async { vec![Desk::member()] })
+    }
+
+    fn named_machine<'a>(&'a self, named: &'a str) -> BoxFuture<'a, Result<(Member, bool)>> {
+        machines::Alone.named_machine(named)
+    }
+
+    fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>> {
+        machines::Alone.joined_machines()
+    }
+
+    fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>> {
+        machines::Alone.place_start(request)
+    }
+
+    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<SpaceNumber>> {
+        machines::Alone.pool_task(task)
+    }
+
+    fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
+        machines::Alone.this_machine()
+    }
+}
+
+/// The operations told to other machines, each with the machine's name.
+type Told = Arc<Mutex<Vec<(String, Operation)>>>;
+
+/// A relay that records what it tells other machines.
+struct Telling(Told);
+
+impl Relay for Telling {
+    fn vouch<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vouched>> {
+        relay::Alone.vouch(caller)
+    }
+
+    fn deliver_file<'a>(
+        &'a self,
+        machine: &'a Member,
+        operation: Operation,
+        caller: &'a Caller,
+        file: &'a Path,
+    ) -> BoxFuture<'a, Result<Body>> {
+        relay::Alone.deliver_file(machine, operation, caller, file)
+    }
+
+    fn fetch_package<'a>(&'a self, id: &'a SpaceId, file: &'a Path) -> BoxFuture<'a, Result<()>> {
+        relay::Alone.fetch_package(id, file)
+    }
+
+    fn tell_machine<'a>(
+        &'a self,
+        machine: &'a Member,
+        operation: Operation,
+    ) -> BoxFuture<'a, Result<()>> {
+        self.0
+            .lock()
+            .unwrap()
+            .push((machine.name.clone(), operation));
+        Box::pin(async { Ok(()) })
+    }
+
+    fn files_stay_here(&self, elsewhere: &str) -> anyhow::Error {
+        relay::Alone.files_stay_here(elsewhere)
+    }
+
+    fn never_sent(&self, error: &anyhow::Error) -> bool {
+        relay::Alone.never_sent(error)
+    }
+
+    fn remove_children_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        below: BelowElsewhere<'a>,
+    ) -> BoxFuture<'a, Result<Vec<SpaceName>>> {
+        relay::Alone.remove_children_elsewhere(id, below)
+    }
+
+    fn ask_machine<'a>(
+        &'a self,
+        machine: &'a Member,
+        operation: Operation,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Body>> {
+        relay::Alone.ask_machine(machine, operation, caller)
+    }
+}
+
+/// The tree of [`tree`] on a machine joined with `desk`, whose hub lists
+/// a space below each space elsewhere as `below` says, and what the
+/// machine tells `desk`.
+async fn joined_with_desk(below: bool) -> (Fixture, [Workspace; 4], Told) {
+    let told = Told::default();
+    let telling = told.clone();
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        supplied.alone();
+        supplied.hub = Box::new(Far {
+            far: Far::far(),
+            refused: Arc::default(),
+            below,
+        });
+        supplied.machines = Box::new(Desk);
+        supplied.relay = Box::new(Telling(telling.clone()));
+    })
+    .await;
+    let spaces = tree(&manager).await;
+    (manager, spaces, told)
+}
+
+/// The spaces each pass_on_moved request among `told` names, with the
+/// machine told.
+fn moves_told(told: &Told) -> Vec<(String, SpaceId)> {
+    (told.lock().unwrap().iter())
+        .filter_map(|(machine, operation)| match operation {
+            Operation::Approval(ApprovalMethod::PassOnMoved { moved }) => {
+                Some((machine.clone(), moved.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_move_with_a_space_below_it_elsewhere_tells_the_other_machines() {
+    let (manager, [_, middle, _, other], told) = joined_with_desk(true).await;
+
+    (manager.spaces)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
+        .await
+        .unwrap();
+
+    assert_eq!(moves_told(&told), [("desk".to_owned(), middle.id)]);
+}
+
+#[tokio::test]
+async fn a_move_with_nothing_below_it_elsewhere_tells_no_machine() {
+    let (manager, [_, middle, _, other], told) = joined_with_desk(false).await;
+
+    (manager.spaces)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
+        .await
+        .unwrap();
+
+    assert_eq!(moves_told(&told), []);
 }

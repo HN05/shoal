@@ -1,4 +1,4 @@
-use super::{follow_ups, told_coordinator, told_parties};
+use super::{follow_ups, may_reach_elsewhere, told_coordinator, told_parties};
 use crate::follow_ups::FollowUp;
 use crate::model::{Reparented, SpaceRef};
 use shoal_ids::space_ids::SpaceId;
@@ -60,4 +60,13 @@ fn the_notice_names_both_places() {
     let text = told_coordinator(&moved(true));
 
     assert!(text.contains("from below lead to the top level"), "{text}");
+}
+
+#[test]
+fn only_a_move_with_nothing_below_it_elsewhere_stays_on_this_machine() {
+    assert!(!may_reach_elsewhere(&Ok(false)));
+    assert!(may_reach_elsewhere(&Ok(true)));
+    assert!(may_reach_elsewhere(&Err(anyhow::anyhow!(
+        "hub unreachable"
+    ))));
 }

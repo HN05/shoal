@@ -37,10 +37,9 @@ impl Spaces {
     /// spaces above it are read from the hub, so the machines pass on once
     /// the hub lists where `id` went.
     pub(crate) async fn pass_on_moved(&self, daemon: &dyn Daemon, id: &SpaceId) {
-        let below_elsewhere = daemon.hub().below_elsewhere(id).await;
-        let machines = match below_elsewhere {
-            Ok(false) => Vec::new(),
-            Ok(true) | Err(_) => daemon.machines().other_machines().await,
+        let machines = match may_reach_elsewhere(&daemon.hub().below_elsewhere(id).await) {
+            true => daemon.machines().other_machines().await,
+            false => Vec::new(),
         };
         if !machines.is_empty() && !daemon.hub().listed(id).await {
             crate::log!("the hub has not listed where {id} moved; its old place may keep requests");
@@ -86,6 +85,12 @@ impl Spaces {
             }
         }
     }
+}
+
+/// Whether a space below the moved one may run on another machine, as
+/// `below_elsewhere` read it: a failed read may have missed one.
+fn may_reach_elsewhere(below_elsewhere: &anyhow::Result<bool>) -> bool {
+    !matches!(below_elsewhere, Ok(false))
 }
 
 /// The hub holds the request for a machine that is offline. A machine's
