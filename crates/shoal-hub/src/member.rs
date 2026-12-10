@@ -34,6 +34,7 @@ mod follow;
 mod join;
 mod open;
 pub(crate) mod stage;
+mod switch;
 
 pub(crate) use follow::reads_state;
 
@@ -73,6 +74,11 @@ pub(super) struct Link {
     asleep: std::sync::atomic::AtomicBool,
     /// Wakes the staging of the release a new notice names.
     staging: Notify,
+    /// The hub's switch to the release this machine staged, until it
+    /// installs it. The link the hub's restart ends leaves it.
+    switch: Mutex<Option<switch::Switch>>,
+    /// Wakes the switch to the release this machine staged.
+    switching: Notify,
 }
 
 /// How often the user hears of a refusal that came unsealed, which anyone
@@ -275,6 +281,28 @@ impl Link {
     /// What wakes the staging of a new notice's release.
     fn staging_wake(&self) -> &Notify {
         &self.staging
+    }
+
+    /// Let go of the notice of the rollout to `version`, which the hub
+    /// switches to, returning it when this machine held it.
+    fn switches_from(&self, version: &str) -> Option<stage::Notice> {
+        let mut taken = None;
+        self.state.send_if_modified(|state| {
+            taken = state.stage.take_if(|notice| notice.version == version);
+            taken.is_some()
+        });
+        taken
+    }
+
+    /// Switch to the release `switch` names, once the switching loop wakes.
+    fn switch(&self, switch: switch::Switch) {
+        *self.switch.lock().unwrap() = Some(switch);
+        self.switching.notify_one();
+    }
+
+    /// The switch this machine has yet to make, which it then makes.
+    fn take_switch(&self) -> Option<switch::Switch> {
+        self.switch.lock().unwrap().take()
     }
 
     /// Keep that the link reads what to do and may open, keeping why it was

@@ -80,7 +80,10 @@ impl Hub {
         let state = self.store.state_version();
         let staging = match reads_state(notice.schema, state) {
             false => Staging::Not(Stage::CantRead { state }),
-            true => self.stage_here(&notice.version, self.way(daemon)).await,
+            true => {
+                let _turn = self.rollouts.kept_release.lock().await;
+                self.stage_here(&notice.version, self.way(daemon)).await
+            }
         };
         let mut stage = reported(staging, state);
         if stage == Stage::Upgrade {

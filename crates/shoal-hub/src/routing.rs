@@ -246,6 +246,10 @@ impl Hub {
                 self.hear_stage_cancelled(&version);
                 Ok(Reply::Delivered)
             }
+            Call::Switch { version } => {
+                self.hear_switch(&version);
+                Ok(Reply::Delivered)
+            }
             Call::RunValue {
                 requester,
                 setting,

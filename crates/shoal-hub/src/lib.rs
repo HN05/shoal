@@ -311,6 +311,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.keep_tending_pool(&daemon),
         hub.keep_rolling_out(&daemon),
         hub.keep_staging(&*daemon),
+        hub.keep_switching(&*daemon),
         member::run(hub.clone(), daemon.clone()),
     );
 }

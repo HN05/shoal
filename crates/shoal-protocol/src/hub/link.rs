@@ -448,6 +448,10 @@ pub enum Call {
     /// The hub's notice to a machine that the rollout to `version` ended
     /// without a switch. Answered with [`Reply::Delivered`].
     StageCancelled { version: String },
+    /// The hub's notice to a machine, just before it restarts onto the
+    /// rollout's release `version`, that the machine switches to the copy it
+    /// staged. Answered with [`Reply::Delivered`].
+    Switch { version: String },
     /// A machine's report of where it stands with the rollout to `version`.
     /// Answered with [`Reply::Delivered`].
     Staged {
@@ -787,6 +791,7 @@ impl Call {
             | Self::Restarting
             | Self::Stage { .. }
             | Self::StageCancelled { .. }
+            | Self::Switch { .. }
             | Self::Staged { .. }
             | Self::CutOff { .. }
             | Self::RerunCutOff { .. }

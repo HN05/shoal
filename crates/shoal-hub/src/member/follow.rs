@@ -75,7 +75,7 @@ pub(crate) fn reads_state(schema: i64, own: i64) -> bool {
 }
 
 /// Whether this machine, whose membership is `joined`, is still `member`,
-/// whose link the hub refused for its version, and not revoked.
+/// which heard of the hub's version, and not revoked.
 fn still_follows(joined: Option<&Joined>, member: Option<&MemberId>) -> bool {
     joined.is_some_and(|joined| !joined.revoked && Some(&joined.membership.member) == member)
 }
@@ -185,7 +185,40 @@ impl Hub {
         version: &str,
     ) -> Result<bool> {
         log!("hub: installing Shoal {version}, the hub's version");
-        if let Some(staged) = self.stage_hub_version(installation, version).await? {
+        let staged = self.stage_hub_version(installation, version).await?;
+        self.install_staged(staged, member, version).await
+    }
+
+    /// Install the copy of the hub's `version` that the hub's rollout had
+    /// this machine keep, over `installation`, while this machine is still
+    /// `member`, returning whether it did. Without that copy it installs
+    /// nothing, and follows once the hub refuses it.
+    pub(super) async fn install_kept_hub_version(
+        &self,
+        installation: &Installation,
+        member: &MemberId,
+        version: &str,
+    ) -> Result<bool> {
+        let kept = self.paths.staged_release();
+        let suffix = installation.asset_suffix(&platform()?);
+        let Some(release) = Release::kept(&kept, &suffix, version)? else {
+            return Ok(false);
+        };
+        let staged = release.stage_kept(&kept, installation).await?;
+        self.install_staged(Some(staged), Some(member), version)
+            .await
+    }
+
+    /// Install `staged`, the hub's `version`, unless this machine runs it
+    /// already, while this machine is still `member`, returning whether it
+    /// runs or installed it.
+    async fn install_staged(
+        &self,
+        staged: Option<StagedRelease<'_>>,
+        member: Option<&MemberId>,
+        version: &str,
+    ) -> Result<bool> {
+        if let Some(staged) = staged {
             // The download takes a while, in which this machine may leave
             // the hub and join one that runs an older release. A join holds
             // the membership before it records it, so deciding again under
@@ -195,7 +228,7 @@ impl Hub {
             let joined = membership::load(&self.store.state());
             if !still_follows(joined.as_ref(), member) {
                 log!(
-                    "hub: left Shoal {version} uninstalled, since this machine is no longer the member the hub refused"
+                    "hub: left Shoal {version} uninstalled, since this machine is no longer the member that heard of it"
                 );
                 return Ok(false);
             }

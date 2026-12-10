@@ -452,6 +452,7 @@ impl Hub {
             | Call::AlertsMarked { .. }
             | Call::Stage { .. }
             | Call::StageCancelled { .. }
+            | Call::Switch { .. }
             | Call::Shared { .. } => {
                 anyhow::bail!(
                     "only the hub passes requests, expiries, availability, names, retirements, grants, hand-overs, reruns, rollouts, shared items and value commands to machines"
