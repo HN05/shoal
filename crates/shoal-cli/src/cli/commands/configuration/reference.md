@@ -343,6 +343,9 @@ path = "~/mac-skills"      # A local directory, read in place
 
 [machine.sources.team]
 enabled = false            # Turns a shared source off on this machine
+
+[machine.skills]
+default_source = "mac"     # What shoal skill add and rm change; no default
 ```
 
 A source is one location: a Git repository (`url`) or a local directory
@@ -355,6 +358,10 @@ config adds.
 `[machine.sources.<name>.skills]` supplies skills: each `<path>/*/SKILL.md` is
 one skill, named by its folder. See
 [skill sources](../../../../../../docs/reference/install.md#skill-sources).
+
+`[machine.skills] default_source` names the source with a `skills` table that
+`shoal skill add` and `rm` change where several could take the change and
+`--source` names none.
 
 ### Proxies
 

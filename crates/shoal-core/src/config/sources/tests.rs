@@ -105,3 +105,16 @@ fn invalid_names_and_values_are_refused() {
         assert!(checked(text).is_err(), "accepted {text}");
     }
 }
+
+#[test]
+fn a_default_source_must_name_a_source_of_skills() {
+    let sources = parse("[mac]\npath = '/s'\n[mac.skills]\n[bare]\npath = '/b'\n");
+    let default = |name: &str| SkillSettings {
+        default_source: Some(name.into()),
+    };
+    assert!(default("mac").validate(&sources).is_ok());
+    for name in ["bare", "other"] {
+        let refusal = format!("{:#}", default(name).validate(&sources).unwrap_err());
+        assert!(refusal.contains(name), "{refusal}");
+    }
+}

@@ -316,6 +316,7 @@ impl Config {
         machine.forges.validate()?;
         machine.app_store.validate()?;
         sources::enabled(&machine.sources, &paths.home)?;
+        machine.skills.validate(&machine.sources)?;
         let profiles = layers.map(|layer| [&layer.git_profile, &layer.agent.git_profile]);
         for name in profiles.into_iter().flatten().flatten() {
             machine.git_profiles.profile(name)?;

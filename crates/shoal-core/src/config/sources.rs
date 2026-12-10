@@ -78,6 +78,29 @@ pub struct SkillsKind {
     pub only: Option<BTreeSet<String>>,
 }
 
+/// `[machine.skills]`: what `shoal skill add` and `rm` write to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SkillSettings {
+    /// The source they write to where several supply skills.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_source: Option<String>,
+}
+
+impl SkillSettings {
+    pub fn validate(&self, sources: &Sources) -> Result<()> {
+        if let Some(name) = &self.default_source {
+            ensure!(
+                sources
+                    .get(name)
+                    .is_some_and(|source| source.skills.is_some()),
+                "machine.skills.default_source {name:?} names no source with a skills table"
+            );
+        }
+        Ok(())
+    }
+}
+
 const DEFAULT_FETCH_MINUTES: u64 = 10;
 
 pub fn enabled(sources: &Sources, home: &Path) -> Result<Vec<EnabledSource>> {

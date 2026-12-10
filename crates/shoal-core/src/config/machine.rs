@@ -38,6 +38,7 @@ pub struct Machine {
     pub log: super::daemon_log::DaemonLog,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub sources: super::sources::Sources,
+    pub skills: super::sources::SkillSettings,
     #[serde(skip)]
     pub(crate) same_as: same_as::References,
 }
@@ -66,6 +67,7 @@ impl Default for Machine {
             containers: Default::default(),
             log: Default::default(),
             sources: Default::default(),
+            skills: Default::default(),
             same_as: Default::default(),
         }
     }
