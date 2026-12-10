@@ -942,7 +942,9 @@
           "additionalProperties": false,
           "properties": {
             "pr": {
-              "$ref": "#/$defs/PullNumber"
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
@@ -1224,11 +1226,6 @@
     "Priority": {
       "format": "uint8",
       "maximum": 255,
-      "minimum": 0,
-      "type": "integer"
-    },
-    "PullNumber": {
-      "format": "uint64",
       "minimum": 0,
       "type": "integer"
     },
@@ -1760,13 +1757,11 @@
           ]
         },
         "builds_on": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PullNumber"
-            },
-            {
-              "type": "null"
-            }
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
           ]
         },
         "checkpoint": {

@@ -9,11 +9,6 @@
     "ItemRef": {
       "type": "string"
     },
-    "JobId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "JobRun": {
       "properties": {
         "commit": {
@@ -45,21 +40,11 @@
       ],
       "type": "object"
     },
-    "PullNumber": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "QueueEntryId": {
       "type": "string"
     },
     "RepositoryId": {
       "type": "string"
-    },
-    "RunId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
     },
     "RunStop": {
       "oneOf": [
@@ -80,11 +65,6 @@
           "type": "string"
         }
       ]
-    },
-    "RunnerId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
     },
     "SpaceId": {
       "type": "string"
@@ -116,7 +96,9 @@
     "StoredWaitingJob": {
       "properties": {
         "id": {
-          "$ref": "#/$defs/JobId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         },
         "labels": {
           "items": {
@@ -128,7 +110,9 @@
           "type": "string"
         },
         "run": {
-          "$ref": "#/$defs/RunId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -142,12 +126,20 @@
     "Trigger": {
       "oneOf": [
         {
+          "enum": [
+            "other"
+          ],
+          "type": "string"
+        },
+        {
           "additionalProperties": false,
           "properties": {
             "pull": {
               "properties": {
                 "number": {
-                  "$ref": "#/$defs/PullNumber"
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
                 }
               },
               "required": [
@@ -172,10 +164,6 @@
             "branch"
           ],
           "type": "object"
-        },
-        {
-          "const": "other",
-          "type": "string"
         }
       ]
     },
@@ -235,13 +223,11 @@
       "$ref": "#/$defs/RepositoryId"
     },
     "runner_id": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/RunnerId"
-        },
-        {
-          "type": "null"
-        }
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
       ]
     },
     "started_at": {

@@ -3,11 +3,6 @@
     "ItemRef": {
       "type": "string"
     },
-    "JobId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "RepositoryId": {
       "type": "string"
     },
@@ -26,7 +21,9 @@
       ]
     },
     "id": {
-      "$ref": "#/$defs/JobId"
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
     },
     "name": {
       "type": "string"

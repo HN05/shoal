@@ -496,11 +496,6 @@
     "ItemRef": {
       "type": "string"
     },
-    "JobId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "JobRun": {
       "properties": {
         "commit": {
@@ -762,11 +757,6 @@
     "Priority": {
       "format": "uint8",
       "maximum": 255,
-      "minimum": 0,
-      "type": "integer"
-    },
-    "PullNumber": {
-      "format": "uint64",
       "minimum": 0,
       "type": "integer"
     },
@@ -1126,11 +1116,6 @@
     "RepositoryId": {
       "type": "string"
     },
-    "RunId": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
     "ServiceLimit": {
       "enum": [
         "rate_limited",
@@ -1206,12 +1191,20 @@
     "Trigger": {
       "oneOf": [
         {
+          "enum": [
+            "other"
+          ],
+          "type": "string"
+        },
+        {
           "additionalProperties": false,
           "properties": {
             "pull": {
               "properties": {
                 "number": {
-                  "$ref": "#/$defs/PullNumber"
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
                 }
               },
               "required": [
@@ -1236,10 +1229,6 @@
             "branch"
           ],
           "type": "object"
-        },
-        {
-          "const": "other",
-          "type": "string"
         }
       ]
     },
@@ -1253,7 +1242,9 @@
           "type": "string"
         },
         "id": {
-          "$ref": "#/$defs/JobId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         },
         "labels": {
           "items": {
@@ -1265,7 +1256,9 @@
           "type": "string"
         },
         "run": {
-          "$ref": "#/$defs/RunId"
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
