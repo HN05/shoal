@@ -375,7 +375,8 @@ async fn a_wake_records_no_review_for_a_reviewer_influenced_since_the_request_fo
     store
         .write(|tx| {
             let first = requested(tx, &ReviewTarget::Workspace, "one")?;
-            submit_with(tx, &records(), first, (0, Vec::new()))?;
+            let submitted = submit_with(tx, &records(), first, (0, Vec::new()))?;
+            assert_eq!(submitted, Transition::Moved);
             let (space, agent) = (SpaceId::from("reviewer"), Agent::from("claude"));
             let (head, base) = (CommitId::from("two"), CommitId::from("base"));
             let woken = |tx: &Write<'_>| {
