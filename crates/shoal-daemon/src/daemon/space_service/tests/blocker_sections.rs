@@ -374,3 +374,24 @@ async fn a_launch_waits_for_the_open_items_the_section_lists_that_it_can_read() 
     let blocking: Vec<_> = blocking.iter().map(|item| item.url()).collect();
     assert_eq!(blocking, [forge.issue(12)]);
 }
+
+#[tokio::test]
+async fn removing_a_line_the_space_did_not_write_keeps_the_section_s_others() {
+    let forge = Forge::new().await;
+    forge.edit_blockers(&[12], &[]).await;
+    forge.write_sections().await;
+    let line = format!("- {}\n", forge.issue(12));
+    let by_hand = format!("- {}: by hand\n", forge.issue(13));
+    let kept = format!("- {}: by hand too\n", forge.issue(14));
+    let edited = (forge.body(42)).replace(&line, &format!("{line}{by_hand}{kept}"));
+    forge.bodies.lock().unwrap().insert(42, edited);
+    let gone = BlockerChange::Removed {
+        dependency: false,
+        line: true,
+    };
+    assert_eq!(forge.edit_blockers(&[], &[13]).await, [gone]);
+    forge.write_sections().await;
+    let assigned = forge.body(42);
+    assert!(assigned.contains(&format!("{line}{kept}")), "{assigned}");
+    assert!(!assigned.contains(&by_hand), "{assigned}");
+}

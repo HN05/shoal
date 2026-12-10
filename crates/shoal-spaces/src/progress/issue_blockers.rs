@@ -11,9 +11,7 @@ use shoal_forge_types::items::{
 use shoal_store::Write;
 use std::collections::BTreeSet;
 
-use super::{
-    Plan, blocker_sections, clearing::Cleared, clearing::record_cleared, dependencies, rows, write,
-};
+use super::{Plan, clearing::Cleared, clearing::record_cleared, dependencies, rows, write};
 use crate::follow_ups::FollowUps;
 use crate::time::UnixTime;
 
@@ -83,9 +81,10 @@ struct Removed {
 }
 
 /// Runs in the caller's transaction once the forge no longer records
-/// `blocker` blocking `issue`: drops the issue's line of it, which the body
-/// `shown` whoever wrote it, and lifts every space's blocker that the
-/// dependency or a line records.
+/// `blocker` blocking `issue`: drops the issue's line of it, and lifts
+/// every space's blocker that the dependency or a line records. `shown`
+/// says whether the caller took a line of it, whoever wrote it, out of the
+/// body.
 fn record_removed(
     tx: &Write<'_>,
     issue: &ItemRef,
@@ -93,10 +92,6 @@ fn record_removed(
     shown: bool,
     now: UnixTime,
 ) -> Result<Removed> {
-    if shown {
-        // A rewrite of the section leaves out what no blocker lists.
-        blocker_sections::queue(tx, &[issue.url().to_owned()]);
-    }
     let mut removed = Removed {
         line: lines::remove(tx, issue, blocker) | shown,
         cleared: Vec::new(),

@@ -277,3 +277,32 @@ fn a_space_s_line_and_the_issue_s_own_share_one_line() {
     assert_eq!(texts.len(), 1, "{texts:?}");
     assert!(texts[0].contains("Needs the API"), "{}", texts[0]);
 }
+
+fn section(lines: &[String]) -> String {
+    let lines = lines.join("\n");
+    format!(
+        "Intro\n\n{}\n**Blocked by**\n\n{lines}\n{}",
+        BLOCKED_BY.start, BLOCKED_BY.end
+    )
+}
+
+#[test]
+fn removing_a_line_keeps_the_section_s_other_lines() {
+    let kept = format!("- {}: Needs the API", pr(5));
+    let body = section(&[format!("- {}", pr(13)), kept.clone()]);
+    let removed = without_line(&body, &pr(13)).unwrap();
+    assert_eq!(removed, section(&[kept]));
+}
+
+#[test]
+fn removing_the_last_line_removes_the_section() {
+    let body = section(&[format!("* {}: by hand", pr(13))]);
+    assert_eq!(without_line(&body, &pr(13)).as_deref(), Some("Intro"));
+}
+
+#[test]
+fn removing_a_line_the_section_lacks_changes_nothing() {
+    let body = section(&[format!("- {}5", pr(13))]);
+    assert_eq!(without_line(&body, &pr(13)), None);
+    assert_eq!(without_line("Intro", &pr(13)), None);
+}

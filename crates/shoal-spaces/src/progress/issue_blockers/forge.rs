@@ -1,16 +1,15 @@
 //! The forge's side of an issue's own blockers: adding and removing its
-//! dependencies, and finding the lines its body lists, as the account that
-//! edits the issue. Each change holds the issue's `IssueDependencies`
+//! dependencies and the lines of its "Blocked by" section, as the account
+//! that edits the issue. Each change holds the issue's `IssueDependencies`
 //! claim, which a watch's poll reads as Shoal's own change under way, and
 //! records the change as the acting space's own.
 use anyhow::{Context as _, Error, Result};
 use shoal_daemon_base::blockers::IssueBlockerEdit;
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
-use shoal_forge::items::{dependency::DependencyRequests, item::ItemRequests};
+use shoal_forge::items::dependency::DependencyRequests;
 use shoal_forge::updates::Edited;
 use shoal_forge_types::items::{
     dependency::{BlockerChange, IssueBlocker},
-    link::ItemKind,
     reference::ItemRef,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -20,7 +19,6 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::progress::Cleared;
-use crate::progress::blocker_sections::deleted;
 use crate::progress::dependencies::forge::{IssueForge, blocks, own_edit};
 use crate::time::UnixTime;
 
@@ -145,9 +143,9 @@ impl Spaces {
         })
     }
 
-    /// Remove each dependency of the issue of `target` on `blocker`,
-    /// whoever wrote it, and its line, lifting every space's blocker that
-    /// either records.
+    /// Remove each dependency of the issue of `target` on `blocker`, and
+    /// each line of its section that names it, whoever wrote them, lifting
+    /// every space's blocker that either records.
     async fn remove_issue_blocker(
         &self,
         daemon: &dyn Daemon,
@@ -155,21 +153,19 @@ impl Spaces {
         space: Option<&SpaceId>,
         blocker: &ItemRef,
     ) -> Result<Done> {
-        let listed = target.dependencies().await?;
-        let mut dependency = false;
-        for found in listed.iter().filter(|listed| blocks(listed, blocker)) {
-            (target.forge)
-                .remove_issue_dependency(&target.account, target.number, found)
-                .await?;
-            let edited = own_edit(target, &found.blocker, false).await;
-            record_edit(daemon, space, target, edited).await;
-            dependency = true;
-        }
-        let shown = self.section_lists(target, blocker).await?;
+        let dependency = self.remove_dependencies_on(daemon, target, space, blocker);
+        let dependency = dependency.await?;
+        // The claims keep the section's writer, and the check for deleted
+        // lines, off the body until the removal is recorded.
+        let claims = self.claim_section_edit(&target.issue).await?;
+        let edited = self.remove_line(target, blocker).await?;
+        let shown = edited.is_some();
+        record_edit(daemon, space, target, edited).await;
         let (issue, item, now) = (target.issue.clone(), blocker.clone(), UnixTime::now());
         let removed = (self.store)
             .write(move |tx| record_removed(tx, &issue, &item, shown, now))
             .await?;
+        drop(claims);
         let change = BlockerChange::Removed {
             dependency,
             line: removed.line,
@@ -184,14 +180,26 @@ impl Spaces {
         })
     }
 
-    /// Whether the "Blocked by" section of the issue of `target` has a line
-    /// of `blocker`, whoever wrote it.
-    async fn section_lists(&self, target: &IssueForge, blocker: &ItemRef) -> Result<bool> {
-        let number = target.number.get();
-        let current = (target.forge)
-            .read(&target.account, ItemKind::Issue, number)
-            .await?;
-        Ok(deleted(&current.body, [blocker.url()]).is_empty())
+    /// Remove each dependency of the issue of `target` on `blocker`.
+    /// Returns whether there was any.
+    async fn remove_dependencies_on(
+        &self,
+        daemon: &dyn Daemon,
+        target: &IssueForge,
+        space: Option<&SpaceId>,
+        blocker: &ItemRef,
+    ) -> Result<bool> {
+        let listed = target.dependencies().await?;
+        let mut removed = false;
+        for found in listed.iter().filter(|listed| blocks(listed, blocker)) {
+            (target.forge)
+                .remove_issue_dependency(&target.account, target.number, found)
+                .await?;
+            let edited = own_edit(target, &found.blocker, false).await;
+            record_edit(daemon, space, target, edited).await;
+            removed = true;
+        }
+        Ok(removed)
     }
 }
 

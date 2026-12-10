@@ -284,6 +284,23 @@ pub fn deleted<'a>(body: &str, targets: impl IntoIterator<Item = &'a str>) -> BT
         .collect()
 }
 
+/// `body` without the list items of its "Blocked by" section that name
+/// `target`, whoever wrote them, keeping its other lines; none where no
+/// item names it. A section left without list items goes.
+pub fn without_line(body: &str, target: &str) -> Option<String> {
+    let contents = BLOCKED_BY.contents(body)?;
+    if !shows(Some(contents), target) {
+        return None;
+    }
+    let kept: Vec<&str> = (contents.split('\n'))
+        .filter(|line| !(is_list_item(line) && names(line.trim_start(), target)))
+        .collect();
+    let kept = kept.join("\n");
+    let section = (list_items(Some(&kept)).next().is_some())
+        .then(|| format!("{}{kept}{}", BLOCKED_BY.start, BLOCKED_BY.end));
+    Some(BLOCKED_BY.with_section(body, section.as_deref()))
+}
+
 /// The issues and PRs the "Blocked by" section of `body` lists, each once,
 /// whoever wrote their lines.
 pub fn listed_items(body: &str) -> Vec<ItemRef> {
@@ -305,8 +322,13 @@ pub fn listed_items(body: &str) -> Vec<ItemRef> {
 fn list_items(contents: Option<&str>) -> impl Iterator<Item = &str> {
     (contents.into_iter())
         .flat_map(str::lines)
+        .filter(|line| is_list_item(line))
         .map(str::trim_start)
-        .filter(|line| line.starts_with("- ") || line.starts_with("* "))
+}
+
+fn is_list_item(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with("- ") || line.starts_with("* ")
 }
 
 /// Whether a list item of the section `contents` names `target`, as a word

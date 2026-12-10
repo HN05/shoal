@@ -10,6 +10,7 @@ use anyhow::{Context as _, Result};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_forge::items::action::ActionRequests;
 use shoal_forge::items::item::ItemRequests;
+use shoal_forge::updates::Edited;
 use shoal_forge_types::items::{
     action::{Action, Edit},
     item::ItemState,
@@ -20,10 +21,11 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::progress::{Recording, SectionState};
 use shoal_store::Write;
 
-use super::{DeletedLines, Listed, Sections, deleted, queue, rewritten, sections};
+use super::{DeletedLines, Listed, Sections, deleted, queue, rewritten, sections, without_line};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
+use crate::progress::dependencies::forge::IssueForge;
 use crate::progress::issue_blockers::lines::{self, IssueLine};
 use crate::progress::{dependencies::forge::worked_elsewhere, rows, stored, write};
 use crate::time::UnixTime;
@@ -114,6 +116,42 @@ impl Spaces {
             })
             .await?;
         self.follow_up(daemon, follow_ups).await
+    }
+
+    /// Claim the body and the sections of `issue`, for an edit of its
+    /// "Blocked by" section outside the writer, which the caller records
+    /// before it drops them.
+    pub(in crate::progress) async fn claim_section_edit(
+        &self,
+        issue: &ItemRef,
+    ) -> Result<[Claim; 2]> {
+        let identity = issue.identity();
+        let body = self.claims.item_body(&identity).await?;
+        let sections = self.claim_sections([identity]).await?;
+        Ok([body, sections])
+    }
+
+    /// Take the lines that name `blocker` out of the "Blocked by" section
+    /// of the issue of `target`, whoever wrote them, as the account that
+    /// edits the issue, leaving the section's other lines. Returns the
+    /// edit; none where the section has no such line.
+    pub(in crate::progress) async fn remove_line(
+        &self,
+        target: &IssueForge,
+        blocker: &ItemRef,
+    ) -> Result<Option<Edited>> {
+        let number = target.number.get();
+        let forge = &target.forge;
+        let current = forge.read(&target.account, ItemKind::Issue, number).await?;
+        let Some(body) = without_line(&current.body, blocker.url()) else {
+            return Ok(None);
+        };
+        let action = Action::edit(Edit {
+            body: Some(body),
+            ..Edit::default()
+        });
+        let acted = (forge.apply(&target.account, ItemKind::Issue, number, &action)).await?;
+        Ok(Some(acted.edited))
     }
 
     /// Claim the sections of the items whose identities are `items`.
