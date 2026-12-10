@@ -2,7 +2,7 @@
 //! and the hub's directory.
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryNumber;
-use shoal_protocol::hub::directory::{Listed, ListedRepository, RepositoryOrigin};
+use shoal_protocol::hub::directory::{HubView, Listed, ListedRepository, RepositoryOrigin};
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::{ItemRole, Relation, Repository, Space};
 use shoal_resolver::daemon::{FoundRepository, RegisteredRepository, Reported, SpaceFacts};
@@ -33,6 +33,16 @@ pub(super) fn here(
         links,
         reported: None,
     }
+}
+
+/// The spaces of the other machines that `view` lists, with the starts
+/// that wait in the hub's pool, which listings show as spaces too.
+pub(super) fn listed(view: &HubView) -> Vec<SpaceFacts> {
+    let repositories = &view.directory.repositories;
+    let directory = view.directory.spaces.iter().chain(&view.directory.pooled);
+    directory
+        .map(|space| elsewhere(space, repositories))
+        .collect()
 }
 
 /// A space another machine reported to the hub, whose repository is one
@@ -121,3 +131,6 @@ pub(super) fn registered(
     }
     registered
 }
+
+#[cfg(test)]
+mod tests;

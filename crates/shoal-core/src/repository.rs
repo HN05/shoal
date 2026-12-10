@@ -56,6 +56,15 @@ impl Origins {
         }
     }
 
+    /// The URL of `source`'s origin, or none where it is not read within
+    /// [`ORIGIN_READ_LIMIT`], as [`Self::identity_in_time`] reads it.
+    pub async fn source_url_in_time(&self, source: &str) -> Option<String> {
+        match tokio::time::timeout(ORIGIN_READ_LIMIT, self.source_url(source)).await {
+            Ok(Ok(url)) => url,
+            _ => None,
+        }
+    }
+
     pub async fn source_url(&self, source: &str) -> Result<Option<String>> {
         let path = Path::new(source);
         // On the blocking pool, so a checkout on a stalled volume holds no

@@ -114,12 +114,7 @@ impl Manager {
         let mut found: Vec<SpaceFacts> = (here.iter())
             .map(|space| facts::here(space, own, &repositories))
             .collect();
-        if let Some(view) = &view {
-            let listed = &view.directory.repositories;
-            found.extend(
-                (view.directory.spaces.iter()).map(|space| facts::elsewhere(space, listed)),
-            );
-        }
+        found.extend(view.iter().flat_map(facts::listed));
         Ok(found)
     }
 
@@ -131,11 +126,14 @@ impl Manager {
     }
 
     async fn registered_repositories(&self) -> Result<Vec<RegisteredRepository>> {
-        let mut local = Vec::new();
-        for repository in self.repositories.list() {
-            let origin = shoal_git::origins().source_url(&repository.source).await;
-            local.push((repository, origin.ok().flatten()));
-        }
+        // All at once and in time, so a stalled checkout delays no set and
+        // leaves only its own origin unknown.
+        let repositories = self.repositories.list();
+        let origins = shoal_git::origins();
+        let reads =
+            (repositories.iter()).map(|repository| origins.source_url_in_time(&repository.source));
+        let urls = futures_util::future::join_all(reads).await;
+        let local: Vec<_> = repositories.into_iter().zip(urls).collect();
         let view = self.hub.repositories_view(self).await.ok().flatten();
         let own = self.own_machine().await?;
         let own = own.as_ref();
