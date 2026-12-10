@@ -135,7 +135,7 @@ fn a_page_s_events_come_newest_first_with_each_response_s_latest_usage() {
     assert_eq!(
         events,
         [
-            "t.jsonl: usage Some(\"m\"): in 0 read 0 written 0 out 2 reasoning 0",
+            "t.jsonl: usage Some(\"m\") by None at None: in 0 read 0 written 0 for 1h 0 out 2 reasoning 0",
             "t.jsonl: user: hi",
         ]
     );

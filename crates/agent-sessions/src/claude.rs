@@ -257,14 +257,20 @@ fn token_usage(message: &Json) -> Option<TokenUsage> {
     let usage = message.get("usage").filter(Json::is_object)?;
     let cache_read = usage.count("cache_read_input_tokens");
     let cache_write = usage.count("cache_creation_input_tokens");
+    let cache_write_1h = usage
+        .get("cache_creation")
+        .map_or(0, |lifetimes| lifetimes.count("ephemeral_1h_input_tokens"));
     let reasoning = usage
         .get("output_tokens_details")
         .map_or(0, |details| details.count("thinking_tokens"));
     Some(TokenUsage {
         response: message.string("id"),
+        model: message.string("model"),
+        service_tier: usage.string("service_tier"),
         input: usage.count("input_tokens") + cache_read + cache_write,
         cache_read,
         cache_write,
+        cache_write_1h,
         output: usage.count("output_tokens"),
         reasoning,
     })

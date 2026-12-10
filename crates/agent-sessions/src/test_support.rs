@@ -43,11 +43,14 @@ pub(crate) fn summary(event: &Event) -> String {
             format!("subagent {id} by {tool_call:?} named {name:?} in {file:?}{source}")
         }
         EventKind::Usage(usage) => format!(
-            "usage {:?}: in {} read {} written {} out {} reasoning {}",
+            "usage {:?} by {:?} at {:?}: in {} read {} written {} for 1h {} out {} reasoning {}",
             usage.response,
+            usage.model,
+            usage.service_tier,
             usage.input,
             usage.cache_read,
             usage.cache_write,
+            usage.cache_write_1h,
             usage.output,
             usage.reasoning
         ),

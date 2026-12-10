@@ -94,10 +94,21 @@ pub struct TokenUsage {
     /// response replaces the earlier.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub response: Option<String>,
+    /// The model that made the response, as the tool names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The service tier that served it, as the tool records it, such as
+    /// `standard` or `priority`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_tier: Option<String>,
     /// Every input token, those read from or written to the cache included.
     pub input: u64,
     pub cache_read: u64,
+    /// Every token written to the cache, for either lifetime.
     pub cache_write: u64,
+    /// The part of `cache_write` the cache keeps for an hour, 0 where the
+    /// tool records no lifetime.
+    pub cache_write_1h: u64,
     /// Every output token, reasoning included.
     pub output: u64,
     pub reasoning: u64,

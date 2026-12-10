@@ -107,6 +107,14 @@ leaves, so a repeat across the page's start is not told again. A repeat more
 than a page after the report it repeats, past a large tool output, is told
 again there.
 
+A usage names the model and the service tier as the tool records them, and
+splits the cache writes by lifetime where the tool does. Claude Code states
+all three on each response. Codex names the model in each turn's context and
+the tier in the thread's settings, apart from its usage reports. The parser
+gives a report the latest of each that the rollout stated before it, so a
+reader that starts past them leaves them empty until the next. Codex records
+no cache lifetime, so its 1-hour part stays 0.
+
 ## The daemon's reading
 
 The daemon reads a followed session once for all its followers. Its feed of

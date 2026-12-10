@@ -22,7 +22,6 @@ const QUIET_RECORDS: &[&str] = &[
     "inter_agent_communication_metadata",
     "session_meta",
     "token_usage_record",
-    "turn_context",
     "world_state",
 ];
 
@@ -53,7 +52,6 @@ const QUIET_REPORTS: &[&str] = &[
     "task_complete",
     "task_started",
     "thread_goal_updated",
-    "thread_settings_applied",
     "turn_aborted",
     "turn_complete",
     "turn_started",
@@ -85,6 +83,18 @@ pub struct Codex {
     /// The session's total usage each rollout told last. Codex reports
     /// usage again when only its rate limits changed.
     totals: HashMap<PathBuf, Value>,
+    /// What each rollout last said of the requests it makes, which its
+    /// usage reports leave out.
+    settings: HashMap<PathBuf, Settings>,
+}
+
+/// The settings of a rollout's model requests.
+#[derive(Debug, Default)]
+struct Settings {
+    /// The model, which each turn's context names.
+    model: Option<String>,
+    /// The service tier, which the thread's settings name.
+    service_tier: Option<String>,
 }
 
 impl Tool for Codex {
@@ -105,6 +115,10 @@ impl Tool for Codex {
         let events = match (record.string("type").unwrap_or_default().as_str(), payload) {
             ("response_item", Some(payload)) => response_item(&payload),
             ("event_msg", Some(payload)) => self.report(file, &payload),
+            ("turn_context", Some(context)) => {
+                self.turn_context(file, &context);
+                Some(Vec::new())
+            }
             (kind, _) if QUIET_RECORDS.contains(&kind) => Some(Vec::new()),
             _ => None,
         };
@@ -118,10 +132,27 @@ impl Tool for Codex {
 
     fn reset(&mut self, file: &Path) {
         self.totals.remove(file);
+        self.settings.remove(file);
     }
 }
 
 impl Codex {
+    fn settings(&mut self, file: &Path) -> &mut Settings {
+        self.settings.entry(file.to_owned()).or_default()
+    }
+
+    /// Keeps the model a turn's context names for the turn's usage.
+    fn turn_context(&mut self, file: &Path, context: &Json) {
+        self.settings(file).model = context.string("model");
+    }
+
+    /// Keeps the service tier the thread's settings name for its usage.
+    fn thread_settings(&mut self, file: &Path, report: &Json) {
+        let settings = report.get("thread_settings");
+        self.settings(file).service_tier =
+            settings.and_then(|settings| settings.string("service_tier"));
+    }
+
     /// The events of a report, none when it does not recognise it.
     fn report(&mut self, file: &Path, report: &Json) -> Option<Vec<EventKind>> {
         let events = match report.string("type").unwrap_or_default().as_str() {
@@ -132,6 +163,10 @@ impl Codex {
             // Rollouts of Codex's legacy history report a subagent this way.
             "sub_agent_activity" => started(report, None).into_iter().collect(),
             "token_count" => self.usage(file, report).into_iter().collect(),
+            "thread_settings_applied" => {
+                self.thread_settings(file, report);
+                Vec::new()
+            }
             kind if QUIET_REPORTS.contains(&kind) => Vec::new(),
             _ => return None,
         };
@@ -147,11 +182,15 @@ impl Codex {
         }
         self.totals.insert(file.to_owned(), total);
         let last = info.get("last_token_usage")?;
+        let settings = self.settings(file);
         Some(EventKind::Usage(TokenUsage {
             response: None,
+            model: settings.model.clone(),
+            service_tier: settings.service_tier.clone(),
             input: last.count("input_tokens"),
             cache_read: last.count("cached_input_tokens"),
             cache_write: last.count("cache_write_input_tokens"),
+            cache_write_1h: 0,
             output: last.count("output_tokens"),
             reasoning: last.count("reasoning_output_tokens"),
         }))

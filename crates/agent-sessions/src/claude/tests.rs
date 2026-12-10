@@ -17,20 +17,20 @@ fn transcript_makes_its_events() {
     let expected = [
         "user: scrubbed content 1",
         "thinking: ",
-        "usage Some(\"msg_011CgidnWSWEhnLYBNNMimg5\"): in 32232 read 0 written 32230 out 174 reasoning 17",
+        "usage Some(\"msg_011CgidnWSWEhnLYBNNMimg5\") by Some(\"claude-opus-5-5\") at Some(\"standard\"): in 32232 read 0 written 32230 for 1h 0 out 174 reasoning 17",
         "call toolu_01PKbyUe1opbDohnPZ7p92X4 Bash: {\"command\":\"scrubbed command 43\",\"description\":\"scrubbed description 44\"}",
         "result toolu_01PKbyUe1opbDohnPZ7p92X4: scrubbed content 56",
         "thinking: ",
-        "usage Some(\"msg_011Cgidq9orsj3EWvvpyUMbR\"): in 45433 read 41164 written 4267 out 292 reasoning 74",
+        "usage Some(\"msg_011Cgidq9orsj3EWvvpyUMbR\") by Some(\"claude-opus-5-5\") at Some(\"standard\"): in 45433 read 41164 written 4267 for 1h 0 out 292 reasoning 74",
         "assistant: scrubbed text 89",
         "call toolu_015yz8XHVx9vCQWEWiHVjWBj Bash: {\"command\":\"scrubbed command 98\",\"description\":\"scrubbed description 99\"}",
         "result toolu_015yz8XHVx9vCQWEWiHVjWBj: scrubbed content 111",
         "call toolu_01L3ugB86skjBLwoLkJ5JeY2 Bash: {\"command\":\"scrubbed command 134\",\"description\":\"scrubbed description 135\"}",
-        "usage Some(\"msg_011CgiehkVpbCoaaGpmWVh36\"): in 56963 read 56195 written 766 out 279 reasoning 0",
+        "usage Some(\"msg_011CgiehkVpbCoaaGpmWVh36\") by Some(\"claude-opus-5-5\") at Some(\"standard\"): in 56963 read 56195 written 766 for 1h 0 out 279 reasoning 0",
         "result toolu_01L3ugB86skjBLwoLkJ5JeY2 failed: scrubbed content 146",
         "user: scrubbed content 178",
         "call toolu_0177nBnMJvDiFaGae8c3Umxi Agent: {\"description\":\"scrubbed description 183\",\"prompt\":\"scrubbed prompt 185\",\"subagent_type\":\"scrubbed subagent_type 184\"}",
-        "usage Some(\"msg_011Cgif6mF7NctWQ21yw6XQj\"): in 82243 read 81263 written 976 out 805 reasoning 249",
+        "usage Some(\"msg_011Cgif6mF7NctWQ21yw6XQj\") by Some(\"claude-opus-5-5\") at Some(\"standard\"): in 82243 read 81263 written 976 for 1h 0 out 805 reasoning 249",
         "call toolu_01N8Jz7tVaiteKUAXdLaqHnb Bash: {\"command\":\"scrubbed command 197\",\"description\":\"scrubbed description 198\"}",
         "result toolu_0177nBnMJvDiFaGae8c3Umxi: scrubbed text 209",
         "subagent a4231b5d34d3f9ed7 by Some(\"toolu_0177nBnMJvDiFaGae8c3Umxi\") named Some(\"scrubbed description 210\") in Some(\"p/session/subagents/agent-a4231b5d34d3f9ed7.jsonl\")",
@@ -203,5 +203,22 @@ fn a_result_keeps_the_blocks_it_does_not_recognise() {
     assert_eq!(
         events,
         ["t.jsonl: result t: done", "t.jsonl: other: \"new_block\""]
+    );
+}
+
+#[test]
+fn usage_splits_cache_writes_by_lifetime_and_names_the_model_and_tier() {
+    let line = r#"{"type":"assistant","message":{"id":"m","model":"claude-opus-5-5","content":[],"usage":{"input_tokens":2,"cache_creation_input_tokens":400,"cache_read_input_tokens":10,"output_tokens":5,"service_tier":"priority","cache_creation":{"ephemeral_5m_input_tokens":100,"ephemeral_1h_input_tokens":300}}}}"#;
+
+    let events = read_whole(
+        ClaudeCode::default(),
+        &[("t.jsonl", format!("{line}\n").as_bytes())],
+    );
+
+    assert_eq!(
+        events,
+        [
+            "t.jsonl: usage Some(\"m\") by Some(\"claude-opus-5-5\") at Some(\"priority\"): in 412 read 10 written 400 for 1h 300 out 5 reasoning 0"
+        ]
     );
 }

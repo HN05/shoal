@@ -18,7 +18,7 @@ fn rollout_makes_its_events() {
         "assistant: scrubbed text 25",
         "call call_hW0sCeB9yhJsIMtH7SooPtOJ exec: \"scrubbed input 27\"",
         "result call_hW0sCeB9yhJsIMtH7SooPtOJ: scrubbed text 37\nscrubbed text 38",
-        "usage None: in 18622 read 0 written 0 out 106 reasoning 0",
+        "usage None by Some(\"gpt-6-astra\") at None: in 18622 read 0 written 0 for 1h 0 out 106 reasoning 0",
         "thinking: ",
         "assistant: scrubbed text 41",
         "call call_wA0bSeUQUOx9BfPpJIgQAvC8 spawn_agent: {\"message\":\"scrubbed message\",\"task_name\":\"scrubbed task_name\"}",
@@ -38,7 +38,7 @@ fn an_earlier_rollout_tells_the_user_message_once() {
         "user: scrubbed message 45",
         "thinking: ",
         "assistant: scrubbed text 48",
-        "usage None: in 10637 read 4864 written 0 out 112 reasoning 50",
+        "usage None by Some(\"codex-auto-review\") at None: in 10637 read 4864 written 0 for 1h 0 out 112 reasoning 50",
     ]
     .map(|event| format!("e.jsonl: {event}"));
     assert_eq!(events, expected);
@@ -53,7 +53,7 @@ fn usage_reported_again_with_the_same_total_is_told_once() {
 
     assert_eq!(
         events,
-        ["r.jsonl: usage None: in 5 read 0 written 0 out 1 reasoning 0"]
+        ["r.jsonl: usage None by None at None: in 5 read 0 written 0 for 1h 0 out 1 reasoning 0"]
     );
 }
 
@@ -145,5 +145,40 @@ fn a_message_keeps_the_blocks_it_does_not_recognise() {
     assert_eq!(
         events,
         ["r.jsonl: assistant: hi", "r.jsonl: other: \"refusal\""]
+    );
+}
+
+#[test]
+fn usage_names_the_turns_model_and_the_threads_service_tier() {
+    let context = |model: &str| {
+        format!(r#"{{"type":"turn_context","payload":{{"turn_id":"t","model":"{model}"}}}}"#)
+    };
+    let settings = r#"{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"model":"gpt-6-sol","service_tier":"priority"}}}"#;
+    let usage = |total: u64| {
+        format!(
+            r#"{{"type":"event_msg","payload":{{"type":"token_count","info":{{"total_token_usage":{{"input_tokens":{total}}},"last_token_usage":{{"input_tokens":5}}}}}}}}"#
+        )
+    };
+    let lines = [
+        usage(5),
+        settings.to_owned(),
+        context("gpt-6-sol"),
+        usage(10),
+        context("gpt-6-luna"),
+        usage(15),
+    ]
+    .map(|line| line + "\n")
+    .concat();
+
+    let events = read_whole(Codex::default(), &[("r.jsonl", lines.as_bytes())]);
+
+    assert_eq!(
+        events,
+        [
+            "usage None by None at None: in 5 read 0 written 0 for 1h 0 out 0 reasoning 0",
+            "usage None by Some(\"gpt-6-sol\") at Some(\"priority\"): in 5 read 0 written 0 for 1h 0 out 0 reasoning 0",
+            "usage None by Some(\"gpt-6-luna\") at Some(\"priority\"): in 5 read 0 written 0 for 1h 0 out 0 reasoning 0",
+        ]
+        .map(|event| format!("r.jsonl: {event}"))
     );
 }
