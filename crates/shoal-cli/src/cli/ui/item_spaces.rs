@@ -66,9 +66,10 @@ pub async fn given_spaces_here(
     given_spaces_among(ctx, given, flags, async || here(ctx).await).await
 }
 
-/// This machine's spaces, by ID.
+/// This machine's spaces the caller controls, by ID, which the commands
+/// that act on them here may take.
 async fn here(ctx: &Context) -> Result<Vec<SpaceId>> {
-    let spaces = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
+    let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
     Ok(spaces.iter().map(|space| space.id.clone()).collect())
 }
 
