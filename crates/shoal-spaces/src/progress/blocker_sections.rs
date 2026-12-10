@@ -10,6 +10,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::progress::{Recording, SectionState};
 
 use super::blockers::Stored;
+use super::issue_blockers::lines::IssueLine;
 use super::section::{Markers, escaped};
 use crate::state::BlockerKind;
 use shoal_forge_types::items::reference::ItemRef;
@@ -143,11 +144,12 @@ pub struct Sections {
 }
 
 /// What the sections of the item whose identity is `item` show, as the
-/// blockers of every space `listed` holds list them. `numbers` gives each
-/// space blocker's space its number.
+/// blockers of every space `listed` holds and the issues' own `lines` list
+/// them. `numbers` gives each space blocker's space its number.
 pub fn sections(
     item: &str,
     listed: &[Listed],
+    lines: &[IssueLine],
     numbers: &HashMap<SpaceId, SpaceNumber>,
 ) -> Sections {
     let mut sections = Sections::default();
@@ -157,23 +159,45 @@ pub fn sections(
         };
         if issue.identity() == item {
             let listed = state == SectionState::Listed;
-            match (sections.blocked_by.iter_mut()).find(|line| line.target == stored.blocker.target)
-            {
-                Some(line) => line.listed |= listed,
-                None => sections.blocked_by.push(Line {
-                    target: stored.blocker.target.clone(),
-                    text: line(stored, numbers),
-                    listed,
-                }),
-            }
+            sections.list(&stored.blocker.target, || line(stored, numbers), listed);
         }
-        let blocks = issue.url().to_owned();
-        let named = (stored.blocking(issue)).is_some_and(|named| named.identity() == item);
-        if named && !sections.blocks.contains(&blocks) {
-            sections.blocks.push(blocks);
+        if (stored.blocking(issue)).is_some_and(|named| named.identity() == item) {
+            sections.blocks(issue);
+        }
+    }
+    for issue_line in lines {
+        if issue_line.issue.identity() == item {
+            let text = || format!("- {}", issue_line.target());
+            sections.list(issue_line.target(), text, issue_line.listed);
+        }
+        if (issue_line.blocking()).is_some_and(|named| named.identity() == item) {
+            sections.blocks(&issue_line.issue);
         }
     }
     sections
+}
+
+impl Sections {
+    /// List the line of `target`, as `text` writes it, unless a line lists
+    /// it already; `listed` says whether a section Shoal wrote showed it.
+    fn list(&mut self, target: &str, text: impl FnOnce() -> String, listed: bool) {
+        match (self.blocked_by.iter_mut()).find(|line| line.target == target) {
+            Some(line) => line.listed |= listed,
+            None => self.blocked_by.push(Line {
+                target: target.to_owned(),
+                text: text(),
+                listed,
+            }),
+        }
+    }
+
+    /// Name `issue` among the issues the item blocks.
+    fn blocks(&mut self, issue: &ItemRef) {
+        let url = issue.url().to_owned();
+        if !self.blocks.contains(&url) {
+            self.blocks.push(url);
+        }
+    }
 }
 
 /// The line that lists `stored`: the item it names by its URL, or the

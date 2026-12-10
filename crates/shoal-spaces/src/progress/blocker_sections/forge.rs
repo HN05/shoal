@@ -24,6 +24,7 @@ use super::{DeletedLines, Listed, Sections, deleted, queue, rewritten, sections}
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
+use crate::progress::issue_blockers::lines::{self, IssueLine};
 use crate::progress::{dependencies::forge::worked_elsewhere, rows, stored, write};
 use crate::time::UnixTime;
 
@@ -43,24 +44,25 @@ impl Spaces {
         // sections' tells watches the change is Shoal's.
         let _body = self.claims.item_body(&identity).await?;
         let _claim = self.claim_sections([identity.clone()]).await?;
-        let (listed, numbers) = self.start_sections(item).await?;
-        let sections = sections(&identity, &listed, &numbers);
+        let listing = self.start_sections(item).await?;
+        let sections = sections(&identity, &listing.listed, &listing.lines, &listing.numbers);
         let shown = self.rewrite_body(daemon, &target, &sections).await?;
-        self.finish_sections(daemon, item, listed, shown).await
+        self.finish_sections(daemon, item, listing.listed, shown)
+            .await
     }
 
-    /// Start the write of the queued item `item`, and read the blockers of
-    /// every space a section lists, with the numbers of the spaces they
-    /// name.
-    async fn start_sections(
-        &self,
-        item: &str,
-    ) -> Result<(Vec<Listed>, HashMap<SpaceId, SpaceNumber>)> {
+    /// Start the write of the queued item `item`, and read what its
+    /// sections list.
+    async fn start_sections(&self, item: &str) -> Result<Listing> {
         let item = item.to_owned();
         (self.store)
             .write(move |tx| {
                 queue::start(tx, &item);
-                Ok((rows::listed_blockers(&tx.state()), rows::space_numbers(tx)?))
+                Ok(Listing {
+                    listed: rows::listed_blockers(&tx.state()),
+                    lines: lines::all(&tx.state()),
+                    numbers: rows::space_numbers(tx)?,
+                })
             })
             .await
     }
@@ -106,6 +108,7 @@ impl Spaces {
             .write(move |tx| {
                 let identity = item.parse::<ItemRef>()?.identity();
                 let follow_ups = mark_listed(tx, &identity, &listed, &shown, now)?;
+                lines::mark_listed(tx, &identity, &shown);
                 queue::written(tx, &item);
                 Ok(follow_ups)
             })
@@ -121,9 +124,10 @@ impl Spaces {
 
     /// The lines of "Blocked by" sections that someone deleted, by their
     /// issue's identity and their blocker's target, among those of the
-    /// blockers `listed` that the sections showed, reading each issue once,
-    /// with the claim on those issues' sections, which the caller holds
-    /// until it has cleared their blockers. An issue whose read fails
+    /// blockers `listed` and the issues' own `lines` that the sections
+    /// showed, reading each issue once, with the claim on those issues'
+    /// sections, which the caller holds until it has cleared their
+    /// blockers. An issue whose read fails
     /// counts as showing them all, and is logged. So does one a space of
     /// another machine of the hub works, whose section that machine
     /// writes with its own lines, and one the hub cannot tell of.
@@ -131,8 +135,9 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         listed: impl IntoIterator<Item = &Listed>,
+        lines: &[IssueLine],
     ) -> Result<(DeletedLines, Option<Claim>)> {
-        let by_issue = listed_by_issue(listed);
+        let by_issue = listed_by_issue(listed, lines);
         if by_issue.is_empty() {
             return Ok((BTreeSet::new(), None));
         }
@@ -187,21 +192,40 @@ impl Spaces {
     }
 }
 
-/// The targets of the blockers of `listed` whose lines a section showed,
-/// by their issue's identity, with the issue.
+/// The targets of the blockers of `listed`, and of the issues' own
+/// `lines`, whose lines a section showed, by their issue's identity, with
+/// the issue.
 fn listed_by_issue<'a>(
     listed: impl IntoIterator<Item = &'a Listed>,
+    lines: &[IssueLine],
 ) -> BTreeMap<String, (ItemRef, BTreeSet<String>)> {
-    let mut by_issue: BTreeMap<String, (ItemRef, BTreeSet<String>)> = BTreeMap::new();
-    for stored in listed.into_iter().map(|listed| &listed.stored) {
-        if let Some((issue, SectionState::Listed)) = stored.section() {
-            let entry = by_issue
-                .entry(issue.identity())
-                .or_insert_with(|| (issue.clone(), BTreeSet::new()));
-            entry.1.insert(stored.blocker.target.clone());
+    let blockers = (listed.into_iter()).filter_map(|listed| {
+        let stored = &listed.stored;
+        match stored.section()? {
+            (issue, SectionState::Listed) => Some((issue, stored.blocker.target.as_str())),
+            (_, SectionState::Listing) => None,
         }
+    });
+    let own = (lines.iter())
+        .filter(|line| line.listed)
+        .map(|line| (&line.issue, line.target()));
+    let mut by_issue: BTreeMap<String, (ItemRef, BTreeSet<String>)> = BTreeMap::new();
+    for (issue, target) in blockers.chain(own) {
+        let entry = by_issue
+            .entry(issue.identity())
+            .or_insert_with(|| (issue.clone(), BTreeSet::new()));
+        entry.1.insert(target.to_owned());
     }
     by_issue
+}
+
+/// What the sections of an item list.
+struct Listing {
+    /// The blockers of every space a section lists.
+    listed: Vec<Listed>,
+    lines: Vec<IssueLine>,
+    /// The number of each space a line may name.
+    numbers: HashMap<SpaceId, SpaceNumber>,
 }
 
 /// Mark each blocker of `listed` whose line the section of the item whose

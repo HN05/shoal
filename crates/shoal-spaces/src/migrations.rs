@@ -10,6 +10,7 @@ use crate::holds::records::HoldKind;
 use crate::progress::blocker_sections::queue::QueuedKind;
 use crate::progress::dependencies::removals::RemovalKind;
 use crate::progress::dependencies::writes::AttemptKind;
+use crate::progress::issue_blockers::lines::IssueLineKind;
 use crate::progress::rows::ProgressKind;
 use crate::reads::records::ReadKind;
 use crate::ready_marks::ReviewKind;
@@ -61,6 +62,7 @@ pub static SCHEMA: Schema = Schema {
         ReviewKind::INFO,
         SpaceOperations::INFO,
         TakenKind::INFO,
+        IssueLineKind::INFO,
     ],
     table_references: &[],
 };

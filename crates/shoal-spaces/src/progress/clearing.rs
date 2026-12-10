@@ -14,6 +14,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use anyhow::Result;
 
 use super::blocker_sections::{DeletedLines, Listed};
+use super::issue_blockers::lines;
 use super::{Plan, dependencies::Pair, rows, settle, stored, write};
 use crate::follow_ups::FollowUps;
 use crate::{
@@ -82,7 +83,7 @@ impl Spaces {
     }
 
     /// Journals each, and returns what changed of the spaces where any
-    /// cleared.
+    /// cleared. Also forgets the issues' own lines someone deleted.
     pub async fn clear_progress_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -102,7 +103,8 @@ impl Spaces {
                 })
             })
             .collect();
-        let (deleted, section_claim) = self.deleted_lines(daemon, &listed).await?;
+        let lines = lines::all(&self.store.state());
+        let (deleted, section_claim) = self.deleted_lines(daemon, &listed, &lines).await?;
         let mut changed = Vec::new();
         let mut follow_ups = FollowUps::default();
         let mut failure = None;
@@ -118,10 +120,28 @@ impl Spaces {
                 }
             }
         }
+        if let Err(error) = self.forget_deleted_lines(&deleted).await {
+            failure.get_or_insert(error);
+        }
         // Removing a dependency or writing a section claims its item too.
         drop((claim, section_claim));
         self.follow_up(daemon, follow_ups).await?;
         failure.map_or(Ok(changed), Err)
+    }
+
+    /// Forget the issues' own lines that someone deleted, as `deleted`
+    /// names them.
+    async fn forget_deleted_lines(&self, deleted: &DeletedLines) -> Result<()> {
+        if deleted.is_empty() {
+            return Ok(());
+        }
+        let deleted = deleted.clone();
+        (self.store)
+            .write(move |tx| {
+                lines::forget_deleted(tx, &deleted);
+                Ok(())
+            })
+            .await
     }
 
     /// What cleared, none unless any did, with the forge work it leaves.

@@ -4,6 +4,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::progress::{RecordedBlocker, Recording, SectionState};
 
 use super::*;
+use crate::progress::issue_blockers::lines::IssueLine;
 
 const REPO: &str = "https://forge.example/team/app";
 
@@ -65,7 +66,7 @@ fn the_assigned_issue_lists_each_blocker_once_and_the_blocking_pr_the_issue() {
             SectionState::Listing,
         )),
     ];
-    let shown = sections(&issue(42).identity(), &listed, &numbers());
+    let shown = sections(&issue(42).identity(), &listed, &[], &numbers());
     let lines: Vec<_> = (shown.blocked_by.iter())
         .map(|line| (line.text.as_str(), line.listed))
         .collect();
@@ -85,7 +86,7 @@ fn the_assigned_issue_lists_each_blocker_once_and_the_blocking_pr_the_issue() {
     );
     assert!(shown.blocks.is_empty(), "{:?}", shown.blocks);
     let blocking: ItemRef = pr(5).parse().unwrap();
-    let shown = sections(&blocking.identity(), &listed, &numbers());
+    let shown = sections(&blocking.identity(), &listed, &[], &numbers());
     assert!(shown.blocked_by.is_empty(), "{:?}", shown.blocked_by);
     assert_eq!(shown.blocks, [issue(42).url()]);
 }
@@ -99,7 +100,7 @@ fn a_blocking_item_of_another_repository_lists_nothing() {
         SectionState::Listed,
     ))];
     let blocking: ItemRef = other.parse().unwrap();
-    let shown = sections(&blocking.identity(), &listed, &numbers());
+    let shown = sections(&blocking.identity(), &listed, &[], &numbers());
     assert_eq!(shown, Sections::default());
 }
 
@@ -233,4 +234,46 @@ fn a_section_lists_the_items_its_lines_name_whoever_wrote_them() {
 fn a_body_without_a_section_lists_nothing() {
     let body = format!("- {REPO}/issues/12");
     assert!(listed_items(&body).is_empty());
+}
+
+fn issue_line(blocker: &str, listed: bool) -> IssueLine {
+    IssueLine {
+        issue: issue(42),
+        blocker: blocker.parse().unwrap(),
+        listed,
+    }
+}
+
+#[test]
+fn an_issue_s_own_line_names_only_its_blocker() {
+    let lines = [issue_line(&pr(13), true)];
+    let shown = sections(&issue(42).identity(), &[], &lines, &numbers());
+    let texts: Vec<_> = (shown.blocked_by.iter())
+        .map(|line| (line.text.as_str(), line.listed))
+        .collect();
+    assert_eq!(texts, [(format!("- {}", pr(13)).as_str(), true)]);
+}
+
+#[test]
+fn a_blocking_item_of_the_issue_s_repository_shows_the_issue_its_line_blocks() {
+    let lines = [issue_line(&pr(13), false)];
+    let blocking: ItemRef = pr(13).parse().unwrap();
+    let shown = sections(&blocking.identity(), &[], &lines, &numbers());
+    assert_eq!(shown.blocks, [issue(42).url()]);
+}
+
+#[test]
+fn a_space_s_line_and_the_issue_s_own_share_one_line() {
+    let listed = [listed(blocker(
+        BlockerKind::Pr,
+        &pr(13),
+        SectionState::Listed,
+    ))];
+    let lines = [issue_line(&pr(13), false)];
+    let shown = sections(&issue(42).identity(), &listed, &lines, &numbers());
+    let texts: Vec<_> = (shown.blocked_by.iter())
+        .map(|line| line.text.as_str())
+        .collect();
+    assert_eq!(texts.len(), 1, "{texts:?}");
+    assert!(texts[0].contains("Needs the API"), "{}", texts[0]);
 }

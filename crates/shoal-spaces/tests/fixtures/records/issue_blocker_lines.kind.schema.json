@@ -1,0 +1,25 @@
+{
+  "$defs": {
+    "ItemRef": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "blocker": {
+      "$ref": "#/$defs/ItemRef"
+    },
+    "issue": {
+      "$ref": "#/$defs/ItemRef"
+    },
+    "listed": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "issue",
+    "blocker"
+  ],
+  "title": "IssueLine",
+  "type": "object"
+}

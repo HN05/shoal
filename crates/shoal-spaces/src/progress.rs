@@ -26,6 +26,7 @@ pub mod blocker_sections;
 pub mod blockers;
 mod clearing;
 pub mod dependencies;
+pub mod issue_blockers;
 mod naming;
 pub mod publish;
 mod recording;
