@@ -1,5 +1,3 @@
-//! Reading the daemon's slow record: its units of work that took longer
-//! than its threshold, with where their time went.
 use anyhow::Result;
 use shoal_protocol::{protocol::DaemonMethod, slow_units::SlowUnit, time::UnixTime};
 

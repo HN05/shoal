@@ -1,4 +1,3 @@
-//! Reading and changing a space's progress.
 use shoal_protocol::progress::{Progress, ProgressChange};
 
 use crate::connection::Prepared;

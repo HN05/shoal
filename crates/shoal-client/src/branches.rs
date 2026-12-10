@@ -1,4 +1,3 @@
-//! Listing and deleting the branches on a repository's forge.
 use anyhow::Result;
 
 use crate::connection::{Daemon, PreparedPages, pages};
@@ -7,8 +6,6 @@ use shoal_protocol::{
     protocol::{BranchMethod, RepoTarget},
 };
 
-/// The branches on the forge of the `target` repository, only those whose
-/// merged state is known to be `merged` when it is given.
 pub fn list(target: RepoTarget, merged: Option<bool>) -> PreparedPages<ListedBranch> {
     PreparedPages::new(BranchMethod::ListForgeBranches { target, merged })
 }

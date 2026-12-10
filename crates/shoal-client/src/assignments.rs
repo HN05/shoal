@@ -1,4 +1,3 @@
-//! Requests about a space's assignment and the stopped agents it leaves.
 use anyhow::Result;
 use shoal_protocol::assignments::Done;
 
@@ -22,7 +21,6 @@ pub fn undo_done(space: SpaceSelector) -> Prepared<Completion> {
     Prepared::new(AssignmentMethod::UndoDone { space })
 }
 
-/// Mark the items of `space` that `selection` selects ready for review.
 pub fn mark_ready(space: SpaceSelector, selection: Selection) -> Prepared<Vec<ReadyOutcome>> {
     Prepared::new(AssignmentMethod::MarkReady { space, selection })
 }

@@ -1,5 +1,3 @@
-//! Requests that start an agent, the dialogue that settles a start first,
-//! and how a caller enters a workspace it created without one.
 use anyhow::Result;
 use shoal_protocol::protocol::LaunchMethod;
 use shoal_protocol::{
@@ -20,8 +18,6 @@ pub async fn launch(daemon: &impl Daemon, launch: Launch) -> Result<LaunchAnswer
     launch_request(launch).send(daemon).await
 }
 
-/// What [`launch`] sends for `launch`, as the picker that chooses the space
-/// it starts in judges it.
 pub fn launch_request(launch: Launch) -> Prepared<LaunchAnswer> {
     let launch = Box::new(launch);
     Prepared::new(LaunchMethod::Launch { launch })

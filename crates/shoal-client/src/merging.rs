@@ -1,4 +1,3 @@
-//! How `shoal merge` would merge a space's work.
 use anyhow::Result;
 
 use crate::connection::{Daemon, Prepared, request};
@@ -14,7 +13,6 @@ pub fn merge_path(space: SpaceSelector) -> Prepared<MergePath> {
     Prepared::new(MergingMethod::MergePath { space })
 }
 
-/// What merging `workspace`'s branch as `options` say would do.
 pub async fn preview_merge(
     daemon: &impl Daemon,
     workspace: SpaceSelector,

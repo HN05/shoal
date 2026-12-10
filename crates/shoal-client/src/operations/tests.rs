@@ -10,7 +10,6 @@ use shoal_protocol::protocol::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Follow operation `id` from its start to its end.
 async fn follow(app: &Connector, id: &str) -> Ended {
     let mut following = Following::open(app, OperationRef::here(id.into()), 0)
         .await

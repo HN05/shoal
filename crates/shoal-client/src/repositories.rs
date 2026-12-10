@@ -1,4 +1,3 @@
-//! Requests about registered repositories and what Shoal keeps for them.
 use shoal_ids::repository_ids::RepositoryId;
 use std::{collections::BTreeMap, path::PathBuf, time::Duration};
 
@@ -19,7 +18,6 @@ use shoal_protocol::{
     repository::Selector,
 };
 
-/// Hold a contribution again this soon after the daemon closes its hold.
 const HOLD_RETRY: Duration = Duration::from_secs(1);
 
 pub async fn list(daemon: &impl Daemon) -> Result<Vec<Repository>> {
@@ -32,14 +30,10 @@ pub async fn elsewhere(daemon: &impl Daemon) -> Result<Option<HubView>> {
     request(daemon, RepositoryMethod::RepositoriesElsewhere).await
 }
 
-/// The repositories the caller sees on the hub's machines, one entry per
-/// repository.
 pub async fn listing(daemon: &impl Daemon) -> Result<RepositoryListing> {
     request(daemon, RepositoryMethod::RepositoryListing).await
 }
 
-/// Register `source`, a path or URL, as `name`, cloning a URL to `path`,
-/// and share it with the other machines of the hub when `shared`.
 pub async fn register(
     daemon: &impl Daemon,
     source: Selector,
@@ -153,8 +147,6 @@ pub async fn remove(
     request(daemon, method).await
 }
 
-/// What removing `repository`, with `force` or without, would remove on
-/// the joined machine `machine` names, or on this one.
 pub async fn preview_removal(
     daemon: &impl Daemon,
     repository: Selector,
@@ -187,12 +179,10 @@ pub async fn move_all(daemon: &impl Daemon, regular_dir: bool) -> Result<Vec<Mov
     request(daemon, RepositoryMethod::MoveRepositories { regular_dir }).await
 }
 
-/// Fetch `repository`'s remote and fast-forward its default branch.
 pub async fn sync(daemon: &impl Daemon, repository: Selector) -> Result<SyncedRepository> {
     request(daemon, RepositoryMethod::SyncRepository { repository }).await
 }
 
-/// The checkouts whose background sync fails.
 pub async fn failing_syncs(daemon: &impl Daemon) -> Result<Vec<CheckoutSync>> {
     pages(daemon, RepositoryMethod::FailingSyncs).await
 }
@@ -201,8 +191,6 @@ pub async fn branches(daemon: &impl Daemon, repository: Selector) -> Result<Vec<
     request(daemon, RepositoryMethod::ListBranches { repository }).await
 }
 
-/// The branches Shoal kept when it removed their workspaces, only those of
-/// `repository` when given.
 pub async fn kept_branches(
     daemon: &impl Daemon,
     repository: Option<String>,
@@ -218,7 +206,6 @@ pub async fn delete_kept_branches(
     request(daemon, RepositoryMethod::DeleteKeptBranches { branches }).await
 }
 
-/// Where `repository`'s local configuration file is, or would be.
 pub async fn local_config_path(daemon: &impl Daemon, repository: Selector) -> Result<PathBuf> {
     request(daemon, RepositoryMethod::LocalConfigPath { repository }).await
 }

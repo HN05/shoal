@@ -1,4 +1,3 @@
-//! Stopping what runs in a space.
 use anyhow::Result;
 
 use crate::connection::{Daemon, Prepared, request};
@@ -9,13 +8,10 @@ use shoal_protocol::{
     protocol::{QueuedLaunches, RemovalMethod, UntrackedProcesses},
 };
 
-/// The workspaces with running agents or commands, or queued launches,
-/// and the running chats.
 pub async fn targets(daemon: &impl Daemon) -> Result<Vec<Space>> {
     request(daemon, RemovalMethod::StopTargets).await
 }
 
-/// Refuse a stop of the workspace or chat `space` the caller may not make.
 pub fn check(space: SpaceSelector) -> Prepared<()> {
     Prepared::new(RemovalMethod::CheckStop { space })
 }

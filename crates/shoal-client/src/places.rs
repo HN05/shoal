@@ -1,5 +1,3 @@
-//! Requests about the places a space's executions run in, and those Shoal
-//! created for spaces.
 use shoal_ids::space_ids::SpaceId;
 
 use anyhow::Result;
@@ -12,13 +10,10 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-/// The places Shoal created for every space, a workspace or a chat.
 pub async fn owned_places(daemon: &impl Daemon) -> Result<Vec<OwnedPlace>> {
     request(daemon, PlaceMethod::OwnedPlaces).await
 }
 
-/// Where the executions of `space`, a workspace or a chat, run, and the
-/// places Shoal created for it.
 pub async fn places(daemon: &impl Daemon, space: SpaceSelector) -> Result<SpacePlaces> {
     request(daemon, PlaceMethod::SpacePlaces { space }).await
 }
@@ -41,8 +36,6 @@ pub async fn record_owned_place(
     Ok(())
 }
 
-/// Whose `place`, the place of a terminal host, is for `space`, as the
-/// daemon knows it.
 pub async fn place_ownership(
     daemon: &impl Daemon,
     space: &SpaceId,
@@ -76,8 +69,6 @@ pub async fn watch_place(
     Ok(())
 }
 
-/// Forget the watch of `watch`'s place that its watcher recorded for
-/// `workspace`, once it ended.
 pub async fn unwatch_place(
     daemon: &impl Daemon,
     workspace: &SpaceId,

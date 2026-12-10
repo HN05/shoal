@@ -1,5 +1,3 @@
-//! Subscriptions an app opens, as the user and as a workspace's agent, to a
-//! daemon on an isolated state directory.
 use crate::connection::Connector;
 use crate::forge::items::link::LinkKind;
 use crate::test_daemon::Connect as _;
@@ -25,7 +23,6 @@ use super::{Event, Subscription};
 
 type Subscribed = Subscription<Connector>;
 
-/// The first update `matches` accepts, skipping others.
 async fn until(subscription: &mut Subscribed, matches: impl Fn(&Update) -> bool) -> Update {
     tokio::time::timeout(HANG, async {
         loop {
@@ -39,7 +36,6 @@ async fn until(subscription: &mut Subscribed, matches: impl Fn(&Update) -> bool)
     .unwrap()
 }
 
-/// Wait for a change of each of `kinds`, in any order.
 async fn until_each(subscription: &mut Subscribed, kinds: &[RecordKind]) {
     let mut waiting = kinds.to_vec();
     while !waiting.is_empty() {
@@ -56,7 +52,6 @@ fn changed(kind: RecordKind) -> impl Fn(&Update) -> bool {
     move |update| matches!(update, Update::Changed(record) if record.key().kind == kind)
 }
 
-/// A process of the space `id`.
 fn caller(id: &SpaceId) -> shoal_daemon::test_daemon::Caller {
     shoal_daemon::test_daemon::Caller {
         space_id: id.clone(),
@@ -67,7 +62,6 @@ fn caller(id: &SpaceId) -> shoal_daemon::test_daemon::Caller {
     }
 }
 
-/// Have the space `id` ask its coordinator, else the user, in a thread.
 async fn ask(manager: &shoal_daemon::test_daemon::Manager, id: &SpaceId) -> Thread {
     let caller = caller(id);
     let name = "Which database?".to_owned();
@@ -103,7 +97,6 @@ async fn subscribe(connector: Connector, topics: &[Topic]) -> Subscribed {
         .unwrap()
 }
 
-/// The records of the snapshot a subscription starts with.
 async fn snapshot(subscription: &mut Subscribed) -> Vec<Record> {
     let Update::Snapshot { records, resynced } = subscription.next().await.unwrap() else {
         panic!("a subscription starts with its snapshot");

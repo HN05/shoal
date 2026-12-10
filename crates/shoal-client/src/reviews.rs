@@ -1,4 +1,3 @@
-//! Requests about reviews, written by a reviewer agent or by the caller.
 use shoal_protocol::reviews::{Review, ReviewId, ReviewRequest};
 
 use anyhow::{Context, Result};
@@ -10,13 +9,10 @@ use shoal_protocol::{
     repository::Selector,
 };
 
-/// Wake the reviewer of `request`'s target, or start one, for the review
-/// it asks for.
 pub fn request_review(request: ReviewRequest) -> PreparedReview<Review> {
     PreparedReview::new(ReviewMethod::RequestReview { request })
 }
 
-/// The caller's pending reviews, oldest first.
 pub fn pending() -> PreparedReview<Vec<Review>> {
     PreparedReview::new(ReviewMethod::PendingReviews)
 }
@@ -66,7 +62,6 @@ pub fn vouch(id: ReviewId, undo: bool) -> PreparedReview<Review> {
     })
 }
 
-/// The reviews of `workspace` or `repository`, or every review, newest first.
 pub fn list(
     workspace: Option<SpaceSelector>,
     repository: Option<Selector>,
@@ -77,7 +72,6 @@ pub fn list(
     })
 }
 
-/// The review `id`, or `workspace`'s latest.
 pub fn show(workspace: Option<SpaceSelector>, id: Option<ReviewId>) -> PreparedReview<Review> {
     PreparedReview::new(ReviewMethod::ShowReview { workspace, id })
 }

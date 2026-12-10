@@ -1,4 +1,3 @@
-//! Acquiring, releasing and listing the leases a space holds.
 use std::time::Duration;
 
 use anyhow::Result;
@@ -19,7 +18,6 @@ use shoal_protocol::{
     sim::{AuditEntry, SimRequest, Simulator, SimulatorCatalog, SimulatorOverview},
 };
 
-/// What an acquisition came to.
 #[derive(Debug)]
 pub enum Acquisition<T> {
     Acquired(T),
@@ -52,21 +50,15 @@ impl<T: Leased> Acquisition<T> {
 }
 
 shoal_states::states!(
-    /// Why a request was not granted, as output names it.
     RefusalCode {
-        /// A resource pool's capacity is taken.
         ResourceBusy => "resource_busy",
-        /// Every simulator Shoal may run is taken.
         SimulatorBusy => "simulator_busy",
-        /// The request waits for an approval.
         ApprovalPending => "approval_pending",
-        /// The approval it asked for was denied.
         ApprovalDenied => "approval_denied",
     }
 );
 
 impl RefusalCode {
-    /// Why a request that waits for or was denied `request` is not granted.
     pub fn approval(request: &ApprovalRequest) -> Self {
         match request.status {
             DecisionStatus::Denied => Self::ApprovalDenied,
@@ -75,8 +67,6 @@ impl RefusalCode {
     }
 }
 
-/// What an acquisition leases, and the refusal busy capacity of its kind
-/// names.
 pub trait Leased {
     const BUSY: Option<RefusalCode>;
 }
@@ -132,12 +122,9 @@ pub async fn retry<T>(
     }
 }
 
-/// What a port reservation came to.
 pub enum PortAcquisition {
     Reserved(PortReservation),
-    /// The request waits for, or was refused by, a decision.
     Approval(Box<ApprovalRequest>),
-    /// The preferred port is taken; the daemon suggests another.
     Suggested(PortSuggestion),
 }
 
@@ -174,7 +161,6 @@ pub fn ports(workspace: SpaceSelector) -> Prepared<PortOverview> {
     Prepared::new(PortMethod::PortOverview { workspace })
 }
 
-/// The ports `workspace`'s repository configures, and the automatic range.
 pub fn port_catalog(workspace: SpaceSelector) -> Prepared<PortCatalog> {
     Prepared::new(PortMethod::PortCatalog { workspace })
 }
@@ -190,12 +176,10 @@ pub fn release_simulator(workspace: SpaceSelector, name: String) -> Prepared<()>
     Prepared::new(SimulatorMethod::SimRelease { workspace, name })
 }
 
-/// The simulators `workspace` leases, or every workspace's.
 pub fn simulators(workspace: Option<SpaceSelector>) -> Prepared<SimulatorOverview> {
     Prepared::new(SimulatorMethod::SimOverview { workspace })
 }
 
-/// The simulator devices `workspace` sees, or every one.
 pub async fn simulator_devices(
     daemon: &impl Daemon,
     workspace: Option<SpaceSelector>,
@@ -203,7 +187,6 @@ pub async fn simulator_devices(
     request(daemon, SimulatorMethod::SimList { workspace }).await
 }
 
-/// The simulator profiles and runtimes `workspace` may lease.
 pub async fn simulator_catalog(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
@@ -227,13 +210,9 @@ pub async fn simulator_history(
     request(daemon, method).await
 }
 
-/// What starting a workspace's containers came to.
 pub enum ContainerAcquisition {
     Started(Box<Containers>),
-    /// A port it reserves waits for, or was refused by, a decision.
     Approval(Box<ApprovalRequest>),
-    /// The preferred port of one it reserves is taken; the daemon suggests
-    /// another, which `acquire port` reserves.
     Suggested(PortSuggestion),
 }
 
@@ -284,13 +263,10 @@ pub async fn start_agent_containers(daemon: &impl Daemon, workspace: SpaceSelect
     request(daemon, ContainerMethod::ContainerAgentStart { workspace }).await
 }
 
-/// The containers of `workspace`, or of every workspace.
 pub fn containers(workspace: Option<SpaceSelector>) -> Prepared<ContainerOverview> {
     Prepared::new(ContainerMethod::ContainerOverview { workspace })
 }
 
-/// What `workspace`'s repository configures for its containers, and the
-/// runtime that runs them.
 pub async fn container_catalog(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
@@ -313,7 +289,6 @@ pub fn release_resource(workspace: SpaceSelector, pool: String, name: String) ->
     })
 }
 
-/// The resource pools `workspace` sees and the permits it holds.
 pub fn resources(workspace: SpaceSelector) -> Prepared<Overview> {
     Prepared::new(ResourceMethod::ResourceOverview { workspace })
 }
@@ -345,7 +320,6 @@ pub async fn secret_catalog(
     request(daemon, SecretMethod::SecretCatalog { workspace }).await
 }
 
-/// Holds `space` against cleanup.
 pub fn acquire_hold(
     space: SpaceSelector,
     name: String,

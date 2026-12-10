@@ -1,5 +1,3 @@
-//! Subscriptions to the records of some topics: a snapshot, then their
-//! changes.
 use shoal_protocol::subscriptions::Update;
 use shoal_protocol::subscriptions::records::{Record, Topic};
 
@@ -13,7 +11,6 @@ use shoal_protocol::{
     protocol::{Body, Responses, SubscriptionMethod},
 };
 
-/// What a subscription reports next.
 #[derive(Debug)]
 pub enum Event {
     Update(Update),
@@ -22,14 +19,12 @@ pub enum Event {
     Disconnected,
 }
 
-/// A subscription to the records of some topics.
 pub struct Subscription<D> {
     daemon: D,
     topics: Vec<Topic>,
     log: Option<LogTopic>,
     open_items: Vec<RepositoryId>,
     stream: Option<Responses<BufReader<UnixStream>>>,
-    /// The first snapshot, until [`Self::next`] returns it.
     first: Option<Vec<Record>>,
 }
 
@@ -40,8 +35,6 @@ impl<D: Daemon> Subscription<D> {
         Self::open_with(daemon, topics, None, Vec::new()).await
     }
 
-    /// Subscribe to the entries of one space's log as `log` asks, each a
-    /// [`Record::LogEntry`].
     pub async fn follow_log(daemon: D, log: LogTopic) -> Result<Self> {
         Self::open_with(daemon, Vec::new(), Some(log), Vec::new()).await
     }
@@ -115,8 +108,6 @@ impl<D: Daemon> Subscription<D> {
     }
 }
 
-/// What a subscription asks for: its topics, a space's log, and the
-/// repositories whose open items it follows.
 type Asked<'a> = (&'a [Topic], Option<&'a LogTopic>, &'a [RepositoryId]);
 
 async fn subscribe(

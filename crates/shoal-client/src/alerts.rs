@@ -1,5 +1,3 @@
-//! Requests about alerts, the one-way notices to the user or a space's
-//! agent.
 use shoal_protocol::alerts::{
     Alert, AlertCursor, Cleared, ListedOn, MarkedAlert, MarkedOn, Sent, ShownAlert,
 };
@@ -37,8 +35,6 @@ pub async fn list(
     pages(daemon, method).await
 }
 
-/// Mark `alerts` read on the machine of the space `space`, which keeps
-/// them, so they do not come back as new.
 pub async fn mark_read(
     daemon: &impl Daemon,
     alerts: Vec<MarkedAlert>,
@@ -52,8 +48,6 @@ pub async fn mark_read(
     request(daemon, method).await
 }
 
-/// Mark `shown`, the user's alerts, read where each is kept, this
-/// machine's or another's, so they do not come back as new.
 pub async fn mark_shown_read(daemon: &impl Daemon, shown: &[Alert]) -> Result<()> {
     let mut alerts = Vec::new();
     let mut elsewhere: BTreeMap<MemberId, Vec<MarkedAlert>> = BTreeMap::new();
@@ -91,13 +85,10 @@ pub async fn mark_listed_read(
     request(daemon, method).await
 }
 
-/// Delete every alert to the user.
 pub async fn clear(daemon: &impl Daemon) -> Result<Cleared> {
     request(daemon, AlertMethod::ClearAlerts).await
 }
 
-/// Send `message` with `attachments` to `to`, as the space `from` names
-/// when the user acts as one.
 pub fn send(
     to: AlertTarget,
     from: Option<SpaceSelector>,
@@ -112,14 +103,10 @@ pub fn send(
     })
 }
 
-/// Mark the calling agent's turn as sending its final message to `to`
-/// with `attachments` once it ends, with the mark it replaced.
 pub fn send_in_chat(to: AlertTarget, attachments: Vec<NewFile>) -> Prepared<ChatMarked> {
     Prepared::new(AlertMethod::AlertInChat { to, attachments })
 }
 
-/// Take back the unread alert `id` the caller sent, or the space `from`
-/// names when the user acts as one.
 pub async fn withdraw(
     daemon: &impl Daemon,
     id: i64,
@@ -147,7 +134,6 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// Watch the alerts `after` has not passed.
     pub async fn start(
         daemon: &impl Daemon,
         keep_unread: bool,
@@ -162,7 +148,6 @@ impl Watch {
         })
     }
 
-    /// Where the watch stands, which a later watch resumes from.
     pub fn delivered(&self) -> &AlertCursor {
         &self.delivered
     }

@@ -3,7 +3,6 @@ use shoal_protocol::{change_log::EntryClass, time::UnixTime};
 
 use super::*;
 
-/// A journal entry `sequence` of `space`.
 fn entry(sequence: i64, space: Option<&str>) -> Entry {
     Entry {
         sequence: Sequence::new(sequence),

@@ -1,5 +1,3 @@
-//! What an app keeps in the app store of a daemon on an isolated state
-//! directory, as the user.
 use shoal_daemon::test_daemon::{HANG, TestDaemon};
 use shoal_protocol::apps::{
     AppName,
@@ -10,7 +8,6 @@ use super::{Watch, Watched};
 use crate::connection::Connector;
 use crate::test_daemon::Connect as _;
 
-/// The watch's next update.
 async fn next(watch: &mut Watch<Connector>) -> Watched {
     let next = tokio::time::timeout(HANG, watch.next()).await;
     next.unwrap().unwrap()
@@ -48,7 +45,6 @@ async fn an_entry_larger_than_a_frame_is_written_and_read_back_whole() {
     let read = read.unwrap().unwrap();
     assert_eq!(read.entry, written);
     assert_eq!(read.bytes, bytes);
-    // This machine's own entries hold none of the shared ones.
     let key = "exports/a.png".parse().unwrap();
     let own = super::read(&connector, quay(), AppScope::Device, key).await;
     assert_eq!(own.unwrap(), None);
@@ -102,7 +98,6 @@ async fn a_watch_sees_the_entries_under_its_prefix_change() {
         panic!("a watch starts with its entries");
     };
     assert_eq!(entries, std::slice::from_ref(&kept));
-    // Neither another prefix's entry nor a shared one is watched.
     super::write(
         &connector,
         quay(),

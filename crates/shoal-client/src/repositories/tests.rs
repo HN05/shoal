@@ -57,7 +57,6 @@ async fn a_contribution_hold_resumes_after_the_daemon_closes_the_registration() 
     Ok(())
 }
 
-/// A Claude Code config in `directory` trusting each of `paths`.
 fn trust_in(directory: &std::path::Path, paths: &[&std::path::Path]) {
     let projects: serde_json::Map<_, _> = paths
         .iter()
@@ -72,7 +71,6 @@ fn trusted() -> serde_json::Value {
     serde_json::json!({"hasTrustDialogAccepted": true})
 }
 
-/// The projects the Claude Code config in `directory` lists.
 fn projects_in(directory: &std::path::Path) -> serde_json::Value {
     let config = std::fs::read_to_string(directory.join(".claude.json")).unwrap();
     serde_json::from_str::<serde_json::Value>(&config).unwrap()["projects"].take()

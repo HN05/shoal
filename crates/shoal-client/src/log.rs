@@ -1,4 +1,3 @@
-//! Reading a space's log, or Shoal's.
 use anyhow::Result;
 use shoal_protocol::log::{LogEntry, LogFilter};
 

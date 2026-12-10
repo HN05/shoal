@@ -1,5 +1,3 @@
-//! Creating a workspace and following its preparation to the prepared
-//! workspace or its failure.
 use shoal_protocol::links::issue::Claim;
 use shoal_protocol::progress::Blocker;
 use std::{collections::BTreeMap, path::PathBuf};
@@ -27,11 +25,9 @@ use shoal_protocol::{
     state::WorkspaceState,
 };
 
-/// A workspace for the daemon to open and prepare in an operation.
 pub struct NewWorkspace {
     pub repository: Selector,
     pub start: WorkspaceStart,
-    /// The branch a new branch starts from.
     pub base: Option<String>,
     pub path: Option<PathBuf>,
     pub git_profile: Option<String>,
@@ -39,13 +35,11 @@ pub struct NewWorkspace {
     pub parent: Option<SpaceSelector>,
     pub options: CreationOptions,
     pub issue: Option<ItemInput>,
-    /// Whether it takes on `issue` while other spaces work it.
     pub claim: Claim,
     pub pr: Option<ItemInput>,
     /// The agent its preparation queues, resolved under the workspace's
     /// settings.
     pub agent: Option<Box<LaunchRequest>>,
-    /// The starting queue entry whose launch opens it.
     pub queue_entry: Option<QueueEntryId>,
     /// The agent the caller starts itself once setup succeeds, which waits
     /// in the queue should setup fail.
@@ -112,20 +106,15 @@ impl NewWorkspace {
     }
 }
 
-/// A child workspace for the daemon to create and prepare in an operation.
 pub struct NewChild {
-    /// The space it goes below, a workspace or a chat.
     pub parent: SpaceSelector,
     /// Its new branch; a copy's defaults to one named after the copied
     /// workspace's.
     pub name: Option<String>,
-    /// The workspace it copies, instead of starting from `base`.
     pub copy: Option<CopySource>,
-    /// The branch its branch starts from.
     pub base: Option<String>,
     pub options: CreationOptions,
     pub issue: Option<ItemInput>,
-    /// Whether it takes on `issue` while other spaces work it.
     pub claim: Claim,
     /// The agent its preparation queues, resolved under the parent's
     /// settings.
@@ -253,15 +242,11 @@ pub async fn prepare<'d, D: Daemon>(
     Preparing::follow(daemon, started).await
 }
 
-/// A workspace's preparation being followed.
 pub struct Preparing<'d, D> {
     daemon: &'d D,
     workspace: Box<Workspace>,
     reused: bool,
-    /// The queue entry of the agent the start queued there, which waits for
-    /// the preparation.
     entry: Option<Box<QueueEntry>>,
-    /// What assigning its issue on the forge warned of.
     warnings: Vec<String>,
     operation: OperationRef,
     following: Following,
@@ -305,24 +290,18 @@ impl<'d, D: Daemon> Preparing<'d, D> {
         &self.workspace
     }
 
-    /// The queue entry of the agent the start queued in the workspace,
-    /// which waits for its preparation.
     pub fn entry(&self) -> Option<&QueueEntry> {
         self.entry.as_deref()
     }
 
-    /// Whether the workspace existed before, so it was reopened rather than
-    /// created.
     pub fn reused(&self) -> bool {
         self.reused
     }
 
-    /// What assigning the workspace's issue on the forge warned of.
     pub fn warnings(&self) -> &[String] {
         &self.warnings
     }
 
-    /// The preparation's operation, to cancel it.
     pub fn operation(&self) -> &OperationRef {
         &self.operation
     }
@@ -368,12 +347,9 @@ impl<'d, D: Daemon> Preparing<'d, D> {
     }
 }
 
-/// A preparation that failed, with the workspace as the failure left it.
 #[derive(Debug)]
 pub struct Unprepared {
     pub workspace: Box<Workspace>,
-    /// The other joined machine that runs the workspace, where its
-    /// worktree is.
     pub machine: Option<Machine>,
     pub failure: Failure,
 }

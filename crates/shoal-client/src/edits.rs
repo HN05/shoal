@@ -1,4 +1,3 @@
-//! Requests about the edits Shoal records as agents edit their worktrees.
 use anyhow::Result;
 use shoal_protocol::{
     edits::{Edit, EditDiff, EditNumber, ToolEdit},
@@ -15,12 +14,10 @@ pub async fn record(daemon: &impl Daemon, edit: ToolEdit) -> Result<Vec<Edit>> {
     request(daemon, EditMethod::RecordEdit { edit }).await
 }
 
-/// The edits `filter` keeps, in the order they were made.
 pub async fn list(daemon: &impl Daemon, filter: EditFilter) -> Result<Vec<Edit>> {
     pages(daemon, EditMethod::ListEdits { filter }).await
 }
 
-/// The edits `filter` keeps, with the lines each removed and added.
 pub async fn diffs(daemon: &impl Daemon, filter: EditFilter) -> Result<Vec<EditDiff>> {
     pages(daemon, EditMethod::EditDiffs { filter }).await
 }
@@ -41,7 +38,6 @@ pub async fn claim(
     request(daemon, method).await
 }
 
-/// Say the edits `edits` are not its agent's.
 pub async fn unclaim(
     daemon: &impl Daemon,
     space: Option<SpaceSelector>,

@@ -1,4 +1,3 @@
-//! Explicit recovery: what to repair, and what an inspection found.
 use shoal_protocol::recovery::{ReconcileOptions, Report};
 
 use anyhow::Result;
@@ -11,7 +10,6 @@ use shoal_protocol::{
     protocol::RecoveryMethod,
 };
 
-/// Keep `workspace`'s HEAD and unsaved files as a checkpoint named `name`.
 pub fn checkpoint(workspace: SpaceSelector, name: Option<String>) -> Prepared<Checkpoint> {
     Prepared::new(RecoveryMethod::Checkpoint { workspace, name })
 }
@@ -53,7 +51,6 @@ pub fn restore_checkpoint(
     })
 }
 
-/// Inspect `workspace`, or every workspace, and repair what `options` asks.
 pub async fn reconcile(
     daemon: &impl Daemon,
     workspace: Option<SpaceSelector>,

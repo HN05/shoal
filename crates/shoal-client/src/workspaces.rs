@@ -1,4 +1,3 @@
-//! Requests about workspaces and the Git state of their worktrees.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::status::Inspection;
 use std::{collections::BTreeMap, path::PathBuf};
@@ -15,18 +14,14 @@ use shoal_protocol::{
     repository::Selector,
 };
 
-/// `workspace` with its links, completion, executions, places and leases.
 pub fn inspect(workspace: SpaceSelector) -> Prepared<Inspection> {
     Prepared::new(WorkspaceMethod::InspectWorkspace { workspace })
 }
 
-/// The workspace `source` copies, live or removed, and its repository.
 pub fn copy_origin(source: CopySource) -> Prepared<CopyOrigin> {
     Prepared::new(WorkspaceMethod::CopyOrigin { source })
 }
 
-/// Create a workspace of `repository` at a commit `start` names, in the chat
-/// `parent`.
 pub async fn create_at_commit(
     daemon: &impl Daemon,
     repository: Selector,
@@ -43,8 +38,6 @@ pub async fn create_at_commit(
     request(daemon, method).await
 }
 
-/// Adopt the worktree at `path` of `repository` as a workspace, copying its
-/// files to the workspace directory when `copy`.
 pub async fn adopt(
     daemon: &impl Daemon,
     repository: Selector,
@@ -63,7 +56,6 @@ pub fn rename_branch(workspace: SpaceSelector, branch: String) -> Prepared<Works
     Prepared::new(WorkspaceMethod::RenameBranch { workspace, branch })
 }
 
-/// Give `workspace`, at a commit, the new branch `branch` at its HEAD.
 pub fn create_branch(
     workspace: SpaceSelector,
     branch: shoal_protocol::protocol::NewBranch,
@@ -110,8 +102,6 @@ pub async fn fast_forward(
     .await
 }
 
-/// Commit the revert of `merged`'s merge on `workspace`'s branch with
-/// `message`.
 pub async fn revert_merge(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
@@ -127,12 +117,10 @@ pub async fn revert_merge(
     request(daemon, method).await
 }
 
-/// Bring `workspace` up to date with what it was made from.
 pub fn refresh(workspace: SpaceSelector) -> Prepared<Refreshed> {
     Prepared::new(WorkspaceMethod::RefreshWorkspace { workspace })
 }
 
-/// The worktrees of registered repositories that no workspace owns.
 pub async fn untracked_worktrees(daemon: &impl Daemon) -> Result<Vec<UntrackedWorktree>> {
     pages(daemon, WorkspaceMethod::UntrackedWorktrees).await
 }
@@ -165,7 +153,6 @@ pub async fn create_pending_worktree(
     request(daemon, WorkspaceMethod::CreatePendingWorktree { workspace }).await
 }
 
-/// The command of `workspace`'s hook of `kind`, if its configuration has one.
 pub async fn hook(
     daemon: &impl Daemon,
     workspace: SpaceSelector,

@@ -1,4 +1,3 @@
-//! Removing, absorbing and restoring spaces.
 use anyhow::{Context as _, Result};
 use shoal_protocol::removal::{RemovalChecked, RemovalResult, UnsavedWork};
 
@@ -51,8 +50,6 @@ pub async fn absorb(daemon: &impl Daemon, absorb: Absorb) -> Result<Absorbed> {
     Ok(*absorbed)
 }
 
-/// Remove what `selection` selects that nothing keeps, or with `dry_run`
-/// only list it.
 pub async fn clean_up(
     daemon: &impl Daemon,
     dry_run: bool,
@@ -61,13 +58,10 @@ pub async fn clean_up(
     request(daemon, RemovalMethod::Cleanup { dry_run, selection }).await
 }
 
-/// The removed spaces whose records allow restoring them.
 pub async fn removed(daemon: &impl Daemon) -> Result<Vec<RemovedSpace>> {
     pages(daemon, RemovalMethod::RemovedSpaces).await
 }
 
-/// The removed `space`, refused with the reason when the caller may not
-/// restore it.
 pub async fn removed_space(daemon: &impl Daemon, space: SpaceSelector) -> Result<RemovedSpace> {
     let removed: Vec<RemovedSpace> = request(daemon, RemovalMethod::RemovedSpace { space }).await?;
     removed.into_iter().next().context("no such removed space")

@@ -1,6 +1,3 @@
-//! The settings and app store entries of apps built on Shoal. A write names
-//! the revision it replaces, and [`stale`] tells its refusal once another
-//! change took the entry past it.
 use anyhow::Result;
 use shoal_protocol::{
     apps::{
@@ -16,8 +13,6 @@ use tokio::{io::BufReader, net::UnixStream};
 
 use crate::connection::{self, Daemon, pages, request};
 
-/// The table `[apps.<app>]` resolves to for `target` after every layer,
-/// none where no layer sets it.
 pub async fn config(
     daemon: &impl Daemon,
     app: AppName,
@@ -36,8 +31,6 @@ pub async fn read(
     EntryPiece::join(pieces)
 }
 
-/// The entries of `app` in `scope` whose keys start with `prefix`, without
-/// their bytes, by key.
 pub async fn list(
     daemon: &impl Daemon,
     app: AppName,
@@ -47,8 +40,6 @@ pub async fn list(
     pages(daemon, AppMethod::ListAppEntries { app, scope, prefix }).await
 }
 
-/// Write `bytes` to the entry of `app` in `scope` that `write` names, from
-/// the revision it replaces; the entry at its new revision.
 pub async fn write(
     daemon: &impl Daemon,
     app: AppName,
@@ -72,8 +63,6 @@ pub async fn write(
     Entry::try_from(written.body)
 }
 
-/// Delete the entry of `app` in `scope` under `key`, which must be at
-/// `replaces`.
 pub async fn delete(
     daemon: &impl Daemon,
     app: AppName,
@@ -99,7 +88,6 @@ pub fn stale(error: &anyhow::Error) -> bool {
         .is_some_and(|remote| remote.code == ErrorCode::StaleRevision)
 }
 
-/// What a [`Watch`] reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Watched {
     /// Every entry it covers, first and again once it watches anew, as
@@ -112,20 +100,14 @@ pub enum Watched {
     Changed(Change),
 }
 
-/// A watch of the entries of an app under a key prefix, on a connection of
-/// its own: their snapshot, then each change, and a new snapshot once the
-/// watch reconnected after a daemon restart.
 pub struct Watch<D> {
     daemon: D,
     watched: (AppName, AppScope, KeyPrefix),
     stream: Option<Responses<BufReader<UnixStream>>>,
-    /// The first snapshot, until [`Self::next`] returns it.
     first: Option<Vec<Entry>>,
 }
 
 impl<D: Daemon> Watch<D> {
-    /// Watch the entries of `app` in `scope` whose keys start with
-    /// `prefix`, failing at once when the daemon refuses.
     pub async fn open(daemon: D, app: AppName, scope: AppScope, prefix: KeyPrefix) -> Result<Self> {
         let watched = (app, scope, prefix);
         let (stream, entries) = watch(&daemon, &watched).await?;

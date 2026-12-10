@@ -1,12 +1,9 @@
-//! Listing, pausing and running triggers.
 use anyhow::Result;
 use shoal_protocol::protocol::{ItemContext, TriggerMethod};
 use shoal_protocol::triggers::{Fired, TriggerStatus, WebhookRequest};
 
 use crate::connection::{Daemon, request};
 
-/// The triggers of the repository `context` acts in and the global
-/// config's, with their runtime state.
 pub async fn list(
     daemon: &impl Daemon,
     context: Option<ItemContext>,
@@ -14,7 +11,6 @@ pub async fn list(
     request(daemon, TriggerMethod::ListTriggers { context }).await
 }
 
-/// Pause the trigger `name`, or resume it when not `paused`.
 pub async fn set_paused(
     daemon: &impl Daemon,
     context: Option<ItemContext>,

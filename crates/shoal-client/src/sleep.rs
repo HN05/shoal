@@ -1,4 +1,3 @@
-//! Setting whether a space's agent sleeps.
 use shoal_protocol::sleep::{Slept, WakeTimer};
 
 use crate::connection::Prepared;

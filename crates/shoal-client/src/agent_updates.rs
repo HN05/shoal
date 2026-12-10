@@ -1,4 +1,3 @@
-//! The alerts and item updates a space's agent receives.
 use anyhow::Result;
 
 use crate::connection::{Daemon, await_reply, request};
@@ -9,14 +8,10 @@ use shoal_protocol::{
     protocol::{AgentMethod, WaitingUpdates},
 };
 
-/// The unread alerts and queued item updates of `space`, without
-/// waiting.
 pub async fn updates(daemon: &impl Daemon, space: SpaceSelector) -> Result<Updates> {
     request(daemon, AgentMethod::AgentUpdates { space }).await
 }
 
-/// Whether messages that wake an idle agent or item updates a hook would
-/// deliver wait for the agent of `space`, which stay unread.
 pub async fn waiting(daemon: &impl Daemon, space: SpaceSelector) -> Result<bool> {
     let waiting: WaitingUpdates = request(daemon, AgentMethod::UpdatesWaiting { space }).await?;
     Ok(waiting.waiting)
@@ -36,8 +31,6 @@ pub async fn await_updates(
     Updates::try_from(await_reply(daemon, method, restarted).await?)
 }
 
-/// Mark the item update `deliveries`, the alerts `messages` and the leftover
-/// processes `leftovers` of `space` shown, so they do not come back.
 pub async fn acknowledge(
     daemon: &impl Daemon,
     space: SpaceSelector,

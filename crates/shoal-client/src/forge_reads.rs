@@ -1,5 +1,3 @@
-//! What a space or a registered checkout reads from its forge through the
-//! daemon, which chooses the account.
 use crate::forge::items::reference::ItemInput;
 use anyhow::{Context, Result};
 use shoal_protocol::progress::Blocker;
@@ -30,8 +28,6 @@ use shoal_protocol::{
     protocol::{DownloadPiece, ItemContext, ItemMethod, RepoTarget},
 };
 
-/// The forge's JSON response to `request` in the `target` repository,
-/// reassembled from the pieces the daemon sends it in.
 pub async fn forge_api(
     daemon: &impl Daemon,
     target: RepoTarget,
@@ -42,8 +38,6 @@ pub async fn forge_api(
     serde_json::from_str(&pieces.concat()).context("the daemon sent invalid JSON")
 }
 
-/// The file at `url` on the forge of the `target` repository, reassembled
-/// from the pieces the daemon sends it in.
 pub async fn forge_download(
     daemon: &impl Daemon,
     target: RepoTarget,
@@ -66,8 +60,6 @@ pub async fn labels(daemon: &impl Daemon, target: RepoTarget) -> Result<Vec<Labe
     pages(daemon, ItemMethod::Labels { target }).await
 }
 
-/// Issues or PRs of the `target` repository that `search` matches, in
-/// `Search`'s order.
 pub async fn list_items(
     daemon: &impl Daemon,
     target: RepoTarget,
@@ -147,7 +139,6 @@ pub async fn issue_blockers(
     pages(daemon, ItemMethod::IssueBlockers { context, item }).await
 }
 
-/// The PR `item` names in `context`'s repository, with where its head is.
 pub async fn pull_request(
     daemon: &impl Daemon,
     context: ItemContext,
@@ -156,14 +147,10 @@ pub async fn pull_request(
     request(daemon, ItemMethod::PullRequest { context, item }).await
 }
 
-/// Who the PR `item` names in the `target` repository, or the space's
-/// linked PR, can ask for a review.
 pub fn reviewers(target: RepoTarget, item: Option<ItemInput>) -> PreparedPages<Reviewer> {
     PreparedPages::new(ItemMethod::Reviewers { target, item })
 }
 
-/// The review thread of `comment` on the PR `item` names in the `target`
-/// repository, or on the space's linked PR.
 pub fn review_thread(
     target: RepoTarget,
     item: Option<ItemInput>,
@@ -187,8 +174,6 @@ pub async fn merge_warning(
     request(daemon, ItemMethod::MergeWarning { target, item }).await
 }
 
-/// The merged PR `item`, by default `space`'s linked one, with what
-/// reverting its merge needs.
 pub async fn merged_pull(
     daemon: &impl Daemon,
     space: SpaceSelector,

@@ -1,4 +1,3 @@
-//! Requests about the files attached to a space.
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -57,22 +56,18 @@ pub async fn fetched_directory(daemon: &impl Daemon, space: SpaceSelector) -> Re
     Ok(directory.path)
 }
 
-/// An attached file's bytes, as the machine that keeps its copy reads them.
 pub struct FileRead {
     responses: Responses<BufReader<UnixStream>>,
     first: Option<Body>,
 }
 
-/// Read the file `id` attached to `space`, on the machine that keeps its
-/// copy. Fails at once when the daemon refuses, as for a file outside the
+/// Fails at once when the daemon refuses, as for a file outside the
 /// caller's scope or one kept on a machine that is offline.
 pub async fn read(daemon: &impl Daemon, space: SpaceSelector, id: i64) -> Result<FileRead> {
     FileRead::open(daemon, FileMethod::ReadFile { space, id }).await
 }
 
 impl FileRead {
-    /// The bytes `method` asks for, which the daemon answers with
-    /// [`Body::FileBytes`] frames.
     pub(crate) async fn open(daemon: &impl Daemon, method: impl Into<Method>) -> Result<Self> {
         let (stream, first) = open_buffered(daemon, method).await?;
         Ok(Self {
@@ -81,7 +76,6 @@ impl FileRead {
         })
     }
 
-    /// The next bytes of the file; none once it has all come.
     pub async fn next(&mut self) -> Result<Option<Vec<u8>>> {
         let body = match self.first.take() {
             Some(body) => body,
@@ -93,7 +87,6 @@ impl FileRead {
         }
     }
 
-    /// The rest of the file's bytes.
     pub async fn to_end(mut self) -> Result<Vec<u8>> {
         let mut all = Vec::new();
         while let Some(bytes) = self.next().await? {

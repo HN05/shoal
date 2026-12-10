@@ -1,5 +1,3 @@
-//! Connections to a [`TestDaemon`], and the helpers this crate's tests
-//! share.
 use shoal_daemon::test_daemon::TestDaemon;
 use shoal_protocol::{
     model::{QueueEntry, Workspace},
@@ -8,12 +6,9 @@ use shoal_protocol::{
 
 use crate::connection::Connector;
 
-/// Connections to a test daemon, built from its paths and scope tokens.
 pub(crate) trait Connect {
-    /// Requests as the user.
     fn connector(&self) -> Connector;
 
-    /// Requests as the agent of `workspace`.
     async fn scoped(&self, workspace: &Workspace) -> Connector;
 }
 
@@ -30,7 +25,6 @@ impl Connect for TestDaemon {
     }
 }
 
-/// The code `result` failed with.
 pub(crate) fn code<T: std::fmt::Debug>(result: anyhow::Result<T>) -> ErrorCode {
     let error = result.unwrap_err();
     match error.downcast_ref::<RemoteError>() {
@@ -39,7 +33,6 @@ pub(crate) fn code<T: std::fmt::Debug>(result: anyhow::Result<T>) -> ErrorCode {
     }
 }
 
-/// The plan the daemon queued with `entry`.
 pub(crate) async fn queued_plan(
     daemon: &TestDaemon,
     entry: &QueueEntry,
@@ -48,7 +41,6 @@ pub(crate) async fn queued_plan(
     plan.unwrap().start
 }
 
-/// A request to start workspace `start` of the test repository from HEAD.
 pub(crate) fn start_workspace(daemon: &TestDaemon, start: WorkspaceStart) -> OperationMethod {
     OperationMethod::StartWorkspace {
         repository: daemon.repository.id.clone().into(),

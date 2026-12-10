@@ -1,5 +1,3 @@
-//! The journal of space, file and Shoal events, as `shoal internal events`
-//! replays it.
 use shoal_protocol::events::{EventCursor, EventItem};
 
 use anyhow::{Context, Result};
@@ -35,7 +33,6 @@ impl Events {
         })
     }
 
-    /// Where the stream resumes: after the last item it returned.
     pub fn cursor(&self) -> Option<EventCursor> {
         self.cursor
     }

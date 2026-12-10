@@ -1,5 +1,3 @@
-//! Following an operation, work the daemon runs in a worker of its own: its
-//! progress as it comes, then how it ended.
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -12,16 +10,13 @@ use shoal_protocol::protocol::{
 };
 use shoal_protocol::transfer::{DeferredMove, MoveOrder};
 
-/// What following an operation reports, ending in `E`, how it ended.
 #[derive(Debug, Clone)]
 pub enum Followed<E = Ended> {
-    /// A step it reached or a line its processes wrote.
     Event(OperationEvent),
     /// How it ended; nothing follows.
     Ended(E),
 }
 
-/// An operation being followed, on a connection of its own.
 pub struct Following {
     stream: Responses<BufReader<UnixStream>>,
 }
@@ -56,9 +51,7 @@ impl Following {
     }
 }
 
-/// How a move started.
 pub enum MoveStarted {
-    /// Its operation of this ID runs, followed from its start.
     Following(String, Box<Following>),
     /// It starts once the turn of the agent it would stop ends.
     AfterTurn(DeferredMove),
@@ -87,8 +80,6 @@ impl Following {
     }
 }
 
-/// The move `order` that [`Following::start_move`] starts, as the picker
-/// that chooses its spaces judges it.
 pub fn move_request(order: MoveOrder) -> connection::Prepared<Started> {
     connection::Prepared::new(OperationMethod::StartMove {
         order: Box::new(order),
@@ -107,8 +98,6 @@ pub async fn start(
     Ok(id)
 }
 
-/// What [`start`] sends for `spec` with `env`, as the picker that chooses
-/// the space it works in judges it.
 pub fn start_request(
     spec: OperationSpec,
     env: Option<BTreeMap<String, String>>,
@@ -120,7 +109,6 @@ pub async fn cancel(daemon: &impl Daemon, operation: OperationRef) -> Result<()>
     connection::request(daemon, OperationMethod::CancelOperation { operation }).await
 }
 
-/// Report a step of operation `id`, or its end, from its worker.
 pub async fn report(daemon: &impl Daemon, id: String, report: Report) -> Result<()> {
     connection::request(daemon, OperationMethod::ReportProgress { id, report }).await
 }

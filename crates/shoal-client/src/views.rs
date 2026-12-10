@@ -1,4 +1,3 @@
-//! What `shoal view` reads from the forge through the daemon.
 use std::collections::HashMap;
 
 use crate::forge::items::reference::ItemInput;
@@ -42,8 +41,6 @@ pub async fn read(
     Ok(in_selection_order(viewed, runs))
 }
 
-/// The selection and its issues' and PRs' views, reassembled from the
-/// pieces of JSON the daemon sends them in.
 async fn view_items(
     daemon: &impl Daemon,
     target: RepoTarget,
@@ -58,8 +55,6 @@ async fn view_items(
     connection::joined(daemon, method, "view").await
 }
 
-/// Each selected run with its jobs and failed jobs' logs, read from
-/// `target`'s context.
 async fn read_runs(
     daemon: &impl Daemon,
     target: &RepoTarget,
@@ -140,7 +135,6 @@ pub async fn run_with_jobs(
     Ok(RunView::new(run, jobs))
 }
 
-/// Add the logs of the run's failed jobs, recording those it cannot read.
 async fn read_failed_job_logs(
     daemon: &impl Daemon,
     target: &RepoTarget,

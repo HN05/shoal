@@ -1,5 +1,3 @@
-//! Requests about the agent queue, the hold that keeps a starting entry's
-//! slot, and a `shoal run` command's admission.
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::queue::WorkerStart;
@@ -16,10 +14,8 @@ use shoal_protocol::{
     runs::{AdmissionFrame, AdmitAs, CommandKey, RunReport},
 };
 
-/// How long the daemon may take to answer a command's admission request.
 const ADMISSION_REPLY: Duration = Duration::from_secs(60);
 
-/// Reconnect a hold this soon after the daemon restarts.
 const HOLD_RETRY: Duration = Duration::from_secs(1);
 
 /// Queue the worker `start` describes, which the daemon resolves under its
@@ -45,7 +41,6 @@ pub async fn entries(daemon: &impl Daemon) -> Result<Vec<QueueEntry>> {
     request(daemon, QueueMethod::ListQueue).await
 }
 
-/// The launch plan queued with `entry`.
 pub async fn plan(daemon: &impl Daemon, entry: QueueEntryId) -> Result<QueuedPlan> {
     request(daemon, QueueMethod::QueuedPlan { entry }).await
 }
@@ -107,8 +102,6 @@ pub async fn started_workspace(
     request(daemon, QueueMethod::StartedLaunch { entry }).await
 }
 
-/// Take the entry `entry` names by ID out of this machine's queue or the
-/// joined machine `machine`'s.
 pub async fn remove(
     daemon: &impl Daemon,
     entry: String,
@@ -166,8 +159,6 @@ pub async fn fail(daemon: &impl Daemon, entry: QueueEntryId, error: &anyhow::Err
     request(daemon, QueueMethod::QueueFail { entry, error, code }).await
 }
 
-/// Queue the failed launch `entry` again as it was, starting it as `start`
-/// says, and return it as it waits or starts.
 pub async fn retry(
     daemon: &impl Daemon,
     entry: QueueEntryId,
@@ -226,16 +217,12 @@ impl Drop for Hold {
     }
 }
 
-/// A `shoal run` command's admission, from its request until the command
-/// ends and the connection with it.
 pub struct CommandAdmission {
     frames: tokio::sync::mpsc::Receiver<Result<AdmissionFrame>>,
     writer: tokio::net::unix::OwnedWriteHalf,
 }
 
 impl CommandAdmission {
-    /// Ask to run `command` in `space`, as `admit_as` says, at once with
-    /// `now`.
     pub async fn request(
         daemon: &impl Daemon,
         space: SpaceSelector,
@@ -266,13 +253,11 @@ impl CommandAdmission {
             .unwrap_or_else(|| Err(anyhow::anyhow!("the daemon closed the admission")))
     }
 
-    /// Tell the daemon `report`.
     pub async fn report(&mut self, report: RunReport) -> Result<()> {
         shoal_protocol::protocol::write(&mut self.writer, &report).await
     }
 }
 
-/// The frames the daemon sends on `reader`, until it fails or hangs up.
 fn admission_frames(
     mut reader: tokio::io::BufReader<tokio::net::unix::OwnedReadHalf>,
 ) -> tokio::sync::mpsc::Receiver<Result<AdmissionFrame>> {

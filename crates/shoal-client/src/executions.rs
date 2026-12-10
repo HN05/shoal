@@ -1,4 +1,3 @@
-//! Requests a tracked execution makes about its own run.
 use std::time::Duration;
 
 use tokio::{
@@ -32,18 +31,12 @@ pub async fn execute(
     open_split(daemon, execute, limit).await
 }
 
-/// What asking a daemon to take back an execution came to.
 pub enum Reattached {
-    /// The daemon took it back over this connection.
     Attached(BufReader<OwnedReadHalf>, OwnedWriteHalf),
-    /// No daemon took the request.
     Unreachable,
-    /// A daemon answered and refused it, for this reason.
     Refused(String),
 }
 
-/// Ask the daemon of `paths` to take back the execution `request`
-/// describes, after its connection dropped.
 pub async fn reattach(paths: &Paths, request: &Reattach) -> Reattached {
     let Ok(stream) = UnixStream::connect(&paths.socket).await else {
         return Reattached::Unreachable;

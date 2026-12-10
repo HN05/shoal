@@ -1,5 +1,3 @@
-//! What a space saved for `shoal resume` when its agents and commands
-//! stopped.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::processes::Identity;
 use shoal_protocol::saved::{ClaimedSaved, Saved, SavedCommand, SavedSummary};
@@ -12,8 +10,6 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-/// What the existing space `space` saved, reassembled from the pieces of
-/// JSON the daemon sends it in.
 pub async fn read(daemon: &impl Daemon, space: SpaceSelector) -> Result<Saved> {
     joined(daemon, RecoveryMethod::Saved { space }).await
 }
@@ -36,8 +32,6 @@ pub async fn claim(
     joined(daemon, method).await
 }
 
-/// Release what this process claimed of `executions` in the existing space
-/// `space` for a restore that did not start.
 pub fn release(space: SpaceSelector, executions: Vec<ExecutionId>) -> Prepared<()> {
     Prepared::new(RecoveryMethod::ReleaseSaved { space, executions })
 }
@@ -53,7 +47,6 @@ pub async fn take_commands(
     joined(daemon, RecoveryMethod::TakeCommands { space, executions }).await
 }
 
-/// The answer to `method`, which the daemon sends in pieces of its JSON.
 async fn joined<T: serde::de::DeserializeOwned>(
     daemon: &impl Daemon,
     method: RecoveryMethod,
@@ -63,8 +56,6 @@ async fn joined<T: serde::de::DeserializeOwned>(
     serde_json::from_str(&json).context("the daemon sent invalid saved work")
 }
 
-/// What each space this caller sees saved, in brief, for those that saved
-/// anything, in one read for listings and pickers.
 pub async fn summaries(daemon: &impl Daemon) -> Result<Vec<SavedSummary>> {
     pages(daemon, RecoveryMethod::SavedSummaries).await
 }

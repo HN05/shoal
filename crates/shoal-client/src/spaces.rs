@@ -1,4 +1,3 @@
-//! Requests about spaces of either kind.
 use anyhow::Result;
 use shoal_protocol::entities::Resolved;
 
@@ -25,8 +24,6 @@ pub async fn list(daemon: &impl Daemon, question: Question) -> Result<Spaces> {
     Ok(Spaces(spaces))
 }
 
-/// The space `selector` names among those for which the caller answers yes
-/// to `question`.
 pub async fn present_space(
     daemon: &impl Daemon,
     selector: &SpaceSelector,
@@ -69,8 +66,6 @@ pub async fn offered(daemon: &impl Daemon, acting: Operation) -> Result<Everywhe
     Everywhere::from_parts(pages(daemon, method).await?)
 }
 
-/// How `acting`, the request of a picker whose command acts on this
-/// machine's spaces itself, judges each of them.
 pub async fn judged_here(daemon: &impl Daemon, acting: Operation) -> Result<Vec<SpaceOffer>> {
     let acting = Box::new(acting);
     pages(daemon, SpaceMethod::JudgeSpaces { acting }).await
@@ -106,7 +101,6 @@ pub fn issue_scope(space: SpaceSelector) -> Prepared<ScopeToken> {
     Prepared::new(SpaceMethod::IssueScope { space })
 }
 
-/// Revoke `token`, which [`issue_scope`] issued for `space`.
 pub fn revoke_scope(space: SpaceSelector, token: ScopeToken) -> Prepared<()> {
     Prepared::new(SpaceMethod::RevokeScope { space, token })
 }
@@ -123,12 +117,10 @@ pub async fn environment(
     shoal_protocol::env::export_configured(values, inherited)
 }
 
-/// Make `space` a reader of the worktrees of the spaces `reads` names.
 pub fn read(space: SpaceSelector, reads: Vec<SpaceSelector>) -> Prepared<Reads> {
     Prepared::new(SpaceMethod::ReadWorktrees { space, reads })
 }
 
-/// End `space`'s reading of the worktrees of the spaces `reads` names.
 pub fn unread(space: SpaceSelector, reads: Vec<SpaceSelector>) -> Prepared<Reads> {
     Prepared::new(SpaceMethod::UnreadWorktrees { space, reads })
 }

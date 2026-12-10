@@ -63,7 +63,6 @@ async fn a_launch_in_a_workspace_queues_its_worker_on_the_launchs_task() {
     assert_eq!(below.entry.unwrap().agent, "probe");
 }
 
-/// A launch of a new workspace in the test daemon's repository on `branch`.
 fn workspace_launch(daemon: &TestDaemon, branch: &str) -> Launch {
     Launch {
         target: Some(StartTarget::Repository(daemon.repository.id.to_string())),
@@ -172,7 +171,6 @@ async fn a_launch_refuses_what_it_cannot_start_before_it_creates_anything() {
     );
 }
 
-/// The launches `daemon` queued in its chats, oldest first.
 async fn launched_chats(daemon: &TestDaemon) -> Vec<QueuedLaunch> {
     shoal_daemon::test_daemon::chat_launches(&daemon.manager).await
 }
@@ -245,7 +243,6 @@ async fn a_scoped_app_starts_chats_below_its_own_space() {
         .await
         .and_then(LaunchAnswer::launched)
         .unwrap();
-    // The daemon records it below the caller.
     let parent = launched.space.parent.as_ref().map(|parent| &parent.id);
     assert_eq!(parent, Some(&parent_id));
 }

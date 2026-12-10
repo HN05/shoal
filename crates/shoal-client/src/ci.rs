@@ -1,4 +1,3 @@
-//! Requests about CI runs and checks on a space's forge.
 use crate::forge::items::reference::ItemInput;
 use std::collections::BTreeMap;
 
@@ -20,8 +19,6 @@ use crate::{
 };
 use shoal_protocol::protocol::{CiMethod, RepoTarget, RunsOf};
 
-/// The newest runs in the `target` repository that `filter` selects of
-/// what `of` names.
 pub fn runs(target: RepoTarget, of: RunsOf, filter: RunFilter) -> PreparedPages<Run> {
     PreparedPages::new(CiMethod::ListCiRuns { target, of, filter })
 }
@@ -30,7 +27,6 @@ pub fn run(target: RepoTarget, run: ItemInput) -> Prepared<Run> {
     Prepared::new(CiMethod::ViewCiRun { target, run })
 }
 
-/// Start `workflow`, or the only one, on `branch` with `inputs`.
 pub fn start(
     target: RepoTarget,
     workflow: Option<String>,
@@ -45,7 +41,6 @@ pub fn start(
     })
 }
 
-/// Apply `action` to the run `run` names, only its failed jobs when `failed`.
 pub fn act_on_run(
     target: RepoTarget,
     run: ItemInput,
@@ -60,8 +55,6 @@ pub fn act_on_run(
     })
 }
 
-/// Apply `action` to the `checks` on the head of the PR `item`, by default
-/// the linked one, or to all of them.
 pub fn act_on_checks(
     target: RepoTarget,
     item: Option<ItemInput>,
@@ -76,8 +69,6 @@ pub fn act_on_checks(
     })
 }
 
-/// Approve the run `run` names, otherwise every waiting run on the head of
-/// the PR `pr`.
 pub fn approve(
     target: RepoTarget,
     run: Option<ItemInput>,
@@ -86,7 +77,6 @@ pub fn approve(
     Prepared::new(CiMethod::ApproveCiRuns { target, run, pr })
 }
 
-/// The log of `check` on the item `selection` selects.
 pub async fn check_log(
     daemon: &impl Daemon,
     target: RepoTarget,

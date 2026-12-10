@@ -1,5 +1,3 @@
-//! Requests about the hub, and the relay that carries a member's link to
-//! this machine's daemon.
 use anyhow::{Context as _, Result};
 use shoal_protocol::{
     connection::ProtocolMismatch,
@@ -17,7 +15,6 @@ use tokio::{
 
 use crate::connection::{Daemon, not_running, open_buffered, request};
 
-/// A new pairing code from the hub.
 pub async fn pair(daemon: &impl Daemon) -> Result<Pairing> {
     request(daemon, HubMethod::PairHub).await
 }
@@ -27,7 +24,6 @@ pub async fn join(daemon: &impl Daemon, via: JoinVia, name: Option<String>) -> R
     request(daemon, HubMethod::JoinHub { via, name }).await
 }
 
-/// Leave the hub, revoking this machine's credential there.
 pub async fn leave(daemon: &impl Daemon) -> Result<Left> {
     request(daemon, HubMethod::LeaveHub).await
 }
@@ -49,18 +45,14 @@ fn answered_by_this_release<T>(answer: Result<T>) -> Result<Option<T>> {
     }
 }
 
-/// The hub's listener and members.
 pub async fn members(daemon: &impl Daemon) -> Result<Overview> {
     request(daemon, HubMethod::HubMembers).await
 }
 
-/// Revoke the credential of the machine or device `member` names by ID or
-/// name.
 pub async fn revoke(daemon: &impl Daemon, member: String) -> Result<Revoked> {
     request(daemon, HubMethod::RevokeHubMember { member }).await
 }
 
-/// Rename the machine or device `member` names by ID or name to `name`.
 pub async fn rename(daemon: &impl Daemon, member: String, name: String) -> Result<Renamed> {
     request(daemon, HubMethod::RenameHubMember { member, name }).await
 }
@@ -73,15 +65,12 @@ pub struct Placing {
 }
 
 impl Placing {
-    /// Register as the placer with the daemon of the hub's machine.
     pub async fn serve(daemon: &impl Daemon) -> Result<Self> {
         let (stream, body) = open_buffered(daemon, HubMethod::ServePlacement).await?;
         <()>::try_from(body)?;
         Ok(Self { stream })
     }
 
-    /// The next start to place, which [`answer_placement`] answers by its
-    /// number.
     pub async fn next(&mut self) -> Result<Asked> {
         let response: Response = protocol::read(&mut self.stream)
             .await

@@ -1,4 +1,3 @@
-//! Requests about the agents running in a space.
 use anyhow::Result;
 use shoal_protocol::agents::GitCredential;
 
@@ -17,8 +16,6 @@ use shoal_protocol::{
     state::AgentState,
 };
 
-/// Record `state` for the agent of `workspace`, running `session`, as a
-/// hook `made` it; `turn_end` reports the turn that ended with it.
 pub async fn set_state(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
@@ -37,8 +34,6 @@ pub async fn set_state(
     request(daemon, method).await
 }
 
-/// Record the agent of `workspace` working on the turn a hook starts with
-/// the updates it delivers, a wake hook's or a prompt's.
 /// Whether the turn starts: a stop of the agent that came first leaves the
 /// update for its restore.
 pub async fn start_woken_turn(daemon: &impl Daemon, workspace: SpaceSelector) -> Result<bool> {
@@ -46,9 +41,6 @@ pub async fn start_woken_turn(daemon: &impl Daemon, workspace: SpaceSelector) ->
     Ok(turn.starts)
 }
 
-/// Record the turn of `workspace`'s agent, running `session`, that
-/// `failure` ended, with the reset its error states, as a hook `made` the
-/// report.
 pub async fn report_turn_failure(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
@@ -69,8 +61,6 @@ pub async fn report_turn_failure(
     request(daemon, method).await
 }
 
-/// Record `change` to the subagents of `space`'s agent, as its hooks
-/// report it.
 pub async fn report_subagent(
     daemon: &impl Daemon,
     space: SpaceSelector,
@@ -79,8 +69,6 @@ pub async fn report_subagent(
     request(daemon, AgentMethod::ReportSubagent { space, change }).await
 }
 
-/// Tell the daemon that the wake hook of `space`'s agent ended for `ended`
-/// without starting the agent's turn.
 pub async fn report_wake_end(
     daemon: &impl Daemon,
     space: SpaceSelector,
@@ -108,29 +96,22 @@ pub async fn await_wake(
     body.into_result().map(drop)
 }
 
-/// Send `report`, one of the reports a wrapper makes about its agent and
-/// its proxy; whatever the daemon answers but an error took it.
 pub async fn report(daemon: &impl Daemon, report: AgentMethod) -> Result<()> {
     call(daemon, report).await.map(drop)
 }
 
-/// Refuse, without acting, when the daemon of `space`'s machine cannot
-/// interrupt every running turn of `space`.
 pub fn check_interrupt(space: SpaceSelector) -> Prepared<()> {
     Prepared::new(AgentMethod::CheckInterrupt { space })
 }
 
-/// Cancel every running turn of `space`, on the machine it runs on.
 pub fn interrupt_turns(space: SpaceSelector) -> Prepared<InterruptedTurns> {
     Prepared::new(AgentMethod::InterruptTurns { space })
 }
 
-/// Tell the daemon that the caller attached to the sessions of `space`.
 pub async fn report_attach(daemon: &impl Daemon, space: SpaceSelector) -> Result<()> {
     request(daemon, AgentMethod::ReportAttach { space }).await
 }
 
-/// The agents connected in the spaces the caller reaches.
 pub async fn all(daemon: &impl Daemon) -> Result<Vec<RunningAgent>> {
     request(daemon, AgentMethod::ListAgents).await
 }
@@ -139,8 +120,6 @@ pub fn restart(space: SpaceSelector, restart: AgentRestart) -> Prepared<RestartO
     Prepared::new(AgentMethod::RestartAgent { space, restart })
 }
 
-/// Drop the restart the daemon recorded for the agent of `space`, returning
-/// how it would have restarted, if anything was recorded.
 pub fn cancel_restart(space: SpaceSelector) -> Prepared<Option<AgentRestart>> {
     Prepared::new(AgentMethod::CancelRestart { space })
 }
@@ -149,17 +128,14 @@ pub fn resume(space: SpaceSelector, resume: AgentResume) -> Prepared<ResumeOutco
     Prepared::new(AgentMethod::ResumeAgent { space, resume })
 }
 
-/// The agents connected in `space`, a workspace or a running chat.
 pub async fn running(daemon: &impl Daemon, space: SpaceSelector) -> Result<Vec<RunningAgent>> {
     request(daemon, AgentMethod::SpaceAgents { space }).await
 }
 
-/// The caller's login for Git over HTTPS to `host`, or none.
 pub async fn git_credential(daemon: &impl Daemon, host: String) -> Result<Option<GitCredential>> {
     request(daemon, AgentMethod::GitCredential { host }).await
 }
 
-/// The session of the agent in `space`, which a fork starts from.
 pub fn session(space: SpaceSelector) -> Prepared<AgentSession> {
     Prepared::new(AgentMethod::AgentSession { space })
 }

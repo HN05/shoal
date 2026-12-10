@@ -10,7 +10,6 @@ fn long_bytes() -> Vec<u8> {
         .collect()
 }
 
-/// Attach a file holding `bytes` to `workspace` as the user; its record.
 async fn attached(daemon: &TestDaemon, workspace: &Workspace, bytes: &[u8]) -> AttachedFile {
     let path = daemon.manager.paths.home.join("chart.bin");
     std::fs::write(&path, bytes).unwrap();

@@ -1,4 +1,3 @@
-//! A workspace's diff and conflicts, read on whichever machine has it.
 use anyhow::Result;
 use shoal_protocol::{
     diffs::{DiffDisplay, DiffOutput},
@@ -10,7 +9,6 @@ use tokio::{io::BufReader, net::UnixStream};
 
 use crate::connection::{Daemon, Prepared, open_buffered};
 
-/// The commit `workspace`'s changes are counted from.
 pub fn diff_base(workspace: SpaceSelector) -> Prepared<DiffBase> {
     Prepared::new(DiffMethod::DiffBase { workspace })
 }
@@ -21,16 +19,13 @@ pub fn conflicts(workspace: SpaceSelector, target: Option<String>) -> Prepared<C
     Prepared::new(DiffMethod::Conflicts { workspace, target })
 }
 
-/// A diff's frames, as the Git of the workspace's machine writes them.
 pub struct Diff {
     responses: Responses<BufReader<UnixStream>>,
     first: Option<Body>,
 }
 
-/// Run `git diff` of `workspace` since its branch's fork point on the
-/// machine that has it, shown as `display` says. It counts as no use of
-/// the workspace. Fails at once when the daemon refuses, as for a
-/// workspace on a machine that is offline.
+/// It counts as no use of the workspace. Fails at once when the daemon
+/// refuses, as for a workspace on a machine that is offline.
 pub async fn diff(
     daemon: &impl Daemon,
     workspace: SpaceSelector,

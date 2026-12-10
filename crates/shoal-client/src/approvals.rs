@@ -1,5 +1,3 @@
-//! Requests about approval requests, which a space's agent makes to the
-//! user or its coordinator.
 use shoal_protocol::approvals::{
     ApprovalNumber, ApprovalRequest, ProposalDecision, PushSpecification,
 };
@@ -16,7 +14,6 @@ use shoal_protocol::{
     protocol::ApprovalMethod,
 };
 
-/// The approval requests of `space`, or of every space the caller decides.
 pub async fn list(
     daemon: &impl Daemon,
     space: Option<SpaceSelector>,
@@ -49,8 +46,6 @@ pub async fn decide(
     request(daemon, method).await
 }
 
-/// Pass the request `number`, routed to `space`, up to the space above it
-/// or to the user.
 pub async fn escalate(
     daemon: &impl Daemon,
     space: SpaceSelector,
@@ -107,14 +102,11 @@ pub async fn authorize_reach(
     request(daemon, method).await
 }
 
-/// Whether the `push` permission holds back the push of `workspace`'s branch.
 pub async fn push_held(daemon: &impl Daemon, workspace: SpaceSelector) -> Result<bool> {
     let BranchPush { held } = request(daemon, ApprovalMethod::BranchPush { workspace }).await?;
     Ok(held)
 }
 
-/// Whether `workspace` may make the push `push` itself, or the approval
-/// request recorded for it instead.
 pub async fn request_push(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
@@ -123,8 +115,6 @@ pub async fn request_push(
     request(daemon, ApprovalMethod::RequestPush { workspace, push }).await
 }
 
-/// Decide the approved push `key`, which `operation` ran, by how it ended,
-/// with `failure` when it failed.
 pub async fn finish_push(
     daemon: &impl Daemon,
     key: String,

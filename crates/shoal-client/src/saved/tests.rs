@@ -12,7 +12,6 @@ fn this() -> shoal_protocol::processes::Identity {
         .expect("the test's own process")
 }
 
-/// A process that ran and ended.
 fn ended() -> shoal_protocol::processes::Identity {
     let mut child = std::process::Command::new("sleep")
         .arg("60")
@@ -26,15 +25,12 @@ fn ended() -> shoal_protocol::processes::Identity {
     identity
 }
 
-/// The cause memory pressure saves.
 fn memory() -> shoal_protocol::agent_ends::EndCause {
     shoal_protocol::agent_ends::EndCause::Pressure {
         load: shoal_protocol::agent_ends::Load::Memory,
     }
 }
 
-/// A saved agent a restore claimed refuses another claim until the restore
-/// releases it, and its claim takes the stopped commands along.
 #[tokio::test]
 async fn a_claimed_agent_refuses_another_claim_until_released() {
     let daemon = TestDaemon::start().await;
@@ -74,8 +70,6 @@ async fn a_claimed_agent_refuses_another_claim_until_released() {
     claim(&connector, space, execution, this()).await.unwrap();
 }
 
-/// A resume without an agent takes the stopped commands once: the daemon
-/// forgets them as it hands them over.
 #[tokio::test]
 async fn stopped_commands_are_taken_once() {
     let daemon = TestDaemon::start().await;
@@ -100,8 +94,6 @@ async fn stopped_commands_are_taken_once() {
     assert!(again.is_empty(), "{again:?}");
 }
 
-/// A resume of one execution takes only its stopped command; the other's
-/// stays for a later resume.
 #[tokio::test]
 async fn a_resume_of_one_execution_takes_only_its_stopped_command() {
     let daemon = TestDaemon::start().await;
@@ -149,8 +141,6 @@ async fn a_claim_ends_with_the_process_that_took_it() {
     claim(&connector, space, execution, this()).await.unwrap();
 }
 
-/// Stopped commands a resume claimed and left, as its process ended
-/// before its agent started, go to the next resume that takes them.
 #[tokio::test]
 async fn a_dead_resumes_commands_go_to_the_next_resume() {
     let daemon = TestDaemon::start().await;
@@ -183,8 +173,6 @@ async fn a_dead_resumes_commands_go_to_the_next_resume() {
     assert_eq!(argv, [vec!["make".to_owned()]]);
 }
 
-/// A stopped agent a resume claimed and left, as its process ended before
-/// its agent started, still becomes a last session as a stop keeps it.
 #[tokio::test]
 async fn a_dead_resumes_agent_is_kept_as_a_last_session() {
     let daemon = TestDaemon::start().await;

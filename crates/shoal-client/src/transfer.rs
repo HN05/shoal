@@ -1,4 +1,3 @@
-//! Packages of spaces `shoal move` carries between machines: what one holds.
 use shoal_protocol::transfer::{
     Carrying, ExportedSpace, ImportedMove, ImportedPackage, MachineDestination, MoveDestination,
     MoveSettled, PackageImport, RemovedDelivery, StoppedExecutions,

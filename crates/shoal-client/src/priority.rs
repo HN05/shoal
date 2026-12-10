@@ -1,4 +1,3 @@
-//! Setting a space's priority, which ranks its queued work.
 use shoal_protocol::priority::Prioritized;
 
 use shoal_protocol::priority::Priority;

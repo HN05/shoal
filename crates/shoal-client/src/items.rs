@@ -1,5 +1,3 @@
-//! Changing a space's issues and PRs on its forge, and waiting for their
-//! activity.
 use anyhow::Result;
 use tokio::time::Instant;
 
@@ -52,8 +50,6 @@ pub async fn relink(
     request(daemon, ItemMethod::RelinkSpace { space, links }).await
 }
 
-/// Unlink `space`'s items of `relation`, only those of `kind` or the one
-/// `item` names when given.
 pub fn unlink(
     space: SpaceSelector,
     relation: Relation,
@@ -68,8 +64,6 @@ pub fn unlink(
     })
 }
 
-/// What [`await_updates`] asks, waiting up to `timeout_secs`, as the picker
-/// that chooses the space whose items it watches judges it.
 pub fn watch(
     space: SpaceSelector,
     selection: Selection,
@@ -145,8 +139,6 @@ pub fn open_pull(
     })
 }
 
-/// Open `issue` in the `target` repository, linking it to the space when
-/// `link`.
 pub fn open_issue(
     target: RepoTarget,
     issue: NewIssue,
@@ -175,8 +167,6 @@ pub fn edit_issue_blockers(
     })
 }
 
-/// Have the forge open a PR that reverts the merged PR `item`, by default
-/// `space`'s linked one.
 pub fn revert_pull(
     space: SpaceSelector,
     item: Option<ItemInput>,
@@ -189,8 +179,6 @@ pub fn revert_pull(
     })
 }
 
-/// Carry out `action` on `item` in the `target` repository, or on the
-/// space's linked item of `kind`.
 pub fn act(
     target: RepoTarget,
     kind: ItemKind,

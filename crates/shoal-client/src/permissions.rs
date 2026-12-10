@@ -1,4 +1,3 @@
-//! Reading the effective permissions of a space or a launch.
 use anyhow::Result;
 
 use crate::connection::{Daemon, request};

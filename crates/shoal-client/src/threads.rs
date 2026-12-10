@@ -1,4 +1,3 @@
-//! Threads: conversations between whoever opened one and whoever holds it.
 use anyhow::Result;
 use shoal_protocol::{
     chat_marks::ChatMarked,
@@ -70,8 +69,6 @@ pub async fn answer(
     post(daemon, thread, answering, attachments, code, changes, from).await
 }
 
-/// Mark the turn of `space`'s calling agent as posting its final message in
-/// the thread `thread`, with the mark it replaced.
 pub async fn post_in_chat(
     daemon: &impl Daemon,
     space: SpaceSelector,
@@ -80,8 +77,6 @@ pub async fn post_in_chat(
     request(daemon, ThreadMethod::PostInChat { space, thread }).await
 }
 
-/// Tell the daemon the user replied `prompt` in the conversation of
-/// `space`'s agent.
 pub async fn replied_in_chat(
     daemon: &impl Daemon,
     space: SpaceSelector,
@@ -125,7 +120,6 @@ pub async fn resolve(
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }
 
-/// The threads `space` takes part in, else the caller's, in `state`.
 pub async fn list(
     daemon: &impl Daemon,
     space: Option<SpaceSelector>,
@@ -139,7 +133,6 @@ pub async fn list(
     request(daemon, method).await
 }
 
-/// The open threads the caller may read whose turn is the user's.
 pub async fn for_user(daemon: &impl Daemon) -> Result<Listing> {
     let method = ThreadMethod::ListThreads {
         space: None,
@@ -165,7 +158,6 @@ pub async fn answered_offer(
     Ok(offer.await?.map(|post| *post))
 }
 
-/// Deliver the new posts of the thread `thread` to `space`.
 pub async fn link(
     daemon: &impl Daemon,
     space: SpaceSelector,
@@ -175,7 +167,6 @@ pub async fn link(
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }
 
-/// Stop delivering them.
 pub async fn unlink(
     daemon: &impl Daemon,
     space: SpaceSelector,
@@ -217,7 +208,6 @@ pub async fn switch(
     Ok(switched.map(|thread| *thread))
 }
 
-/// The thread the edits of `space`'s agent are for now.
 pub async fn current(daemon: &impl Daemon, space: SpaceSelector) -> Result<Option<Thread>> {
     let current: Option<Box<Thread>> =
         request(daemon, ThreadMethod::CurrentThread { space }).await?;
