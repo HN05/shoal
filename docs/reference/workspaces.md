@@ -299,7 +299,8 @@ Every argument that takes a space selects it by its
 [the last space](#the-last-space). An issue or PR URL selects the space whose
 own work the item is, as in
 `shoal attach https://git.example.com/owner/repo/pulls/21`, except in the
-spaces `start` and `create` take, such as `--parent` and `--in`. Other text is
+spaces `start` and `create` take, such as `--parent` and `--in`, and in
+`shoal diff`, where a PR's URL names [the PR's diff](branches.md#a-pr). Other text is
 refused with "a space is selected by its number or ID, or an issue or PR URL".
 `--add-blocker` is the one exception, where a bare number names an issue.
 

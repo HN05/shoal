@@ -107,6 +107,9 @@ and keeps the caller's scope, which the CLI cannot. A target that names an
 item never falls back to the current space or a picker of every space, since
 it says which space the caller wants.
 
+`shoal diff` takes a PR as a target of its own instead: its URL or selector
+names the PR whose diff the forge serves, so `diff` has no `--pr`.
+
 An invalid target or other refused argument fails without a fallback, and
 before any prompt for the omitted ones. A picker thus never stands in for a
 mistyped target, and nobody answers prompts for a command that fails. The daemon
