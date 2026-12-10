@@ -154,6 +154,8 @@ shoal skill          # Print the skill
 shoal skill --json   # The skill in its `skill` field
 shoal skill ls       # Sources, and the skills in the tools' directories
 shoal skill ls --machine desk  # Another machine of the hub, by number, name or ID
+shoal skill add ./review-checklist.md  # Add a skill to a source
+shoal skill rm review-checklist        # Remove it from its source
 ```
 
 The daemon installs the `shoal` skill, which says what Shoal's commands do,
@@ -212,6 +214,54 @@ error, and each skill with its origin: Shoal, a source, local or a clash. It
 names the tools whose directories hold each skill. Any agent may run it.
 `--machine` lists another machine of the hub through the hub, and fails at
 once while that machine is offline.
+
+## Adding and removing skills
+
+```sh
+shoal skill add ./review-checklist.md      # A Markdown file becomes <name>/SKILL.md
+shoal skill add ./ios-release              # A folder with SKILL.md and other files
+shoal skill add ~/.claude/skills/foo       # Moves a local skill into a source
+shoal skill add ./notes.md --source mac --description "Meeting notes"
+shoal skill rm review-checklist
+```
+
+`shoal skill add` writes a skill into a source with a `skills` table, so it
+reaches every machine that reads the source. `--source` names the source.
+Without it, Shoal takes the only one, else
+[`[machine.skills] default_source`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#content-sources).
+With several sources and no default, a terminal picks one, and elsewhere the
+command is refused with their names.
+
+The skill's name comes from its frontmatter's `name`, else `--name`, else the
+file or folder name. Agents need a `description`, so a skill without one in
+its frontmatter needs `--description`. Shoal writes the name and description
+it supplies into the frontmatter.
+
+Shoal writes the skill to `<path>/<name>/` of the source. A Git source gets a
+commit, `Add skill <name>` or `Update skill <name>`, pushed to its branch.
+When the branch moved on, Shoal rebases once and pushes again. Another failure
+reports the error and leaves the source as its remote has it. A directory
+source changes in place. This machine installs the skill at once, and every
+other machine at its next fetch.
+
+A replacement or removal changes only the files the diff shows, so a dotfile
+or link in the skill's folder stays. Adding a name another source supplies is
+refused, since the clash would install neither on any machine. Adding a name
+the source holds replaces that skill. A terminal shows the diff and asks
+first, and `--yes` skips the question. A folder that is a local skill
+in a tool's skill directory becomes a skill Shoal manages there, so the
+source's copy takes its place without a clash.
+
+`shoal skill rm` deletes the skill from the source that supplies it, with a
+`Remove skill <name>` commit for a Git source, and every machine removes its
+copy. A source you cannot push to reports the push's error: leave the skill
+out with its `skills` list instead.
+
+Both commands follow the `skills`
+[permission](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#permissions).
+Agents propose by default: the approval request shows the skill's diff, and
+once it is approved, the same command with the same files proceeds. Your
+terminal changes the source at once.
 
 ## Skill updates
 

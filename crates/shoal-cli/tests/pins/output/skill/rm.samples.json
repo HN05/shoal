@@ -1,0 +1,27 @@
+[
+  {
+    "change": "added",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "name": "review-checklist",
+    "source": "team"
+  },
+  {
+    "adopted": [
+      "/home/me/.claude/skills"
+    ],
+    "change": "updated",
+    "name": "notes",
+    "source": "mac"
+  },
+  {
+    "change": "unchanged",
+    "name": "notes",
+    "source": "mac"
+  },
+  {
+    "change": "removed",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "name": "old",
+    "source": "team"
+  }
+]

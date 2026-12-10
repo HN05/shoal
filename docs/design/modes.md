@@ -329,6 +329,35 @@ supply a managed skill that no source supplies now. Shoal keeps every managed
 skill until each source reads, rather than remove what a network error hid. It
 alerts once per error.
 
+### Changing a source
+
+`shoal skill add` and `rm` change a source itself, never one machine's skill
+directory. The source stays the one source of truth, so a change reaches
+every machine that reads it, and no machine keeps a copy that drifts.
+
+A change to a Git source is a commit the daemon pushes to the source's
+branch. The daemon makes it in a worktree of its clone at what it last
+fetched, so a pass never reads an edit that has not landed. A push the remote
+refuses because the branch moved on is rebased once and pushed again. Any
+other failure leaves the source as its remote has it, and the clone takes
+the change only through its next fetch. This machine then fetches and
+installs at once.
+
+A change is planned before it is made. The plan reads the skill, chooses the
+source and draws the diff, and writes nothing, so the daemon can ask the
+`skills` permission with the diff before any write. A replacement waits until
+its caller accepts the diff or passes `--yes`. An addition whose name another
+source supplies is refused rather than made into a clash, which would take the
+skill off every machine.
+
+Adding a folder that is a local skill in a tool's skill directory records it
+as managed there. The source's copy then takes its place, instead of the
+local skill shadowing it.
+
+`rm` on a source the user cannot push to fails with the push's error. Shoal
+does not narrow the source's `skills` list on its own, since a push failure
+does not tell a refused push from an unreachable remote.
+
 ### Skill files
 
 Each installed skill is a folder of regular copies, because Codex skips linked

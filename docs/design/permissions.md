@@ -256,6 +256,13 @@ With `"propose"`, the action becomes an approval request bound to what it
 does. Approval lets the same action proceed once. An approval thus never
 covers a later, different action.
 
+An action may show its decider more than its name, such as the diff of a skill
+that `shoal skill add` writes under the `skills` key. The request binds that
+too, and the action names a digest of the files it writes, so a rerun with
+other files, or against a source that changed, asks again. The agent reruns
+the command once approved, as for every other key, rather than the approval
+performing the write: one path then carries every key's actions.
+
 A command sends several requests. Approving it grants a scope token that its
 requests carry. The token takes that key's actions without asking again, for
 an hour at most, and ends with the daemon.

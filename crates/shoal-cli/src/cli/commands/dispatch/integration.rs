@@ -39,6 +39,14 @@ pub(in crate::cli::commands) async fn run(
             command: Some(SkillCommand::Ls(args)),
             ..
         } => skill::list(&ctx.typed(&args), args).await,
+        IntegrationCommand::Skill {
+            command: Some(SkillCommand::Add(args)),
+            ..
+        } => skill::add(&ctx.typed(&args), args).await,
+        IntegrationCommand::Skill {
+            command: Some(SkillCommand::Rm(args)),
+            ..
+        } => skill::remove(&ctx.typed(&args), args).await,
         IntegrationCommand::Shell {
             command: ShellCommand::Completions(args),
         } => {

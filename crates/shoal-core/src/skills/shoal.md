@@ -1408,3 +1408,22 @@ repositories or local directories. `shoal skill ls` lists each source with
 its last fetch and error, and each skill in the tools' directories with its
 origin: Shoal, a source, local or a clash. Any agent may run it, and
 `--machine` lists another machine of the hub.
+
+```sh
+shoal skill add ./review-checklist.md --description "Check a PR"
+shoal skill add ./ios-release [--source mac] [--yes]
+shoal skill rm review-checklist
+```
+
+`skill add` writes a skill into a source itself: a Markdown file becomes the
+skill's `SKILL.md`, and a folder brings its files. The name comes from the
+frontmatter, else `--name`, else the file or folder name, and a description
+the frontmatter lacks must come from `--description`; Shoal writes what it
+supplies into the frontmatter. A Git source gets a commit pushed to its
+branch, and every machine installs the skill at its next fetch, this one at
+once. Adding a name the source holds replaces that skill once the diff is
+accepted, or with `--yes`. `skill rm` deletes the skill from its source.
+With several sources, `--source` or `[machine.skills] default_source` names
+the one to change. Both follow the `skills`
+[permission](#permitted-actions): under `propose`, the request shows the
+diff, and once approved the same command with the same files proceeds.

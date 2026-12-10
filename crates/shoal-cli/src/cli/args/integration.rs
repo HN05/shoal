@@ -28,6 +28,14 @@ pub struct SkillArgs {}
 pub enum SkillCommand {
     /// List the skill sources and the skills in the AI tools' directories.
     Ls(SkillLsArgs),
+    /// Add a skill to a skill source, which installs it on every machine.
+    ///
+    /// The skill's name comes from its frontmatter, else --name, else the
+    /// file or folder name. Adding a name the source holds replaces that
+    /// skill once you accept its diff.
+    Add(SkillAddArgs),
+    /// Remove a skill from its skill source, and so from every machine.
+    Rm(SkillRmArgs),
 }
 
 #[derive(Debug, Args)]
@@ -36,6 +44,33 @@ pub struct SkillLsArgs {
     /// ID; without a value, this machine.
     #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
     pub machine: Option<shoal_protocol::hub::MachineSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct SkillAddArgs {
+    /// A Markdown file, which becomes the skill's SKILL.md, or a folder
+    /// that holds one.
+    pub path: PathBuf,
+    /// The skill's name, where its frontmatter has none.
+    #[arg(long)]
+    pub name: Option<String>,
+    /// The skill's description, where its frontmatter has none.
+    #[arg(long)]
+    pub description: Option<String>,
+    /// The skill source to add it to.
+    #[arg(long)]
+    pub source: Option<String>,
+    /// Replace a skill of the same name without showing its diff.
+    #[arg(short = 'y', long)]
+    pub yes: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct SkillRmArgs {
+    pub name: String,
+    /// The skill source to remove it from.
+    #[arg(long)]
+    pub source: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]

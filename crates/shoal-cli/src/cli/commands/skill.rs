@@ -1,6 +1,6 @@
 //! `shoal skill`, which prints Shoal's skill and needs no daemon,
-//! repository or agent process, and `shoal skill ls`, which asks the daemon
-//! what it installed.
+//! repository or agent process, `shoal skill ls`, which asks the daemon
+//! what it installed, and `add` and `rm`, which change a skill source.
 use anyhow::Result;
 use shoal_core::skills::SHOAL;
 use shoal_protocol::{hub::MachineSelector, skills::SkillListing};
@@ -16,7 +16,10 @@ use crate::{
     time::UnixTime,
 };
 
+mod change;
 mod listing;
+
+pub(super) use change::{add, remove};
 
 impl LeafCommand for SkillArgs {
     const PATH: &'static [&'static str] = &["skill"];

@@ -1,0 +1,44 @@
+{
+  "$defs": {
+    "SkillChangeKind": {
+      "enum": [
+        "added",
+        "updated",
+        "removed",
+        "unchanged"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "adopted": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "change": {
+      "$ref": "#/$defs/SkillChangeKind"
+    },
+    "commit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "source",
+    "name",
+    "change"
+  ],
+  "title": "SkillChanged",
+  "type": "object"
+}
