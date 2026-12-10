@@ -17,8 +17,9 @@ A space is a workspace or a chat. A workspace has its own worktree and branch;
 a chat has neither. Spaces form a tree, and each has at most one parent.
 
 An agent Shoal launches reads every space and controls its own space and the
-spaces below it. Reading takes `status`, `log` and `list`; control takes
-every command that acts on a space or changes it. Its `read_any_space`
+spaces below it. A command that only reads a space, such as `status`, `diff`
+or `view --space`, needs to read it. One that acts on a space or changes it
+needs to control it. Its `read_any_space`
 [permission](#permitted-actions) decides which other spaces it reads, and
 `control_any_space` which it acts on: `direct` at once, `propose` once an
 approval of the command lets it reach the space it names, `deny` never. A
