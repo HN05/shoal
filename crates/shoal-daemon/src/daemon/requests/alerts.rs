@@ -61,7 +61,7 @@ pub(super) async fn handle(
             let acting = acting(manager, caller, from).await?;
             if to_all {
                 (manager.reviews)
-                    .record_broadcast_influence(&**manager, caller)
+                    .record_broadcast_influence(&**manager, &acting)
                     .await?;
             }
             let sent =

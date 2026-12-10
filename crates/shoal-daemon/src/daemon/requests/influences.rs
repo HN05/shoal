@@ -18,11 +18,37 @@ pub(super) trait Influencing {
     /// request that names no other space's agent or only acts on its
     /// lifecycle. A post in a thread names its thread, so its handler
     /// decides it.
-    fn influence(&self) -> Option<(&SpaceSelector, InfluenceKind)>;
+    fn influence(&self) -> Option<Influenced<'_>>;
+}
+
+/// The space whose agent a request influences, how, and the space the
+/// request acts as when a process without a token names one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Influenced<'a> {
+    pub space: &'a SpaceSelector,
+    pub kind: InfluenceKind,
+    pub from: Option<&'a SpaceSelector>,
+}
+
+impl<'a> Influenced<'a> {
+    fn of(space: &'a SpaceSelector, kind: InfluenceKind) -> Self {
+        Self {
+            space,
+            kind,
+            from: None,
+        }
+    }
+
+    fn acting_as(self, from: &'a Option<SpaceSelector>) -> Self {
+        Self {
+            from: from.as_ref(),
+            ..self
+        }
+    }
 }
 
 impl Influencing for Operation {
-    fn influence(&self) -> Option<(&SpaceSelector, InfluenceKind)> {
+    fn influence(&self) -> Option<Influenced<'_>> {
         match self {
             Self::Alert(method) => method.influence(),
             Self::Thread(method) => method.influence(),
@@ -71,12 +97,13 @@ impl Influencing for Operation {
 /// A message down to one space influences its agent. One to every space
 /// below names none, so its handler records it on every reviewer.
 impl Influencing for AlertMethod {
-    fn influence(&self) -> Option<(&SpaceSelector, InfluenceKind)> {
+    fn influence(&self) -> Option<Influenced<'_>> {
         match self {
             Self::SendAlert {
                 to: AlertTarget::Space { space },
+                from,
                 ..
-            } => Some((space, InfluenceKind::Message)),
+            } => Some(Influenced::of(space, InfluenceKind::Message).acting_as(from)),
             Self::SendAlert {
                 to: AlertTarget::Up | AlertTarget::All { .. },
                 ..
@@ -95,11 +122,14 @@ impl Influencing for AlertMethod {
 /// agent, since its findings are the only threads a reviewer's review
 /// opens.
 impl Influencing for ThreadMethod {
-    fn influence(&self) -> Option<(&SpaceSelector, InfluenceKind)> {
+    fn influence(&self) -> Option<Influenced<'_>> {
         match self {
-            Self::OpenThread { to: Some(to), .. } | Self::ForwardThread { to: Some(to), .. } => {
-                Some((to, InfluenceKind::Message))
+            Self::OpenThread {
+                to: Some(to), from, ..
             }
+            | Self::ForwardThread {
+                to: Some(to), from, ..
+            } => Some(Influenced::of(to, InfluenceKind::Message).acting_as(from)),
             Self::OpenThread { to: None, .. }
             | Self::ForwardThread { to: None, .. }
             | Self::OpenComment { .. }
@@ -124,10 +154,10 @@ impl Influencing for ThreadMethod {
 }
 
 impl Influencing for LaunchMethod {
-    fn influence(&self) -> Option<(&SpaceSelector, InfluenceKind)> {
+    fn influence(&self) -> Option<Influenced<'_>> {
         match self {
             Self::Launch { launch } => {
-                tasked_space(launch).map(|in_space| (in_space, InfluenceKind::Task))
+                tasked_space(launch).map(|in_space| Influenced::of(in_space, InfluenceKind::Task))
             }
             Self::Settle { .. }
             | Self::LaunchModes { .. }
@@ -157,9 +187,9 @@ fn tasked_space(launch: &Launch) -> Option<&SpaceSelector> {
 /// A restart or a resume changes what the agent does only by changing its
 /// permissions.
 impl Influencing for AgentMethod {
-    fn influence(&self) -> Option<(&SpaceSelector, InfluenceKind)> {
+    fn influence(&self) -> Option<Influenced<'_>> {
         let permissions =
-            |space, change: bool| change.then_some((space, InfluenceKind::Permissions));
+            |space, change: bool| change.then(|| Influenced::of(space, InfluenceKind::Permissions));
         match self {
             Self::RestartAgent { space, restart } => permissions(
                 space,
@@ -202,13 +232,15 @@ impl Influencing for AgentMethod {
 
 /// Every conversion restarts the agent with new instructions.
 impl Influencing for ConversionMethod {
-    fn influence(&self) -> Option<(&SpaceSelector, InfluenceKind)> {
+    fn influence(&self) -> Option<Influenced<'_>> {
         match self {
             Self::ConvertToWorkspace { chat: space, .. }
             | Self::ConvertToChat {
                 workspace: space, ..
             }
-            | Self::ConvertAgent { space, .. } => Some((space, InfluenceKind::Conversion)),
+            | Self::ConvertAgent { space, .. } => {
+                Some(Influenced::of(space, InfluenceKind::Conversion))
+            }
         }
     }
 }

@@ -29,9 +29,9 @@ fn start_in(change: impl FnOnce(&mut Launch)) -> Operation {
 }
 
 fn kind(operation: &Operation) -> Option<InfluenceKind> {
-    let (space, kind) = operation.influence()?;
-    assert_eq!(space, &reviewer());
-    Some(kind)
+    let influenced = operation.influence()?;
+    assert_eq!(influenced.space, &reviewer());
+    Some(influenced.kind)
 }
 
 #[test]
@@ -91,4 +91,16 @@ fn a_conversion_influences_the_agent_it_restarts() {
         agent: AgentChange::default(),
     });
     assert_eq!(kind(&converted), Some(InfluenceKind::Conversion));
+}
+
+#[test]
+fn a_message_names_the_space_a_process_without_a_token_acts_as() {
+    let mut sent = message(AlertTarget::Space { space: reviewer() });
+    if let Operation::Alert(AlertMethod::SendAlert { from, .. }) = &mut sent {
+        *from = Some("3".parse().unwrap());
+    }
+    let from = sent
+        .influence()
+        .and_then(|influenced| influenced.from.cloned());
+    assert_eq!(from, Some("3".parse().unwrap()));
 }

@@ -85,9 +85,12 @@ pub(super) async fn handle(
     (server.manager.spaces)
         .check_target(&*server.manager, check.0, check.1, caller)
         .await?;
-    if let Some((space, kind)) = operation.influence() {
+    if let Some(influenced) = operation.influence() {
+        let from = influenced.from.cloned();
+        let acting = acting::acting(&server.manager, caller, from).await?;
+        let space = influenced.space;
         (server.manager.reviews)
-            .record_influence(&*server.manager, caller, space, kind)
+            .record_influence(&*server.manager, &acting, space, influenced.kind)
             .await?;
     }
     match operation {
