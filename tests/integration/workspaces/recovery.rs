@@ -1,5 +1,3 @@
-//! The daemon's restarts and recovery: reconciling interrupted state,
-//! quarantined operations, moved or deleted worktrees and orphaned processes.
 use super::*;
 use rustix::process::{Pid, Signal};
 use shoal_core::execution::recovery::SavedKind;
@@ -13,7 +11,6 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
     let path = Path::new(workspace["path"].as_str().unwrap());
     let execution = crashed_execution(&mut fixture, "quarantined");
     let execution = execution["id"].as_str().unwrap();
-    // The pause path clears the child identity before saving the handoff.
     let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
         .unwrap();
     let mut paused = shoal_store::find_execution(&db, &execution.to_owned().into())
@@ -50,8 +47,6 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
         fs::read_to_string(path.join("restored")).unwrap(),
         "restored"
     );
-    // The restore took the handoff; the restored agent's own exit may keep
-    // its last session.
     let saved = fixture.saved(id);
     assert!(
         saved
@@ -91,7 +86,6 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
             .filter(|execution| execution["state"] == "running")
             .count()
     };
-    // A restart detaches the wrappers, which keep their commands running.
     // The request is the one `shoal daemon restart` sends a managed daemon.
     let exited = fixture.raw_request(0, 1, serde_json::json!({"exit": "restart"}));
     assert_eq!(exited["type"], "ok", "{exited}");
@@ -99,7 +93,6 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
     assert!(agent.exited().is_none(), "{}", agent.printed());
     assert!(command.exited().is_none(), "{}", command.printed());
     assert!(saved(&fixture).is_empty(), "{:?}", saved(&fixture));
-    // A command that exits while the daemon is away reports to the next one.
     fs::write(path.join("release"), "").unwrap();
     wait_until("command to exit", || path.join("command-exited").exists());
     fixture.restart();
@@ -110,12 +103,9 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
         command.printed()
     );
     wait_until("agent to reattach", || running(&fixture) == 1);
-    // A crash leaves the agent running too.
     fixture.restart();
     assert!(agent.exited().is_none(), "{}", agent.printed());
     wait_until("agent to reattach after a crash", || running(&fixture) == 1);
-    // Stopping works again and the daemon still knows the agent, which stays
-    // down as a last session.
     fixture.ok(&["stop", &workspace_id]);
     assert!(agent.wait_exited().success(), "{}", agent.printed());
     assert_eq!(saved(&fixture), [SavedKind::LastSession]);
@@ -157,8 +147,6 @@ fn daemon_stop_and_signals_stop_tracked_agents() {
         agent
     };
     let saved = |fixture: &Fixture| saved_kinds(fixture, workspace["id"].as_str().unwrap());
-    // `shoal daemon stop` stops the agent as `shoal stop` does, so it stays
-    // down until `shoal resume`.
     let agent = start(&fixture);
     let output = fixture.run(&["daemon", "stop"]);
     assert!(output.status.success(), "{}", printed(&output));
@@ -170,7 +158,6 @@ fn daemon_stop_and_signals_stop_tracked_agents() {
         !stopped.is_empty() && stopped.iter().all(|kind| *kind == SavedKind::LastSession),
         "{stopped:?}"
     );
-    // A signal stops the agent saved first, as a system shutdown does.
     fixture.restart();
     let agent = start(&fixture);
     rustix::process::kill_process(Pid::from_child(&fixture.daemon.child), Signal::TERM).unwrap();
@@ -184,7 +171,6 @@ fn daemon_stop_and_signals_stop_tracked_agents() {
     );
 }
 
-/// The kinds of what the space `id` keeps saved.
 fn saved_kinds(fixture: &Fixture, id: &str) -> Vec<SavedKind> {
     fixture.saved(id).iter().map(|entry| entry.kind()).collect()
 }
@@ -202,9 +188,6 @@ pub(crate) fn repaired_workspaces(fixture: &Fixture, args: &[&str]) -> Value {
     reports
 }
 
-/// The daemon's reconciliation reports, as `adopt` and `setup --skip`
-/// request them: `args` name the workspace, or none for all, and the options
-/// as flags (`--repair`, `--stop`, `--acknowledge-stopped`, `--reclaim`).
 pub(crate) fn recovery_report(fixture: &Fixture, args: &[&str]) -> Value {
     let mut workspace = None;
     let mut options = serde_json::json!({
@@ -216,7 +199,6 @@ pub(crate) fn recovery_report(fixture: &Fixture, args: &[&str]) -> Value {
             "--stop" => options["stop"] = true.into(),
             "--acknowledge-stopped" => options["acknowledge_stopped"] = true.into(),
             "--reclaim" => options["reclaim"] = true.into(),
-            // Every workspace, as when none is named.
             "--all" => {}
             name => workspace = Some(fixture.id(name)),
         }
@@ -265,8 +247,6 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
         "lease_name": "default", "last_used": 1, "acquirer": {"kind": "user"}
     });
     let statuses = ["requested", "acquired", "busy", "failed", "interrupted"];
-    // The clean request keyed by `status`, which it arrived with, as it is
-    // in `now`.
     let request = |status: &str, now: &str| {
         let id = statuses
             .iter()
@@ -335,7 +315,6 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
             let error = saved["error"].as_str().unwrap();
             match *state {
                 "ready" | "failed" => assert_eq!(error, "original error"),
-                // A removal names the command that finishes it.
                 "removing" => assert!(
                     error.contains(&format!("shoal rm s{}", saved["number"])),
                     "{error}"
@@ -373,7 +352,6 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
         let audits =
             shoal_store::test_support::kept_records(&db, "simulator_clean_requests").unwrap();
         assert_eq!(audits.len(), statuses.len());
-        // Startup interrupts what was requested and keeps every other part.
         for (status, audit) in audits {
             let now = if status == "requested" {
                 "interrupted"
@@ -457,7 +435,6 @@ fn reconcile_repairs_interrupted_state_and_preserves_work_and_leases() {
 
 pub(crate) const OWNER_MARKER: &str = "shoal-workspace";
 
-/// Make a workspace look like one recorded before owner markers existed.
 fn unmark_owner(workspace: &Value) {
     fs::remove_file(
         Path::new(workspace["checkout"]["git_dir"].as_str().unwrap()).join(OWNER_MARKER),
@@ -496,7 +473,6 @@ fn the_owner_marker_keeps_a_workspace_verified_across_restarts() {
         fixture.ok(&["leases", "resource", "--space", &fixture.id("marked")])["leases"][0],
         lease
     );
-    // A marker naming another workspace is never accepted.
     fs::write(&marker, "another-workspace\n").unwrap();
     let report = recovery_report(&fixture, &["marked", "--repair"]);
     assert_eq!(report[0]["directory"], "unverified");
@@ -528,14 +504,12 @@ fn adopting_a_workspace_path_again_reclaims_its_unverifiable_worktree() {
         "--space",
         &fixture.id("reclaimed"),
     ]);
-    // An unmarked admin directory cannot be verified.
     unmark_owner(&workspace);
     fixture.restart();
     assert_eq!(
         fixture.ok(&["status", &fixture.id("reclaimed")])["workspace"]["state"],
         "failed"
     );
-    // Reclaiming still requires the recorded branch and metadata no one else owns.
     git(path, &["switch", "-q", "-c", "elsewhere"]);
     let refused = fixture.run(&["adopt", path_arg]);
     assert!(!refused.status.success());
@@ -544,7 +518,6 @@ fn adopting_a_workspace_path_again_reclaims_its_unverifiable_worktree() {
     let refused = fixture.run(&["adopt", path_arg]);
     assert!(!refused.status.success());
     fs::remove_file(&marker).unwrap();
-    // An explicit repository must be the recorded one.
     let refused = fixture.run(&["adopt", path_arg, "--repo", "missing"]);
     assert!(!refused.status.success());
     assert_eq!(
@@ -552,7 +525,6 @@ fn adopting_a_workspace_path_again_reclaims_its_unverifiable_worktree() {
         "failed"
     );
 
-    // Reclaiming enters the worktree, as adoption does.
     let directive = fixture.root.path().join("directive");
     let output = fixture
         .command()
@@ -596,7 +568,6 @@ fn reconcile_reclaims_unverifiable_worktrees_only_on_explicit_request() {
         "--space",
         &fixture.id("reclaimed"),
     ]);
-    // An unmarked admin directory cannot be verified.
     unmark_owner(&workspace);
     fixture.restart();
     assert_eq!(
@@ -605,7 +576,6 @@ fn reconcile_reclaims_unverifiable_worktrees_only_on_explicit_request() {
     );
     let report = recovery_report(&fixture, &["reclaimed", "--repair"]);
     assert_eq!(report[0]["directory"], "unverified");
-    // Reclaim still requires the recorded branch and metadata no one else owns.
     git(path, &["switch", "-q", "-c", "elsewhere"]);
     let refused = recovery_report(&fixture, &["reclaimed", "--repair", "--reclaim"]);
     assert_eq!(refused[0]["workspace"]["state"], "failed");
@@ -650,7 +620,6 @@ fn deleted_worktrees_are_forgotten_even_when_their_metadata_is_unverifiable() {
         unmark_owner(&workspace);
         paths.push(PathBuf::from(workspace["path"].as_str().unwrap()));
     }
-    // Git still lists the deleted worktree, but nothing exists to protect.
     fs::remove_dir_all(&paths[0]).unwrap();
     let elsewhere = fixture.root.path().join("elsewhere");
     git(
@@ -758,7 +727,6 @@ fn reconcile_detects_moved_and_replaced_worktrees_without_deleting_data() {
 fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept() {
     let mut fixture = Fixture::with_config(Some("[resources.lock]\ncapacity = 3\n"));
     let mut paths = Vec::new();
-    // Commits of their own keep the branches from the kept-branch sweep.
     for name in ["directory-only", "git-removed", "moved"] {
         let workspace = fixture.add(name);
         commit_file(Path::new(workspace["path"].as_str().unwrap()), name, name);
@@ -781,7 +749,6 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
             elsewhere.to_str().unwrap(),
         ],
     );
-    // The startup sweep forgets deleted worktrees without touching moved ones.
     fixture.restart();
     let mut last_names = Vec::new();
     try_wait_for(|| {
@@ -827,7 +794,6 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
         assert!(!git(&fixture.repo, &["rev-parse", &format!("refs/heads/{name}")]).is_empty());
         assert!(!worktrees.contains(path.to_str().unwrap()), "{worktrees}");
     }
-    // Explicit removal of a deleted worktree needs no reconciliation first.
     let workspace = fixture.add("explicit");
     commit_file(
         Path::new(workspace["path"].as_str().unwrap()),
@@ -930,8 +896,6 @@ fn reconcile_stops_identity_verified_orphans_after_wrapper_death() {
     );
 }
 
-/// The record of an execution whose wrapper, given as status prints it,
-/// died before launching its command.
 pub(super) fn launched_wrapper(wrapper: &serde_json::Value) -> Json<ExecutionRecord> {
     Json::new(StoredExecution {
         wrapper: Some(serde_json::from_value(wrapper.clone()).unwrap()),
@@ -939,11 +903,9 @@ pub(super) fn launched_wrapper(wrapper: &serde_json::Value) -> Json<ExecutionRec
     })
 }
 
-/// Run a command in `workspace`, then crash the daemon, the wrapper and the
-/// command together. That leaves nothing to reattach, only the record, which
-/// the restarted daemon quarantines as unknown. Unlike a record without a
-/// wrapper, its wrapper born during the test keeps the runner's older
-/// processes with unreadable environments out of the evidence.
+/// Unlike a record without a wrapper, its wrapper born during the test keeps
+/// the runner's older processes with unreadable environments out of the
+/// evidence.
 pub(crate) fn crashed_execution(fixture: &mut Fixture, workspace: &str) -> Value {
     let mut wrapper = fixture
         .command()
@@ -976,8 +938,6 @@ fn reconcile_recovers_daemon_crash_and_requires_acknowledgement_without_launch_i
         fixture.ok(&["leases", "port", "--space", &fixture.id("crash")])["reserved"][0],
         port
     );
-    // A wrapper that died before launching its command recorded no child or
-    // group.
     let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
         .unwrap();
     db.execute(

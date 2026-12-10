@@ -1,5 +1,3 @@
-//! Registering, cloning, syncing and removing repositories, the root and
-//! clone directories, and repository setup.
 use super::chats::{chat_args, install_recording_agent, journal};
 #[cfg(target_os = "macos")]
 use super::simulators::SIM_CONFIG;
@@ -15,7 +13,6 @@ fn url_registration_clones_once_and_supports_workspaces() {
         repo["path"].as_str().unwrap(),
         fixture.repo.to_str().unwrap()
     );
-    // Clones live at `~/shoal/<repo>/.checkout` beside that repository's workspaces.
     let clone = Path::new(repo["path"].as_str().unwrap());
     let directory = clone.parent().unwrap();
     assert_eq!(clone.file_name().unwrap(), ".checkout");
@@ -32,7 +29,6 @@ fn url_registration_clones_once_and_supports_workspaces() {
     );
     fixture.ok(&["rm", "--wait", &fixture.id("cloned")]);
     assert!(clone.is_dir());
-    // No workspace name can collide with the clone's directory.
     let named = fixture.ok(&["create", &url, "--branch", "checkout"]);
     assert_eq!(named["path"], directory.join("checkout").to_str().unwrap());
 }
@@ -73,7 +69,6 @@ fn displayed_repository_name_resolves_old_uuid_clones_and_rejects_ambiguity() {
     for repo in &clones {
         assert!(Path::new(repo["path"].as_str().unwrap()).exists());
     }
-    // An explicit name wins over a colliding inferred name.
     fixture.ok(&[
         "repo",
         "rename",
@@ -83,7 +78,6 @@ fn displayed_repository_name_resolves_old_uuid_clones_and_rejects_ambiguity() {
     fixture.ok(&["repo", "rm", "saldoir-server", "--yes"]);
     assert!(!Path::new(clones[1]["path"].as_str().unwrap()).exists());
     assert!(Path::new(clones[0]["path"].as_str().unwrap()).exists());
-    // The remaining inferred name now resolves, deleting its workspace too.
     fixture.ok(&["repo", "rm", "saldoir-server", "--yes"]);
     assert!(!Path::new(clones[0]["path"].as_str().unwrap()).exists());
     assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
@@ -167,7 +161,6 @@ fn repository_selectors_preserve_names_and_reject_colliding_registered_paths() {
         assert!(error.contains(other["id"].as_str().unwrap()), "{error}");
     }
     fixture.ok(&["repo", "rename", other["id"].as_str().unwrap(), "different"]);
-    // A relative path remains usable when its spelling is not a repository name.
     let output = command(&["repo", "config", "./saldoir-server"]);
     assert!(
         output.status.success(),
@@ -179,8 +172,6 @@ fn repository_selectors_preserve_names_and_reject_colliding_registered_paths() {
         config["path"],
         fixture.ok(&["repo", "config", other["id"].as_str().unwrap()])["path"]
     );
-    // Replace the second registration with an unrelated directory to exercise
-    // removal by the displayed name.
     fixture.ok(&["repo", "rm", other["id"].as_str().unwrap(), "--yes"]);
     fs::create_dir(&unrelated).unwrap();
     fs::write(unrelated.join("precious"), "keep me\n").unwrap();
@@ -239,7 +230,6 @@ fn local_repository_without_remotes_registers_in_place_and_creates_workspaces() 
         ),
         git(&fixture.repo, &["rev-parse", "main"])
     );
-    // In-place checkouts stay put; only their workspaces gather under `~/shoal/<repo>`.
     assert_eq!(
         Path::new(workspace["path"].as_str().unwrap())
             .parent()
@@ -271,19 +261,16 @@ fn placed_checkouts_adopt_their_directory_but_never_another_checkout() {
         fixture.ok(&["repo", "add", path.to_str().unwrap()])
     };
     let shoal = fixture.root.path().join("shoal");
-    // `~/shoal/placed/main` keeps `~/shoal/placed` for its workspaces.
     let placed = init(&shoal.join("placed/main"));
     assert_eq!(
         placed["workspaces_dir"],
         fixture.shoal_dir().join("placed").to_str().unwrap()
     );
-    // A checkout directly under the root is not a repository directory...
     let outer = init(&shoal.join("outer"));
     assert_ne!(
         outer["workspaces_dir"],
         fixture.shoal_dir().to_str().unwrap()
     );
-    // ...and a checkout nested in it must not put its workspaces inside `outer`.
     let inner = init(&shoal.join("outer/inner"));
     let inner_dir = Path::new(inner["workspaces_dir"].as_str().unwrap());
     assert_ne!(inner_dir, fixture.shoal_dir().join("outer"));
@@ -301,8 +288,6 @@ fn root_directory_inside_state_or_a_checkout_is_refused() {
     fs::create_dir(&outer).unwrap();
     git(&outer, &["init", "-b", "main"]);
     let outer = outer.display().to_string();
-    // A root inside the state directory or a registered checkout refuses every
-    // registration; one inside the checkout being registered refuses that one.
     for (root, sources) in [
         ("~/state/worktrees", vec![&url, &outer]),
         ("~/missing/../state/worktrees", vec![&url, &outer]),
@@ -323,7 +308,6 @@ fn root_directory_inside_state_or_a_checkout_is_refused() {
         assert!(!fixture.root.path().join("missing").exists());
         assert_eq!(fixture.ok(&["repo", "ls"]).as_array().unwrap().len(), 1);
     }
-    // The already placed repository still creates workspaces in its own directory.
     let workspace = fixture.add("still-works");
     assert!(Path::new(workspace["path"].as_str().unwrap()).starts_with(fixture.shoal_dir()));
 }
@@ -366,7 +350,6 @@ fn migrate_moves_workspaces_into_a_saved_root() {
     let old = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     let root = fs::canonicalize(fixture.root.path()).unwrap().join("moved");
 
-    // A process inside is refused even when confirmed.
     let mut inside = Command::new("sleep")
         .arg("60")
         .current_dir(&old)
@@ -395,7 +378,6 @@ fn migrate_moves_workspaces_into_a_saved_root() {
         "{config}"
     );
 
-    // The moved workspace still runs commands, and new ones go to the new root.
     let path = directory.join(old.file_name().unwrap());
     let output = fixture.run(&[
         "run",
@@ -420,8 +402,6 @@ fn migrate_moves_workspaces_into_a_saved_root() {
     );
 }
 
-/// Migrating stops the agents running in the moving repositories, then
-/// restores them in their workspaces' new paths, which it trusts for them.
 #[test]
 fn migrate_stops_running_agents_and_resumes_them_after_the_move() {
     let fixture = Fixture::with_config(Some(
@@ -448,7 +428,6 @@ fn migrate_stops_running_agents_and_resumes_them_after_the_move() {
         .spawn()
         .unwrap();
     wait_until("agent started", || old.join("started").exists());
-    // A workspace running only a command keeps it for `shoal resume`.
     let building = fixture.add("building");
     let building = PathBuf::from(building["path"].as_str().unwrap());
     let command = fixture
@@ -474,7 +453,6 @@ fn migrate_stops_running_agents_and_resumes_them_after_the_move() {
         "{trusted}"
     );
 
-    // Without confirmation nothing stops.
     assert!(!fixture.run(&["repo", "move", "~/moved"]).status.success());
     let running = fixture.ok(&["status", &fixture.id("moving")]);
     assert!(
@@ -499,7 +477,6 @@ fn migrate_stops_running_agents_and_resumes_them_after_the_move() {
         .join("moving");
     assert!(!old.exists());
     wait_until("agent restored", || path.join("restored").exists());
-    // Trusting the repository directory trusts the workspaces in it.
     let trusted: Value =
         serde_json::from_str(&fs::read_to_string(&claude_config).unwrap()).unwrap();
     let directory = path.parent().unwrap().to_str().unwrap();
@@ -544,7 +521,6 @@ fn clone_directories_use_repo_names_and_suffix_occupied_or_recorded_paths() {
         assert_eq!(fixture.ok(&["repo", "add", &url]), repo);
         repos.push(repo);
         if index == 0 {
-            // A lost directory must retain its path reservation in Shoal's registry.
             fs::remove_dir_all(repos[0]["workspaces_dir"].as_str().unwrap()).unwrap();
         }
     }
@@ -669,7 +645,6 @@ fn repository_clone_path_overrides_default_and_resolves_in_callers_directory() {
     let repo: Value = serde_json::from_slice(&output.stdout).unwrap();
     let expected = fs::canonicalize(fixture.root.path().join(relative)).unwrap();
     assert_eq!(repo["path"], expected.to_str().unwrap());
-    // The repository directory is still reserved for its workspaces.
     let directory = Path::new(repo["workspaces_dir"].as_str().unwrap());
     assert_eq!(
         directory.parent().unwrap(),
@@ -758,7 +733,6 @@ fn registration_reuses_repositories_by_origin_across_paths_and_url_forms() {
     assert_eq!(fixture.ok(&["repo", "add", ssh_url]), original);
     assert_eq!(fixture.ok(&["repo", "add", url]), original);
     assert_eq!(fixture.ok(&["repo", "ls"]).as_array().unwrap().len(), 1);
-    // This remote tests identity matching only; explicitly use local history.
     fixture.ok(&["create", ssh_url, "--branch", "alias", "--base", "HEAD"]);
     fixture.ok(&["rm", "--wait", &fixture.id("alias")]);
 }
@@ -916,7 +890,6 @@ fn repository_removal_deletes_local_checkout_workspaces_and_leases_and_stops_com
         let left = kept(kind);
         assert!(left.is_empty(), "{kind}: {left:?}");
     }
-    // Only the global pool's definition outlives the repository.
     let pools = kept("resource_pools");
     let scopes: Vec<&str> = (pools.iter())
         .map(|(_, pool)| pool["scope"].as_str().unwrap())
@@ -1126,7 +1099,6 @@ fn repository_removal_serializes_with_workspace_creation() {
     }
     assert!(fixture.ok(&["repo", "ls"]).as_array().unwrap().is_empty());
     assert!(fixture.ok(&["list"]).as_array().unwrap().is_empty());
-    // The emptied repository directory goes with the registration.
     assert!(!Path::new(repo["workspaces_dir"].as_str().unwrap()).exists());
     assert!(!fixture.repo.exists());
 }
@@ -1214,12 +1186,9 @@ fn repository_setup_starts_a_setup_agent_on_the_setup_branch() {
     let output = setup();
     assert!(output.status.success(), "{}", printed(&output));
 
-    // The agent works in a workspace on the setup branch, in setup mode.
     let workspace = &fixture.ok(&["status", &fixture.id("shoal-setup")])["workspace"];
     assert_eq!(workspace["branch"], "shoal-setup", "{workspace}");
     assert_eq!(workspace["mode"], "setup", "{workspace}");
-    // It is told where the local config goes, which lies in the
-    // repository directory it may work in.
     let local_config = PathBuf::from(
         fixture.ok(&["repo", "config", repo])["path"]
             .as_str()
@@ -1236,15 +1205,11 @@ fn repository_setup_starts_a_setup_agent_on_the_setup_branch() {
     let config = directory.join("config.toml");
     assert!(prompt.contains(config.to_str().unwrap()), "{prompt}");
 
-    // A later setup reopens the same workspace.
     let output = setup();
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
 }
 
-/// Without a terminal, the daemon starts the setup agent from the launch
-/// the setup sends, in setup mode on its subject, and its start records
-/// the launch's source.
 #[test]
 fn repository_setup_without_a_terminal_launches_its_agent_through_the_daemon() {
     let fixture = Fixture::new();
@@ -1277,8 +1242,6 @@ fn repository_setup_without_a_terminal_launches_its_agent_through_the_daemon() {
     setup();
     let workspace = &fixture.ok(&["status", &fixture.id("shoal-setup")])["workspace"];
     assert_eq!(workspace["mode"], "setup", "{workspace}");
-    // A later setup starts the agent of the same workspace on its subject,
-    // once the first has exited.
     wait_until("the setup agent exit", || {
         (journal(&fixture).iter()).any(|event| event["kind"] == "agent_exited")
     });
@@ -1324,7 +1287,6 @@ fn repository_setup_starts_its_agent_past_max_heavy_agents() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    // The setup agent ran instead of waiting for the first agent's slot.
     assert!(!chat_args(&fixture).is_empty());
     assert_eq!(
         support::queued_entries(fixture.ok(&["queue"])),
@@ -1339,7 +1301,6 @@ fn repository_setup_starts_its_agent_past_max_heavy_agents() {
 fn repository_setup_refuses_named_arguments_before_any_picker() {
     let fixture = Fixture::new();
     let repo = fixture.repo.to_str().unwrap();
-    // Outside the checkout, an omitted repository is picked, too.
     for args in [
         &["repo", "setup", "missing-repository"][..],
         &["repo", "setup", repo, "--agent", "missing-agent"],
@@ -1365,12 +1326,9 @@ fn a_repository_that_keeps_its_refs_in_a_reftable_takes_workspaces() {
     assert_eq!(status["workspace"]["branch"], "topic");
     fixture.ok(&["rm", "--wait", &fixture.id("topic"), "--yes"]);
     assert!(!path.exists());
-    // Removal keeps the branch, whose commit the default branch lacks.
     assert_eq!(git(&repo, &["rev-parse", "refs/heads/topic"]), head);
 }
 
-/// Without `agent.default` or a terminal to pick one, a repository's setup
-/// is refused rather than ending as if a picker were cancelled.
 #[test]
 fn repository_setup_without_an_agent_or_terminal_is_refused() {
     let fixture = Fixture::new();
