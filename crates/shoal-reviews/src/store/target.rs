@@ -1,22 +1,13 @@
-//! A review's target as its row keeps it.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::BranchName;
-use shoal_store::records::Json;
 
 use crate::{forge::items::reference::ItemRef, reviews::ReviewTarget};
 
-shoal_store::stored_record! {
-    /// What a review's row keeps of its target.
-    pub TargetRecord(Stored) in reviews.target;
-    schema = crate::SCHEMA;
-    samples = tests::targets();
-}
-
-/// What the `target` column holds of a [`ReviewTarget`].
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+/// What a review's record keeps of its [`ReviewTarget`].
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Stored {
+pub(crate) enum Stored {
     Workspace,
     Pr {
         url: ItemRef,
@@ -26,9 +17,9 @@ pub enum Stored {
     },
 }
 
-/// The `target` column of `target`.
-pub(super) fn column(target: &ReviewTarget) -> Json<TargetRecord> {
-    Json::new(match target.clone() {
+/// What a review's record keeps of `target`.
+pub(super) fn stored(target: &ReviewTarget) -> Stored {
+    match target.clone() {
         ReviewTarget::Workspace => Stored::Workspace,
         ReviewTarget::Pr {
             url,
@@ -41,12 +32,12 @@ pub(super) fn column(target: &ReviewTarget) -> Json<TargetRecord> {
             base,
             post,
         },
-    })
+    }
 }
 
-/// The target the `target` column holds.
-pub(super) fn read(target: Json<TargetRecord>) -> ReviewTarget {
-    match target.into_inner() {
+/// The target a review's record keeps as `stored`.
+pub(super) fn read(stored: &Stored) -> ReviewTarget {
+    match stored.clone() {
         Stored::Workspace => ReviewTarget::Workspace,
         Stored::Pr {
             url,

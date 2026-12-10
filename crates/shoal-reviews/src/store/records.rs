@@ -1,33 +1,105 @@
-//! What a review's row keeps as JSON beside its target: what posting the
-//! review to its PR did, and the rest of the review that no column holds.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::CommitId;
-use shoal_store::records::Json;
+use shoal_store::Key;
+use shoal_store::kinds::{Index, Lifecycle, OnRemove, Reference};
 
-use crate::reviews::{CommitPart, Posted, ReviewId};
+use super::{OpenerKind, target::Stored as StoredTarget};
+use crate::agent::Agent;
+use crate::reviews::{CommitPart, Posted, ReviewId, ReviewState, Verdict};
 
 shoal_store::stored_record! {
-    /// A review's commits, times, summary and canceller, beside its
-    /// workspace, opener, lifecycle and verdict.
-    pub(crate) ReviewRecord(StoredReview) in reviews.record;
+    /// A review of a workspace's work, which goes with the workspace: who
+    /// writes it, what it is of, where it stands and what it found.
+    pub(crate) ReviewKind(StoredReview) kind reviews {
+        const REFERENCES: &'static [Reference<StoredReview>] = &[Reference::table(
+            "workspace",
+            ("workspaces", "id"),
+            |review| Some(Key::new(review.workspace_id.as_str())),
+            OnRemove::Cascade,
+        )];
+        const UNIQUE: &'static [Index<StoredReview>] = &[PENDING_OF_WRITER];
+        const INDEXES: &'static [Index<StoredReview>] = &[BY_WORKSPACE, BY_OPENER];
+        const LIFECYCLE: Option<Lifecycle<StoredReview>> = Some(Lifecycle {
+            field: "state",
+            state: |review| review.state.as_str(),
+            moves: &[
+                (ReviewState::Pending.as_str(), ReviewState::Finished.as_str()),
+                (ReviewState::Pending.as_str(), ReviewState::Cancelled.as_str()),
+            ],
+        });
+
+        fn key(review: &StoredReview) -> Key {
+            review_key(review.id)
+        }
+
+        fn space(review: &StoredReview) -> Option<SpaceId> {
+            Some(review.workspace_id.clone())
+        }
+    }
     schema = crate::SCHEMA;
+    writer = ReviewWriter;
     samples = tests::reviews();
 }
 
-shoal_store::stored_record! {
-    /// What posting a review to its PR did, as the review's row keeps it.
-    pub PostedRecord(StoredPosted) in reviews.posted;
-    schema = crate::SCHEMA;
-    samples = tests::posted();
+/// The pending review each writer other than a reviewer writes of a
+/// workspace, of which there is one at most.
+const PENDING_OF_WRITER: Index<StoredReview> = Index {
+    name: "pending_of_writer",
+    key: |review| {
+        let written = review.opener != OpenerKind::Reviewer;
+        (written && review.state == ReviewState::Pending).then(|| {
+            let parts = [
+                review.workspace_id.as_str(),
+                review.opener.as_str(),
+                review.opener_id.as_str(),
+            ];
+            Key::of(&parts)
+        })
+    },
+};
+
+/// The reviews of each workspace.
+pub(super) const BY_WORKSPACE: Index<StoredReview> = Index {
+    name: "by_workspace",
+    key: |review| Some(Key::new(review.workspace_id.as_str())),
+};
+
+/// The reviews each writer writes.
+pub(super) const BY_OPENER: Index<StoredReview> = Index {
+    name: "by_opener",
+    key: |review| Some(opener_key(review.opener, &review.opener_id)),
+};
+
+pub(super) fn review_key(id: ReviewId) -> Key {
+    Key::new(id.to_string())
+}
+
+pub(super) fn opener_key(opener: OpenerKind, id: &SpaceId) -> Key {
+    Key::of(&[opener.as_str(), id.as_str()])
 }
 
 /// What a review's record keeps.
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredReview {
+    pub id: ReviewId,
+    pub workspace_id: SpaceId,
+    pub target: StoredTarget,
+    /// Who writes it, and the space that does, space 0 for the user.
+    pub opener: OpenerKind,
+    pub opener_id: SpaceId,
+    /// The reviewer's agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<Agent>,
+    pub state: ReviewState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<Verdict>,
+    /// What posting it to its PR did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posted: Option<StoredPosted>,
     pub created_at: UnixTime,
     /// The commit it covers, and the one that commit is compared with: a
     /// reviewer's from its request, a written one's from its submit.
@@ -59,7 +131,7 @@ pub(crate) struct StoredReview {
 }
 
 /// What a review's record keeps of a [`CommitPart`].
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredPart {
     pub series: CommitId,
@@ -104,9 +176,24 @@ fn is_zero(count: &usize) -> bool {
 }
 
 impl StoredReview {
-    /// The record of a review created at `now`.
-    pub(crate) fn new(now: UnixTime) -> Self {
+    /// The record of the new pending review `id` of `target` of the
+    /// workspace `workspace_id`, which `opener` writes, created at `now`.
+    pub(crate) fn new(
+        id: ReviewId,
+        (workspace_id, target): (&SpaceId, StoredTarget),
+        (opener, opener_id, agent): (OpenerKind, SpaceId, Option<Agent>),
+        now: UnixTime,
+    ) -> Self {
         Self {
+            id,
+            workspace_id: workspace_id.clone(),
+            target,
+            opener,
+            opener_id,
+            agent,
+            state: ReviewState::Pending,
+            verdict: None,
+            posted: None,
             created_at: now,
             head: None,
             base: None,
@@ -120,25 +207,25 @@ impl StoredReview {
     }
 }
 
-/// What a review's row keeps of a [`Posted`].
-#[derive(Serialize, Deserialize, JsonSchema)]
+/// What a review's record keeps of a [`Posted`].
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "posted", rename_all = "snake_case", deny_unknown_fields)]
 pub enum StoredPosted {
     Posted { url: String },
     Failed { error: String },
 }
 
-/// The column of what posting a review did.
-pub(super) fn posted_column(posted: &Posted) -> Json<PostedRecord> {
-    Json::new(match posted.clone() {
+/// What a review's record keeps of `posted`.
+pub(super) fn stored_posted(posted: &Posted) -> StoredPosted {
+    match posted.clone() {
         Posted::Posted { url } => StoredPosted::Posted { url },
         Posted::Failed { error } => StoredPosted::Failed { error },
-    })
+    }
 }
 
-/// What posting a review did, as its column keeps it.
-pub(super) fn read_posted(stored: Json<PostedRecord>) -> Posted {
-    match stored.into_inner() {
+/// What posting a review did, as its record keeps it.
+pub(super) fn read_posted(stored: &StoredPosted) -> Posted {
+    match stored.clone() {
         StoredPosted::Posted { url } => Posted::Posted { url },
         StoredPosted::Failed { error } => Posted::Failed { error },
     }

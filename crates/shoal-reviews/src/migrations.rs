@@ -5,17 +5,20 @@
 use shoal_store::schema::{FieldEdit, Migration, Schema, Step};
 
 use crate::influences::InfluencesKind;
+use crate::store::{records::ReviewKind, reopens::ReopenKind};
+
+mod records;
 
 /// The reviews' schema.
 pub static SCHEMA: Schema = Schema {
     name: "reviews",
     package: "crates/shoal-reviews",
-    version: 8,
+    version: 9,
     floor: 4,
     migrations: MIGRATIONS,
     rebuilds: &[5, 6],
     generated: include_str!("migrations/schema.sql"),
-    kinds: &[InfluencesKind::INFO],
+    kinds: &[InfluencesKind::INFO, ReviewKind::INFO, ReopenKind::INFO],
     table_references: &[],
 };
 
@@ -35,6 +38,11 @@ const MIGRATIONS: &[Migration] = &[
     ),
     (7, include_str!("migrations/0007_gate_schema.sql"), None),
     (8, include_str!("migrations/0008_series_reviews.sql"), None),
+    (
+        9,
+        include_str!("migrations/0009_reviews_in_records.sql"),
+        Some(Step::Before(records::move_reviews)),
+    ),
 ];
 
 #[cfg(test)]

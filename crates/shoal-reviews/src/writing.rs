@@ -20,19 +20,13 @@ impl Reviews {
     /// The pending review the reviewer in the space `space` writes, which
     /// its findings, reopens and submit go to.
     pub async fn reviewing(&self, space: &SpaceId) -> Result<Option<ReviewId>> {
-        let space = space.clone();
-        self.store
-            .read(move |db| store::reviewing(db, &space))
-            .await
+        Ok(store::reviewing(&self.store.state(), space))
     }
 
     /// Refuse while a reviewer writes a pending review of one of `spaces`,
     /// or one of them is a reviewer writing one.
     pub async fn ensure_no_review_written(&self, spaces: &[SpaceId]) -> Result<()> {
-        let spaces = spaces.to_vec();
-        let written = (self.store)
-            .read(move |db| store::written_by_reviewers(db, &spaces))
-            .await?;
+        let written = store::written_by_reviewers(&self.store.state(), spaces);
         match written {
             None => Ok(()),
             Some(id) => anyhow::bail!(
@@ -72,7 +66,7 @@ impl Reviews {
         let thread = self
             .store
             .write(move |tx| {
-                ensure_pending(store::state(tx, id)?, id)?;
+                ensure_pending(store::state(&tx.state(), id), id)?;
                 let finding = FindingThread {
                     review: id,
                     reviewer: &reviewer,
@@ -118,7 +112,7 @@ impl Reviews {
         let thread = self
             .store
             .write(move |tx| {
-                ensure_pending(store::state(tx, id)?, id)?;
+                ensure_pending(store::state(&tx.state(), id), id)?;
                 let Some(thread) =
                     records
                         .threads()
@@ -131,7 +125,7 @@ impl Reviews {
                     "say why the problem of finding {number} remains",
                     number = number.thread()
                 );
-                store::reopens::hold(tx, id, thread, &reason)?;
+                store::reopens::hold(tx, id, thread, &reason);
                 Ok(records
                     .threads()
                     .threads(&tx.read(), &[thread])?
@@ -175,7 +169,7 @@ impl Reviews {
                 };
                 let moved = store::submit(tx, &*records, id, &workspace, &submitted, now)?;
                 store::ensure_moved(id, moved)?;
-                store::ends_request(tx, id)
+                Ok(store::ends_request(&tx.state(), id))
             })
             .await?;
         daemon

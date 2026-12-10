@@ -164,12 +164,11 @@ impl Reviews {
             .reviewed
             .as_ref()
             .map(|workspace| workspace.id.clone());
-        self.store
-            .read(move |db| match &reviewed {
-                Some(workspace) => store::by_reviewers(db, workspace),
-                None => store::by_top_level_reviewers(db),
-            })
-            .await
+        let state = self.store.state();
+        Ok(match &reviewed {
+            Some(workspace) => store::by_reviewers(&state, workspace),
+            None => store::by_top_level_reviewers(&state),
+        })
     }
 
     /// Wake the reviewer in `space`, which runs `agent`, for a review of
@@ -243,7 +242,7 @@ impl Reviews {
                 model: model.clone(),
             }));
         }
-        let untold = self.store.read(move |db| store::untold(db, id)).await?;
+        let untold = store::untold(&self.store.state(), id);
         if untold {
             (daemon.reviewer_spaces())
                 .move_reviewer(&space.id, &subject.head)
@@ -262,7 +261,7 @@ impl Reviews {
         space: &SpaceId,
         task: String,
     ) -> Result<()> {
-        let state = self.store.read(move |db| store::state(db, id)).await?;
+        let state = store::state(&self.store.state(), id);
         if state != Some(ReviewState::Pending) {
             return Ok(());
         }
@@ -271,7 +270,10 @@ impl Reviews {
             .message(space, AlertKind::Message, task)
             .await?;
         (self.store)
-            .write(move |tx| store::set_untold(tx, id, false))
+            .write(move |tx| {
+                store::set_untold(tx, id, false);
+                Ok(())
+            })
             .await
     }
 
@@ -325,7 +327,7 @@ impl Reviews {
         let workspaces = match (&subject.reviewed, subject.top_level_pull()) {
             (Some(workspace), _) => vec![workspace.id.clone()],
             (None, Some(pull)) => {
-                let rows = self.store.read(store::by_top_level_reviewers).await?;
+                let rows = store::by_top_level_reviewers(&self.store.state());
                 select::reviewers_of_pull(&rows, pull)
             }
             (None, None) => vec![space.id.clone()],
@@ -374,7 +376,7 @@ impl Reviews {
                         store::request_series(tx, &reviewed, &target, asked, (commits, parts), now)?
                     }
                 };
-                store::set_untold(tx, id, untold)?;
+                store::set_untold(tx, id, untold);
                 Ok(id)
             })
             .await

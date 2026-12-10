@@ -1,6 +1,5 @@
-//! Who opens a review, as its row keeps it: a reviewer, with the space it
-//! runs in and its agent, the user, or a space that writes it.
-use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 
 use crate::agent::Agent;
@@ -42,8 +41,9 @@ impl Opener<'_> {
     }
 }
 
-/// The `opener` column: who writes a review.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Who writes a review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum OpenerKind {
     Reviewer,
     User,
@@ -51,30 +51,11 @@ pub(crate) enum OpenerKind {
 }
 
 impl OpenerKind {
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Reviewer => "reviewer",
             Self::User => "user",
             Self::Space => "space",
-        }
-    }
-}
-
-impl ToSql for OpenerKind {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::from(self.as_str()))
-    }
-}
-
-impl FromSql for OpenerKind {
-    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        match value.as_str()? {
-            "reviewer" => Ok(Self::Reviewer),
-            "user" => Ok(Self::User),
-            "space" => Ok(Self::Space),
-            other => Err(FromSqlError::Other(
-                format!("{other:?} is no review's opener").into(),
-            )),
         }
     }
 }

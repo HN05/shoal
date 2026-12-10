@@ -50,10 +50,6 @@ shoal-repositories = [
     "repositories",
     "repository_operations",
 ]
-shoal-reviews = [
-    "review_reopens",
-    "reviews",
-]
 shoal-runner = [
     "ci_jobs",
 ]

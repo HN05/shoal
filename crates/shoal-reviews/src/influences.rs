@@ -71,15 +71,14 @@ impl Reviews {
         if !caller.influences_reviewers() || caller.space_id == *id {
             return Ok(());
         }
-        let reviewer = id.clone();
-        if !(self.store.read(move |db| store::is_reviewer(db, &reviewer))).await? {
+        if !store::is_reviewer(&self.store.state(), id) {
             return Ok(());
         }
         let (reviewer, by, at) = (id.clone(), caller.space_id.clone(), UnixTime::now());
         let records = self.records.clone();
         self.store
             .write(move |tx| {
-                let pending = store::all_reviewing(tx, &reviewer)?;
+                let pending = store::all_reviewing(&tx.state(), &reviewer);
                 let finished = store::finished_by(&tx.read(), &*records, &reviewer)?;
                 let influence = StoredInfluence {
                     kind,
@@ -115,7 +114,7 @@ impl Reviews {
             ),
             None => None,
         };
-        let reviewers = self.store.read(|db| store::reviewer_spaces(db)).await?;
+        let reviewers = store::reviewer_spaces(&self.store.state());
         for reviewer in reviewers {
             if reached(daemon, caller, &reviewer, repository.as_ref()).await {
                 (self.record_influence_on(caller, &reviewer, InfluenceKind::Message)).await?;
@@ -166,11 +165,12 @@ impl Reviews {
     pub async fn vouch(&self, daemon: &dyn Daemon, id: ReviewId, undo: bool) -> Result<Review> {
         self.store
             .write(move |tx| {
-                let reviewer = store::reviewer(tx, id)?.with_context(|| {
+                let reviewer = store::reviewer(&tx.state(), id).with_context(|| {
                     format!("review {id} has no reviewer that anyone could influence")
                 })?;
                 let count = during(of_reviewer(&tx.state(), &reviewer), id).count();
-                store::set_vouched(tx, id, if undo { 0 } else { count })
+                store::set_vouched(tx, id, if undo { 0 } else { count });
+                Ok(())
             })
             .await?;
         self.review(daemon, id).await

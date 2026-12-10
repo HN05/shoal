@@ -66,7 +66,7 @@ fn submit_with(
     }
     for reopen in reopened {
         if let Some(thread) = records.fixed_finding(&tx.read(), &workspace, reopen.thread)? {
-            reopens::hold(tx, id, thread, &reopen.reason)?;
+            reopens::hold(tx, id, thread, &reopen.reason);
         }
     }
     let submitted = Submitted {
@@ -172,16 +172,14 @@ async fn removing_the_workspace_deletes_its_reviews() {
             let submitted = submit_with(tx, &records, second, (0, vec![reopened]))?;
             assert_eq!(submitted, Transition::Moved);
             tx.execute("DELETE FROM spaces WHERE id='work'", [])?;
-            let left: i64 = tx.query_row(
-                "SELECT (SELECT COUNT(*) FROM reviews)+(SELECT COUNT(*) FROM review_reopens)",
-                [],
-                |row| row.get(0),
-            )?;
-            assert_eq!(left, 0);
             Ok(())
         })
         .await
         .unwrap();
+    let state = store.state();
+    let left =
+        state.all::<records::ReviewKind>().count() + state.all::<reopens::ReopenKind>().count();
+    assert_eq!(left, 0);
 }
 
 #[tokio::test]
@@ -225,7 +223,7 @@ async fn a_reviewer_writes_one_review_at_a_time_and_the_newest_shows_while_it_do
         .write(|tx| {
             let records = records();
             let first = requested(tx, &ReviewTarget::Workspace, "one")?;
-            assert_eq!(reviewing(tx, &"reviewer".into())?, Some(first));
+            assert_eq!(reviewing(&tx.state(), &"reviewer".into()), Some(first));
             // A second request while it writes is refused in its write.
             let refused = requested(tx, &ReviewTarget::Workspace, "other").unwrap_err();
             assert!(
@@ -237,9 +235,9 @@ async fn a_reviewer_writes_one_review_at_a_time_and_the_newest_shows_while_it_do
             assert_eq!((status.id, status.status.as_str()), (first, "reviewing"));
             let submitted = submit_with(tx, &records, first, (0, Vec::new()))?;
             assert_eq!(submitted, Transition::Moved);
-            assert_eq!(reviewing(tx, &"reviewer".into())?, None);
+            assert_eq!(reviewing(&tx.state(), &"reviewer".into()), None);
             let second = requested(tx, &ReviewTarget::Workspace, "two")?;
-            let rows = by_reviewers(&tx.read(), &SpaceId::from("work"))?;
+            let rows = by_reviewers(&tx.state(), &SpaceId::from("work"));
             let rows: Vec<_> = (rows.iter())
                 .map(|row| (row.id, row.state, row.head.clone()))
                 .collect();
@@ -266,18 +264,24 @@ async fn a_review_a_reviewer_writes_holds_back_its_spaces_until_told_and_ended()
             let id = requested(tx, &ReviewTarget::Workspace, "one")?;
             // The reviewed workspace and the reviewer both hold it.
             for space in ["work", "reviewer"] {
-                let written = written_by_reviewers(tx, &[SpaceId::from(space)])?;
+                let written = written_by_reviewers(&tx.state(), &[SpaceId::from(space)]);
                 assert_eq!(written, Some(id), "{space}");
             }
-            assert_eq!(written_by_reviewers(tx, &[SpaceId::from("other")])?, None);
-            assert!(!untold(tx, id)?);
-            set_untold(tx, id, true)?;
-            assert!(untold(tx, id)?);
-            set_untold(tx, id, false)?;
-            assert!(!untold(tx, id)?);
+            assert_eq!(
+                written_by_reviewers(&tx.state(), &[SpaceId::from("other")]),
+                None
+            );
+            assert!(!untold(&tx.state(), id));
+            set_untold(tx, id, true);
+            assert!(untold(&tx.state(), id));
+            set_untold(tx, id, false);
+            assert!(!untold(&tx.state(), id));
             let submitted = submit_with(tx, &records, id, (0, Vec::new()))?;
             assert_eq!(submitted, Transition::Moved);
-            assert_eq!(written_by_reviewers(tx, &[SpaceId::from("work")])?, None);
+            assert_eq!(
+                written_by_reviewers(&tx.state(), &[SpaceId::from("work")]),
+                None
+            );
             Ok(())
         })
         .await
@@ -323,9 +327,9 @@ async fn a_series_records_a_review_of_each_commit_written_in_order_and_cancelled
             let records = records();
             let reviewer = SpaceId::from("reviewer");
             let lead = requested_series(tx, "s", &["one", "two", "three"])?;
-            let pending = all_reviewing(tx, &reviewer)?;
+            let pending = all_reviewing(&tx.state(), &reviewer);
             assert_eq!(pending.len(), 3);
-            assert_eq!(reviewing(tx, &reviewer)?, Some(lead));
+            assert_eq!(reviewing(&tx.state(), &reviewer), Some(lead));
             let second = load(&tx.read(), &records, pending[1])?.unwrap();
             let part = second.part.clone().unwrap();
             assert_eq!((part.lead, part.position, part.count), (lead, 2, 3));
@@ -336,19 +340,19 @@ async fn a_series_records_a_review_of_each_commit_written_in_order_and_cancelled
             // The reviewer writes the first, then the next.
             let submitted = submit_with(tx, &records, lead, (0, Vec::new()))?;
             assert_eq!(submitted, Transition::Moved);
-            assert_eq!(reviewing(tx, &reviewer)?, Some(pending[1]));
+            assert_eq!(reviewing(&tx.state(), &reviewer), Some(pending[1]));
             // A request while the series is written is refused.
             let refused = requested(tx, &ReviewTarget::Workspace, "other").unwrap_err();
             assert!(refused.to_string().contains("still writing"), "{refused}");
             // Only the transaction that leaves none pending ends the request.
-            assert!(!ends_request(tx, lead)?);
+            assert!(!ends_request(&tx.state(), lead));
             // A cancel of one cancels the rest of the series.
             let cancelled = cancel(tx, &records, pending[1], None, UnixTime::from_seconds(4))?;
             assert_eq!(cancelled, Transition::Moved);
-            assert!(ends_request(tx, pending[1])?);
-            assert_eq!(state(tx, pending[2])?, Some(ReviewState::Cancelled));
-            assert_eq!(state(tx, lead)?, Some(ReviewState::Finished));
-            assert_eq!(reviewing(tx, &reviewer)?, None);
+            assert!(ends_request(&tx.state(), pending[1]));
+            assert_eq!(state(&tx.state(), pending[2]), Some(ReviewState::Cancelled));
+            assert_eq!(state(&tx.state(), lead), Some(ReviewState::Finished));
+            assert_eq!(reviewing(&tx.state(), &reviewer), None);
             Ok(())
         })
         .await

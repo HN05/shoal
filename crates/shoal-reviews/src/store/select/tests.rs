@@ -23,7 +23,12 @@ fn pull(number: u32) -> ItemRef {
 fn record(head: Option<&str>) -> StoredReview {
     StoredReview {
         head: head.map(|head| head.parse().unwrap()),
-        ..StoredReview::new(UnixTime::from_seconds(1))
+        ..StoredReview::new(
+            ReviewId(1),
+            (&"work".into(), crate::store::target::Stored::Workspace),
+            (crate::store::OpenerKind::Reviewer, "reviewer".into(), None),
+            UnixTime::from_seconds(1),
+        )
     }
 }
 

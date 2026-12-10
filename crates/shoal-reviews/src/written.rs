@@ -56,7 +56,7 @@ impl Reviews {
         let reviews = self
             .store
             .read(move |tx| {
-                let ids = store::pending_by(tx, &writer)?;
+                let ids = store::pending_by(tx.state(), &writer);
                 (ids.into_iter())
                     .filter_map(|id| crate::store::load(tx, &*records, id).transpose())
                     .collect::<Result<Vec<_>>>()
@@ -170,10 +170,11 @@ impl Reviews {
         writer: &Writer,
     ) -> Result<Option<ReviewId>> {
         let workspace = daemon.spaces().workspace(selector).await?;
-        let writer = writer.clone();
-        (self.store)
-            .read(move |db| store::pending_of(db, &workspace.id, &writer))
-            .await
+        Ok(store::pending_of(
+            &self.store.state(),
+            &workspace.id,
+            writer,
+        ))
     }
 
     /// The pending review a reviewer writes of the workspace `selector`
@@ -184,9 +185,7 @@ impl Reviews {
         selector: &SpaceSelector,
     ) -> Result<Option<ReviewId>> {
         let workspace = daemon.spaces().workspace(selector).await?;
-        let rows = (self.store)
-            .read(move |db| crate::store::by_reviewers(db, &workspace.id))
-            .await?;
+        let rows = crate::store::by_reviewers(&self.store.state(), &workspace.id);
         crate::store::select::pending(&rows)
     }
 
@@ -210,7 +209,7 @@ impl Reviews {
             .write(move |tx| {
                 let cancelled = crate::store::cancel(tx, &*records, id, by.as_ref(), now)?;
                 crate::store::ensure_moved(id, cancelled)?;
-                crate::store::ends_request(tx, id)
+                Ok(crate::store::ends_request(&tx.state(), id))
             })
             .await?;
         let workspace = daemon
@@ -263,9 +262,10 @@ pub fn drop_pending_of_removed(
     records: &dyn Records,
     space: &SpaceId,
 ) -> Result<()> {
-    let mut pending = store::pending_by(tx, &Writer::Space(space.clone()))?;
-    pending.extend(crate::store::reviewing(tx, space)?);
-    pending.extend(store::pending_of_workspace(tx, space)?);
+    let state = tx.state();
+    let mut pending = store::pending_by(&state, &Writer::Space(space.clone()));
+    pending.extend(crate::store::reviewing(&state, space));
+    pending.extend(store::pending_of_workspace(&state, space));
     let now = UnixTime::now();
     for id in pending {
         // One that ended keeps what its end left of its threads.

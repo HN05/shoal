@@ -1,0 +1,126 @@
+[
+  {
+    "agent": "claude",
+    "created_at": 1,
+    "id": 1,
+    "opener": "reviewer",
+    "opener_id": "reviewer",
+    "state": "pending",
+    "target": {
+      "kind": "workspace"
+    },
+    "workspace_id": "work"
+  },
+  {
+    "agent": "claude",
+    "base": "f0e1d2c",
+    "created_at": 1,
+    "ended_at": 3,
+    "head": "a1b2c3d",
+    "id": 2,
+    "opener": "reviewer",
+    "opener_id": "reviewer",
+    "state": "finished",
+    "summary": "Two findings",
+    "target": {
+      "kind": "workspace"
+    },
+    "verdict": "comment",
+    "workspace_id": "work"
+  },
+  {
+    "cancelled_by": "work",
+    "created_at": 1,
+    "ended_at": 3,
+    "id": 3,
+    "opener": "space",
+    "opener_id": "parent",
+    "state": "cancelled",
+    "target": {
+      "kind": "workspace"
+    },
+    "workspace_id": "work"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1,
+    "id": 4,
+    "opener": "reviewer",
+    "opener_id": "waking",
+    "state": "pending",
+    "target": {
+      "kind": "workspace"
+    },
+    "untold": true,
+    "workspace_id": "work"
+  },
+  {
+    "agent": "claude",
+    "base": "f0e1d2c",
+    "created_at": 1,
+    "ended_at": 3,
+    "head": "a1b2c3d",
+    "id": 5,
+    "opener": "reviewer",
+    "opener_id": "reviewer",
+    "posted": {
+      "posted": "posted",
+      "url": "https://forge.example/team/repo/pulls/12#review-3"
+    },
+    "state": "finished",
+    "target": {
+      "base": "main",
+      "head": "topic",
+      "kind": "pr",
+      "post": true,
+      "url": "https://forge.example/team/repo/pulls/12"
+    },
+    "verdict": "approve",
+    "vouched": 2,
+    "workspace_id": "work"
+  },
+  {
+    "agent": "claude",
+    "base": "f0e1d2c",
+    "created_at": 1,
+    "head": "a1b2c3d",
+    "id": 6,
+    "opener": "reviewer",
+    "opener_id": "series",
+    "part": {
+      "base": "b0b1b2b",
+      "count": 3,
+      "lead": 4,
+      "patch_id": "9f8e7d",
+      "position": 2,
+      "series": "c3d4e5f",
+      "subject": "Read the series"
+    },
+    "state": "pending",
+    "target": {
+      "kind": "workspace"
+    },
+    "workspace_id": "work"
+  },
+  {
+    "created_at": 1,
+    "ended_at": 3,
+    "id": 7,
+    "opener": "user",
+    "opener_id": "00000000-0000-0000-0000-000000000000",
+    "posted": {
+      "error": "the forge refused the review",
+      "posted": "failed"
+    },
+    "state": "finished",
+    "target": {
+      "base": "main",
+      "head": "topic",
+      "kind": "pr",
+      "post": true,
+      "url": "https://forge.example/team/repo/pulls/12"
+    },
+    "verdict": "request_changes",
+    "workspace_id": "work"
+  }
+]

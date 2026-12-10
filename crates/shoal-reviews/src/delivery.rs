@@ -30,7 +30,7 @@ impl Reviews {
                     Some(part) => store::series_of(db, &*records, part.lead)?,
                     None => Vec::new(),
                 };
-                Ok((review, series, store::cancelled_by(db, id)?))
+                Ok((review, series, store::cancelled_by(db.state(), id)))
             })
             .await;
         let (review, series, cancelled_by) = match loaded {

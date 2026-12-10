@@ -38,7 +38,7 @@ impl Reviews {
         daemon: &dyn Daemon,
         url: &ItemRef,
     ) -> Result<Option<Workspace>> {
-        let rows = self.store.read(store::by_top_level_reviewers).await?;
+        let rows = store::by_top_level_reviewers(&self.store.state());
         let Some(row) = store::select::of_pull(&rows, url) else {
             return Ok(None);
         };

@@ -1,0 +1,303 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "OpenerKind": {
+      "enum": [
+        "reviewer",
+        "user",
+        "space"
+      ],
+      "type": "string"
+    },
+    "ReviewState": {
+      "enum": [
+        "pending",
+        "finished",
+        "cancelled"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "Stored": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "workspace",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "$ref": "#/$defs/BranchName"
+            },
+            "head": {
+              "$ref": "#/$defs/BranchName"
+            },
+            "kind": {
+              "const": "pr",
+              "type": "string"
+            },
+            "post": {
+              "type": "boolean"
+            },
+            "url": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "kind",
+            "url",
+            "head",
+            "base",
+            "post"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "StoredPart": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lead": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "patch_id": {
+          "type": "string"
+        },
+        "position": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "series": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "series",
+        "base",
+        "lead",
+        "position",
+        "count",
+        "subject",
+        "patch_id"
+      ],
+      "type": "object"
+    },
+    "StoredPosted": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "posted": {
+              "const": "posted",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "posted",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "posted": {
+              "const": "failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "posted",
+            "error"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "Verdict": {
+      "enum": [
+        "approve",
+        "comment",
+        "request_changes"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "agent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Agent"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "base": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CommitId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cancelled_by": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "head": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CommitId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "opener": {
+      "$ref": "#/$defs/OpenerKind"
+    },
+    "opener_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "part": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredPart"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "posted": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredPosted"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "$ref": "#/$defs/ReviewState"
+    },
+    "summary": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "target": {
+      "$ref": "#/$defs/Stored"
+    },
+    "untold": {
+      "type": "boolean"
+    },
+    "verdict": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Verdict"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "vouched": {
+      "format": "uint",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "id",
+    "workspace_id",
+    "target",
+    "opener",
+    "opener_id",
+    "state",
+    "created_at"
+  ],
+  "title": "StoredReview",
+  "type": "object"
+}

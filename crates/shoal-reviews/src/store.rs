@@ -1,13 +1,10 @@
-//! Review rows, each operation in the caller's connection or transaction.
 use anyhow::{Context as _, Result, anyhow};
-use rusqlite::{Connection, OptionalExtension, Row, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
-use shoal_store::records::Json;
 use shoal_store::transitions::Transition;
-use shoal_store::{Read, Write};
+use shoal_store::{Key, Read, State, Write};
 
-use records::{ReviewRecord, StoredPart, StoredReview};
+use records::{BY_OPENER, BY_WORKSPACE, ReviewKind, ReviewWriter, StoredPart, StoredReview};
 
 use crate::{
     agent::Agent,
@@ -23,21 +20,12 @@ use shoal_protocol::threads::ThreadSpace;
 use shoal_protocol::{space_names::SpaceName, time::UnixTime};
 
 mod opener;
-mod records;
+pub(crate) mod records;
 pub(crate) mod reopens;
 pub(crate) mod select;
-mod target;
+pub(crate) mod target;
 
 pub(crate) use opener::{Opener, OpenerKind};
-
-shoal_store::lifecycle! {
-    /// Where a review stands: pending while its reviewer or writer writes
-    /// it, until it is submitted or cancelled.
-    pub ReviewLifecycle(ReviewState) in reviews.state by id: ReviewId {
-        Pending => Finished, Cancelled;
-    }
-    schema = crate::SCHEMA;
-}
 
 /// Refuse the request whose move of review `id` found it `moved`
 /// elsewhere, naming the state it holds.
@@ -68,53 +56,44 @@ pub struct Commits<'a> {
 /// which `opener` writes; a reviewer's records the `commits` it reviews,
 /// and the `part` of a series they are.
 pub(crate) fn insert(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     workspace_id: &SpaceId,
     target: &ReviewTarget,
     opener: &Opener<'_>,
     (commits, part): (Option<Commits<'_>>, Option<StoredPart>),
     now: UnixTime,
 ) -> Result<ReviewId> {
-    let record = StoredReview {
+    let writer = ReviewWriter::new();
+    let id = ReviewId(shoal_store::kind_ids::next(tx, &writer));
+    let written_by = (opener.kind(), opener.space(), opener.agent().cloned());
+    let review = StoredReview {
         head: commits.as_ref().map(|commits| commits.head.clone()),
         base: commits.as_ref().map(|commits| commits.base.clone()),
         part,
-        ..StoredReview::new(now)
+        ..StoredReview::new(id, (workspace_id, target::stored(target)), written_by, now)
     };
-    db.execute(
-        "INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,state,record)
-            VALUES (?1,?2,?3,?4,?5,?6,?7)",
-        params![
-            workspace_id,
-            target::column(target),
-            opener.kind(),
-            opener.space(),
-            opener.agent(),
-            ReviewState::Pending,
-            Json::<ReviewRecord>::new(record)
-        ],
-    )?;
-    Ok(ReviewId(db.last_insert_rowid()))
+    tx.put(&writer, review);
+    Ok(id)
 }
 
 /// Record the review of `target` of the workspace `workspace_id` at
 /// `commits` that a request asks of the reviewer in the space `reviewer`,
 /// which runs `agent`, pending until the reviewer submits it.
 pub fn request(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     workspace_id: &SpaceId,
     target: &ReviewTarget,
     (reviewer, agent): (&SpaceId, &Agent),
     commits: Commits<'_>,
     now: UnixTime,
 ) -> Result<ReviewId> {
-    ensure_free(db, reviewer)?;
+    ensure_free(&tx.state(), reviewer)?;
     let opener = Opener::Reviewer {
         space: reviewer,
         agent,
     };
     insert(
-        db,
+        tx,
         workspace_id,
         target,
         &opener,
@@ -129,14 +108,14 @@ pub fn request(
 /// the series `series` gives the head and base of, each pending until the
 /// reviewer submits it. The first names the series, and is returned.
 pub fn request_series(
-    db: &Write<'_>,
+    tx: &Write<'_>,
     workspace_id: &SpaceId,
     target: &ReviewTarget,
     (reviewer, agent): (&SpaceId, &Agent),
     (series, commits): (Commits<'_>, &[SeriesCommit]),
     now: UnixTime,
 ) -> Result<ReviewId> {
-    ensure_free(db, reviewer)?;
+    ensure_free(&tx.state(), reviewer)?;
     let opener = Opener::Reviewer {
         space: reviewer,
         agent,
@@ -158,7 +137,7 @@ pub fn request_series(
             base: &commit.parent,
         };
         let id = insert(
-            db,
+            tx,
             workspace_id,
             target,
             &opener,
@@ -167,11 +146,11 @@ pub fn request_series(
         )?;
         if lead.is_none() {
             lead = Some(id);
-            change_record(db, id, |record| {
+            change_record(tx, id, |record| {
                 if let Some(part) = &mut record.part {
                     part.lead = id;
                 }
-            })?;
+            });
         }
     }
     lead.context("a series to review has commits")
@@ -181,8 +160,8 @@ pub fn request_series(
 /// writes another review. Checked in the write that records the request,
 /// so of two requests at once the second is refused before its reviewer's
 /// checkout moves.
-fn ensure_free(db: &Connection, reviewer: &SpaceId) -> Result<()> {
-    if let Some(review) = reviewing(db, reviewer)? {
+fn ensure_free(state: &State, reviewer: &SpaceId) -> Result<()> {
+    if let Some(review) = reviewing(state, reviewer) {
         anyhow::bail!(
             "its reviewer is still writing review {review}; wait for it, or cancel it with \
              shoal review cancel {review}"
@@ -191,45 +170,92 @@ fn ensure_free(db: &Connection, reviewer: &SpaceId) -> Result<()> {
     Ok(())
 }
 
+/// The review `id`, none once it is gone.
+fn stored(state: &State, id: ReviewId) -> Option<&StoredReview> {
+    state.get::<ReviewKind>(&records::review_key(id))
+}
+
+/// The reviews of the workspace `workspace`.
+fn of_workspace<'s>(
+    state: &'s State,
+    workspace: &SpaceId,
+) -> impl Iterator<Item = &'s StoredReview> {
+    state.find::<ReviewKind>(&BY_WORKSPACE, &Key::new(workspace.as_str()))
+}
+
+/// The reviews `opener` in the space `id` writes.
+fn written_by<'s>(
+    state: &'s State,
+    opener: OpenerKind,
+    id: &SpaceId,
+) -> impl Iterator<Item = &'s StoredReview> {
+    state.find::<ReviewKind>(&BY_OPENER, &records::opener_key(opener, id))
+}
+
+/// The IDs of `reviews`, oldest first.
+fn oldest_first<'s>(reviews: impl Iterator<Item = &'s StoredReview>) -> Vec<ReviewId> {
+    let mut ids: Vec<ReviewId> = reviews.map(|review| review.id).collect();
+    ids.sort();
+    ids
+}
+
 /// A pending review that a reviewer writes of one of `spaces`, or that one
 /// of them writes as a reviewer.
-pub fn written_by_reviewers(db: &Connection, spaces: &[SpaceId]) -> Result<Option<ReviewId>> {
-    let mut statement = db.prepare(
-        "SELECT id FROM reviews WHERE opener=?1 AND state=?2 AND (workspace_id=?3 OR opener_id=?3)",
-    )?;
-    for space in spaces {
-        let found = statement
-            .query_row(
-                params![OpenerKind::Reviewer, ReviewState::Pending, space],
-                |row| row.get(0),
-            )
-            .optional()?;
-        if found.is_some() {
-            return Ok(found);
-        }
-    }
-    Ok(None)
+pub fn written_by_reviewers(state: &State, spaces: &[SpaceId]) -> Option<ReviewId> {
+    let pending = |review: &&StoredReview| {
+        review.opener == OpenerKind::Reviewer && review.state == ReviewState::Pending
+    };
+    spaces.iter().find_map(|space| {
+        let of = of_workspace(state, space).filter(pending);
+        let by = written_by(state, OpenerKind::Reviewer, space).filter(pending);
+        oldest_first(of.chain(by)).into_iter().next()
+    })
+}
+
+/// The pending reviews `opener` in the space `id` writes, oldest first,
+/// each with the workspace it is of.
+pub(crate) fn pending_written(
+    state: &State,
+    opener: OpenerKind,
+    id: &SpaceId,
+) -> Vec<(SpaceId, ReviewId)> {
+    let pending =
+        written_by(state, opener, id).filter(|review| review.state == ReviewState::Pending);
+    let mut written: Vec<(SpaceId, ReviewId)> = pending
+        .map(|review| (review.workspace_id.clone(), review.id))
+        .collect();
+    written.sort_by_key(|(_, id)| *id);
+    written
+}
+
+/// The pending reviews of the workspace `workspace`, whoever writes them,
+/// oldest first.
+pub(crate) fn pending_of_workspace(state: &State, workspace: &SpaceId) -> Vec<ReviewId> {
+    let pending =
+        of_workspace(state, workspace).filter(|review| review.state == ReviewState::Pending);
+    oldest_first(pending)
+}
+
+/// Who writes review `id`, and the space that does.
+pub(crate) fn opener(state: &State, id: ReviewId) -> Option<(OpenerKind, SpaceId)> {
+    stored(state, id).map(|review| (review.opener, review.opener_id.clone()))
 }
 
 /// Whether the space `id` is a reviewer's: one that a review names as its
 /// reviewer.
-pub(crate) fn is_reviewer(db: &Connection, id: &SpaceId) -> Result<bool> {
-    Ok(db
-        .query_row(
-            "SELECT 1 FROM reviews WHERE opener=?1 AND opener_id=?2 LIMIT 1",
-            params![OpenerKind::Reviewer, id],
-            |_| Ok(()),
-        )
-        .optional()?
-        .is_some())
+pub(crate) fn is_reviewer(state: &State, id: &SpaceId) -> bool {
+    written_by(state, OpenerKind::Reviewer, id).next().is_some()
 }
 
 /// The spaces of every reviewer, each once.
-pub(crate) fn reviewer_spaces(db: &Connection) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare("SELECT DISTINCT opener_id FROM reviews WHERE opener=?1")?
-        .query_map([OpenerKind::Reviewer], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+pub(crate) fn reviewer_spaces(state: &State) -> Vec<SpaceId> {
+    let reviewers = (state.all::<ReviewKind>())
+        .filter(|review| review.opener == OpenerKind::Reviewer)
+        .map(|review| review.opener_id.clone());
+    let mut spaces: Vec<SpaceId> = reviewers.collect();
+    spaces.sort();
+    spaces.dedup();
+    spaces
 }
 
 /// The finished reviews the reviewer in the space `reviewer` wrote, with
@@ -239,186 +265,149 @@ pub(crate) fn finished_by(
     records: &dyn Records,
     reviewer: &SpaceId,
 ) -> Result<Vec<Review>> {
-    let ids: Vec<ReviewId> = db
-        .prepare("SELECT id FROM reviews WHERE opener=?1 AND opener_id=?2 AND state=?3")?
-        .query_map(
-            params![OpenerKind::Reviewer, reviewer, ReviewState::Finished],
-            |row| row.get(0),
-        )?
-        .collect::<rusqlite::Result<_>>()?;
-    (ids.into_iter())
+    let finished = written_by(db.state(), OpenerKind::Reviewer, reviewer)
+        .filter(|review| review.state == ReviewState::Finished);
+    (oldest_first(finished).into_iter())
         .filter_map(|id| load(db, records, id).transpose())
         .collect()
 }
 
 /// The pending review the reviewer in the space `reviewer` writes: of a
 /// series it reviews commit by commit, the first it has yet to submit.
-pub fn reviewing(db: &Connection, reviewer: &SpaceId) -> Result<Option<ReviewId>> {
-    Ok(all_reviewing(db, reviewer)?.into_iter().next())
+pub fn reviewing(state: &State, reviewer: &SpaceId) -> Option<ReviewId> {
+    all_reviewing(state, reviewer).into_iter().next()
 }
 
 /// Every pending review the reviewer in the space `reviewer` writes,
 /// oldest first: one, or the reviews of a series' commits it has yet to
 /// submit.
-pub(crate) fn all_reviewing(db: &Connection, reviewer: &SpaceId) -> Result<Vec<ReviewId>> {
-    Ok(db
-        .prepare(
-            "SELECT id FROM reviews WHERE opener=?1 AND opener_id=?2 AND state=?3 ORDER BY id",
-        )?
-        .query_map(
-            params![OpenerKind::Reviewer, reviewer, ReviewState::Pending],
-            |row| row.get(0),
-        )?
-        .collect::<rusqlite::Result<_>>()?)
+pub(crate) fn all_reviewing(state: &State, reviewer: &SpaceId) -> Vec<ReviewId> {
+    let pending = written_by(state, OpenerKind::Reviewer, reviewer)
+        .filter(|review| review.state == ReviewState::Pending);
+    oldest_first(pending)
 }
 
 /// Whether review `id`, which the caller's transaction just ended, ends
 /// its request: a review of a whole change does, and of a series' reviews
 /// the one that leaves none of them pending. Exactly one transaction sees
 /// that, so a submit and a cancel that cross deliver the series once.
-pub(crate) fn ends_request(db: &Connection, id: ReviewId) -> Result<bool> {
-    let in_series = record(db, id)?.is_some_and(|record| record.part.is_some());
-    match (in_series, reviewer(db, id)?) {
-        (true, Some(reviewer)) => Ok(all_reviewing(db, &reviewer)?.is_empty()),
-        _ => Ok(true),
+pub(crate) fn ends_request(state: &State, id: ReviewId) -> bool {
+    let in_series = stored(state, id).is_some_and(|review| review.part.is_some());
+    match (in_series, reviewer(state, id)) {
+        (true, Some(reviewer)) => all_reviewing(state, &reviewer).is_empty(),
+        _ => true,
     }
 }
 
 /// The reviews of the series review `id` is the first of, in its order,
 /// with their threads; none for a review of a whole change.
 pub(crate) fn series_of(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Vec<Review>> {
-    let Some(workspace) = workspace(db, id)? else {
+    let state = db.state();
+    let Some(workspace) = stored(state, id).map(|review| review.workspace_id.clone()) else {
         return Ok(Vec::new());
     };
-    let rows = records_where(
-        db,
-        "workspace_id=?1 AND id>=?2 ORDER BY id",
-        params![workspace, id],
-    )?;
+    let mut rows: Vec<(ReviewId, StoredReview)> = of_workspace(state, &workspace)
+        .filter(|review| review.id >= id)
+        .map(|review| (review.id, review.clone()))
+        .collect();
+    rows.sort_by_key(|(id, _)| *id);
     (select::in_series(rows, id).into_iter())
         .filter_map(|id| load(db, records, id).transpose())
         .collect()
 }
 
-/// The workspace review `id` is of, none once it is gone.
-fn workspace(db: &Connection, id: ReviewId) -> Result<Option<SpaceId>> {
-    Ok(db
-        .query_row(
-            "SELECT workspace_id FROM reviews WHERE id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?)
-}
-
 /// The reviews reviewers wrote of the workspace `workspace_id`, newest
 /// first, as the choice of a reviewer to wake reads them.
-pub(crate) fn by_reviewers(
-    db: &Read<'_>,
-    workspace_id: &SpaceId,
-) -> Result<Vec<select::ReviewerRow>> {
-    reviewer_rows(
-        db,
-        "workspace_id=?1 AND opener=?2",
-        params![workspace_id, OpenerKind::Reviewer],
-    )
+pub(crate) fn by_reviewers(state: &State, workspace_id: &SpaceId) -> Vec<select::ReviewerRow> {
+    let reviews =
+        of_workspace(state, workspace_id).filter(|review| review.opener == OpenerKind::Reviewer);
+    reviewer_rows(state, reviews)
 }
 
 /// The reviews top-level reviewers wrote, each of a PR in the reviewer's
 /// own workspace, newest first.
-pub(crate) fn by_top_level_reviewers(db: &Read<'_>) -> Result<Vec<select::ReviewerRow>> {
-    reviewer_rows(
-        db,
-        "opener=?1 AND opener_id=workspace_id",
-        params![OpenerKind::Reviewer],
-    )
+pub(crate) fn by_top_level_reviewers(state: &State) -> Vec<select::ReviewerRow> {
+    let reviews = (state.all::<ReviewKind>()).filter(|review| {
+        review.opener == OpenerKind::Reviewer && review.opener_id == review.workspace_id
+    });
+    reviewer_rows(state, reviews)
 }
 
-fn reviewer_rows(
-    db: &Read<'_>,
-    condition: &str,
-    params: impl rusqlite::Params,
-) -> Result<Vec<select::ReviewerRow>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT id,opener_id,agent,target,state,record FROM reviews WHERE {condition}
-                ORDER BY id DESC"
-        ))?
-        .query_map(params, |row| {
-            let reviewer: SpaceId = row.get(1)?;
-            let id = row.get(0)?;
-            let record = row.get::<_, Json<ReviewRecord>>(5)?.into_inner();
-            let lead = record.part.as_ref().map_or(id, |part| part.lead);
-            Ok(select::ReviewerRow {
-                id,
+/// `reviews`, which reviewers wrote, newest first, as the choice of a
+/// reviewer to wake reads them.
+fn reviewer_rows<'s>(
+    state: &State,
+    reviews: impl Iterator<Item = &'s StoredReview>,
+) -> Vec<select::ReviewerRow> {
+    let mut rows: Vec<select::ReviewerRow> = reviews
+        .filter_map(|review| {
+            let lead = review.part.as_ref().map_or(review.id, |part| part.lead);
+            let head = (review.part.as_ref())
+                .map_or(review.head.clone(), |part| Some(part.series.clone()));
+            Some(select::ReviewerRow {
+                id: review.id,
                 lead,
-                influenced: influences::influenced(db.state(), &reviewer),
-                reviewer,
-                agent: row.get(2)?,
-                target: target::read(row.get(3)?),
-                state: row.get(4)?,
-                head: record.part.map_or(record.head, |part| Some(part.series)),
+                influenced: influences::influenced(state, &review.opener_id),
+                reviewer: review.opener_id.clone(),
+                agent: review.agent.clone()?,
+                target: target::read(&review.target),
+                state: review.state,
+                head,
             })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+        })
+        .collect();
+    rows.sort_by_key(|row| std::cmp::Reverse(row.id));
+    rows
 }
 
 /// The space of the reviewer that writes review `id`, none for a review the
 /// user or a space writes.
-pub fn reviewer(db: &Connection, id: ReviewId) -> Result<Option<SpaceId>> {
-    Ok(db
-        .query_row(
-            "SELECT opener_id FROM reviews WHERE id=?1 AND opener=?2",
-            params![id, OpenerKind::Reviewer],
-            |row| row.get(0),
-        )
-        .optional()?)
+pub fn reviewer(state: &State, id: ReviewId) -> Option<SpaceId> {
+    stored(state, id)
+        .filter(|review| review.opener == OpenerKind::Reviewer)
+        .map(|review| review.opener_id.clone())
 }
 
-/// The record of review `id`, none once it is gone.
-fn record(db: &Connection, id: ReviewId) -> Result<Option<StoredReview>> {
-    let record = db
-        .query_row("SELECT record FROM reviews WHERE id=?1", [id], |row| {
-            row.get::<_, Json<ReviewRecord>>(0)
-        })
-        .optional()?;
-    Ok(record.map(Json::into_inner))
-}
-
-/// Make `change` to the record of review `id`, while it exists.
-pub(crate) fn change_record(
-    db: &Write<'_>,
-    id: ReviewId,
-    change: impl FnOnce(&mut StoredReview),
-) -> Result<()> {
-    let Some(mut record) = record(db, id)? else {
-        return Ok(());
+/// Make `change` to review `id`, while it exists.
+pub(crate) fn change_record(tx: &Write<'_>, id: ReviewId, change: impl FnOnce(&mut StoredReview)) {
+    let Some(mut review) = stored(&tx.state(), id).cloned() else {
+        return;
     };
-    change(&mut record);
-    db.execute(
-        "UPDATE reviews SET record=?2 WHERE id=?1",
-        params![id, Json::<ReviewRecord>::new(record)],
-    )?;
-    Ok(())
+    change(&mut review);
+    tx.put(&ReviewWriter::new(), review);
+}
+
+/// Move review `id` to `to` from one of `from`: moved when it holds one,
+/// stale in another state, gone when there is none.
+fn transition(
+    tx: &Write<'_>,
+    id: ReviewId,
+    from: &[ReviewState],
+    to: ReviewState,
+) -> Transition<ReviewState> {
+    let Some(current) = stored(&tx.state(), id).map(|review| review.state) else {
+        return Transition::Gone;
+    };
+    if !from.contains(&current) {
+        return Transition::Stale(current);
+    }
+    change_record(tx, id, |review| review.state = to);
+    Transition::Moved
 }
 
 /// Whether the reviewer review `id` was asked of has yet to be told.
-pub(crate) fn untold(db: &Connection, id: ReviewId) -> Result<bool> {
-    Ok(record(db, id)?.is_some_and(|record| record.untold))
+pub(crate) fn untold(state: &State, id: ReviewId) -> bool {
+    stored(state, id).is_some_and(|review| review.untold)
 }
 
 /// Record whether the reviewer review `id` was asked of has yet to be told.
-pub(crate) fn set_untold(db: &Write<'_>, id: ReviewId, untold: bool) -> Result<()> {
-    change_record(db, id, |record| record.untold = untold)
+pub(crate) fn set_untold(tx: &Write<'_>, id: ReviewId, untold: bool) {
+    change_record(tx, id, |review| review.untold = untold);
 }
 
 /// The state of review `id`, none once it is gone.
-pub fn state(db: &Connection, id: ReviewId) -> Result<Option<ReviewState>> {
-    Ok(db
-        .query_row("SELECT state FROM reviews WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?)
+pub fn state(state: &State, id: ReviewId) -> Option<ReviewState> {
+    stored(state, id).map(|review| review.state)
 }
 
 /// What a review submitted with `comments` says: it approves when its
@@ -452,25 +441,21 @@ pub fn submit(
     submitted: &Submitted<'_>,
     now: UnixTime,
 ) -> Result<Transition<ReviewState>> {
-    let moved =
-        ReviewLifecycle::transition(tx, &id, &[ReviewState::Pending], ReviewState::Finished)?;
+    let moved = transition(tx, id, &[ReviewState::Pending], ReviewState::Finished);
     if moved != Transition::Moved {
         return Ok(moved);
     }
     let comments = records.threads().review_threads(&tx.read(), id)?.len();
-    tx.execute(
-        "UPDATE reviews SET verdict=?2 WHERE id=?1",
-        params![id, verdict(submitted.approve, comments)],
-    )?;
-    change_record(tx, id, |record| {
+    change_record(tx, id, |review| {
+        review.verdict = Some(verdict(submitted.approve, comments));
         if let Some(commits) = &submitted.commits {
-            record.head = Some(commits.head.clone());
-            record.base = Some(commits.base.clone());
+            review.head = Some(commits.head.clone());
+            review.base = Some(commits.base.clone());
         }
-        record.summary = submitted.summary.map(str::to_owned);
-        record.ended_at = Some(now);
-    })?;
-    if let Some(reviewer) = reviewer(tx, id)? {
+        review.summary = submitted.summary.map(str::to_owned);
+        review.ended_at = Some(now);
+    });
+    if let Some(reviewer) = reviewer(&tx.state(), id) {
         reopens::post_held(tx, records, id, (workspace, &reviewer))?;
     }
     records.threads().release_review_threads(tx, id)?;
@@ -489,12 +474,13 @@ pub fn cancel(
     now: UnixTime,
 ) -> Result<Transition<ReviewState>> {
     let moved = cancel_one(tx, records, id, by, now)?;
-    let in_series = record(tx, id)?.is_some_and(|record| record.part.is_some());
+    let state = tx.state();
+    let in_series = stored(&state, id).is_some_and(|review| review.part.is_some());
     if moved == Transition::Moved
         && in_series
-        && let Some(reviewer) = reviewer(tx, id)?
+        && let Some(reviewer) = reviewer(&state, id)
     {
-        for rest in all_reviewing(tx, &reviewer)? {
+        for rest in all_reviewing(&tx.state(), &reviewer) {
             let _moved = cancel_one(tx, records, rest, by, now)?;
         }
     }
@@ -509,56 +495,42 @@ fn cancel_one(
     by: Option<&SpaceId>,
     now: UnixTime,
 ) -> Result<Transition<ReviewState>> {
-    let moved =
-        ReviewLifecycle::transition(tx, &id, &[ReviewState::Pending], ReviewState::Cancelled)?;
+    let moved = transition(tx, id, &[ReviewState::Pending], ReviewState::Cancelled);
     if moved == Transition::Moved {
-        change_record(tx, id, |record| {
-            record.cancelled_by = by.cloned();
-            record.ended_at = Some(now);
-        })?;
+        change_record(tx, id, |review| {
+            review.cancelled_by = by.cloned();
+            review.ended_at = Some(now);
+        });
         records.threads().drop_review_threads(tx, id)?;
-        reopens::drop_all(tx, id)?;
+        reopens::drop_all(tx, id);
     }
     Ok(moved)
 }
 
 /// The space whose process cancelled the review.
-pub fn cancelled_by(db: &Connection, id: ReviewId) -> Result<Option<SpaceId>> {
-    Ok(record(db, id)?.and_then(|record| record.cancelled_by))
+pub fn cancelled_by(state: &State, id: ReviewId) -> Option<SpaceId> {
+    stored(state, id).and_then(|review| review.cancelled_by.clone())
 }
 
-pub fn set_posted(db: &Write<'_>, id: ReviewId, posted: &Posted) -> Result<()> {
-    db.execute(
-        "UPDATE reviews SET posted=?2 WHERE id=?1",
-        params![id, records::posted_column(posted)],
-    )?;
-    Ok(())
+pub fn set_posted(tx: &Write<'_>, id: ReviewId, posted: &Posted) {
+    change_record(tx, id, |review| {
+        review.posted = Some(records::stored_posted(posted));
+    });
 }
-
-const COLUMNS: &str = "id,workspace_id,target,agent,state,verdict,posted,opener,opener_id,record";
 
 /// Review `id` with its threads.
 pub fn load(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Option<Review>> {
-    load_record(db, records, id)?
+    let Some(review) = stored(db.state(), id).map(review) else {
+        return Ok(None);
+    };
+    named(db, records, review)?
         .map(|review| with_details(db, records, review))
         .transpose()
 }
 
-/// Review `id` without its threads, while its workspace exists.
-fn load_record(db: &Connection, records: &dyn Records, id: ReviewId) -> Result<Option<Review>> {
-    let review = db
-        .prepare_cached(&format!("SELECT {COLUMNS} FROM reviews WHERE id=?1"))?
-        .query_row([id], review)
-        .optional()?;
-    Ok(review
-        .map(|review| named(db, records, review))
-        .transpose()?
-        .flatten())
-}
-
 /// `review` with its workspace's name, and the number and name of the
 /// space that wrote it, or none once the workspace is gone.
-fn named(db: &Connection, records: &dyn Records, mut review: Review) -> Result<Option<Review>> {
+fn named(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Option<Review>> {
     let Some(name) = records.spaces().space_name(db, &review.workspace_id)? else {
         return Ok(None);
     };
@@ -571,37 +543,18 @@ fn named(db: &Connection, records: &dyn Records, mut review: Review) -> Result<O
 
 /// The reviews of the workspaces `ids`, newest first.
 pub fn list(db: &Read<'_>, records: &dyn Records, ids: &[SpaceId]) -> Result<Vec<Review>> {
-    let reviews = db
-        .prepare(&format!(
-            "SELECT {COLUMNS} FROM reviews
-                WHERE workspace_id IN (SELECT value FROM json_each(?1)) ORDER BY id DESC"
-        ))?
-        .query_map([serde_json::to_string(ids)?], review)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let state = db.state();
+    let mut reviews: Vec<&StoredReview> = (ids.iter())
+        .flat_map(|id| of_workspace(state, id))
+        .collect();
+    reviews.sort_by_key(|review| std::cmp::Reverse(review.id));
     let mut listed = Vec::new();
     for review in reviews {
-        if let Some(review) = named(db, records, review)? {
+        if let Some(review) = named(db, records, self::review(review))? {
             listed.push(with_details(db, records, review)?);
         }
     }
     Ok(listed)
-}
-
-/// The ID and record of each review `condition` names, in its order.
-fn records_where(
-    db: &Connection,
-    condition: &str,
-    params: impl rusqlite::Params,
-) -> Result<Vec<(ReviewId, StoredReview)>> {
-    Ok(db
-        .prepare(&format!("SELECT id,record FROM reviews WHERE {condition}"))?
-        .query_map(params, |row| {
-            Ok((
-                row.get(0)?,
-                row.get::<_, Json<ReviewRecord>>(1)?.into_inner(),
-            ))
-        })?
-        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// The workspace's newest review but one its writer has yet to submit; a
@@ -611,7 +564,7 @@ pub fn latest(
     records: &dyn Records,
     workspace_id: &SpaceId,
 ) -> Result<Option<Review>> {
-    match latest_id(db, workspace_id)? {
+    match latest_id(db.state(), workspace_id) {
         Some(id) => load(db, records, id),
         None => Ok(None),
     }
@@ -629,63 +582,61 @@ pub fn latest_status(
 
 /// The workspace's newest review but a pending one the user or a space
 /// writes, which is its writer's until submitted.
-fn latest_id(db: &Connection, workspace_id: &SpaceId) -> Result<Option<ReviewId>> {
-    Ok(db
-        .prepare_cached(
-            "SELECT MAX(id) FROM reviews WHERE workspace_id=?1 AND (state IS NOT ?2 OR opener=?3)",
-        )?
-        .query_row(
-            params![workspace_id, ReviewState::Pending, OpenerKind::Reviewer],
-            |row| row.get(0),
-        )?)
+fn latest_id(state: &State, workspace_id: &SpaceId) -> Option<ReviewId> {
+    (of_workspace(state, workspace_id))
+        .filter(|review| {
+            review.state != ReviewState::Pending || review.opener == OpenerKind::Reviewer
+        })
+        .map(|review| review.id)
+        .max()
 }
 
-fn review(row: &Row) -> rusqlite::Result<Review> {
-    let record = row.get::<_, Json<ReviewRecord>>("record")?.into_inner();
-    Ok(Review {
-        id: row.get("id")?,
-        workspace_id: row.get("workspace_id")?,
+/// The review `stored` keeps, without its threads, its workspace's name
+/// or its writer's.
+fn review(stored: &StoredReview) -> Review {
+    Review {
+        id: stored.id,
+        workspace_id: stored.workspace_id.clone(),
         // Read from the spaces' records by [`named`].
         workspace: SpaceName::from(String::new()),
-        target: target::read(row.get("target")?),
-        author: author(row)?,
-        state: row.get("state")?,
-        head: record.head,
-        base: record.base,
-        created_at: record.created_at,
-        ended_at: record.ended_at,
-        summary: record.summary,
-        verdict: row.get("verdict")?,
+        target: target::read(&stored.target),
+        author: author(stored),
+        state: stored.state,
+        head: stored.head.clone(),
+        base: stored.base.clone(),
+        created_at: stored.created_at,
+        ended_at: stored.ended_at,
+        summary: stored.summary.clone(),
+        verdict: stored.verdict,
         threads: Vec::new(),
         reopened: Vec::new(),
-        posted: row.get::<_, Option<_>>("posted")?.map(records::read_posted),
+        posted: stored.posted.as_ref().map(records::read_posted),
         // Read from the influences' records by [`with_details`].
         influences: Vec::new(),
         outdated: None,
-        part: record.part.map(CommitPart::from),
-    })
+        part: stored.part.clone().map(CommitPart::from),
+    }
 }
 
-/// Who wrote the review in `row`: a reviewer, with its agent, the user, or
+/// Who wrote the review `stored`: a reviewer, with its agent, the user, or
 /// a space, which [`named`] names.
-fn author(row: &Row) -> rusqlite::Result<Author> {
-    Ok(match row.get("opener")? {
-        OpenerKind::Reviewer => Author::Reviewer {
-            space: ThreadSpace::here(row.get("opener_id")?),
-            agent: row.get::<_, Agent>("agent")?,
+fn author(stored: &StoredReview) -> Author {
+    let space = || ThreadSpace::here(stored.opener_id.clone());
+    match (stored.opener, &stored.agent) {
+        (OpenerKind::Reviewer, Some(agent)) => Author::Reviewer {
+            space: space(),
+            agent: agent.clone(),
         },
-        OpenerKind::User => Author::User,
-        OpenerKind::Space => Author::Space {
-            space: ThreadSpace::here(row.get("opener_id")?),
-        },
-    })
+        (OpenerKind::User, _) => Author::User,
+        (OpenerKind::Space | OpenerKind::Reviewer, _) => Author::Space { space: space() },
+    }
 }
 
 /// `review` with the threads it opened and those it reopened, and the
 /// influences that touched it.
 fn with_details(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Review> {
     review.threads = records.threads().review_threads(db, review.id)?;
-    let reopened = reopens::threads(db, review.id)?;
+    let reopened = reopens::threads(db.state(), review.id);
     review.reopened = records.threads().threads(db, &reopened)?;
     review.influences = influences_of(db, records, &review)?;
     Ok(review)
@@ -698,7 +649,7 @@ fn influences_of(db: &Read<'_>, records: &dyn Records, review: &Review) -> Resul
         return Ok(Vec::new());
     };
     let influences = influences::of_reviewer(db.state(), &reviewer.id);
-    let vouched = record(db, review.id)?.map_or(0, |record| record.vouched);
+    let vouched = stored(db.state(), review.id).map_or(0, |stored| stored.vouched);
     (influences::during(influences, review.id).enumerate())
         .map(|(at, influence)| influence_named(db, records, influence, at < vouched))
         .collect()
@@ -707,7 +658,7 @@ fn influences_of(db: &Read<'_>, records: &dyn Records, review: &Review) -> Resul
 /// `influence` with the space that made it, by its number and name, and
 /// whether the user `vouched` for the review over it.
 fn influence_named(
-    db: &Connection,
+    db: &Read<'_>,
     records: &dyn Records,
     influence: influences::StoredInfluence,
     vouched: bool,
@@ -722,8 +673,8 @@ fn influence_named(
 
 /// Record that the user vouched for review `id` over its first `count`
 /// influences, none to withdraw a vouch.
-pub(crate) fn set_vouched(db: &Write<'_>, id: ReviewId, count: usize) -> Result<()> {
-    change_record(db, id, |record| record.vouched = count)
+pub(crate) fn set_vouched(tx: &Write<'_>, id: ReviewId, count: usize) {
+    change_record(tx, id, |review| review.vouched = count);
 }
 
 #[cfg(test)]
