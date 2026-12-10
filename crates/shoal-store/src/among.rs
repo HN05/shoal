@@ -4,29 +4,35 @@ use rusqlite::ToSql;
 use rusqlite::types::ToSqlOutput;
 use shoal_ids::space_ids::SpaceId;
 
-/// The spaces a read covers, which a query binds as the parameter `?1`.
+/// The records a read covers, spaces unless `I` names another kind of ID,
+/// which a query binds as the parameter `?1`.
 #[derive(Debug, Clone)]
-pub struct Among(Vec<SpaceId>);
+pub struct Among<I = SpaceId>(Vec<I>);
 
-impl Among {
-    pub fn new<'a>(ids: impl IntoIterator<Item = &'a SpaceId>) -> Self {
+impl<I: Clone> Among<I> {
+    pub fn new<'a>(ids: impl IntoIterator<Item = &'a I>) -> Self
+    where
+        I: 'a,
+    {
         Self(ids.into_iter().cloned().collect())
     }
 
-    pub fn ids(&self) -> &[SpaceId] {
+    pub fn ids(&self) -> &[I] {
         &self.0
     }
+}
 
-    /// SQL true when the space in `column` is among those bound as `?1`.
+impl Among {
+    /// SQL true when the ID in `column` is among those bound as `?1`.
     pub fn condition(column: &str) -> String {
         format!("{column} IN (SELECT value FROM json_each(?1))")
     }
 }
 
 /// The JSON array of the IDs, which [`Among::condition`] reads.
-impl ToSql for Among {
+impl<I: AsRef<str>> ToSql for Among<I> {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        let ids = self.0.iter().map(SpaceId::as_str).collect::<Vec<_>>();
+        let ids = self.0.iter().map(AsRef::as_ref).collect::<Vec<&str>>();
         Ok(ToSqlOutput::from(serde_json::Value::from(ids).to_string()))
     }
 }

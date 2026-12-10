@@ -124,24 +124,41 @@ pub fn of(db: &Read<'_>, space: &SpaceId) -> Result<Vec<WorktreeAccess>> {
     let records: Vec<StoredAccess> = (db.state().find::<AccessKind>(&BY_SPACE, &index))
         .cloned()
         .collect();
-    let ids = records.iter().map(|record| &record.worktree_id);
-    let worktrees = worktrees(db, ids)?;
-    let mut accesses = Vec::new();
-    for record in records {
-        let Some(worktree) = worktrees
-            .iter()
-            .find(|found| found.id == record.worktree_id)
-        else {
-            continue;
-        };
-        let writers = space_ids(db.state(), &record.worktree_id, Access::Write);
-        accesses.push(WorktreeAccess {
-            worktree: worktree.clone(),
-            access: record.access,
-            hold: record.hold,
-            writers: self::writers(db, &Among::new(&writers))?,
-        });
-    }
+    let ids: Vec<WorktreeId> = records
+        .iter()
+        .map(|record| record.worktree_id.clone())
+        .collect();
+    let worktrees = worktrees(db, &Among::new(&ids))?;
+    let writing: Vec<(WorktreeId, Vec<SpaceId>)> = (ids.into_iter())
+        .map(|id| {
+            let writers = space_ids(db.state(), &id, Access::Write);
+            (id, writers)
+        })
+        .collect();
+    let all_writers = writing.iter().flat_map(|(_, writers)| writers);
+    let writers = self::writers(db, &Among::new(all_writers))?;
+    let writers_of = |worktree: &WorktreeId| -> Vec<Writer> {
+        let ids = (writing.iter())
+            .find(|(id, _)| id == worktree)
+            .map(|(_, ids)| ids);
+        (writers.iter())
+            .filter(|writer| ids.is_some_and(|ids| ids.contains(&writer.id)))
+            .cloned()
+            .collect()
+    };
+    let mut accesses: Vec<WorktreeAccess> = (records.into_iter())
+        .filter_map(|record| {
+            let worktree = worktrees
+                .iter()
+                .find(|found| found.id == record.worktree_id)?;
+            Some(WorktreeAccess {
+                worktree: worktree.clone(),
+                access: record.access,
+                hold: record.hold,
+                writers: writers_of(&record.worktree_id),
+            })
+        })
+        .collect();
     accesses.sort_by_key(|access| access.worktree.number);
     Ok(accesses)
 }
@@ -208,19 +225,14 @@ fn end_reads(tx: &Write<'_>, worktree: &WorktreeId, owner: &SpaceId) -> Result<F
     )
 }
 
-/// The worktrees `ids` names that exist here.
-fn worktrees<'a>(
-    db: &Connection,
-    ids: impl IntoIterator<Item = &'a WorktreeId>,
-) -> Result<Vec<WorktreeRef>> {
-    let ids: Vec<&str> = ids.into_iter().map(WorktreeId::as_str).collect();
-    let ids = serde_json::Value::from(ids).to_string();
+/// The worktrees `among` names that exist here.
+fn worktrees(db: &Connection, among: &Among<WorktreeId>) -> Result<Vec<WorktreeRef>> {
     let sql = format!(
         "SELECT id,worktree_number,path,branch FROM workspaces WHERE {}",
         Among::condition("id")
     );
     let mut statement = db.prepare_cached(&sql)?;
-    let rows = statement.query_map([ids], |row| {
+    let rows = statement.query_map([among], |row| {
         Ok(WorktreeRef {
             id: row.get("id")?,
             number: row.get("worktree_number")?,
