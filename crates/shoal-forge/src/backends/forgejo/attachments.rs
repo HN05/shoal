@@ -79,8 +79,8 @@ struct Settings {
     /// wildcards (`image/*`, `*/*`); none allows every file.
     #[serde(default)]
     allowed_types: String,
-    /// In MiB.
-    max_size: u64,
+    #[serde(rename = "max_size")]
+    max_size_mib: u64,
 }
 
 impl Settings {
@@ -105,9 +105,9 @@ impl Settings {
             .with_context(|| format!("read {path}"))?
             .len();
         ensure!(
-            len <= self.max_size * 1024 * 1024,
+            len <= self.max_size_mib * 1024 * 1024,
             "{path}: the forge accepts attached files of at most {} MiB",
-            self.max_size
+            self.max_size_mib
         );
         Ok(())
     }
