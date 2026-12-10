@@ -333,7 +333,7 @@ pub(super) fn listed_moved_away(state: &State, id: &SpaceId) -> bool {
         return false;
     };
     match listing.stored().summary(id) {
-        Ok(space) => (space.space_state).is_some_and(|state| state.presence.moved_away()),
+        Ok(space) => space.moved_away(),
         Err(error) => {
             log!(
                 "hub: read space {id} of {} as staying: {error:#}",

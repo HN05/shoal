@@ -121,6 +121,12 @@ pub struct UnfinishedBranch {
 }
 
 impl SpaceSummary {
+    /// Whether its machine last reported it [moved
+    /// away](crate::space_state::Presence::moved_away).
+    pub fn moved_away(&self) -> bool {
+        (self.space_state.as_ref()).is_some_and(|state| state.presence.moved_away())
+    }
+
     pub fn worked_issues(&self) -> impl Iterator<Item = &ItemRef> {
         let done = (self.space_state.as_ref()).is_some_and(|state| state.work.done.is_some());
         self.assigned(LinkKind::Issue).filter(move |_| !done)
