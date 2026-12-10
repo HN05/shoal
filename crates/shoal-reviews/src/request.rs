@@ -188,7 +188,7 @@ impl Reviews {
     ) -> Result<Requested> {
         let reviewed = subject.reviewed.as_ref().unwrap_or(space);
         let earlier = self.earlier(daemon, subject, space).await?;
-        let parts = commits_to_review(subject, space, terms, &earlier).await?;
+        let parts = commits_to_review(subject, (reviewed, space), terms, &earlier).await?;
         let starts = space.agent.is_none();
         let asked = (reviewed, space, parts.as_deref());
         let id = (self.record_request(subject, target, asked, (agent, !starts))).await?;
@@ -297,7 +297,7 @@ impl Reviews {
         let space = daemon.reviewer_spaces().create_reviewer(&new).await?;
         let reviewed = subject.reviewed.as_ref().unwrap_or(&space);
         let earlier = self.earlier(daemon, subject, &space).await?;
-        let parts = commits_to_review(subject, &space, terms, &earlier).await?;
+        let parts = commits_to_review(subject, (reviewed, &space), terms, &earlier).await?;
         let asked = (reviewed, &space, parts.as_deref());
         let id = (self.record_request(subject, target, asked, (agent, false))).await?;
         let start = ReviewerStart {
@@ -416,17 +416,17 @@ struct Terms {
 }
 
 /// The commits of `subject` the reviewer in `reviewer` reviews one by one,
-/// as `terms` and the `earlier` reviews decide; none to review the change
-/// as a whole.
+/// as `terms` and the `earlier` reviews of `reviewed` decide, which its
+/// gates read; none to review the change as a whole.
 async fn commits_to_review(
     subject: &Subject,
-    reviewer: &Workspace,
+    (reviewed, reviewer): (&Workspace, &Workspace),
     terms: Terms,
     earlier: &[Review],
 ) -> Result<Option<Vec<SeriesCommit>>> {
     let commits = (&subject.base, &subject.head);
     let series = series::by_commit(&reviewer.path, commits, terms.unit).await?;
-    Ok(series.map(|series| commits::to_review(series, earlier)))
+    Ok(series.map(|series| commits::to_review(series, (earlier, &reviewed.id))))
 }
 
 /// The settings that decide `subject`'s review: its workspace's, or its

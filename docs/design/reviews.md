@@ -173,8 +173,10 @@ review of a whole change carries over to a
 rebase keeps every commit's review, and a changed commit loses only its own.
 A later commit whose patch ID is unchanged keeps its review too; the reviewer
 of the changed commit raises what the change breaks there. A request sends
-only the commits without such a review, and all of them when every commit has
-one, since it then asks to review them again.
+only the commits without such a review among those the gates read, and all of
+them when every commit has one, since it then asks to review them again. For a
+PR reviewed without a workspace, the gates read only the newest reviewer's
+reviews, so a new reviewer receives every commit.
 
 ### A fix amends the commit that caused it
 
