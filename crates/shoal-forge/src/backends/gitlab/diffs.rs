@@ -107,7 +107,12 @@ impl<'a> ChangedFile<'a> {
     /// The lines Git writes before a file's hunks: the paths, and what
     /// happened to the file and its mode.
     fn header(&self) -> String {
-        let mut header = format!("diff --git a/{} b/{}\n", self.old_path, self.new_path);
+        let (old, new) = (quoted(self.old_path), quoted(self.new_path));
+        let mut header = format!(
+            "diff --git {} {}\n",
+            quoted(&format!("a/{}", self.old_path)),
+            quoted(&format!("b/{}", self.new_path))
+        );
         if self.added {
             header.push_str(&format!("new file mode {}\n", self.new_mode));
         } else if self.deleted {
@@ -119,10 +124,7 @@ impl<'a> ChangedFile<'a> {
             ));
         }
         if self.renamed {
-            header.push_str(&format!(
-                "rename from {}\nrename to {}\n",
-                self.old_path, self.new_path
-            ));
+            header.push_str(&format!("rename from {old}\nrename to {new}\n"));
         }
         header
     }
@@ -135,11 +137,11 @@ impl<'a> ChangedFile<'a> {
         if self.hunks.starts_with("@@") {
             let old = match self.added {
                 true => "/dev/null".to_owned(),
-                false => format!("a/{}", self.old_path),
+                false => quoted(&format!("a/{}", self.old_path)),
             };
             let new = match self.deleted {
                 true => "/dev/null".to_owned(),
-                false => format!("b/{}", self.new_path),
+                false => quoted(&format!("b/{}", self.new_path)),
             };
             body.push_str(&format!("--- {old}\n+++ {new}\n"));
         }
@@ -149,6 +151,33 @@ impl<'a> ChangedFile<'a> {
         }
         body
     }
+}
+
+/// `path` as Git's default `core.quotePath` writes it in a diff's header,
+/// in double quotes with C's escapes when it holds a byte Git quotes.
+fn quoted(path: &str) -> String {
+    let plain = |byte: u8| (0x20..0x7f).contains(&byte) && byte != b'"' && byte != b'\\';
+    if path.bytes().all(plain) {
+        return path.to_owned();
+    }
+    let mut quoted = String::from("\"");
+    for byte in path.bytes() {
+        match byte {
+            b'"' => quoted.push_str("\\\""),
+            b'\\' => quoted.push_str("\\\\"),
+            b'\t' => quoted.push_str("\\t"),
+            b'\n' => quoted.push_str("\\n"),
+            b'\r' => quoted.push_str("\\r"),
+            0x07 => quoted.push_str("\\a"),
+            0x08 => quoted.push_str("\\b"),
+            0x0b => quoted.push_str("\\v"),
+            0x0c => quoted.push_str("\\f"),
+            byte if plain(byte) => quoted.push(char::from(byte)),
+            byte => quoted.push_str(&format!("\\{byte:03o}")),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 #[cfg(test)]

@@ -3,7 +3,8 @@ use serde_json::json;
 use super::*;
 
 /// What a merge request's diffs list for an edit, an added, an empty, a
-/// deleted, a renamed and edited file, and a mode change.
+/// deleted, a renamed and edited file, a mode change, and files whose names
+/// Git quotes.
 fn listed() -> Vec<Value> {
     let file =
         |old: &str, new: &str, modes: (&str, &str), flags: (bool, bool, bool), diff: &str| {
@@ -52,6 +53,20 @@ fn listed() -> Vec<Value> {
             "@@ -1,2 +1,2 @@\n a\n-b\n+B",
         ),
         file("run.sh", "run.sh", ("100644", "100755"), edited, ""),
+        file(
+            "tab\tand \"quote\".txt",
+            "tab\tand \"quote\".txt",
+            kept,
+            edited,
+            "@@ -1 +1 @@\n-x\n+y\n",
+        ),
+        file(
+            "back\\slash.txt",
+            "new\nline ø.txt",
+            kept,
+            (false, false, true),
+            "",
+        ),
     ]
 }
 
@@ -61,6 +76,8 @@ const BASE: &[(&str, &str)] = &[
     ("gone.txt", "gone\n"),
     ("old.txt", "a\nb\n"),
     ("run.sh", "echo hi\n"),
+    ("tab\tand \"quote\".txt", "x\n"),
+    ("back\\slash.txt", "same\n"),
 ];
 
 #[test]
@@ -85,6 +102,9 @@ fn a_rebuilt_diff_names_what_happened_to_each_file() -> Result<()> {
         "deleted file mode 100644\n--- a/gone.txt\n+++ /dev/null\n",
         "rename from old.txt\nrename to new.txt\n--- a/old.txt\n+++ b/new.txt\n",
         "+B\ndiff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n",
+        "diff --git \"a/tab\\tand \\\"quote\\\".txt\" \"b/tab\\tand \\\"quote\\\".txt\"\n\
+         --- \"a/tab\\tand \\\"quote\\\".txt\"\n",
+        "rename from \"back\\\\slash.txt\"\nrename to \"new\\nline \\303\\270.txt\"\n",
     ] {
         assert!(diff.contains(header), "{header:?} in:\n{diff}");
     }
