@@ -190,6 +190,13 @@ fn start_source(machines: &Machines, id: &str) -> Value {
     })
 }
 
+/// Check that `source` names the trigger `nightly` and a firing of it.
+fn assert_trigger_source(source: &serde_json::Value) {
+    assert_eq!(source["kind"], "trigger", "{source}");
+    assert_eq!(source["name"], "nightly", "{source}");
+    assert!(source["firing"].is_string(), "{source}");
+}
+
 fn pooled(machines: &Machines) -> usize {
     let database = machines.hub.root.path().join("state/state.db");
     let database = shoal_store::test_support::open_database(&database).unwrap();
@@ -281,10 +288,7 @@ fn a_trigger_s_start_placed_on_another_machine_keeps_its_source_there() {
     run_nightly(&machines);
     let started = running_on_server(&machines, "nightly");
     let source = start_source(&machines, &started);
-    assert_eq!(
-        source,
-        serde_json::json!({"kind": "trigger", "name": "nightly"})
-    );
+    assert_trigger_source(&source);
 }
 
 #[test]
@@ -296,10 +300,7 @@ fn a_trigger_s_start_a_machine_claims_from_the_pool_keeps_its_source() {
     machines.server.ok(&["stop", &held]);
     let claimed = running_on_server(&machines, "nightly");
     let source = start_source(&machines, &claimed);
-    assert_eq!(
-        source,
-        serde_json::json!({"kind": "trigger", "name": "nightly"})
-    );
+    assert_trigger_source(&source);
 }
 
 #[test]
