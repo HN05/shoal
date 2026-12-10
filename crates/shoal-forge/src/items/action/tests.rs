@@ -167,7 +167,6 @@ fn draft_state_is_a_mutation_on_github_and_a_title_on_forgejo() {
             json!({"title": "Fix"})
         )]
     );
-    // Already ready: nothing to send.
     assert!(requests(&forgejo, &pr(&forgejo, false, &[]), ready).is_empty());
     let draft_with_title = Action::edit(Edit {
         title: Some("[WIP] Other".into()),
@@ -178,7 +177,6 @@ fn draft_state_is_a_mutation_on_github_and_a_title_on_forgejo() {
         requests(&forgejo, &pr(&forgejo, false, &[]), draft_with_title)[0].2,
         json!({"title": "WIP: Other"})
     );
-    // A new title alone keeps a Forgejo draft a draft, and a ready PR ready.
     let retitle = Action::edit(Edit {
         title: Some("New".into()),
         ..Edit::default()
@@ -251,11 +249,9 @@ fn comments_state_changes_and_merges_use_each_forges_endpoints() {
     let mut fork = pr(&github, false, &[]);
     fork.head_repository = Some("someone/repo".into());
     assert_eq!(requests(&github, &fork, merge.clone()).len(), 1);
-    // A merge names the head it read, so one the forge did not report refuses it.
     let mut unread = pr(&github, false, &[]);
     unread.head_sha = None;
     assert!(github.plan(&unread, &merge).is_err());
-    // A merge bound to a head refuses a PR whose head moved from it.
     let bound = |head: &str| Action::AutoMerge {
         method: Some(MergeMethod::Squash),
         message: None,
@@ -289,7 +285,6 @@ fn merges_without_a_method_name_the_style_the_repository_merges_by() {
         head: None,
     };
     let mut open = pr(&forgejo, false, &[]);
-    // Without the repository's style read, the merge has none to name.
     assert!(forgejo.plan(&open, &merge).is_err());
     open.merge_style = Some("rebase-merge".into());
     assert_eq!(
@@ -351,8 +346,6 @@ fn a_squash_merge_sends_its_message_where_each_forge_takes_it() {
         body(&gitlab)["squash_commit_message"],
         "Fix login\n\nThe session expired early."
     );
-    // A merge that does not squash, or whose method the forge does not
-    // tell, takes no message.
     let open = pr(&forgejo, false, &[]);
     assert!(
         forgejo
@@ -505,7 +498,6 @@ fn gitlab_changes_merge_requests_in_one_update_by_user_id() {
             json!({"squash": true, "should_remove_source_branch": true, "sha": "c0ffee"})
         )]
     );
-    // Without a method the project's squash setting applies.
     assert_eq!(
         requests(&gitlab, &open, merge(None))[0].2,
         json!({"should_remove_source_branch": true, "sha": "c0ffee"})
@@ -606,8 +598,6 @@ fn edits_fail_when_the_forge_shows_their_labels_unchanged() {
             ..Edit::default()
         })
     };
-    // Only a forge that folds case keeps `Bug` for an added `bug`, and
-    // elsewhere `Bug` stays when `bug` is removed.
     assert!(applied(edit(&["bug"], &["ready"]), true).is_ok());
     assert!(applied(edit(&["bug"], &[]), false).is_err());
     assert!(applied(edit(&[], &["bug"]), false).is_ok());
@@ -769,7 +759,6 @@ fn edits_fail_when_the_forge_shows_their_assignees_or_milestone_unchanged() {
         })
     };
     let applied = |action: Action| action.ensure_applied(&item, false);
-    // Logins match whatever their case.
     assert!(applied(edit(&["kim"], &["lee"], None)).is_ok());
     assert!(applied(edit(&[], &[], Some(MilestoneChange::Set("v1".into())))).is_ok());
     assert!(applied(edit(&["sam"], &["kim"], None)).is_err());

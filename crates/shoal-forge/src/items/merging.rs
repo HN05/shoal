@@ -1,4 +1,3 @@
-//! What each forge does its own way with merges and reverts of PRs.
 use anyhow::{Context, Result};
 use serde_json::Value;
 use shoal_refs::{BranchName, CommitId};
@@ -28,12 +27,10 @@ use shoal_forge_types::{
     numbers::PullNumber,
 };
 
-/// How the forge merges and reverts PRs.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Merging: Supports {
-    /// Fail closed on changed output: only commits the merged PR lists can
-    /// authorize cleanup, including squash and rebase merges. None while the
-    /// PR is unmerged.
+    /// Only commits the merged PR lists can authorize cleanup, including squash
+    /// and rebase merges, so changed output fails closed.
     async fn merged_commits(
         &self,
         repo: &ForgeRepo,
@@ -45,8 +42,6 @@ pub(crate) trait Merging: Supports {
             .context(MERGED_HINT.trim_start_matches("; ").to_owned())
     }
 
-    /// How many commits the base branch of PR `number` has that its head
-    /// lacks; none once it is closed, or where the forge cannot tell.
     async fn behind(
         &self,
         _repo: &ForgeRepo,
@@ -56,10 +51,6 @@ pub(crate) trait Merging: Supports {
         Ok(None)
     }
 
-    /// Read into `current` what a merge that names no method needs: the
-    /// method the repository merges by, where the forge needs one named.
-    /// Elsewhere the request leaves the method out, so the repository's own
-    /// setting applies.
     async fn prepare_merge(
         &self,
         _repo: &ForgeRepo,
@@ -69,9 +60,6 @@ pub(crate) trait Merging: Supports {
         Ok(())
     }
 
-    /// The requests that merge the open PR `current` by `method`, or by the
-    /// repository's default without one, a squash merge with `message` as
-    /// its commit message where one is given.
     fn merge(
         &self,
         repo: &ForgeRepo,
@@ -81,9 +69,6 @@ pub(crate) trait Merging: Supports {
         delete_branch: bool,
     ) -> Result<Vec<Request>>;
 
-    /// The requests that have the forge merge the open PR `current` once its
-    /// required checks and approvals pass, by `method` and with `message`
-    /// as a merge takes them.
     fn auto_merge(
         &self,
         repo: &ForgeRepo,
@@ -93,11 +78,8 @@ pub(crate) trait Merging: Supports {
         delete_branch: bool,
     ) -> Result<Vec<Request>>;
 
-    /// The requests that withdraw the automatic merge of the open PR `current`.
     fn cancel_auto_merge(&self, repo: &ForgeRepo, current: &Current) -> Result<Vec<Request>>;
 
-    /// The requests that bring the branch of the open PR `current` up to
-    /// date with its base by `method`.
     fn update_branch(
         &self,
         repo: &ForgeRepo,
@@ -105,8 +87,6 @@ pub(crate) trait Merging: Supports {
         method: UpdateMethod,
     ) -> Result<Vec<Request>>;
 
-    /// Have the forge open `revert` for the merged PR `current` as
-    /// `account`, returning the new PR's number and head branch.
     async fn revert(
         &self,
         _repo: &ForgeRepo,
@@ -118,15 +98,12 @@ pub(crate) trait Merging: Supports {
     }
 }
 
-/// A commit message's subject line and the body after it, for a forge that
-/// takes them apart.
 pub(crate) fn subject_and_body(message: &str) -> (&str, &str) {
     let message = message.trim();
     let (subject, body) = message.split_once('\n').unwrap_or((message, ""));
     (subject.trim_end(), body.trim())
 }
 
-/// The commits of the PR once it has merged, or `None` before.
 async fn merged_pull_commits(
     repo: &ForgeRepo,
     account: &Account,
@@ -141,7 +118,8 @@ async fn merged_pull_commits(
     commit_shas(&commits, repo.kind().commit_field()).map(Some)
 }
 
-/// Full commit IDs, refusing anything else so cleanup never matches a prefix.
+/// Anything but a full commit ID is refused, so cleanup never matches a
+/// prefix.
 pub(crate) fn commit_shas(commits: &[Value], field: &str) -> Result<Vec<CommitId>> {
     commits
         .iter()

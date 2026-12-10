@@ -1,4 +1,3 @@
-//! Reviews of a PR, and submitting one.
 pub mod diff;
 pub mod reviewers;
 pub mod thread;
@@ -31,14 +30,10 @@ use shoal_forge_types::{
     numbers::{CommentId, PullNumber},
 };
 
-/// How the forge asks for reviews, answers review threads and submits
-/// reviews of a PR's diff.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Reviews: Items {
-    /// The users and teams the repository's PRs can ask for a review.
     async fn reviewers(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<Reviewer>>;
 
-    /// The review thread of `comment` on PR `number`, when it is in one.
     async fn thread(
         &self,
         repo: &ForgeRepo,
@@ -47,7 +42,6 @@ pub(crate) trait Reviews: Items {
         comment: CommentId,
     ) -> Result<Option<Thread>>;
 
-    /// The request that replies in `thread` on PR `number`.
     fn reply(
         &self,
         repo: &ForgeRepo,
@@ -56,7 +50,6 @@ pub(crate) trait Reviews: Items {
         body: &str,
     ) -> Result<Request>;
 
-    /// The request that resolves or unresolves `thread` on PR `number`.
     fn resolution(
         &self,
         repo: &ForgeRepo,
@@ -65,13 +58,9 @@ pub(crate) trait Reviews: Items {
         resolved: bool,
     ) -> Result<Request>;
 
-    /// The diff of the PR `current`, at its head commit where the forge
-    /// reads a diff there.
     async fn pr_diff(&self, repo: &ForgeRepo, account: &Account, current: &Current)
     -> Result<Diff>;
 
-    /// Refuse a review of PR `number` as `account` that submitting would
-    /// change more than the review on the forge.
     async fn check_review(
         &self,
         _repo: &ForgeRepo,
@@ -81,7 +70,6 @@ pub(crate) trait Reviews: Items {
         Ok(())
     }
 
-    /// The requests that submit `review` of PR `number`.
     fn review(
         &self,
         repo: &ForgeRepo,
@@ -89,8 +77,6 @@ pub(crate) trait Reviews: Items {
         review: &PlacedReview,
     ) -> Result<Submission>;
 
-    /// The request that deletes the review draft a draft request's
-    /// response describes, where the forge keeps drafts.
     fn discard_draft(
         &self,
         _repo: &ForgeRepo,
@@ -100,9 +86,6 @@ pub(crate) trait Reviews: Items {
         anyhow::bail!("{} keeps no review drafts", self.name())
     }
 
-    /// The activity keys of what `review` of PR `number` posted, from the
-    /// `responses` to its submission's requests: by default each response
-    /// describes a posted comment.
     async fn review_keys(
         &self,
         _repo: &ForgeRepo,
@@ -118,8 +101,6 @@ pub(crate) trait Reviews: Items {
     }
 }
 
-/// A review bound to a commit the PR's head has moved past, refused before
-/// anything was sent.
 #[derive(Debug)]
 pub struct HeadMoved {
     pub reviewed: CommitId,
@@ -137,8 +118,7 @@ impl std::fmt::Display for HeadMoved {
 
 impl std::error::Error for HeadMoved {}
 
-/// A review with a verdict refused before anything was sent because its
-/// account opened the PR, which forges take no verdict from.
+/// Forges take no verdict from the account that opened the PR.
 #[derive(Debug)]
 pub struct OwnPull {
     pub login: String,
@@ -156,27 +136,20 @@ impl std::fmt::Display for OwnPull {
 
 impl std::error::Error for OwnPull {}
 
-/// A review whose line comments are on the lines the PR's diff shows.
 pub(crate) struct PlacedReview<'a> {
     pub verdict: ReviewVerdict,
     pub body: &'a str,
     pub comments: Vec<Placed<'a>>,
-    /// The PR's head commit when Shoal read it, which the review is of.
     pub head: Option<&'a str>,
     pub bases: Option<&'a Bases>,
 }
 
-/// The requests that submit a review.
 pub(crate) struct Submission {
-    /// Requests that create drafts no one else sees until `requests`
-    /// publish them.
     pub drafts: Vec<Request>,
-    /// The requests that post the review, in order.
     pub requests: Vec<Request>,
 }
 
 impl Submission {
-    /// A review posted by `requests`, in order, without drafts.
     pub(crate) fn posting(requests: Vec<Request>) -> Self {
         Self {
             drafts: Vec::new(),
@@ -184,9 +157,6 @@ impl Submission {
         }
     }
 
-    /// Send the drafts, then the requests in order, to `forge`, stopping
-    /// at the first failure. A failure before the review is published
-    /// deletes the drafts created, so nothing of it shows.
     async fn send(self, forge: &impl Exchange) -> Submitted {
         let mut drafts = Vec::new();
         for request in &self.drafts {
@@ -221,26 +191,18 @@ impl Submission {
     }
 }
 
-/// What sending a submission left: the responses to the requests sent, in
-/// order, and the failure that stopped it, if any.
 pub(crate) struct Submitted {
     responses: Vec<Value>,
     failure: Option<anyhow::Error>,
-    /// Whether a request that posts the review reached the forge.
     published: bool,
 }
 
-/// Where a submission's requests go.
 trait Exchange {
-    /// The forge's response to `request`.
     async fn exchange(&self, request: &Request) -> Result<Value>;
 
-    /// The request that deletes the draft a draft request's response
-    /// describes.
     fn discard(&self, draft: &Value) -> Result<Request>;
 }
 
-/// The PR `number` on `repo`, reached as `account`.
 struct Forge<'a> {
     repo: &'a ForgeRepo,
     account: &'a Account,
@@ -261,7 +223,6 @@ impl Exchange for Forge<'_> {
     }
 }
 
-/// `error`, after deleting through `forge` the `drafts` it left behind.
 async fn discarded(forge: &impl Exchange, drafts: &[Value], error: anyhow::Error) -> anyhow::Error {
     for draft in drafts {
         let discarded = match forge.discard(draft) {
@@ -277,20 +238,16 @@ async fn discarded(forge: &impl Exchange, drafts: &[Value], error: anyhow::Error
     error
 }
 
-/// Submitting reviews.
 #[shoal_forge_derive::extension(pub SubmitRequests, pub(crate) SubmitSteps)]
 impl ForgeRepo {
-    /// Submit `review` of PR `number` as `account`, refusing it before
-    /// anything is sent when a line comment is off the PR's diff.
     pub(crate) async fn submit_review(
         &self,
         account: &Account,
         number: PullNumber,
         review: &NewReview,
     ) -> Result<Acted> {
-        // GitLab publishes every draft an account has pending, so one
-        // review's drafts must not be pending while another is checked or
-        // published.
+        // GitLab publishes every draft an account has pending, so one review's
+        // drafts must not be pending while another is checked or published.
         let url = self.item_url(ItemKind::Pr, number.get())?.to_string();
         let _submitting = account.memory().turns().take(url).await;
         let current = self.read(account, ItemKind::Pr, number.get()).await?;
@@ -338,10 +295,6 @@ impl ForgeRepo {
         })
     }
 
-    /// The head commit of PR `number` that a review with a verdict as
-    /// `account` would be of, refusing an account without a login of its
-    /// own for the host, and with [`OwnPull`] one that opened the PR, before
-    /// anything is sent.
     pub async fn verdict_head(
         &self,
         account: &Account,
@@ -357,9 +310,8 @@ impl ForgeRepo {
         Ok(current.head_sha)
     }
 
-    /// The activity keys of what `submitted` posted of `review`. Without
-    /// them the review is reported back like anyone else's, rather than
-    /// failing a review that was posted.
+    /// Without the keys the review is reported back like anyone else's, rather
+    /// than failing a review that was posted.
     async fn posted_keys(
         &self,
         account: &Account,

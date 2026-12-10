@@ -1,4 +1,3 @@
-//! Changing a PR's base branch.
 use anyhow::{Context, Result};
 use shoal_refs::BranchName;
 
@@ -12,7 +11,6 @@ use shoal_forge_types::{
     numbers::PullNumber,
 };
 
-/// Changing a PR's base branch.
 #[shoal_forge_derive::extension(pub RetargetRequests)]
 impl ForgeRepo {
     /// Retargeting follows the user's merge, so it uses the user's login.

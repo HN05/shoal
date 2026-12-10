@@ -1,4 +1,3 @@
-//! Milestones, which edits name by title and forges take by ID.
 use anyhow::{Context, Result};
 
 use crate::{
@@ -7,11 +6,8 @@ use crate::{
 };
 use shoal_forge_types::ForgeRepo;
 
-/// Reading milestones.
 #[shoal_forge_derive::extension(pub(crate) MilestoneRequests)]
 impl ForgeRepo {
-    /// The ID the forge's edits take for the repository's milestone titled
-    /// `title`, open or closed.
     pub(crate) async fn milestone_id(&self, account: &Account, title: &str) -> Result<u64> {
         let endpoint = self.kind().milestones_endpoint(self);
         let mut found = None;

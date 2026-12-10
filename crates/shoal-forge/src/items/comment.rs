@@ -1,5 +1,3 @@
-//! Finding a comment of an issue or PR, and replacing the body of one the
-//! acting login wrote.
 use anyhow::{Result, bail, ensure};
 
 use crate::{
@@ -21,26 +19,22 @@ use shoal_forge_types::{
     numbers::CommentId,
 };
 
-/// A comment of an item as its view shows it.
 pub(crate) struct Shown<'a> {
     pub subject: Subject,
     pub author: &'a str,
     pub body: &'a str,
 }
 
-/// A comment of an item, who wrote it and what it says.
 pub(crate) struct Found {
     pub subject: Subject,
     pub author: String,
     pub body: String,
 }
 
-/// Commenting on items and editing comments.
 #[shoal_forge_derive::extension(pub(crate) CommentRequests)]
 impl ForgeRepo {
-    /// Comment `comment` of item `number`, found among the item's comments
-    /// and inline comments, which forges number apart or let a comment
-    /// endpoint reach another item's.
+    /// Forges number comments and inline comments apart, or let a comment
+    /// endpoint reach another item's, so the comment is found among the item's.
     pub(crate) async fn find_comment(
         &self,
         account: &Account,
@@ -75,13 +69,8 @@ impl ForgeRepo {
         }
     }
 
-    /// Replace the body of a comment of item `number` that the login of
-    /// `account` wrote, and return the item, which the edit does not
-    /// change, with the comment's activity key. The item, the comment and
-    /// its author are checked before anything is sent, and a comment that
-    /// already says the new body is left unchanged, so its key does not
-    /// wait for a change that never comes. `per_item` is whether the forge
-    /// keeps the edit's checked attachments with the comment.
+    /// A comment that already says the new body is left unchanged, so its key
+    /// does not wait for a change that never comes.
     pub(crate) async fn edit_own_comment(
         &self,
         account: &Account,
@@ -110,8 +99,6 @@ impl ForgeRepo {
         })
     }
 
-    /// The body `edit` gives comment `found`, its own or else the comment's
-    /// current one, with the edit's attachments uploaded and embedded.
     async fn edited_body(
         &self,
         account: &Account,
@@ -131,8 +118,8 @@ impl ForgeRepo {
         self.attach(account, holder, body, &edit.attachments).await
     }
 
-    /// Refuse a comment that the login of `account` did not write, which
-    /// an account with the forge's admin rights could otherwise change.
+    /// An account with the forge's admin rights could otherwise change
+    /// another's comment.
     async fn ensure_own(
         &self,
         account: &Account,
@@ -151,8 +138,6 @@ impl ForgeRepo {
         Ok(())
     }
 
-    /// Send `body` as the new body of comment `found`, returning the
-    /// activity key of the edited comment where the response names it.
     async fn replace_body(
         &self,
         account: &Account,
@@ -174,7 +159,6 @@ impl ForgeRepo {
     }
 }
 
-/// The comments and inline comments of `details`, in that order.
 pub(crate) fn comments(details: &Details) -> impl Iterator<Item = Shown<'_>> {
     let comments = details.comments.iter().flatten().map(|comment| Shown {
         subject: Subject::Comment(comment.id),

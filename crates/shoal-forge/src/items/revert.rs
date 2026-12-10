@@ -1,5 +1,3 @@
-//! Reverting a merged PR through the forge, or reading what a revert with
-//! Git needs.
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
@@ -28,7 +26,6 @@ use shoal_forge_types::{
     numbers::PullNumber,
 };
 
-/// The PR that undoes a merged one.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NewRevert {
@@ -40,10 +37,6 @@ pub struct NewRevert {
     pub attachments: Vec<Attachment>,
 }
 
-/// `options` for the revert of `item`, filling what the caller left unset:
-/// GitHub's title for a revert, a reference to the reverted PR, and its
-/// labels, so a repository's required labels need no repeating. Its base is
-/// always the reverted PR's.
 pub fn revert_options(item: &Item, options: PullOptions) -> PullOptions {
     PullOptions {
         base: item.pr.as_ref().map(|pr| pr.base.clone()),
@@ -67,8 +60,6 @@ pub fn revert_options(item: &Item, options: PullOptions) -> PullOptions {
 }
 
 impl NewRevert {
-    /// The revert `options` describe, after [`revert_options`] filled them;
-    /// `default_draft` applies unless they choose.
     pub fn new(options: PullOptions, default_draft: bool) -> Self {
         Self {
             title: options.title.unwrap_or_default(),
@@ -80,8 +71,6 @@ impl NewRevert {
         }
     }
 
-    /// The capabilities the forge needs to open the revert, besides
-    /// attachments.
     fn needs(&self) -> Vec<Capability> {
         let labels = (!self.labels.is_empty()).then_some(Capability::Labels);
         let draft = self.draft.then_some(Capability::DraftPrs);
@@ -93,11 +82,8 @@ impl NewRevert {
     }
 }
 
-/// Reverting merged PRs.
 #[shoal_forge_derive::extension(pub RevertRequests)]
 impl ForgeRepo {
-    /// Have the forge open `revert` for `current`, a PR [`Self::merged`]
-    /// read; only failing to open it fails.
     pub async fn revert_pull(
         &self,
         account: &Account,
@@ -148,7 +134,6 @@ impl ForgeRepo {
         Ok(self.finish_posted(account, posted, &follow_up).await)
     }
 
-    /// The merged PR `number` with its merge commit and its own commits.
     pub async fn merged_pull(&self, account: &Account, number: PullNumber) -> Result<MergedPull> {
         let current = self.merged(account, number).await?;
         let merge_commit = current.merge_commit.with_context(|| {
@@ -172,7 +157,6 @@ impl ForgeRepo {
         })
     }
 
-    /// The PR `number`, refused unless it has merged.
     pub async fn merged(&self, account: &Account, number: PullNumber) -> Result<Current> {
         let current = self.read(account, ItemKind::Pr, number.get()).await?;
         ensure!(

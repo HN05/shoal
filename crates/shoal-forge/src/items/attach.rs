@@ -1,5 +1,3 @@
-//! Files attached to a description or comment, each shown where the body
-//! references it or else after the body.
 use std::{ops::Range, path::Path};
 
 use anyhow::{Context, Result, bail};
@@ -22,17 +20,12 @@ use shoal_forge_types::{
     numbers::CommentId,
 };
 
-/// How the forge uploads, serves and shows attached files.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Attachments: Supports {
-    /// The repository's numeric ID, where the forge's uploads name it.
     async fn repository_id(&self, _repo: &ForgeRepo, _account: &Account) -> Result<Option<u64>> {
         Ok(None)
     }
 
-    /// Refuse `attachments` the forge or `account` cannot upload, before
-    /// anything is posted. Returns whether the forge keeps uploads with the
-    /// item or comment that shows them rather than with the repository.
     async fn check_uploads(
         &self,
         _repo: &ForgeRepo,
@@ -42,15 +35,12 @@ pub(crate) trait Attachments: Supports {
         Ok(false)
     }
 
-    /// The response to a GET of `url`, a file on the forge's web host,
-    /// sent as `account`. By default it carries the host's token, which
-    /// goes only to the host the URL names, so storage the file redirects
-    /// to gets none; an anonymous request reaches only what anyone may see.
+    /// The host's token goes only to the host the URL names, so storage the
+    /// file redirects to gets none.
     async fn download(&self, repo: &ForgeRepo, account: &Account, url: &str) -> Result<Fetched> {
         download::fetch(repo, account, url).await
     }
 
-    /// The request that uploads `attachment` to `holder`.
     fn upload(
         &self,
         repo: &ForgeRepo,
@@ -59,13 +49,10 @@ pub(crate) trait Attachments: Supports {
         repository: Option<u64>,
     ) -> Result<Request>;
 
-    /// Where an upload's response says the file is served.
     fn uploaded_url(&self, response: &Value) -> Result<String> {
         served_at(response, "url")
     }
 
-    /// The Markdown that shows an uploaded image or video, or links to
-    /// another file.
     fn markup(&self, attachment: &Attachment, alt: &str, url: &str) -> String {
         match attachment.media() {
             Media::File => link(alt, url),
@@ -74,7 +61,6 @@ pub(crate) trait Attachments: Supports {
     }
 }
 
-/// The URL in an upload response's `field`.
 pub(crate) fn served_at(response: &Value, field: &str) -> Result<String> {
     response[field]
         .as_str()
@@ -83,17 +69,14 @@ pub(crate) fn served_at(response: &Value, field: &str) -> Result<String> {
         .context("the forge did not report where it saved the file")
 }
 
-/// The Markdown image of `url`.
 pub(crate) fn image(alt: &str, url: &str) -> String {
     format!("!{}", link(alt, url))
 }
 
-/// The Markdown link to `url`.
 pub(crate) fn link(text: &str, url: &str) -> String {
     format!("[{}]({url})", text.replace(['[', ']'], ""))
 }
 
-/// Check every attachment and refuse attaching one file twice.
 pub fn check_all(attachments: &[Attachment]) -> Result<()> {
     for (index, attachment) in attachments.iter().enumerate() {
         attachment.check()?;
@@ -107,8 +90,6 @@ pub fn check_all(attachments: &[Attachment]) -> Result<()> {
     Ok(())
 }
 
-/// Point each image reference in `body` whose target names an attachment,
-/// relative to the first of `dirs` where it exists, at the attachment's path.
 pub fn resolve_references(body: &str, attachments: &[Attachment], dirs: &[&Path]) -> String {
     let attached = |target: &str| {
         let candidate = dirs
@@ -126,8 +107,6 @@ pub fn resolve_references(body: &str, attachments: &[Attachment], dirs: &[&Path]
     })
 }
 
-/// Point the body's references to each of `attachments` at the file in
-/// `copies` at the same position.
 pub fn retarget(body: &str, attachments: &[Attachment], copies: &[Attachment]) -> String {
     replace_images(body, |image| {
         let index = attachments
@@ -141,8 +120,6 @@ pub fn retarget(body: &str, attachments: &[Attachment], copies: &[Attachment]) -
     })
 }
 
-/// Replace each image reference to an attachment with `embed(index, alt)`, preferring the reference's alt text, and add the attachments the
-/// body does not reference after it.
 pub(crate) fn embed(
     body: &str,
     attachments: &[Attachment],
@@ -173,28 +150,20 @@ pub(crate) fn embed(
     body
 }
 
-/// What an uploaded file belongs to on the forge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Holder {
     Repository,
-    /// The issue or PR whose description shows it.
     Item(u64),
     Comment(CommentId),
 }
 
-/// A body to post before its files can be uploaded, and the files.
 pub(crate) struct Pending {
     pub body: String,
     pub attachments: Vec<Attachment>,
 }
 
-/// Attaching files to items.
 #[shoal_forge_derive::extension(pub AttachRequests, pub(crate) AttachSteps)]
 impl ForgeRepo {
-    /// Check `attachments`, and that this forge and `account` can upload
-    /// them, before anything is posted. Returns whether the forge keeps
-    /// uploads with the item or comment that shows them rather than with the
-    /// repository.
     pub async fn check_uploads(
         &self,
         account: &Account,
@@ -208,9 +177,6 @@ impl ForgeRepo {
         self.kind().check_uploads(self, account, attachments).await
     }
 
-    /// The body to post `body` with, its checked files uploaded to the
-    /// repository; where the forge keeps files `per_item` or comment, a body
-    /// naming them, and the files to attach once that exists.
     pub(crate) async fn new_body(
         &self,
         account: &Account,
@@ -237,7 +203,6 @@ impl ForgeRepo {
         Ok((named, Some(pending)))
     }
 
-    /// Upload the checked `attachments` to `holder` and embed them in `body`.
     pub(crate) async fn attach(
         &self,
         account: &Account,
@@ -261,14 +226,12 @@ impl ForgeRepo {
     }
 }
 
-/// An inline image, `![alt](target)` or `![alt](<target> "title")`.
 struct Image<'a> {
     range: Range<usize>,
     alt: &'a str,
     target: &'a str,
 }
 
-/// `body` with each image `replace` returns text for replaced by it.
 fn replace_images(body: &str, mut replace: impl FnMut(&Image) -> Option<String>) -> String {
     let mut out = String::with_capacity(body.len());
     let mut copied = 0;
@@ -283,7 +246,6 @@ fn replace_images(body: &str, mut replace: impl FnMut(&Image) -> Option<String>)
     out
 }
 
-/// The inline images of `body` outside code, each on one line.
 fn images(body: &str) -> Vec<Image<'_>> {
     let code = code_ranges(body);
     let mut found = Vec::new();
@@ -302,8 +264,6 @@ fn images(body: &str) -> Vec<Image<'_>> {
     found
 }
 
-/// The byte ranges of `body` that Markdown shows literally: fenced code
-/// blocks, and code spans between equal runs of backticks.
 fn code_ranges(body: &str) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     let mut fence: Option<(char, usize, usize)> = None;
@@ -337,7 +297,6 @@ fn code_ranges(body: &str) -> Vec<Range<usize>> {
     ranges
 }
 
-/// The character and length of the fence a line opens or closes with.
 fn fence_marker(line: &str) -> Option<(char, usize)> {
     let trimmed = line.trim_start_matches(' ');
     if line.len() - trimmed.len() > 3 {
@@ -348,7 +307,6 @@ fn fence_marker(line: &str) -> Option<(char, usize)> {
     (len >= 3).then_some((c, len))
 }
 
-/// The code spans within `within` of `body`.
 fn code_spans(body: &str, within: Range<usize>) -> Vec<Range<usize>> {
     let text = &body[within.clone()];
     let mut spans = Vec::new();

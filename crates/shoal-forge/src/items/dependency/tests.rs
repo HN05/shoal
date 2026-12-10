@@ -59,7 +59,6 @@ fn a_listed_dependency_names_its_blocker_on_the_issues_host() {
     assert_eq!(dependency.blocker.repository().host, "forge.example");
     assert_eq!(dependency.blocker.repository().kind(), ForgeKind::Forgejo);
     assert_eq!((dependency.open, dependency.id), (false, Some(40)));
-    // Forges match repository paths in any letter case.
     let typed = ItemRef::parse_kind(LinkKind::Pr, "https://forge.example/other/repo/pulls/5");
     assert!(same_item(&dependency.blocker, &typed.unwrap()));
     let other = ItemRef::parse_kind(LinkKind::Pr, "https://forge.example/other/repo/pulls/6");

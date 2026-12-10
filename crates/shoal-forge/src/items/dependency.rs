@@ -1,4 +1,3 @@
-//! An issue's "blocked by" dependencies: listing, adding and removing them.
 use anyhow::{Result, bail};
 
 use crate::transport::account::Account;
@@ -14,17 +13,12 @@ use shoal_forge_types::{
     numbers::IssueNumber,
 };
 
-/// How the forge records the items that block an issue.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Dependencies {
-    /// The kinds of item the forge records as blocking an issue; none where
-    /// it records no dependencies.
     fn blocking_kinds(&self) -> &'static [LinkKind] {
         &[]
     }
 
-    /// The items the forge records as blocking issue `number`, open and
-    /// closed.
     async fn list_dependencies(
         &self,
         _repo: &ForgeRepo,
@@ -34,8 +28,6 @@ pub(crate) trait Dependencies {
         Ok(Vec::new())
     }
 
-    /// The items the forge records issue `number` as blocking, open and
-    /// closed.
     async fn list_blocked(
         &self,
         _repo: &ForgeRepo,
@@ -45,8 +37,6 @@ pub(crate) trait Dependencies {
         Ok(Vec::new())
     }
 
-    /// The items the forge records as blocking issue `number`, then those
-    /// it blocks.
     async fn list_dependents(
         &self,
         repo: &ForgeRepo,
@@ -60,8 +50,6 @@ pub(crate) trait Dependencies {
         Ok((blocked_by?, blocks?))
     }
 
-    /// Record that `blocker`, of a kind among the blocking kinds and on the
-    /// forge's host, blocks issue `number`, or say why the forge refuses.
     async fn add_dependency(
         &self,
         _repo: &ForgeRepo,
@@ -72,7 +60,6 @@ pub(crate) trait Dependencies {
         Ok(Err(Unrecordable::Forge))
     }
 
-    /// Remove `dependency` of issue `number`, as the forge listed it.
     async fn remove_dependency(
         &self,
         _repo: &ForgeRepo,
@@ -84,17 +71,13 @@ pub(crate) trait Dependencies {
     }
 }
 
-/// An item at the other end of a dependency as the forge lists it, before
-/// it is named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Listed {
-    /// The path of the item's repository, on the issue's host.
     pub path: String,
     pub kind: LinkKind,
     pub number: u64,
     pub title: String,
     pub open: bool,
-    /// What [`Dependency::id`] holds.
     pub id: Option<u64>,
 }
 
@@ -116,11 +99,8 @@ impl Listed {
     }
 }
 
-/// Recording which items block an issue.
 #[shoal_forge_derive::extension(pub DependencyRequests)]
 impl ForgeRepo {
-    /// The items the forge records as blocking issue `number`, open and
-    /// closed, with what removing each takes.
     pub async fn issue_dependencies(
         &self,
         account: &Account,
@@ -132,9 +112,6 @@ impl ForgeRepo {
             .collect()
     }
 
-    /// The items the forge records as blocking issue `number`, and those
-    /// it blocks, with their titles; none where the forge records no
-    /// dependencies.
     pub async fn issue_dependents(
         &self,
         account: &Account,
@@ -156,7 +133,6 @@ impl ForgeRepo {
         }))
     }
 
-    /// The open items the forge records as blocking issue `number`.
     pub async fn open_issue_blockers(
         &self,
         account: &Account,
@@ -169,8 +145,6 @@ impl ForgeRepo {
             .collect())
     }
 
-    /// Record that `blocker`, an issue or PR, blocks issue `number`, unless
-    /// the forge records that already, or say why the forge cannot.
     pub async fn add_issue_dependency(
         &self,
         account: &Account,
@@ -182,8 +156,8 @@ impl ForgeRepo {
             Ok(blocker) => blocker,
             Err(refusal) => return Ok(Err(refusal)),
         };
-        // A forge may fail a second copy, or keep it, so an existing one is
-        // left as it is.
+        // A forge may fail a second copy, or keep it, so an existing one is left
+        // as it is.
         let existing = self.issue_dependencies(account, number).await?;
         if (existing.iter()).any(|dependency| same_item(&dependency.blocker, &blocker)) {
             return Ok(Ok(Recorded::Existing));
@@ -194,8 +168,6 @@ impl ForgeRepo {
         Ok(added.map(|()| Recorded::Added))
     }
 
-    /// Remove `dependency` of issue `number`, as
-    /// [`DependencyRequests::issue_dependencies`] listed it.
     pub async fn remove_issue_dependency(
         &self,
         account: &Account,
@@ -208,9 +180,6 @@ impl ForgeRepo {
     }
 }
 
-/// `blocker` as an item of `repo`'s forge, when that forge records an item
-/// of its kind, among `kinds`, as blocking one of `repo`'s issues; else why
-/// it cannot.
 fn recordable(
     repo: &ForgeRepo,
     kinds: &[LinkKind],
@@ -226,21 +195,19 @@ fn recordable(
     if !kinds.contains(&blocker.kind()) {
         return Ok(Err(Unrecordable::Kind(blocker.kind())));
     }
-    // The blocker's URL may have left its forge to a guess, which the
-    // issue's repository settles.
+    // The blocker's URL may have left its forge to a guess, which the issue's
+    // repository settles.
     let number = blocker.number().get();
     Ok(Ok(item_on(repo, &blocking.path, blocker.kind(), number)?))
 }
 
-/// The `kind` item `number` of the repository at `path` on `repo`'s forge.
 fn item_on(repo: &ForgeRepo, path: &str, kind: LinkKind, number: u64) -> Result<ItemRef> {
     let host = repo.host.clone();
     let repository = ForgeRepo::on(repo.kind(), host, path, repo.web_scheme())?;
     ItemRef::numbered(&repository, kind, number)
 }
 
-/// Whether `a` and `b` name the same item; forges match repository paths in
-/// any letter case.
+/// Forges match repository paths in any letter case.
 fn same_item(a: &ItemRef, b: &ItemRef) -> bool {
     a.url().eq_ignore_ascii_case(b.url())
 }

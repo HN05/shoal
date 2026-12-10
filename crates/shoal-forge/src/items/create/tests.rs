@@ -10,7 +10,6 @@ use shoal_forge_types::{backends::ForgeKind, raw::HttpMethod};
 
 #[tokio::test]
 async fn an_issue_whose_read_fails_after_posting_comes_back_as_posted() {
-    // Posting spends the account's last request until the limit resets.
     let server = Server::start(|_| {
         let limit = ["X-RateLimit-Remaining: 0", "X-RateLimit-Reset: 600"];
         (
@@ -47,13 +46,11 @@ async fn an_issue_whose_read_fails_after_posting_comes_back_as_posted() {
         }
     );
     assert!(created.unfinished.is_some());
-    // The read was refused without reaching the forge.
     assert_eq!(server.received().len(), 1);
 }
 
 #[tokio::test]
 async fn an_issue_whose_finish_fails_comes_back_with_the_labels_the_forge_kept() {
-    // The forge keeps one of the two labels and drops the assignee.
     let server = Server::start(|request| {
         match request.line.as_str() {
         "POST /api/v3/repos/team/repo/issues" => (201, Vec::new(), r#"{"number":7}"#.into()),
@@ -87,7 +84,6 @@ async fn an_issue_whose_finish_fails_comes_back_with_the_labels_the_forge_kept()
 
 #[tokio::test]
 async fn an_issue_labeled_with_a_label_the_repository_lacks_names_it_unknown() {
-    // Forgejo adds the labels it has and leaves out the one it lacks.
     let server = Server::start(|request| {
         let line = request.line.split('?').next().unwrap_or_default();
         let body = match line {
@@ -205,7 +201,6 @@ fn gitlab_opens_merge_requests_with_draft_titles_and_labeled_issues() {
         ..head
     };
     assert!(!gitlab.kind().has_head(&gitlab, &listed, &forked));
-    // The listing keeps only a fork's own merge requests.
     assert!(gitlab.kind().has_head(&gitlab, &fork, &forked));
 }
 

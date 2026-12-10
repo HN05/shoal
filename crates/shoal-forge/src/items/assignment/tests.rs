@@ -8,8 +8,6 @@ use crate::{
 use serde_json::{Value, json};
 use shoal_forge_types::backends::ForgeKind;
 
-/// A GitHub issue 7 in `state` whose assignees start as `assignees`, and
-/// change as edits replace them.
 fn issue_server(state: &'static str, assignees: &[&str]) -> Server {
     let assignees = Arc::new(Mutex::new(
         (assignees.iter())
@@ -68,7 +66,6 @@ async fn assigning_adds_the_accounts_login_and_names_the_other_assignees() {
     let patch = r#"PATCH /api/v3/repos/team/repo/issues/7 {"assignees":["ann","Agent"]}"#;
     assert_eq!(changes(&server), [patch]);
 
-    // Removing it leaves the other assignee.
     let removal = repo.unassign(&account, &issue, "agent").await.unwrap();
     assert!(removal.removed);
     assert_eq!(
@@ -79,7 +76,6 @@ async fn assigning_adds_the_accounts_login_and_names_the_other_assignees() {
     assert_eq!(changes(&server)[1..], [patch]);
 }
 
-/// The assignees `edited` shows before and after the edit.
 fn assignee_edit(edited: &Edited) -> (Vec<&str>, Vec<&str>) {
     (
         names(&edited.before.assignees),
@@ -105,7 +101,6 @@ async fn unassigning_its_own_takes_the_accounts_login_off() {
     );
     let patch = r#"PATCH /api/v3/repos/team/repo/issues/7 {"assignees":["ann"]}"#;
     assert_eq!(changes(&server), [patch]);
-    // Without its login there, it has nothing to take off.
     let again = repo.unassign_own(&account, &issue).await.unwrap().unwrap();
     assert!(!again.removed && again.edited.is_empty());
     let none = Account::default();
