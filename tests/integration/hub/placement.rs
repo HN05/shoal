@@ -250,6 +250,19 @@ fn a_heavy_start_with_a_model_only_another_machine_passes_goes_there() {
 }
 
 #[test]
+fn a_heavy_start_in_a_mode_another_machine_defines_otherwise_goes_there() {
+    let server = "machine.max_heavy_agents = 2\n[modes.remote]\n";
+    let machines = machines_with("[modes.remote]\nworktree = false\n", server);
+    let placement = placed(&machines, &["--branch", "child", "--mode", "remote"]);
+    assert_eq!(
+        placement["machine"],
+        machines.server_id.as_str(),
+        "{placement}"
+    );
+    created_on_server(&machines, "child");
+}
+
+#[test]
 fn a_start_that_reopens_a_workspace_here_stays_whatever_mode_it_names() {
     let machines = machines("machine.max_heavy_agents = 2\n[modes.remote]\n");
     let child = child_on_server(&machines);

@@ -5,7 +5,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId};
 use shoal_protocol::hub::{
     Member,
     placement::{Decision, Placing},
@@ -28,6 +28,9 @@ use crate::scope::{Caller, Requester};
 /// The machine that settles the rest of a start.
 pub(super) enum Settles {
     Here,
+    /// The hub's pool would keep the start, which this machine settles,
+    /// under its own config, as the claimer's may differ.
+    Pooled,
     /// The hub's placement chose this other machine, which the caller
     /// names from the next round on.
     Placed(Box<Decision>),
@@ -145,7 +148,7 @@ impl Spaces {
     /// Asks the hub's placement, leaving out the machines the dialogue
     /// skips. Its choice, this machine too, settles the later rounds and the
     /// launch. A start the pool would hold, or that the hub cannot place,
-    /// settles here. One in a repository only other machines register is
+    /// settles here, as far as this machine does not refuse it. One in a repository only other machines register is
     /// refused where none of them is connected.
     async fn place_settling(
         &self,
@@ -162,9 +165,7 @@ impl Spaces {
             .settling_placement(daemon, (launch, chosen), dialogue, caller, &this.id)
             .await;
         match (placing, chosen) {
-            // A start that waits in the hub's pool settles here, which holds
-            // it there.
-            (Some(Placing::Pool(_)), _) => Ok(Settles::Here),
+            (Some(Placing::Pool(_)), _) => Ok(Settles::Pooled),
             (Some(Placing::Machine(decision)), _) => Ok(Settles::Placed(Box::new(decision))),
             (None, Some(Chosen::Elsewhere(url))) => {
                 self.registering_machine(daemon, url, dialogue, caller)
@@ -189,9 +190,7 @@ impl Spaces {
         // queue of the machine placement chose, since a claimer starts from
         // what this machine registers.
         let elsewhere_only = matches!(chosen, Some(Chosen::Elsewhere(_)));
-        let poolable = crate::launches::pooling::poolable(launch)
-            && !elsewhere_only
-            && self.settles_pooled(daemon, launch, caller).await;
+        let poolable = crate::launches::pooling::poolable(launch) && !elsewhere_only;
         let request = self.chosen_request(daemon, launch, chosen, caller, this);
         match request.await {
             Ok(Some(mut request)) => {
@@ -209,46 +208,35 @@ impl Spaces {
         }
     }
 
-    /// Whether this machine can settle the start, which a start the pool
-    /// keeps needs: its config defines the mode, the agent with its model
-    /// and the git profile the start names, which the machine that settles a start
-    /// reads under its own. One it cannot settle goes to the machine
-    /// placement chooses, which settles it under its own config.
-    async fn settles_pooled(&self, daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> bool {
-        self.defines_git_profile(launch)
-            && matches!(self.defines_mode(daemon, launch, caller).await, Ok(true))
-            && matches!(self.agent_fits(daemon, launch).await, Ok(true))
-    }
-
-    /// Whether this machine's config defines the git profile the start
-    /// names.
-    fn defines_git_profile(&self, launch: &Launch) -> bool {
-        let profiles = &self.config.current().machine.git_profiles;
-        (launch.git_profile.as_deref()).is_none_or(|profile| profiles.profile(profile).is_ok())
-    }
-
-    /// Whether this machine's config defines the mode the start names; a
-    /// setup's mode its setup settles.
-    async fn defines_mode(
+    /// The round of a start the hub's pool would keep, which this machine
+    /// refused with `refusal`: the machine placement chooses for it among
+    /// the others settles it under its own config, as one placed there
+    /// would. The refusal stands where placement chooses none of them.
+    pub(super) async fn settle_unpooled(
         &self,
         daemon: &dyn Daemon,
-        launch: &Launch,
+        (launch, found): (&Launch, Option<RepositoryId>),
+        dialogue: &Dialogue,
         caller: &Caller,
-    ) -> Result<bool> {
-        let Some(mode) = launch.mode.as_ref().filter(|_| launch.setup.is_none()) else {
-            return Ok(true);
+        refusal: anyhow::Error,
+    ) -> Result<Settling> {
+        let Some(this) = daemon.machines().this_machine().await? else {
+            return Err(refusal);
         };
-        let modes = self.launch_modes(daemon, launch, caller).await?;
-        Ok(crate::config::modes::get(&modes, mode).is_ok())
-    }
-
-    /// Whether this machine's config runs the agent the start names with
-    /// the model and effort it asks for, as settling it here checks.
-    async fn agent_fits(&self, daemon: &dyn Daemon, launch: &Launch) -> Result<bool> {
-        let settings = (daemon.settings())
-            .target_settings_with_templates(ConfigTarget::Global)
-            .await?;
-        Ok(super::agent::ensure_agent_fits(launch, &settings).is_ok())
+        let chosen = found.map(Chosen::Here);
+        let request = self.chosen_request(daemon, launch, chosen.as_ref(), caller, &this.id);
+        let Ok(Some(mut request)) = request.await else {
+            return Err(refusal);
+        };
+        request.skipped = dialogue.skipped.clone();
+        match daemon.machines().place_start(request, false).await {
+            Ok(Some(Placing::Machine(decision))) if decision.machine != this.id => {
+                Ok(Settling::Placed {
+                    decision: Box::new(decision),
+                })
+            }
+            _ => Err(refusal),
+        }
     }
 
     /// A connected machine that registers the origin of `url`, where a

@@ -63,6 +63,13 @@ macro_rules! settled {
     };
 }
 
+/// What the caller's machine settled of a start whose rest it settles.
+struct Here {
+    found: Option<RepositoryId>,
+    /// The hub's pool would keep the start.
+    pooled: bool,
+}
+
 /// What every step of a round reads of the round so far.
 struct Round<'a> {
     dialogue: &'a Dialogue,
@@ -120,11 +127,14 @@ impl Spaces {
         );
         let names_parent = launch.parent.is_some();
         self.place_below(daemon, &mut launch, caller).await?;
-        let found = match forwarded {
+        let here = match forwarded {
             true => {
                 // Refuses one that needs its caller's machine.
                 self.launch_destination(daemon, &launch, caller).await?;
-                self.carried_here(daemon, &mut launch, caller).await?
+                Here {
+                    found: self.carried_here(daemon, &mut launch, caller).await?,
+                    pooled: false,
+                }
             }
             false => {
                 match (self.settle_on_caller(
@@ -135,12 +145,12 @@ impl Spaces {
                 ))
                 .await?
                 {
-                    ControlFlow::Continue(found) => found,
+                    ControlFlow::Continue(here) => here,
                     ControlFlow::Break(settling) => return Ok(settling),
                 }
             }
         };
-        let carries_origin = forwarded && found.is_none() && carried_origin(&launch).is_some();
+        let carries_origin = forwarded && here.found.is_none() && carried_origin(&launch).is_some();
         let round = Round {
             dialogue,
             given: &given,
@@ -150,11 +160,33 @@ impl Spaces {
             caller,
             inherited: self.config.inherited(),
         };
-        let settling = match dialogue.starts {
-            Starts::Agent => self.settle_agent_start(daemon, launch, found, &round).await,
-            Starts::Workspace => self.settle_created(daemon, launch, found, &round).await,
+        self.settle_here(daemon, launch, here, &round).await
+    }
+
+    /// The rest of a start this machine settles. One the hub's pool would
+    /// keep that this machine refuses goes to the machine placement
+    /// chooses, which settles it under its own config.
+    async fn settle_here(
+        &self,
+        daemon: &dyn Daemon,
+        launch: Launch,
+        here: Here,
+        round: &Round<'_>,
+    ) -> Result<Settling> {
+        let unpooled = here.pooled.then(|| as_named(&launch, round.names_parent));
+        let found = here.found.clone();
+        let settling = match round.dialogue.starts {
+            Starts::Agent => self.settle_agent_start(daemon, launch, found, round).await,
+            Starts::Workspace => self.settle_created(daemon, launch, found, round).await,
         };
-        self.placed_here(daemon, settling?, dialogue).await
+        match (settling, unpooled) {
+            (Err(refusal), Some(launch)) => {
+                let unpooled = (&launch, here.found);
+                (self.settle_unpooled(daemon, unpooled, round.dialogue, round.caller, refusal))
+                    .await
+            }
+            (settling, _) => self.placed_here(daemon, settling?, round.dialogue).await,
+        }
     }
 
     /// Refuses a mode the named repository does not define, or whose kind
@@ -189,7 +221,7 @@ impl Spaces {
         launch: &mut Launch,
         (dialogue, asks, names_parent): (&Dialogue, Asks, bool),
         caller: &Caller,
-    ) -> Result<ControlFlow<Settling, Option<RepositoryId>>> {
+    ) -> Result<ControlFlow<Settling, Here>> {
         let settling = (asks, dialogue.starts);
         let chosen = match self
             .settle_start_repository(daemon, launch, settling, caller)
@@ -205,8 +237,9 @@ impl Spaces {
             }
             Starts::Workspace => Settles::Here,
         };
+        let pooled = matches!(settles, Settles::Pooled);
         let elsewhere = match settles {
-            Settles::Here => None,
+            Settles::Here | Settles::Pooled => None,
             Settles::Placed(decision) => {
                 return Ok(ControlFlow::Break(Settling::Placed { decision }));
             }
@@ -233,7 +266,7 @@ impl Spaces {
                 .chosen_here(daemon, launch, chosen, asks, caller)
                 .await?
             {
-                Step::Settled(found) => ControlFlow::Continue(found),
+                Step::Settled(found) => ControlFlow::Continue(Here { found, pooled }),
                 Step::Open(open) => ControlFlow::Break(Settling::Open(open)),
             },
         )

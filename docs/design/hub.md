@@ -1542,9 +1542,10 @@ machine go to their machine at once, as above. So does a copy or a fork,
 whose files or session only its launch carries, one whose base only the
 caller's machine has, since a claimer starts it from the origin, and one
 with blockers, which stay with the machine of the work they wait for. So
-does one that names a mode, agent or git profile the caller's config does
-not define, since the caller's machine settles a pooled start, and the
-machine placement chooses settles it under its own config instead. Under
+does one the caller's machine refuses to settle, such as one that names a
+mode, agent or git profile only another machine defines: the caller's
+machine settles a pooled start under its own config, and the machine
+placement chooses settles one it refuses under its own. Under
 `local`, no start goes to the pool.
 
 The caller's machine says whether its start may wait in the pool, since only

@@ -19,7 +19,17 @@ impl Spaces {
         round: &Round<'_>,
     ) -> Result<()> {
         let settings = self.start_settings(daemon, launch, so_far, round).await?;
-        ensure_agent_fits(launch, &settings)
+        let default = settings.agent.default.clone();
+        let Some(agent) = launch.agent.clone().or(default) else {
+            return Ok(());
+        };
+        crate::agents::ensure_known(&agent, &settings)?;
+        let model = crate::agents::resolve_model(&settings, &agent, launch.model.clone());
+        crate::agents::check_model(&settings, &agent, &model)?;
+        if launch.fork.is_some() {
+            crate::agents::ensure_forks(&settings, &agent)?;
+        }
+        Ok(())
     }
 
     /// The agent the start runs: the one it names, else the default under
@@ -41,23 +51,6 @@ impl Spaces {
         };
         agent_choice(installed)
     }
-}
-
-/// Refuses the agent `launch` names, else the default under `settings`,
-/// where it is off or no command starts it, it cannot take the model, or it
-/// cannot start from the fork the launch names.
-pub(super) fn ensure_agent_fits(launch: &Launch, settings: &Effective) -> Result<()> {
-    let default = settings.agent.default.clone();
-    let Some(agent) = launch.agent.clone().or(default) else {
-        return Ok(());
-    };
-    crate::agents::ensure_known(&agent, settings)?;
-    let model = crate::agents::resolve_model(settings, &agent, launch.model.clone());
-    crate::agents::check_model(settings, &agent, &model)?;
-    if launch.fork.is_some() {
-        crate::agents::ensure_forks(settings, &agent)?;
-    }
-    Ok(())
 }
 
 /// The agent picked among the `installed` ones, for a start that names

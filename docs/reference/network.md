@@ -782,8 +782,8 @@ any space that works it, and an `unowned_issue` trigger leaves it alone.
 
 A start stays out of the pool, and goes where placement puts it, when it
 copies a workspace or forks a session, when its base only your machine has,
-as for unpushed commits, or when it names a mode, agent or git profile only
-other machines define. Under `placement = "local"`, no start waits in the
+as for unpushed commits, or when your machine cannot settle it, as for a
+mode, agent or git profile only other machines define. Under `placement = "local"`, no start waits in the
 pool. When the hub cannot be reached, it starts on your machine, as without
 a hub. When the hub may have kept it but did not answer, the start fails,
 naming the space `shoal list` shows should the hub have kept it.
