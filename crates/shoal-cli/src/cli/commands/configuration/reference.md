@@ -661,7 +661,7 @@ default = "codex"   # "claude" (macOS), "codex" or "t3"; no default
 
 ```toml
 [modes.review-fixer]
-worktree = true          # false: a chat, without a worktree of its own
+worktree = true          # false: a chat, without a worktree of its own; unset follows repository
 branch = true            # false: a workspace at a commit, without a branch or setup
 repository = true        # false: a chat without a repository
 rules = ["work", "worker"]
@@ -684,14 +684,14 @@ and rules Shoal ships. `worker` always opens a worktree, and the built-in
 `setup`, `root` and `system` modes cannot be configured.
 
 - `worktree` decides whether a start opens a worktree for the space, which
-  makes it a workspace.
+  makes it a workspace. When no layer sets it, it follows `repository`.
 - `branch = false` starts a new workspace at a commit: at `--base`, else at
   the default branch's head, without a branch or setup, as
   [`shoal create --no-branch`](../../../../../../docs/reference/create.md#workspaces-at-a-commit)
   does. A start in such a mode refuses what names or places a branch, such as
   `--branch`, an issue, `--pr` or `--copy`. `worker` always starts on a branch.
 - `repository = false` starts a chat without a repository. Only the global
-  config sets it, with `worktree = false`.
+  config sets it. An explicit `worktree = true` beside it is refused.
 - `rules` names the rules the agent's system text carries, in order. A mode
   that names a rule no layer defines is refused.
 - `instructions` follow the agent's subject in its first message.

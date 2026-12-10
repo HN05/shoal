@@ -147,6 +147,20 @@ fn only_a_chat_mode_may_have_no_repository() {
 }
 
 #[test]
+fn a_mode_without_a_worktree_setting_follows_its_repository() {
+    let settings = stack(
+        "[modes.inbox]\nrepository = false\n",
+        "[modes.inbox]\nfocus = true\n[modes.fixer]\nfocus = true\n",
+        "",
+    )
+    .resolve()
+    .unwrap();
+    assert!(!settings.modes["inbox"].worktree);
+    assert!(settings.modes["fixer"].worktree);
+    modes::check(&settings.modes, &settings.rules).unwrap();
+}
+
+#[test]
 fn templates_append_one_repository_value_and_report_the_composed_text() {
     for key in [
         "rules.worker.text",

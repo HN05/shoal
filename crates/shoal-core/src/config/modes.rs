@@ -30,7 +30,7 @@ pub(super) const RULES_DIR: &str = "rules";
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = Mode)]
 pub struct ModeConfig {
-    #[option(default = true)]
+    #[option(resolve = worktree_or_repository -> bool)]
     pub(crate) worktree: Option<bool>,
     /// False opens a new workspace at a commit, without a branch or setup.
     #[option(default = true)]
@@ -50,6 +50,12 @@ pub struct ModeConfig {
     #[option(default = Weight::Heavy)]
     pub weight: Option<Weight>,
     pub label: Option<String>,
+}
+
+/// A mode no layer gives a `worktree` opens one exactly when it has a
+/// repository.
+fn worktree_or_repository(worktree: Option<bool>, mode: &ModeConfig) -> Result<bool> {
+    Ok(worktree.or(mode.repository).unwrap_or(true))
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, Options)]
