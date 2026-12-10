@@ -1,14 +1,17 @@
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use agent_client_protocol::v1::{
     ConnectionTo, Responder,
     schema::{
-        ContentBlock, CreateElicitationRequest, CreateElicitationResponse, ElicitationAction,
-        PermissionOptionKind, PlanEntryStatus, RequestPermissionOutcome, RequestPermissionRequest,
-        RequestPermissionResponse, SelectedPermissionOutcome, SessionNotification, SessionUpdate,
+        ContentBlock, CreateElicitationRequest, CreateElicitationResponse, ElicitationAcceptAction,
+        ElicitationAction, ElicitationMode, PermissionOptionKind, PlanEntryStatus,
+        RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse,
+        SelectedPermissionOutcome, SessionNotification, SessionUpdate,
     },
 };
 use futures_util::future::BoxFuture;
+
+use crate::form::{self, Form};
 
 pub trait Handler: Send + Sync + 'static {
     fn record(&self, method: &str, message: Message);
@@ -49,7 +52,12 @@ pub enum StepStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Permission {
+    pub tool_call_id: String,
     pub title: Option<String>,
+    /// What the call does, such as `execute`, as the protocol names it.
+    pub kind: Option<String>,
+    /// The tool's input, as the agent gives it.
+    pub input: Option<serde_json::Value>,
     pub options: Vec<PermissionOption>,
 }
 
@@ -81,13 +89,19 @@ pub enum PermissionAnswer {
     Cancelled,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Elicitation {
     pub message: String,
+    /// The form it asks the user to fill in; none for a kind of request
+    /// this client cannot show, such as a form with fields of a kind it
+    /// does not know.
+    pub form: Option<Form>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ElicitationAnswer {
+    /// The values given, by their fields' keys.
+    Accept(BTreeMap<String, form::Value>),
     Decline,
     Cancel,
 }
@@ -125,11 +139,19 @@ pub(crate) fn elicit(
     connection: &ConnectionTo<agent_client_protocol::Agent>,
 ) -> Result<(), agent_client_protocol::Error> {
     record(&*handler, "elicitation/create", &request);
+    let form = match request.mode {
+        ElicitationMode::Form(form) => Form::of(form.requested_schema),
+        _ => None,
+    };
     let asked = handler.elicitation(Elicitation {
         message: request.message,
+        form,
     });
     connection.spawn(async move {
         let action = match asked.await {
+            ElicitationAnswer::Accept(values) => ElicitationAction::Accept(
+                ElicitationAcceptAction::new().content(form::content(values)),
+            ),
             ElicitationAnswer::Decline => ElicitationAction::Decline,
             ElicitationAnswer::Cancel => ElicitationAction::Cancel,
         };
@@ -167,8 +189,15 @@ fn update(update: SessionUpdate) -> Update {
 }
 
 fn permission(request: RequestPermissionRequest) -> Permission {
+    let fields = request.tool_call.fields;
+    let kind = (fields.kind)
+        .and_then(|kind| serde_json::to_value(kind).ok())
+        .and_then(|kind| kind.as_str().map(str::to_owned));
     Permission {
-        title: request.tool_call.fields.title,
+        tool_call_id: request.tool_call.tool_call_id.to_string(),
+        title: fields.title,
+        kind,
+        input: fields.raw_input,
         options: (request.options.into_iter())
             .map(|option| PermissionOption {
                 id: option.option_id.to_string(),

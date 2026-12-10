@@ -44,7 +44,10 @@ async fn the_agent_waits_while_its_permission_request_does() {
     let directory = tempfile::tempdir().unwrap();
     let (conversation, mut reports) = conversation(directory.path());
     let request = Permission {
+        tool_call_id: "call-1".into(),
         title: None,
+        kind: None,
+        input: None,
         options: vec![PermissionOption {
             id: "once".into(),
             kind: Some(PermissionKind::AllowOnce),

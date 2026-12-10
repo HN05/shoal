@@ -12,6 +12,7 @@ struct Handed {
     records: Mutex<Vec<(String, Message)>>,
     updates: Mutex<Vec<Update>>,
     permissions: Mutex<Vec<Permission>>,
+    elicitations: Mutex<Vec<Elicitation>>,
 }
 
 impl Handler for Handed {
@@ -44,8 +45,21 @@ impl Handler for Handed {
         Box::pin(async move { answer })
     }
 
-    fn elicitation(&self, _request: Elicitation) -> BoxFuture<'static, ElicitationAnswer> {
-        Box::pin(async { ElicitationAnswer::Decline })
+    /// Fill in a form's first field with "yes", and decline anything else.
+    fn elicitation(&self, request: Elicitation) -> BoxFuture<'static, ElicitationAnswer> {
+        let first = (request.form.as_ref()).and_then(|form| form.fields.first());
+        let answer = match first {
+            Some(field) => ElicitationAnswer::Accept(
+                [(field.key.clone(), crate::Value::Text("yes".into()))].into(),
+            ),
+            None => ElicitationAnswer::Decline,
+        };
+        let mut elicitations = self
+            .elicitations
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        elicitations.push(request);
+        Box::pin(async move { answer })
     }
 }
 
@@ -346,7 +360,8 @@ async fn permission_request_gets_the_handlers_answer() {
                 .write(
                     json!({"jsonrpc": "2.0", "id": 90, "method": "session/request_permission",
                     "params": {"sessionId": "s1", "options": options,
-                        "toolCall": {"toolCallId": "t1", "title": "Run tests"}}}),
+                        "toolCall": {"toolCallId": "t1", "title": "Run tests", "kind": "execute",
+                            "rawInput": {"command": "cargo test"}}}}),
                 )
                 .await;
             *seen.lock().unwrap_or_else(|error| error.into_inner()) = agent.read().await;
@@ -368,7 +383,88 @@ async fn permission_request_gets_the_handlers_answer() {
         .permissions
         .lock()
         .unwrap_or_else(|error| error.into_inner());
+    assert_eq!(permissions[0].tool_call_id, "t1");
     assert_eq!(permissions[0].title.as_deref(), Some("Run tests"));
+    assert_eq!(permissions[0].kind.as_deref(), Some("execute"));
+    assert_eq!(permissions[0].input, Some(json!({"command": "cargo test"})));
+}
+
+#[tokio::test]
+async fn elicitation_offers_forms_and_gets_the_handlers_answer() {
+    let handler = Arc::new(Handed::default());
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let messages = seen.clone();
+    let ended = run(
+        handler.clone(),
+        async |agent| {
+            let started = agent.start(setup()).await?;
+            anyhow::Ok(started.session.prompt("Go".into()).await)
+        },
+        async move |mut agent| {
+            let initialize = agent.read().await;
+            let capabilities = json!({"protocolVersion": 1, "agentCapabilities": {}});
+            agent
+                .write(json!({"jsonrpc": "2.0", "id": initialize["id"], "result": capabilities}))
+                .await;
+            agent
+                .answer("session/new", json!({"sessionId": "s1"}))
+                .await;
+            let prompt = agent.read().await;
+            let schema = json!({"type": "object", "properties": {
+                "proceed": {"type": "string", "enum": ["yes", "no"]}}, "required": ["proceed"]});
+            for (id, mode) in [
+                (
+                    91,
+                    json!({"mode": "form", "sessionId": "s1", "requestedSchema": schema}),
+                ),
+                (
+                    92,
+                    json!({"mode": "url", "sessionId": "s1", "elicitationId": "e1",
+                    "url": "https://example.com"}),
+                ),
+            ] {
+                let mut params = mode;
+                params["message"] = json!("Proceed?");
+                agent
+                    .write(
+                        json!({"jsonrpc": "2.0", "id": id, "method": "elicitation/create",
+                        "params": params}),
+                    )
+                    .await;
+                let answer = agent.read().await;
+                seen.lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(answer);
+            }
+            seen.lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push(initialize);
+            agent
+                .write(json!({"jsonrpc": "2.0", "id": prompt["id"],
+                    "result": {"stopReason": "end_turn"}}))
+                .await;
+        },
+    )
+    .await;
+    assert!(matches!(ended, Ok(Ok(StopReason::EndTurn))), "{ended:?}");
+    let messages = messages.lock().unwrap_or_else(|error| error.into_inner());
+    let [form, url, initialize] = &messages[..] else {
+        panic!("the agent saw {messages:?}");
+    };
+    assert_eq!(
+        form["result"],
+        json!({"action": "accept", "content": {"proceed": "yes"}})
+    );
+    assert_eq!(url["result"], json!({"action": "decline"}));
+    assert_eq!(
+        initialize["params"]["clientCapabilities"]["elicitation"],
+        json!({"form": {}})
+    );
+    let elicitations = handler
+        .elicitations
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    assert_eq!(elicitations[1].form, None);
 }
 
 #[tokio::test]

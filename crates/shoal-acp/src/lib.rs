@@ -1,5 +1,6 @@
 //! The client side of the Agent Client Protocol (ACP) v1, built on its
 //! official SDK. It knows nothing of Shoal.
+mod form;
 mod handler;
 mod session;
 
@@ -8,6 +9,7 @@ use std::sync::Arc;
 use agent_client_protocol::{ByteStreams, Client, on_receive_notification, on_receive_request};
 use futures_util::io::{AsyncRead, AsyncWrite};
 
+pub use form::{Choice, Field, Form, Input, Value};
 pub use handler::{
     Elicitation, ElicitationAnswer, Handler, Message, Permission, PermissionAnswer, PermissionKind,
     PermissionOption, PlanStep, StepStatus, Update,

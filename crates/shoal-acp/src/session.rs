@@ -5,9 +5,10 @@ use agent_client_protocol::{
     v1::{
         ConnectionTo,
         schema::{
-            CancelNotification, ClientCapabilities, ContentBlock, EnvVariable, InitializeRequest,
-            InitializeResponse, McpServerStdio, NewSessionRequest, PromptRequest, PromptResponse,
-            SessionId, StopReason as AcpStopReason, SystemPrompt, TextContent,
+            CancelNotification, ClientCapabilities, ContentBlock, ElicitationCapabilities,
+            ElicitationFormCapabilities, EnvVariable, InitializeRequest, InitializeResponse,
+            McpServerStdio, NewSessionRequest, PromptRequest, PromptResponse, SessionId,
+            StopReason as AcpStopReason, SystemPrompt, TextContent,
         },
     },
 };
@@ -116,8 +117,9 @@ impl Agent {
     }
 
     async fn initialize(&self) -> anyhow::Result<InitializeResponse> {
+        let elicitation = ElicitationCapabilities::new().form(ElicitationFormCapabilities::new());
         let request = InitializeRequest::new(ProtocolVersion::V1)
-            .client_capabilities(ClientCapabilities::new());
+            .client_capabilities(ClientCapabilities::new().elicitation(elicitation));
         let initialized = (self.connection.send_request(request).block_task().await)
             .map_err(|error| anyhow::anyhow!("the agent did not initialize: {error}"))?;
         anyhow::ensure!(

@@ -97,7 +97,10 @@ fn permission_takes_the_option_that_allows_the_call_once() {
         kind: Some(kind),
     };
     let request = Permission {
+        tool_call_id: "call-1".into(),
         title: Some("Run tests".into()),
+        kind: None,
+        input: None,
         options: vec![
             option("always", PermissionKind::AllowAlways),
             option("once", PermissionKind::AllowOnce),
@@ -112,7 +115,10 @@ fn permission_takes_the_option_that_allows_the_call_once() {
 #[test]
 fn permission_without_an_allow_once_option_is_cancelled() {
     let request = Permission {
+        tool_call_id: "call-1".into(),
         title: None,
+        kind: None,
+        input: None,
         options: vec![PermissionOption {
             id: "always".into(),
             kind: Some(PermissionKind::AllowAlways),
