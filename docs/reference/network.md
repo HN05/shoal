@@ -692,8 +692,10 @@ it rank equal:
    walked away nor paused it. Each machine resolves the start's mode as a
    start there would: the one it names, else the one its issue's or PR's
    labels select, else `worker`, so the start's weight can differ between
-   machines. Where the labels select several modes, placement takes the
-   start as heavy there.
+   machines. On a terminal that picks, `shoal start` without `--mode` asks
+   for the mode first, among those the fitting machines offer, so the start
+   is placed by the mode it runs in. Where the labels select several modes
+   and nothing picks among them, placement takes the start as heavy there.
 
    Lasting work goes to an `always_on` machine with room that is not
    [at risk](#at-risk), and disposable work to any machine with room.

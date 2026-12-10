@@ -9,7 +9,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{Member, placement::Decision};
 use shoal_protocol::launches::{
     Carried, CarriedCopy, Launch,
-    settling::{Dialogue, SettledMachine, Settling},
+    settling::{Dialogue, OpenChoice, SettledMachine, Settling},
 };
 use shoal_protocol::placement::snapshot::Request;
 use shoal_protocol::protocol::{LaunchMethod, Operation};
@@ -31,6 +31,9 @@ pub(super) enum Settles {
     Elsewhere(Elsewhere),
     /// The machine placement chose in an earlier round dropped out.
     DroppedOut(MemberId),
+    /// What the caller answers before placement, such as the mode the
+    /// start runs in, which placement weighs.
+    Open(OpenChoice),
 }
 
 /// Another machine that settles the rest of a start, and whether the hub's
@@ -73,6 +76,10 @@ impl Spaces {
                 placement: None,
             })),
             Destination::Placed => {
+                let mode = self.mode_before_placement(daemon, launch, dialogue, chosen, caller);
+                if let Some(open) = mode.await? {
+                    return Ok(Settles::Open(open));
+                }
                 self.place_settling(daemon, launch, dialogue, chosen, caller)
                     .await
             }
@@ -218,7 +225,7 @@ impl Spaces {
     /// The placement request of the start, by what its arguments ask, which
     /// matches machines by the origin of the repository it chose, whatever
     /// gave it, such as the space it goes below.
-    async fn chosen_request(
+    pub(super) async fn chosen_request(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,

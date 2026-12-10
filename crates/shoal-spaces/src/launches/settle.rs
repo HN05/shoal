@@ -4,8 +4,9 @@
 //! arguments refuse comes first, a repository they name included, then the
 //! spaces the start copies, starts in or forks from, then its repository,
 //! after the mode where only the mode decides whether it needs one, and the
-//! machine it goes to, which settles what its settings refuse or leave
-//! open; the mode comes before the choices it decides.
+//! machine it goes to, after the mode where the hub places it, which
+//! settles what its settings refuse or leave open; the mode comes before
+//! the choices it decides.
 //! `docs/design/spaces.md` (Settling a start) describes the dialogue.
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -42,6 +43,7 @@ mod fixtures;
 mod mode;
 mod mode_first;
 mod picked;
+mod placed_mode;
 mod placing;
 mod reads;
 mod repository;
@@ -211,6 +213,7 @@ impl Spaces {
             Settles::DroppedOut(machine) => {
                 return Ok(ControlFlow::Break(Settling::DroppedOut { machine }));
             }
+            Settles::Open(open) => return Ok(ControlFlow::Break(Settling::Open(open))),
             Settles::Elsewhere(elsewhere) => Some(elsewhere),
         };
         if let Some(elsewhere) = elsewhere {

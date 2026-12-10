@@ -70,24 +70,20 @@ impl ModeChoice {
 }
 
 /// The mode among `modes` that fit `fit`, and the labelled ones of
-/// `several`: the only one without asking, else open with the usual mode of
-/// that space first, so the default stays the picker's first entry.
+/// `several`: the only one without asking, else open in [`usual_first`]
+/// order.
 fn picked_mode(
     modes: &ModeShapes,
     fit: ModeFit,
     several: Option<&SeveralModes>,
 ) -> Result<Step<ModeName>> {
-    let usual = match fit.worktree {
-        Some(false) => ModeName::CHAT,
-        _ => ModeName::DEFAULT,
-    };
     let labelled = |name: &str| {
         several.is_none_or(|several| several.modes.iter().any(|(mode, _)| mode.as_str() == name))
     };
     // A reviewer starts for the review its start names, so no start offers
     // its mode.
     let offered = |name: &str| name != ModeName::REVIEW.as_str();
-    let mut options: Vec<ModeOption> = (modes.iter())
+    let options = (modes.iter())
         .filter(|(name, mode)| fit.admits(mode) && labelled(name) && offered(name))
         .map(|(name, mode)| ModeOption {
             name: name.as_str().into(),
@@ -95,12 +91,23 @@ fn picked_mode(
             repository: mode.repository,
         })
         .collect();
-    options.sort_by_key(|option| option.name != usual);
+    let mut options = usual_first(options, fit);
     match options.len() {
         0 => bail!("no mode starts this space"),
         1 => Ok(Step::Settled(options.remove(0).name)),
         _ => Ok(Step::Open(OpenChoice::Mode { options })),
     }
+}
+
+/// `options` with the usual mode of the space `fit` calls for first, so the
+/// default stays the picker's first entry.
+pub(super) fn usual_first(mut options: Vec<ModeOption>, fit: ModeFit) -> Vec<ModeOption> {
+    let usual = match fit.worktree {
+        Some(false) => ModeName::CHAT,
+        _ => ModeName::DEFAULT,
+    };
+    options.sort_by_key(|option| option.name != usual);
+    options
 }
 
 /// The definition of `mode` among `modes`; none for a setup's mode, which

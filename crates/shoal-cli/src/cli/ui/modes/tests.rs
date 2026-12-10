@@ -33,3 +33,22 @@ fn the_mode_picker_names_the_space_each_mode_starts() {
         ]
     );
 }
+
+#[test]
+fn a_lone_mode_is_taken_without_a_picker() {
+    let home = tempfile::tempdir().unwrap();
+    let ctx = Context::new(
+        crate::paths::Paths::for_test(home.path()),
+        Default::default(),
+        true,
+    );
+    let plan = ModeOption {
+        name: "plan".into(),
+        worktree: false,
+        repository: true,
+    };
+    assert_eq!(
+        pick_mode(&ctx, std::slice::from_ref(&plan)).unwrap(),
+        ModeName::from("plan")
+    );
+}

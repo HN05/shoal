@@ -15,6 +15,9 @@ const MASTER: &str = "master";
 
 /// The mode picked among `options`, whose first, the default, Enter keeps.
 pub fn pick_mode(ctx: &Context, options: &[ModeOption]) -> Result<ModeName> {
+    if let [only] = options {
+        return Ok(only.name.clone());
+    }
     let entries = mode_entries(options, Palette::picker());
     pick(ctx, "Mode> ", entries).map(ModeName::from)
 }
