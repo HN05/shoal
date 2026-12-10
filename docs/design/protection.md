@@ -152,7 +152,7 @@ the gate's, stops before anything in it, as [the gate](gate.md) says.
 ### Rank
 
 A command, demo or agent takes the rank the queue gives its space's agent. A
-seed build ranks above every space, as it does in the queue. Only a higher
+running seed build ranks above every space. Only a higher
 priority or tier ranks work above other work, so the rest of the queue's order
 decides only within one priority and tier.
 
