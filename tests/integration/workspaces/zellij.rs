@@ -1,6 +1,4 @@
-//! Zellij as a terminal host, against an isolated Zellij session each test
-//! starts in its fixture; skipped where Zellij is not installed. Test
-//! commands never inherit the runner's Zellij variables, and a socket
+//! Test commands never inherit the runner's Zellij variables, and a socket
 //! directory of the test's own, short enough for Zellij's socket paths, keeps
 //! everything from the user's sessions.
 use std::{
@@ -14,25 +12,19 @@ use std::{
 
 use super::*;
 
-/// The user's session, `caller`, in a socket directory of the test's own,
-/// with a client on a terminal of its own showing it, since Zellij drops tabs
-/// opened in a session no client shows; every session there ends with the
-/// test. A test that fails reports what Zellij showed of the session.
+/// Zellij drops tabs opened in a session no client shows.
 struct ZellijServer {
     root: PathBuf,
     sockets: TempDir,
     client: Child,
-    /// The end of what the current client's terminal showed.
     screen: Arc<Mutex<Vec<u8>>>,
     /// Whether the client drew its session, which later output can push out
     /// of `screen`.
     drawn: Arc<AtomicBool>,
 }
 
-/// How much of the client's terminal output a failure reports.
 const SCREEN_TAIL: usize = 4096;
 
-/// The pane the user's session started with, a shell the user opened.
 const USERS: &str = "terminal_0";
 
 impl ZellijServer {
@@ -96,8 +88,7 @@ impl ZellijServer {
         Some(server)
     }
 
-    /// Create the user's session in the background. Its environment is
-    /// every pane's: the fixture's tools, and a plain shell.
+    /// The session's environment is every pane's.
     fn create(&self, fixture: &Fixture) {
         let output = support::run::output(
             self.zellij()
@@ -109,12 +100,8 @@ impl ZellijServer {
         assert!(output.status.success(), "{}", printed(&output));
     }
 
-    /// Wait until the client shows the user's session, which Shoal opens
-    /// tabs in only while a client shows it: Zellij lists the client, and
-    /// the client drew the session. Under load Zellij can list a client
-    /// that then exits, telling it the session is missing: another one
-    /// attaches instead. A timeout reports what Zellij last listed and how
-    /// often a client attached again.
+    /// Under load Zellij can list a client that then exits, telling it the
+    /// session is missing: another one attaches instead.
     fn show(&mut self) {
         let mut listed = None;
         let mut reattached = 0;
@@ -141,7 +128,6 @@ impl ZellijServer {
         );
     }
 
-    /// `command` reaching the test's sessions.
     fn reaching<'a>(&self, command: &'a mut Command) -> &'a mut Command {
         command.env("ZELLIJ_SOCKET_DIR", self.sockets.path())
     }
@@ -152,10 +138,6 @@ impl ZellijServer {
         command
     }
 
-    /// A client attached to `session` on a terminal of its own, whose
-    /// output a thread drains into a new `screen`, noting in a new `drawn`
-    /// when it draws the session, so nothing an earlier client showed
-    /// counts for it.
     fn attach(&mut self, session: &str) -> Child {
         let (master, slave) = pty::open();
         let size = rustix::termios::Winsize {
@@ -187,7 +169,6 @@ impl ZellijServer {
         client
     }
 
-    /// Leave the user's session, as detaching does.
     fn detach(&mut self) {
         let _ = self.client.kill();
         let _ = self.client.wait();
@@ -197,9 +178,7 @@ impl ZellijServer {
         });
     }
 
-    /// The pane each client of `session` shows, and `None` while Zellij
-    /// reports the session missing, as it can a busy one or one starting,
-    /// or times out.
+    /// Zellij can report a busy or starting session missing, or time out.
     fn clients(&self, session: &str) -> Option<Vec<String>> {
         let output = support::run::output(self.zellij().args([
             "--session",
@@ -223,17 +202,12 @@ impl ZellijServer {
         Some(clients)
     }
 
-    /// Every terminal pane of `session`, which lasts the test, with its
-    /// tab's name. Zellij can list nothing or JSON that is not a list while
-    /// it closes a tab, or report a busy session missing or time out, which
-    /// is asked again.
+    /// Zellij can list nothing or JSON that is not a list while it closes a
+    /// tab, or report a busy session missing or time out.
     fn panes(&self, session: &str) -> Vec<(String, String)> {
         wait_for("Zellij to list the panes", || self.listed_panes(session))
     }
 
-    /// The terminal panes Zellij lists of `session`, and `None` when it
-    /// lists nothing, lists JSON that is not a list, reports the session
-    /// missing or times out.
     fn listed_panes(&self, session: &str) -> Option<Vec<(String, String)>> {
         let output = support::run::output(self.zellij().args([
             "--session",
@@ -272,7 +246,6 @@ impl ZellijServer {
         self.panes(session).iter().any(|(open, _)| open == pane)
     }
 
-    /// The names of the tabs of the user's session.
     fn tabs(&self) -> Vec<String> {
         let mut tabs: Vec<String> = self
             .panes("caller")
@@ -283,18 +256,15 @@ impl ZellijServer {
         tabs
     }
 
-    /// The running sessions. Zellij's own listing leaves out a session too
-    /// busy to answer, so they are the sessions of the running servers.
+    /// Zellij's own listing leaves out a session too busy to answer.
     fn sessions(&self) -> Vec<String> {
         self.servers().unwrap()
     }
 
-    /// The sessions whose server runs in the test's socket directory.
     fn servers(&self) -> std::io::Result<Vec<String>> {
         shoal_core::test_support::zellij_sessions(self.sockets.path())
     }
 
-    /// `command` as if run in the user's pane.
     fn inside<'a>(&self, command: &'a mut Command) -> &'a mut Command {
         self.reaching(command)
             .env("ZELLIJ", "0")
@@ -302,8 +272,6 @@ impl ZellijServer {
             .env("ZELLIJ_PANE_ID", "0")
     }
 
-    /// Type `args` for this test's Shoal into the user's pane, as a user
-    /// would.
     fn type_shoal(&self, fixture: &Fixture, args: &str) {
         let line = format!(
             " '{}' --state-dir '{}' {args}\r",
@@ -318,8 +286,6 @@ impl ZellijServer {
         assert!(output.status.success(), "{}", printed(&output));
     }
 
-    /// What Zellij shows of the user's session: its client, its panes, the
-    /// sessions, their servers and Zellij's log.
     fn report(&mut self) -> String {
         format!(
             "client: {}\nclient screen:\n{}\nlist-panes: {:?}\nlist-sessions: {:?}\nservers: {:?}\nzellij log:\n{}",
@@ -332,7 +298,6 @@ impl ZellijServer {
         )
     }
 
-    /// What `zellij action list-panes` prints of the user's session.
     fn pane_table(&self) -> std::io::Result<std::process::Output> {
         support::run::try_output(self.zellij().args([
             "--session",
@@ -343,12 +308,10 @@ impl ZellijServer {
         ]))
     }
 
-    /// What `zellij list-sessions` prints.
     fn session_table(&self) -> std::io::Result<std::process::Output> {
         support::run::try_output(self.zellij().args(["list-sessions", "--no-formatting"]))
     }
 
-    /// Whether the client still runs, or how it exited.
     fn client_state(&mut self) -> String {
         match self.client.try_wait() {
             Ok(Some(status)) => format!("exited: {status}"),
@@ -357,7 +320,6 @@ impl ZellijServer {
         }
     }
 
-    /// The text at the end of what the client's terminal showed.
     fn client_screen(&self) -> String {
         let screen = self.screen.lock().unwrap_or_else(PoisonError::into_inner);
         without_escapes(&String::from_utf8_lossy(&screen))
@@ -365,7 +327,6 @@ impl ZellijServer {
 }
 
 thread_local! {
-    /// What the test's panic said, which its failure report repeats.
     static PANIC: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
@@ -397,21 +358,17 @@ impl Drop for ZellijServer {
     }
 }
 
-/// Whether Zellij reported the session missing, as it can one busy or
-/// starting; among several other sessions it lists them and succeeds.
+/// Among several other sessions, Zellij lists them and succeeds.
 fn reported_missing(output: &std::process::Output) -> bool {
     let error = String::from_utf8_lossy(&output.stderr);
     error.contains("There is no active session") || error.contains("' not found")
 }
 
-/// Whether Zellij gave up waiting on an action, which it gives 1s, leaving
-/// its outcome unknown; a loaded machine takes longer.
+/// Zellij gives an action 1s, which a loaded machine can exceed.
 fn timed_out(output: &std::process::Output) -> bool {
     String::from_utf8_lossy(&output.stderr).contains("its outcome is unknown")
 }
 
-/// Read what a client prints on the terminal `master` until it ends,
-/// keeping it as [`keep_output`] does.
 fn drain(mut master: fs::File, screen: &Mutex<Vec<u8>>, drawn: &AtomicBool, title: &str) {
     let mut buffer = [0; 4096];
     loop {
@@ -426,8 +383,6 @@ fn drain(mut master: fs::File, screen: &Mutex<Vec<u8>>, drawn: &AtomicBool, titl
     }
 }
 
-/// Add `output` to the end of `screen`, the client's, noting in `drawn`
-/// once it shows `title`, before older output makes room for it.
 fn keep_output(screen: &Mutex<Vec<u8>>, drawn: &AtomicBool, title: &str, output: &[u8]) {
     let mut screen = screen.lock().unwrap_or_else(PoisonError::into_inner);
     screen.extend_from_slice(output);
@@ -440,7 +395,6 @@ fn keep_output(screen: &Mutex<Vec<u8>>, drawn: &AtomicBool, title: &str, output:
     screen.drain(..excess);
 }
 
-/// `text` without its terminal escape sequences.
 fn without_escapes(text: &str) -> String {
     let mut plain = String::new();
     let mut chars = text.chars();
@@ -458,9 +412,9 @@ fn without_escapes(text: &str) -> String {
     plain
 }
 
-/// The end of Zellij's log, which every session of this user writes in the
-/// temporary directory the test's Zellij inherits. One in `/tmp` can be
-/// another run's, so it counts only where that directory has none.
+/// Every session of this user writes the log in the temporary directory the
+/// test's Zellij inherits. One in `/tmp` can be another run's, so it counts
+/// only where that directory has none.
 fn zellij_log() -> String {
     let uid = rustix::process::getuid().as_raw();
     let file = format!("zellij-{uid}/zellij-log/zellij.log");
@@ -476,8 +430,6 @@ fn zellij_log() -> String {
         )
 }
 
-/// Add `workspace` with the agent from the user's pane, while a client
-/// shows it.
 fn add_inside(fixture: &Fixture, zellij: &mut ZellijServer, workspace: &str) {
     zellij.show();
     let repo = fixture.repo.to_str().unwrap();
@@ -505,7 +457,6 @@ fn additions_open_owned_tabs_that_removal_closes_leaving_the_users_pane() {
     wait_until("the place to record itself", || {
         sessions(&fixture, "placed") == ["placed"]
     });
-    // Where no client shows the user's session, Shoal opens one of its own.
     let status = fixture.ok(&["status", &fixture.id("placed")]);
     assert_eq!(status["places"][0]["group"], "caller", "{status}");
     // A listing can still miss the tab Shoal saw open.
@@ -513,8 +464,6 @@ fn additions_open_owned_tabs_that_removal_closes_leaving_the_users_pane() {
         zellij.tabs().contains(&"placed".to_owned())
     });
 
-    // An agent in the user's own pane is recorded where it runs, but the
-    // pane stays the user's.
     zellij.type_shoal(
         &fixture,
         &format!("run --workspace {} -- sleep 600", fixture.id("placed")),
@@ -522,7 +471,6 @@ fn additions_open_owned_tabs_that_removal_closes_leaving_the_users_pane() {
     wait_until("the user's command to run", || {
         executions(&fixture, "placed") == 2
     });
-    // Agents outlive the client, and the tab closes without one.
     zellij.detach();
     assert_eq!(executions(&fixture, "placed"), 2);
     fixture.ok(&["rm", "--wait", &fixture.id("placed"), "--yes"]);
@@ -542,7 +490,6 @@ fn split_placement_opens_additions_beside_the_callers_pane() {
     };
     let tabs = zellij.tabs();
     add_inside(&fixture, &mut zellij, "placed");
-    // The split leaves the user's tab its name.
     assert_eq!(zellij.tabs(), tabs);
     // A listing can still miss the pane Shoal saw open.
     wait_until("the split Shoal opened to show", || {
@@ -558,7 +505,6 @@ fn split_placement_opens_additions_beside_the_callers_pane() {
 
 #[test]
 fn zellij_off_leaves_launches_from_its_panes_to_zmx() {
-    // The agent exits at once, so the attached zmx session ends.
     let fixture = Fixture::with_config(Some(
         "machine.max_heavy_agents = 1000\nmachine.overload.disk.enabled = false\n[agents.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
@@ -590,8 +536,6 @@ fn removal_leaves_a_pane_recorded_on_an_earlier_server() {
     let Some(zellij) = ZellijServer::start(&fixture) else {
         return;
     };
-    // A record from before the server restarted names another pane now
-    // under the same ID; additions show a current record's pane closing.
     fixture.add("earlier");
     let recorded = fixture.request(serde_json::json!({"record_owned_place": {
         "workspace": fixture.id("earlier"),
@@ -614,7 +558,6 @@ fn additions_outside_zellij_open_sessions_that_removal_ends() {
     };
     let repo = fixture.repo.to_str().unwrap();
     thread::scope(|scope| {
-        // The launch attaches this terminal to the new session until it ends.
         let added = scope.spawn(|| {
             fixture.terminal_command(
                 zellij.reaching(fixture.command().current_dir(&fixture.repo).args([
@@ -642,8 +585,6 @@ fn additions_outside_zellij_open_sessions_that_removal_ends() {
     assert!(zellij.pane_open("caller", USERS));
 }
 
-/// The place Shoal recorded for `workspace`, with `pane` of the user's
-/// session in its stead: on the same server instance.
 fn place_beside(fixture: &Fixture, workspace: &str, pane: &str) -> Value {
     let mut place = fixture.ok(&["status", &fixture.id(workspace)])["places"][0].clone();
     place["place"] = format!("caller:{pane}").into();
@@ -651,8 +592,7 @@ fn place_beside(fixture: &Fixture, workspace: &str, pane: &str) -> Value {
 }
 
 impl ZellijServer {
-    /// A new tab named `name` in the user's session, returning its pane;
-    /// the tab showing decides an action that timed out.
+    /// The tab showing decides an action that timed out.
     fn new_tab(&self, name: &str) -> String {
         let output = support::run::output(self.zellij().args([
             "--session",
@@ -689,8 +629,6 @@ fn a_workspace_title_relabels_the_tab_shoal_opened_leaving_the_users() {
         zellij.tabs().contains(&"placed".to_owned())
     });
     let users_tab = zellij.tabs()[0].clone();
-    // The user's own tab, recorded as the workspace's, shows the name the
-    // user gave it.
     let recorded = fixture.request(serde_json::json!({"record_owned_place": {
         "workspace": fixture.id("placed"), "origin": place_beside(&fixture, "placed", USERS),
     }}));
@@ -708,11 +646,9 @@ fn chat_rename_relabels_a_zellij_tab_that_still_shows_the_old_name() {
     let Some(mut zellij) = ZellijServer::start(&fixture) else {
         return;
     };
-    // A workspace's place records the server instance the chats' share.
     add_inside(&fixture, &mut zellij, "placed");
     let users_tab = zellij.tabs()[0].clone();
     let repository = fixture.ok(&["repo", "ls"])[0].clone();
-    // The chats last while this test's process runs.
     let start = |name: &str, pane: &str| {
         fixture.chat_at(
             &repository,
@@ -720,8 +656,6 @@ fn chat_rename_relabels_a_zellij_tab_that_still_shows_the_old_name() {
             serde_json::json!(place_beside(&fixture, "placed", pane)),
         );
     };
-    // Shoal opened `talk`'s tab under its name; `notes` runs in the tab the
-    // user named.
     start("talk", &zellij.new_tab("talk"));
     start("notes", USERS);
 
