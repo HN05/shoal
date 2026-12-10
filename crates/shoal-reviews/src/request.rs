@@ -426,6 +426,7 @@ async fn commits_to_review(
 ) -> Result<Option<Vec<SeriesCommit>>> {
     let commits = (&subject.base, &subject.head);
     let series = series::by_commit(&reviewer.path, commits, terms.unit).await?;
+    let series = series.filter(|series| series::splits(series));
     Ok(series.map(|series| commits::to_review(series, (earlier, &reviewed.id))))
 }
 

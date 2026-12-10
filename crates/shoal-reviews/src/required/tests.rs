@@ -399,3 +399,18 @@ fn a_series_starts_from_the_base_its_newest_request_recorded() {
     assert_eq!(series_base(&reviews, &"h1".into()), Some(&"new".into()));
     assert_eq!(series_base(&reviews, &"h3".into()), None);
 }
+
+#[tokio::test]
+async fn a_series_that_shrinks_to_one_reviewed_commit_keeps_its_review() {
+    let fixture = fixture_with("[review]\nunit = 'commit'\n").await;
+    let first = fixture.commit_file("one");
+    fixture.commit_file("two");
+    for review in fixture.request_review().await {
+        fixture.submit_review(review.id).await;
+    }
+    git(
+        &fixture.workspace.path,
+        &["reset", "-q", "--hard", first.as_str()],
+    );
+    assert_eq!(fixture.refusal(&first).await, None);
+}
