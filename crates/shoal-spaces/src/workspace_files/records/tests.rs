@@ -21,6 +21,8 @@ pub(super) fn session_copies() -> Vec<StoredSessionCopy> {
         {"agent": "codex", "session": "s2", "integration": "codex",
             "file": "/sessions/s2/agent.jsonl"},
         {"agent": "other", "session": "s3", "integration": "none", "file": "/sessions/s3"},
+        {"agent": "opencode", "session": "s4", "integration": "acp",
+            "file": "/sessions/s4.jsonl"},
     ]))
     .unwrap()
 }

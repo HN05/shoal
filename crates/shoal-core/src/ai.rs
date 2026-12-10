@@ -16,6 +16,15 @@ pub(crate) use validate::validate;
 
 pub(crate) type Agents = BTreeMap<String, Agent>;
 
+shoal_states::states! {
+    /// How Shoal runs a tool's agents: in a terminal, or detached with the
+    /// execution wrapper as their Agent Client Protocol client.
+    Transport {
+        Terminal => "terminal",
+        Acp => "acp",
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Agent {
     pub(crate) skill_dir: Option<PathBuf>,
@@ -37,6 +46,7 @@ pub struct Agent {
     pub(crate) retry: Option<bool>,
     pub(crate) prompt_cache_minutes: Option<u64>,
     pub(crate) proxy: Option<String>,
+    pub(crate) transport: Option<Transport>,
 }
 
 pub fn efforts(tool: Option<&str>) -> Vec<&'static str> {

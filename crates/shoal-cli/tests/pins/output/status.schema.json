@@ -3649,6 +3649,7 @@
       "enum": [
         "claude",
         "codex",
+        "acp",
         "none"
       ],
       "type": "string"

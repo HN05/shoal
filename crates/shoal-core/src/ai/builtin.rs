@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, ffi::OsString, path::Path};
 
 use anyhow::Result;
 
-use super::{IntegrationKind, SkillDirectory};
+use super::{IntegrationKind, SkillDirectory, Transport};
 use crate::{
     named_commands::Commands,
     reviews::output::{self, ResultFormat},
@@ -12,6 +12,7 @@ pub struct Provider {
     pub name: &'static str,
     pub(super) command: &'static [&'static str],
     pub(super) integration: IntegrationKind,
+    pub(super) transport: Transport,
     pub(super) skill_dir: SkillDir,
     pub(super) instructions: Option<&'static [&'static str]>,
     pub(super) resume: Option<&'static [&'static str]>,
@@ -80,6 +81,7 @@ pub const PROVIDERS: &[Provider] = &[
     Provider {
         name: "codex",
         integration: IntegrationKind::Codex,
+        transport: Transport::Terminal,
         command: &["codex", "{args}"],
         skill_dir: AGENTS_SKILLS,
         instructions: Some(&["-c", "developer_instructions={instructions_toml}"]),
@@ -147,6 +149,7 @@ pub const PROVIDERS: &[Provider] = &[
     Provider {
         name: "claude",
         integration: IntegrationKind::Claude,
+        transport: Transport::Terminal,
         command: &["claude"],
         skill_dir: SkillDir::Claude,
         instructions: Some(&["--append-system-prompt", "{instructions}"]),
@@ -202,7 +205,8 @@ pub const PROVIDERS: &[Provider] = &[
     Provider {
         name: "opencode",
         integration: IntegrationKind::None,
-        command: &["opencode", "--prompt", "{prompt}", "{args}"],
+        transport: Transport::Acp,
+        command: &["opencode", "acp"],
         skill_dir: AGENTS_SKILLS,
         instructions: None,
         resume: None,
@@ -221,6 +225,7 @@ pub const PROVIDERS: &[Provider] = &[
     Provider {
         name: "pi",
         integration: IntegrationKind::None,
+        transport: Transport::Terminal,
         command: &["pi"],
         skill_dir: AGENTS_SKILLS,
         instructions: None,
@@ -240,7 +245,8 @@ pub const PROVIDERS: &[Provider] = &[
     Provider {
         name: "grok",
         integration: IntegrationKind::None,
-        command: &["grok"],
+        transport: Transport::Acp,
+        command: &["grok", "agent", "stdio"],
         skill_dir: SkillDir::Home {
             skills: ".grok/skills",
             homes: &[".grok"],

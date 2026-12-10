@@ -243,6 +243,27 @@ fn retry_uses_the_nearest_explicit_setting() {
 }
 
 #[test]
+fn transport_acp_picks_the_acp_integration_whatever_the_base() {
+    let tools = parse(
+        "[agents.claude-acp]\nbase = 'claude'\ncommand = ['claude-agent-acp']\ntransport = 'acp'\n[agents.claude-direct]\nbase = 'claude-acp'\ntransport = 'terminal'\n[agents.droid]\ncommand = ['droid', 'acp']\ntransport = 'acp'\n",
+    )
+    .unwrap();
+    assert_eq!(tools["claude-acp"].integration, IntegrationKind::Acp);
+    assert_eq!(tools["droid"].integration, IntegrationKind::Acp);
+    // The nearest transport decides; a terminal one keeps the base's own.
+    assert_eq!(tools["claude-direct"].integration, IntegrationKind::Claude);
+    assert!(parse("[agents.droid]\ncommand = ['droid']\ntransport = 'pipe'\n").is_err());
+}
+
+#[test]
+fn a_terminal_transport_launches_a_built_in_acp_tool_plainly() {
+    assert_eq!(built_in()["opencode"].integration, IntegrationKind::Acp);
+    let tools =
+        parse("[agents.opencode]\ncommand = ['opencode']\ntransport = 'terminal'\n").unwrap();
+    assert_eq!(tools["opencode"].integration, IntegrationKind::None);
+}
+
+#[test]
 fn launch_profiles_inherit_along_their_bases() {
     let agents = parse(
         "[agents.claude-direct]\nbase = 'claude'\nresume = ['--resume={session}']\nenv = { CLAUDE_CONFIG_DIR = '~/.claude-direct', MODE = 'direct' }\nenv_remove = ['ANTHROPIC_BASE_URL', 'MODE_OLD']\n[agents.claude-fast]\nbase = 'claude-direct'\nenv = { MODE_OLD = 'kept' }\nenv_remove = ['MODE']\n",

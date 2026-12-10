@@ -109,8 +109,9 @@ These calls start the agent detached, through the daemon:
 The call returns without running the agent, and interrupting the call leaves
 the agent running. The [agent queue](queue.md) starts it.
 
-An agent Happy runs leaves the call at once in any case. A caller outside Shoal
-therefore launches it directly, as its repository's settings decide.
+An agent Happy runs, or one launched over [ACP](#acp-agents), leaves the call
+at once in any case. A caller outside Shoal therefore launches it directly, as
+its repository's settings decide.
 
 A scoped caller's `--here` runs the agent here once its workspace is prepared
 and a slot is free. Without a free slot, it leaves the agent queued and
@@ -313,12 +314,12 @@ without a Rex app of its own.
 
 Shoal includes Claude Code and Codex, and these tools:
 
-- [opencode](https://opencode.ai), launched as
-  `opencode --prompt {prompt} {args}`;
+- [opencode](https://opencode.ai), launched over [ACP](#acp-agents) as
+  `opencode acp`;
 - [pi](https://github.com/badlogic/pi-mono), launched as `pi`, which takes the
   prompt as its first argument;
-- [Grok Build](https://docs.x.ai/build/overview), launched as `grok`, which
-  takes the prompt as its first argument.
+- [Grok Build](https://docs.x.ai/build/overview), launched over
+  [ACP](#acp-agents) as `grok agent stdio`.
 
 Each starts with `--agent <name>` once its executable is on `PATH`.
 
@@ -787,6 +788,80 @@ does not receive the prompt, Shoal stops it, deletes its session on Happy's
 server, and fails the launch. Either way, the workspace, queue entry or chat
 stays as any other failed launch leaves it.
 
+## ACP agents
+
+A tool whose
+[`transport`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
+is `"acp"` speaks the [Agent Client Protocol](https://agentclientprotocol.com/protocol/v1/overview)
+(ACP) v1. `start --agent opencode` launches such an agent detached, as a Happy
+session launches: it has no terminal and no place, so `shoal attach` shows no
+session. Its tracked wrapper runs it in a background `shoal` process, talks to
+it on its standard streams as its ACP client, and writes its standard error to
+`<state>/workspaces/<id>/<agent>-<time>.log`. `stop`, `rm` and cleanup treat
+it like any other agent.
+
+Shoal returns once the daemon records the launch, printing the execution, PID
+and log.
+
+### The session
+
+The wrapper starts the agent's session in its workspace's worktree, or its
+chat's directory, with:
+
+- its other [working directories](#working-directories), where the agent
+  advertises `additionalDirectories`;
+- the [`[mcp]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#mcp-servers)
+  servers that are on, each program by its path on `PATH`;
+- the mode's instructions as its system prompt, where the agent advertises
+  one.
+
+The first prompt is the one a terminal launch would get: the task, issue or
+run. The mode's instructions lead it when the agent took no system prompt. The
+agent then reads updates with `shoal watch pr`, as an agent no hook wakes does.
+
+### Turns
+
+The wrapper reports the agent's [state](#agent-state):
+
+- `working` from each prompt until the agent answers it;
+- `waiting`, shown as `needs input`, while a permission request or an
+  elicitation waits for its answer;
+- `idle` once the agent answers the prompt, with the agent's message as the
+  turn's final message.
+
+The session's ID is the agent's session. Each `plan` update sets the space's
+[progress](progress.md) steps.
+
+A turn that ends with `end_turn`, `cancelled`, `max_tokens` or
+`max_turn_requests` ends normally. One that ends with `refusal` also alerts the
+space's coordinator. An error in answer to the prompt is a failed turn
+Shoal does not [retry](#turns-shoal-does-not-retry).
+
+The wrapper answers each permission request with its option that allows the
+call once, and declines each elicitation.
+
+### The session file
+
+The wrapper writes the conversation to
+`<state>/workspaces/<id>/<agent>-<time>.jsonl`, beside the log, which Shoal
+deletes with the space. Each line is one message, the prompts the wrapper sends
+and the updates, permission requests and elicitations the agent sends:
+
+```json
+{"at": 1797000000, "method": "session/update", "params": {"sessionId": "ses_1", "update": {}}}
+```
+
+`at` is the Unix second the wrapper saw it, and `method` and `params` are the
+message's ACP method and parameters.
+
+### Stop
+
+`shoal stop` sends `session/cancel`, waits up to 5 seconds for the turn to
+end, closes the agent's standard input, then stops it as any agent.
+
+Shoal neither restores nor forks an ACP agent's session. `shoal resume` refuses
+a stopped one; start a new agent instead.
+
 ## Agent accounts
 
 [`agent.git_profile`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#agent)
@@ -916,7 +991,8 @@ the state, instead of each inferring it from the terminal.
 Shoal's terminal Claude Code and Codex launches register the state hooks with
 the [alert hooks](alerts.md#delivery-hooks). These launches include
 `start --agent`, [chats](chats.md) and resumed sessions. Happy sessions do not
-register them.
+register them, and the wrapper of an [ACP agent](#acp-agents) reports its state
+in their place.
 
 - A session that starts, resumes or clears reports `idle`, so a new agent shows
   `waiting` until its first turn.

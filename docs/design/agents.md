@@ -22,11 +22,16 @@ configuration cannot express: hooks, trust entries, waking an idle agent, or a
 launch of its own, such as a desktop app's or a Happy session's. Commands thus
 never name a tool. A tool without an integration gets no tool-specific setup.
 
+A tool's `transport` chooses the ACP integration instead, whatever its name or
+its bases: every tool that speaks the Agent Client Protocol runs with the same
+one. A new such tool thus takes only a config table.
+
 ### Launch profiles
 
 A `base` makes a table a launch profile of another tool. The profile runs with
-the integration its chain of bases ends at. One tool can thus run with several
-environments, such as a second login, and keep that setup.
+the integration its chain of bases ends at, unless a `transport` along the
+chain makes it an ACP agent. One tool can thus run with several environments,
+such as a second login, and keep that setup.
 
 A profile's `env` and `env_remove` apply to its launches after `[env]`. Shoal
 reads from them where the agent keeps its config. A profile can therefore move
@@ -241,8 +246,9 @@ own, and skips recorded locations outside it.
 ## Instructions
 
 Shoal passes an agent's guidance and templates as its CLI's native
-instructions. Happy's Codex gets them as a prefix of its first message instead.
-A desktop app gets none.
+instructions. Happy's Codex gets them as a prefix of its first message instead,
+and an ACP agent as its session's system prompt or that prefix. A desktop app
+gets none.
 
 ## Agent Git profile
 
@@ -271,6 +277,38 @@ may reuse a process that already runs.
 The Claude app opens through the `claude://` link that `claude --desktop`
 opens. That command refuses a CLI signed in through an API token or a gateway.
 
+## ACP agents
+
+ACP is the launch for tools without a terminal integration, such as opencode
+and Grok Build. It gives them what Claude Code's and Codex's hooks give those
+tools: turn state, a session to record and a plan to show. It does not replace
+those integrations: users attach to their terminals, and their hooks deliver
+updates mid-turn, which ACP v1 cannot. Shoal builds on ACP v1, since v2 is not
+frozen.
+
+An ACP agent has no interface of its own, so its launch is detached, as a
+Happy session's is: no terminal host and no place. The tracked execution
+wrapper spawns the agent with pipes on its standard streams and is its client.
+The daemon never speaks ACP. `shoal-acp` knows the protocol and no Shoal code,
+like `shoal-proxy`, and builds on the protocol's official SDK.
+
+The launch hands the wrapper what the session starts with in a file: the
+agent's other directories, the MCP servers, the mode's instructions and the
+first prompt. The wrapper gives the instructions as the system prompt where the
+agent advertises one, and otherwise ahead of the first prompt.
+
+The wrapper reports the agent's turns through the path the hooks use, in its
+execution's scope, so the daemon reads them as any hook's. A failed prompt is a
+failure no integration can classify, so it takes the path of
+[turns Shoal does not retry](#turns-shoal-does-not-retry).
+
+The wrapper writes the conversation to a session file beside the space's
+state, which goes with the space. Shoal stores no conversation otherwise; the
+file is what a view of the session reads.
+
+A stop cancels the agent's turn and closes its input before it stops the
+process, so the agent ends its turn cleanly.
+
 ## Happy sessions
 
 Happy is an optional integration, off until `agents.happy.enabled` turns it on.
@@ -295,12 +333,15 @@ Nothing is left on disk for the user to send.
 Shoal launches each Happy session itself. It takes no request for a workspace
 from a hook that Happy runs before it spawns one.
 
+Unlike an [ACP agent](#acp-agents), a Happy session has an interface of its
+own, the Happy app, and reports no state to Shoal.
+
 ## Agent state
 
-Agent state is the turn state a space's agent reports from its hooks:
-`working`, `waiting` for the user mid-turn, or `idle` before its first turn and
-after each. Integrations read it instead of each inferring it from the
-terminal.
+Agent state is the turn state a space's agent reports from its hooks, or its
+wrapper reports for an ACP agent: `working`, `waiting` for the user mid-turn,
+or `idle` before its first turn and after each. Integrations read it instead
+of each inferring it from the terminal.
 
 ### State hooks
 

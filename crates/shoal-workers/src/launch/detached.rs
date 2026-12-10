@@ -99,7 +99,7 @@ pub(super) async fn start(
 }
 
 /// The space an execution at `home` runs for.
-fn execution_space(home: AgentHome<'_>) -> crate::model::ExecutionSpace {
+pub(super) fn execution_space(home: AgentHome<'_>) -> crate::model::ExecutionSpace {
     match home {
         AgentHome::Workspace(workspace) => workspace.into(),
         AgentHome::Chat { chat, .. } => chat.into(),
@@ -212,7 +212,7 @@ fn report_session(
 
 /// Where a session of agent `name` keeps its files: under its space's
 /// state, named after the time it starts.
-fn session_files(paths: &Paths, space: &SpaceId, name: &Agent) -> PathBuf {
+pub(super) fn session_files(paths: &Paths, space: &SpaceId, name: &Agent) -> PathBuf {
     let stamp_millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_millis())

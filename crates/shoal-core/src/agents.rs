@@ -202,6 +202,9 @@ pub enum Launch<'a> {
     Terminal,
     /// Detached from any terminal, in an app such as Happy.
     App(&'a dyn detached::App),
+    /// Detached from any terminal, with the execution wrapper as its Agent
+    /// Client Protocol client.
+    Acp,
 }
 
 impl<'a> Launch<'a> {
@@ -213,7 +216,7 @@ impl<'a> Launch<'a> {
     pub fn app(self) -> Option<&'a dyn detached::App> {
         match self {
             Self::App(app) => Some(app),
-            Self::Terminal => None,
+            Self::Terminal | Self::Acp => None,
         }
     }
 }
@@ -238,6 +241,7 @@ pub fn integration(kind: IntegrationKind) -> &'static dyn Integration {
     match kind {
         IntegrationKind::Claude => &claude::Claude,
         IntegrationKind::Codex => &codex::Codex,
+        IntegrationKind::Acp => &acp::Acp,
         IntegrationKind::None => &Configured,
     }
 }

@@ -424,6 +424,10 @@ fn work(log: &mut Log) {
         "from": {"agent": "aider", "integration": "none"},
         "to": {"agent": "claude", "integration": "claude"},
     }}));
+    log.event(json!({"kind": "converted", "handoff": {
+        "from": {"agent": "opencode", "integration": "acp"},
+        "to": {"agent": "codex", "integration": "codex"},
+    }}));
     log.event(json!({"kind": "converted", "handoff": null}));
     log.event(json!({"kind": "job_ended", "job": {
         "name": "test",

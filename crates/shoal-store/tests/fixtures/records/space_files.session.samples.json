@@ -17,5 +17,11 @@
     "file": "/sessions/s3",
     "integration": "none",
     "session": "s3"
+  },
+  {
+    "agent": "opencode",
+    "file": "/sessions/s4.jsonl",
+    "integration": "acp",
+    "session": "s4"
   }
 ]

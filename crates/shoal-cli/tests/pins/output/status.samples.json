@@ -1505,6 +1505,16 @@
         "current": false,
         "files": [],
         "session": "session 3"
+      },
+      {
+        "agent": "opencode",
+        "continued_from": {
+          "agent": "opencode",
+          "integration": "acp"
+        },
+        "current": false,
+        "files": [],
+        "session": "session 3"
       }
     ],
     "turn_retry": {

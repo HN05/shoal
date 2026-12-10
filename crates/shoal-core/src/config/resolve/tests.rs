@@ -36,7 +36,7 @@ post_resource_acquire = 'acquire'\npre_resource_release = 'release'\npost_setup 
 [permissions]\nissue_open = 'propose'\npr_open = 'propose'\nissue_other_repositories = 'direct'\nmerge = 'direct'\npush = 'propose'\napi_writes = 'direct'\ndaemon = 'propose'\nadmin = 'direct'\nskip_queue = 'direct'\nuser_holds = 'direct'\nnotifications = 'direct'\ndecide = 'direct'\nci_approve = 'direct'\npr_review = 'direct'\ntriggers = 'direct'\nread_any_space = 'propose'\ncontrol_any_space = 'direct'\n[runner]\nenabled = true\nlabels = ['rust']\npermit = 'builds'\n[app]\ndefault = 'codex'\n[agents.reviewer]\ncommand = ['reviewer', '{prompt}']\nresume_command = ['reviewer', '--resume']\nenabled = true\n\
 base = 'claude'\ninstructions = ['--system', '{instructions}']\nresume = ['--resume', '{session}']\nresume_latest = ['--continue']\n\
 fork = ['--fork', '{session}']\nadd_dir = ['--dir', '{directory}']\ngate = ['-p', '{prompt}', '{schema}', '--shoal']\ngate_resume = ['-p', '{prompt}', '{schema}', '-r', '{session}']\nenv = { MODE = 'review' }\nenv_remove = ['TOKEN']\nretry = true\n\
-prompt_cache_minutes = 5\nmodel = 'opus'\neffort = 'high'\nmodel_args = ['--model', '{model}']\neffort_args = ['--effort', '{effort}']\n[agents.claude]\nretry = false\n[agents.codex]\nretry = false\n";
+prompt_cache_minutes = 5\ntransport = 'terminal'\nmodel = 'opus'\neffort = 'high'\nmodel_args = ['--model', '{model}']\neffort_args = ['--effort', '{effort}']\n[agents.claude]\nretry = false\n[agents.codex]\nretry = false\n";
 
 fn json<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap()

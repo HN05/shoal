@@ -2,6 +2,7 @@ shoal_states::states!(
     IntegrationKind: ValueEnum {
         Claude => "claude",
         Codex => "codex",
+        Acp => "acp",
         None => "none",
     }
 );

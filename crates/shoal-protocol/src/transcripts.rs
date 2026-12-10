@@ -352,7 +352,7 @@ pub fn store(kind: IntegrationKind) -> Option<&'static dyn Store> {
     match kind {
         IntegrationKind::Claude => Some(&claude::Claude),
         IntegrationKind::Codex => Some(&codex::Codex),
-        IntegrationKind::None => None,
+        IntegrationKind::Acp | IntegrationKind::None => None,
     }
 }
 

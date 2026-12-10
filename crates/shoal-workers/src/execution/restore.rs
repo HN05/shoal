@@ -286,6 +286,13 @@ pub async fn resolve<'a>(
         !settings.turned_off(&name),
         "{name} is turned off: its [agents] entry sets enabled = false"
     );
+    anyhow::ensure!(
+        !matches!(
+            crate::agents::agent_integration(&settings, &name).launch(),
+            crate::agents::Launch::Acp
+        ),
+        "Shoal does not restore the sessions of {name}, which speaks ACP; start a new agent instead"
+    );
     let configured = settings.resume_commands.get(name.name());
     let resume_args = settings
         .launch(&name)

@@ -8,7 +8,7 @@ use std::{
 use anyhow::Result;
 
 use super::{
-    Agent, Agents, Arguments, Environment, IntegrationKind, SkillDirectory,
+    Agent, Agents, Arguments, Environment, IntegrationKind, SkillDirectory, Transport,
     builtin::{self, Provider},
     validate::skill_dir,
 };
@@ -143,7 +143,7 @@ fn tool(entries: &Agents, name: &str) -> Tool {
         environment: environment(&configured),
         effort_variable: builtin.and_then(|provider| provider.effort_variable),
     };
-    let integration = builtin.map_or(IntegrationKind::None, |provider| provider.integration);
+    let integration = integration(&configured, builtin);
     Tool {
         name: name.to_owned(),
         runs_as_agent: runs_as_agent(entries, name),
@@ -181,6 +181,19 @@ fn skill_directory(configured: &[&Agent], builtin: Option<&Provider>) -> Option<
         .find_map(|agent| agent.skill_dir.clone())
         .map(SkillDir::Configured)
         .or_else(|| builtin.map(|provider| SkillDir::Builtin(provider.skill_dir)))
+}
+
+/// The integration a tool runs with: the ACP integration where its
+/// transport is ACP, whatever its bases end at, else its built-in tool's.
+fn integration(configured: &[&Agent], builtin: Option<&Provider>) -> IntegrationKind {
+    let transport = (configured.iter().find_map(|agent| agent.transport))
+        .or(builtin.map(|provider| provider.transport));
+    match transport {
+        Some(Transport::Acp) => IntegrationKind::Acp,
+        Some(Transport::Terminal) | None => {
+            builtin.map_or(IntegrationKind::None, |provider| provider.integration)
+        }
+    }
 }
 
 fn minutes(minutes: u64) -> Duration {

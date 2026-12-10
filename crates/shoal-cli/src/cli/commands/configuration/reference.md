@@ -565,6 +565,10 @@ effort_args = ["--reasoning-effort", "{effort}"]      # Optional
 gate = ["exec", "--allow", "shoal", "--schema", "{schema}", "{prompt}"] # Optional
 gate_resume = ["exec", "--resume", "{session}", "--allow", "shoal", "--schema", "{schema}", "{prompt}"] # Optional
 
+[agents.pi]
+command = ["pi-acp"]
+transport = "acp"       # "terminal" (default) or "acp"
+
 [agents.claude-direct]
 base = "claude"
 env = { CLAUDE_CONFIG_DIR = "~/.claude-direct" }
@@ -582,6 +586,12 @@ user arguments stay literal.
   the placeholders of [`[commands]`](#commands). `{prompt}` takes the system
   text and the first message, separated by a blank line. Without `{prompt}`,
   nonempty text becomes the first forwarded argument.
+- `transport = "acp"` launches the tool over the
+  [Agent Client Protocol](../../../../../../docs/reference/agents.md#acp-agents),
+  detached from any terminal. Its `command` then serves ACP on its standard
+  streams. `"terminal"` launches it in a terminal. `opencode` and `grok`
+  default to `"acp"`, every other tool to `"terminal"`. A profile takes the
+  nearest `transport` along its bases.
 - `resume_command` restores a stopped agent's session without repeating its
   first prompt. `{prompt}` gives it what the restored agent is told. An
   argument that is exactly `{prompt}` is left out when the agent is told
@@ -615,7 +625,8 @@ user arguments stay literal.
   does not set: the launcher, `skill_dir`, `instructions`, `resume`,
   `resume_latest`, `fork`, `add_dir`, `model`, `effort`, `model_args`,
   `effort_args`, `gate`, `gate_resume`, `retry`,
-  `prompt_cache_minutes` and `proxy`. A base may itself be a profile.
+  `prompt_cache_minutes`, `proxy` and `transport`. A base may itself be a
+  profile.
 - `env` sets and `env_remove` removes variables for the tool's tracked agents
   and chats, after `[env]`, the agent account and secrets. A
   `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set there is absolute or starts with

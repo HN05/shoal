@@ -85,11 +85,16 @@ pub(crate) fn programs<'a>(
 /// Refuse agent `name` when it cannot start from a fork of a session: it
 /// has no arguments for one, or an app runs it apart from any terminal.
 pub fn ensure_forks(settings: &Effective, name: &Agent) -> Result<()> {
-    if let Launch::App(app) = agent_integration(settings, name).launch() {
-        anyhow::bail!(
+    match agent_integration(settings, name).launch() {
+        Launch::App(app) => anyhow::bail!(
             "cannot fork a session of {name}: {} cannot start one from a fork",
             app.name()
-        );
+        ),
+        Launch::Acp => anyhow::bail!(
+            "cannot fork a session of {name}: Shoal does not fork sessions over the Agent \
+             Client Protocol"
+        ),
+        Launch::Terminal => {}
     }
     ensure!(
         settings.launch(name).arguments.fork.is_some(),

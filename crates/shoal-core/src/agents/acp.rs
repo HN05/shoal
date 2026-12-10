@@ -2,7 +2,18 @@ use std::{collections::BTreeMap, ffi::OsStr, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::{Integration, Launch};
 use crate::{config::Effective, fsutil::executables::find_executable};
+
+/// Every tool whose transport is the Agent Client Protocol, which runs
+/// detached with the execution wrapper as its client.
+pub(super) struct Acp;
+
+impl Integration for Acp {
+    fn launch(&self) -> Launch<'_> {
+        Launch::Acp
+    }
+}
 
 /// An MCP server an ACP agent starts on its standard streams.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

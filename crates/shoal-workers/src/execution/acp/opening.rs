@@ -20,6 +20,15 @@ pub(crate) struct Opening {
 }
 
 impl Opening {
+    pub(crate) fn write(&self, path: &Path) -> Result<()> {
+        let json = serde_json::to_vec(self)?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("create {}", parent.display()))?;
+        }
+        std::fs::write(path, json).with_context(|| format!("write {}", path.display()))
+    }
+
     /// The opening at `path`, which goes once read: the wrapper keeps what
     /// it needs.
     pub(crate) fn take(path: &Path) -> Result<Self> {

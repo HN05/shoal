@@ -1,5 +1,6 @@
 //! Launching the agents Shoal runs, and handing a workspace to a desktop
 //! app.
+mod acp;
 pub mod desktop;
 mod detached;
 mod environment;
@@ -237,6 +238,8 @@ pub async fn launch_agent(
     };
     let takes_instructions = match integration.launch() {
         crate::agents::Launch::App(app) => detached::takes_instructions(app, &settings),
+        // The wrapper gives the agent its instructions with its session.
+        crate::agents::Launch::Acp => true,
         crate::agents::Launch::Terminal => settings.launch(&agent).arguments.instructions.is_some(),
     };
     let brief = opening.brief((&settings, caller.env), &agent, home)?;
@@ -268,6 +271,7 @@ pub async fn launch_agent(
         crate::agents::Launch::App(app) => {
             detached::start(caller, report, integration, app, launch).await
         }
+        crate::agents::Launch::Acp => acp::start(caller, report, launch).await,
     }
 }
 

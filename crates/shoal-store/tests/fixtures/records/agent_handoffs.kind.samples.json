@@ -25,5 +25,17 @@
       "integration": "claude",
       "session": "after"
     }
+  },
+  {
+    "from": {
+      "agent": "opencode",
+      "integration": "acp"
+    },
+    "number": 3,
+    "space_id": "chat",
+    "to": {
+      "agent": "codex",
+      "integration": "codex"
+    }
   }
 ]

@@ -32,6 +32,7 @@ pub(crate) struct AgentToolConfig {
     pub(crate) env_remove: Option<Vec<String>>,
     pub(crate) retry: Option<bool>,
     pub(crate) prompt_cache_minutes: Option<u64>,
+    pub(crate) transport: Option<crate::ai::Transport>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize)]
@@ -138,6 +139,7 @@ pub(crate) fn describe(
                     .unwrap_or_default(),
                 retry: settings.and_then(|agent| agent.retry),
                 prompt_cache_minutes: settings.and_then(|agent| agent.prompt_cache_minutes),
+                transport: settings.and_then(|agent| agent.transport),
             };
             (name.clone(), described)
         })

@@ -2803,14 +2803,14 @@ fn configured_ai_tools_run_as_agents_from_their_own_command() {
 
     // Built-in providers without specialized launchers place the prompt the
     // same way.
-    fs::copy(bin.join("fake-droid"), bin.join("opencode")).unwrap();
+    fs::copy(bin.join("fake-droid"), bin.join("pi")).unwrap();
     let output = fixture.run(&[
         "start",
         "--in",
         &fixture.id("provider"),
         "--here",
         "--agent",
-        "opencode",
+        "pi",
         "--",
         "user message",
     ]);
@@ -2818,7 +2818,7 @@ fn configured_ai_tools_run_as_agents_from_their_own_command() {
     assert_eq!(
         args(),
         format!(
-            "fake-droid\0--prompt\0Follow {}\0user message\0",
+            "fake-droid\0Follow {}\0user message\0",
             workspace["branch"].as_str().unwrap()
         )
     );

@@ -3294,7 +3294,7 @@
       "session": {
         "agent": "pi",
         "file": "pi.jsonl",
-        "integration": "none",
+        "integration": "acp",
         "session": "p1"
       },
       "source": "alert",

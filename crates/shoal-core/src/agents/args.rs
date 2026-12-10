@@ -99,12 +99,23 @@ pub(super) fn dirs(
     home: &Path,
     extra: &[PathBuf],
 ) -> Vec<PathBuf> {
-    let arguments = &settings.launch(name).arguments;
     agent_dirs(settings, home)
         .into_iter()
         .chain(extra.iter().cloned())
-        .filter(|directory| !arguments.add_dir_args(directory).is_empty())
+        .filter(|directory| takes_dir(settings, name, directory))
         .collect()
+}
+
+/// Whether agent `name` takes `directory` as another working directory:
+/// through its arguments, or, over ACP, in its session's setup.
+fn takes_dir(settings: &Effective, name: &Agent, directory: &Path) -> bool {
+    let over_acp = settings.integration(name) == crate::ai::IntegrationKind::Acp;
+    over_acp
+        || !settings
+            .launch(name)
+            .arguments
+            .add_dir_args(directory)
+            .is_empty()
 }
 
 pub fn add_dir_args(settings: &Effective, name: &Agent, directories: &[PathBuf]) -> Vec<OsString> {

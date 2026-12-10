@@ -24,6 +24,12 @@ pub(super) fn samples() -> Vec<StoredHandoff> {
             "to": {"agent": "claude", "session": "after", "integration": "claude"},
             "session": "started",
         },
+        {
+            "space_id": "chat",
+            "number": 3,
+            "from": {"agent": "opencode", "integration": "acp"},
+            "to": {"agent": "codex", "integration": "codex"},
+        },
     ]);
     serde_json::from_value(samples).unwrap()
 }

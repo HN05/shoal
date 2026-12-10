@@ -2320,7 +2320,9 @@ fn chat_opens_a_focused_herdr_tab_at_the_checkout() {
 
 #[test]
 fn chat_agents_without_an_instructions_template_get_them_as_their_first_message() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::with_config(Some(
+        "[agents.droid]\ncommand = ['droid', '--prompt', '{prompt}', '{args}']\n",
+    ));
     let repo = fixture.repo.to_str().unwrap();
     let checkout = fs::canonicalize(&fixture.repo).unwrap();
     let chat = |agent: &str| {
@@ -2344,7 +2346,7 @@ fn chat_agents_without_an_instructions_template_get_them_as_their_first_message(
     assert!(args[0].contains(checkout.to_str().unwrap()), "{}", args[0]);
     assert_eq!(args[1], "--fast");
     // A launcher with `{prompt}` takes it there.
-    assert_eq!(chat("opencode"), ["--prompt", &args[0], "--fast"]);
+    assert_eq!(chat("droid"), ["--prompt", &args[0], "--fast"]);
 }
 
 #[test]
