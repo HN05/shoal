@@ -1,25 +1,24 @@
 use anyhow::Result;
 use shoal_protocol::{
-    caffeine::{Caffeine, KeepAwakeState},
+    caffeine::{Caffeine, CaffeineEnd, KeepAwakeState},
     keep_awake::KeepAwake,
     protocol::MachineMethod,
-    time::UnixTime,
 };
 
 use crate::connection::{Daemon, request};
 
 /// Put `level` in effect on the joined machine `machine` names by its name
-/// or ID, or on this one, `until` then, or until that machine next wakes.
+/// or ID, or on this one, until it `ends`.
 pub async fn caffeinate(
     daemon: &impl Daemon,
     machine: Option<String>,
     level: KeepAwake,
-    until: Option<UnixTime>,
+    ends: CaffeineEnd,
 ) -> Result<Caffeine> {
     let method = MachineMethod::CaffeinateMachine {
         machine,
         level,
-        until,
+        ends,
     };
     request(daemon, method).await
 }

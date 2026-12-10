@@ -7,7 +7,7 @@ use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::{
-    caffeine::{Caffeine, KeepAwakeState},
+    caffeine::{Caffeine, CaffeineEnd, KeepAwakeState},
     keep_awake::KeepAwake,
     time::UnixTime,
 };
@@ -72,13 +72,13 @@ impl Agents {
         standing.map(|standing| standing.caffeine)
     }
 
-    /// Put `level` in effect on this machine from now `until` then, or
-    /// until it next wakes, in place of an earlier caffeine. It returns
-    /// once the keep-awake loop applied it, so a suspend the user runs
-    /// next finds the inhibitor already released, and fails when the loop
-    /// has not applied it in time.
-    pub async fn caffeinate(&self, level: KeepAwake, until: Option<UnixTime>) -> Result<Caffeine> {
-        let standing = self.record_caffeine(level, until).await?;
+    /// Put `level` in effect on this machine from now until it `ends`, in
+    /// place of an earlier caffeine. It returns once the keep-awake loop
+    /// applied it, so a suspend the user runs next finds the inhibitor
+    /// already released, and fails when the loop has not applied it in
+    /// time.
+    pub async fn caffeinate(&self, level: KeepAwake, ends: CaffeineEnd) -> Result<Caffeine> {
+        let standing = self.record_caffeine(level, ends).await?;
         let applied = self.caffeine_applied(standing.generation);
         if tokio::time::timeout(APPLY_GUARD, applied).await.is_err() {
             bail!(
@@ -89,13 +89,13 @@ impl Agents {
         Ok(standing.caffeine)
     }
 
-    /// Record and publish a caffeine of `level` from now `until` then.
-    async fn record_caffeine(&self, level: KeepAwake, until: Option<UnixTime>) -> Result<Standing> {
+    /// Record and publish a caffeine of `level` from now until it `ends`.
+    async fn record_caffeine(&self, level: KeepAwake, ends: CaffeineEnd) -> Result<Standing> {
         let mut next = self.caffeine.changes.lock().await;
         let caffeine = Caffeine {
             since: UnixTime::now(),
             level,
-            until,
+            ends,
         };
         self.store
             .write(move |tx| {
@@ -122,7 +122,9 @@ impl Agents {
     /// time the change applies.
     pub async fn caffeine_woke(&self) {
         let standing = *self.caffeine.standing.borrow();
-        if let Some(spent) = standing.filter(|standing| standing.caffeine.until.is_none()) {
+        if let Some(spent) =
+            standing.filter(|standing| standing.caffeine.ends == CaffeineEnd::NextWake)
+        {
             self.end_caffeine(spent).await;
         }
     }
@@ -188,9 +190,9 @@ impl Following {
     /// The caffeine that stands now, after ending one whose time came.
     pub(crate) async fn current(&mut self, agents: &Agents) -> Option<Standing> {
         let standing = *self.changes.borrow_and_update();
-        let until = standing.and_then(|standing| standing.caffeine.until);
-        match (standing, until) {
-            (Some(due), Some(until)) if until <= UnixTime::now() => {
+        let ends = standing.map(|standing| standing.caffeine.ends);
+        match (standing, ends) {
+            (Some(due), Some(CaffeineEnd::At(until))) if until <= UnixTime::now() => {
                 agents.end_caffeine(due).await;
                 *self.changes.borrow_and_update()
             }
@@ -201,9 +203,11 @@ impl Following {
     /// Wait until the caffeine changes, or until the time of `standing`.
     pub(crate) async fn changed(&mut self, standing: Option<Standing>) {
         let due = async {
-            match standing.and_then(|standing| standing.caffeine.until) {
-                Some(until) => tokio::time::sleep(until.duration_since(UnixTime::now())).await,
-                None => std::future::pending().await,
+            match standing.map(|standing| standing.caffeine.ends) {
+                Some(CaffeineEnd::At(until)) => {
+                    tokio::time::sleep(until.duration_since(UnixTime::now())).await;
+                }
+                Some(CaffeineEnd::NextWake) | None => std::future::pending().await,
             }
         };
         tokio::select! {
@@ -269,16 +273,16 @@ fn recorded(state: &State) -> Option<Caffeine> {
     Some(Caffeine {
         since,
         level,
-        until,
+        ends: until.map_or(CaffeineEnd::NextWake, CaffeineEnd::At),
     })
 }
 
 fn record(tx: &Write, caffeine: Caffeine) {
-    let Caffeine {
-        since,
-        level,
-        until,
-    } = caffeine;
+    let Caffeine { since, level, ends } = caffeine;
+    let until = match ends {
+        CaffeineEnd::At(until) => Some(until),
+        CaffeineEnd::NextWake => None,
+    };
     let stored = StoredCaffeine {
         level,
         since,

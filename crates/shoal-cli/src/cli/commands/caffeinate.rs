@@ -1,6 +1,6 @@
 use anyhow::Result;
 use shoal_protocol::{
-    caffeine::{Caffeine, KeepAwakeState},
+    caffeine::{Caffeine, CaffeineEnd, KeepAwakeState},
     hub::MachineSelector,
     keep_awake::KeepAwake,
 };
@@ -42,8 +42,9 @@ pub(super) async fn run(ctx: &CommandContext<CaffeinateArgs>, args: CaffeinateAr
         Some(level) => level,
         None => pick_level(ctx, machine.clone()).await?,
     };
-    let until = deadline(lasts.after, lasts.until, UnixTime::now());
-    let caffeine = client::caffeinate(&ctx.paths, machine.clone(), level, until).await?;
+    let ends = deadline(lasts.after, lasts.until, UnixTime::now())
+        .map_or(CaffeineEnd::NextWake, CaffeineEnd::At);
+    let caffeine = client::caffeinate(&ctx.paths, machine.clone(), level, ends).await?;
     let message = caffeinated_message(&caffeine, machine.as_deref());
     ctx.emit_styled(Style::Success, &message, caffeine)?;
     Ok(0)
@@ -65,7 +66,7 @@ fn level_label(level: KeepAwake, state: &KeepAwakeState) -> String {
     let mut marks = Vec::new();
     if level == state.in_effect() {
         marks.push(match state.caffeine {
-            Some(caffeine) => format!("in effect {}", ends(caffeine.until)),
+            Some(caffeine) => format!("in effect {}", ends(caffeine.ends)),
             None => "in effect".to_owned(),
         });
     }
@@ -88,10 +89,10 @@ fn does(level: KeepAwake) -> &'static str {
     }
 }
 
-fn ends(until: Option<UnixTime>) -> String {
-    match until {
-        Some(until) => format!("until {}", until.local_minutes()),
-        None => "until it next wakes".to_owned(),
+fn ends(ends: CaffeineEnd) -> String {
+    match ends {
+        CaffeineEnd::At(until) => format!("until {}", until.local_minutes()),
+        CaffeineEnd::NextWake => "until it next wakes".to_owned(),
     }
 }
 
@@ -100,7 +101,7 @@ fn caffeinated_message(caffeine: &Caffeine, machine: Option<&str>) -> String {
         "Caffeinated {}: keep_awake is {} {}, whatever the config says",
         which(machine),
         caffeine.level,
-        ends(caffeine.until)
+        ends(caffeine.ends)
     )
 }
 
@@ -110,7 +111,7 @@ pub(in crate::cli::commands) fn keep_awake_line(state: &KeepAwakeState) -> Strin
         Some(caffeine) => format!(
             "Keep awake: {} {}, from shoal caffeinate since {} (the config says {})",
             caffeine.level,
-            ends(caffeine.until),
+            ends(caffeine.ends),
             caffeine.since.local_minutes(),
             state.configured
         ),

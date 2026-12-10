@@ -30,7 +30,7 @@ fn this_machine_answers_another_machines_machine_requests() {
         MachineMethod::CaffeinateMachine {
             machine: None,
             level: KeepAwake::Off,
-            until: None,
+            ends: shoal_protocol::caffeine::CaffeineEnd::NextWake,
         },
         MachineMethod::ReadKeepAwake { machine: None },
         MachineMethod::ListSkills { machine: None },

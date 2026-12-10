@@ -2,35 +2,33 @@
 //! carries the request. `docs/design/power.md` says why only the user does.
 use anyhow::{Context as _, Result};
 use shoal_protocol::{
-    caffeine::{Caffeine, KeepAwakeState},
+    caffeine::{Caffeine, CaffeineEnd, KeepAwakeState},
     keep_awake::KeepAwake,
     protocol::MachineMethod,
-    time::UnixTime,
 };
 
 use super::Manager;
 
 impl Manager {
     /// Put `level` in effect as the `keep_awake` of the joined machine
-    /// `machine` names, or of this one, `until` then or until that machine
-    /// next wakes.
+    /// `machine` names, or of this one, until it `ends`.
     pub(super) async fn caffeinate(
         &self,
         machine: Option<&str>,
         level: KeepAwake,
-        until: Option<UnixTime>,
+        ends: CaffeineEnd,
     ) -> Result<Caffeine> {
         if let Some(machine) = self.hub.other_machine(self, machine).await? {
             let method = MachineMethod::CaffeinateMachine {
                 machine: None,
                 level,
-                until,
+                ends,
             };
             let body = (self.ask_machine(&machine, method).await)
                 .with_context(|| format!("caffeinate machine {}", machine.name))?;
             return Caffeine::try_from(body);
         }
-        self.agents.caffeinate(level, until).await
+        self.agents.caffeinate(level, ends).await
     }
 
     /// The `keep_awake` level of the joined machine `machine` names, or of

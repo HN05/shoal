@@ -6085,9 +6085,11 @@
       },
       "keep_awake": {
         "caffeine": {
+          "ends": {
+            "at": 1795903600
+          },
           "level": "finish",
-          "since": 1795900000,
-          "until": 1795903600
+          "since": 1795900000
         },
         "configured": "on"
       },
@@ -6932,6 +6934,7 @@
       "cleanup_error": "cleanup_error 7",
       "keep_awake": {
         "caffeine": {
+          "ends": "next_wake",
           "level": "on",
           "since": 1795900100
         },

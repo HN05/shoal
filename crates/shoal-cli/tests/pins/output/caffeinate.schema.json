@@ -1,5 +1,27 @@
 {
   "$defs": {
+    "CaffeineEnd": {
+      "oneOf": [
+        {
+          "enum": [
+            "next_wake"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/UnixTime"
+            }
+          },
+          "required": [
+            "at"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "KeepAwake": {
       "enum": [
         "off",
@@ -16,26 +38,20 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "ends": {
+      "$ref": "#/$defs/CaffeineEnd"
+    },
     "level": {
       "$ref": "#/$defs/KeepAwake"
     },
     "since": {
       "$ref": "#/$defs/UnixTime"
-    },
-    "until": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/UnixTime"
-        },
-        {
-          "type": "null"
-        }
-      ]
     }
   },
   "required": [
     "since",
-    "level"
+    "level",
+    "ends"
   ],
   "title": "Caffeine",
   "type": "object"

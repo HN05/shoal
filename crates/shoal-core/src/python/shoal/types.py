@@ -430,7 +430,12 @@ class CacheCleanupFailed:
 class Caffeine:
     since: UnixTime
     level: KeepAwake
-    until: Optional[UnixTime] = _runtime.field(absent=None)
+    ends: CaffeineEnd
+
+
+@dataclass(frozen=True)
+class CaffeineEndVariant1:
+    at: UnixTime
 
 
 @dataclass(frozen=True)
@@ -7509,6 +7514,7 @@ BranchOutcome = Union[
     str,
 ]
 CacheCleanup = Union[CacheCleanupEmptied, CacheCleanupBusy, CacheCleanupFailed]
+CaffeineEnd = Union[Literal["next_wake"], CaffeineEndVariant1]
 Cancelled = Union[QueueEntry, PooledEntry]
 Capability = Literal[
     "resolve_threads",

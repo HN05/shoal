@@ -1,5 +1,5 @@
 use shoal_protocol::{
-    caffeine::{Caffeine, KeepAwakeState},
+    caffeine::{Caffeine, CaffeineEnd, KeepAwakeState},
     keep_awake::KeepAwake,
 };
 
@@ -109,7 +109,7 @@ fn status_names_the_keep_awake_level_in_effect_and_what_sets_it() {
         caffeine: Some(Caffeine {
             since: crate::time::UnixTime::from_seconds(1_800_000_000),
             level: KeepAwake::On,
-            until: Some(until),
+            ends: CaffeineEnd::At(until),
         }),
         ..configured
     };

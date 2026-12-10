@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use shoal_protocol::keep_awake::KeepAwake;
+use shoal_protocol::{caffeine::CaffeineEnd, keep_awake::KeepAwake};
 
 use super::handle;
 use crate::{
@@ -62,11 +62,11 @@ async fn only_the_user_caffeinates_a_machine() {
         vouched: None,
         device: None,
     };
-    let until = Some(crate::time::UnixTime::now() + Duration::from_secs(3600));
+    let until = crate::time::UnixTime::now() + Duration::from_secs(3600);
     let mut caffeinate = MachineMethod::CaffeinateMachine {
         machine: None,
         level: KeepAwake::Off,
-        until,
+        ends: CaffeineEnd::At(until),
     };
     assert!(caffeinate.scope(&manager, &caller).await.is_err());
     let Answer::Body(Body::MachineCaffeinated(caffeine)) =
@@ -74,7 +74,10 @@ async fn only_the_user_caffeinates_a_machine() {
     else {
         panic!("not a caffeine's answer");
     };
-    assert_eq!((caffeine.level, caffeine.until), (KeepAwake::Off, until));
+    assert_eq!(
+        (caffeine.level, caffeine.ends),
+        (KeepAwake::Off, CaffeineEnd::At(until))
+    );
     assert_eq!(manager.agents.caffeine(), Some(caffeine));
     assert_eq!(manager.agents.keep_awake(), KeepAwake::Off);
 }

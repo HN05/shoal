@@ -19,15 +19,14 @@ pub enum MachineMethod {
         machine: Option<String>,
     },
     /// Put `level` in effect as the machine's `keep_awake`, in place of an
-    /// earlier caffeine, `until` then, or until the machine next wakes.
+    /// earlier caffeine, until it `ends`.
     /// Answers, once the machine applied it, with
     /// [`super::Body::MachineCaffeinated`].
     CaffeinateMachine {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         machine: Option<String>,
         level: crate::keep_awake::KeepAwake,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        until: Option<crate::time::UnixTime>,
+        ends: crate::caffeine::CaffeineEnd,
     },
     /// The machine's `keep_awake` level and its caffeine. Answers with
     /// [`super::Body::KeepAwake`].

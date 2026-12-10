@@ -10,7 +10,7 @@ fn the_picker_marks_the_level_in_effect_and_the_configs() {
         caffeine: Some(Caffeine {
             since: SINCE,
             level: KeepAwake::On,
-            until: Some(until),
+            ends: CaffeineEnd::At(until),
         }),
     };
     let on = level_label(KeepAwake::On, &state);
@@ -33,7 +33,7 @@ fn a_caffeine_without_a_time_ends_at_the_next_wake() {
     let caffeine = Caffeine {
         since: SINCE,
         level: KeepAwake::Off,
-        until: None,
+        ends: CaffeineEnd::NextWake,
     };
     let message = caffeinated_message(&caffeine, Some("laptop"));
     assert!(message.contains("machine laptop"), "{message}");

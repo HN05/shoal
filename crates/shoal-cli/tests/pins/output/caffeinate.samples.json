@@ -1,19 +1,25 @@
 [
   {
+    "ends": "next_wake",
     "level": "on",
     "since": 1795900000
   },
   {
+    "ends": {
+      "at": 1795907300
+    },
     "level": "off",
-    "since": 1795900100,
-    "until": 1795907300
+    "since": 1795900100
   },
   {
+    "ends": {
+      "at": 1795903800
+    },
     "level": "finish",
-    "since": 1795900200,
-    "until": 1795903800
+    "since": 1795900200
   },
   {
+    "ends": "next_wake",
     "level": "handover",
     "since": 1795900300
   }

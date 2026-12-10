@@ -31,8 +31,8 @@ pub(super) async fn handle(
         MachineMethod::CaffeinateMachine {
             machine,
             level,
-            until,
-        } => Body::MachineCaffeinated(manager.caffeinate(machine.as_deref(), level, until).await?),
+            ends,
+        } => Body::MachineCaffeinated(manager.caffeinate(machine.as_deref(), level, ends).await?),
         MachineMethod::ReadKeepAwake { machine } => {
             Body::KeepAwake(manager.keep_awake(machine.as_deref()).await?)
         }

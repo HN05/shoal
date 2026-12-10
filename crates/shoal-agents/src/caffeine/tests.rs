@@ -13,7 +13,10 @@ async fn restart(agents: &Agents) {
 async fn a_caffeine_holds_through_a_restart_until_the_machine_wakes() {
     let fixture = Fixture::with_config("[machine]\nkeep_awake = 'finish'\n").await;
     let agents = &fixture.agents;
-    let caffeine = agents.caffeinate(KeepAwake::Off, None).await.unwrap();
+    let caffeine = agents
+        .caffeinate(KeepAwake::Off, CaffeineEnd::NextWake)
+        .await
+        .unwrap();
     assert_eq!(agents.keep_awake(), KeepAwake::Off);
     restart(agents).await;
     assert_eq!(agents.caffeine(), Some(caffeine));
@@ -29,14 +32,17 @@ async fn a_caffeine_with_a_time_outlasts_a_wake_until_then() {
     let agents = &fixture.agents;
     let mut following = Following::new(agents);
     let later = UnixTime::now() + Duration::from_secs(3600);
-    let caffeine = agents.caffeinate(KeepAwake::On, Some(later)).await.unwrap();
+    let caffeine = agents
+        .caffeinate(KeepAwake::On, CaffeineEnd::At(later))
+        .await
+        .unwrap();
     agents.caffeine_woke().await;
     assert_eq!(
         following.current(agents).await.map(|s| s.caffeine),
         Some(caffeine)
     );
     agents
-        .caffeinate(KeepAwake::On, Some(UnixTime::EPOCH))
+        .caffeinate(KeepAwake::On, CaffeineEnd::At(UnixTime::EPOCH))
         .await
         .unwrap();
     assert_eq!(following.current(agents).await, None);
@@ -49,9 +55,15 @@ async fn a_replaced_caffeines_end_leaves_the_new_one_of_the_same_second() {
     let fixture = Fixture::new().await;
     let agents = &fixture.agents;
     let mut following = Following::new(agents);
-    agents.caffeinate(KeepAwake::Off, None).await.unwrap();
+    agents
+        .caffeinate(KeepAwake::Off, CaffeineEnd::NextWake)
+        .await
+        .unwrap();
     let first = following.current(agents).await.unwrap();
-    let second = agents.caffeinate(KeepAwake::Off, None).await.unwrap();
+    let second = agents
+        .caffeinate(KeepAwake::Off, CaffeineEnd::NextWake)
+        .await
+        .unwrap();
     agents.end_caffeine(first).await;
     assert_eq!(agents.caffeine(), Some(second));
     restart(agents).await;
@@ -70,7 +82,11 @@ async fn a_caffeine_answers_once_the_keep_awake_loop_applied_it() {
     let mut standing = agents.caffeine.standing.subscribe();
     let off = tokio::spawn({
         let agents = agents.clone();
-        async move { agents.caffeinate(KeepAwake::Off, None).await }
+        async move {
+            agents
+                .caffeinate(KeepAwake::Off, CaffeineEnd::NextWake)
+                .await
+        }
     });
     let generation = standing
         .wait_for(Option::is_some)
@@ -98,7 +114,9 @@ async fn a_caffeine_the_loop_does_not_apply_in_time_fails() {
         .applied
         .0
         .send_replace(Some(Applying { generation: None }));
-    let failed = agents.caffeinate(KeepAwake::Off, None).await;
+    let failed = agents
+        .caffeinate(KeepAwake::Off, CaffeineEnd::NextWake)
+        .await;
     assert!(failed.is_err());
     // The caffeine stays recorded, for the loop's next pass.
     assert_eq!(agents.keep_awake(), KeepAwake::Off);
@@ -140,7 +158,11 @@ async fn a_caffeine_waits_for_a_starting_loop_to_apply_it() {
     let mut standing = agents.caffeine.standing.subscribe();
     let off = tokio::spawn({
         let agents = agents.clone();
-        async move { agents.caffeinate(KeepAwake::Off, None).await }
+        async move {
+            agents
+                .caffeinate(KeepAwake::Off, CaffeineEnd::NextWake)
+                .await
+        }
     });
     let generation = standing
         .wait_for(Option::is_some)
@@ -164,11 +186,18 @@ async fn a_caffeine_waits_for_a_starting_loop_to_apply_it() {
 async fn a_wake_leaves_a_caffeine_requested_while_it_ends_the_last() {
     let fixture = Fixture::new().await;
     let agents = fixture.agents.clone();
-    let before = agents.caffeinate(KeepAwake::Off, None).await.unwrap();
+    let before = agents
+        .caffeinate(KeepAwake::Off, CaffeineEnd::NextWake)
+        .await
+        .unwrap();
     let changing = agents.caffeine.changes.lock().await;
     let request = tokio::spawn({
         let agents = agents.clone();
-        async move { agents.caffeinate(KeepAwake::On, None).await }
+        async move {
+            agents
+                .caffeinate(KeepAwake::On, CaffeineEnd::NextWake)
+                .await
+        }
     });
     tokio::task::yield_now().await;
     // The wake reads the caffeine that stands, then waits behind the
