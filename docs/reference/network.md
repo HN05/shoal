@@ -710,20 +710,20 @@ it rank equal:
 4. Your own machine comes first for a start that uses something only it
    has: a workspace it copies, a session it forks, a `--base` or a
    worktree it reads. Any other start skips this rule.
-5. A start of another repository ranks a machine later the more the
+5. A light start goes first to a machine with `max_heavy_agents = 0`, then
+   to one where no heavy work waits, with the most spare memory, then to the
+   one where the least heavy work waits.
+6. A start of another repository ranks a machine later the more the
    repositories it alone serves kept it busy over the last week, by steps of
    10%. Below 10%, it ranks as usual.
-6. A heavy start goes to a machine that would start it now: one whose
+7. A heavy start goes to a machine that would start it now: one whose
    admission would start more heavy agents than wait there.
-7. A heavy start goes to the machine fastest at its repository, and a light
-   start to the slowest, in steps of a factor of 1.25 from the average. A
-   machine without a speed, or less than 1.25 times faster or slower than
-   average, ranks as an average one.
-8. A heavy start goes to the machine with the most spare memory, then to the
-   one where the least heavy work waits. A light start goes first to a
-   machine with `max_heavy_agents = 0`, then to one where no heavy work waits,
-   with the most spare memory, then to the one where the least heavy work
-   waits.
+8. A heavy start goes to the machine fastest at its repository, and a light
+   start, among machines with as much room, to the slowest, in steps of a
+   factor of 1.25 from the average. A machine without a speed, or less than
+   1.25 times faster or slower than average, ranks as an average one.
+9. A heavy start goes to the machine with the most spare memory, then to the
+   one where the least heavy work waits.
 
 `shoal start` names the machine with the policy's reason before it reports
 the start or attaches your terminal. Under `balanced`, the reason is the first rule that put it

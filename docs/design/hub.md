@@ -1799,28 +1799,31 @@ shows what it read. The stages, in order:
    and rules 1 to 6 of [Placement](#placement) already fix the starts that
    need one machine. It follows the lifetime stage, so disposable work
    leaves an `always_on` caller for an `intermittent` machine.
-5. Work of another repository ranks a machine later the more the
+5. A light start goes where it takes the least from heavy agents, since
+   memory admission gives them the same memory: first to a machine that
+   runs no heavy agents, then to one where no heavy work waits, by spare
+   memory, then to the one where the least heavy work waits. A light agent
+   mostly waits on its model, so what it takes from heavy work matters more
+   than any later stage. A heavy start ranks every machine alike here.
+6. Work of another repository ranks a machine later the more the
    repositories it alone serves kept it busy over the last week, by steps of
    10% of the week. A share below the first step costs nothing, so a rarely
    used repository leaves its machine ranked as usual. The window and the
    step are fixed values, not settings.
-6. A heavy start avoids a machine where it would wait: one where at least as
+7. A heavy start avoids a machine where it would wait: one where at least as
    many heavy agents wait as its admission would start now, since they take
    the free slots ahead of it. Starting now on a slower machine beats
    waiting on a faster one: the wait can outlast what the speed saves. A
    light start needs no slot, so this stage ranks every machine alike for
    it.
-7. A heavy start prefers the machine fastest at its repository, and a light
-   start the slowest, since a light agent mostly waits on its model and
-   keeps the fast machines free. A machine without a speed there ranks as
-   an average one, not a slow one. Speeds rank in steps of a factor of 1.25
-   from the average, so a machine less than 1.25 times faster or slower
-   ranks as average, and the noise of medians leaves the choice to room.
-8. A heavy start goes where the most memory is spare, then where the least
-   heavy work waits. A light start goes where it takes the least from heavy
-   agents, since memory admission gives them the same memory: first to a
-   machine that runs no heavy agents, then to one where no heavy work waits,
-   by spare memory, then to the one where the least heavy work waits.
+8. A heavy start prefers the machine fastest at its repository, and a light
+   start, among machines with as much room, the slowest, which keeps the
+   fast machines free. A machine without a speed there ranks as an average
+   one, not a slow one. Speeds rank in steps of a factor of 1.25 from the
+   average, so a machine less than 1.25 times faster or slower ranks as
+   average, and the noise of medians leaves a heavy start's choice to room.
+9. A heavy start goes where the most memory is spare, then where the least
+   heavy work waits.
 
 `balanced` never clones a repository onto a machine; that stays with
 `--machine`.

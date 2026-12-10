@@ -148,6 +148,62 @@ fn a_light_start_goes_first_to_a_machine_that_runs_no_heavy_agents() {
     assert_eq!(ranked[2].1, Reason::HeavyWaiting { waiting: 3 });
 }
 
+/// The caller `fedora`, fast at the repository; `devmini`, slow at it; and
+/// `shoal`, which runs no heavy agents and has no speed there.
+fn without_heavy_agents_beside_a_slower_one() -> (Request, Vec<Machine>) {
+    let request = Request {
+        caller: "fedora".into(),
+        ..request(false)
+    };
+    let no_heavy = Capacity {
+        max_heavy_agents: Some(0),
+        ..capacity(0, 8, 0)
+    };
+    let machines = vec![
+        Machine {
+            speed: Some(162),
+            ..machine("fedora", true, capacity(2, 64, 0))
+        },
+        Machine {
+            speed: Some(50),
+            ..machine("devmini", true, capacity(1, 16, 0))
+        },
+        machine("shoal", true, no_heavy),
+    ];
+    (request, machines)
+}
+
+#[test]
+fn a_light_start_prefers_a_machine_without_heavy_agents_over_a_slower_one_and_the_callers() {
+    let (request, machines) = without_heavy_agents_beside_a_slower_one();
+    let ranked = ranked(request, machines.clone());
+    assert_eq!(ranked[0], ("shoal".into(), Reason::NoHeavyAgents));
+    let order: Vec<&str> = ranked.iter().map(|(machine, _)| machine.as_str()).collect();
+    assert_eq!(order, ["shoal", "fedora", "devmini"]);
+    // A heavy start keeps going to the fastest machine with a slot.
+    let heavy = Request {
+        caller: "fedora".into(),
+        ..self::request(true)
+    };
+    assert_eq!(self::order(heavy, machines), ["fedora", "devmini"]);
+}
+
+#[test]
+fn a_light_start_stays_on_the_callers_machine_for_a_parents_worktree_or_a_forked_session() {
+    let (request, machines) = without_heavy_agents_beside_a_slower_one();
+    for uses in [CallerOnly::Worktree, CallerOnly::Fork] {
+        let request = Request {
+            caller_only: vec![uses],
+            ..request.clone()
+        };
+        assert_eq!(
+            ranked(request, machines.clone())[0],
+            ("fedora".into(), Reason::CallerHasRoom),
+            "a light start that uses its caller's {uses}"
+        );
+    }
+}
+
 /// An `always_on` machine with room for a heavy agent, at `speed`.
 fn at_speed(id: &str, speed: Option<u32>) -> Machine {
     Machine {
@@ -157,7 +213,7 @@ fn at_speed(id: &str, speed: Option<u32>) -> Machine {
 }
 
 #[test]
-fn a_heavy_start_goes_to_the_fastest_machine_and_a_light_one_to_the_slowest() {
+fn a_heavy_start_goes_to_the_fastest_machine_and_a_light_one_to_the_slowest_with_as_much_room() {
     let machines = vec![
         laptop(),
         at_speed("unknown", None),
@@ -175,10 +231,10 @@ fn a_heavy_start_goes_to_the_fastest_machine_and_a_light_one_to_the_slowest() {
     // A machine without a speed ranks as an average one, not a slow one.
     assert_eq!(order, ["fast", "roomy", "unknown", "slow", "laptop"]);
     assert_eq!(heavy[0].1, Reason::Faster { speed: 200 });
+    // A light start ranks by its room before speed.
     let light = ranked(request(false), machines);
     let order: Vec<&str> = light.iter().map(|(machine, _)| machine.as_str()).collect();
-    assert_eq!(order, ["slow", "roomy", "unknown", "fast", "laptop"]);
-    assert_eq!(light[0].1, Reason::Slower { speed: 50 });
+    assert_eq!(order, ["roomy", "slow", "unknown", "fast", "laptop"]);
 }
 
 #[test]

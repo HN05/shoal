@@ -60,10 +60,11 @@ struct Rank<'a> {
     exclusive_waiting: bool,
     lifetime: bool,
     caller: bool,
+    light_room: RoomKey,
     exclusive_demand: u64,
     waits: bool,
     speed: i32,
-    room: RoomKey,
+    heavy_room: RoomKey,
     name: &'a str,
 }
 
@@ -88,16 +89,17 @@ fn rank<'a>(
     let exclusive_demand = exclusive_demand(fitting.origin, machine);
     let waits = waits(weight, machine);
     let speed = speed(fitting, machine);
-    let (room, room_reason) = room.unzip();
+    let (light_room, heavy_room) = room_by_weight(weight, room);
     let rank = Rank {
         fit: fit.0,
         exclusive_waiting: exclusive_waiting.0,
         lifetime: lifetime.0,
         caller: caller.0,
+        light_room: light_room.0,
         exclusive_demand: exclusive_demand.0,
         waits: waits.0,
         speed: speed.0,
-        room: room.unwrap_or_default(),
+        heavy_room: heavy_room.0,
         name: &machine.name,
     };
     let reason = [
@@ -105,10 +107,11 @@ fn rank<'a>(
         exclusive_waiting.1,
         lifetime.1,
         caller.1,
+        light_room.1,
         exclusive_demand.1,
         waits.1,
         speed.1,
-        room_reason,
+        heavy_room.1,
     ];
     let placed = Placed {
         machine: machine.id.clone(),
@@ -247,6 +250,22 @@ fn speed(fitting: Fitting<'_>, machine: &Machine) -> Stage<i32> {
     match fitting.weight {
         Weight::Heavy => (-steps, (steps > 0).then_some(Reason::Faster { speed })),
         Weight::Light => (steps, (steps < 0).then_some(Reason::Slower { speed })),
+    }
+}
+
+/// The room stage, as the light start's and as the heavy start's, which
+/// ranks every machine alike for a start of the other weight. A light start
+/// ranks by room right after the caller's machine, since what it takes from
+/// heavy work matters more than the speed it barely uses.
+fn room_by_weight(
+    weight: Weight,
+    room: Option<(RoomKey, Reason)>,
+) -> (Stage<RoomKey>, Stage<RoomKey>) {
+    let (key, reason) = room.unzip();
+    let stage = (key.unwrap_or_default(), reason);
+    match weight {
+        Weight::Light => (stage, (RoomKey::default(), None)),
+        Weight::Heavy => ((RoomKey::default(), None), stage),
     }
 }
 
