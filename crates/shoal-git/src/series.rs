@@ -3,10 +3,11 @@ use std::path::Path;
 use anyhow::Result;
 use shoal_refs::CommitId;
 
-/// The patch ID of each commit of `base..head` in `repo`, oldest first,
-/// which whitespace and binary content change too; none when the series holds a merge, whose changes no patch ID
-/// states. Two series whose IDs are equal make the same changes, commit by
-/// commit, whatever their bases and commit IDs.
+/// The patch ID of each commit of `base..head` in `repo`, oldest first;
+/// none when the series holds a merge, whose changes no patch ID states.
+/// A whitespace or binary change changes a commit's ID. Two series whose
+/// IDs are equal make the same changes, commit by commit, whatever their
+/// bases and commit IDs.
 pub async fn patch_ids(
     repo: &Path,
     base: &CommitId,
