@@ -12,7 +12,6 @@ use shoal_forge_types::{
 use super::*;
 use crate::test_support::client;
 
-/// A token that counts how often it is fetched.
 struct Counted {
     token: &'static str,
     fetches: Arc<AtomicUsize>,
@@ -41,8 +40,6 @@ fn repo(host: &str) -> ForgeRepo {
     ForgeRepo::parse(&format!("https://{host}/team/project")).unwrap()
 }
 
-/// The value of the authorization header `account` signs in to `host`
-/// with, if any.
 async fn header(account: &Account, host: &str) -> Result<Option<String>> {
     let signature = account.authorization(&repo(host)).await?;
     Ok(signature.map(|signature| authorization(&signature)))
@@ -71,7 +68,6 @@ async fn agents_use_their_own_token_then_the_users() {
     let value = header(&account, "user.example").await.unwrap().unwrap();
     assert!(value.contains("user-u"), "{value}");
     assert_eq!(header(&account, "none.example").await.unwrap(), None);
-    // Each login's token is fetched once for the account's requests.
     header(&account, "agent.example").await.unwrap();
     assert_eq!(fetches.load(Ordering::SeqCst), 2);
 }
@@ -100,7 +96,6 @@ fn changes_without_a_login_name_the_missing_token() {
     let account = Account::agent(agent, user, client())
         .naming_missing(Box::new(|host| format!("set a token for {host}")));
     account.require_login(&repo("agent.example")).unwrap();
-    // The user's login reads for the agent but never changes anything.
     for host in ["user.example", "none.example"] {
         let refused = account.require_login(&repo(host)).unwrap_err();
         assert_eq!(refused.to_string(), format!("set a token for {host}"));

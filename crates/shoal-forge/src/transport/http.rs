@@ -1,6 +1,3 @@
-//! Sending one request through the HTTP client every forge request shares:
-//! its headers and body, the redirects it follows and the bounds on its
-//! response.
 use anyhow::{Context, Result, bail};
 use shoal_http::{
     Client, Failure, Method, RequestBuilder, Url,
@@ -14,14 +11,10 @@ use crate::transport::{
     response::{Fetched, Response},
 };
 
-/// The most redirects a request follows.
 const MAX_REDIRECTS: usize = 5;
 
-/// The headers that sign a request in, by name; the client never shows
-/// their values.
 pub(crate) type Signature = Vec<(&'static str, String)>;
 
-/// The response to `request` at `url`, signed in with `signature`.
 pub(crate) async fn send(
     client: &Client,
     url: &str,
@@ -32,8 +25,6 @@ pub(crate) async fn send(
     Ok(fetched.decoded())
 }
 
-/// The response to `request` at `url`, its body kept as bytes, within the
-/// request's timeout across every redirect it follows.
 pub(crate) async fn fetch(
     client: &Client,
     url: &str,
@@ -41,8 +32,8 @@ pub(crate) async fn fetch(
     request: &Request,
 ) -> Result<Fetched> {
     let timeout = request.timeout();
-    // Boxed, so the futures of callers that await many requests stay
-    // shallow enough for the compiler to lay them out.
+    // Boxed, so the futures of callers that await many requests stay shallow
+    // enough for the compiler to lay them out.
     let followed = Box::pin(follow(client, url, signature, request));
     match tokio::time::timeout(timeout, followed).await {
         Ok(fetched) => fetched,
@@ -54,8 +45,6 @@ pub(crate) async fn fetch(
     }
 }
 
-/// Send `request` to `url`, then to where each redirect it may follow
-/// points, and return the last response.
 async fn follow(
     client: &Client,
     url: &str,
@@ -73,8 +62,7 @@ async fn follow(
         let Some(next) = next else {
             return read(response, request).await;
         };
-        // The login is for the host it was given for, never one a
-        // redirect names.
+        // The login is for the host it was given for, never one a redirect names.
         if next.origin() != url.origin() {
             signature = None;
         }
@@ -83,7 +71,6 @@ async fn follow(
     bail!("the forge redirected more than {MAX_REDIRECTS} times")
 }
 
-/// The request `request` sends to `url`.
 async fn build(
     client: &Client,
     url: &Url,
@@ -115,8 +102,6 @@ async fn build(
     builder.build().context("build the request")
 }
 
-/// `builder` sending the file `upload` names: as a multipart form's field,
-/// or as the raw body.
 async fn with_upload(builder: RequestBuilder, upload: &Upload) -> Result<RequestBuilder> {
     let file = (tokio::fs::File::open(&upload.path).await)
         .with_context(|| format!("open {}", upload.path.display()))?;
@@ -137,8 +122,6 @@ async fn with_upload(builder: RequestBuilder, upload: &Upload) -> Result<Request
     })
 }
 
-/// Where `response`, to a request to `from`, redirects to, if it does. A
-/// redirect leads only to HTTP or HTTPS.
 fn redirect(response: &shoal_http::Response, from: &Url) -> Result<Option<Url>> {
     if !response.status().is_redirection() {
         return Ok(None);
@@ -154,8 +137,6 @@ fn redirect(response: &shoal_http::Response, from: &Url) -> Result<Option<Url>> 
     Ok(Some(next))
 }
 
-/// The status, headers and body of `response` to `request`, within the
-/// request's bound on its body.
 async fn read(response: shoal_http::Response, request: &Request) -> Result<Fetched> {
     let status = response.status().as_u16();
     let headers = (response.headers().iter())
@@ -178,8 +159,6 @@ async fn read(response: shoal_http::Response, request: &Request) -> Result<Fetch
     })
 }
 
-/// The body of `response` within `request`'s bound, and the bytes of its
-/// start the bound left out.
 async fn read_body(
     response: shoal_http::Response,
     request: &Request,
@@ -192,7 +171,6 @@ async fn read_body(
     }
 }
 
-/// The failure of a response longer than `bound` bytes.
 fn oversized(bound: usize, accepts: Accepts) -> anyhow::Error {
     match accepts {
         Accepts::Json => anyhow::anyhow!(
@@ -206,8 +184,6 @@ fn oversized(bound: usize, accepts: Accepts) -> anyhow::Error {
     }
 }
 
-/// The error a request that got no response fails with, marked when
-/// sending it again may pass.
 fn failed(failure: Failure) -> anyhow::Error {
     match failure {
         Failure::Unsent(message) => Transient::Unsent(message).into(),

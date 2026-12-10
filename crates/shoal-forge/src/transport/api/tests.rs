@@ -22,8 +22,6 @@ async fn repeated_reads_send_the_validators_and_keep_the_unchanged_body() {
     assert_eq!(received[0].header("Authorization"), Some("Bearer agent"));
     assert_eq!(received[0].header("If-None-Match"), None);
     assert_eq!(received[1].header("If-None-Match"), Some("\"v1\""));
-    // A change is not conditional, and an account without the memory
-    // reads in full.
     let edit = Request::new(HttpMethod::Patch, read.endpoint.clone(), None);
     repo.send(&account(), &edit).await.unwrap();
     repo.send(&agent_on(&server, "agent"), &read).await.unwrap();
@@ -40,8 +38,6 @@ async fn repeated_reads_send_the_validators_and_keep_the_unchanged_body() {
 async fn reads_are_sent_again_after_a_failure_that_may_pass_and_changes_are_not() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let sent = AtomicUsize::new(0);
-    // Every other request fails, starting with the first, with a 500 the
-    // forge may have acted on, which only a read is sent again after.
     let server = Server::start(move |_| match sent.fetch_add(1, Ordering::SeqCst) % 2 {
         0 => (500, Vec::new(), Vec::new()),
         _ => (200, Vec::new(), r#"{"number":7}"#.into()),

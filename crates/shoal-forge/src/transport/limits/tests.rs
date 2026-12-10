@@ -42,8 +42,7 @@ fn refusals_wait_for_retry_after_then_the_reset_then_a_minute() {
         limit(&response(429, &[("retry-after", "999999")]), now),
         Some(Limit::Paused(now + MAX_WAIT))
     );
-    // GitHub's secondary limit pauses the account even while a count
-    // is spent.
+    // GitHub's secondary limit pauses the account even while a count is spent.
     let secondary = [("retry-after", "30"), github[0], github[1]];
     assert_eq!(
         limit(&response(403, &secondary), now),
