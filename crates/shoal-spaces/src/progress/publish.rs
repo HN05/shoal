@@ -50,7 +50,7 @@ impl Publications {
         self.request_sections();
     }
 
-    fn request_sections(&self) {
+    pub(crate) fn request_sections(&self) {
         self.sections.notify_one();
     }
 

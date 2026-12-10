@@ -120,8 +120,11 @@ impl Spaces {
                 }
             }
         }
-        if let Err(error) = self.forget_deleted_lines(&deleted).await {
-            failure.get_or_insert(error);
+        match self.forget_deleted_lines(&deleted).await {
+            Ok(forgotten) => follow_ups = follow_ups.and(forgotten),
+            Err(error) => {
+                failure.get_or_insert(error);
+            }
         }
         // Removing a dependency or writing a section claims its item too.
         drop((claim, section_claim));
@@ -130,17 +133,14 @@ impl Spaces {
     }
 
     /// Forget the issues' own lines that someone deleted, as `deleted`
-    /// names them.
-    async fn forget_deleted_lines(&self, deleted: &DeletedLines) -> Result<()> {
+    /// names them, with what writes the sections they leave.
+    async fn forget_deleted_lines(&self, deleted: &DeletedLines) -> Result<FollowUps> {
         if deleted.is_empty() {
-            return Ok(());
+            return Ok(FollowUps::default());
         }
         let deleted = deleted.clone();
         (self.store)
-            .write(move |tx| {
-                lines::forget_deleted(tx, &deleted);
-                Ok(())
-            })
+            .write(move |tx| Ok(lines::forget_deleted(tx, &deleted)))
             .await
     }
 

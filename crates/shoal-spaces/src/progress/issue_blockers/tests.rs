@@ -10,6 +10,7 @@ use shoal_protocol::progress::{
 };
 
 use super::*;
+use crate::follow_ups::FollowUp;
 use crate::progress::blockers::Stored;
 use crate::progress::dependencies::Pair;
 use crate::state::BlockerKind;
@@ -189,7 +190,8 @@ fn adding_a_line_lists_it_for_the_issue() -> anyhow::Result<()> {
     let line = BlockerChange::Line {
         reason: Unrecordable::Kind(LinkKind::Pr),
     };
-    let _ = record_added(db, &issue(42), &pull(13), &line, UnixTime::EPOCH)?;
+    let follow_ups = record_added(db, &issue(42), &pull(13), &line, UnixTime::EPOCH)?;
+    assert_eq!(follow_ups, FollowUps::call(FollowUp::WriteSections));
     let listed = lines::all(&db.state());
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].blocker, pull(13));
@@ -209,9 +211,14 @@ fn removing_drops_the_line_and_lifts_the_space_s_blocker() -> anyhow::Result<()>
         &plan(vec![blocker(&pull(13), line_of(42))]),
         UnixTime::EPOCH,
     );
-    lines::add(db, &issue(42), &pull(13));
+    let _ = lines::add(db, &issue(42), &pull(13));
     let removed = record_removed(db, &issue(42), &pull(13), false, UnixTime::EPOCH)?;
     assert!(removed.line);
+    assert!(
+        format!("{:?}", removed.follow_ups).contains("WriteSections"),
+        "{:?}",
+        removed.follow_ups
+    );
     let lifted: Vec<_> = removed
         .cleared
         .iter()

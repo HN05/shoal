@@ -55,11 +55,11 @@ fn record_added(
     change: &BlockerChange,
     now: UnixTime,
 ) -> Result<FollowUps> {
+    let mut follow_ups = FollowUps::default();
     if matches!(change, BlockerChange::Line { .. }) {
-        lines::add(tx, issue, blocker);
+        follow_ups = lines::add(tx, issue, blocker);
     }
     let pair = dependencies::Pair::of(issue, blocker);
-    let mut follow_ups = FollowUps::default();
     for (id, (before, _)) in rows::every(&tx.state()) {
         let after = before.clone().taken_over(&pair);
         let (_, written) = write(tx, &id, &before, after, &[], now)?;
@@ -92,10 +92,11 @@ fn record_removed(
     shown: bool,
     now: UnixTime,
 ) -> Result<Removed> {
+    let own_line = lines::remove(tx, issue, blocker);
     let mut removed = Removed {
-        line: lines::remove(tx, issue, blocker) | shown,
+        line: own_line.is_some() | shown,
         cleared: Vec::new(),
-        follow_ups: FollowUps::default(),
+        follow_ups: own_line.unwrap_or_default(),
     };
     for (id, (before, _)) in rows::every(&tx.state()) {
         removed.line |= lists_line(&before, issue, blocker);

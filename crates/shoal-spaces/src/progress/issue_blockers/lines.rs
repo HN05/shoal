@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_store::{Key, State, Write};
 
+use crate::follow_ups::{FollowUp, FollowUps};
 use crate::progress::blocker_sections::{self, DeletedLines};
 
 shoal_store::stored_record! {
@@ -65,33 +66,32 @@ pub fn all(state: &State) -> Vec<IssueLine> {
 
 /// List `blocker` in the "Blocked by" section of `issue`, queueing the
 /// sections it changes; a line it lists already stays as it is.
-pub fn add(db: &Write<'_>, issue: &ItemRef, blocker: &ItemRef) {
+pub fn add(db: &Write<'_>, issue: &ItemRef, blocker: &ItemRef) -> FollowUps {
     if db
         .state()
         .get::<IssueLineKind>(&key(issue, blocker))
         .is_some()
     {
-        return;
+        return FollowUps::default();
     }
     let line = IssueLine {
         issue: issue.clone(),
         blocker: blocker.clone(),
         listed: false,
     };
-    blocker_sections::queue(db, &line.items());
+    let queued = write_sections(db, &line.items());
     db.put(&IssueLineWriter::new(), line);
+    queued
 }
 
 /// Take the line of `blocker` out of the section of `issue`, queueing the
-/// sections it changes. Returns whether the issue had it.
-pub fn remove(db: &Write<'_>, issue: &ItemRef, blocker: &ItemRef) -> bool {
+/// sections it changes. None where the issue had no such line.
+pub fn remove(db: &Write<'_>, issue: &ItemRef, blocker: &ItemRef) -> Option<FollowUps> {
     let key = key(issue, blocker);
-    let Some(line) = db.state().get::<IssueLineKind>(&key).cloned() else {
-        return false;
-    };
-    blocker_sections::queue(db, &line.items());
+    let line = db.state().get::<IssueLineKind>(&key).cloned()?;
+    let queued = write_sections(db, &line.items());
     db.remove(&IssueLineWriter::new(), &key);
-    true
+    Some(queued)
 }
 
 /// Mark each line of the issue whose identity is `issue` that its section
@@ -110,15 +110,21 @@ pub fn mark_listed(db: &Write<'_>, issue: &str, shown: &std::collections::BTreeS
 
 /// Forget each listed line that `deleted` names by its issue's identity
 /// and its target, queueing the sections it leaves.
-pub fn forget_deleted(db: &Write<'_>, deleted: &DeletedLines) {
+pub fn forget_deleted(db: &Write<'_>, deleted: &DeletedLines) -> FollowUps {
     let gone: Vec<IssueLine> = (db.state().all::<IssueLineKind>())
         .filter(|line| line.listed)
         .filter(|line| deleted.contains(&(line.issue.identity(), line.target().to_owned())))
         .cloned()
         .collect();
-    for line in gone {
-        remove(db, &line.issue, &line.blocker);
-    }
+    (gone.iter())
+        .filter_map(|line| remove(db, &line.issue, &line.blocker))
+        .fold(FollowUps::default(), FollowUps::and)
+}
+
+/// Queue the sections of `items` and wake their writer.
+fn write_sections(db: &Write<'_>, items: &[String]) -> FollowUps {
+    blocker_sections::queue(db, items);
+    FollowUps::call(FollowUp::WriteSections)
 }
 
 #[cfg(test)]

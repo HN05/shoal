@@ -34,6 +34,8 @@ pub enum FollowUp {
     TellOtherMachines(SpaceId, Followed),
     /// Publish the space's progress to its draft PRs.
     PublishProgress(SpaceId),
+    /// Wake the writer of the blocker sections a change queued.
+    WriteSections,
     /// Write the dependencies the space's blockers wait for.
     WriteDependencies(SpaceId),
     /// Remove the queued dependencies from the forge.
@@ -160,6 +162,7 @@ impl Spaces {
                 self.tell_other_machines(daemon, &id, followed).await;
             }
             FollowUp::PublishProgress(id) => self.publications.request(&id),
+            FollowUp::WriteSections => self.publications.request_sections(),
             // What the forge refused waits for the next blocker check.
             FollowUp::WriteDependencies(id) => {
                 let (recorded, written) = self.write_dependencies(daemon, &id).await;
