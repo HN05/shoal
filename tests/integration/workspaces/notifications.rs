@@ -1,5 +1,3 @@
-//! Notifications, messages, alerts, threads, attached files, and the turn
-//! state and ready marks agents report.
 use super::chats::start_test_chat;
 use super::forge::wait_removed;
 use super::*;
@@ -63,7 +61,6 @@ fn notifications_report_conflicts_agent_exits_and_removals_once() {
         .output()
         .unwrap();
     assert_eq!(agent.status.code(), Some(7), "{}", printed(&agent));
-    // Plain commands are the user's own; only agent shortcuts announce their exit.
     assert!(
         fixture
             .run(&["run", "--workspace", &fixture.id("waiter"), "--", "true"])
@@ -73,7 +70,6 @@ fn notifications_report_conflicts_agent_exits_and_removals_once() {
 
     let status = fixture.ok(&["status"]);
     assert_eq!(status["daemon"]["unread_notifications"], 3);
-    // The listing leaves the count to alerts and status.
     let list = fixture.run(&["list"]);
     assert!(list.status.success());
     assert!(list.stderr.is_empty(), "{}", printed(&list));
@@ -92,7 +88,6 @@ fn notifications_report_conflicts_agent_exits_and_removals_once() {
         .unwrap();
     assert!(!scoped.status.success());
 
-    // A limited listing shows the oldest new entries and says how many remain.
     let first = fixture
         .command()
         .args(["--json", "alert", "list", "--unread", "--limit", "1"])
@@ -136,13 +131,10 @@ fn notifications_report_conflicts_agent_exits_and_removals_once() {
         ],
         "{shown}"
     );
-    // Each names what it is about: the holder, the port taken, the exit code.
     assert!(summary[0].2.contains("holder"), "{shown}");
     assert!(summary[1].2.contains(&taken.to_string()), "{shown}");
     assert!(summary[2].2.ends_with('7'), "{shown}");
     assert!(shown.as_array().unwrap().iter().all(|n| n["read"] == false));
-    // Shown once. `--all` still has them, now read; the text form has today's
-    // time first.
     assert_eq!(
         fixture.ok(&["alert", "list", "--unread"]),
         serde_json::json!([])
@@ -158,7 +150,6 @@ fn notifications_report_conflicts_agent_exits_and_removals_once() {
             .all(|line| line.contains(" waiter  to user") && line.get(2..3) == Some(":")),
         "{text}"
     );
-    // Once read, the same conflict is news again.
     assert_eq!(
         fixture
             .run(&[
@@ -181,7 +172,6 @@ fn notifications_report_conflicts_agent_exits_and_removals_once() {
         1
     );
 
-    // A follower prints the daemon's removals as they happen and marks them read.
     let mut follower = fixture
         .command()
         .args(["--json", "alert", "list", "--follow"])
@@ -263,7 +253,6 @@ fn agents_notify_the_user_about_their_own_workspace_without_completing_it() {
     fixture.add("other");
     let output = scoped_command(&fixture, "sender", &["send", "PR #12 is ready to merge"]);
     assert!(output.status.success(), "{}", printed(&output));
-    // A message that stopped applying is withdrawn by the number shoal send gave.
     let output = scoped_command(&fixture, "sender", &["send", "tests are failing"]);
     assert!(output.status.success(), "{}", printed(&output));
     let sent: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -327,13 +316,11 @@ fn notifications_kept_unread_stay_new() {
     let texts: Vec<_> = listed.iter().map(|(_, text)| text.as_str()).collect();
     assert_eq!(texts, ["first", "second"]);
     assert_eq!(unread(), before);
-    // A limited listing counts what it printed among the ones remaining.
     let limited = fixture.run(&["alert", "list", "--unread", "--keep-unread", "--limit", "1"]);
     let remaining = before.as_u64().unwrap() - 1;
     let note = String::from_utf8_lossy(&limited.stderr);
     assert!(note.starts_with(&format!("{remaining} ")), "{note}");
 
-    // A follower resuming after the first sees only the second, and keeps it unread.
     let mut follower = fixture
         .command()
         .args(["--json", "alert", "list", "--follow", "--keep-unread"])
@@ -392,7 +379,6 @@ fn the_wake_hook_exits_with_its_agent() {
         .unwrap();
     agent.kill().unwrap();
     agent.wait().unwrap();
-    // A hang guard only: the hook checks its agent every second.
     wait_until("the wake hook to exit", || {
         hook.try_wait().unwrap().is_some()
     });
@@ -406,8 +392,6 @@ fn a_chats_hooks_report_its_failed_turn_and_wake_it_for_its_messages() {
     let fixture = Fixture::new();
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
 
-    // A failed turn its agent's hook reports for the chat keeps the session
-    // it names.
     let mut report = fixture
         .command()
         .current_dir(&fixture.repo)
@@ -439,7 +423,6 @@ fn a_chats_hooks_report_its_failed_turn_and_wake_it_for_its_messages() {
         "{sessions}"
     );
 
-    // The wake hook named the chat waits for its messages.
     let mut hook = fixture
         .command()
         .current_dir(&fixture.repo)
@@ -458,7 +441,6 @@ fn a_chats_hooks_report_its_failed_turn_and_wake_it_for_its_messages() {
         fixture.id("planning"),
         "{sent}"
     );
-    // A hang guard only: the message ends the wait.
     wait_until("the wake hook to exit", || {
         hook.try_wait().unwrap().is_some()
     });
@@ -487,7 +469,6 @@ fn a_title_request_reaches_only_a_running_agent() {
         serde_json::json!([])
     );
 
-    // The agent runs until the test releases it.
     let bin = fixture.root.path().join("stub-bin");
     let (started, release) = (bin.join("started"), bin.join("release"));
     install_test_script_with_mode(
@@ -516,7 +497,6 @@ fn a_title_request_reaches_only_a_running_agent() {
         .unwrap();
     // The daemon tracks the agent before its wrapper starts it.
     wait_until("the agent to start", || started.exists());
-    // An identical request the agent has not read yet collapses.
     for _ in 0..2 {
         fixture.ok(&["rename", "--request", &fixture.id("titled")]);
     }
@@ -547,7 +527,6 @@ fn a_message_to_all_reaches_running_chats_but_not_workspaces_without_an_agent() 
     let repo = fixture.repo.to_str().unwrap();
     let sent = fixture.ok(&["send", "--repo", repo, "Rebase onto main"]);
     assert_eq!(spaces_reached(sent), reached);
-    // A --repo without a value means the current repository.
     let output = fixture
         .command()
         .args(["--json", "send", "Pull main", "--repo"])
@@ -557,14 +536,12 @@ fn a_message_to_all_reaches_running_chats_but_not_workspaces_without_an_agent() 
     assert!(output.status.success(), "{}", printed(&output));
     let sent: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(spaces_reached(sent), reached);
-    // --all reaches every repository, from outside any of them.
     let sent = fixture.ok(&["send", "--all", "The network works again"]);
     assert_eq!(spaces_reached(sent), reached);
     assert_eq!(
         fixture.ok(&["alert", "list", "--unread", "--space", &fixture.id("idle")]),
         serde_json::json!([])
     );
-    // A message to the workspace alone waits there for an agent to start.
     let idle = fixture.id("idle");
     let sent = fixture.ok(&["send", "--space", &idle, "Rebase"]);
     assert_eq!(sent["without_agent"][0]["id"], idle, "{sent}");
@@ -577,8 +554,6 @@ fn a_message_to_all_reaches_running_chats_but_not_workspaces_without_an_agent() 
     }
 }
 
-/// The spaces an alert `sent` reached, without the IDs of the alerts it
-/// recorded, which differ from send to send.
 fn spaces_reached(mut sent: Value) -> Value {
     sent.as_object_mut().map(|sent| sent.remove("alerts"));
     sent
@@ -627,8 +602,6 @@ fn the_user_messages_agents_who_read_their_own_messages_once() {
         serde_json::json!([])
     );
 
-    // Agent hooks print nothing without messages, then deliver new ones as
-    // context for the event they answer.
     let hook = |stdin: &str| {
         let mut child = fixture
             .command()
@@ -672,7 +645,6 @@ fn the_user_messages_agents_who_read_their_own_messages_once() {
         "{output}"
     );
     assert_eq!(hook(event), "");
-    // A message read from a file keeps its lines, indented under the first.
     let body = fixture.root.path().join("instructions.md");
     std::fs::write(&body, "Move commits:\n\tabc123 to api\n").unwrap();
     let body = body.to_str().unwrap();
@@ -759,7 +731,6 @@ fn messages_carry_copies_of_attached_files() {
     let copy = Path::new(messages[0]["files"][0]["path"].as_str().unwrap());
     assert!(copy.starts_with(fixture.shoal_dir()), "{copy:?}");
     assert_eq!(fs::read_to_string(copy).unwrap(), "image");
-    // The workspace's files list the copy after the message is read.
     let files = fixture.ok(&["files", &fixture.id("receiver")]);
     assert_eq!(files[0]["name"], "shot.png", "{files}");
     assert_eq!(files[0]["source"], "message", "{files}");
@@ -777,7 +748,6 @@ fn messages_reach_a_chat_with_their_files() {
     let fixture = Fixture::new();
     fixture.add("worker");
     let (mut agent, _) = start_test_chat(&fixture, "planning");
-    // The user sends the chat a message with a file, which its inbox shows once.
     fs::write(fixture.root.path().join("shot.png"), "image").unwrap();
     let output = fixture
         .command()
@@ -809,7 +779,6 @@ fn messages_reach_a_chat_with_their_files() {
         ]),
         serde_json::json!([])
     );
-    // A workspace process cannot send to a chat.
     let output = scoped_command(
         &fixture,
         "worker",
@@ -845,7 +814,6 @@ fn files_add_attaches_copies_without_a_message() {
     let copy = Path::new(added[0]["path"].as_str().unwrap());
     assert_eq!(fs::read_to_string(copy).unwrap(), "plan");
     assert_eq!(fixture.ok(&["files", &fixture.id("receiver")]), added);
-    // A title follows the path after #, and the list shows it.
     fs::write(fixture.root.path().join("chart.html"), "<svg/>").unwrap();
     let output = fixture
         .command()
@@ -882,7 +850,6 @@ fn files_add_attaches_copies_without_a_message() {
         ]),
         serde_json::json!([])
     );
-    // A missing file fails before anything is picked or copied.
     let missing = fixture.run(&[
         "files",
         "add",
@@ -892,8 +859,6 @@ fn files_add_attaches_copies_without_a_message() {
     ]);
     assert!(!missing.status.success(), "{}", printed(&missing));
 
-    // An idle workspace's files go without asking; every workspace's only
-    // once confirmed.
     let deleted = fixture.ok(&[
         "files",
         "rm",
@@ -931,11 +896,9 @@ fn a_chats_agent_attaches_files_the_user_lists_after_the_chat_ends() {
         serde_json::from_slice::<Value>(&output.stdout).unwrap()
     };
 
-    // The chat's agent attaches, lists and deletes its chat's files.
     let added = in_chat(&["files", "add", "report.md#Plan"]);
     assert_eq!(added[0]["space"]["name"], "planning", "{added}");
     assert_eq!(added[0]["title"], "Plan", "{added}");
-    // As any agent, by the execution its chat runs it as.
     let attacher = &added[0]["attached_by"];
     assert_eq!(attacher["kind"], "agent", "{added}");
     assert_eq!(attacher["agent"], "claude", "{added}");
@@ -947,8 +910,6 @@ fn a_chats_agent_attaches_files_the_user_lists_after_the_chat_ends() {
     in_chat(&["files", "add", "draft.md"]);
     let deleted = in_chat(&["files", "rm", "draft.md", "--yes"]);
     assert_eq!(deleted[0]["name"], "draft.md", "{deleted}");
-    // The user reaches them by the chat's number or ID, which completion
-    // offers, or picks the chat among the spaces.
     assert_eq!(fixture.ok(&["files", &fixture.id("planning")]), added);
     let state = fixture.root.path().join("state");
     let words = [
@@ -985,8 +946,6 @@ fn a_chats_agent_attaches_files_the_user_lists_after_the_chat_ends() {
         printed(&output)
     );
 
-    // A stopped chat keeps its files; once it is removed, they stay listed
-    // with when they go.
     fixture.end_chat_agent(&chat);
     agent.wait().unwrap();
     let stopped = fixture.ok(&["files", &fixture.id("planning")]);
@@ -1004,7 +963,6 @@ fn a_chats_agent_attaches_files_the_user_lists_after_the_chat_ends() {
 
 #[test]
 fn done_hands_back_files_that_shoal_files_lists() {
-    // Kept, so the workspace stays to show its completion.
     let fixture = Fixture::with_config(Some("[cleanup.done]\nenabled = false\n"));
     fixture.add("audit");
     fs::write(fixture.root.path().join("report.md"), "No leaks").unwrap();
@@ -1055,7 +1013,6 @@ fn files_rm_refuses_unknown_names_before_asking() {
         .spawn()
         .unwrap();
     wait_registered_execution(&fixture, "busy");
-    // Without --yes a running workspace would ask first; the name fails sooner.
     let output = fixture.run(&[
         "--json",
         "files",
@@ -1079,7 +1036,6 @@ fn files_rm_refuses_unknown_names_before_asking() {
 fn a_turns_end_shows_when_the_agents_prompt_cache_expires() {
     let fixture = Fixture::new();
     fixture.add("cached");
-    // The hook reads the lifetime from the environment the agent runs with.
     let output = fixture
         .command()
         .args([
@@ -1125,7 +1081,6 @@ fn agents_report_their_turn_state_until_their_execution_ends() {
         ],
     );
     assert!(!output.status.success(), "{}", printed(&output));
-    // The execution reports, then lists itself while its state is current.
     let output = fixture
         .command()
         .args([
@@ -1177,7 +1132,6 @@ fn agents_report_their_turn_state_from_an_unreadable_directory() {
     let outside = tempfile::tempdir().unwrap();
     let inside = outside.path().join("locked/inside");
     std::fs::create_dir_all(&inside).unwrap();
-    // The scope names the workspace, so the hook never reads where it runs.
     let output = fixture
         .command()
         .args([
@@ -1321,7 +1275,6 @@ fn agents_mark_their_workspace_ready_whatever_it_commits() {
     fs::write(path.join("later"), "later\n").unwrap();
     git(path, &["add", "later"]);
     git_with_identity(path, &["commit", "-m", "later"]);
-    // A new commit leaves the mark waiting for the user.
     assert_eq!(fixture.ok(&["inbox"]), listed);
 
     let output = scoped_command(&fixture, "reviewed", &["ready", "--undo"]);
@@ -1402,7 +1355,6 @@ fn a_chats_agent_asks_the_user_and_reads_the_answer_in_its_inbox() {
         "SQLite",
     ]);
     assert_eq!(asked["space"], "planning", "{asked}");
-    // The user sees it under the chat's name, and the answer reaches the chat.
     let listed = fixture.ok(&["thread", "list", "--space", &fixture.id("planning")]);
     assert_eq!(listed["threads"][0]["number"], asked["number"], "{listed}");
     let inbox = fixture.ok(&["inbox"]);
@@ -1416,7 +1368,6 @@ fn a_chats_agent_asks_the_user_and_reads_the_answer_in_its_inbox() {
             .is_some_and(|message| message.contains("Postgres")),
         "{messages}"
     );
-    // The chat settles one thread and withdraws another it no longer needs.
     in_chat(&["thread", "resolve", &id, "answered"]);
     let other = in_chat(&["thread", "open", "Which cache?"]);
     let other = other["selector"].as_str().unwrap().to_owned();
@@ -1435,7 +1386,6 @@ fn a_request_about_code_shows_it_where_it_went_and_ends_done() {
     let workspace = fixture.add("parser");
     let root = PathBuf::from(workspace["path"].as_str().unwrap());
     fs::write(root.join("parse.rs"), "fn parse() {\n    todo!()\n}\n").unwrap();
-    // A path relative to the current directory names the file there.
     let mut command = fixture.command();
     let opened = fixture.ok_from(
         command.current_dir(&root),
@@ -1515,13 +1465,10 @@ fn a_wait_prints_the_other_side_s_next_post() {
     let answered: Value = serde_json::from_slice(&output.stdout).unwrap();
     let posts = answered["posts"].as_array().unwrap();
     assert_eq!(posts.last().unwrap()["text"], "Postgres", "{answered}");
-    // The wait printed the answer, so its alert is not shown again.
     let unread = fixture.ok(&["alert", "list", "--unread"]);
     let posted = (unread.as_array().unwrap().iter()).any(|alert| alert["kind"] == "thread_posted");
     assert!(!posted, "{unread}");
 
-    // An upgraded release resumes a wait after the post it made, without
-    // posting again.
     let asked = fixture.ok(&["send", &id, "Which cache?"]);
     let post = asked["posts"].as_array().unwrap().last().unwrap()["id"].to_string();
     let resumed = waiting(&["--wait", "--resume", &post]);
