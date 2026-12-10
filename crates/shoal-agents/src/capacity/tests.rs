@@ -90,6 +90,7 @@ fn slots_count_by_how_far_their_memory_shows() {
             granted: 0,
             settled: 2,
             jobs: 3,
+            granted_jobs: 0,
             settled_memory: 3 * GIB,
             measured: 1,
             // 1 GiB, then 3 GiB a starting agent counts at less the 1 GiB
@@ -580,5 +581,24 @@ fn a_running_build_without_an_estimate_reserves_an_agent_s_start_less_what_it_ho
     assert_eq!(
         agents.command_reservation,
         agents.agent_memory().saturating_sub(GIB)
+    );
+}
+
+#[test]
+fn a_granted_job_leaves_the_first_job_s_exception_to_itself() {
+    let settings = Overload::default();
+    let room = |activities: &[Activity]| {
+        measured_room(
+            sample(GIB),
+            Agents::count(activities.iter().copied()),
+            &settings,
+        )
+    };
+    assert_eq!(room(&[Activity::GrantedJob]), Room::Idle);
+    let beside_a_job = [Activity::GrantedJob, job(MINUTE, Some(GIB), Some(GIB))];
+    assert!(
+        matches!(room(&beside_a_job), Room::Free { .. }),
+        "{:?}",
+        room(&beside_a_job)
     );
 }

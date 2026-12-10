@@ -1477,6 +1477,24 @@ fn a_won_job_its_machine_has_no_room_for_waits_there() {
     );
 }
 
+#[test]
+fn a_won_job_its_bid_took_the_idle_machine_s_exception_for_starts_whatever_its_estimate() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = Limits {
+        won: vec![won_job("won", new, 4 * GIB)],
+        measured: capacity::Room::Idle,
+        ..jobs_beside(Vec::new(), (1, None))
+    };
+    let queue = [job("won", 4 * GIB), job("local", 4 * GIB)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.admitted, ["won"]);
+    assert!(
+        matches!(pass.held.get("local"), Some(HeldBy::Booked { .. })),
+        "{:?}",
+        pass.held
+    );
+}
+
 const MINUTE: Duration = Duration::from_secs(60);
 
 /// A command expected to use `expected` bytes and to take `runs_for`.

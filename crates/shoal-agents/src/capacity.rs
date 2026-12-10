@@ -59,6 +59,8 @@ pub struct Agents {
     pub settled: u32,
     /// Jobs starting or running.
     pub jobs: u32,
+    /// The granted pooled CI jobs among the jobs, which have yet to start.
+    pub granted_jobs: u32,
     /// The memory the settled agents' workspaces used at the latest sample,
     /// and how many of them it counts.
     pub settled_memory: u64,
@@ -288,7 +290,7 @@ impl Agents {
         }
         self.total += 1;
         if activity == Activity::GrantedJob {
-            self.jobs += 1;
+            (self.jobs, self.granted_jobs) = (self.jobs + 1, self.granted_jobs + 1);
             return;
         }
         let age = match activity {
@@ -620,8 +622,10 @@ pub fn room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
 /// its reservation counts its whole expected memory from its start. With no
 /// job, command or seed build running and memory healthy, one starts
 /// whatever it is expected to use: the agents it runs beside free no memory
-/// by its waiting, so it would wait for good. Low disk holds back every one,
-/// the first too. With memory protection off, that exception does not apply.
+/// by its waiting, so it would wait for good. A pooled CI job the hub granted
+/// this machine runs nothing yet, so it leaves that exception to itself, as
+/// its bid took it. Low disk holds back every one, the first too. With memory
+/// protection off, that exception does not apply.
 pub fn measured_room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
     if blocked(sample, settings) {
         return Room::Held(HeldBy::Reading);
@@ -632,7 +636,8 @@ pub fn measured_room(sample: HostSample, agents: Agents, settings: &Overload) ->
     if !settings.memory.enabled {
         return free_room(sample, agents, settings);
     }
-    if agents.jobs + agents.commands == 0 && sample.memory == MemoryState::Healthy {
+    let running = agents.jobs - agents.granted_jobs + agents.commands;
+    if running == 0 && sample.memory == MemoryState::Healthy {
         return Room::Idle;
     }
     free_room(sample, agents, settings)

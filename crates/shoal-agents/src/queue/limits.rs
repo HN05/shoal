@@ -1005,17 +1005,18 @@ impl Target {
     /// Take what the pooled start or CI job `won` the hub granted this
     /// machine is expected to use, in its band: the running work below its
     /// band that it needs falls out. One that does not fit even so takes
-    /// all that is left, and returns what holds it back.
+    /// all that is left, and returns what holds it back, unless it is a job
+    /// the idle machine's exception lets through, as its bid did. A job
+    /// uses up the idle machine's exceptions, as any job's claim does.
     fn claim_won(&mut self, won: &Won) -> Result<(), HeldBy> {
+        let work = won.job.map(|cost| Work::Job { cost });
         let needed = won.job.and_then(|cost| cost.memory()).unwrap_or(self.agent);
-        let runs_for = (won.job)
-            .and_then(|cost| cost.estimate)
-            .and_then(|estimate| estimate.runs_for());
+        let runs_for = work.and_then(Work::runs_for);
+        let first = work.is_some_and(|work| self.first(work));
         let Some(budget) = self.budget.as_mut() else {
             return Ok(());
         };
-        self.claimants.push((won.id.clone(), won.band));
-        budget
+        let claimed = budget
             .claim_guarded(won.band, needed, runs_for)
             .map_err(|left| {
                 budget.guard(runs_for);
@@ -1025,7 +1026,15 @@ impl Target {
                     left,
                     whole_machine: false,
                 }
-            })
+            });
+        self.claimants.push((won.id.clone(), won.band));
+        if let Some(work) = work {
+            self.use_up_exceptions(work);
+        }
+        match claimed {
+            Err(_) if first => Ok(()),
+            claimed => claimed,
+        }
     }
 
     /// What the budget leaves free beside the running work that keeps

@@ -638,6 +638,8 @@ builds fits every machine.
 
 With no job, command or seed build running, one starts whatever its estimate.
 The agents beside it free no memory by its waiting, so it would wait for good.
+A pooled CI job the hub granted this machine runs nothing until it starts, so
+it keeps that exception, which its bid took.
 
 Admission counts a job, command or seed build, waiting or running, at no more
 than the machine's work may use: the memory below the warning threshold, of
