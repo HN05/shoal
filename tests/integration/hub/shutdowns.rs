@@ -24,7 +24,7 @@ const LAPTOP: &str = "machine.availability = 'intermittent'\n";
 
 /// `machine`, given a terminal host whose sessions run their command in
 /// place, where agents start detached.
-fn hosting(machine: Base) -> Base {
+pub(super) fn hosting(machine: Base) -> Base {
     let root = machine.root.path();
     install_test_script(root.join("bin/zmx"), terminal_zmx());
     // Debug builds only open an existing ownership lock of the host.

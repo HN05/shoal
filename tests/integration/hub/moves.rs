@@ -4,8 +4,9 @@ use std::fs;
 
 use serde_json::{Value, json};
 
-use super::directory::{give_origin, join, listed, machine, workspace};
+use super::directory::{give_origin, hub_machine, join, listed, machine, workspace};
 use super::routing::{message_with, scope_of};
+use super::shutdowns::{hosting, running, runs_agent};
 use super::support::{
     fixture::{Base, home},
     git, git_with_identity, install_test_script, printed,
@@ -584,4 +585,72 @@ fn a_removed_space_s_record_the_destination_cannot_take_stays_on_its_machine() {
     assert!(!moved.status.success(), "{}", printed(&moved));
     assert!(keeps_removed(&laptop, &work));
     assert!(!keeps_removed(&desk, &work));
+}
+
+/// A hub with room for agents and a laptop joined to it that admits one,
+/// each running an agent that runs until stopped.
+fn queueing_machines() -> (Base, Base) {
+    let agent = "machine.overload.disk.enabled = false\n\
+        [agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
+    let hub = format!(
+        "machine.max_heavy_agents = 4\n{agent}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n"
+    );
+    let hub = hosting(Base::start(home(), &hub, "app", &[]));
+    let laptop = format!("machine.max_heavy_agents = 1\n{agent}");
+    let laptop = hosting(Base::start(home(), &laptop, "app", &[]));
+    give_origin(&laptop);
+    join(&laptop, &hub, "laptop");
+    (hub, laptop)
+}
+
+/// The entry `machine`'s own queue holds for the space `id`.
+fn queued_here(machine: &Base, id: &str) -> Option<Value> {
+    let queue = machine.ok(&["queue"]);
+    (queue["entries"].as_array().unwrap().iter())
+        .filter(|listed| listed["here"] == true)
+        .map(|listed| listed["entry"].clone())
+        .find(|entry| entry["space_id"] == id)
+}
+
+#[test]
+fn a_moved_space_whose_agent_waits_in_the_queue_starts_it_where_it_arrives() {
+    let (hub, laptop) = queueing_machines();
+    let repo = laptop.repo.to_str().unwrap().to_owned();
+    running(&laptop, &["start", &repo, "--branch", "busy"], "busy");
+    let args = [
+        "start",
+        &repo,
+        "--branch",
+        "queued",
+        "--machine",
+        "laptop",
+        "--agent",
+        "pi",
+        "--name",
+        "queued",
+        "--json",
+        "--",
+        "Fix the login",
+    ];
+    let started = laptop.run(&args);
+    assert!(started.status.success(), "{}", printed(&started));
+    let queued = laptop.id("queued");
+    // It waits for a slot once its workspace is set up.
+    wait_for("the launch waiting for a slot", || {
+        let entry = queued_here(&laptop, &queued)?;
+        (entry["state"] == "queued" && entry["blockers"].is_null()).then_some(())
+    });
+
+    let moved = laptop.ok(&["move", &queued, "--machine", &hub_machine(&hub)]);
+
+    assert_eq!(moved["failed"], json!([]), "{moved}");
+    wait_for("the moved space's agent running on the hub", || {
+        runs_agent(&hub, &queued).then_some(())
+    });
+    assert_eq!(queued_here(&laptop, &queued), None);
+    assert!(
+        own_spaces(&laptop)
+            .iter()
+            .all(|space| space["id"] != queued)
+    );
 }
