@@ -178,11 +178,11 @@ async fn numbered(
         item: item.number,
     };
     let whole = kind.selector(number);
-    match daemon
-        .numbered_items()
-        .readable_kind(caller, number)
-        .await?
-    {
+    let found = match daemon.numbered_items().readable_kind(caller, number).await? {
+        Some(found) => Some(found),
+        None => reported_kind(daemon, caller, number).await?,
+    };
+    match found {
         Some(found) if found == kind => {}
         Some(other) => {
             return Err(Refusal::new(Reason::NotFound, other.misdirected(number)).into());
@@ -194,6 +194,28 @@ async fn numbered(
         ItemKind::Approval => Entity::Approval { number },
     };
     Ok((entity, whole))
+}
+
+/// Whether `number` is a thread or an approval request of a space on
+/// another machine that the caller reads, as that machine reported it to
+/// the hub; this machine's coordination knows only its own spaces'.
+async fn reported_kind(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    number: ItemNumber,
+) -> Result<Option<ItemKind>> {
+    let spaces = daemon.spaces().readable(caller).await?;
+    let space = spaces.iter().find(|space| space.number == number.space);
+    let Some(reported) = space.and_then(|space| space.reported.as_ref()) else {
+        return Ok(None);
+    };
+    let thread = reported.threads.iter().any(|thread| thread.number == number);
+    let approval = (reported.approvals.iter()).any(|request| request.number == number);
+    Ok(match (thread, approval) {
+        (true, _) => Some(ItemKind::Thread),
+        (false, true) => Some(ItemKind::Approval),
+        (false, false) => None,
+    })
 }
 
 /// The refusal of `selector`, which names nothing the caller reads.

@@ -216,7 +216,6 @@ pub(crate) fn stand_in() -> StandIn {
         numbered: HashMap::from([
             (number(3, 2), ItemKind::Thread),
             (number(3, 5), ItemKind::Approval),
-            (number(5, 1), ItemKind::Thread),
         ]),
         items: vec![
             pr(43, "open", "fix-ui", "fix"),
