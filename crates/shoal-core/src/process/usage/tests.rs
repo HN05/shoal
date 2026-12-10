@@ -36,12 +36,12 @@ fn a_tree_counts_its_live_processes_and_nothing_once_they_ended() {
     let own = read(pid).unwrap().unwrap().memory;
     // The shell starts its sleep a moment after it starts itself.
     let started = std::time::Instant::now();
-    while tree_memory(pid).unwrap() <= own && started.elapsed().as_secs() < 30 {
+    while tree_usage(pid).unwrap().memory <= own && started.elapsed().as_secs() < 30 {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    assert!(tree_memory(pid).unwrap() > own);
+    assert!(tree_usage(pid).unwrap().memory > own);
     let group = crate::process::pid(pid).unwrap();
     rustix::process::kill_process_group(group, rustix::process::Signal::KILL).unwrap();
     child.wait().unwrap();
-    assert_eq!(tree_memory(pid).unwrap(), 0);
+    assert_eq!(tree_usage(pid).unwrap(), TreeUsage::default());
 }

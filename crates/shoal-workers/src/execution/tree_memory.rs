@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use shoal_core::process::{control_group, oom, usage::tree_memory};
+use shoal_core::process::{control_group, oom, usage::tree_usage};
 use shoal_protocol::protocol::ScopeMemory;
 use tokio::sync::watch;
 
@@ -59,7 +59,7 @@ impl Watch {
             let mut interval = tokio::time::interval(INTERVAL);
             loop {
                 interval.tick().await;
-                let read = tokio::task::spawn_blocking(move || tree_memory(pid)).await;
+                let read = tokio::task::spawn_blocking(move || tree_usage(pid).map(|usage| usage.memory)).await;
                 let Ok(Ok(memory)) = read else {
                     continue;
                 };

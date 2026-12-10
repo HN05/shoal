@@ -1,7 +1,7 @@
-//! What a control group's memory files report on Linux's unified
+//! What a control group's memory and CPU files report on Linux's unified
 //! hierarchy. A group that is gone, as a scope once its last process has,
 //! reads as `None`.
-use std::path::Path;
+use std::{path::Path, time::Duration};
 
 use anyhow::{Context, Result};
 
@@ -83,6 +83,15 @@ pub fn oom_kills(group: &Path) -> Result<Option<u64>> {
     field(&events, "oom_kill").map(Some)
 }
 
+/// The CPU time the processes of the control group `group`, and of the
+/// groups below it, used since it was made.
+pub fn cpu_time(group: &Path) -> Result<Option<Duration>> {
+    let Some(stat) = read(group, "cpu.stat")? else {
+        return Ok(None);
+    };
+    field(&stat, "usage_usec").map(|micros| Some(Duration::from_micros(micros)))
+}
+
 /// The memory above which the kernel throttles the control group `group`
 /// and reclaims its memory, `u64::MAX` for a group it never throttles.
 pub fn memory_high(group: &Path) -> Result<Option<u64>> {
@@ -129,12 +138,12 @@ fn working_set_from(current: &str, stat: &str, swap: Option<&str>) -> Result<u64
 fn field(text: &str, name: &str) -> Result<u64> {
     let value = (text.lines())
         .find_map(|line| line.strip_prefix(name)?.strip_prefix(' '))
-        .with_context(|| format!("missing {name} in a control group's memory reading"))?;
+        .with_context(|| format!("missing {name} in a control group's reading"))?;
     number(value)
 }
 
 fn number(text: &str) -> Result<u64> {
-    (text.trim().parse()).with_context(|| format!("invalid memory reading {text:?}"))
+    (text.trim().parse()).with_context(|| format!("invalid control group reading {text:?}"))
 }
 
 #[cfg(test)]

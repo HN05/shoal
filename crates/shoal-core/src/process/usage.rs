@@ -3,6 +3,7 @@
 #[cfg(target_os = "linux")]
 use super::identity::stat::{Field, Stat};
 use anyhow::{Context, Result};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reading {
@@ -23,17 +24,29 @@ impl Reading {
     }
 }
 
-/// The bytes of memory `root` and the processes below it hold now, each as
-/// [`read`] reads it with what it swapped out; none once they ended. A run's
-/// peak thus counts its swapped pages at full size, as a scope's does.
-pub fn tree_memory(root: u32) -> Result<u64> {
-    let mut memory = 0u64;
+/// What a process tree holds and used when it was read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TreeUsage {
+    /// Bytes of memory its processes hold, with what they swapped out.
+    pub memory: u64,
+    /// CPU time its processes used, with that of the children they reaped.
+    pub cpu: Duration,
+}
+
+/// What `root` and the processes below it hold and used now, each as
+/// [`read`] reads it, its memory with what it swapped out; nothing once they
+/// ended. A run's peak thus counts its swapped pages at full size, as a
+/// scope's does.
+pub fn tree_usage(root: u32) -> Result<TreeUsage> {
+    let mut usage = TreeUsage::default();
     for pid in super::identity::tree(root)? {
         if let Some(reading) = read(pid)? {
-            memory = (memory.saturating_add(reading.memory)).saturating_add(swapped(pid));
+            let memory = reading.memory.saturating_add(swapped(pid));
+            usage.memory = usage.memory.saturating_add(memory);
+            usage.cpu = (usage.cpu).saturating_add(Duration::from_nanos(reading.total()));
         }
     }
-    Ok(memory)
+    Ok(usage)
 }
 
 /// The bytes `pid` swapped out, zero where that cannot be read.

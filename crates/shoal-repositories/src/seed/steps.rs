@@ -13,7 +13,7 @@ use rustix::{
     io::Errno,
     process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid},
 };
-use shoal_core::{env::Environment, paths::Paths, process::usage::tree_memory};
+use shoal_core::{env::Environment, paths::Paths, process::usage::tree_usage};
 use shoal_daemon_base::log;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::os::unix::process::ExitStatusExt as _;
@@ -100,7 +100,7 @@ impl<'a> BuildMemory<'a> {
         let mut interval = tokio::time::interval(SAMPLE_INTERVAL);
         loop {
             interval.tick().await;
-            let read = tokio::task::spawn_blocking(move || tree_memory(pid)).await;
+            let read = tokio::task::spawn_blocking(move || tree_usage(pid).map(|usage| usage.memory)).await;
             if let Ok(Ok(memory)) = read {
                 self.peak.fetch_max(memory, Ordering::Relaxed);
                 self.admission.using(memory);

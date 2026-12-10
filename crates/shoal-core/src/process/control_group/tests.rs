@@ -78,3 +78,15 @@ fn a_reclaim_that_frees_less_than_asked_is_no_failure() {
     let denied = anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
     assert!(!partial_reclaim(&denied));
 }
+
+#[test]
+fn a_group_reads_its_cpu_time_until_it_is_gone() {
+    let group = tempfile::tempdir().unwrap();
+    let stat = "usage_usec 2500000\nuser_usec 2000000\nsystem_usec 500000\n";
+    std::fs::write(group.path().join("cpu.stat"), stat).unwrap();
+    assert_eq!(
+        cpu_time(group.path()).unwrap(),
+        Some(Duration::from_millis(2500))
+    );
+    assert_eq!(cpu_time(&group.path().join("gone.scope")).unwrap(), None);
+}
