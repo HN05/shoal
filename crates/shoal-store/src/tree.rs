@@ -23,16 +23,32 @@ impl TrackedAgents {
 
     /// These agents and those whose agent reports its turn state in
     /// `state`, which [`has_agent`] counts.
-    pub fn with_reporting(&self, state: &State) -> Self {
+    pub fn with_reporting(&self, state: &State) -> AgentSpaces {
         let mut agents = self.0.clone();
         agents.extend(crate::agent_states::reporting_spaces(state));
-        Self(agents)
+        AgentSpaces(agents)
     }
 
     /// The JSON array of IDs that [`runs_agent`] reads as `?2`.
     pub fn parameter(&self) -> String {
-        serde_json::Value::from(self.0.iter().map(SpaceId::as_str).collect::<Vec<_>>()).to_string()
+        ids_parameter(&self.0)
     }
+}
+
+/// The spaces with an agent that runs or reports its turn state, which
+/// [`TrackedAgents::with_reporting`] alone makes.
+#[derive(Debug, Clone)]
+pub struct AgentSpaces(Vec<SpaceId>);
+
+impl AgentSpaces {
+    /// The JSON array of IDs that [`has_agent`] reads as `?2`.
+    pub fn parameter(&self) -> String {
+        ids_parameter(&self.0)
+    }
+}
+
+fn ids_parameter(ids: &[SpaceId]) -> String {
+    serde_json::Value::from(ids.iter().map(SpaceId::as_str).collect::<Vec<_>>()).to_string()
 }
 
 /// The spaces with an agent of their own: one that runs, is recorded, is
@@ -141,10 +157,9 @@ pub fn down(descend: &str) -> String {
     )
 }
 
-/// SQL true when the space in `column` has an agent: one that runs or
-/// reports its turn state, among those [`TrackedAgents::with_reporting`]
-/// binds as `?2`, or a queued restore, whose agent receives what arrived
-/// once it starts.
+/// SQL true when the space in `column` has an agent: one among the
+/// [`AgentSpaces`] bound as `?2`, or a queued restore, whose agent receives
+/// what arrived once it starts.
 pub fn has_agent(column: &str) -> String {
     format!(
         "({} OR EXISTS (SELECT 1 FROM agent_queue

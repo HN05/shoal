@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
@@ -175,18 +175,29 @@ fn still_current(
     db: &Connection,
     reported: impl Iterator<Item = (SpaceId, Recorded)>,
 ) -> Result<Vec<(SpaceId, Recorded)>> {
-    let reporting = reporting_executions(db)?;
+    let reported: Vec<_> = reported.collect();
+    let executions = (reported.iter()).filter_map(|(_, recorded)| recorded.execution.as_ref());
+    let reporting = reporting_executions(db, executions)?;
     Ok(reported
+        .into_iter()
         .filter(|(_, recorded)| {
             (recorded.execution.as_ref()).is_none_or(|execution| reporting.contains(execution))
         })
         .collect())
 }
 
-/// The executions a wrapper reports for, whose state the daemon knows.
-fn reporting_executions(db: &Connection) -> Result<HashSet<ExecutionId>> {
-    let mut statement = db.prepare_cached("SELECT id FROM executions WHERE state<>?1")?;
-    let rows = statement.query_map([ExecutionState::Unknown], |row| row.get(0))?;
+/// Those of `executions` a wrapper reports for, whose state the daemon
+/// knows.
+fn reporting_executions<'e>(
+    db: &Connection,
+    executions: impl Iterator<Item = &'e ExecutionId>,
+) -> Result<HashSet<ExecutionId>> {
+    let ids: Vec<&str> = executions.map(ExecutionId::as_str).collect();
+    let ids = serde_json::Value::from(ids).to_string();
+    let mut statement = db.prepare_cached(
+        "SELECT id FROM executions WHERE state<>?1 AND id IN (SELECT value FROM json_each(?2))",
+    )?;
+    let rows = statement.query_map(params![ExecutionState::Unknown, ids], |row| row.get(0))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
