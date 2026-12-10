@@ -304,6 +304,7 @@ const REQUESTS: &[&str] = &[
     r#"{"branch_push":{"workspace":"fix"}}"#,
     r#"{"request_push":{"workspace":"fix","push":{"remote":"origin","destination":"refs/heads/fix","commit":"abc"}}}"#,
     r#"{"finish_push":{"key":"key","operation":"push","failure":"rejected"}}"#,
+    r#"{"pass_on_moved":{"moved":"s1"}}"#,
     r#"{"authorize_action":{"key":"daemon","action":"shoal daemon restart"}}"#,
     r#"{"authorize_reach":{"action":"shoal stop 3","asking":[{"question":"control","space":"6f1c2c51-0d1e-4c42-9c55-6a4f3c1e2b10"}]}}"#,
     r#"{"port_acquire":{"workspace":"fix","name":"web","request":{"port":8080,"env_var":null,"reason":null,"on_conflict":null}}}"#,

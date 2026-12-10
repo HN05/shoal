@@ -44,3 +44,16 @@ async fn a_command_asks_to_reach_space_zero() {
     };
     assert_eq!(bound.space, Some(SpaceId::root()));
 }
+
+/// Only another machine's daemon, which acts as the user, passes on the
+/// requests below a space it moved.
+#[tokio::test]
+async fn a_scoped_caller_never_passes_on_the_requests_below_a_moved_space() {
+    let (_temp, manager) = manager().await;
+    let mut method = ApprovalMethod::PassOnMoved {
+        moved: SpaceId::from("moved"),
+    };
+    let caller = Caller::of_space(SpaceId::from("lead"));
+    let refused = method.scope(&manager, &caller).await.map(drop);
+    assert!(refused.is_err(), "{refused:?}");
+}

@@ -196,13 +196,7 @@ impl Spaces {
                     crate::log!("{id}'s agent not told: {error:#}");
                 }
             }
-            FollowUp::PassOnMoved(id) => {
-                let coordination = daemon.coordination();
-                let passed = coordination.pass_on_moved(daemon.coordination_daemon(), &id);
-                if let Err(error) = passed.await {
-                    crate::log!("requests below {id} not passed on: {error:#}");
-                }
-            }
+            FollowUp::PassOnMoved(id) => self.pass_on_moved(daemon, &id).await,
             FollowUp::TellCoordinatorsOfMove(reparented, by) => {
                 (self.tell_coordinators_of_move(daemon, &reparented, &by)).await;
             }

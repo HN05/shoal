@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use super::{Forwarding, Target};
 use crate::approvals::ApprovalNumber;
 use crate::space_names::SpaceSelector;
+use shoal_ids::space_ids::SpaceId;
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -73,6 +74,13 @@ pub enum ApprovalMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         failure: Option<String>,
     },
+    /// Pass on the pending requests here of the spaces at or below the
+    /// space `moved` of the sending machine, which took another parent,
+    /// whose decider is no longer above them. Only another machine's daemon
+    /// sends it.
+    PassOnMoved {
+        moved: SpaceId,
+    },
 }
 
 impl ApprovalMethod {
@@ -86,7 +94,8 @@ impl ApprovalMethod {
             | Self::RequestPush { .. }
             | Self::AuthorizeAction { .. }
             | Self::AuthorizeReach { .. }
-            | Self::FinishPush { .. } => false,
+            | Self::FinishPush { .. }
+            | Self::PassOnMoved { .. } => false,
         }
     }
 
@@ -101,18 +110,19 @@ impl ApprovalMethod {
             | Self::RequestPush { .. }
             | Self::AuthorizeAction { .. }
             | Self::AuthorizeReach { .. }
-            | Self::FinishPush { .. } => false,
+            | Self::FinishPush { .. }
+            | Self::PassOnMoved { .. } => false,
         }
     }
 }
 
 impl ApprovalMethod {
-    /// A decision goes to the request's machine, waiting for it while it is
-    /// offline. An action's authorization and a push's end stay with the
-    /// caller.
+    /// A decision goes to the request's machine, and a move to every
+    /// other machine, waiting for it while it is offline. An action's
+    /// authorization and a push's end stay with the caller.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::DecideApproval { .. } => Forwarding::Queued,
+            Self::DecideApproval { .. } | Self::PassOnMoved { .. } => Forwarding::Queued,
             Self::ListApprovals { .. }
             | Self::ShowApproval { .. }
             | Self::EscalateApproval { .. }
@@ -141,6 +151,8 @@ impl ApprovalMethod {
             | Self::AuthorizeAction { .. }
             | Self::AuthorizeReach { .. }
             | Self::FinishPush { .. } => None,
+            // The machine that keeps them is the one asked.
+            Self::PassOnMoved { .. } => None,
         }
     }
 }

@@ -122,6 +122,11 @@ pub(super) async fn handle(
                 .finish_approved_push(&**manager, &key, &operation, failure)
                 .await?,
         )),
+        ApprovalMethod::PassOnMoved { moved } => {
+            let passed = manager.coordination.pass_on_moved(&**manager, &moved);
+            passed.await?;
+            Body::Ok
+        }
         ApprovalMethod::EscalateApproval {
             space,
             number,
@@ -170,7 +175,8 @@ impl Checked for ApprovalMethod {
             | Self::EscalateApproval { .. }
             | Self::AuthorizeAction { .. }
             | Self::AuthorizeReach { .. }
-            | Self::FinishPush { .. } => None,
+            | Self::FinishPush { .. }
+            | Self::PassOnMoved { .. } => None,
         }
     }
 }
@@ -210,6 +216,8 @@ impl Scoped for ApprovalMethod {
             ApprovalMethod::AuthorizeAction { .. } | ApprovalMethod::AuthorizeReach { .. } => None,
             // Only the push the user approved, which runs unscoped, ends it.
             ApprovalMethod::FinishPush { .. } => return Err(denied()),
+            // Only another machine's daemon sends it, as the user.
+            ApprovalMethod::PassOnMoved { .. } => return Err(denied()),
         })
     }
 }
