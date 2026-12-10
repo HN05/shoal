@@ -13,6 +13,15 @@ fn agent(execution: &str, space: &str) -> RunningAgent {
         running_for: Duration::from_secs(100),
         interacted_at: None,
         idle_since: None,
+        memory_bytes: None,
+    }
+}
+
+/// An agent that uses `memory` MiB itself.
+fn using(execution: &str, space: &str, memory: u64) -> RunningAgent {
+    RunningAgent {
+        memory_bytes: Some(memory << 20),
+        ..agent(execution, space)
     }
 }
 
@@ -187,6 +196,45 @@ fn among_agents_of_one_rank_idle_goes_first_then_heavy_then_the_queues_keys() {
         order(&running, &["first", "last", "l", "i", "d"]),
         ["idle", "ranked last", "ranked first", "interacted", "light"]
     );
+}
+
+#[test]
+fn among_agents_the_user_left_alike_the_heaviest_goes_before_the_queues_keys() {
+    let mut interacted = using("interacted", "i", 4096);
+    interacted.interacted_at = Some(at(5));
+    let running = Running {
+        agents: vec![
+            interacted,
+            agent("unsampled", "u"),
+            using("small", "s", 100),
+            using("large", "l", 900),
+        ],
+        ..Running::default()
+    };
+    // Without readings "unsampled" would go first, as the queue starts its
+    // space last.
+    assert_eq!(
+        order(&running, &["l", "s", "u", "i"]),
+        ["large", "small", "unsampled", "interacted"]
+    );
+}
+
+#[test]
+fn an_agent_counts_the_memory_of_the_running_agents_below_it() {
+    // Idle, so it stops first and leaves its coordinator free to go.
+    let mut child = using("child", "middle", 600);
+    child.idle_since = Some(at(1));
+    let running = Running {
+        agents: vec![
+            using("other", "elsewhere", 500),
+            using("coordinator", "top", 100),
+            child,
+        ],
+        parents: HashMap::from([("middle".into(), "top".into())]),
+        ..Running::default()
+    };
+    // Stopping the coordinator frees its child's 600 MiB too.
+    assert_eq!(order(&running, &[]), ["child", "coordinator", "other"]);
 }
 
 #[test]

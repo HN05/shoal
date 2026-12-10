@@ -36,16 +36,20 @@ fn ranked() -> impl Strategy<Value = Vec<RankedSpace>> {
     })
 }
 
-/// Running work in the spaces, one agent at most in each, idle or working,
-/// with commands, demos and jobs.
+/// Running work in the spaces, one agent at most in each, idle or working
+/// and with or without a memory reading, with commands, demos and jobs.
 fn running() -> impl Strategy<Value = Running> {
-    let agents = proptest::collection::vec(proptest::option::of(any::<bool>()), SPACES);
+    let agent = (
+        proptest::option::of(any::<bool>()),
+        proptest::option::of(0..4096u64),
+    );
+    let agents = proptest::collection::vec(agent, SPACES);
     let runs = proptest::collection::vec((0..SPACES, 1..100u64), 0..4);
     let demos = proptest::collection::vec((0..SPACES, 1..100i64), 0..3);
     let jobs = proptest::collection::vec(1..100i64, 0..3);
     (agents, runs, demos, jobs).prop_map(|(agents, runs, demos, jobs)| Running {
         agents: (agents.into_iter().enumerate())
-            .filter_map(|(at, idle)| {
+            .filter_map(|(at, (idle, memory))| {
                 Some(RunningAgent {
                     execution: format!("agent-{at}").into(),
                     space: space(at),
@@ -53,6 +57,7 @@ fn running() -> impl Strategy<Value = Running> {
                     running_for: Duration::from_secs(100),
                     interacted_at: None,
                     idle_since: idle?.then(|| UnixTime::from_seconds(1)),
+                    memory_bytes: memory.map(|mib| mib << 20),
                 })
             })
             .collect(),

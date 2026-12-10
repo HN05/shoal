@@ -61,8 +61,8 @@ impl Agents {
             })
     }
 
-    /// The connected agents nothing is stopping, a workspace's or a chat's;
-    /// without the modes every agent counts as heavy.
+    /// The connected agents nothing is stopping, a workspace's or a chat's,
+    /// with their memory; without the modes every agent counts as heavy.
     async fn stoppable_agents(
         &self,
         daemon: &dyn Daemon,
@@ -73,7 +73,8 @@ impl Agents {
             Default::default()
         });
         let interactions = self.interactions();
-        self.executions
+        let mut running: Vec<RunningAgent> = self
+            .executions
             .with_agents(|agents| {
                 (agents.iter())
                     .filter(|(_, agent)| agent.running())
@@ -86,10 +87,15 @@ impl Agents {
                         idle_since: (turns.get(id))
                             .filter(|turn| turn.idle())
                             .map(|turn| turn.since),
+                        memory_bytes: None,
                     })
                     .collect()
             })
-            .await
+            .await;
+        for agent in &mut running {
+            agent.memory_bytes = agent_memory(daemon, &agent.space);
+        }
+        running
     }
 
     /// The spaces of the agents the daemon records but cannot reach, such
@@ -129,6 +135,13 @@ impl Agents {
                 HashMap::new()
             })
     }
+}
+
+/// What the agent of `space` holds itself, without the space's commands,
+/// at the space's latest usage sample.
+pub fn agent_memory(daemon: &dyn Daemon, space: &SpaceId) -> Option<u64> {
+    let usage = daemon.spaces().workspace_usage(space)?;
+    Some(usage.agent_memory_bytes())
 }
 
 #[cfg(test)]

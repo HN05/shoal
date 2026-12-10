@@ -422,6 +422,7 @@ impl Machine {
                     running_for: work.running_for(now)?,
                     interacted_at: None,
                     idle_since: None,
+                    memory_bytes: Some(work.arrival.peak),
                 })
             })
             .collect();

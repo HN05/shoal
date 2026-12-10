@@ -76,6 +76,10 @@ the ones before it tie:
   goes before a light one.
 - The agent you [interacted](sleep.md#interaction) with longest ago, or never,
   goes first.
+- The agent that holds the most memory goes first, with what the running
+  agents below it hold. An agent's memory is its own at the latest usage
+  sample, without its space's commands. An agent without a sample goes after
+  those with one.
 - The agent whose space the queue would start last goes first.
 - Within a space, the agent idle longest goes first, otherwise the newest.
 

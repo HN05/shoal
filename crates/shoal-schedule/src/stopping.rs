@@ -65,6 +65,9 @@ pub struct RunningAgent {
     pub interacted_at: Option<UnixTime>,
     /// When it went idle, while it is between turns.
     pub idle_since: Option<UnixTime>,
+    /// Its own memory, without its space's commands, at its space's latest
+    /// usage sample; none before one.
+    pub memory_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -127,7 +130,8 @@ impl StopOrder {
             band: None,
         });
         let ranks = Ranks::new(ranked);
-        let held = lowest_rank_first(running, &ranks).into_iter();
+        let memory = MemoryBelow::new(running);
+        let held = lowest_rank_first(running, &ranks, &memory).into_iter();
         Self {
             stops: held.map(|work| work.stop(&ranks)).chain(jobs).collect(),
             parents: running.parents.clone(),
@@ -196,6 +200,34 @@ impl<'a> Ranks<'a> {
     }
 }
 
+/// What stopping each space's agents frees of memory: the space's reading
+/// with those of the spaces of the running agents below it, since their
+/// agents stop first. A space none of them has a reading for is left out.
+struct MemoryBelow<'a>(HashMap<&'a SpaceId, u64>);
+
+impl<'a> MemoryBelow<'a> {
+    fn new(running: &'a Running) -> Self {
+        let mut readings: HashMap<&SpaceId, u64> = HashMap::new();
+        for agent in &running.agents {
+            if let Some(bytes) = agent.memory_bytes {
+                readings.entry(&agent.space).or_insert(bytes);
+            }
+        }
+        let mut totals: HashMap<&SpaceId, u64> = HashMap::new();
+        for (space, bytes) in readings {
+            let counted = std::iter::once(space).chain(ancestors(&running.parents, space));
+            for counted in counted {
+                *totals.entry(counted).or_default() += bytes;
+            }
+        }
+        Self(totals)
+    }
+
+    fn of(&self, space: &SpaceId) -> Option<u64> {
+        self.0.get(space).copied()
+    }
+}
+
 /// What a stop of running work loses, least first, among work of one rank.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Loss {
@@ -242,7 +274,7 @@ impl Held<'_> {
 
     /// What its stop costs, least first: the lowest rank first, then the
     /// least loss, then the tie-breaks of its kind.
-    fn cost(self, ranks: &Ranks) -> impl Ord + use<> {
+    fn cost(self, ranks: &Ranks, memory: &MemoryBelow) -> impl Ord + use<> {
         let (rank, place) = self.rank(ranks);
         let agent = match self {
             Self::Agent(agent) => Some(agent),
@@ -253,6 +285,9 @@ impl Held<'_> {
             self.loss(),
             agent.is_some_and(|agent| agent.light),
             agent.and_then(|agent| agent.interacted_at),
+            // The most memory first, and one without a reading after those
+            // with one.
+            agent.map(|agent| std::cmp::Reverse(memory.of(&agent.space))),
             // Only agents order by their space's place: commands and demos
             // go newest first across spaces.
             agent.map(|_| std::cmp::Reverse(place)),
@@ -306,7 +341,11 @@ enum Age {
 /// The running commands, demos and agents, lowest rank first, each agent
 /// after every agent below its space, leaving out the agents above an
 /// unreachable space.
-fn lowest_rank_first<'a>(running: &'a Running, ranks: &Ranks) -> Vec<Held<'a>> {
+fn lowest_rank_first<'a>(
+    running: &'a Running,
+    ranks: &Ranks,
+    memory: &MemoryBelow,
+) -> Vec<Held<'a>> {
     let held: HashSet<&SpaceId> = (running.unreachable.iter())
         .flat_map(|space| ancestors(&running.parents, space))
         .collect();
@@ -334,7 +373,7 @@ fn lowest_rank_first<'a>(running: &'a Running, ranks: &Ranks) -> Vec<Held<'a>> {
     while !left.is_empty() {
         let next = (0..left.len())
             .filter(|&at| free(&left[at], &below))
-            .min_by_key(|&at| left[at].cost(ranks));
+            .min_by_key(|&at| left[at].cost(ranks, memory));
         // The tree has no cycle, so some agent always has none below it.
         let Some(at) = next else {
             order.append(&mut left);

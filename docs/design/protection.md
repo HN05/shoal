@@ -175,9 +175,16 @@ only where the ones before it tie:
 - A heavy agent goes before a light one.
 - The agent the user interacted with longest ago, or never, goes first. The
   user is likely working with the agent they touched last.
+- The agent that holds the most memory goes first, so a runaway process stops
+  before an innocent agent. An agent counts the memory of the running agents
+  below it, which stop with it. An agent without a reading goes after those
+  with one.
 - The agent whose space the queue would start last goes first.
 - Within a space, the agent idle longest goes first, or else the newest
   working one.
+
+An agent's memory is its own at its space's latest [usage](#work-usage)
+sample, without its space's commands, which the order stops on their own.
 
 The order reads the user's [interaction](agent-lifecycle.md#interaction), never
 whether a terminal shows the agent. A host such as Herdr may count every agent
