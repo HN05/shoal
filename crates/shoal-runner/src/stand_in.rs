@@ -16,7 +16,10 @@ use shoal_daemon_base::{
     notifications::{Coordinators, Notifications},
 };
 use shoal_forge_types::items::reference::ItemRef;
-use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{
+    firing_ids::FiringId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
+    space_ids::SpaceId,
+};
 use shoal_protocol::{
     hub::reruns::CutOffJob,
     launches::Launch,
@@ -102,6 +105,7 @@ impl Fixture {
             contribution: AtomicBool::new(false),
             removing: AtomicBool::new(false),
             launched: Mutex::default(),
+            firings: Mutex::default(),
             agents: Mutex::default(),
             messages: Mutex::default(),
             queue: Mutex::default(),
@@ -245,6 +249,8 @@ pub(crate) struct State {
     pub(crate) removing: AtomicBool,
     /// What each launch asked for, with the space it opened, oldest first.
     pub(crate) launched: Mutex<Vec<(SpaceId, Launch)>>,
+    /// The space the launch from each firing opened.
+    pub(crate) firings: Mutex<HashMap<FiringId, SpaceId>>,
     /// The spaces whose agent runs or waits.
     pub(crate) agents: Mutex<HashSet<SpaceId>>,
     /// Each message sent to a space's agent, with that space, oldest first.

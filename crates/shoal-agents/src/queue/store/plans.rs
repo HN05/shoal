@@ -237,6 +237,14 @@ impl StoredSource {
         }
     }
 
+    /// The firing a trigger's launch came from.
+    pub fn firing(&self) -> Option<&FiringId> {
+        match self {
+            Self::Manual => None,
+            Self::Trigger { firing, .. } => Some(firing),
+        }
+    }
+
     fn source(self) -> LaunchSource {
         match self {
             Self::Manual => LaunchSource::Manual,

@@ -8,7 +8,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::claims::Claim;
 use shoal_forge_types::items::reference::ItemRef;
-use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_ids::{firing_ids::FiringId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::protocol::LaunchAnswer;
 use shoal_runner::daemon::{Agents, Launches, Queue};
@@ -99,6 +99,21 @@ impl Launches for Manager {
                 LaunchAnswer::Launched(launched) => launched.space.id,
                 LaunchAnswer::Pooled(pooled) => pooled.space.id,
             })
+        })
+    }
+
+    fn firing_launch<'a>(&'a self, firing: &'a FiringId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
+        Box::pin(async move {
+            if let Some(space) = self.agents.firing_launch(firing).await? {
+                return Ok(Some(space));
+            }
+            if let Some(space) = self.spaces.firing_preparation(firing) {
+                return Ok(Some(space));
+            }
+            let pooled = self.hub.pool_entries(self).await?;
+            Ok((pooled.into_iter())
+                .find(|entry| entry.task.firing() == Some(firing))
+                .map(|entry| entry.task.space))
         })
     }
 }

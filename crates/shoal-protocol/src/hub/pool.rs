@@ -6,6 +6,7 @@ use crate::{placement::snapshot::Request, priority::Priority};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
+    firing_ids::FiringId,
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
 };
@@ -73,6 +74,14 @@ impl PooledTask {
     fn launch_mut(&mut self) -> Option<&mut Launch> {
         match &mut self.work {
             PooledWork::Start { launch, .. } => Some(launch),
+            PooledWork::CiJob { .. } => None,
+        }
+    }
+
+    /// The firing a trigger's pooled start came from.
+    pub fn firing(&self) -> Option<&FiringId> {
+        match &self.work {
+            PooledWork::Start { launch, .. } => launch.carried_source()?.firing(),
             PooledWork::CiJob { .. } => None,
         }
     }

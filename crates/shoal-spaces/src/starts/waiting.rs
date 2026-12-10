@@ -12,7 +12,7 @@ use shoal_store::Write;
 use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Result, bail};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
 use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -83,6 +83,12 @@ impl Spaces {
             }
         }
         Ok(())
+    }
+
+    /// The workspace whose waiting preparation starts the agent of the
+    /// launch from `firing`.
+    pub fn firing_preparation(&self, firing: &FiringId) -> Option<SpaceId> {
+        records::of_firing(&self.store.state(), firing)
     }
 
     /// Refuses an explicit preparation, as `shoal setup` starts one, while

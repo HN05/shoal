@@ -142,3 +142,14 @@ fn permissions() -> serde_json::Value {
     permissions["skills"] = json!({"from": "mode", "value": "deny"});
     permissions
 }
+
+#[test]
+fn only_the_steps_whose_agent_a_firing_launched_name_it() {
+    let steps: Vec<StoredSteps> = serde_json::from_value(steps()).unwrap();
+    let nightly = FiringId::from("nightly");
+    let launched: Vec<bool> = (steps.iter())
+        .map(|steps| steps.launched_from(&nightly))
+        .collect();
+    assert_eq!(launched, [true, false, false, false, false]);
+    assert!(!steps[0].launched_from(&FiringId::from("other")));
+}

@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "FiringId": {
+      "type": "string"
+    },
     "QueueEntryId": {
       "type": "string"
     },
@@ -15,6 +18,16 @@
   "properties": {
     "entry_id": {
       "$ref": "#/$defs/QueueEntryId"
+    },
+    "firing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FiringId"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "started_at": {
       "$ref": "#/$defs/UnixTime"

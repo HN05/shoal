@@ -910,6 +910,40 @@ async fn the_agent_that_takes_a_launchs_entry_learns_what_made_the_launch() {
 }
 
 #[tokio::test]
+async fn a_firing_finds_its_launch_while_queued_and_once_its_agent_started() {
+    let fixture = Fixture::new().await;
+    let daemon = &*fixture.daemon;
+    let firing = shoal_ids::firing_ids::FiringId::from("nightly-firing");
+    let workspace = fixture.workspace("launch").await;
+    let launch = QueuedLaunch {
+        source: Some(LaunchSource::Trigger {
+            name: "nightly".into(),
+            firing: firing.clone(),
+        }),
+        ..claude()
+    };
+    let entry = fixture
+        .agents
+        .queue_add(daemon, queued_in(&workspace, launch))
+        .await;
+    let entry = entry.unwrap().entry.unwrap();
+    let found = || fixture.agents.firing_launch(&firing);
+    assert_eq!(found().await.unwrap(), Some(workspace.id.clone()));
+    let other = shoal_ids::firing_ids::FiringId::from("other-firing");
+    assert_eq!(fixture.agents.firing_launch(&other).await.unwrap(), None);
+
+    (fixture.agents)
+        .queue_attach(daemon, &entry.id, &SpaceSelector::id(&workspace.id))
+        .await
+        .unwrap();
+    fixture
+        .agents
+        .consume_queue_entry(&entry.id, &workspace.id)
+        .await;
+    assert_eq!(found().await.unwrap(), Some(workspace.id.clone()));
+}
+
+#[tokio::test]
 async fn a_source_this_build_cannot_read_leaves_the_entry_consumed() {
     let fixture = Fixture::new().await;
     let daemon = &*fixture.daemon;

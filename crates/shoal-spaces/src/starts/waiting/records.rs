@@ -2,7 +2,7 @@
 //! starts, the environment it runs them in and what it waits for.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
 use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
@@ -68,6 +68,14 @@ pub(super) fn of(state: &State, id: &SpaceId) -> Option<StoredPreparation> {
 /// Every preparation that waits.
 pub(super) fn all(state: &State) -> Vec<StoredPreparation> {
     state.all::<WaitingKind>().cloned().collect()
+}
+
+/// The workspace whose waiting preparation starts the agent of the launch
+/// from `firing`.
+pub(crate) fn of_firing(state: &State, firing: &FiringId) -> Option<SpaceId> {
+    (state.all::<WaitingKind>())
+        .find(|waiting| waiting.steps.launched_from(firing))
+        .map(|waiting| waiting.workspace_id.clone())
 }
 
 /// Record that the preparation `waiting` now waits for `waits`.
@@ -137,6 +145,17 @@ pub(crate) struct StoredSteps {
     agent: Option<Box<QueuedLaunch>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     waiting: Option<Box<QueuedLaunch>>,
+}
+
+impl StoredSteps {
+    /// Whether an agent they start comes from the launch of `firing`.
+    fn launched_from(&self, firing: &FiringId) -> bool {
+        [&self.agent, &self.waiting]
+            .into_iter()
+            .flatten()
+            .filter_map(|launch| launch.source.as_ref()?.firing())
+            .any(|launched| launched == firing)
+    }
 }
 
 impl From<Preparation> for StoredSteps {

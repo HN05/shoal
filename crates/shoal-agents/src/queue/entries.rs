@@ -1,6 +1,6 @@
 //! Operations on one queue entry, from its admission to the agent that takes
 //! its slot, or its failure.
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -593,7 +593,10 @@ impl Agents {
                 let Some(record) = record.filter(|_| deleted == 1) else {
                     return Ok(None);
                 };
-                super::started::record(tx, &entry, &workspace, crate::time::UnixTime::now());
+                let firing = (super::store::plans::read_source(&record).ok().flatten())
+                    .and_then(|source| source.firing().cloned());
+                let started = (&workspace, firing);
+                super::started::record(tx, &entry, started, crate::time::UnixTime::now());
                 Ok(Some(record))
             })
             .await;
@@ -618,6 +621,16 @@ impl Agents {
     /// entry.
     pub async fn queued_items(&self) -> Result<Vec<(QueueEntryId, super::store::PlannedItem)>> {
         self.store.read(|db| super::store::queued_items(db)).await
+    }
+
+    /// The space whose agent the launch from `firing` starts, while the
+    /// queue holds the launch, its agent failed to start, or the queue
+    /// keeps that it started.
+    pub async fn firing_launch(&self, firing: &FiringId) -> Result<Option<SpaceId>> {
+        let firing = firing.to_owned();
+        self.store
+            .read(move |read| super::firings::space(read, &firing, crate::time::UnixTime::now()))
+            .await
     }
 
     /// The workspace the launch `entry`, which left the queue, started its

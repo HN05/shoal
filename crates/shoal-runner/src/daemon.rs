@@ -17,6 +17,7 @@ use shoal_forge::ci::runner::JobCommand;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{
     execution_ids::ExecutionId,
+    firing_ids::FiringId,
     queue_entry_ids::QueueEntryId,
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
@@ -165,6 +166,10 @@ pub trait Launches: Send + Sync {
         launch: Launch,
         source: LaunchSource,
     ) -> BoxFuture<'static, Result<SpaceId>>;
+
+    /// The space whose agent the launch from `firing` starts, as this
+    /// machine or the hub's pool keeps the launch; none where neither does.
+    fn firing_launch<'a>(&'a self, firing: &'a FiringId) -> BoxFuture<'a, Result<Option<SpaceId>>>;
 }
 
 /// The permissions that decide what callers may do.

@@ -3,5 +3,11 @@
     "entry_id": "entry-0",
     "started_at": 1795721037,
     "workspace": "work"
+  },
+  {
+    "entry_id": "entry-1",
+    "firing": "nightly-firing",
+    "started_at": 1795721037,
+    "workspace": "work"
   }
 ]
