@@ -189,7 +189,9 @@ impl Spaces {
         // queue of the machine placement chose, since a claimer starts from
         // what this machine registers.
         let elsewhere_only = matches!(chosen, Some(Chosen::Elsewhere(_)));
-        let poolable = crate::launches::pooling::poolable(launch) && !elsewhere_only;
+        let poolable = crate::launches::pooling::poolable(launch)
+            && !elsewhere_only
+            && self.settles_pooled(daemon, launch, caller).await;
         let request = self.chosen_request(daemon, launch, chosen, caller, this);
         match request.await {
             Ok(Some(mut request)) => {
@@ -205,6 +207,33 @@ impl Spaces {
                 None
             }
         }
+    }
+
+    /// Whether this machine can settle the start, which a start the pool
+    /// keeps needs: its config defines the mode and the agent the start
+    /// names. One it cannot settle goes to the machine placement chooses,
+    /// which settles it under its own config.
+    async fn settles_pooled(&self, daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> bool {
+        let mode_defined = async {
+            let Some(mode) = launch.mode.as_ref().filter(|_| launch.setup.is_none()) else {
+                return anyhow::Ok(true);
+            };
+            let modes = self.launch_modes(daemon, launch, caller).await?;
+            Ok(crate::config::modes::get(&modes, mode).is_ok())
+        };
+        let agent_known = async {
+            let Some(agent) = &launch.agent else {
+                return anyhow::Ok(true);
+            };
+            let settings = (daemon.settings())
+                .target_settings_with_templates(ConfigTarget::Global)
+                .await?;
+            Ok(shoal_core::agents::ensure_known(agent, &settings).is_ok())
+        };
+        matches!(
+            (mode_defined.await, agent_known.await),
+            (Ok(true), Ok(true))
+        )
     }
 
     /// A connected machine that registers the origin of `url`, where a
