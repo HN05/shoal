@@ -1,6 +1,3 @@
-//! Starts on another joined machine: `shoal start --machine` from a space
-//! on one machine creates a child there, cloning the repository where that
-//! machine has none of it.
 use std::{fs, os::unix::fs::PermissionsExt as _, path::Path, process::Stdio};
 
 use serde_json::Value;
@@ -18,12 +15,8 @@ use super::{
     },
 };
 
-/// An agent that runs until its space stops it.
 const AGENT: &str = "[agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
-/// The hub, whose repository has an origin, with a coordinator workspace
-/// there, and a laptop joined to it that has another repository and the
-/// agent the hub lacks, by ID.
 struct Machines {
     hub: Base,
     origin: String,
@@ -33,18 +26,14 @@ struct Machines {
 }
 
 fn machines() -> Machines {
-    // Only the laptop has the agent, which a start there checks.
     machines_with(("", &[]), "")
 }
 
-/// The [`machines`], with `hub` added to the hub's config and its files to
-/// its repository, and `laptop` to the laptop's config.
 fn machines_with((hub, files): (&str, &[(&str, &str)]), laptop: &str) -> Machines {
     let laptop = Base::start(home(), &format!("{AGENT}{laptop}"), "notes", &[]);
     machines_joining((hub, files), laptop)
 }
 
-/// The [`machines_with`] `hub` config and files, which `laptop` joins.
 fn machines_joining((hub, files): (&str, &[(&str, &str)]), laptop: Base) -> Machines {
     let config = format!("[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{hub}");
     let hub = Base::start(home(), &config, "app", files);
@@ -61,7 +50,6 @@ fn machines_joining((hub, files): (&str, &[(&str, &str)]), laptop: Base) -> Mach
     }
 }
 
-/// Run `shoal start` with `args` in the hub's coordinator, under its scope.
 fn start_in_coordinator(machines: &Machines, args: &[&str]) -> std::process::Output {
     let token = scope_of(&machines.hub, &machines.coordinator);
     let mut command = machines.hub.command();
@@ -70,8 +58,6 @@ fn start_in_coordinator(machines: &Machines, args: &[&str]) -> std::process::Out
     machines.hub.output(command.args(args))
 }
 
-/// The space named `name` the hub lists on the laptop among its spaces of
-/// `kind`, once it lists it.
 fn on_laptop(machines: &Machines, name: &str, kind: &str) -> Value {
     let list = match kind {
         "chat" => &["list", "--chats"][..],
@@ -85,9 +71,6 @@ fn on_laptop(machines: &Machines, name: &str, kind: &str) -> Value {
     })
 }
 
-/// The space named `name` of `kind` that the hub runs, as the laptop lists
-/// it from the hub's directory, which names a parent on another machine
-/// too, once it lists it.
 fn on_hub(machines: &Machines, name: &str, kind: &str) -> Value {
     let hub = hub_machine(&machines.hub);
     let list = match kind {
@@ -102,8 +85,6 @@ fn on_hub(machines: &Machines, name: &str, kind: &str) -> Value {
     })
 }
 
-/// The repositories `machine` registers, which `repo ls` lists before the
-/// other machines'.
 fn registered_here(machine: &Base) -> Vec<Value> {
     let repositories = machine.ok(&["repo", "ls"]);
     (repositories.as_array().unwrap().iter())
@@ -112,14 +93,11 @@ fn registered_here(machine: &Base) -> Vec<Value> {
         .collect()
 }
 
-/// Start a workspace of `machine`'s repository `repository` on the new
-/// branch `name` and return its ID.
 fn workspace_of(machine: &Base, repository: &str, name: &str) -> String {
     machine.ok(&["create", repository, "--branch", name]);
     machine.id(name)
 }
 
-/// The laptop's status of its workspace `id` once its preparation ended.
 fn prepared_on_laptop(machines: &Machines, id: &str) -> Value {
     wait_for("the child's preparation", || {
         let status = machines.laptop.ok(&["status", id]);
@@ -135,7 +113,6 @@ fn a_space_starts_a_child_workspace_on_another_machine_that_clones_its_repositor
     assert!(started.status.success(), "{}", printed(&started));
     let child = on_laptop(&machines, "child", "workspace");
     assert_eq!(child["parent"], machines.coordinator.as_str(), "{child}");
-    // The laptop registered a clone of the hub's repository for it.
     let repositories = registered_here(&machines.laptop);
     assert_eq!(repositories.len(), 2, "{repositories:?}");
 }
@@ -146,7 +123,6 @@ fn a_space_started_on_another_machine_and_its_parent_name_each_other() {
     let repo = machines.hub.repo.to_str().unwrap().to_owned();
     let started = start_in_coordinator(&machines, &[&repo, "--branch", "child"]);
     assert!(started.status.success(), "{}", printed(&started));
-    // The start shows the workspace, then its agent's queue entry.
     let mut shown = serde_json::Deserializer::from_slice(&started.stdout).into_iter::<Value>();
     let space = shown.next().unwrap().unwrap();
     assert_eq!(
@@ -187,7 +163,6 @@ fn a_start_on_another_machine_waits_for_the_preparation_there() {
     let repo = machines.hub.repo.to_str().unwrap().to_owned();
     let started = start_in_coordinator(&machines, &[&repo, "--branch", "child", "--wait"]);
     assert!(started.status.success(), "{}", printed(&started));
-    // It returns the workspace once that machine prepared it.
     let mut shown = serde_json::Deserializer::from_slice(&started.stdout).into_iter::<Value>();
     let workspace = shown.next().unwrap().unwrap();
     assert_eq!(workspace["state"], "ready", "{}", printed(&started));
@@ -209,7 +184,6 @@ fn a_held_start_on_another_machine_prepares_there_once_its_blocker_is_done() {
     let waits = &held["workspace"]["preparation_waits"]["for"];
     assert_eq!(waits, "blockers", "{held}");
     machines.laptop.ok(&["done", &blocker]);
-    // The laptop prepares it in the scope of its parent, which the hub runs.
     let status = prepared_on_laptop(&machines, child);
     assert_eq!(status["workspace"]["state"], "ready", "{status}");
 }
@@ -217,7 +191,6 @@ fn a_held_start_on_another_machine_prepares_there_once_its_blocker_is_done() {
 #[test]
 fn a_start_on_another_machine_here_attaches_this_terminal_to_its_agent_there() {
     let machines = machines();
-    // The laptop's queue starts the agent in a session of its zmx.
     let laptop = machines.laptop.root.path();
     install_test_script(laptop.join("bin/zmx"), zmx::terminal_zmx());
     crate::support::zmx::prepare_ownership_lock(laptop);
@@ -237,21 +210,13 @@ fn a_start_on_another_machine_here_attaches_this_terminal_to_its_agent_there() {
         "{}\n{transcript}",
         printed(&output)
     );
-    // That machine attached its terminal for this one to the agent's session.
     let calls = fs::read_to_string(laptop.join("zmx-calls")).unwrap();
     assert!(calls.contains(r#"["attach", "#), "{calls}");
 }
 
-/// Claude Code as the script `$HOME/agent.sh`, which [`forking_agent`]
-/// writes.
 const FORKING_CLAUDE: &str =
     "[agents.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n";
 
-/// A Claude Code that, started from a fork, records its arguments in
-/// `$HOME/forked`, and otherwise keeps the transcript of session
-/// `parent-session`, reports it as Claude Code's hooks do, and runs
-/// `shoal --json start --machine laptop` with `start` to start from a fork
-/// of it there.
 fn forking_agent(shoal: &str, start: &str) -> String {
     format!(
         "if [ \"$1\" = --resume ]; then printf '%s\\0' \"$@\" > \"$HOME/forked.tmp\"; mv \"$HOME/forked.tmp\" \"$HOME/forked\"; exit 0; fi\n\
@@ -262,9 +227,6 @@ fn forking_agent(shoal: &str, start: &str) -> String {
     )
 }
 
-/// The machines, once the hub's coordinator's agent, a [`forking_agent`],
-/// ran the `start` it reads of them from a fork of its session, with the
-/// arguments the agent that started from that fork on the laptop recorded.
 fn forked_on_laptop(start: impl FnOnce(&Machines) -> String) -> (Machines, String) {
     // The laptop puts the carried session where its Claude Code looks.
     let config = (
@@ -279,7 +241,6 @@ fn forked_on_laptop(start: impl FnOnce(&Machines) -> String) -> (Machines, Strin
         let agent = forking_agent(support::shoal_binary(), &start);
         fs::write(home.join("agent.sh"), agent).unwrap();
     }
-    // The laptop's queue starts the forked agent in a session of its zmx.
     install_test_script(laptop.join("bin/zmx"), zmx::terminal_zmx());
     crate::support::zmx::prepare_ownership_lock(laptop);
     fs::write(laptop.join("zmx-keep-sessions"), "").unwrap();
@@ -320,7 +281,6 @@ fn a_start_on_another_machine_forks_a_session_only_this_machine_keeps() {
 
 #[test]
 fn a_copy_on_another_machine_forks_the_copied_workspace_s_agent() {
-    // Below another space than the copied one, whose agent it forks.
     let (machines, _) = forked_on_laptop(|machines| {
         let token = scope_of(&machines.hub, &machines.coordinator);
         let mut create = machines.hub.command();
@@ -346,7 +306,6 @@ fn a_start_on_another_machine_copies_a_workspace_s_unsaved_files_there() {
     let machines = machines();
     let status = machines.hub.ok(&["status", &machines.coordinator]);
     let source = Path::new(status["workspace"]["path"].as_str().unwrap()).to_owned();
-    // A commit only this machine has, then a changed and a new file.
     fs::write(source.join("committed.txt"), "committed\n").unwrap();
     git(&source, &["add", "committed.txt"]);
     git_with_identity(&source, &["commit", "-q", "-m", "Local"]);
@@ -366,8 +325,6 @@ fn a_start_on_another_machine_copies_a_workspace_s_unsaved_files_there() {
     let mut shown = serde_json::Deserializer::from_slice(&started.stdout).into_iter::<Value>();
     let copy = shown.next().unwrap().unwrap();
     assert_eq!(copy["state"], "ready", "{}", printed(&started));
-    // The copy on the laptop starts at the same HEAD with the same files,
-    // unsaved as they were.
     let path = Path::new(copy["path"].as_str().unwrap());
     assert_eq!(git(path, &["rev-parse", "HEAD"]), head);
     assert_eq!(
@@ -381,7 +338,6 @@ fn a_start_on_another_machine_copies_a_workspace_s_unsaved_files_there() {
     let unsaved = git(path, &["status", "--porcelain"]);
     assert!(unsaved.contains(" M committed.txt"), "{unsaved}");
     assert!(unsaved.contains("?? untracked.txt"), "{unsaved}");
-    // A second copy there takes a branch of its own, with the files too.
     let again = machines.hub.run(&[&args[..], &rest[..]].concat());
     assert!(again.status.success(), "{}", printed(&again));
     let mut shown = serde_json::Deserializer::from_slice(&again.stdout).into_iter::<Value>();
@@ -425,8 +381,6 @@ fn a_space_copies_to_another_machine_only_what_it_copies_here() {
     assert!(created.status.success(), "{}", printed(&created));
     let kid = machines.hub.id("kid");
     machines.hub.ok(&["rm", &kid, "--yes", "--wait"]);
-    // A space's process copies no removed workspace here, nor there, even
-    // where its launch comes without the CLI's own check.
     let launch = serde_json::json!({"launch": {"launch": {
         "machine": "laptop", "agent": "pi", "copy": {"space": kid}, "checkpoint": 1,
     }}});
@@ -453,15 +407,12 @@ fn a_start_on_another_machine_takes_a_mode_only_that_machine_defines() {
     let repo = machines.hub.repo.to_str().unwrap().to_owned();
     let started = start_in_coordinator(&machines, &[&repo, "--mode", "remote", "--name", "talk"]);
     assert!(started.status.success(), "{}", printed(&started));
-    // That machine's mode starts a chat there.
     let chat = on_laptop(&machines, "talk", "chat");
     assert_eq!(chat["parent"], machines.coordinator.as_str(), "{chat}");
 }
 
 #[test]
 fn a_first_start_on_another_machine_takes_a_mode_its_repository_defines() {
-    // A mode only the hub's repository defines, which the laptop has not
-    // cloned yet.
     let tracked = [(".shoal.toml", "[modes.remote]\nworktree = false\n")];
     let machines = machines_with(("", &tracked), "");
     let repo = machines.hub.repo.to_str().unwrap().to_owned();
@@ -475,7 +426,6 @@ fn a_first_start_on_another_machine_takes_a_mode_its_repository_defines() {
 fn a_start_on_another_machine_carries_a_base_only_this_machine_has() {
     let machines = machines();
     let repo = machines.hub.repo.to_str().unwrap().to_owned();
-    // A commit past `main` that only the hub has.
     let tree = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "local"];
     let commit = git_with_identity(&machines.hub.repo, &tree);
     let commit = commit.trim();
@@ -487,8 +437,6 @@ fn a_start_on_another_machine_carries_a_base_only_this_machine_has() {
     assert_eq!(status["workspace"]["state"], "ready", "{status}");
     let base = &status["workspace"]["checkout"]["base"]["commit"];
     assert_eq!(base, commit, "{status}");
-    // Its branch holds the carried commit, which then no ref of Shoal's
-    // keeps.
     let path = std::path::Path::new(status["workspace"]["path"].as_str().unwrap());
     wait_for("the carried ref's removal", || {
         let carried = git(path, &["for-each-ref", "refs/shoal/carried/"]);
@@ -509,7 +457,6 @@ fn a_start_on_another_machine_refuses_a_repository_this_machine_has_not_register
 #[test]
 fn a_start_on_another_machine_bases_on_a_pushed_commit_its_clone_never_fetched() {
     let machines = machines();
-    // A clone that fetches `main` alone.
     let clone = machines.laptop.root.path().join("single");
     let single = ["clone", "-q", "--single-branch", &machines.origin];
     git(
@@ -519,8 +466,6 @@ fn a_start_on_another_machine_bases_on_a_pushed_commit_its_clone_never_fetched()
     machines
         .laptop
         .ok(&["repo", "add", clone.to_str().unwrap()]);
-    // A commit the origin gets on another branch after the laptop cloned
-    // it.
     let tree = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "later"];
     let commit = git_with_identity(&machines.hub.repo, &tree);
     let commit = commit.trim();
@@ -538,7 +483,6 @@ fn a_start_on_another_machine_bases_on_a_pushed_commit_its_clone_never_fetched()
     let started = start_in_coordinator(&machines, &[&repo, "--branch", "x", "--base", commit]);
     assert!(started.status.success(), "{}", printed(&started));
     let child = on_laptop(&machines, "x", "workspace");
-    // Its worktree starts from the commit, which the laptop fetched first.
     let status = prepared_on_laptop(&machines, child["id"].as_str().unwrap());
     assert_eq!(status["workspace"]["state"], "ready", "{status}");
 }
@@ -571,12 +515,10 @@ fn the_user_starts_a_space_below_another_machine_s_space_there() {
 #[test]
 fn a_start_below_another_machine_s_space_leaves_a_repository_it_lacks_to_that_machine() {
     let machines = machines();
-    // A repository only the laptop has, with an origin the hub never cloned.
     give_origin(&machines.laptop);
     let notes = machines.laptop.repo.to_str().unwrap().to_owned();
     let there = workspace_of(&machines.laptop, &notes, "there");
     ready_at(&machines.hub, &there, &machines.laptop_id);
-    // From the hub's own checkout, whose repository is another one.
     let args = ["start", "--machine", "laptop", "--parent", &there];
     let mut command = machines.hub.command();
     command.current_dir(&machines.hub.repo);
@@ -592,8 +534,6 @@ fn a_start_below_another_machine_s_space_leaves_a_repository_it_lacks_to_that_ma
 #[test]
 fn a_space_carries_nothing_for_a_start_in_another_repository_than_its_own() {
     let machines = machines();
-    // A second repository of the hub, with an origin and a commit only the
-    // hub has.
     let root = machines.hub.root.path();
     let other = root.join("other");
     git(root, &["init", "-q", "-b", "main", other.to_str().unwrap()]);
@@ -611,7 +551,6 @@ fn a_space_carries_nothing_for_a_start_in_another_repository_than_its_own() {
     let args = ["--repo", repo, "--branch", "x", "--base", "unpushed"];
     let started = start_in_coordinator(&machines, &args);
     assert!(!started.status.success(), "{}", printed(&started));
-    // The laptop registered nothing of it.
     let repositories = registered_here(&machines.laptop);
     assert_eq!(repositories.len(), 1, "{repositories:?}");
 }
@@ -619,13 +558,10 @@ fn a_space_carries_nothing_for_a_start_in_another_repository_than_its_own() {
 #[test]
 fn a_start_on_a_terminal_below_another_machine_s_space_takes_that_space_s_repository() {
     let machines = machines();
-    // A repository only the laptop has, with an origin the hub never cloned.
     give_origin(&machines.laptop);
     let notes = machines.laptop.repo.to_str().unwrap().to_owned();
     let there = workspace_of(&machines.laptop, &notes, "there");
     ready_at(&machines.hub, &there, &machines.laptop_id);
-    // On a terminal in the hub's own checkout, whose repository is another
-    // one.
     let mut command = machines.hub.command();
     command.current_dir(&machines.hub.repo);
     let args = ["start", "--machine", "laptop", "--parent", &there];
@@ -654,15 +590,11 @@ fn a_start_on_a_terminal_below_another_machine_s_space_takes_that_space_s_reposi
 
 #[test]
 fn a_start_below_another_machine_s_space_clones_its_repository_where_it_starts() {
-    // The hub starts the agent itself.
     let machines = machines_with((AGENT, &[]), "");
-    // A repository only the laptop has, with an origin the hub never cloned.
     give_origin(&machines.laptop);
     let notes = machines.laptop.repo.to_str().unwrap().to_owned();
     let there = workspace_of(&machines.laptop, &notes, "there");
     ready_at(&machines.hub, &there, &machines.laptop_id);
-    // It names the hub, which then clones the repository; placement would
-    // send it to the laptop, which has it.
     let hub = hub_machine(&machines.hub);
     let args = [
         "start",
@@ -677,7 +609,6 @@ fn a_start_below_another_machine_s_space_clones_its_repository_where_it_starts()
     assert!(started.status.success(), "{}", printed(&started));
     let child = on_hub(&machines, "child", "workspace");
     assert_eq!(child["parent"], there.as_str(), "{child}");
-    // The hub registered a clone of the laptop's repository for it.
     let repositories = registered_here(&machines.hub);
     assert_eq!(repositories.len(), 2, "{repositories:?}");
 }
@@ -685,8 +616,6 @@ fn a_start_below_another_machine_s_space_clones_its_repository_where_it_starts()
 #[test]
 fn a_first_start_below_another_machine_s_space_takes_a_mode_its_repository_defines() {
     let machines = machines_with((AGENT, &[]), "");
-    // A repository only the laptop has, whose tracked config defines a
-    // mode no machine's own config does.
     let notes = &machines.laptop.repo;
     fs::write(notes.join(".shoal.toml"), "[modes.custom]\n").unwrap();
     git(notes, &["add", ".shoal.toml"]);
@@ -714,7 +643,6 @@ fn a_first_start_below_another_machine_s_space_takes_a_mode_its_repository_defin
 
 #[test]
 fn a_first_chat_below_another_machine_s_space_takes_an_agent_its_repository_defines() {
-    // Neither machine's own config has the agent.
     let machines = machines_with(("", &[]), "");
     let notes = &machines.laptop.repo;
     let agent = "[agents.tracked]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
@@ -750,7 +678,6 @@ fn a_space_cannot_clone_the_repository_of_a_space_outside_its_scope() {
     let notes = machines.laptop.repo.to_str().unwrap().to_owned();
     let there = workspace_of(&machines.laptop, &notes, "there");
     ready_at(&machines.hub, &there, &machines.laptop_id);
-    // The coordinator's scope reaches no space of the laptop's.
     let token = scope_of(&machines.hub, &machines.coordinator);
     let mut command = machines.hub.command();
     command.env("SHOAL_SCOPE_TOKEN", &token);
@@ -763,9 +690,6 @@ fn a_space_cannot_clone_the_repository_of_a_space_outside_its_scope() {
     assert_eq!(repositories.len(), 1, "{repositories:?}");
 }
 
-/// The ID of a ready workspace of the laptop's repository, which only the
-/// laptop has, with an origin no machine cloned, and which tracks
-/// `tracked` as its config when given.
 fn laptop_space(machines: &Machines, tracked: Option<&str>) -> String {
     let notes = &machines.laptop.repo;
     if let Some(tracked) = tracked {
@@ -779,8 +703,6 @@ fn laptop_space(machines: &Machines, tracked: Option<&str>) -> String {
     there
 }
 
-/// A `shoal start` with `args` on a terminal in the hub, whose fake fzf
-/// picks `picked` and writes the rows it is given to the returned path.
 fn start_on_terminal(
     machines: &Machines,
     args: &[&str],
@@ -789,7 +711,6 @@ fn start_on_terminal(
     start_on_terminal_in(machines, None, args, picked)
 }
 
-/// [`start_on_terminal`] in the directory `dir` where given.
 fn start_on_terminal_in(
     machines: &Machines,
     dir: Option<&Path>,
@@ -808,7 +729,6 @@ fn start_on_terminal_in(
     }
     command.env("PATH", path).env("SHOAL_TEST_PICK_ID", picked);
     command.arg("start").args(args);
-    // A start from the user's terminal hands it to an agent it runs here.
     let options = AnswerOptions {
         controlling_terminal: true,
         ..AnswerOptions::default()
@@ -817,8 +737,6 @@ fn start_on_terminal_in(
     (output, transcript, rows)
 }
 
-/// A fake fzf in `bin` that writes the rows it is given to `rows` and
-/// picks the one whose ID or label is `$SHOAL_TEST_PICK_ID`.
 fn fake_fzf(bin: &Path, rows: &Path) {
     fs::create_dir_all(bin).unwrap();
     let fzf = bin.join("fzf");
@@ -855,7 +773,6 @@ fn a_start_on_a_terminal_below_another_machine_s_space_picks_among_its_machine_s
         "{}\n{transcript}",
         printed(&started)
     );
-    // The picker listed the mode only the laptop defines.
     let listed = fs::read_to_string(&rows).unwrap_or_default();
     assert!(listed.contains("remote"), "{listed}");
     let child = on_laptop(&machines, "child", "workspace");
@@ -884,7 +801,6 @@ fn a_start_on_a_terminal_below_another_machine_s_space_refuses_its_arguments_bef
         "{}\n{transcript}",
         printed(&started)
     );
-    // The branch was refused before the mode picker opened.
     assert!(!rows.exists(), "{transcript}");
 }
 
@@ -961,7 +877,6 @@ fn a_start_below_another_machine_s_space_with_an_unknown_agent_clones_nothing() 
 fn a_start_below_another_machine_s_space_with_arguments_its_mode_refuses_clones_nothing() {
     let machines = machines_with((AGENT, &[]), "");
     let there = laptop_space(&machines, None);
-    // A chat takes no branch of its own.
     let args = [
         "start", "--parent", &there, "--mode", "chat", "--branch", "child",
     ];
@@ -971,7 +886,6 @@ fn a_start_below_another_machine_s_space_with_arguments_its_mode_refuses_clones_
     assert_eq!(repositories.len(), 1, "{repositories:?}");
 }
 
-/// Once the hub lists `count` of the laptop's repositories with origins.
 fn laptop_repositories_listed(machines: &Machines, count: usize) {
     wait_for("the laptop's repositories on the hub", || {
         let listed = machines.hub.ok(&["repo", "ls"]);
@@ -1004,8 +918,6 @@ fn a_start_on_another_machine_outside_a_checkout_offers_that_machine_s_repositor
         "{}\n{transcript}",
         printed(&started)
     );
-    // The picker offered the laptop's repositories, and none only the hub
-    // has.
     let listed = fs::read_to_string(&rows).unwrap_or_default();
     assert!(
         listed.contains("first") && listed.contains("extra") && !listed.contains(&machines.origin),
@@ -1017,8 +929,6 @@ fn a_start_on_another_machine_outside_a_checkout_offers_that_machine_s_repositor
 #[test]
 fn a_start_on_another_machine_in_a_mode_without_a_repository_leaves_an_originless_checkout() {
     let machines = machines();
-    // A checkout the hub registers, without an origin another machine
-    // could clone.
     let root = machines.hub.root.path();
     git(root, &["init", "-q", "-b", "main", "local"]);
     let local = root.join("local");
@@ -1067,7 +977,6 @@ fn a_terminal_start_on_another_machine_from_a_checkout_takes_its_repository_ther
 
 #[test]
 fn a_start_on_another_machine_needs_a_repository_as_that_machine_defines_its_mode() {
-    // The hub defines the mode with a repository, the laptop without one.
     let laptop_mode = "[modes.custom]\nworktree = false\nrepository = false\n";
     let machines = machines_with(("[modes.custom]\n", &[]), laptop_mode);
     let args = [
