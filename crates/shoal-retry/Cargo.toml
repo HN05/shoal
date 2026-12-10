@@ -1,0 +1,17 @@
+[package]
+name = "shoal-retry"
+version = "0.1.0"
+description = "The delays of Shoal's retries, from backon's backoff policies"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+backon.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }

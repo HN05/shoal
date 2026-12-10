@@ -44,6 +44,10 @@ tell decisions apart from proposals.
   `scripts/check_process_globals.py` refuses any other static, environment
   read or environment change, outside what `scripts/process_globals.toml`
   lists with its reason.
+- Take a retry's delays from a named `backon` policy, and never compute one.
+  `shoal-retry` reads them for a retry without a limit, one that keeps its
+  own count of attempts and a wait that an event ends. Spread the delays of a
+  retry that many processes make against one daemon or hub at once.
 - Invoke external tools with argument arrays.
 - Make system calls through `rustix`. Use `libc` only for what `rustix` does
   not offer, as `scripts/libc_uses.toml` lists with the reason. CI's

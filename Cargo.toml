@@ -13,6 +13,7 @@ license = "MIT"
 agent-sessions = { path = "crates/agent-sessions" }
 anyhow = "1"
 arc-swap = "1"
+backon = { version = "1.7", default-features = false, features = ["std", "tokio-sleep"] }
 base64 = "0.23"
 clap = "4"
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
@@ -63,6 +64,7 @@ shoal-proxy = { path = "crates/shoal-proxy" }
 shoal-refs = { path = "crates/shoal-refs" }
 shoal-repositories = { path = "crates/shoal-repositories" }
 shoal-resolver = { path = "crates/shoal-resolver" }
+shoal-retry = { path = "crates/shoal-retry" }
 shoal-reviews = { path = "crates/shoal-reviews" }
 shoal-runner = { path = "crates/shoal-runner" }
 shoal-schedule = { path = "crates/shoal-schedule" }
