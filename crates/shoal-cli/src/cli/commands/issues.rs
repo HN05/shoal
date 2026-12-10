@@ -1,4 +1,3 @@
-//! Finding the repository and issue a command acts on.
 use anyhow::{Result, ensure};
 use shoal_protocol::reach::Question;
 
@@ -39,8 +38,6 @@ pub(super) async fn current_repository(
     Ok(picked.into())
 }
 
-/// The ID of the registered repository of the current checkout or
-/// workspace, without asking.
 pub(super) async fn current_repository_id(
     ctx: &Context,
     repos: &[Repository],
@@ -165,8 +162,6 @@ pub(in crate::cli) async fn read_context(ctx: &Context, repo: &Repository) -> Re
     Ok(ItemContext::Checkout(repo.id.clone()))
 }
 
-/// The open issue `input` names in the repository of `context`, by number
-/// or URL.
 pub(in crate::cli) async fn load(
     ctx: &Context,
     context: ItemContext,

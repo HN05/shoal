@@ -1,4 +1,3 @@
-//! `shoal pr` and `shoal issue`.
 use anyhow::Result;
 
 use crate::client::output::items::{IssueEdited, ItemOpened, Reverted};
@@ -355,9 +354,6 @@ async fn item_target(
     select_item_target(ctx, space, repo, selector.item.as_ref(), acting).await
 }
 
-/// Carry out `action`, which the caller validated, on `item` in the
-/// `target` repository, or on the space's linked item of `kind`, and report
-/// `outcome`.
 pub(super) async fn act_in<C: Prints<Item>>(
     ctx: &CommandContext<C>,
     target: RepoTarget,

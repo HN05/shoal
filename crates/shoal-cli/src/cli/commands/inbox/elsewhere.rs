@@ -1,5 +1,3 @@
-//! The inbox's items of the other joined machines' spaces, as their machines
-//! last reported them.
 use shoal_protocol::{
     hub::directory::{HubView, Listed},
     list_status::ListStatus,

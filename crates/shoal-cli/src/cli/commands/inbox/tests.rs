@@ -244,7 +244,6 @@ fn another_machines_thread_names_its_machine() {
     assert!(rows[1].starts_with("needs input"), "{rows:?}");
 }
 
-/// The inbox items of `samples`, the spaces in each state.
 fn sample_items(samples: &[shoal_protocol::test_support::states::Sample]) -> Inbox {
     let (workspaces, chats) = shoal_protocol::test_support::states::spaces(samples);
     let mut items = super::workspace_items(&workspaces);

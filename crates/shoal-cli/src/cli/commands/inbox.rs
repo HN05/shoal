@@ -1,5 +1,3 @@
-//! `shoal inbox`: what needs the user now, on this machine and the other joined
-//! machines.
 use crate::cli::{args::space::InboxArgs, context::CommandContext, leaf::LeafCommand};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -32,8 +30,6 @@ pub(in crate::cli) struct Inbox {
     pub items: Vec<Item>,
     workspaces: Vec<Workspace>,
     chats: Vec<Space>,
-    /// The hub's view of the other machines' spaces, which names the
-    /// machines of their items.
     view: Option<HubView>,
     /// The caller's home, which untracked worktrees' paths are shown under.
     home: std::path::PathBuf,
@@ -347,8 +343,6 @@ pub(crate) trait ItemExt {
 
     fn mode(&self) -> Cell;
 
-    /// What the item asks or reports: the thread, the access requested
-    /// and why, the failure, or the marked item with the issue's title.
     fn text(&self, home: &std::path::Path) -> String;
 
     fn note(&self) -> String;
@@ -529,9 +523,6 @@ impl ItemExt for Item {
     }
 }
 
-/// The action the surface of the thread's latest post from a side
-/// recommends, which the user answers, and the names of the files sent
-/// with it.
 fn thread_note(thread: &Thread) -> String {
     let last = thread.last_turn();
     let recommendation = (last.and_then(|post| post.post.ui.as_ref()?.recommendation()))

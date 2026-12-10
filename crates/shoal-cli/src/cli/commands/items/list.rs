@@ -1,4 +1,3 @@
-//! `shoal pr ls` and `shoal issue ls`.
 use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::Result;
 
@@ -73,7 +72,6 @@ fn item_line(item: &Item, width: usize) -> String {
 #[cfg(test)]
 mod tests;
 
-/// The item's selector in its repository, such as `pr12`.
 fn selector(item: &Item) -> String {
     let number = crate::forge::items::reference::ItemInput::Number(item.number);
     shoal_protocol::entities::item_text(item.kind.into(), &number)

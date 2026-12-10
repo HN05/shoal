@@ -1,4 +1,3 @@
-//! `shoal repo labels`.
 use anyhow::Result;
 
 use crate::{

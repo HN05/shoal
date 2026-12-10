@@ -1,4 +1,3 @@
-//! `shoal acquire hold`, `shoal leases hold` and `shoal release hold`.
 use crate::cli::args::resources::{AcquireHoldArgs, LeasesArgs, ReleaseHoldArgs};
 use crate::cli::context::CommandContext;
 use crate::cli::leaf::LeafCommand;
@@ -109,8 +108,6 @@ async fn pick(ctx: &Context, space: &SpaceSelector) -> Result<String> {
     ui::pick(ctx, "Hold> ", entries)
 }
 
-/// What a removal that releases `holds` names before it asks: each hold,
-/// with its reason; nothing without one.
 pub(in crate::cli::commands) fn losses(holds: &[SpaceHold]) -> Vec<String> {
     if holds.is_empty() {
         return Vec::new();

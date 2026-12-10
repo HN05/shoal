@@ -1,4 +1,3 @@
-//! `shoal pr react` and `shoal issue react`.
 use crate::{
     cli::args::changes::ReactArgs,
     forge::items::{action::Action, reaction::ReactionChange},

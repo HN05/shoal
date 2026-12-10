@@ -8,8 +8,6 @@ fn filter(repository: Option<&str>, origin: Option<&str>) -> ListFilter {
     }
 }
 
-/// An entry of the repository `repository`, on this machine when `here`,
-/// else on another whose repository has `origin`.
 fn listed(here: bool, repository: &str, origin: Option<&str>) -> MachineEntry {
     let entry = serde_json::from_value(serde_json::json!({
         "id": "entry",

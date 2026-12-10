@@ -1,4 +1,3 @@
-//! `shoal pr revert`.
 use crate::cli::ui::Acting;
 use crate::cli::{args::changes::PrRevertArgs, context::CommandContext};
 use anyhow::{Context as _, Result};

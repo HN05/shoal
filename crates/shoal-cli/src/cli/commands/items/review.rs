@@ -1,4 +1,3 @@
-//! `shoal pr review`.
 use std::{io::Read as _, path::Path};
 
 use anyhow::{Context as _, Result, bail};
@@ -33,7 +32,6 @@ pub(super) fn review(args: ReviewArgs) -> Result<(Action, &'static str)> {
     Ok((Action::Review(review), outcome))
 }
 
-/// The verdict clap allows exactly one flag of.
 fn verdict(flags: &VerdictArgs) -> ReviewVerdict {
     if flags.approve {
         ReviewVerdict::Approve

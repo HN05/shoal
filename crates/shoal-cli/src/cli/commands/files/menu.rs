@@ -1,5 +1,3 @@
-//! The picker `shoal files` opens on a terminal.
-
 use crate::cli::{args::coordination::FilesArgs, context::CommandContext};
 
 use anyhow::{Context as _, Result, ensure};

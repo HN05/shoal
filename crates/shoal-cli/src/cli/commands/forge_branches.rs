@@ -1,4 +1,3 @@
-//! `shoal branch ls` and `shoal branch delete`.
 use crate::cli::args::changes::{BranchDeleteArgs, BranchLsArgs};
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
@@ -7,8 +6,6 @@ use shoal_selectors::Selector;
 use crate::cli::{args::changes::TargetRepo, commands::items::select_item_target};
 use shoal_protocol::{branches::ListedBranch, space_names::SpaceSelector};
 
-/// Which branches `shoal branch ls` lists, by whether the default branch
-/// has their changes.
 pub(super) struct MergedFilter {
     pub merged: bool,
     pub unmerged: bool,
@@ -105,9 +102,6 @@ fn merged(merged: Option<bool>) -> &'static str {
     }
 }
 
-/// What else decides whether the branch can go: being the default or
-/// protected, the open PRs whose head it is, and the space whose branch it
-/// is with where its work stands.
 fn notes(listed: &ListedBranch) -> Vec<String> {
     let mut notes = Vec::new();
     if listed.default {

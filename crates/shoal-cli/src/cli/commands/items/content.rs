@@ -1,5 +1,3 @@
-//! What an edit or comment carries, read from its arguments: text, bodies
-//! from files, and the files to attach.
 use std::path::Path;
 
 use anyhow::{Context as _, Result, ensure};

@@ -1,4 +1,3 @@
-//! Which spaces and queued agents `shoal list` shows.
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -21,7 +20,6 @@ pub(super) struct ListFilter {
 }
 
 impl ListFilter {
-    /// A filter of `statuses` alone.
     #[cfg(test)]
     pub(super) fn of_statuses(statuses: Vec<ListStatus>) -> Self {
         Self {
@@ -79,8 +77,6 @@ impl ListFilter {
         entry.space().is_some_and(|id| listed.contains(id)) || self.keeps_entry(entry)
     }
 
-    /// Another machine's space, whose repository the filter matches by its
-    /// origin.
     pub(super) fn keeps_remote(&self, remote: &Listed) -> bool {
         self.keeps_origin(remote.space.repository.as_ref())
             && self.keeps_status(remote.space.status)
@@ -104,8 +100,6 @@ impl ListFilter {
         self.keeps_origin(pooled.repository.as_ref()) && self.keeps_status(ListStatus::Queued)
     }
 
-    /// Whether the repository filter keeps another machine's repository,
-    /// which it tells by `repository`'s origin.
     fn keeps_origin(&self, repository: Option<&RepositoryOrigin>) -> bool {
         let origin = repository.and_then(|repository| repository.origin.as_ref());
         match &self.repository {

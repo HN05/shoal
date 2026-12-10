@@ -1,4 +1,3 @@
-//! `shoal pr reviewers`.
 use crate::cli::{args::changes::PrReviewersArgs, context::CommandContext};
 use anyhow::Result;
 

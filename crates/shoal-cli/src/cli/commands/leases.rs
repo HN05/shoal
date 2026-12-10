@@ -1,5 +1,3 @@
-//! Acquiring and releasing leases of every kind.
-
 use crate::cli::ui::Acting;
 use anyhow::{Context as _, Result, ensure};
 
@@ -226,8 +224,6 @@ pub(super) async fn release(
     }
 }
 
-/// Release the leases and requests of `kind` that `workspace` holds, or all
-/// of them without a kind.
 async fn release_leases<C: Prints<Releases>>(
     ctx: &CommandContext<C>,
     workspace: &SpaceSelector,

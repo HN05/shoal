@@ -1,4 +1,3 @@
-//! `shoal files`.
 use crate::cli::args::coordination::{FilesAddArgs, FilesArgs, FilesCpArgs, FilesRmArgs};
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::ui::Acting;
@@ -28,7 +27,6 @@ pub(super) use copying::{Selection, copy};
 pub(super) enum Listing {
     /// A picker on a terminal, otherwise a list.
     Menu,
-    /// A list.
     Print,
     /// Only the paths of this machine's copies, fetching those another
     /// machine keeps.

@@ -1,5 +1,3 @@
-//! Selecting a space's issues, PRs and CI runs, linking, unlinking and watching
-//! them, and marking them ready.
 use crate::cli::args::items::{LinkArgs, ReadyArgs, UnlinkArgs, WatchArgs};
 use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use crate::client::output::items::Linked;
@@ -25,8 +23,6 @@ use crate::{
 };
 use shoal_protocol::{entities::Entity, links::issue::Claim, space_names::SpaceSelector};
 
-/// The issues, PRs or CI runs `items` names: one item, the linked items of
-/// a kind, or every linked item when it names none.
 pub(super) async fn selection(ctx: &Context, items: &ItemArgs) -> Result<Selection> {
     Ok(match &items.item {
         None => Selection::default(),
@@ -341,8 +337,6 @@ pub(super) async fn unready(
     Ok(0)
 }
 
-/// One indented line per mark: its item, or the space itself, called
-/// `itself`.
 pub(super) fn review_lines(marks: &[ReviewMark]) -> String {
     marks
         .iter()

@@ -1,4 +1,3 @@
-//! `shoal log`.
 use anyhow::Result;
 
 use crate::{
@@ -88,7 +87,6 @@ const SPACE_WIDTH: usize = 24;
 
 struct Printer<'a> {
     ctx: &'a CommandContext<LogArgs>,
-    /// Whether lines name their space, as in Shoal's log.
     spaces: bool,
     palette: Palette,
     date: Option<String>,

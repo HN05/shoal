@@ -1,5 +1,3 @@
-//! Where an item command that needs only a repository runs: a workspace, or a
-//! registered checkout.
 use crate::cli::args::space_arg::SpaceArg;
 use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::reach::Question;
@@ -17,13 +15,9 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// What is missing when nothing gives a non-interactive command its space
-/// or repository.
 const NO_CONTEXT: &str =
     "no current workspace, chat or registered checkout; run this in one, or pass --space or --repo";
 
-/// What is missing when nothing gives a non-interactive command that takes
-/// only `--repo` its repository.
 const NO_REPOSITORY: &str =
     "no current workspace or registered checkout; run this in one, or pass --repo";
 
@@ -238,8 +232,6 @@ async fn forge_repository(ctx: &Context, repo: Option<String>) -> Result<Option<
     Ok(Some(origin.map_or(named, |(_, origin)| origin)))
 }
 
-/// The registered repository `named` names, with its origin; without one
-/// it has no forge to act on.
 async fn registered_origin(ctx: &Context, named: &str) -> Result<Option<(Repository, String)>> {
     let Some(checkout) = registered(ctx, named).await? else {
         return Ok(None);

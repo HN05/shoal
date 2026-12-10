@@ -1,5 +1,3 @@
-//! `shoal files cp`: copies of a space's attached files that the caller
-//! owns, read where each is kept.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};

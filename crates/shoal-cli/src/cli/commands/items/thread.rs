@@ -1,4 +1,3 @@
-//! `shoal pr reply`, `resolve` and `unresolve`.
 use crate::cli::args::space_arg::SpaceArg;
 use anyhow::{Context as _, Result, ensure};
 

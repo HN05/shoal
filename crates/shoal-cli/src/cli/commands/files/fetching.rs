@@ -1,5 +1,3 @@
-//! Reading an attached file where it is kept: on this machine, or on another
-//! one through the hub, into a copy this machine keeps for it.
 use std::{
     fs::File,
     io::Write as _,
@@ -19,7 +17,6 @@ pub(super) async fn read(ctx: &Context, file: &AttachedFile) -> Result<FileRead>
     crate::client::files::read(&ctx.paths, space, file.id).await
 }
 
-/// The file as this machine keeps it, at [`local_path`].
 pub(super) async fn kept_here(ctx: &Context, mut file: AttachedFile) -> Result<AttachedFile> {
     let path = local_path(ctx, &file).await?;
     file.copy = KeptCopy::Here { path };
@@ -36,8 +33,6 @@ pub(super) async fn local_path(ctx: &Context, file: &AttachedFile) -> Result<Pat
         .with_context(|| format!("could not fetch {} {}", file.name, file.copy.label()))
 }
 
-/// Fetch the file from the machine that keeps it into the directory where
-/// this machine keeps such copies, replacing an earlier one; its path.
 async fn fetch(ctx: &Context, file: &AttachedFile) -> Result<PathBuf> {
     let space = SpaceSelector::id(&file.space.id);
     let directory = crate::client::files::fetched_directory(&ctx.paths, space).await?;
@@ -62,7 +57,6 @@ async fn write_fetched(path: &Path, read: FileRead) -> Result<()> {
     fetched_copies::stamp(path).with_context(|| format!("stamp {}", path.display()))
 }
 
-/// Write what `read` brings to `out`, the file at `shown`.
 pub(super) async fn write_all(mut read: FileRead, out: &mut File, shown: &Path) -> Result<()> {
     while let Some(bytes) = read.next().await? {
         out.write_all(&bytes)

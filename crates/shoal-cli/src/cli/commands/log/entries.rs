@@ -1,4 +1,3 @@
-//! What a log line says of an entry.
 use crate::model::EventCause;
 use crate::{
     forge::{
@@ -18,7 +17,6 @@ use shoal_protocol::{
     progress::Progress,
 };
 
-/// The width labels are padded to: the longest one's.
 pub(super) const LABEL_WIDTH: usize = "Approval requested".len();
 
 pub(super) fn describe(entry: &LogEntry) -> (String, String) {
@@ -176,7 +174,6 @@ fn event_line(details: &EventDetails) -> (String, String) {
     }
 }
 
-/// How many steps are done and the status line, as `2/5 steps: Reproduced`.
 fn progress(progress: &Progress) -> String {
     let steps = format!("{}/{} steps", progress.done(), progress.steps.len());
     match &progress.status {
@@ -317,8 +314,6 @@ fn exit(agent: &AgentEvent) -> String {
     }
 }
 
-/// The agent whose restore failed, its wrapper's exit code and the error
-/// it reported.
 fn restore_failed(agent: &AgentEvent, error: Option<&str>) -> String {
     match error {
         Some(error) => format!("{}: {error}", exit(agent)),
@@ -326,7 +321,6 @@ fn restore_failed(agent: &AgentEvent, error: Option<&str>) -> String {
     }
 }
 
-/// The stopped agent and what stopped it, when its event records that.
 fn stop(agent: &AgentEvent) -> String {
     match &agent.cause {
         Some(cause) => format!("{}, {cause}", agent.name),
@@ -397,7 +391,6 @@ fn kind_name(kind: LinkKind) -> &'static str {
     }
 }
 
-/// An issue's, PR's or CI run's selector, such as `pr12`, else the URL.
 fn reference(url: &str) -> String {
     match url.parse::<crate::forge::items::reference::ItemRef>() {
         Ok(item) => item.selector().to_string(),
@@ -421,7 +414,6 @@ fn thread(thread: &ThreadEvent) -> String {
     line
 }
 
-/// A resolved thread with its outcome, or that it was reopened.
 fn resolution(resolved: &ThreadEvent) -> String {
     match resolved.outcome {
         Some(outcome) => format!("{}: {outcome}", thread(resolved)),
@@ -470,9 +462,6 @@ fn job(job: &JobEndedEvent) -> String {
     format!("{ended}; stopped {}", stopped.join(", "))
 }
 
-/// A `shoal run` command's run, as `test: peak 7.2 GiB in 3m 12s,
-/// stopped, estimate 6.0 GiB: 5.0 GiB from its own runs, 1.0 GiB margin
-/// from its own errors`.
 fn command(ran: &CommandRanEvent) -> String {
     let took = std::time::Duration::from_millis(ran.duration_ms);
     let mut text = format!(
@@ -492,8 +481,6 @@ fn command(ran: &CommandRanEvent) -> String {
     text
 }
 
-/// The merged PR and its merge commit, as `#12 at 0a1b2c3`, or the
-/// commit a pushed merge left, as `pushed 0a1b2c3`.
 fn merge(merge: &MergeEvent) -> String {
     let commit = merge.commit.short();
     match &merge.pr {
