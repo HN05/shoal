@@ -8,8 +8,9 @@ use shoal_core::agents::acp::McpServer;
 /// hands it in a file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Opening {
-    /// Where the wrapper writes the session's conversation.
-    pub(crate) session_file: PathBuf,
+    /// The directory where the wrapper writes the session's conversation,
+    /// in a file the session's ID names.
+    pub(crate) sessions: PathBuf,
     /// The agent's other working directories.
     pub(crate) directories: Vec<PathBuf>,
     pub(crate) mcp_servers: Vec<McpServer>,

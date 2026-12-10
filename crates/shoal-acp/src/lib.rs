@@ -11,7 +11,7 @@ use agent_client_protocol::{ByteStreams, Client, on_receive_notification, on_rec
 use futures_util::io::{AsyncRead, AsyncWrite};
 
 pub use handler::{
-    Elicitation, ElicitationAnswer, Handler, Permission, PermissionAnswer, PermissionKind,
+    Elicitation, ElicitationAnswer, Handler, Message, Permission, PermissionAnswer, PermissionKind,
     PermissionOption, PlanStep, StepStatus, Update,
 };
 pub use session::{Agent, McpServer, Session, Setup, Started, StopReason, TurnError};

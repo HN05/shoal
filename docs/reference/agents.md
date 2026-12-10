@@ -862,16 +862,19 @@ call once, and declines each elicitation.
 ### The session file
 
 The wrapper writes the conversation to
-`<state>/workspaces/<id>/<agent>-<time>.jsonl`, beside the log, which Shoal
-deletes with the space. Each line is one message, the prompts the wrapper sends
-and the updates, permission requests and elicitations the agent sends:
+`<state>/acp-sessions/<space-id>/<session>.jsonl`, which Shoal deletes with the
+space. Each line is one message: a prompt the wrapper sends and the agent's
+answer to it, or an update, permission request or elicitation the agent sends.
 
 ```json
-{"at": 1797000000, "method": "session/update", "params": {"sessionId": "ses_1", "update": {}}}
+{"timestamp": "2026-12-10T09:00:00Z", "method": "session/update", "params": {"sessionId": "ses_1", "update": {}}}
 ```
 
-`at` is the Unix second the wrapper saw it, and `method` and `params` are the
-message's ACP method and parameters.
+`timestamp` is when the wrapper saw the message, and `method` its ACP method.
+A request or notification has its `params`; an answer to a prompt has its
+`result` or `error`. The agent streams the text of a message, its thinking or
+a replayed user message in chunks, which the wrapper writes as one line once
+the message ends.
 
 ### Stop and interrupt
 

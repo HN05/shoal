@@ -2,47 +2,46 @@
 //! it writes the conversation to the session file, reports the agent's state
 //! and plan, and answers its requests.
 use std::{
-    fs::File,
-    io::Write as _,
     path::Path,
     sync::{Mutex, PoisonError},
 };
 
 use futures_util::future::BoxFuture;
-use shoal_acp::{Elicitation, ElicitationAnswer, Permission, PermissionAnswer, Update};
+use shoal_acp::{Elicitation, ElicitationAnswer, Message, Permission, PermissionAnswer, Update};
 
 use super::{
     decide,
     reports::{Report, Reports},
+    session_file::SessionFile,
 };
 use crate::state::AgentState;
 
 pub(super) struct Conversation {
-    /// The session file, which takes one JSON line per message.
-    file: Option<Mutex<File>>,
+    file: Mutex<SessionFile>,
     reports: Reports,
     /// The agent's message in the running turn so far.
     message: Mutex<String>,
 }
 
 impl Conversation {
-    /// The conversation written to `session_file`, which it reports with
-    /// `reports`. One whose file cannot be opened is reported all the same.
-    pub(super) fn new(session_file: &Path, reports: Reports) -> Self {
-        let file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(session_file);
-        let file = file
-            .inspect_err(|error| {
-                eprintln!("shoal: cannot write {}: {error}", session_file.display());
-            })
-            .ok();
+    /// The conversation written to a file in `sessions` once
+    /// [`Self::open_file`] names it, which it reports with `reports`.
+    pub(super) fn new(sessions: &Path, reports: Reports) -> Self {
         Self {
-            file: file.map(Mutex::new),
+            file: Mutex::new(SessionFile::new(sessions)),
             reports,
             message: Mutex::default(),
         }
+    }
+
+    /// Write the conversation to the file of session `id`, or nowhere when
+    /// it has no ID that names a file.
+    pub(super) fn open_file(&self, id: Option<&str>) {
+        self.file().open(id);
+    }
+
+    fn file(&self) -> std::sync::MutexGuard<'_, SessionFile> {
+        self.file.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The agent's message in the turn that ended, which the next turn
@@ -67,15 +66,9 @@ impl Conversation {
 }
 
 impl shoal_acp::Handler for Conversation {
-    fn record(&self, method: &str, params: serde_json::Value) {
-        let Some(file) = &self.file else {
-            return;
-        };
-        let line = session_line(method, params, crate::time::UnixTime::now());
-        let mut file = file.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Err(error) = writeln!(file, "{line}") {
-            eprintln!("shoal: cannot write the session file: {error}");
-        }
+    fn record(&self, method: &str, message: Message) {
+        let line = session_line(method, message, crate::time::UnixTime::now());
+        self.file().record(line);
     }
 
     fn update(&self, update: Update) {
@@ -102,14 +95,25 @@ impl shoal_acp::Handler for Conversation {
     }
 }
 
-/// One line of the session file: a message of the conversation by its ACP
-/// `method` and `params`, as the wrapper saw it `at`.
-fn session_line(
-    method: &str,
-    params: serde_json::Value,
-    at: crate::time::UnixTime,
-) -> serde_json::Value {
-    serde_json::json!({"at": at, "method": method, "params": params})
+impl Drop for Conversation {
+    fn drop(&mut self) {
+        self.file().finish();
+    }
+}
+
+/// One line of the session file: `message` of the conversation by its ACP
+/// `method`, as the wrapper saw it `at`.
+fn session_line(method: &str, message: Message, at: crate::time::UnixTime) -> serde_json::Value {
+    let (key, value) = match message {
+        Message::Params(params) => ("params", params),
+        Message::Result(result) => ("result", result),
+        Message::Error(error) => ("error", error),
+    };
+    let mut line = serde_json::Map::new();
+    line.insert("timestamp".into(), at.utc_rfc3339().into());
+    line.insert("method".into(), method.into());
+    line.insert(key.into(), value);
+    line.into()
 }
 
 #[cfg(test)]

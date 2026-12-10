@@ -11,7 +11,9 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-agent-client-protocol = "5.7.0"
+# A turn's answer keeps the tokens the turn used, which the session file
+# records.
+agent-client-protocol = { version = "5.7.0", features = ["unstable_end_turn_token_usage"] }
 anyhow.workspace = true
 futures-util = { workspace = true, features = ["io"] }
 serde.workspace = true

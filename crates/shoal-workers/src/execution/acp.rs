@@ -6,6 +6,7 @@ mod conversation;
 mod decide;
 mod opening;
 mod reports;
+mod session_file;
 mod updates;
 
 use std::{sync::Arc, time::Duration};
@@ -125,7 +126,7 @@ impl Serving {
         updates: Box<dyn Source>,
     ) -> Self {
         Self {
-            conversation: Arc::new(Conversation::new(&opening.session_file, reports.clone())),
+            conversation: Arc::new(Conversation::new(&opening.sessions, reports.clone())),
             reports,
             updates,
             sessions: watch::Sender::new(None),
@@ -162,7 +163,9 @@ impl Serving {
             }
         };
         let session = started.session;
-        if recovery::valid_session(session.id()) {
+        let valid = recovery::valid_session(session.id());
+        self.conversation.open_file(valid.then_some(session.id()));
+        if valid {
             self.reports
                 .send(Report::Session(session.id().to_owned().into()));
         }

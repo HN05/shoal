@@ -49,7 +49,7 @@ pub(super) async fn start(
     let command = command(caller, home, &settings, &name, &model, args).await?;
     let files = super::detached::session_files(caller.paths, home.id(), &name);
     let opening = Opening {
-        session_file: files.with_extension(crate::paths::ACP_SESSION),
+        sessions: caller.paths.acp_sessions(home.id()),
         directories: crate::homes::dirs(caller.paths, home, &settings, &name).await,
         mcp_servers: crate::agents::acp::mcp_servers(&settings, crate::env::inherited_path()),
         instructions,

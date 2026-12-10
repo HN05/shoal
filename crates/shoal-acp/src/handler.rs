@@ -12,10 +12,10 @@ use futures_util::future::BoxFuture;
 
 /// What the client hands its caller of what the agent sends.
 pub trait Handler: Send + Sync + 'static {
-    /// A message of the conversation as it goes over the wire: each prompt
-    /// the client sends, and each update, permission request and
-    /// elicitation the agent sends, by its `method` with its `params`.
-    fn record(&self, method: &str, params: serde_json::Value);
+    /// A message of the conversation as it goes over the wire, by its
+    /// `method`: each prompt the client sends and the agent's answer to it,
+    /// and each update, permission request and elicitation the agent sends.
+    fn record(&self, method: &str, message: Message);
 
     fn update(&self, update: Update);
 
@@ -26,6 +26,17 @@ pub trait Handler: Send + Sync + 'static {
     /// The answer to a request for the user's input, which the agent's turn
     /// waits for as for a permission.
     fn elicitation(&self, request: Elicitation) -> BoxFuture<'static, ElicitationAnswer>;
+}
+
+/// A message of the conversation, as JSON-RPC holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Message {
+    /// A request's or a notification's parameters.
+    Params(serde_json::Value),
+    /// The result a request was answered with.
+    Result(serde_json::Value),
+    /// The error a request was answered with.
+    Error(serde_json::Value),
 }
 
 /// What a `session/update` says that the caller reads.
@@ -157,7 +168,7 @@ pub(crate) fn elicit(
 /// client sends or reads serializes.
 pub(crate) fn record(handler: &dyn Handler, method: &str, params: &impl serde::Serialize) {
     if let Ok(params) = serde_json::to_value(params) {
-        handler.record(method, params);
+        handler.record(method, Message::Params(params));
     }
 }
 

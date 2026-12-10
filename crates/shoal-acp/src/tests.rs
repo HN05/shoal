@@ -10,18 +10,18 @@ use super::*;
 /// What the client handed the test's handler.
 #[derive(Default)]
 struct Handed {
-    records: Mutex<Vec<(String, Value)>>,
+    records: Mutex<Vec<(String, Message)>>,
     updates: Mutex<Vec<Update>>,
     permissions: Mutex<Vec<Permission>>,
 }
 
 impl Handler for Handed {
-    fn record(&self, method: &str, params: Value) {
+    fn record(&self, method: &str, message: Message) {
         let mut records = self
             .records
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        records.push((method.to_owned(), params));
+        records.push((method.to_owned(), message));
     }
 
     fn update(&self, update: Update) {
@@ -252,9 +252,21 @@ async fn prompt_ends_with_the_agents_stop_reason_after_its_updates() {
     let methods: Vec<&str> = records.iter().map(|(method, _)| method.as_str()).collect();
     assert_eq!(
         methods,
-        ["session/prompt", "session/update", "session/update"]
+        [
+            "session/prompt",
+            "session/update",
+            "session/update",
+            "session/prompt"
+        ]
     );
-    assert_eq!(records[0].1["prompt"][0]["text"], "Fix the bug");
+    let Message::Params(prompt) = &records[0].1 else {
+        panic!("a prompt's params: {:?}", records[0]);
+    };
+    assert_eq!(prompt["prompt"][0]["text"], "Fix the bug");
+    let Message::Result(answer) = &records[3].1 else {
+        panic!("the prompt's answer: {:?}", records[3]);
+    };
+    assert_eq!(answer["stopReason"], "refusal");
 }
 
 #[tokio::test]
@@ -283,7 +295,7 @@ async fn prompt_whose_agent_closes_its_output_ends_disconnected() {
 async fn prompt_the_agent_answers_with_an_error_fails_with_it() {
     let handler = Arc::new(Handed::default());
     let ended = run(
-        handler,
+        handler.clone(),
         async |agent| {
             let started = agent.start(setup()).await?;
             anyhow::Ok(started.session.prompt("Go".into()).await)
@@ -307,6 +319,15 @@ async fn prompt_the_agent_answers_with_an_error_fails_with_it() {
         matches!(&ended, Ok(Err(error)) if *error == expected),
         "{ended:?}"
     );
+    let records = handler
+        .records
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let answer = records.last().map(|(_, message)| message);
+    let Some(Message::Error(error)) = answer else {
+        panic!("the prompt's error: {records:?}");
+    };
+    assert_eq!(error["code"], -32603);
 }
 
 #[tokio::test]

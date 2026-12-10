@@ -9,9 +9,9 @@ use crate::env::Environment;
 pub const DEFAULT_STATE: &str = ".local/state/shoal";
 
 pub const SESSION_LOG: &str = "log";
-/// The extension of the file that holds an ACP agent's conversation, one
-/// JSON line per message, beside its log.
-pub const ACP_SESSION: &str = "jsonl";
+/// The directory of Shoal's state that holds the conversations of the
+/// agents it serves over ACP, a directory per space.
+pub const ACP_SESSIONS: &str = "acp-sessions";
 
 /// macOS limits `sun_path`; it is the more restrictive supported platform.
 const MAX_SOCKET_PATH_LEN: usize = 104;
@@ -25,6 +25,12 @@ pub struct Paths {
 }
 
 impl Paths {
+    /// Where the wrapper writes the conversations of `space`'s agents it
+    /// serves over ACP, a file per session.
+    pub fn acp_sessions(&self, space: &shoal_ids::space_ids::SpaceId) -> PathBuf {
+        self.state.join(ACP_SESSIONS).join(space)
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub fn for_test(root: impl AsRef<std::path::Path>) -> Self {
         let home = root.as_ref().to_path_buf();

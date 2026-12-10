@@ -127,7 +127,7 @@ fn client_opened_with(
     let (to_agent, agent_reads) = tokio::io::duplex(1 << 16);
     let (agent_writes, from_agent) = tokio::io::duplex(1 << 16);
     let opening = Opening {
-        session_file: directory.path().join("session.jsonl"),
+        sessions: directory.path().join("sessions"),
         directories: Vec::new(),
         mcp_servers: Vec::new(),
         instructions: String::new(),

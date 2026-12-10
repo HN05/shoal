@@ -6,13 +6,15 @@ use agent_client_protocol::{
         ConnectionTo,
         schema::{
             CancelNotification, ClientCapabilities, ContentBlock, EnvVariable, InitializeRequest,
-            InitializeResponse, McpServerStdio, NewSessionRequest, PromptRequest, SessionId,
-            StopReason as AcpStopReason, SystemPrompt, TextContent,
+            InitializeResponse, McpServerStdio, NewSessionRequest, PromptRequest, PromptResponse,
+            SessionId, StopReason as AcpStopReason, SystemPrompt, TextContent,
         },
     },
 };
 
-use crate::handler::{Handler, record};
+use crate::handler::{Handler, Message, record};
+
+const PROMPT: &str = "session/prompt";
 
 /// The agent at the other end of a connection, before its session starts.
 pub struct Agent {
@@ -155,8 +157,10 @@ impl Session {
     /// Send `prompt` and wait for the turn it starts to end.
     pub async fn prompt(&self, prompt: String) -> Result<StopReason, TurnError> {
         let request = PromptRequest::new(self.id.clone(), vec![text(prompt)]);
-        record(&*self.handler, "session/prompt", &request);
-        match self.connection.send_request(request).block_task().await {
+        record(&*self.handler, PROMPT, &request);
+        let answer = self.connection.send_request(request).block_task().await;
+        self.record_answer(&answer);
+        match answer {
             Ok(response) => Ok(stop_reason(response.stop_reason)),
             Err(error) if disconnected(&error) => Err(TurnError::Disconnected(error.to_string())),
             Err(error) => Err(TurnError::Agent {
@@ -164,6 +168,19 @@ impl Session {
                 message: error.message,
                 data: error.data,
             }),
+        }
+    }
+
+    /// Hand the handler the agent's `answer` to a prompt, which a
+    /// connection that ended never gave.
+    fn record_answer(&self, answer: &Result<PromptResponse, agent_client_protocol::Error>) {
+        let message = match answer {
+            Ok(response) => serde_json::to_value(response).map(Message::Result),
+            Err(error) if agent_client_protocol::is_connection_terminated(error) => return,
+            Err(error) => serde_json::to_value(error).map(Message::Error),
+        };
+        if let Ok(message) = message {
+            self.handler.record(PROMPT, message);
         }
     }
 

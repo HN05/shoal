@@ -4,7 +4,7 @@ use anyhow::{Result, ensure};
 
 use shoal_ids::space_ids::SpaceId;
 pub(crate) use shoal_protocol::paths::DEFAULT_STATE;
-pub use shoal_protocol::paths::{ACP_SESSION, Paths, SESSION_LOG, config_home};
+pub use shoal_protocol::paths::{Paths, SESSION_LOG, config_home};
 
 use crate::env::Environment;
 

@@ -10,24 +10,39 @@ fn conversation(file: &Path) -> (Conversation, Received) {
 }
 
 #[tokio::test]
-async fn each_message_is_a_line_of_the_session_file() {
+async fn each_message_is_a_line_of_the_sessions_file() {
     let directory = tempfile::tempdir().unwrap();
-    let file = directory.path().join("opencode-1.jsonl");
-    let (conversation, _) = conversation(&file);
-    conversation.record("session/prompt", serde_json::json!({"prompt": []}));
-    conversation.record("session/update", serde_json::json!({"update": {}}));
-    let text = std::fs::read_to_string(&file).unwrap();
-    let methods: Vec<String> = (text.lines())
+    let (conversation, _) = conversation(directory.path());
+    conversation.open_file(Some("ses_1"));
+    let prompt = serde_json::json!({"prompt": []});
+    conversation.record("session/prompt", Message::Params(prompt));
+    let answer = serde_json::json!({"stopReason": "end_turn"});
+    conversation.record("session/prompt", Message::Result(answer));
+    let text = std::fs::read_to_string(directory.path().join("ses_1.jsonl")).unwrap();
+    let parts: Vec<String> = (text.lines())
         .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
-        .map(|line| line["method"].as_str().unwrap_or_default().to_owned())
+        .map(|line| {
+            let part = ["params", "result"]
+                .into_iter()
+                .find(|key| line.get(key).is_some());
+            format!(
+                "{} {}",
+                line["method"].as_str().unwrap_or_default(),
+                part.unwrap_or_default()
+            )
+        })
         .collect();
-    assert_eq!(methods, ["session/prompt", "session/update"], "{text}");
+    assert_eq!(
+        parts,
+        ["session/prompt params", "session/prompt result"],
+        "{text}"
+    );
 }
 
 #[tokio::test]
 async fn the_agent_waits_while_its_permission_request_does() {
     let directory = tempfile::tempdir().unwrap();
-    let (conversation, mut reports) = conversation(&directory.path().join("a.jsonl"));
+    let (conversation, mut reports) = conversation(directory.path());
     let request = Permission {
         title: None,
         options: vec![PermissionOption {
@@ -53,7 +68,7 @@ async fn the_agent_waits_while_its_permission_request_does() {
 #[tokio::test]
 async fn the_turns_message_gathers_its_text() {
     let directory = tempfile::tempdir().unwrap();
-    let (conversation, _) = conversation(&directory.path().join("a.jsonl"));
+    let (conversation, _) = conversation(directory.path());
     conversation.update(Update::AgentMessage("Fixed ".into()));
     conversation.update(Update::AgentMessage("it.".into()));
     assert_eq!(conversation.take_message(), "Fixed it.");

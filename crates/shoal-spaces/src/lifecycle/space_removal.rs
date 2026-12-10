@@ -362,10 +362,11 @@ impl Spaces {
         }
     }
 
-    /// Recovery records and session logs are run data the deleted record
-    /// owned.
+    /// Recovery records, session logs and the conversations of its ACP
+    /// agents are run data the deleted record owned.
     fn delete_session_logs(&self, id: &shoal_ids::space_ids::SpaceId) {
         let _ = std::fs::remove_dir_all(self.paths.space_state(id));
+        let _ = std::fs::remove_dir_all(self.paths.acp_sessions(id));
     }
 }
 
