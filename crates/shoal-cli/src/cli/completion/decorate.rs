@@ -1,5 +1,3 @@
-//! Which completer each argument gets, by its ID and the command it belongs
-//! to.
 use std::{ffi::OsStr, sync::Arc};
 
 use clap::Command;
@@ -35,33 +33,23 @@ pub(super) enum Target {
     ReservedPorts,
     SimNames,
     Edits,
-    /// Reviews that have yet to end.
     Reviews,
-    /// The issues the current space links.
     LinkedIssues,
     QueueEntries,
-    /// The sessions open where a space's agents run.
     Sessions,
-    /// The executions a space saved: stopped agents, last sessions and
-    /// stopped commands.
     SavedExecutions,
     /// The saved executions a discard takes: all but an agent a wrapper
     /// waits to restore.
     DiscardableExecutions,
     Checkpoints,
     RunningDemos,
-    /// The hub's machines.
     Machines,
-    /// The hub's machines and devices.
     NetworkMembers,
     Holds,
     SimulatorRuntimes,
     SimulatorDevices,
-    /// The files attached to the current or typed space, by name.
     AttachedFiles,
-    /// The same files by their record numbers.
     AttachedFileIds,
-    /// The branches Shoal kept when it removed their workspaces.
     KeptBranches,
     Blockers,
     /// The spaces a new blocker names, by their IDs.
@@ -71,8 +59,6 @@ pub(super) enum Target {
     BlockingWork,
 }
 
-/// Attach a completer to each argument whose values Shoal knows.
-/// `path` names `command` below the root.
 pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> Command {
     let name = path.last().cloned().unwrap_or_default();
     let parent = match path {
@@ -123,10 +109,8 @@ pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> 
         })
 }
 
-/// What completes an argument's values.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Completion {
-    /// Shoal's records or the repository's branches, looked up as typed.
     Live(Target),
     Fixed(Fixed),
     /// A file's path then free text, such as a line comment's.
@@ -168,7 +152,6 @@ fn then_text(
     )
 }
 
-/// How the argument `id` of the command `name`, below `parent`, completes.
 pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Completion> {
     if let Some(target) = target_of(id, parent, name) {
         return Some(Completion::Live(target));

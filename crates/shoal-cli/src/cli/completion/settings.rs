@@ -1,6 +1,3 @@
-//! The configuration completion reads: configured commands, agents, modes
-//! and the other names config defines, from the typed workspace's layers
-//! when the daemon names them.
 use shoal_protocol::reach::Question;
 use std::{collections::BTreeSet, ffi::OsStr};
 
@@ -37,7 +34,6 @@ pub(super) struct Settings {
     /// The keys `config show` reports: every option, and each named entry
     /// a layer sets.
     pub(super) config_keys: Vec<String>,
-    /// The names of what config defines that an argument names.
     pub(super) names: ConfiguredNames,
 }
 
@@ -50,7 +46,6 @@ pub(super) struct ConfiguredNames {
     pub(super) secrets: Vec<String>,
     pub(super) simulator_profiles: Vec<String>,
     pub(super) demos: Vec<String>,
-    /// The global config's triggers and the target repository's.
     pub(super) triggers: Vec<String>,
 }
 
@@ -92,8 +87,6 @@ impl Typed {
         with_repository_triggers(settings, &global, trigger_layers.as_ref())
     }
 
-    /// The layers of the config completion reads, and those of the
-    /// repository whose triggers run, if any.
     fn read_layers(&self, paths: &CommandPaths) -> Option<(ConfigLayers, Option<ConfigLayers>)> {
         let runtime = (tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -137,7 +130,6 @@ pub(super) fn running_triggers(mut layers: ConfigLayers, contribution: bool) -> 
     layers
 }
 
-/// Whose config completion reads, and the repository whose triggers run.
 #[derive(Debug)]
 pub(super) struct ConfigTargets {
     pub(super) config: ConfigTarget,
@@ -200,7 +192,6 @@ impl Typed {
         })
     }
 
-    /// The repository the command names, as it resolves it.
     pub(super) fn repository_selector(&self) -> anyhow::Result<Option<Selector>> {
         let Some(repository) = self.repository.clone() else {
             return Ok(None);
@@ -305,7 +296,6 @@ pub(super) fn with_repository_triggers(
     settings
 }
 
-/// The global config's triggers and those `repository` resolves.
 fn trigger_names(global: &Config, repository: Option<&Effective>) -> Vec<String> {
     let repository = repository
         .into_iter()
@@ -317,8 +307,6 @@ fn trigger_names(global: &Config, repository: Option<&Effective>) -> Vec<String>
         .collect()
 }
 
-/// The keys of the options `layers` resolve over `global`, none while they
-/// do not resolve.
 fn config_keys(global: &Config, layers: &ConfigLayers) -> Vec<String> {
     let report = Stack::new(global, layers).and_then(|stack| stack.report());
     let entries = report.unwrap_or_default().into_iter();

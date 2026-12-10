@@ -403,8 +403,6 @@ fn effort_completes_the_typed_agents_efforts() {
     assert_eq!(fixed_values(typed, Fixed::Efforts, "m"), ["medium", "max"]);
 }
 
-/// How the argument of the command at `path` that `flag` names completes:
-/// its long flag, or else the ID of a positional argument.
 /// The argument `flag`, by its long name or ID, of the command at `path`.
 fn argument(path: &[&str], flag: &str) -> clap::Arg {
     let mut command = crate::cli::Cli::command();
@@ -606,7 +604,6 @@ fn config_arguments_complete_what_config_defines() {
     }
 }
 
-/// Each candidate's value and description.
 fn shown(candidates: Vec<CompletionCandidate>) -> Vec<(String, Option<String>)> {
     (candidates.into_iter())
         .map(|candidate| {

@@ -1,5 +1,3 @@
-//! The candidates for a target: Shoal's records from this machine's daemon,
-//! and the current repository's branches, each lookup under a short limit.
 use shoal_protocol::reach::Question;
 use std::{ffi::OsStr, future::Future, time::Duration};
 
@@ -101,8 +99,6 @@ impl Typed {
         }
     }
 
-    /// The candidates of `target`, which the spaces this machine lists, or
-    /// the current one, decide.
     async fn space_candidates(
         &self,
         paths: &CommandPaths,
@@ -173,7 +169,6 @@ impl Typed {
         }
     }
 
-    /// The candidates of `target` in `workspace`.
     async fn workspace_candidates(
         &self,
         paths: &CommandPaths,
@@ -191,8 +186,6 @@ impl Typed {
         }
     }
 
-    /// The repository a launch goes in where the command decides it, as
-    /// [`launch_repository`] finds it among `spaces`.
     async fn launched_in(
         &self,
         paths: &CommandPaths,
@@ -203,7 +196,6 @@ impl Typed {
         launch_repository(named, launch, spaces)
     }
 
-    /// The registered repository the command names, when it names one.
     async fn named_repository(&self, paths: &CommandPaths) -> Result<Option<RepositoryId>> {
         let Some(name) = self.repository.clone() else {
             return Ok(None);
@@ -372,7 +364,6 @@ pub(super) fn own_space(
     Some(SpaceSelector::id(&workspace.id))
 }
 
-/// The candidates of `target` among `space`'s records.
 async fn space_records(
     paths: &CommandPaths,
     space: &Space,

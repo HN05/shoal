@@ -1,5 +1,3 @@
-//! What the line typed so far says about the value being completed, such as
-//! the workspace it names and the request its command sends.
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -23,11 +21,8 @@ use shoal_protocol::threads::ThreadNumber;
 
 #[derive(Default)]
 pub(super) struct Typed {
-    /// The environment the completing process inherited.
     pub(super) env: env::Environment,
-    /// How long each lookup of candidates waits.
     pub(super) limit: LookupLimit,
-    /// The shell's current directory.
     pub(super) directory: Option<PathBuf>,
     /// The state directory `--state-dir` names, else the environment.
     pub(super) state: Option<PathBuf>,
@@ -48,7 +43,6 @@ pub(super) struct Typed {
     pub(super) copy: Option<SpaceSelector>,
     /// The space `--parent` names, whose repository a child goes in.
     pub(super) parent: Option<SpaceSelector>,
-    /// The workspace `start --in` starts its agent in.
     pub(super) in_workspace: Option<SpaceSelector>,
     /// The space `files add --from` takes files from, whose files
     /// `--id` names.
@@ -198,21 +192,15 @@ impl Typed {
 const PAIRED: [&str; 4] = ["assignments", "lines", "old_lines", "args"];
 
 impl Typed {
-    /// Whether the word being completed is the second of a pair of the
-    /// argument `id`'s values.
     pub(super) fn completes_second_of_pair(&self, id: &str) -> bool {
         (self.paired_before.get(id)).is_some_and(|before| !before.is_multiple_of(2))
     }
 
-    /// The daemon of the command being completed, reached in the scope it
-    /// inherited.
     pub(super) fn paths(&self) -> anyhow::Result<CommandPaths> {
         let paths = Paths::of_command(&self.env, self.state.clone())?;
         Ok(CommandPaths::new(paths, env::inherited_scope(&self.env)))
     }
 
-    /// Whether the command being completed carries a scope that names its
-    /// own workspace.
     pub(super) fn workspace_scoping(&self) -> Scoping {
         Scoping::of_workspace(&self.env, env::inherited_scope(&self.env).is_some())
     }

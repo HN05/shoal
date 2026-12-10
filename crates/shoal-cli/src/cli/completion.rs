@@ -12,7 +12,6 @@ mod settings;
 mod typed;
 mod values;
 
-/// The command line to complete, for the process that inherited `env`.
 pub fn command(env: env::Environment) -> Command {
     let mut command = crate::cli::Cli::command();
     let words: Vec<_> = std::env::args_os()

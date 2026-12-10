@@ -1,4 +1,3 @@
-//! The members of the hub this machine joined.
 use anyhow::Result;
 use clap_complete::engine::CompletionCandidate;
 use shoal_selectors::Selector;
@@ -7,8 +6,6 @@ use crate::client::connection::CommandPaths;
 use shoal_ids::member_ids::MemberNumber;
 use shoal_protocol::hub::{Member, MemberKind};
 
-/// The hub's members: only its machines where `machines_only`, else its
-/// devices too.
 pub(super) async fn members(
     paths: &CommandPaths,
     machines_only: bool,

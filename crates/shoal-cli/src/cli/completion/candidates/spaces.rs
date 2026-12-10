@@ -1,5 +1,3 @@
-//! Spaces as completion offers them: live ones judged by the typed
-//! command's request, resumable ones and removed ones.
 use shoal_protocol::reach::Question;
 use shoal_selectors::Selector;
 use std::collections::HashMap;
@@ -18,8 +16,6 @@ use shoal_protocol::model::Offer;
 use shoal_protocol::space_names::SpaceName;
 
 impl Typed {
-    /// This machine's workspaces, and for `Target::Spaces` its chats too,
-    /// as the typed command's request judges them.
     pub(super) async fn live_spaces(
         &self,
         paths: &CommandPaths,
@@ -52,8 +48,6 @@ impl Typed {
     }
 }
 
-/// `workspaces`, each described by what resuming it would bring back, and
-/// the stopped chats.
 pub(super) async fn resumable(
     paths: &CommandPaths,
     workspaces: Vec<Workspace>,

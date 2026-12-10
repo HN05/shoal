@@ -1,5 +1,3 @@
-//! What runs for a space's agents and work: queue entries, saved
-//! executions, open sessions, checkpoints and running demos.
 use shoal_protocol::reach::Question;
 use shoal_selectors::Selector;
 use std::collections::HashMap;
@@ -20,7 +18,6 @@ use shoal_protocol::demos::{DemoUse, Running};
 use shoal_protocol::saved::{Saved, SavedSession};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// This machine's queue entries.
 pub(super) async fn queue_entries(paths: &CommandPaths) -> Result<Vec<CompletionCandidate>> {
     let entries = crate::client::queue::entries(paths).await?;
     let spaces = crate::client::spaces::list(paths, Question::Control).await?;
@@ -49,7 +46,6 @@ pub(in crate::cli::completion) fn queue_entry_candidates(
         .collect()
 }
 
-/// The executions `space` saved that `target` offers.
 pub(super) async fn saved_executions(
     paths: &CommandPaths,
     space: &SpaceId,
@@ -69,8 +65,6 @@ pub(in crate::cli::completion) fn offered_executions(mut saved: Saved, target: T
     saved
 }
 
-/// Each stopped agent, last session and stopped command by its execution's
-/// ID, described by its agent, else its command line, and what it is.
 pub(in crate::cli::completion) fn saved_execution_candidates(
     saved: &Saved,
 ) -> Vec<CompletionCandidate> {
@@ -88,7 +82,6 @@ pub(in crate::cli::completion) fn saved_execution_candidates(
     agents.chain(sessions).chain(commands).collect()
 }
 
-/// The sessions open where `space`'s agents run, as attach finds them.
 pub(super) async fn sessions(
     paths: &CommandPaths,
     space: &SpaceId,
@@ -97,8 +90,6 @@ pub(super) async fn sessions(
     Ok(session_candidates(&target.sessions(paths).await?))
 }
 
-/// Each session by its name, described by the agent there and whether
-/// Shoal stopped it or a terminal shows it.
 pub(in crate::cli::completion) fn session_candidates(
     sessions: &[Session],
 ) -> Vec<CompletionCandidate> {
@@ -114,7 +105,6 @@ pub(in crate::cli::completion) fn session_candidates(
         .collect()
 }
 
-/// The checkpoints of `workspace`.
 pub(super) async fn checkpoints(
     paths: &CommandPaths,
     workspace: &SpaceSelector,
@@ -123,8 +113,6 @@ pub(super) async fn checkpoints(
     Ok(checkpoint_candidates(&checkpoints.unwrap_or_default()))
 }
 
-/// Each checkpoint by its number, described by its name, else why it was
-/// taken.
 pub(in crate::cli::completion) fn checkpoint_candidates(
     checkpoints: &[Checkpoint],
 ) -> Vec<CompletionCandidate> {
@@ -139,7 +127,6 @@ pub(in crate::cli::completion) fn checkpoint_candidates(
         .collect()
 }
 
-/// The demos running in `workspace`.
 pub(super) async fn running_demos(
     paths: &CommandPaths,
     workspace: SpaceSelector,
@@ -148,7 +135,6 @@ pub(super) async fn running_demos(
     Ok(demo_candidates(&demos))
 }
 
-/// Each running demo by its name, described by its kind.
 pub(in crate::cli::completion) fn demo_candidates(demos: &[Running]) -> Vec<CompletionCandidate> {
     (demos.iter())
         .map(|demo| {

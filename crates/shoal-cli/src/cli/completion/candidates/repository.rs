@@ -1,5 +1,3 @@
-//! The registered repositories, the branches Shoal kept of them, and the
-//! refs and branch names of the repository the shell is in.
 use std::path::Path;
 
 use anyhow::Result;
@@ -64,7 +62,6 @@ pub(super) fn repository_candidates(
     candidates
 }
 
-/// The branches Shoal kept, only `repository`'s when it names one.
 pub(super) async fn kept_branches(
     paths: &CommandPaths,
     repository: Option<String>,
@@ -73,8 +70,6 @@ pub(super) async fn kept_branches(
     Ok(kept_branch_candidates(&kept))
 }
 
-/// Each kept branch by its name, described by its repository and its last
-/// commit's subject.
 pub(in crate::cli::completion) fn kept_branch_candidates(
     kept: &[KeptBranch],
 ) -> Vec<CompletionCandidate> {

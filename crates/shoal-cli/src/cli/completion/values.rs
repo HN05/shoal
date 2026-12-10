@@ -1,5 +1,3 @@
-//! Values that Shoal's own types and this machine's settings define, which
-//! complete without the daemon.
 use std::{collections::BTreeSet, ffi::OsStr};
 
 use clap_complete::engine::CompletionCandidate;
@@ -15,11 +13,9 @@ use shoal_protocol::{priority::Priority, surfaces::Surface};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Fixed {
     Modes,
-    /// Agents whose programs are installed.
     Agents,
     /// Priority's names, not the numbers it also takes.
     Priorities,
-    /// The reasoning efforts of the typed agent's tool.
     Efforts,
     /// `KEY=VALUE` permission assignments, with `KEY=mode`, which drops a
     /// value given before, where `drops`.
@@ -33,7 +29,6 @@ pub(super) enum Fixed {
     GitProfiles,
     Secrets,
     SimulatorProfiles,
-    /// The demos config defines, which `demo start` starts by name.
     Demos,
     Triggers,
     /// The choices `send --choice` offers, by number, which `--recommend`

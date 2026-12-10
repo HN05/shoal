@@ -1,5 +1,3 @@
-//! Bash's completion adapter: clap's, with a registration that passes the
-//! words readline splits at `COMP_WORDBREAKS`, such as `push=p`, whole.
 use std::{ffi::OsString, io::Write, path::Path};
 
 use clap_complete::env::EnvCompleter;

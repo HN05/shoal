@@ -1,6 +1,3 @@
-//! The records spaces coordinate through: approval requests, threads and
-//! the actions their posts answer, edits, reviews, linked issues,
-//! attached files, and blockers and what new ones name.
 use anyhow::Result;
 use clap_complete::engine::CompletionCandidate;
 use shoal_selectors::Selector;
@@ -21,7 +18,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::surfaces::Surface;
 use shoal_protocol::threads::{ThreadNumber, ThreadState};
 
-/// The pending approval requests the caller reads.
 pub(super) async fn approval_requests(paths: &CommandPaths) -> Result<Vec<CompletionCandidate>> {
     let requests = crate::client::approvals::list(paths, None).await?;
     Ok(requests
@@ -34,7 +30,6 @@ pub(super) async fn approval_requests(paths: &CommandPaths) -> Result<Vec<Comple
         .collect())
 }
 
-/// The open threads the caller takes part in.
 pub(super) async fn threads(paths: &CommandPaths) -> Result<Vec<CompletionCandidate>> {
     let threads = crate::client::threads::list(paths, None, ThreadState::Open)
         .await?
@@ -60,7 +55,6 @@ pub(super) async fn surface_actions(
     Ok(surface.map_or_else(Vec::new, surface_action_candidates))
 }
 
-/// Each action of `surface` by its id, described by its button's label.
 pub(in crate::cli::completion) fn surface_action_candidates(
     surface: &Surface,
 ) -> Vec<CompletionCandidate> {
@@ -83,7 +77,6 @@ pub(super) async fn edits(
     Ok(edit_candidates(&edits))
 }
 
-/// Each edit by its number, described by who made it and where.
 pub(in crate::cli::completion) fn edit_candidates(edits: &[Edit]) -> Vec<CompletionCandidate> {
     (edits.iter())
         .map(|edit| {
@@ -93,13 +86,11 @@ pub(in crate::cli::completion) fn edit_candidates(edits: &[Edit]) -> Vec<Complet
         .collect()
 }
 
-/// The reviews the caller reads that have yet to end.
 pub(super) async fn reviews(paths: &CommandPaths) -> Result<Vec<CompletionCandidate>> {
     let reviews = crate::client::reviews::list(None, None).send(paths).await?;
     Ok(review_candidates(&reviews))
 }
 
-/// Each active review by its ID, described by its workspace and state.
 pub(in crate::cli::completion) fn review_candidates(
     reviews: &[Review],
 ) -> Vec<CompletionCandidate> {
@@ -112,8 +103,6 @@ pub(in crate::cli::completion) fn review_candidates(
         .collect()
 }
 
-/// Each issue `links` names, whatever its relation, by its number,
-/// described by its title when known.
 pub(in crate::cli::completion) fn linked_issue_candidates(
     links: &SpaceLinks,
 ) -> Vec<CompletionCandidate> {
@@ -130,8 +119,6 @@ pub(in crate::cli::completion) fn linked_issue_candidates(
         .collect()
 }
 
-/// The files attached to `space`, by name or, for
-/// [`Target::AttachedFileIds`], by record number.
 pub(super) async fn attached_files(
     paths: &CommandPaths,
     space: SpaceSelector,
@@ -144,7 +131,6 @@ pub(super) async fn attached_files(
     })
 }
 
-/// Each attached file by its name, described by its title when it has one.
 pub(in crate::cli::completion) fn attached_file_candidates(
     files: &[AttachedFile],
 ) -> Vec<CompletionCandidate> {
@@ -155,8 +141,6 @@ pub(in crate::cli::completion) fn attached_file_candidates(
         .collect()
 }
 
-/// Each attached file by its record number, described by its title, else
-/// its name.
 pub(in crate::cli::completion) fn attached_file_id_candidates(
     files: &[AttachedFile],
 ) -> Vec<CompletionCandidate> {
@@ -211,7 +195,6 @@ pub(in crate::cli::completion) fn queued_agent_candidates(
         .collect()
 }
 
-/// The blockers of `space` itself, or of its step `step`.
 pub(super) async fn blockers(
     paths: &CommandPaths,
     space: SpaceSelector,
@@ -224,7 +207,6 @@ pub(super) async fn blockers(
     Ok(blocker_candidates(blockers))
 }
 
-/// The blockers of the space `progress` reports, or of its step `step`.
 pub(in crate::cli::completion) fn blockers_of(
     progress: &Progress,
     step: Option<StepNumber>,
@@ -235,8 +217,6 @@ pub(in crate::cli::completion) fn blockers_of(
     }
 }
 
-/// Each blocker by the space ID or URL that selects it, described by its
-/// name and why it blocks.
 pub(in crate::cli::completion) fn blocker_candidates(
     blockers: &[RecordedBlocker],
 ) -> Vec<CompletionCandidate> {

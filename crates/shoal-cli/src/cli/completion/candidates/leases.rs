@@ -1,5 +1,3 @@
-//! The names of a workspace's leases and of what it may lease: resource
-//! pools and their members, ports, simulators and holds.
 use anyhow::Result;
 use clap_complete::engine::CompletionCandidate;
 
@@ -11,7 +9,6 @@ use shoal_protocol::sim::SimulatorCatalog;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Typed {
-    /// The names `target` asks for of `workspace`'s leases.
     pub(super) async fn lease_names(
         &self,
         paths: &CommandPaths,
@@ -65,7 +62,6 @@ impl Typed {
     }
 }
 
-/// The holds on `space`.
 pub(super) async fn holds(
     paths: &CommandPaths,
     space: &SpaceId,
@@ -74,7 +70,6 @@ pub(super) async fn holds(
     Ok(hold_candidates(&holds))
 }
 
-/// Each hold by its name, described by its reason when it gave one.
 pub(in crate::cli::completion) fn hold_candidates(holds: &[SpaceHold]) -> Vec<CompletionCandidate> {
     (holds.iter())
         .map(|hold| {
@@ -83,8 +78,6 @@ pub(in crate::cli::completion) fn hold_candidates(holds: &[SpaceHold]) -> Vec<Co
         .collect()
 }
 
-/// The installed simulator runtimes, or for `Target::SimulatorDevices`
-/// device types, that `workspace` may lease.
 pub(super) async fn simulator_inventory(
     paths: &CommandPaths,
     workspace: &SpaceId,
@@ -111,7 +104,6 @@ pub(in crate::cli::completion) fn runtime_candidates(
         .collect()
 }
 
-/// Each device type by its identifier, described by its name.
 pub(in crate::cli::completion) fn device_type_candidates(
     catalog: &SimulatorCatalog,
 ) -> Vec<CompletionCandidate> {
