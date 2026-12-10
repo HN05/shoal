@@ -8,14 +8,14 @@ use anyhow::{Result, bail};
 
 use crate::{
     Reviews,
-    attestation::{Attestation, attest, may_carry_over},
-    config::Effective,
+    attestation::{Attestation, attest, attest_series, may_carry_over},
+    config::{Effective, repo::ReviewUnit},
     daemon::Daemon,
     forge::items::reference::ItemRef,
-    git,
+    git::{self, series::SeriesCommit},
     model::Workspace,
     reviews::{Author, Review},
-    store,
+    series, store,
 };
 use shoal_daemon_base::callers::{Caller, Requester};
 
@@ -59,7 +59,9 @@ impl Reviews {
         if !gate.holds(&settings, caller) {
             return Ok(());
         }
-        self.check_reviewed(daemon, workspace, gate, head).await
+        let unit = settings.review.unit;
+        self.ensure_attested(daemon, workspace, gate, (head, unit))
+            .await
     }
 
     /// Refuse unless the reviews of `head`, the commit a command acts on,
@@ -71,62 +73,99 @@ impl Reviews {
         gate: Gate,
         head: &CommitId,
     ) -> Result<()> {
-        let reviews = self.reviews_attesting(daemon, workspace, head).await?;
-        match attest(&reviews) {
-            Attestation::Success(_) => Ok(()),
-            refused => bail!(refusal(refused, gate, head)),
-        }
+        let unit = gate_settings(daemon, workspace, gate).await?.review.unit;
+        self.ensure_attested(daemon, workspace, gate, (head, unit))
+            .await
     }
 
-    /// The reviews of `workspace` that decide what Shoal attests of `head`:
-    /// those of `head`, oldest first, and when none of them decides it, the
-    /// earlier reviews that would attest a series of commits `head` only
-    /// replays, such as after a rebase.
-    async fn reviews_attesting(
+    /// Refuse unless the reviews of `workspace` attest `head`, as a whole or
+    /// under `unit = "commit"` commit by commit, saying what is missing.
+    async fn ensure_attested(
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        head: &CommitId,
-    ) -> Result<Vec<Review>> {
-        let (mut reviews, earlier) = self.reviews_of(workspace, head).await?;
-        if earlier.is_empty() || !matches!(attest(&reviews), Attestation::Unattested { .. }) {
-            return Ok(reviews);
-        }
+        gate: Gate,
+        (head, unit): (&CommitId, ReviewUnit),
+    ) -> Result<()> {
+        let reviews = self.oldest_first(workspace).await?;
         let base = daemon.worktrees().diff_base(&workspace.id).await?;
-        reviews.extend(replayed(&workspace.path, (&base, head), earlier).await?);
-        Ok(reviews)
+        let commits = (&base, head);
+        let whole = whole_attesting(&workspace.path, commits, &reviews).await?;
+        let series = series::by_commit(&workspace.path, commits, unit).await?;
+        match unattested((head, series.as_deref()), &whole, &reviews) {
+            None => Ok(()),
+            Some((attestation, commit)) => bail!(refusal(attestation, gate, commit)),
+        }
     }
 
-    /// The reviews of `workspace` at `head`, oldest first, and those of
-    /// other commits that [`may_carry_over`] to it.
-    async fn reviews_of(
-        &self,
-        workspace: &Workspace,
-        head: &CommitId,
-    ) -> Result<(Vec<Review>, Vec<Review>)> {
-        let (id, at) = (workspace.id.clone(), head.to_owned());
-        let records = self.records.clone();
-        let (reviews, all) = self
-            .store
-            .read(move |db| {
-                let all = store::list(db, &*records, std::slice::from_ref(&id))?;
-                Ok((store::at_commit(db, &*records, &id, &at)?, all))
-            })
+    /// The reviews of `workspace`, oldest first.
+    async fn oldest_first(&self, workspace: &Workspace) -> Result<Vec<Review>> {
+        let (id, records) = (workspace.id.clone(), self.records.clone());
+        let mut reviews = (self.store)
+            .read(move |db| store::list(db, &*records, std::slice::from_ref(&id)))
             .await?;
-        let earlier = (all.into_iter())
-            .filter(|review| may_carry_over(review, head))
-            .collect();
-        Ok((reviews, earlier))
+        reviews.reverse();
+        Ok(reviews)
     }
+}
+
+/// What leaves `head` unattested, with the commit it names: of the commits
+/// of `series` when they are reviewed one by one, the first that `whole`,
+/// the reviews of the change as a whole, and `reviews`, the workspace's,
+/// leave unattested; else what `whole` attests of `head`. None once they
+/// attest it.
+fn unattested<'a>(
+    (head, series): (&'a CommitId, Option<&'a [SeriesCommit]>),
+    whole: &[&'a Review],
+    reviews: &'a [Review],
+) -> Option<(Attestation<'a>, &'a CommitId)> {
+    match series {
+        Some(series) => attest_series(series, whole, reviews)
+            .map(|unattested| (unattested.attestation, &unattested.commit.commit)),
+        None => match attest(whole.iter().copied()) {
+            Attestation::Success(_) => None,
+            unattested => Some((unattested, head)),
+        },
+    }
+}
+
+/// The reviews among `reviews`, oldest first, that decide what Shoal
+/// attests of the change from `base` to `head` as a whole: those of `head`
+/// as a whole, and when none of them decides it, the earlier reviews that
+/// would attest a series of commits `head` only replays, such as after a
+/// rebase, in the repository of `worktree`.
+async fn whole_attesting<'a>(
+    worktree: &Path,
+    (base, head): (&CommitId, &CommitId),
+    reviews: &'a [Review],
+) -> Result<Vec<&'a Review>> {
+    let whole = |review: &&Review| review.part.is_none();
+    let mut attesting: Vec<&Review> = (reviews.iter())
+        .filter(whole)
+        .filter(|review| review.head.as_ref() == Some(head))
+        .collect();
+    let earlier: Vec<&Review> = (reviews.iter())
+        .filter(whole)
+        .filter(|review| may_carry_over(review, head))
+        .collect();
+    let decided = !matches!(
+        attest(attesting.iter().copied()),
+        Attestation::Unattested { .. }
+    );
+    if earlier.is_empty() || decided {
+        return Ok(attesting);
+    }
+    attesting.extend(replayed(worktree, (base, head), earlier).await?);
+    Ok(attesting)
 }
 
 /// Those of `earlier` whose series of commits the series from `base` to
 /// `head` replays change for change, in the repository of `worktree`.
-async fn replayed(
+async fn replayed<'a>(
     worktree: &Path,
     (base, head): (&CommitId, &CommitId),
-    earlier: Vec<Review>,
-) -> Result<Vec<Review>> {
+    earlier: Vec<&'a Review>,
+) -> Result<Vec<&'a Review>> {
     let Some(series) = git::series::patch_ids(worktree, base, head).await? else {
         return Ok(Vec::new());
     };

@@ -21,6 +21,17 @@ pub struct ReviewConfig {
     pub require_for_merge: Option<ReviewRequirement>,
     #[option(default = 3)]
     pub design_check_after: Option<u32>,
+    #[option(default = ReviewUnit::default())]
+    pub unit: Option<ReviewUnit>,
+}
+
+/// What one review covers: a branch's whole change, or one of its commits.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReviewUnit {
+    #[default]
+    Pr,
+    Commit,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]

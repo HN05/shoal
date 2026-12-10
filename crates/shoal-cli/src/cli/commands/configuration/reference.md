@@ -1510,6 +1510,7 @@ require_for_pr = "off"     # A new PR needs a finished, resolved review of HEAD
 require_for_ready = "off"  # `shoal ready` needs one too
 require_for_merge = "off"  # `shoal merge` needs one of what merges, a PR or a branch
 design_check_after = 3     # The review round from which the reviewer is asked about the design; 0 turns it off
+unit = "pr"                # What one review covers: "pr", the whole change, or "commit", each commit
 ```
 
 Each `require_for_` key takes `"off"`; `"agents"`, which holds agents and the

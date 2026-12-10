@@ -26,6 +26,7 @@ mod migrations;
 mod post;
 pub mod request;
 pub mod required;
+mod series;
 #[cfg(test)]
 mod stand_in;
 pub mod store;

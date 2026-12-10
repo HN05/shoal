@@ -167,3 +167,192 @@ fn only_an_uninfluenced_covering_review_of_another_commit_may_carry_over() {
     let without_base = review(3, reviewer(), ReviewState::Finished, (0, 0));
     assert!(!may_carry_over(&without_base, &head));
 }
+
+/// The commit `name` of a series, after `parent`, making the changes
+/// `patch_id`.
+fn series_commit(name: &str, parent: &str, patch_id: &str) -> SeriesCommit {
+    SeriesCommit {
+        commit: name.into(),
+        parent: parent.into(),
+        subject: name.to_owned(),
+        patch_id: patch_id.to_owned(),
+    }
+}
+
+/// Review `id` by the reviewer of the commit `commit` after `parent` on
+/// its own, making the changes `patch_id`, in `state` with `findings`.
+fn of_one(
+    id: i64,
+    (commit, parent, patch_id): (&str, &str, &str),
+    state: ReviewState,
+    findings: (u32, u32),
+) -> Review {
+    Review {
+        head: Some(commit.into()),
+        base: Some(parent.into()),
+        part: Some(CommitPart {
+            series: "s1".into(),
+            lead: ReviewId(1),
+            position: 1,
+            count: 2,
+            subject: commit.to_owned(),
+            patch_id: patch_id.to_owned(),
+        }),
+        ..review(id, reviewer(), state, findings)
+    }
+}
+
+/// The commit of `series` its `reviews` leave unattested, and how.
+fn first_unattested(
+    series: &[SeriesCommit],
+    whole: &[&Review],
+    reviews: &[Review],
+) -> Option<(String, (&'static str, Option<i64>))> {
+    let found = attest_series(series, whole, reviews)?;
+    Some((found.commit.commit.to_string(), id(found.attestation)))
+}
+
+#[test]
+fn a_series_is_attested_once_every_commit_is() {
+    let series = [
+        series_commit("c1", "b", "p1"),
+        series_commit("c2", "c1", "p2"),
+    ];
+    let first = of_one(1, ("c1", "b", "p1"), ReviewState::Finished, (0, 0));
+    let second = of_one(2, ("c2", "c1", "p2"), ReviewState::Pending, (0, 0));
+    let reviews = [first.clone(), second];
+    assert_eq!(
+        first_unattested(&series, &[], &reviews),
+        Some(("c2".to_owned(), ("pending", Some(2))))
+    );
+    let done = of_one(2, ("c2", "c1", "p2"), ReviewState::Finished, (0, 0));
+    assert_eq!(first_unattested(&series, &[], &[first, done]), None);
+}
+
+#[test]
+fn a_commit_s_review_carries_over_to_a_commit_with_its_changes_and_no_other() {
+    let reviews = [
+        of_one(1, ("c1", "b", "p1"), ReviewState::Finished, (0, 0)),
+        of_one(2, ("c2", "c1", "p2"), ReviewState::Finished, (0, 0)),
+    ];
+    // A rebase keeps every commit's changes; a new first commit keeps the
+    // second's.
+    let rebased = [
+        series_commit("r1", "m", "p1"),
+        series_commit("r2", "r1", "p2"),
+    ];
+    assert_eq!(first_unattested(&rebased, &[], &reviews), None);
+    let changed = [
+        series_commit("n1", "m", "p3"),
+        series_commit("n2", "n1", "p2"),
+    ];
+    assert_eq!(
+        first_unattested(&changed, &[], &reviews),
+        Some(("n1".to_owned(), ("unattested", None)))
+    );
+    // An influenced review attests no other commit.
+    let steered = [influenced(reviews[0].clone()), reviews[1].clone()];
+    assert_eq!(
+        first_unattested(&rebased, &[], &steered),
+        Some(("r1".to_owned(), ("unattested", None)))
+    );
+}
+
+#[test]
+fn a_review_of_the_whole_change_counts_for_each_commit_and_its_findings_fail_them() {
+    let series = [
+        series_commit("c1", "b", "p1"),
+        series_commit("a1b2c3d", "c1", "p2"),
+    ];
+    let whole = review(3, reviewer(), ReviewState::Finished, (0, 0));
+    assert_eq!(first_unattested(&series, &[&whole], &[]), None);
+    let open = review(4, reviewer(), ReviewState::Finished, (1, 0));
+    assert_eq!(
+        first_unattested(&series, &[&whole, &open], &[]),
+        Some(("c1".to_owned(), ("failure", Some(4))))
+    );
+    // A review of the last commit on its own covers only that commit.
+    let last = of_one(5, ("a1b2c3d", "c1", "p2"), ReviewState::Finished, (0, 0));
+    assert_eq!(
+        first_unattested(&series, &[], &[last]),
+        Some(("c1".to_owned(), ("unattested", None)))
+    );
+}
+
+/// An earlier review of one commit as a generator gives it: the changes it
+/// saw, 0 to 3, and how it ended.
+#[derive(Debug, Clone, Copy)]
+enum Earlier {
+    Clean,
+    Open,
+    Influenced,
+    Pending,
+    Cancelled,
+}
+
+fn earlier_reviews() -> impl proptest::strategy::Strategy<Value = Vec<(u8, Earlier)>> {
+    use proptest::prelude::*;
+    let ended = prop_oneof![
+        Just(Earlier::Clean),
+        Just(Earlier::Open),
+        Just(Earlier::Influenced),
+        Just(Earlier::Pending),
+        Just(Earlier::Cancelled),
+    ];
+    proptest::collection::vec((0..4u8, ended), 0..8)
+}
+
+/// The review `id` of an earlier commit `old-<id>` that made the changes
+/// `patch`, ending as `ended`.
+fn earlier(id: i64, (patch, ended): (u8, Earlier)) -> Review {
+    let (state, findings) = match ended {
+        Earlier::Clean | Earlier::Influenced => (ReviewState::Finished, (1, 1)),
+        Earlier::Open => (ReviewState::Finished, (1, 0)),
+        Earlier::Pending => (ReviewState::Pending, (0, 0)),
+        Earlier::Cancelled => (ReviewState::Cancelled, (0, 0)),
+    };
+    let commit = format!("old-{id}");
+    let review = of_one(
+        id,
+        (&commit, "old-base", &patch.to_string()),
+        state,
+        findings,
+    );
+    match ended {
+        Earlier::Influenced => influenced(review),
+        _ => review,
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(shoal_core::test_support::properties::config())]
+
+    /// A series of new commits, as after a rebase, is attested by earlier
+    /// reviews exactly where each commit's changes have a finished, resolved
+    /// review nobody but the user influenced; the first commit without one
+    /// is the one named, and nothing else of those reviews decides it.
+    #[test]
+    fn earlier_reviews_attest_exactly_the_commits_whose_changes_they_saw(
+        patches in proptest::collection::vec(0..4u8, 1..6),
+        given in earlier_reviews(),
+    ) {
+        let series: Vec<SeriesCommit> = (patches.iter().enumerate())
+            .map(|(at, patch)| {
+                let parent = if at == 0 { "base".to_owned() } else { format!("new-{}", at - 1) };
+                series_commit(&format!("new-{at}"), &parent, &patch.to_string())
+            })
+            .collect();
+        let reviews: Vec<Review> = (1..).zip(given.iter().copied())
+            .map(|(id, review)| earlier(id, review))
+            .collect();
+        let carried = |patch: &u8| {
+            given.iter().any(|(saw, ended)| saw == patch && matches!(ended, Earlier::Clean))
+        };
+        let expected = patches.iter().position(|patch| !carried(patch));
+        let found = attest_series(&series, &[], &reviews);
+        proptest::prop_assert_eq!(
+            found.map(|found| (found.commit.commit.to_string(), id(found.attestation))),
+            expected.map(|at| (format!("new-{at}"), ("unattested", None)))
+        );
+    }
+}
