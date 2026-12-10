@@ -1,4 +1,3 @@
-//! Rerunning failed and cancelling running CI jobs on a PR's current head.
 pub mod approval;
 pub(crate) mod check_names;
 pub mod checks;
@@ -40,8 +39,6 @@ use shoal_forge_types::{
     raw::HttpMethod,
 };
 
-/// A check on a PR's head under the name the forge shows, and the CI job it
-/// reports when Shoal can act on that job.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Job {
     pub(crate) name: String,
@@ -49,7 +46,6 @@ pub(crate) struct Job {
     pub(crate) location: Option<Location>,
 }
 
-/// A CI job in the repository, by the IDs its forge acts on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Location {
     GitHub {
@@ -59,18 +55,16 @@ pub(crate) enum Location {
     GitLab {
         job: JobId,
     },
-    /// Forgejo links a job by its run's number in the repository and its
-    /// index in the run, neither an API ID.
+    /// Forgejo links a job by its run's number in the repository and its index
+    /// in the run, neither an API ID.
     Forgejo {
         run_number: RunNumber,
         job_index: usize,
     },
 }
 
-/// A request that carries out an action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Operation {
-    /// POST to this endpoint under the repository's.
     Post(String),
     ForgejoRun {
         run_number: RunNumber,
@@ -82,8 +76,6 @@ pub(crate) enum Operation {
     },
 }
 
-/// The repository endpoints to POST to, in order, the checks they reach,
-/// and the jobs they rerun that the forge must then show restarted.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Plan {
     pub endpoints: Vec<String>,
@@ -91,8 +83,6 @@ pub struct Plan {
     pub restarts: Vec<Restart>,
 }
 
-/// A request under the repository's that carries out an operation, and the
-/// job it reruns alone, where the forge must then show that job restarted.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Endpoint {
     pub(crate) path: String,
@@ -108,18 +98,14 @@ impl Endpoint {
     }
 }
 
-/// A job a rerun reached, in the run numbered `run`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Restart {
     pub(crate) run: RunNumber,
     pub(crate) job: Rerun,
 }
 
-/// Planning and posting actions on a PR's CI jobs.
 #[shoal_forge_derive::extension(pub CiRequests, pub(crate) CiSteps)]
 impl ForgeRepo {
-    /// What applying `action` to the named checks on the open PR's head, or to
-    /// every CI job it applies to, sends and reaches.
     pub async fn plan_ci(
         &self,
         account: &Account,
@@ -148,8 +134,6 @@ impl ForgeRepo {
         })
     }
 
-    /// POST to each endpoint in order, stopping at the first failure, and
-    /// return how many succeeded with the outcome.
     pub async fn post_ci(&self, account: &Account, endpoints: &[String]) -> (usize, Result<()>) {
         for (sent, endpoint) in endpoints.iter().enumerate() {
             let request = Request::new(HttpMethod::Post, self.repo_endpoint(endpoint), None);
@@ -160,9 +144,8 @@ impl ForgeRepo {
         (endpoints.len(), Ok(()))
     }
 
-    /// Refuse when the forge shows a job of `restarts` still stopped at the
-    /// attempt its rerun reached: it accepted the rerun but did not restart
-    /// the job.
+    /// A forge may accept a rerun but not restart the job, which then shows
+    /// still stopped at the attempt its rerun reached.
     pub async fn ensure_restarts(&self, account: &Account, restarts: &[Restart]) -> Result<()> {
         let mut runs = Vec::new();
         for restart in restarts {
@@ -181,7 +164,6 @@ impl ForgeRepo {
         Ok(())
     }
 
-    /// Each check's latest attempt on `head`, with the job it links.
     async fn ci_jobs(&self, account: &Account, head: &str) -> Result<Vec<Job>> {
         let checks = self.kind().ci_checks(self, account, head).await?;
         Ok(checks
@@ -194,7 +176,6 @@ impl ForgeRepo {
             .collect())
     }
 
-    /// The CI job a check's web URL links in this repository, if any.
     fn locate(&self, target: &str) -> Option<Location> {
         self.kind().locate_job(self, target)
     }
@@ -214,9 +195,6 @@ impl ForgeRepo {
     }
 }
 
-/// The jobs `action` applies to: those of the checks `names` select, as
-/// `backend` matches each, at least one per name, or every CI job it
-/// applies to. Other providers' checks have no job Shoal can act on.
 fn select(
     backend: &impl Checks,
     jobs: &[Job],
@@ -239,7 +217,6 @@ fn select(
     let mut checks = Vec::new();
     for name in names {
         let check = select_check(backend, jobs.iter().map(|job| job.name.as_str()), name)?;
-        // A check named twice, or by two forms, is selected once.
         push_new(&mut checks, check);
     }
     let mut selected = Vec::new();
@@ -256,9 +233,6 @@ fn select(
     Ok(selected)
 }
 
-/// The operations that apply `action` to `selected` jobs among all of the
-/// head's `jobs`, as `backend` plans each, and the checks they reach; jobs
-/// that share an operation share it once.
 fn operations(
     backend: &impl Checks,
     jobs: &[Job],
@@ -277,18 +251,14 @@ fn operations(
     Ok((operations, checks))
 }
 
-/// Jobs of one run share its cancellation or rerun.
 pub(crate) fn push_new<T: PartialEq>(items: &mut Vec<T>, item: T) {
     if !items.contains(&item) {
         items.push(item);
     }
 }
 
-/// A check's name, state and web URL.
 pub(crate) type CiCheck = (String, JobState, String);
 
-/// A check from the fields of a forge's check or status that hold its name
-/// and web URL.
 pub(crate) fn check(value: &Value, name: &str, state: JobState, target: &str) -> Result<CiCheck> {
     let name = value[name]
         .as_str()

@@ -71,7 +71,6 @@ fn each_forge_acts_on_a_run_its_own_way() -> Result<()> {
         endpoint(forgejo, CiAction::Cancel, false)?,
         "actions/runs/9/cancel"
     );
-    // A job reruns alone, never with the run's other failed jobs.
     let job = |remote: &str| -> Result<String> {
         ForgeRepo::parse(remote)?
             .kind()
@@ -110,7 +109,6 @@ fn runs_read_their_branch_workflow_commit_and_state_from_the_forge() -> Result<(
             finish: None,
         }
     );
-    // A tag pipeline ran on no branch.
     let tag = read(
         "https://gitlab.com/team/repo",
         json!({"id": 12, "web_url": "https://gitlab.com/team/repo/-/pipelines/12",
@@ -162,8 +160,8 @@ fn runs_name_the_pr_of_their_repository_they_ran_for() -> Result<()> {
         let run = repo.kind().run(&repo, RunNumber::new(12), &value)?;
         Ok(run.pull.map(PullNumber::get))
     };
-    // Forgejo names a PR run's branch as the PR, and its PR only in the
-    // event's payload.
+    // Forgejo names a PR run's branch as the PR, and its PR only in the event's
+    // payload.
     let forgejo = |event: &str, payload: Value| {
         json!({"workflow_runs": [{"id": 9331, "index_in_repo": 12, "prettyref": "#8",
             "event": event, "event_payload": payload.to_string(), "status": "running"}]})
@@ -214,8 +212,6 @@ async fn forgejo_reruns_each_failed_job_once_skipping_those_a_rerun_restarted() 
 
     use crate::test_support::{Server, agent_on, repo_on};
     use shoal_forge_types::backends::ForgeKind;
-    // `deploy` needs `test`, so rerunning `test` blocks it again; `lint`
-    // was cancelled.
     let statuses = Arc::new(Mutex::new(vec![
         ("build", "success"),
         ("test", "failure"),
@@ -265,7 +261,6 @@ async fn forgejo_reruns_each_failed_job_once_skipping_those_a_rerun_restarted() 
         ]
     );
 
-    // A run whose reruns still run has not finished.
     let rerun = forgejo
         .act_on_run(&account, &run(9), CiAction::Rerun, true)
         .await;
@@ -320,13 +315,10 @@ fn failed_jobs_rerun_only_once_the_run_finished_on_its_prs_head() {
     };
     assert!(ensure_failed_rerun(&unfinished, &stopped, Some(&head)).is_err());
 
-    // Shoal's runner cancels the jobs of a run its PR's head moved past.
     let error = ensure_failed_rerun(&pull_run("def"), &stopped, Some(&head))
         .unwrap_err()
         .to_string();
     assert!(error.contains("older head"), "{error}");
-    // A pull_request_target run ran on the base branch's commit, and checks
-    // the PR's head all the same.
     let target = Run {
         commit: Some("base".into()),
         ..pull_run("abc")
@@ -367,7 +359,6 @@ fn a_rerun_job_still_stopped_at_its_attempt_was_not_restarted() {
 async fn forgejo_fails_a_job_rerun_it_accepts_but_leaves_cancelled() -> Result<()> {
     use crate::test_support::{agent_on, repo_on};
     use shoal_forge_types::backends::ForgeKind;
-    // The stand-in accepts every POST and changes no job.
     let server = forgejo_run(
         "cancelled",
         vec![("gate", "success"), ("rust", "cancelled")],
@@ -437,8 +428,6 @@ fn only_a_run_the_forge_reports_successful_passes() -> Result<()> {
     Ok(())
 }
 
-/// A Forgejo server whose run 12 is in `run`, with the jobs `jobs` of
-/// names and statuses, numbered from 1, that records what it is asked.
 fn forgejo_run(
     run: &'static str,
     jobs: Vec<(&'static str, &'static str)>,
@@ -463,7 +452,6 @@ fn forgejo_run(
     })
 }
 
-/// The POST requests `server` received.
 fn posts(server: &crate::test_support::Server) -> Vec<String> {
     (server.received().into_iter())
         .map(|request| request.line)
@@ -498,7 +486,6 @@ async fn a_stopped_job_reruns_alone_once_its_run_finished() -> Result<()> {
         ["POST /api/v1/repos/team/repo/actions/jobs/2/rerun"]
     );
     assert_eq!(rerun(&finished, 3).await?, JobRerun::Settled);
-    // A later attempt of the job has an ID of its own.
     assert_eq!(rerun(&finished, 9).await?, JobRerun::Settled);
     assert_eq!(posts(&finished).len(), 1);
     Ok(())

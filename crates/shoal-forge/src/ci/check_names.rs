@@ -1,13 +1,7 @@
-//! Which check on a PR's head a name given on the command line selects: its
-//! full name, or a short form the forge's decorations leave out.
 use anyhow::{Result, bail};
 
 use crate::ci::{checks::Checks, push_new};
 
-/// The full name of the check among `names` that `wanted` selects: the one
-/// of that exact name, else the one check `backend` gives `wanted` as a
-/// short form of. A short form of several checks, or of none, is refused
-/// with the names a caller can give instead.
 pub(crate) fn select_check<'a>(
     backend: &impl Checks,
     names: impl IntoIterator<Item = &'a str>,

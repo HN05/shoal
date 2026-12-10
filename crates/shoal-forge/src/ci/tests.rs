@@ -82,7 +82,6 @@ fn github_reruns_several_failed_jobs_of_a_run_together() {
     assert_eq!(checks, ["rust"]);
     let (planned, _) = operations(&GitHub, &jobs, &jobs[4..5], CiAction::Cancel).unwrap();
     assert_eq!(planned, [post("actions/runs/3/cancel")]);
-    // A run with a running or waiting job refuses reruns until it finishes.
     assert!(operations(&GitHub, &jobs, &jobs[5..], CiAction::Rerun).is_err());
     let waiting = [
         job("test", JobState::Waiting, github(3, 31)),
@@ -123,7 +122,6 @@ fn forgejo_reruns_one_failed_job_alone_and_several_of_a_run_with_the_run() {
         ]
     );
     assert_eq!(checks, ["rust", "docs", "lint", "fmt"]);
-    // A job reruns while others of its run still run, but a run does not.
     let (planned, checks) = operations(&Forgejo, &jobs, &jobs[5..6], CiAction::Rerun).unwrap();
     assert_eq!(planned, [rerun_job(RunNumber::new(3), 1)]);
     assert_eq!(checks, ["build"]);
@@ -193,7 +191,6 @@ async fn a_check_rerun_forgejo_accepts_but_leaves_at_its_attempt_fails() {
     use crate::test_support::{Server, agent_on, repo_on};
     use serde_json::json;
     use shoal_forge_types::backends::ForgeKind;
-    // Run 12's `rust` job is cancelled at attempt 2.
     let server = Server::start(|request| {
         let body = if request.line.contains("/runs/9331/jobs") {
             json!([{"id": 2, "name": "rust", "run_id": 9331, "status": "cancelled",
@@ -221,7 +218,6 @@ async fn a_check_rerun_forgejo_accepts_but_leaves_at_its_attempt_fails() {
         error.contains("rerun of rust but did not restart"),
         "{error}"
     );
-    // A later attempt that stopped again did restart.
     assert!(
         forgejo
             .ensure_restarts(&account, &[restart(1)])

@@ -40,7 +40,6 @@ async fn waiting_jobs_come_oldest_first_and_registration_round_trips() -> Result
     let runner = forgejo.register_runner(&account, "shoal-host").await?;
     assert_eq!(runner.map(|runner| runner.uuid).as_deref(), Some("u"));
     forgejo.delete_runner(&account, RunnerId::new(5)).await?;
-    // A runner deleted on the forge already counts as deleted.
     forgejo.delete_runner(&account, RunnerId::new(6)).await?;
     assert_eq!(
         lines(&server).last().map(String::as_str),

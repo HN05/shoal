@@ -1,4 +1,3 @@
-//! Starting a CI workflow run on a branch.
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, ensure};
@@ -14,18 +13,13 @@ use crate::{
 };
 use shoal_forge_types::{ForgeRepo, capability::Capability, ci::run::StartedRun};
 
-/// A workflow run to start.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewRun {
-    /// The workflow's file name or ID, or the custom pipeline's name; a forge
-    /// that runs one pipeline per branch takes none.
     pub workflow: Option<String>,
     pub branch: String,
     pub inputs: BTreeMap<String, String>,
 }
 
-/// Refuse a workflow, or a workflow URL, or a branch no forge runs, before
-/// any lookup.
 pub fn validate_run(workflow: Option<&str>, branch: Option<&str>) -> Result<()> {
     if let Some(branch) = branch {
         ensure!(!branch.trim().is_empty(), "branch must be nonempty");
@@ -40,7 +34,6 @@ pub fn validate_run(workflow: Option<&str>, branch: Option<&str>) -> Result<()> 
 }
 
 impl NewRun {
-    /// Refuse a run no forge starts, before any request.
     pub fn validate(&self) -> Result<()> {
         validate_run(self.workflow.as_deref(), Some(&self.branch))?;
         ensure!(
@@ -50,8 +43,6 @@ impl NewRun {
         Ok(())
     }
 
-    /// The workflow a forge that dispatches workflow files runs, as one
-    /// segment of its endpoint.
     pub(crate) fn workflow_file(&self, backend: &(impl Backend + ?Sized)) -> Result<&str> {
         let workflow = self.workflow.as_deref().with_context(|| {
             format!(
@@ -63,7 +54,6 @@ impl NewRun {
     }
 }
 
-/// `workflow`, a workflow file name or ID, as one segment of an endpoint.
 pub(crate) fn workflow_segment(workflow: &str) -> Result<&str> {
     ensure!(
         !matches!(workflow, "." | "..")
@@ -75,10 +65,8 @@ pub(crate) fn workflow_segment(workflow: &str) -> Result<&str> {
     Ok(workflow)
 }
 
-/// Starting workflow runs.
 #[shoal_forge_derive::extension(pub RunRequests)]
 impl ForgeRepo {
-    /// Start `run` and return it with the URL the forge reports.
     pub async fn start_run(&self, account: &Account, run: &NewRun) -> Result<StartedRun> {
         self.require(Capability::StartRuns)?;
         run.validate()?;
