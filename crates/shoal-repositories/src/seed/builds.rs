@@ -518,7 +518,7 @@ async fn measured_build(
         estimate: None,
         pauses: Vec::new(),
         stop: None,
-        curve: Default::default(),
+        curve: memory.curve(),
     };
     admission.ran(run).await;
     built

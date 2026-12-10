@@ -14,11 +14,15 @@ use rustix::{
     process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid},
 };
 use shoal_core::{env::Environment, paths::Paths, process::usage::tree_usage};
+use shoal_curves::{CpuCounter, Curve, READ_STEP, Reading, Recording};
 use shoal_daemon_base::log;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::os::unix::process::ExitStatusExt as _;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use tokio::{process::Command, sync::watch};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, AtomicU64, Ordering},
+};
+use tokio::{process::Command, sync::watch, time::Instant};
 
 use super::{
     build::{Build, Previous, Step, Toolchains},
@@ -45,10 +49,13 @@ impl fmt::Display for SeedStopped {
 impl std::error::Error for SeedStopped {}
 
 /// What a running seed build holds, which its admission hears, and the
-/// most it held.
+/// most it held, with its memory and CPU over time.
 pub(super) struct BuildMemory<'a> {
     admission: &'a dyn SeedAdmission,
     peak: AtomicU64,
+    /// When the build started, from which its curve's steps count.
+    started: Instant,
+    curve: Mutex<Recording>,
     /// A step ended other than by itself: a signal, its deadline, a cancel
     /// or protection's stop.
     cut_short: AtomicBool,
@@ -61,6 +68,8 @@ impl<'a> BuildMemory<'a> {
         Self {
             admission,
             peak: AtomicU64::new(0),
+            started: Instant::now(),
+            curve: Mutex::new(Recording::new(READ_STEP)),
             cut_short: AtomicBool::new(false),
             oom_killed: AtomicBool::new(false),
         }
@@ -69,6 +78,11 @@ impl<'a> BuildMemory<'a> {
     /// The most the build held.
     pub(super) fn peak(&self) -> u64 {
         self.peak.load(Ordering::Relaxed)
+    }
+
+    /// The build's memory and CPU over time.
+    pub(super) fn curve(&self) -> Curve {
+        self.curve.lock().expect("curve reads do not panic").curve()
     }
 
     /// Whether a step ended other than by itself.
@@ -94,16 +108,23 @@ impl<'a> BuildMemory<'a> {
         }
     }
 
-    /// Read what the step `pid` and the processes below it hold, every
-    /// [`SAMPLE_INTERVAL`] until dropped.
+    /// Read what the step `pid` and the processes below it hold and used,
+    /// every [`SAMPLE_INTERVAL`] until dropped.
     async fn follow(&self, pid: u32) -> ! {
         let mut interval = tokio::time::interval(SAMPLE_INTERVAL);
+        let mut cpu = CpuCounter::default();
         loop {
             interval.tick().await;
-            let read = tokio::task::spawn_blocking(move || tree_usage(pid).map(|usage| usage.memory)).await;
-            if let Ok(Ok(memory)) = read {
-                self.peak.fetch_max(memory, Ordering::Relaxed);
-                self.admission.using(memory);
+            let read = tokio::task::spawn_blocking(move || tree_usage(pid)).await;
+            if let Ok(Ok(usage)) = read {
+                self.peak.fetch_max(usage.memory, Ordering::Relaxed);
+                self.admission.using(usage.memory);
+                let reading = Reading {
+                    at: self.started.elapsed(),
+                    memory: usage.memory,
+                    cpu: Some(cpu.used(usage.cpu)),
+                };
+                (self.curve.lock().expect("curve reads do not panic")).record(reading);
             }
         }
     }

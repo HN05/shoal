@@ -323,6 +323,7 @@ dependencies = []
 [shoal-repositories]
 dependencies = [
     "shoal-core",
+    "shoal-curves",
     "shoal-daemon-base",
     "shoal-forge",
     "shoal-forge-types",
