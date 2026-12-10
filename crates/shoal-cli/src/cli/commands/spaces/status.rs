@@ -14,7 +14,7 @@ use crate::forge::items::{
 };
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::status::{SpaceDetail, SpaceStatus, StatusAnswer};
-use shoal_selectors::{Kind, Position, Query, Selector};
+use shoal_selectors::{Kind, Position, Query, Selector, Set};
 
 use self::render::render_status;
 use crate::client::{output::status::StatusView, transcripts};
@@ -38,11 +38,9 @@ pub(in crate::cli::commands) async fn status(
     item: Option<String>,
     page: &PageArgs,
 ) -> Result<i32> {
-    if let (Some(Query::Set(set)), None) = (
-        space.as_deref().map(Query::parse).and_then(Result::ok),
-        &item,
-    ) {
-        members::show(ctx, set, page).await?;
+    if let (Some(set), None) = (set_of(space.as_deref())?, &item) {
+        let context = space_here(ctx).await?;
+        members::show(ctx, set, context, page).await?;
         return Ok(0);
     }
     let Some(target) = status_target(space.as_deref(), item)? else {
@@ -81,6 +79,19 @@ async fn show_found(ctx: &CommandContext<StatusArgs>, target: SpaceTarget) -> Re
             outln!("{line}");
         }
     })
+}
+
+/// The set `text` names, refused with why when it has a set's shape, a
+/// filter or a step, but names none; none for other text.
+fn set_of(text: Option<&str>) -> Result<Option<Set>> {
+    let Some(text) = text else {
+        return Ok(None);
+    };
+    match Query::parse(text) {
+        Ok(Query::Set(set)) => Ok(Some(set)),
+        Err(refusal) if text.contains([':', '/']) => Err(refusal.into()),
+        _ => Ok(None),
+    }
 }
 
 /// None outside every space, or without a daemon. A daemon whose request slots
@@ -187,3 +198,6 @@ fn status_target(first: Option<&str>, item: Option<String>) -> Result<Option<Spa
     let input = ItemInput::Number(item.number);
     Ok(Some(SpaceTarget::Item { kind, input }))
 }
+
+#[cfg(test)]
+mod tests;

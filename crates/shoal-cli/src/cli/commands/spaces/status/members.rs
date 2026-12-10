@@ -1,18 +1,20 @@
 use anyhow::Result;
 use shoal_protocol::entities::{Entity, Members};
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{Query, Set};
 
 use crate::cli::{args::PageArgs, args::space::StatusArgs, context::CommandContext};
 
-/// One line per member of the page `page` of `set`, and where the next page
-/// starts.
+/// One line per member of the page `page` of `set`, which takes an owner
+/// it leaves out from the space `context`, and where the next page starts.
 pub(super) async fn show(
     ctx: &CommandContext<StatusArgs>,
     set: Set,
+    context: Option<SpaceSelector>,
     page: &PageArgs,
 ) -> Result<()> {
     let query = vec![Query::Set(set)];
-    let members = crate::client::spaces::resolve_set(&ctx.paths, query, None, page.page());
+    let members = crate::client::spaces::resolve_set(&ctx.paths, query, context, page.page());
     ctx.show(members.await?, |members| {
         for line in lines(members) {
             outln!("{line}");
