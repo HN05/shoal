@@ -59,7 +59,7 @@ impl FakeAgent {
 /// What a client asked of its updates.
 #[derive(Debug, PartialEq)]
 enum Call {
-    AwaitDue(bool),
+    AwaitDue,
     Take { during_turn: bool },
     Acknowledged(&'static str),
 }
@@ -74,11 +74,11 @@ struct FakeUpdates {
 }
 
 impl Source for FakeUpdates {
-    fn await_due(&self, due: bool) -> BoxFuture<'_, ()> {
-        let _ = self.calls.send(Call::AwaitDue(due));
+    fn await_due(&self) -> BoxFuture<'_, ()> {
+        let _ = self.calls.send(Call::AwaitDue);
         let left = !self.waiting.lock().unwrap().is_empty();
         Box::pin(async move {
-            if due && !left {
+            if !left {
                 std::future::pending::<()>().await;
             }
         })
@@ -110,6 +110,20 @@ fn client(
     UnboundedReceiver<(Report, std::time::SystemTime)>,
     UnboundedReceiver<Call>,
 ) {
+    client_opened_with(directory, Some("Go"), waiting)
+}
+
+/// A client as [`client`] makes it, whose first prompt is `prompt`.
+fn client_opened_with(
+    directory: &tempfile::TempDir,
+    prompt: Option<&str>,
+    waiting: Vec<Option<&'static str>>,
+) -> (
+    Client,
+    FakeAgent,
+    UnboundedReceiver<(Report, std::time::SystemTime)>,
+    UnboundedReceiver<Call>,
+) {
     let (to_agent, agent_reads) = tokio::io::duplex(1 << 16);
     let (agent_writes, from_agent) = tokio::io::duplex(1 << 16);
     let opening = Opening {
@@ -117,7 +131,7 @@ fn client(
         directories: Vec::new(),
         mcp_servers: Vec::new(),
         instructions: String::new(),
-        prompt: Some("Go".into()),
+        prompt: prompt.map(str::to_owned),
     };
     let (reports, received) = Reports::to_test();
     let (calls, asked) = tokio::sync::mpsc::unbounded_channel();
@@ -226,13 +240,13 @@ async fn updates_that_wait_during_a_turn_go_as_the_next_prompt_once_it_ends() {
     let next = agent.read().await.expect("the client sent no prompt");
     assert_eq!(prompt_text(&next), comment);
     let expected = [
-        Call::AwaitDue(true),
+        Call::AwaitDue,
         Call::Take { during_turn: false },
         Call::Acknowledged(comment),
     ];
     assert_eq!(calls(&mut asked, 3).await, expected);
     end_turn(&mut agent, &next).await;
-    assert_eq!(calls(&mut asked, 1).await, [Call::AwaitDue(true)]);
+    assert_eq!(calls(&mut asked, 1).await, [Call::AwaitDue]);
 
     client.end().await;
     // The take recorded the woken turn's start, so the wrapper reports
@@ -245,8 +259,9 @@ async fn updates_that_wait_during_a_turn_go_as_the_next_prompt_once_it_ends() {
     assert_eq!(made(&mut reports), expected);
 }
 
-#[tokio::test]
-async fn a_wake_with_nothing_to_take_waits_until_the_next_one() {
+// The paused clock passes the wait after the wake that finds nothing.
+#[tokio::test(start_paused = true)]
+async fn a_wake_with_nothing_to_take_looks_again() {
     let directory = tempfile::tempdir().unwrap();
     let (client, mut agent, _reports, mut asked) = client(&directory, vec![None, Some("Later")]);
     let first = agent.take_first_prompt().await;
@@ -255,14 +270,33 @@ async fn a_wake_with_nothing_to_take_waits_until_the_next_one() {
     let next = agent.read().await.expect("the client sent no prompt");
     assert_eq!(prompt_text(&next), "Later");
     let expected = [
-        Call::AwaitDue(true),
+        Call::AwaitDue,
         Call::Take { during_turn: false },
-        Call::AwaitDue(false),
-        Call::AwaitDue(true),
+        Call::AwaitDue,
         Call::Take { during_turn: false },
     ];
-    assert_eq!(calls(&mut asked, 5).await, expected);
+    assert_eq!(calls(&mut asked, 4).await, expected);
     end_turn(&mut agent, &next).await;
     turn_is(&client, false).await;
     client.end().await;
+}
+
+#[tokio::test]
+async fn a_session_without_a_first_prompt_idles_until_its_updates_start_a_turn() {
+    let directory = tempfile::tempdir().unwrap();
+    let (client, mut agent, mut reports, _asked) =
+        client_opened_with(&directory, None, vec![Some("A message")]);
+    let capabilities = json!({"protocolVersion": 1, "agentCapabilities": {}});
+    agent.answer("initialize", capabilities).await;
+    agent
+        .answer("session/new", json!({"sessionId": "s1"}))
+        .await;
+
+    let prompt = agent.read().await.expect("the client sent no prompt");
+    assert_eq!(prompt_text(&prompt), "A message");
+    end_turn(&mut agent, &prompt).await;
+    turn_is(&client, false).await;
+    client.end().await;
+    let expected = [Report::State(AgentState::Idle), Report::TurnEnded(None)];
+    assert_eq!(made(&mut reports), expected);
 }

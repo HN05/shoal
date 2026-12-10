@@ -828,8 +828,10 @@ issues and PRs. Each prompt holds what a
 The wrapper sends them once the agent is idle with updates, as a
 [wake prompt](alerts.md#wake-prompts) would wake it. ACP v1 takes one prompt at
 a time, so updates that arrive during a turn wait for its end, and the next
-prompt holds all of them. A prompt replaces a running watch in the space, as a
-hook's delivery does. A stop of the agent that came first leaves the updates
+prompt holds all of them. A wake that finds nothing to send, as when a new
+alert starts the space's alerts [settling](alerts.md#settle-alerts) again, looks again after a
+second, doubling up to 30 seconds. A prompt replaces a running watch in the
+space, as a hook's delivery does. A stop of the agent that came first leaves the updates
 unread for its restore. The agent's instructions say that updates arrive as
 messages, so it runs no `shoal watch pr`.
 
@@ -842,7 +844,7 @@ The wrapper reports the agent's [state](#agent-state):
 - `waiting`, shown as `needs input`, while a permission request or an
   elicitation waits for its answer;
 - `idle` once the agent answers the prompt, with the agent's message as the
-  turn's final message.
+  turn's final message, or once its session starts without a first prompt.
 
 The session's ID is the agent's session. Each `plan` update sets the space's
 [progress](progress.md) steps.

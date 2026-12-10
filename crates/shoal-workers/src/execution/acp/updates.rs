@@ -18,9 +18,8 @@ pub(super) struct Delivery {
 
 /// Where the agent's updates come from.
 pub(super) trait Source: Send + Sync {
-    /// Return once whether the agent is idle with updates due matches
-    /// `due`.
-    fn await_due(&self, due: bool) -> BoxFuture<'_, ()>;
+    /// Return once the agent is idle with updates due.
+    fn await_due(&self) -> BoxFuture<'_, ()>;
 
     /// The waiting updates, with the turn they start recorded; none when
     /// none wait, or when a stop of the agent came first, which leaves them
@@ -78,9 +77,9 @@ impl FromDaemon {
 }
 
 impl Source for FromDaemon {
-    fn await_due(&self, due: bool) -> BoxFuture<'_, ()> {
+    fn await_due(&self) -> BoxFuture<'_, ()> {
         let (paths, space) = (&self.paths, &self.space);
-        Box::pin(crate::execution::wake::await_wake(paths, space, due, None))
+        Box::pin(crate::execution::wake::await_wake(paths, space, true, None))
     }
 
     fn take(&self) -> BoxFuture<'_, Option<Delivery>> {

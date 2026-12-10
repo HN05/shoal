@@ -120,3 +120,12 @@ fn permission_without_an_allow_once_option_is_cancelled() {
     };
     assert_eq!(permission(&request), PermissionAnswer::Cancelled);
 }
+
+#[test]
+fn wakes_that_find_nothing_back_off_up_to_half_a_minute() {
+    let delays: Vec<u64> = (0..7)
+        .map(|earlier| empty_wake_delay(earlier).as_secs())
+        .collect();
+    assert_eq!(delays, [1, 2, 4, 8, 16, 30, 30]);
+    assert_eq!(empty_wake_delay(u32::MAX).as_secs(), 30);
+}

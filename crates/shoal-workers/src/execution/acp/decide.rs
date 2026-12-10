@@ -1,5 +1,7 @@
 //! What the wrapper does with what an ACP agent's session sends: pure
 //! decisions over its messages.
+use std::time::Duration;
+
 use shoal_acp::{
     Permission, PermissionAnswer, PermissionKind, PlanStep, StepStatus, StopReason, TurnError,
 };
@@ -20,6 +22,15 @@ pub(super) fn first_prompt(
         .filter(|part| !part.is_empty())
         .collect();
     (!parts.is_empty()).then(|| parts.join("\n\n"))
+}
+
+/// How long the wrapper waits before it looks for updates again after
+/// `earlier` wakes in a row found none to take: a second at first, doubling
+/// up to half a minute, so a wake that stays due does not spin.
+pub(super) fn empty_wake_delay(earlier: u32) -> Duration {
+    const FIRST: Duration = Duration::from_secs(1);
+    const MAX: Duration = Duration::from_secs(30);
+    FIRST.saturating_mul(2u32.saturating_pow(earlier)).min(MAX)
 }
 
 /// The final message of a turn in which the agent said `message`, as the

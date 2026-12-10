@@ -173,8 +173,10 @@ impl Serving {
             opening.prompt.as_deref(),
             started.took_instructions,
         );
-        if let Some(prompt) = prompt {
-            self.start_turn(&session, prompt).await;
+        match prompt {
+            Some(prompt) => self.start_turn(&session, prompt).await,
+            // The agent waits for its first turn, which its updates start.
+            None => self.reports.send(Report::State(AgentState::Idle)),
         }
         self.deliver_updates(&session).await;
     }
@@ -183,13 +185,17 @@ impl Serving {
     /// the agent goes. ACP v1 takes one prompt at a time, so updates that
     /// arrive during a turn wait for its end and go in the next prompt.
     async fn deliver_updates(&self, session: &shoal_acp::Session) {
+        let mut empty_wakes = 0;
         loop {
-            self.updates.await_due(true).await;
+            self.updates.await_due().await;
             let Some(delivery) = self.updates.take().await else {
-                // Prompt once per idle stretch, as a wake prompt does.
-                self.updates.await_due(false).await;
+                // A wake can find nothing to take, as when a new alert
+                // starts its messages settling again. Look again later.
+                tokio::time::sleep(decide::empty_wake_delay(empty_wakes)).await;
+                empty_wakes = empty_wakes.saturating_add(1);
                 continue;
             };
+            empty_wakes = 0;
             // The join polls the turn first, which sends the prompt before
             // the updates count as delivered.
             tokio::join!(self.turn(session, delivery.prompt), delivery.acknowledge);
