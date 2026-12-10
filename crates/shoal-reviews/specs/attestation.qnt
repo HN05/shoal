@@ -43,7 +43,14 @@ module attestation {
   // A finding's proposal to settle it, the post that asks its reviewer.
   type Proposal = NoProposal | Proposed({ post: int, outcome: Outcome })
 
-  type Finding = { review: int, blocker: bool, resolution: Resolution, proposal: Proposal }
+  // `reopenedBy`: the later reviews that reopened it, which count it too.
+  type Finding = {
+    review: int,
+    blocker: bool,
+    resolution: Resolution,
+    proposal: Proposal,
+    reopenedBy: Set[int],
+  }
 
   // What a request does, as `plan` decides it.
   type Plan = Start | Wake(str) | Reviewing(int)
@@ -51,8 +58,11 @@ module attestation {
   // Where the one request that holds the claim of the work stands.
   type Request = Idle | Planned({ plan: Plan, commit: str }) | Recorded(int)
 
-  // One influence on a reviewer, and the reviews it touched.
-  type Influence = { reviewer: str, touched: Set[int] }
+  // One influence on a reviewer, and the reviews it touched. A copy
+  // (`copy_into`) names the influence it copies, NONE for none.
+  type Influence = { reviewer: str, touched: Set[int], copyOf: int }
+
+  pure val NONE = -1
 
   type State = {
     // The workspace's committed HEAD.
@@ -64,6 +74,8 @@ module attestation {
     request: Request,
     // The reviews the reviewer was told of.
     told: Set[int],
+    // The reopens of findings that pending reviews hold until their submit.
+    held: Set[{ review: int, finding: int }],
     // The influences recorded whose message is on its way.
     sending: Set[int],
     // The posts that proposed an outcome, by post.
@@ -88,6 +100,7 @@ module attestation {
     influences: Map(),
     request: Idle,
     told: Set(),
+    held: Set(),
     sending: Set(),
     proposals: Map(),
     nextId: 1,
@@ -103,8 +116,12 @@ module attestation {
   pure def pendingOf(s: State, reviewer: str): Set[int] =
     s.reviews.keys().filter(id => s.reviews.get(id).reviewer == reviewer and s.reviews.get(id).state == Pending)
 
+  // The findings review `review` counts: those it opened or reopened.
   pure def findingsOf(s: State, review: int): Set[int] =
-    s.findings.keys().filter(f => s.findings.get(f).review == review)
+    s.findings.keys().filter(f => counting(s, f).contains(review))
+
+  pure def counting(s: State, f: int): Set[int] =
+    Set(s.findings.get(f).review).union(s.findings.get(f).reopenedBy)
 
   pure def isOpen(s: State, f: int): bool = s.findings.get(f).resolution == Open
 
@@ -120,9 +137,16 @@ module attestation {
   pure def influenced(s: State, reviewer: str): bool =
     s.influences.keys().exists(i => s.influences.get(i).reviewer == reviewer)
 
-  // `influences::during`: the influences that touched review `id`.
+  // `influences::during`: the influences on its reviewer that touched
+  // review `id`.
   pure def during(s: State, id: int): Set[int] =
-    s.influences.keys().filter(i => s.influences.get(i).touched.contains(id))
+    s.influences.keys().filter(i =>
+      s.influences.get(i).reviewer == s.reviews.get(id).reviewer and s.influences.get(i).touched.contains(id)
+    )
+
+  // The influence `i` records, which a copy names.
+  pure def origin(s: State, i: int): int =
+    if (s.influences.get(i).copyOf == NONE) i else s.influences.get(i).copyOf
 
   // The influences the user vouched for review `id` over: the first
   // `vouched` of those that touched it (`influences_of` in `store.rs`).
@@ -255,16 +279,50 @@ module attestation {
     nondet id = writing(st).oneOf()
     st' = {
       ...st,
-      findings: st.findings.put(st.nextId, { review: id, blocker: blocker, resolution: Open, proposal: NoProposal }),
+      findings: st.findings.put(st.nextId, {
+        review: id,
+        blocker: blocker,
+        resolution: Open,
+        proposal: NoProposal,
+        reopenedBy: Set(),
+      }),
       nextId: st.nextId + 1,
     },
   }
 
-  // `submit_reviewing`: the review ends, its findings delivered.
+  // `reopen_finding`: the pending review it was told of holds a reopen of
+  // a finding resolved `fixed`.
+  action reopen: bool = {
+    val fixed = st.findings.keys().filter(f => st.findings.get(f).resolution == Resolved(Fixed))
+    all {
+      writing(st) != Set(),
+      fixed != Set(),
+      nondet id = writing(st).oneOf()
+      nondet f = fixed.oneOf()
+      st' = { ...st, held: st.held.union(Set({ review: id, finding: f })) },
+    }
+  }
+
+  // `submit_reviewing`: the review ends, its findings delivered, and each
+  // reopen it held of a finding still resolved `fixed` opens the finding
+  // again (`reopens::post_held`).
   action submit: bool = all {
     writing(st) != Set(),
     nondet id = writing(st).oneOf()
-    st' = { ...st, reviews: st.reviews.setBy(id, r => { ...r, state: Finished }) },
+    val posted = st.held.filter(h =>
+      h.review == id and st.findings.keys().contains(h.finding) and
+      st.findings.get(h.finding).resolution == Resolved(Fixed)
+    ).map(h => h.finding)
+    st' = {
+      ...st,
+      reviews: st.reviews.setBy(id, r => { ...r, state: Finished }),
+      findings: st.findings.keys().mapBy(f =>
+        if (posted.contains(f))
+          { ...st.findings.get(f), resolution: Open, reopenedBy: st.findings.get(f).reopenedBy.union(Set(id)) }
+        else st.findings.get(f)
+      ),
+      held: st.held.filter(h => h.review != id),
+    },
   }
 
   // `review cancel`, by anyone: the review ends with its findings dropped.
@@ -276,7 +334,8 @@ module attestation {
       st' = {
         ...st,
         reviews: st.reviews.setBy(id, r => { ...r, state: Cancelled }),
-        findings: st.findings.keys().exclude(findingsOf(st, id)).mapBy(f => st.findings.get(f)),
+        findings: st.findings.keys().filter(f => st.findings.get(f).review != id).mapBy(f => st.findings.get(f)),
+        held: st.held.filter(h => h.review != id),
       },
     }
   }
@@ -305,22 +364,44 @@ module attestation {
     }
   }
 
-  // `record_reviewer_agreement`: every influence on the reviewer so far
-  // touches the review its agreement settles, and one new to it withdraws
-  // the user's vouch.
-  pure def agreedBy(s: State, review: int): State = {
+  // `bring_into`: the influences on the reviewer `agreeing` touch review
+  // `review`, as `touch_all` does for its own reviewer and `copy_into`
+  // does with copies for another; one new to it withdraws the user's
+  // vouch.
+  pure def broughtInto(s: State, agreeing: str, review: int): State = {
     val reviewer = s.reviews.get(review).reviewer
-    val earlier = s.influences.keys().filter(i =>
-      s.influences.get(i).reviewer == reviewer and not(s.influences.get(i).touched.contains(review))
-    )
-    if (earlier == Set()) s else {
-      ...s,
-      influences: s.influences.keys().mapBy(i =>
-        if (earlier.contains(i)) { ...s.influences.get(i), touched: s.influences.get(i).touched.union(Set(review)) }
-        else s.influences.get(i)
-      ),
-      reviews: s.reviews.setBy(review, r => { ...r, vouched: 0 }),
+    val heard = s.influences.keys().filter(i => s.influences.get(i).reviewer == agreeing)
+    if (reviewer == agreeing) {
+      val earlier = heard.filter(i => not(s.influences.get(i).touched.contains(review)))
+      if (earlier == Set()) s else {
+        ...s,
+        influences: s.influences.keys().mapBy(i =>
+          if (earlier.contains(i)) { ...s.influences.get(i), touched: s.influences.get(i).touched.union(Set(review)) }
+          else s.influences.get(i)
+        ),
+        reviews: s.reviews.setBy(review, r => { ...r, vouched: 0 }),
+      }
+    } else {
+      val copied = s.influences.keys().filter(c =>
+        s.influences.get(c).reviewer == reviewer and s.influences.get(c).touched.contains(review)
+      ).map(c => origin(s, c))
+      val uncopied = heard.filter(i => not(copied.contains(origin(s, i))))
+      if (uncopied == Set()) s else {
+        ...uncopied.fold(s, (t, i) => {
+          ...t,
+          influences: t.influences.put(t.nextId, { reviewer: reviewer, touched: Set(review), copyOf: origin(s, i) }),
+          nextId: t.nextId + 1,
+        }),
+        reviews: s.reviews.setBy(review, r => { ...r, vouched: 0 }),
+      }
     }
+  }
+
+  // `record_reviewer_agreement`: every influence on the reviewer of the
+  // finding `f` so far comes into each review that counts it.
+  pure def agreedBy(s: State, f: int): State = {
+    val agreeing = s.reviews.get(s.findings.get(f).review).reviewer
+    counting(s, f).fold(s, (t, review) => broughtInto(t, agreeing, review))
   }
 
   // `answered`: the reviewer answers the surface of the proposal `post`,
@@ -339,9 +420,12 @@ module attestation {
       val review = st.findings.get(f).review
       val reviewer = st.reviews.get(review).reviewer
       if (agree) st' = {
-        ...agreedBy(resolved(st, f, outcome), review),
+        ...agreedBy(resolved(st, f, outcome), f),
         agreed: st.agreed.union(Set({ finding: f, outcome: outcome })),
-        taint: st.taint.setBy(review, t => t.union(st.heard.get(reviewer))),
+        taint: st.taint.keys().mapBy(id =>
+          if (counting(st, f).contains(id)) st.taint.get(id).union(st.heard.get(reviewer))
+          else st.taint.get(id)
+        ),
       } else st' = { ...st, findings: st.findings.setBy(f, x => { ...x, proposal: NoProposal }) },
     },
   }
@@ -382,6 +466,7 @@ module attestation {
       influences: st.influences.put(st.nextId, {
         reviewer: reviewer,
         touched: pendingOf(st, reviewer).union(finishedOpen),
+        copyOf: NONE,
       }),
       sending: st.sending.union(Set(st.nextId)),
       nextId: st.nextId + 1,
@@ -435,6 +520,7 @@ module attestation {
     tell,
     nondet blocker = Set(true, false).oneOf()
     openFinding(blocker),
+    reopen,
     submit,
     cancel,
     nondet outcome = Set(Fixed, WontFix, FalsePositive).oneOf()
@@ -455,10 +541,11 @@ module attestation {
   // A reviewer writes one review at a time.
   val onePendingPerReviewer: bool = reviewers(st).forall(r => pendingOf(st, r).size() <= 1)
 
-  // A cancelled review keeps no findings, so it never delivers any.
+  // A cancelled review keeps no findings or reopens, so it never delivers
+  // any.
   val cancelledHasNoFindings: bool = st.findings.keys().forall(f =>
-    st.reviews.get(st.findings.get(f).review).state != Cancelled
-  )
+    counting(st, f).forall(id => st.reviews.get(id).state != Cancelled)
+  ) and st.held.forall(h => st.reviews.get(h.review).state != Cancelled)
 
   // A blocker settled by an outcome that disputes it was agreed to with
   // that outcome, by its reviewer or the user.
@@ -483,7 +570,7 @@ module attestation {
   // A review that attests a commit was written and settled with no
   // influence the user did not vouch for it over.
   val attestedIsUnsteered: bool = COMMITS.forall(c => attesting(st, c).forall(id =>
-    st.taint.get(id).subseteq(vouchedOver(st, id))
+    st.taint.get(id).subseteq(vouchedOver(st, id).map(i => origin(st, i)))
   ))
 
   val invariants: bool = all {
@@ -590,5 +677,59 @@ module attestation {
       .then(all {
         assert(st.reviews.get(3).reviewer != st.reviews.get(1).reviewer and st.taint.get(3) == Set()),
         tell,
+      })
+
+  // A later review reopens a finding, the holder resolves it `fixed`
+  // again, the reviewed agent argues with their shared reviewer, and the
+  // holder reopens and disputes it: the reviewer's agreement leaves both
+  // reviews that count the finding unattested.
+  run anAgreementLeavesEveryReviewOfTheFindingUnattestedTest =
+    init
+      .then(plan(false))
+      .then(record)
+      .then(tell)
+      .then(openFinding(true))
+      .then(submit)
+      .then(holderResolves(Fixed))
+      .then(push)
+      .then(all { assert(st.head != "h1"), plan(false) })
+      .then(record)
+      .then(tell)
+      .then(reopen)
+      .then(submit)
+      .then(all { assert(counting(st, 2) == Set(1, 3)), holderResolves(Fixed) })
+      .then(all { assert(attesting(st, st.head) == Set(3)), influence })
+      .then(hear)
+      .then(undo)
+      .then(holderResolves(WontFix))
+      .then(reviewerAnswers(5, true))
+      .then(all { assert(attesting(st, st.head) == Set() and attesting(st, "h1") == Set()), st' = st })
+
+  // A new reviewer, started after the first was influenced, reopens the
+  // first one's finding, which the first one then agrees to dispute: the
+  // new reviewer's review counts the influences too.
+  run anAgreementReachesAReopenByAnotherReviewerTest =
+    init
+      .then(plan(false))
+      .then(record)
+      .then(tell)
+      .then(openFinding(true))
+      .then(submit)
+      .then(holderResolves(Fixed))
+      .then(influence)
+      .then(hear)
+      .then(push)
+      .then(plan(false))
+      .then(record)
+      .then(all { assert(st.reviews.get(4).reviewer != st.reviews.get(1).reviewer), tell })
+      .then(reopen)
+      .then(submit)
+      .then(holderResolves(Fixed))
+      .then(all { assert(attesting(st, st.head) == Set(4)), undo })
+      .then(holderResolves(WontFix))
+      .then(reviewerAnswers(5, true))
+      .then(all {
+        assert(attesting(st, st.head) == Set() and influenced(st, st.reviews.get(4).reviewer)),
+        st' = st,
       })
 }

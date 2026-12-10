@@ -451,9 +451,14 @@ pub trait ReviewRecords: Send + Sync {
         starts: bool,
     ) -> Result<Option<ReviewId>>;
 
-    /// Record that the reviewer of review `review` agreed to settle one of
-    /// its findings, with what it was told by then.
-    fn record_reviewer_agreement(&self, tx: &Write<'_>, review: ReviewId) -> Result<()>;
+    /// Record that the reviewer of review `review` agreed to settle its
+    /// finding in the thread `thread`, with what it was told by then.
+    fn record_reviewer_agreement(
+        &self,
+        tx: &Write<'_>,
+        review: ReviewId,
+        thread: i64,
+    ) -> Result<()>;
 }
 
 /// The turns of agents.

@@ -81,15 +81,32 @@ fn submit_with(
 /// Request a review of `work` at `head` from the reviewer in the space
 /// `reviewer`.
 fn requested(tx: &Write<'_>, target: &ReviewTarget, head: &str) -> Result<ReviewId> {
+    requested_from(tx, &SpaceId::from("reviewer"), target, head)
+}
+
+/// Request a review of `work` at `head` from the reviewer in the space
+/// `reviewer`.
+fn requested_from(
+    tx: &Write<'_>,
+    reviewer: &SpaceId,
+    target: &ReviewTarget,
+    head: &str,
+) -> Result<ReviewId> {
     let (head, base) = (CommitId::from(head), CommitId::from("base"));
     let commits = Commits {
         head: &head,
         base: &base,
     };
-    let (space, agent) = (SpaceId::from("reviewer"), Agent::from("claude"));
-    let reviewer = (&space, &agent);
+    let agent = Agent::from("claude");
     let now = UnixTime::from_seconds(1);
-    request(tx, &SpaceId::from("work"), target, reviewer, commits, now)
+    request(
+        tx,
+        &SpaceId::from("work"),
+        target,
+        (reviewer, &agent),
+        commits,
+        now,
+    )
 }
 
 #[tokio::test]
@@ -411,13 +428,17 @@ async fn a_wake_records_no_review_for_a_reviewer_influenced_since_the_request_fo
 }
 
 #[tokio::test]
-async fn a_reviewer_s_agreement_brings_its_earlier_influences_into_the_review() {
+async fn a_reviewer_s_agreement_brings_its_earlier_influences_into_each_review_of_the_finding() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory).await;
     store
         .write(|tx| {
+            let records = records();
             let first = requested(tx, &ReviewTarget::Workspace, "one")?;
-            submit_with(tx, &records(), first, (0, Vec::new()))?;
+            let submitted = submit_with(tx, &records, first, (1, Vec::new()))?;
+            assert_eq!(submitted, Transition::Moved);
+            let finding = load(&tx.read(), &records, first)?.unwrap().threads[0].clone();
+            records.resolve(finding.number, Some(Outcome::Fixed));
             let reviewer = reviewer_space(tx)?;
             let influence = influences::StoredInfluence {
                 kind: crate::reviews::InfluenceKind::Message,
@@ -427,15 +448,33 @@ async fn a_reviewer_s_agreement_brings_its_earlier_influences_into_the_review() 
             };
             influences::record(tx, &reviewer, influence);
             set_vouched(tx, first, 1);
-            influences::record_reviewer_agreement(tx, first)?;
-            let during = influences::during(influences::of_reviewer(&tx.state(), &reviewer), first);
-            assert_eq!(during.count(), 1);
-            assert_eq!(
-                stored(&tx.state(), first).map(|review| review.vouched),
-                Some(0)
-            );
+            // Another reviewer's review reopens the finding.
+            let other = other_reviewer(tx)?;
+            let second = requested_from(tx, &other, &ReviewTarget::Workspace, "two")?;
+            let reopened = Reopened {
+                thread: finding.number,
+                reason: "Still breaks.".into(),
+            };
+            let submitted = submit_with(tx, &records, second, (0, vec![reopened]))?;
+            assert_eq!(submitted, Transition::Moved);
+
+            influences::record_reviewer_agreement(tx, first, finding.id)?;
+            let during = |space: &SpaceId, review| {
+                influences::during(influences::of_reviewer(&tx.state(), space), review).count()
+            };
+            assert_eq!((during(&reviewer, first), during(&other, second)), (1, 1));
+            let vouched = stored(&tx.state(), first).map(|review| review.vouched);
+            assert_eq!(vouched, Some(0));
             Ok(())
         })
         .await
         .unwrap();
+}
+
+/// The space of a reviewer other than `requested`'s.
+fn other_reviewer(tx: &Write<'_>) -> Result<SpaceId> {
+    let path = std::path::Path::new("/other");
+    let other = shoal_protocol::test_support::workspace("other", "repo", "other", path);
+    shoal_store::test_support::seeds::workspace(tx, &other)?;
+    Ok(other.id)
 }

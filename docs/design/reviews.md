@@ -280,9 +280,12 @@ its review is submitted, so an argument then must leave that review
 unattested too.
 
 The reviewer's agreement to settle a finding brings every earlier influence on
-it into the finding's review, since the holder may reopen a finding it
-resolved after the influence came. An influence new to the review withdraws
-the user's vouch for it, so the user vouches again over all of them.
+it into each review that counts the finding: its own, and each later review
+that reopened it. The holder may reopen a finding it resolved after the
+influence came. A later review by another reviewer receives copies of those
+influences on its own reviewer, which a request then wakes no more. An
+influence new to a review withdraws the user's vouch for it, so the user
+vouches again over all of them.
 
 ### The user vouches for an influenced review
 

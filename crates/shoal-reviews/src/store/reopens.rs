@@ -25,7 +25,7 @@ shoal_store::stored_record! {
                 OnRemove::Cascade,
             ),
         ];
-        const INDEXES: &'static [Index<Reopen>] = &[BY_REVIEW];
+        const INDEXES: &'static [Index<Reopen>] = &[BY_REVIEW, BY_THREAD];
 
         fn key(reopen: &Reopen) -> Key {
             reopen_key(reopen.review_id, reopen.thread_id)
@@ -40,6 +40,12 @@ shoal_store::stored_record! {
 const BY_REVIEW: Index<Reopen> = Index {
     name: "by_review",
     key: |reopen| Some(review_key(reopen.review_id)),
+};
+
+/// The reopens of each thread.
+const BY_THREAD: Index<Reopen> = Index {
+    name: "by_thread",
+    key: |reopen| Some(Key::new(reopen.thread_id.to_string())),
 };
 
 fn reopen_key(review: ReviewId, thread: i64) -> Key {
@@ -145,6 +151,17 @@ pub(crate) fn threads(state: &State, id: ReviewId) -> Vec<i64> {
     (of_review(state, id).into_iter())
         .map(|reopen| reopen.thread_id)
         .collect()
+}
+
+/// The reviews that reopened the thread `thread`, or hold a reopen of it,
+/// oldest first.
+pub(crate) fn reviews_of(state: &State, thread: i64) -> Vec<ReviewId> {
+    let mut reviews: Vec<ReviewId> = (state
+        .find::<ReopenKind>(&BY_THREAD, &Key::new(thread.to_string())))
+    .map(|reopen| reopen.review_id)
+    .collect();
+    reviews.sort();
+    reviews
 }
 
 #[cfg(test)]

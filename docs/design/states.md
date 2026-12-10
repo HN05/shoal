@@ -180,10 +180,10 @@ reviews submitted in order, and each request delivered at most once.
 from an agent that stops in its place to its restore's rerun, as
 [terminals](terminals.md#the-spec) says.
 
-`crates/shoal-reviews/specs/attestation.qnt` models what the
-[review gates](reviews.md#review-gates) attest of a workspace's commits:
-requests that wake or start a reviewer, findings, submits and cancels, the
-holder's resolves and the reviewer's agreement, influences recorded before
+`crates/shoal-reviews/specs/attestation.qnt` models what the [review
+gates](reviews.md#review-gates) attest of a workspace's commits: requests that
+wake or start a reviewer, findings, submits and cancels, the holder's resolves
+and undos, the reviewer's reopens and agreement, influences recorded before
 their message reaches the reviewer, the user's vouches, pushes, rebases and
 daemon restarts. Its ghost state tracks what each reviewer heard. Its
 invariants keep an attested commit covered by a finished review whose findings

@@ -19,7 +19,7 @@ impl ReviewRecords for Recorded {
         Absent.joined_review(tx, workspace, writer, starts)
     }
 
-    fn record_reviewer_agreement(&self, _: &Write<'_>, review: ReviewId) -> Result<()> {
+    fn record_reviewer_agreement(&self, _: &Write<'_>, review: ReviewId, _: i64) -> Result<()> {
         self.0.agreements.lock().unwrap().push(review);
         Ok(())
     }

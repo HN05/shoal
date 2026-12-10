@@ -546,8 +546,9 @@ impl ReviewRecords for CoordinationRecords {
         &self,
         tx: &Write<'_>,
         review: shoal_protocol::reviews::ReviewId,
+        thread: i64,
     ) -> Result<()> {
-        shoal_reviews::influences::record_reviewer_agreement(tx, review)
+        shoal_reviews::influences::record_reviewer_agreement(tx, review, thread)
     }
 }
 

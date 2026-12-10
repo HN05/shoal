@@ -271,9 +271,9 @@ shoal review vouch 17 --undo   # Withdraw the vouch
 ```
 
 A vouch covers the influences made before it. A later one closes the gate
-until you vouch again. So does the reviewer's agreement to settle one of the
-review's findings, such as one reopened after an influence, which brings
-every earlier influence on the reviewer into the review.
+until you vouch again. So does the reviewer's agreement to settle a finding
+the review opened or reopened, such as one reopened after an influence,
+which brings every earlier influence on that reviewer into the review.
 
 Otherwise the command is refused. The refusal names what is missing and lists
 the unresolved threads. It starts no review: request one with

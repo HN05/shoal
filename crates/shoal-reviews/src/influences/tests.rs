@@ -84,3 +84,21 @@ fn an_agreement_brings_every_earlier_influence_into_its_review() {
         "none is new to it"
     );
 }
+
+#[test]
+fn another_reviewer_s_review_gets_a_copy_of_each_influence_once() {
+    let heard = influences().remove(0).influences;
+    let mut other = Vec::new();
+    assert!(copy_into(&mut other, &heard, ReviewId(5)));
+    assert_eq!(other.len(), heard.len());
+    assert!(
+        (other.iter()).all(|influence| influence.reviews == [ReviewId(5)]),
+        "{other:?}"
+    );
+    assert!(
+        !copy_into(&mut other, &heard, ReviewId(5)),
+        "copied already"
+    );
+    assert!(copy_into(&mut other, &heard[..1], ReviewId(6)));
+    assert_eq!(other.len(), heard.len() + 1);
+}

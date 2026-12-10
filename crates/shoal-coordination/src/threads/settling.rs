@@ -284,7 +284,9 @@ fn agree(
     records::set_resolution(tx, thread.id, Some(&resolution))?;
     let review = thread.finding.as_ref().and_then(|finding| finding.review);
     match (sender, review) {
-        (Sender::Space, Some(review)) => outside.reviews().record_reviewer_agreement(tx, review),
+        (Sender::Space, Some(review)) => outside
+            .reviews()
+            .record_reviewer_agreement(tx, review, thread.id),
         _ => Ok(()),
     }
 }

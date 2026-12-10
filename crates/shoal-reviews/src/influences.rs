@@ -206,18 +206,44 @@ pub(crate) fn touched(pending: Vec<ReviewId>, finished: &[Review]) -> Vec<Review
     pending.into_iter().chain(open).collect()
 }
 
-/// Record that the reviewer of review `id` agreed to settle one of its
-/// findings: every influence on the reviewer so far touches the review, as
-/// [`touch_all`] decides, since the reviewer agrees with what it was told,
-/// even to a finding reopened after the influence. An influence new to the
-/// review withdraws the user's vouch, for the user to vouch again over all
-/// of them.
-pub fn record_reviewer_agreement(tx: &Write<'_>, id: ReviewId) -> Result<()> {
+/// Record that the reviewer of review `id` agreed to settle its finding
+/// in the thread `thread`: every influence on the reviewer so far comes into
+/// each review that counts the thread, its own and those that reopened it,
+/// since the reviewer agrees with what it was told, even to a finding
+/// reopened after the influence.
+pub fn record_reviewer_agreement(tx: &Write<'_>, id: ReviewId, thread: i64) -> Result<()> {
+    let Some(reviewer) = store::reviewer(&tx.state(), id) else {
+        return Ok(());
+    };
+    let heard = of_reviewer(&tx.state(), &reviewer);
+    if heard.is_empty() {
+        return Ok(());
+    }
+    let reopened = store::reopens::reviews_of(&tx.state(), thread);
+    for review in std::iter::once(id).chain(reopened) {
+        bring_into(tx, (&reviewer, &heard), review)?;
+    }
+    Ok(())
+}
+
+/// Bring the influences `heard` on the reviewer in the space `agreeing`
+/// into review `id`, as [`touch_all`] does for its own reviewer and
+/// [`copy_into`] for another. One new to the review withdraws the user's
+/// vouch, for the user to vouch again over all of them.
+fn bring_into(
+    tx: &Write<'_>,
+    (agreeing, heard): (&SpaceId, &[StoredInfluence]),
+    id: ReviewId,
+) -> Result<()> {
     let Some(reviewer) = store::reviewer(&tx.state(), id) else {
         return Ok(());
     };
     let mut influences = of_reviewer(&tx.state(), &reviewer);
-    if !touch_all(&mut influences, id) {
+    let new = match reviewer == *agreeing {
+        true => touch_all(&mut influences, id),
+        false => copy_into(&mut influences, heard, id),
+    };
+    if !new {
         return Ok(());
     }
     let record = StoredInfluences {
@@ -240,6 +266,36 @@ pub(crate) fn touch_all(influences: &mut [StoredInfluence], id: ReviewId) -> boo
         touched = true;
     }
     touched
+}
+
+/// Add to `influences`, those on another reviewer, a copy that touches
+/// review `id` of each of `heard` that none of them copies yet: whether
+/// one was new.
+pub(crate) fn copy_into(
+    influences: &mut Vec<StoredInfluence>,
+    heard: &[StoredInfluence],
+    id: ReviewId,
+) -> bool {
+    let copied = |influence: &StoredInfluence| {
+        (influences.iter()).any(|held| held.reviews.contains(&id) && held.is_copy_of(influence))
+    };
+    let new: Vec<StoredInfluence> = (heard.iter())
+        .filter(|influence| !copied(influence))
+        .map(|influence| StoredInfluence {
+            reviews: vec![id],
+            ..influence.clone()
+        })
+        .collect();
+    influences.extend_from_slice(&new);
+    !new.is_empty()
+}
+
+impl StoredInfluence {
+    /// Whether it records the same influence as `other`: its kind, by the
+    /// same space at the same time.
+    fn is_copy_of(&self, other: &StoredInfluence) -> bool {
+        (&self.kind, &self.by, &self.at) == (&other.kind, &other.by, &other.at)
+    }
 }
 
 /// Record `influence` on the reviewer in the space `reviewer`.
