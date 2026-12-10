@@ -1,5 +1,3 @@
-//! Moving workspaces: to a file, which `restore --from` opens, over SSH and
-//! with `migrate`, and the agent sessions that go with them.
 use super::herdr::install_fake_herdr;
 use super::zmx::wait_zmx_sessions_ended;
 use super::*;
@@ -12,8 +10,6 @@ fn export_and_import_move_a_workspace_through_a_file_or_a_pipe() {
     let workspace = fixture.add("moving");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     fs::write(path.join("notes"), "draft\n").unwrap();
-    // When the agent starts again after the move, it records its arguments
-    // and runs until the test releases it, or for at most two minutes.
     fs::write(
         path.join("agent.sh"),
         "if [ -e agent-started ]; then printf '%s\\n' \"$@\" > agent-args; \
@@ -65,7 +61,6 @@ fn export_and_import_move_a_workspace_through_a_file_or_a_pipe() {
     assert_eq!(agents.len(), 1, "{exported}");
     assert_eq!(agents[0]["record"]["moved"], true);
     assert!(!path.exists());
-    // The repository has no origin to select the importing one by.
     let unselected = fixture.run(&["restore", "--from", file, "--no-resume"]);
     assert!(!unselected.status.success());
 
@@ -78,8 +73,6 @@ fn export_and_import_move_a_workspace_through_a_file_or_a_pipe() {
         fixture.ok(&["restore"])["removed"].clone(),
         serde_json::json!([])
     );
-    // The agent never reported a session, so it starts as a new agent
-    // does, told the workspace moved.
     let space = imported["space"]["id"].as_str().unwrap();
     let execution = agents[0]["execution"].as_str().unwrap();
     let saved = || (fixture.saved(space).iter()).any(|entry| entry.execution.as_str() == execution);
@@ -101,9 +94,6 @@ fn export_and_import_move_a_workspace_through_a_file_or_a_pipe() {
     assert!(resumed.status.success(), "{}", printed(&resumed));
     assert!(!path.join("resumed").exists());
 
-    // With -, a piped move writes to standard output and a piped import
-    // reads standard input. An origin that is a local path selects
-    // the repository, as a URL does.
     let origin = fixture.root.path().join("origin.git");
     git(
         fixture.root.path(),
@@ -153,8 +143,6 @@ fn import_restore_queues_the_agents_the_export_stopped_once_post_setup_succeeds(
     let fixture = Fixture::with_config(Some(&format!(
         "{UNLIMITED_AGENTS}[agents.claude]\ncommand = ['sh', './agent.sh']\n"
     )));
-    // Once the test arms it, the post-setup hook fails; otherwise it marks
-    // the workspace set up.
     let armed = fixture.root.path().join("fail-post-setup");
     install_test_script(
         fixture.repo.join("post-setup.sh"),
@@ -164,14 +152,10 @@ fn import_restore_queues_the_agents_the_export_stopped_once_post_setup_succeeds(
         ),
     );
     commit_resource_config(&fixture.repo, "hooks.post_setup = 'post-setup.sh'\n");
-    // Queued restores start in detached zmx sessions.
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let workspace = fixture.add("handed");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     fs::remove_file(path.join("post-setup-done")).unwrap();
-    // The agent runs until it is stopped; started again, it records whether
-    // post-setup ran first and runs until the test releases it, or for at
-    // most two minutes.
     fs::write(
         path.join("agent.sh"),
         "if [ -e agent-started ]; then \
@@ -207,7 +191,6 @@ fn import_restore_queues_the_agents_the_export_stopped_once_post_setup_succeeds(
     let file = export("first.shoal");
     assert!(agent.wait_with_output().unwrap().status.success());
 
-    // A failed post-setup leaves the agents stopped.
     fs::write(&armed, "").unwrap();
     let failed = fixture.run(&["restore", "--from", file.to_str().unwrap(), "--repo", repo]);
     assert!(!failed.status.success(), "{}", printed(&failed));
@@ -230,9 +213,6 @@ fn import_restore_queues_the_agents_the_export_stopped_once_post_setup_succeeds(
     assert!(path.join("agent-restarted").exists());
 }
 
-/// Install an `ssh` in `fixture`'s PATH that runs the remote command in
-/// `other`'s home and state, as on another machine, and refuses the host
-/// `down`.
 fn install_ssh_to(fixture: &Fixture, other: &Fixture) {
     let other = other.root.path().display();
     install_test_script(
@@ -251,9 +231,6 @@ fn install_ssh_to(fixture: &Fixture, other: &Fixture) {
     );
 }
 
-/// Two machines with `config`, whose repositories are clones of one origin,
-/// named by a URL as remotes usually are, which import matches, and where
-/// `ssh mini` on the first reaches the second.
 fn two_machines(config: Option<&str>) -> (Fixture, Fixture) {
     let here = Fixture::with_config(config);
     let there = Fixture::with_config(config);
@@ -268,8 +245,6 @@ fn two_machines(config: Option<&str>) -> (Fixture, Fixture) {
     (here, there)
 }
 
-/// Give `fixture`'s repository an origin, named by a URL as remotes
-/// usually are, which an import matches, and return that URL.
 fn add_origin(fixture: &Fixture) -> String {
     git(
         fixture.root.path(),
@@ -283,15 +258,10 @@ fn add_origin(fixture: &Fixture) -> String {
     origin
 }
 
-/// The config of machines whose agent runs `agent.sh` in its workspace.
 fn agent_config() -> String {
     format!("{UNLIMITED_AGENTS}[agents.claude]\ncommand = ['sh', './agent.sh']\n")
 }
 
-/// Start the agent of a new workspace `handed` of `fixture` in the
-/// terminal, returning its process and the workspace's path. The agent runs
-/// until it is stopped; started again, it records that and runs until the
-/// test releases it, or for at most two minutes.
 fn start_handed_agent(fixture: &Fixture) -> (std::process::Child, PathBuf) {
     let workspace = fixture.add("handed");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
@@ -326,11 +296,9 @@ fn start_handed_agent(fixture: &Fixture) -> (std::process::Child, PathBuf) {
 #[test]
 fn move_ssh_hands_a_workspace_and_its_agent_to_another_shoal() {
     let (here, there) = two_machines(Some(&agent_config()));
-    // Queued restores start in detached zmx sessions.
     install_test_script(there.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let (agent, path) = start_handed_agent(&here);
 
-    // A machine ssh cannot reach removes nothing.
     let shoal = support::shoal_binary();
     let refused = here.run(&[
         "move",
@@ -342,7 +310,6 @@ fn move_ssh_hands_a_workspace_and_its_agent_to_another_shoal() {
     ]);
     assert!(!refused.status.success());
     assert!(path.join("agent.sh").exists());
-    // Neither does a Shoal ssh's PATH cannot find there.
     let missing = here.run(&[
         "move",
         "--ssh",
@@ -377,16 +344,12 @@ fn move_ssh_hands_a_workspace_and_its_agent_to_another_shoal() {
     wait_zmx_sessions_ended(there.root.path());
 }
 
-/// A machine `here` with `config`, whose repository has no origin, so an
-/// import on the second machine its `ssh mini` reaches fails.
 fn failing_machines(config: Option<&str>) -> (Fixture, Fixture) {
     let (here, there) = (Fixture::with_config(config), Fixture::new());
     install_ssh_to(&here, &there);
     (here, there)
 }
 
-/// Whether `fixture`'s state directory keeps packages of failed moves,
-/// which a failed move no longer leaves.
 fn keeps_unmoved_packages(fixture: &Fixture) -> bool {
     fixture.root.path().join("state/unmoved").exists()
 }
@@ -394,7 +357,6 @@ fn keeps_unmoved_packages(fixture: &Fixture) -> bool {
 #[test]
 fn a_failed_move_leaves_the_workspace_here_and_restarts_its_agent() {
     let (here, _there) = failing_machines(Some(&agent_config()));
-    // Queued restores start in detached zmx sessions.
     install_test_script(here.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let (agent, path) = start_handed_agent(&here);
 
@@ -424,8 +386,6 @@ fn a_failed_move_leaves_the_workspace_here_and_restarts_its_agent() {
 #[test]
 fn a_failed_move_leaves_the_chat_here_and_restores_its_agent() {
     let here = super::restarts::parent_fixture();
-    // The other machine has not registered the chat's repository and cannot
-    // clone it from its origin.
     let origin = here.root.path().join("gone.git");
     let origin = format!("file://{}", origin.display());
     git(&here.repo, &["remote", "add", "origin", &origin]);
@@ -445,9 +405,6 @@ fn a_failed_move_leaves_the_chat_here_and_restores_its_agent() {
     wait_zmx_sessions_ended(&home);
 }
 
-/// Wrap `fixture`'s `ssh mini` so the shell commands `before` run before
-/// each import there and `after` after it, which then exits with the
-/// import's status unless `after` exits.
 fn wrap_imports(fixture: &Fixture, before: &str, after: &str) {
     let bin = fixture.root.path().join("bin");
     fs::rename(bin.join("ssh"), bin.join("ssh-mini")).unwrap();
@@ -465,8 +422,6 @@ fn wrap_imports(fixture: &Fixture, before: &str, after: &str) {
     );
 }
 
-/// `shoal move --ssh mini` of `space` from `here`, which fails, and its
-/// report's failure.
 fn failed_move(here: &Fixture, space: &str) -> String {
     let shoal = support::shoal_binary();
     let id = here.id(space);
@@ -481,7 +436,6 @@ fn a_workspace_changed_after_its_export_stays_here_too() {
     let (here, there) = two_machines(None);
     let workspace = here.add("changing");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
-    // The import there runs once a commit here changed the workspace.
     let commit = format!(
         "git -C '{}' -c user.name=t -c user.email=t@t commit -q --allow-empty -m newer || exit 3",
         path.display()
@@ -500,7 +454,6 @@ fn a_move_whose_import_may_have_arrived_stays_here_stopped() {
     let (here, there) = two_machines(None);
     let workspace = here.add("dropped");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
-    // The connection drops once the import there finished.
     wrap_imports(&here, "", "exit 255");
 
     let failure = failed_move(&here, "dropped");
@@ -515,8 +468,6 @@ fn a_move_whose_setup_fails_there_stays_here_stopped() {
     let (here, there) = two_machines(None);
     let workspace = here.add("unready");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
-    // Its post-setup hook fails on the other machine, once the import there
-    // recorded the workspace.
     install_test_script(
         path.join("post-setup.sh"),
         "#!/bin/sh\nif [ -e \"$HOME/fail-post-setup\" ]; then exit 3; fi\n",
@@ -552,7 +503,6 @@ fn move_ssh_keep_copies_workspaces_there_and_leaves_them_here() {
         args
     };
 
-    // A checkpoint number names one workspace's checkpoint.
     let refused = here.run(&ssh(&["--checkpoint", "1"]));
     assert!(!refused.status.success());
     assert_eq!(there.ok(&["list"]), serde_json::json!([]));
@@ -580,7 +530,6 @@ fn move_ssh_keep_copies_workspaces_there_and_leaves_them_here() {
 #[test]
 fn export_all_checks_every_workspace_first_and_import_takes_the_directory() {
     let fixture = Fixture::new();
-    // Once the test arms it, the post-setup hook fails in the second workspace.
     let armed = fixture.root.path().join("fail-post-setup");
     install_test_script(
         fixture.repo.join("post-setup.sh"),
@@ -609,7 +558,6 @@ fn export_all_checks_every_workspace_first_and_import_takes_the_directory() {
     ]);
     let repo = fixture.repo.to_str().unwrap();
     let directory = fixture.root.path().join("exports");
-    // Each export's file is named after its space's ID.
     let files = ["first", "second"].map(|name| format!("{}.shoal", fixture.id(name)));
     let export = |extra: &[&str]| {
         let mut args = vec!["move", "--repo", repo, "--all", "-o"];
@@ -618,18 +566,15 @@ fn export_all_checks_every_workspace_first_and_import_takes_the_directory() {
         fixture.run(&args)
     };
 
-    // The hold on one workspace keeps both.
     let refused = export(&[]);
     assert!(!refused.status.success());
     assert!(paths.iter().all(|path| path.exists()));
     assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
-    // So does a file that one of them would overwrite.
     fs::write(directory.join(&files[0]), "").unwrap();
     let refused = export(&["--yes"]);
     assert!(!refused.status.success());
     assert!(paths.iter().all(|path| path.exists()));
     fs::remove_file(directory.join(&files[0])).unwrap();
-    // So does one still in a lifecycle operation, which removal refuses.
     let mut db =
         shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
             .unwrap();
@@ -657,8 +602,6 @@ fn export_all_checks_every_workspace_first_and_import_takes_the_directory() {
     assert!(paths.iter().all(|path| !path.exists()));
     assert!(files.iter().all(|file| directory.join(file).exists()));
 
-    // A file that is no export fails alone; the others import, and a failed
-    // post-setup hook fails its file without removing the workspace.
     fs::write(directory.join("broken.shoal"), "not an export\n").unwrap();
     fs::write(&armed, "").unwrap();
     let imported = fixture
@@ -723,7 +666,6 @@ fn export_all_keep_copies_every_space_past_one_that_cannot_be_copied() {
     let directory = fixture.root.path().join("copies");
     fs::create_dir(&directory).unwrap();
     let files = ["first", "second"].map(|name| format!("{}.shoal", fixture.id(name)));
-    // The file the first copy would overwrite fails that copy alone.
     fs::write(directory.join(&files[0]), "").unwrap();
     let copied = fixture
         .command()
@@ -778,13 +720,11 @@ fn export_of_several_workspaces_writes_a_file_each_to_the_directory() {
         assert!(directory.join(format!("{id}.shoal")).exists());
     }
     assert!(!paths[0].exists() && !paths[1].exists() && paths[2].exists());
-    // An existing file is refused before the picker opens.
     let existing = fixture.root.path().join("existing.shoal");
     fs::write(&existing, "").unwrap();
     let (refused, rows) = fixture.pick(&["move", "-o", existing.to_str().unwrap()], "", "");
     assert!(!refused.status.success(), "{}", printed(&refused));
     assert!(rows.is_empty(), "{rows}");
-    // An existing directory takes the workspaces the picker selects.
     let third = fixture.ok(&["status", &fixture.id("third")])["workspace"]["id"]
         .as_str()
         .unwrap()
@@ -795,9 +735,6 @@ fn export_of_several_workspaces_writes_a_file_each_to_the_directory() {
     assert!(!paths[2].exists());
 }
 
-/// A move without a destination is refused without a terminal, naming the
-/// destination flags, and on one asks for the destination's kind, then its
-/// path.
 #[test]
 fn a_move_without_a_destination_asks_for_one_on_a_terminal() {
     let fixture = Fixture::new();
@@ -816,8 +753,6 @@ fn a_move_without_a_destination_asks_for_one_on_a_terminal() {
         printed(&refused)
     );
     assert!(path.exists());
-    // A space or repository that does not exist, or a checkpoint of several
-    // spaces, is refused before the picker.
     let checkpoint = ["move", &id, &other, "--keep", "--checkpoint", "1"];
     for invalid in [
         &["move", "999"][..],
@@ -829,7 +764,6 @@ fn a_move_without_a_destination_asks_for_one_on_a_terminal() {
         assert!(rows.is_empty(), "{rows}");
     }
 
-    // The kind picker lists SSH first, so its row 1 is a file.
     let file = fixture.root.path().join("asked.shoal");
     let typed = format!("{}\n", file.display());
     let (moved, _) = fixture.pick(&["move", &id], "1", &typed);
@@ -837,7 +771,6 @@ fn a_move_without_a_destination_asks_for_one_on_a_terminal() {
     assert!(file.exists() && !path.exists());
 }
 
-// A reader that goes away still lets the temporary archive be removed.
 #[test]
 fn streaming_export_to_a_closed_reader_removes_its_temporary_archive() {
     let fixture = Fixture::new();
@@ -860,7 +793,6 @@ fn streaming_export_refuses_a_herdr_tab_that_closes_with_the_workspace() {
     install_fake_herdr(&fixture);
     let workspace = fixture.add("tabbed");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
-    // The pane's watcher records that its tab closes with the workspace.
     let state = fixture
         .root
         .path()
@@ -883,7 +815,6 @@ fn streaming_export_refuses_a_herdr_tab_that_closes_with_the_workspace() {
         assert!(refused.stdout.is_empty());
         assert!(path.exists());
     };
-    // The watched pane, and another pane of its tab, which closes with it.
     refuses("w1:p7");
     refuses("w1:p7.2");
     // Watchers of earlier releases mark the tab itself.
@@ -894,7 +825,6 @@ fn streaming_export_refuses_a_herdr_tab_that_closes_with_the_workspace() {
         fs::remove_file(state.join(marker)).unwrap();
     }
     fs::write(state.join("closing-herdr-w1:p7"), "").unwrap();
-    // A pane of another tab keeps its stream.
     let exported = export("w1:p8");
     assert!(exported.status.success(), "{}", printed(&exported));
     assert!(exported.stdout.starts_with(b"shoal workspace "));
@@ -948,8 +878,6 @@ fn import_on_the_exporting_machine_continues_the_session_unless_told_not_to() {
     let fixture = Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
     let workspace = fixture.add("carried");
     let path = Path::new(workspace["path"].as_str().unwrap());
-    // The agent reports its session as Claude Code's hooks do, also when it
-    // resumes one, then quits.
     fs::write(
         path.join("agent.sh"),
         format!(
@@ -989,7 +917,6 @@ fn import_on_the_exporting_machine_continues_the_session_unless_told_not_to() {
     };
 
     let exported = fixture.ok(&["move", &fixture.id("carried"), "-o", file]);
-    // The import trusts the workspace's path for the agent it resumes there.
     let config = fixture.root.path().join(".claude.json");
     fs::remove_file(&config).unwrap();
     let imported = fixture.ok(&["restore", "--from", file, "--repo", repo, "--no-resume"]);
@@ -1012,7 +939,6 @@ fn import_on_the_exporting_machine_continues_the_session_unless_told_not_to() {
         "carried-session"
     );
 
-    // --new-sessions starts the agent over on this machine too.
     fs::remove_file(path.join("resumed")).unwrap();
     fs::remove_file(file).unwrap();
     let exported = fixture.ok(&["move", &fixture.id("carried"), "-o", file]);
@@ -1090,8 +1016,6 @@ fn export_carries_session_files_that_import_puts_back() {
         "{exported}"
     );
 
-    // The importing machine has none of them; the import puts them back, and
-    // the agent continues its session.
     fs::remove_dir_all(&projects).unwrap();
     // The import records the workspace but cannot open it while another
     // branch has its name; its sessions still arrive, with the restore that
@@ -1121,21 +1045,14 @@ fn export_carries_session_files_that_import_puts_back() {
     );
 }
 
-/// A fixture whose chat agent reports its session as Claude Code's hook
-/// does, then talks until a signal ends it; resumed, it only records its
-/// arguments.
 fn chat_moving_fixture() -> Fixture {
     let fixture = Fixture::with_config(Some(CHAT_AGENT_CONFIG));
     fs::write(fixture.repo.join("chat-agent.sh"), chat_agent()).unwrap();
     fixture
 }
 
-/// The config of machines whose chat agent runs `chat-agent.sh` where the
-/// chat runs.
 const CHAT_AGENT_CONFIG: &str = "[agents.claude]\ncommand = ['sh', './chat-agent.sh']\n";
 
-/// A chat agent that reports its session as Claude Code's hook does, then
-/// talks until a signal ends it; resumed, it only records its arguments.
 fn chat_agent() -> String {
     format!(
         "printf '%s\\n' \"$@\" > \"$HOME/chat-args\"\n\
@@ -1148,14 +1065,10 @@ fn chat_agent() -> String {
     )
 }
 
-/// The directory the chat agent's transcripts go to.
 fn chat_project(fixture: &Fixture) -> PathBuf {
     fixture.root.path().join(".claude/projects/-repo")
 }
 
-/// Run the chat `talk` in the repository's checkout until `ending` ends
-/// it, once its agent reported its session and wrote its transcript, which
-/// `ending` gets with the listed chats.
 fn talk_until(fixture: &Fixture, ending: impl FnOnce(&Path, &Value)) {
     let home = fixture.root.path();
     std::thread::scope(|scope| {
@@ -1190,9 +1103,6 @@ fn talk_until(fixture: &Fixture, ending: impl FnOnce(&Path, &Value)) {
     assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
 }
 
-/// Import the chat `id` that `file` holds on a machine without its
-/// transcript, which the import puts back, and check that it opens again
-/// under its ID, stopped, and that its restore continues its session.
 fn import_continues_the_chat(fixture: &Fixture, file: &str, id: &str) {
     let project = chat_project(fixture);
     fs::remove_dir_all(project.parent().unwrap()).unwrap();
@@ -1220,13 +1130,11 @@ fn import_continues_the_chat(fixture: &Fixture, file: &str, id: &str) {
     assert!(resumes(&args, "chat-session"), "{args}");
 }
 
-/// Whether the agent's arguments `args`, one a line, resume `session`.
 fn resumes(args: &str, session: &str) -> bool {
     let args: Vec<&str> = args.lines().collect();
     args.windows(2).any(|pair| pair == ["--resume", session])
 }
 
-/// Resume the agent of the space `id` in this terminal until it exits.
 fn restore_here(fixture: &Fixture, id: &str) {
     let (output, transcript) =
         fixture.interactive_command(fixture.command().args(["resume", id, "--focus"]), "");
@@ -1255,8 +1163,6 @@ fn a_chat_moves_with_its_session_and_continues_it() {
             "{status}"
         );
 
-        // Run inside the chat without a target, the export never takes the
-        // chat it would end under itself.
         let inside = fixture
             .command()
             .env("SHOAL_SPACE", chats[0]["id"].as_str().unwrap())
@@ -1267,7 +1173,6 @@ fn a_chat_moves_with_its_session_and_continues_it() {
         assert!(!inside.status.success(), "{}", printed(&inside));
         assert_eq!(fixture.ok(&["list", "--chats"])[0]["name"], "talk");
 
-        // A chat that ends alone, without holds, needs no confirmation.
         let exported = fixture.ok(&["move", &fixture.id("talk"), "-o", file]);
         let manifest = &exported["moved"][0]["manifest"];
         assert!(manifest["record"]["worktree"].is_null(), "{exported}");
@@ -1300,13 +1205,11 @@ fn a_removed_chat_moves_from_its_removal_record() {
         exported["moved"][0]["manifest"]["record"]["name"], "talk",
         "{exported}"
     );
-    // Standard output takes the record too, which nothing ends here.
     let streamed = fixture.run(&["move", &id, "-o", "-"]);
     assert!(streamed.status.success(), "{}", printed(&streamed));
     assert!(streamed.stdout.starts_with(b"shoal workspace "));
     let removed = fixture.ok(&["restore"])["removed"].clone();
     assert_eq!(removed[0]["workspace_id"], id.as_str(), "{removed}");
-    // The record stays here, so the import elsewhere opens the chat again.
     fixture.ok(&["restore", &id, "--no-resume"]);
     fixture.ok(&["restore", &id, "--discard-agent"]);
     fixture.ok(&["rm", "--wait", &id, "--yes"]);
@@ -1318,8 +1221,6 @@ fn the_sessions_of_a_profile_only_the_workspace_defines_move_with_it() {
     let fixture = Fixture::with_config(Some("[agents.claude]\ncommand = ['sh', './agent.sh']\n"));
     let workspace = fixture.add("profiled");
     let path = Path::new(workspace["path"].as_str().unwrap());
-    // Only the workspace's own config, which its removal deletes, names the
-    // profile.
     fs::write(
         path.join(".shoal.toml"),
         "[agents.claude-moving]\nbase = 'claude'\n",
@@ -1360,8 +1261,6 @@ fn the_sessions_of_a_profile_only_the_workspace_defines_move_with_it() {
         "{exported}"
     );
 
-    // The import that cannot open the workspace cannot read its config
-    // either; the restore that opens it puts the session's file in place.
     fs::remove_dir_all(&project).unwrap();
     import_without_opening(&fixture, file, "profiled");
     assert!(!project.join("profiled-session.jsonl").exists());
@@ -1370,7 +1269,6 @@ fn the_sessions_of_a_profile_only_the_workspace_defines_move_with_it() {
         fs::read_to_string(project.join("profiled-session.jsonl")).unwrap(),
         "{}\n"
     );
-    // Placed, the daemon's kept copies go.
     let kept = path.parent().unwrap().join(".sessions");
     let left: Vec<_> = fs::read_dir(&kept)
         .unwrap()
@@ -1392,7 +1290,6 @@ fn a_carried_space_finds_its_sessions_with_a_profile_only_its_config_defines() {
         &fixture.id("lead"),
     ]);
     let path = Path::new(child["path"].as_str().unwrap());
-    // Only the child's own config names the profile.
     fs::write(
         path.join(".shoal.toml"),
         "[agents.claude-moving]\nbase = 'claude'\n",
@@ -1482,8 +1379,6 @@ fn a_restore_that_places_no_session_files_keeps_them_for_the_next() {
         .collect();
     assert_eq!(left.len(), 1, "{left:?}");
 
-    // The workspace's next removal record lists them, so the next restore
-    // puts them in place.
     fixture.ok(&["rm", "--wait", &fixture.id("unplaced"), "--yes"]);
     restore_with_user_files(&fixture, "unplaced");
     assert_eq!(
@@ -1535,8 +1430,6 @@ fn import_without_opening(fixture: &Fixture, file: &str, branch: &str) {
     }
 }
 
-/// Restore the removed `workspace`, letting the development build put its
-/// agents' session files in place, and keep its agents saved.
 fn restore_with_user_files(fixture: &Fixture, workspace: &str) {
     let restored = fixture
         .command()
@@ -1569,7 +1462,6 @@ fn exporting_a_parent_takes_its_children_which_import_opens_below_it() {
         fixture.run(&args)
     };
 
-    // Ending the child too needs confirming.
     assert!(!export(&[]).status.success());
     assert!(parent.exists() && child.exists());
     let exported = export(&["--yes", "--json"]);
@@ -1590,7 +1482,6 @@ fn exporting_a_parent_takes_its_children_which_import_opens_below_it() {
 #[test]
 fn an_import_whose_carried_space_fails_to_open_fails() {
     let fixture = Fixture::new();
-    // Once the test arms it, the post-setup hook fails in the child.
     let armed = fixture.root.path().join("fail-post-setup");
     install_test_script(
         fixture.repo.join("post-setup.sh"),
@@ -1633,7 +1524,6 @@ fn a_batch_writes_a_file_per_tree_unless_children_stay() {
     let kid = split("lone", "kid");
     let directory = fixture.root.path().join("exports");
 
-    // Named together, the child goes in its parent's file.
     let (parent, below) = (fixture.id("parent"), fixture.id("child"));
     let output = directory.to_str().unwrap();
     let exported = fixture.ok(&["move", &parent, &below, "-o", output, "--yes"]);
@@ -1644,7 +1534,6 @@ fn a_batch_writes_a_file_per_tree_unless_children_stay() {
     assert_eq!(files, [format!("{parent}.shoal").as_str()]);
     assert!(!child.exists());
 
-    // Without the spaces below, the kid stays, one level up.
     let file = fixture.root.path().join("lone.shoal");
     let lone = fixture.id("lone");
     let args = ["move", &lone, "-o", file.to_str().unwrap()];
