@@ -153,7 +153,9 @@ they are one request.
 ### The agent hears of a series once
 
 The reviewed agent receives a series in one alert, once its last review ends,
-as it receives a single review. The alert names each finding's commit.
+as it receives a single review. The alert names each finding's commit. The
+submit or cancel whose transaction leaves none of the series' reviews pending
+delivers it, so a submit and a cancel that cross deliver it once.
 
 ### A head is attested commit by commit
 

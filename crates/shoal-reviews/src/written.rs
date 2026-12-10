@@ -205,10 +205,12 @@ impl Reviews {
             Writer::User => None,
         };
         let (records, now) = (self.records.clone(), UnixTime::now());
-        self.store
+        let ends_request = self
+            .store
             .write(move |tx| {
                 let cancelled = crate::store::cancel(tx, &*records, id, by.as_ref(), now)?;
-                crate::store::ensure_moved(id, cancelled)
+                crate::store::ensure_moved(id, cancelled)?;
+                crate::store::ends_request(tx, id)
             })
             .await?;
         let workspace = daemon
@@ -219,7 +221,9 @@ impl Reviews {
         if let Some(reviewer) = review.reviewer() {
             // Those waiting on a reviewer's review hear it ended, as of a
             // submit, and the reviewer stops writing it.
-            self.deliver(daemon, id).await;
+            if ends_request {
+                self.deliver(daemon, id).await;
+            }
             tell_reviewer_cancelled(daemon, id, &reviewer.id).await;
         }
         self.review(daemon, id).await

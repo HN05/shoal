@@ -144,8 +144,9 @@ impl Reviews {
 
     /// Submit pending review `id` as its reviewer does, with `summary`,
     /// approving the work when `approve`: it covers the commits its request
-    /// recorded, posts the reopens it held, delivers its threads together
-    /// and, for a PR, posts it there where its target asks to.
+    /// recorded, posts the reopens it held, delivers its threads together,
+    /// or a series' once its last review ends, and, for a PR, posts it
+    /// there where its target asks to.
     pub async fn submit_reviewing(
         &self,
         daemon: &dyn Daemon,
@@ -164,7 +165,7 @@ impl Reviews {
             writing.reviewed.id.clone(),
             UnixTime::now(),
         );
-        let moved = self
+        let ends_request = self
             .store
             .write(move |tx| {
                 let submitted = store::Submitted {
@@ -172,17 +173,20 @@ impl Reviews {
                     summary: summary.as_deref(),
                     approve,
                 };
-                store::submit(tx, &*records, id, &workspace, &submitted, now)
+                let moved = store::submit(tx, &*records, id, &workspace, &submitted, now)?;
+                store::ensure_moved(id, moved)?;
+                store::ends_request(tx, id)
             })
             .await?;
-        store::ensure_moved(id, moved)?;
         daemon
             .threads()
             .review_threads_changed(&writing.reviewed)
             .await;
         let review = self.stored(id).await?;
         self.post(daemon, &review, &writing.reviewed).await;
-        self.deliver(daemon, id).await;
+        if ends_request {
+            self.deliver(daemon, id).await;
+        }
         self.review(daemon, id).await
     }
 

@@ -272,6 +272,18 @@ pub(crate) fn all_reviewing(db: &Connection, reviewer: &SpaceId) -> Result<Vec<R
         .collect::<rusqlite::Result<_>>()?)
 }
 
+/// Whether review `id`, which the caller's transaction just ended, ends
+/// its request: a review of a whole change does, and of a series' reviews
+/// the one that leaves none of them pending. Exactly one transaction sees
+/// that, so a submit and a cancel that cross deliver the series once.
+pub(crate) fn ends_request(db: &Connection, id: ReviewId) -> Result<bool> {
+    let in_series = record(db, id)?.is_some_and(|record| record.part.is_some());
+    match (in_series, reviewer(db, id)?) {
+        (true, Some(reviewer)) => Ok(all_reviewing(db, &reviewer)?.is_empty()),
+        _ => Ok(true),
+    }
+}
+
 /// The reviews of the series review `id` is the first of, in its order,
 /// with their threads; none for a review of a whole change.
 pub(crate) fn series_of(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Vec<Review>> {

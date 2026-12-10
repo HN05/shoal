@@ -340,9 +340,12 @@ async fn a_series_records_a_review_of_each_commit_written_in_order_and_cancelled
             // A request while the series is written is refused.
             let refused = requested(tx, &ReviewTarget::Workspace, "other").unwrap_err();
             assert!(refused.to_string().contains("still writing"), "{refused}");
+            // Only the transaction that leaves none pending ends the request.
+            assert!(!ends_request(tx, lead)?);
             // A cancel of one cancels the rest of the series.
             let cancelled = cancel(tx, &records, pending[1], None, UnixTime::from_seconds(4))?;
             assert_eq!(cancelled, Transition::Moved);
+            assert!(ends_request(tx, pending[1])?);
             assert_eq!(state(tx, pending[2])?, Some(ReviewState::Cancelled));
             assert_eq!(state(tx, lead)?, Some(ReviewState::Finished));
             assert_eq!(reviewing(tx, &reviewer)?, None);
