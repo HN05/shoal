@@ -39,6 +39,16 @@
   },
   {
     "last_run": {
+      "at": 1795900120,
+      "origin": "manual",
+      "outcome": "launching"
+    },
+    "name": "Plan",
+    "paused": true,
+    "source": "timer"
+  },
+  {
+    "last_run": {
       "at": 1795900180,
       "origin": "manual",
       "outcome": "skipped"

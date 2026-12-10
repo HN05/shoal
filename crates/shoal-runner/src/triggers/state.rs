@@ -1,6 +1,9 @@
 //! Each trigger's runtime state in the store.
 use anyhow::Result;
-use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{
+    firing_ids::FiringId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
+    space_ids::SpaceId,
+};
 use shoal_protocol::launches::Launch;
 use shoal_protocol::triggers::TriggerRun;
 use shoal_store::Write;
@@ -89,6 +92,13 @@ impl std::fmt::Display for Started {
     }
 }
 
+/// What a launching run launches, as the firing its launch names.
+#[derive(Debug, Clone)]
+pub struct FiringLaunch {
+    pub firing: FiringId,
+    pub waiting: Waiting,
+}
+
 pub struct Queued {
     pub id: i64,
     /// What it waits for: the trigger's last launch, until its agent stops.
@@ -145,19 +155,25 @@ fn amend_state(db: &Write<'_>, scope: &str, name: &str, change: impl FnOnce(&mut
 }
 
 /// Add `run` to the trigger's history, with what a queued run waits to
-/// launch. Drop the oldest runs beyond [`HISTORY`], but keep the queued
-/// run and the last started one.
+/// launch: its ID. Drop the oldest runs beyond [`HISTORY`], but keep those
+/// that wait to launch or launch, and the last started one.
 pub fn record(
     db: &Write<'_>,
     scope: &str,
     name: &str,
     run: &TriggerRun,
     waiting: Option<&Waiting>,
-) {
-    records::add_run(db, scope, name, run, waiting);
+) -> i64 {
+    let id = records::add_run(db, scope, name, run, waiting);
     for id in history::pruned(&records::runs(&db.state(), scope, name)) {
         records::forget_run(db, id);
     }
+    id
+}
+
+/// Record that the run `id` launches `launch`, before it does.
+pub fn begin_launch(db: &Write<'_>, id: i64, launch: &FiringLaunch) {
+    records::begin_launch(db, id, &launch.firing, &launch.waiting);
 }
 
 pub fn last_run(state: &shoal_store::State, scope: &str, name: &str) -> Option<TriggerRun> {
@@ -186,10 +202,16 @@ pub fn queued(state: &shoal_store::State, scope: &str, name: &str) -> Option<Que
     })
 }
 
-/// Record how the queued run `id` ended, as `run` did: started, with what
-/// it launched, or failed for its reason.
-pub fn settle(db: &Write<'_>, id: i64, run: &TriggerRun) {
-    records::settle_run(db, id, run);
+/// Record how the queued or launching run `id` ended, as `run` did:
+/// started, with what it launched, queued, with what it waits to launch,
+/// or failed for its reason. The run as it is now kept, unless it is gone.
+pub fn settle(
+    db: &Write<'_>,
+    id: i64,
+    run: &TriggerRun,
+    waiting: Option<&Waiting>,
+) -> Option<TriggerRun> {
+    records::settle_run(db, id, run, waiting)
 }
 
 /// Whether a run the trigger started within its window had `key`; keys

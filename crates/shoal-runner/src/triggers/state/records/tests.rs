@@ -54,14 +54,42 @@ pub(super) fn runs() -> Vec<StoredRun> {
             item: None,
         };
         let name = format!("trigger-{at}");
+        let pending = Pending {
+            waiting: Some(waiting),
+            firing: None,
+        };
         runs.push(StoredRun::of(
             at as i64 + 4,
             ("global", &name),
             &queued,
-            Some(waiting),
+            pending,
         ));
     }
+    runs.push(launching());
     runs
+}
+
+/// A run that recorded what it launches, and as which firing, before it
+/// launched.
+fn launching() -> StoredRun {
+    let run = TriggerRun {
+        at: UnixTime::from_seconds(1_700_000_600),
+        origin: RunOrigin::Source,
+        outcome: RunOutcome::Launching,
+        reason: None,
+        space_id: None,
+        queue_entry: None,
+        item: Some("https://forge.example/team/repo/pulls/7".parse().unwrap()),
+    };
+    let waiting = Waiting {
+        launch: serde_json::from_value(json!({"mode": "review", "pr": {"named": "7"}})).unwrap(),
+        key: None,
+    };
+    let pending = Pending {
+        waiting: Some(waiting),
+        firing: Some("review-firing".into()),
+    };
+    StoredRun::of(16, ("global", "review"), &run, pending)
 }
 
 pub(super) fn keys() -> Vec<StoredKey> {

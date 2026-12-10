@@ -13,6 +13,7 @@ mod commands;
 mod configured;
 mod continuation;
 mod firing;
+mod launching;
 mod pull_requests;
 pub(crate) mod state;
 mod timer;

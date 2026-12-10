@@ -50,22 +50,23 @@ fn taken_key(scope: &str, name: &str, url: &ItemRef) -> Key {
 }
 
 /// Whether a run with `outcome` took the PR's request, so its label can go:
-/// it started, continued or queued, or found that one had. A run that
-/// failed or was skipped leaves the label, and the next pass fires again.
+/// it started, continued, queued or launches, or found that one had. A run
+/// that failed or was skipped leaves the label, and the next pass fires
+/// again.
 pub fn took_request(outcome: RunOutcome) -> bool {
     match outcome {
         RunOutcome::Started
         | RunOutcome::Continued
         | RunOutcome::Queued
+        | RunOutcome::Launching
         | RunOutcome::Duplicate => true,
         RunOutcome::Skipped | RunOutcome::Failed => false,
     }
 }
 
 /// Take the request of the PR `url` for the trigger `name` of `scope` at
-/// `at`, in the transaction that records the firing, before its launch: a
-/// crash then leaves the label for the next pass to remove, so the request
-/// launches at most once.
+/// `at`, in the transaction that records the firing's run, before its
+/// launch: the run then launches the request once, or gives it back.
 pub fn take(tx: &Write<'_>, scope: &str, name: &str, url: &ItemRef, at: UnixTime) {
     let taken = StoredTaken {
         scope: scope.to_owned(),

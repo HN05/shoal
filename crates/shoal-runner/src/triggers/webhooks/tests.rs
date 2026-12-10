@@ -98,14 +98,15 @@ async fn deliver(address: SocketAddr, delivery: &str, secret: &str, body: &str) 
     .await
 }
 
-/// The trigger's runs once it has `count`, which an accepted request
-/// records after its response.
+/// The trigger's runs once it has `count` that ended, which an accepted
+/// request records after its response.
 async fn runs_once(fixture: &Fixture, count: usize) -> Vec<TriggerRun> {
     let mut changes = fixture.runner.store.watch_changes();
     let wait = async {
         loop {
             let runs = runs(fixture, "labelled").await;
-            if runs.len() >= count {
+            let launching = runs.iter().any(|run| run.outcome == RunOutcome::Launching);
+            if runs.len() >= count && !launching {
                 return runs;
             }
             changes.changed().await.unwrap();

@@ -199,5 +199,6 @@ the issues it waits to fire for and the space it started for each subject.
 
 Each run records its time, whether the source or `shoal trigger run` fired it,
 the space it started or continued and the issue or PR it fired for. Its
-outcome is `started`, `continued`, `queued`, `skipped`, `duplicate` or
-`failed`, with the reason.
+outcome is `started`, `continued`, `queued`, `launching`, `skipped`,
+`duplicate` or `failed`, with the reason. A run is `launching` from its
+firing until its launch ends, which a restart settles.

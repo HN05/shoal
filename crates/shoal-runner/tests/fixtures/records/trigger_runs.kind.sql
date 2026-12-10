@@ -19,3 +19,5 @@ INSERT INTO trigger_runs(id,scope,name,origin,outcome,launch,record) VALUES (13,
 INSERT INTO trigger_runs(id,scope,name,origin,outcome,launch,record) VALUES (14,'global','review','source','duplicate',NULL,'{"at":1700000400,"reason":null,"space_id":null,"queue_entry":null,"item":"https://forge.example/team/repo/pulls/7"}');
 INSERT INTO trigger_runs(id,scope,name,origin,outcome,launch,record) VALUES (15,'global','review','manual','failed',NULL,'{"at":1700000500,"reason":"the launch failed","space_id":null,"queue_entry":null,"item":null}');
 COMMIT;
+-- At runner migration 17
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','trigger_runs','16',0,X'89A2696410A573636F7065A6676C6F62616CA46E616D65A6726576696577A66F726967696EA6736F75726365A76F7574636F6D65A96C61756E6368696E67A26174CE6553F358A46974656DD92768747470733A2F2F666F7267652E6578616D706C652F7465616D2F7265706F2F70756C6C732F37A66C61756E636882A66C61756E636882A46D6F6465A6726576696577A2707281A56E616D6564A137A36B6579C0A6666972696E67AD7265766965772D666972696E67');

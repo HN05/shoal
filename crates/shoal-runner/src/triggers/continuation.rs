@@ -7,7 +7,7 @@ use shoal_protocol::triggers::{RunOutcome, TriggerRun};
 
 use super::{
     Configured,
-    firing::{Firing, run},
+    firing::{Firing, failed, run},
     state::{self, Waiting},
 };
 use crate::{Runner, daemon::Daemon};
@@ -54,7 +54,7 @@ impl Runner {
     }
 
     /// Send the task of `waiting` to the agent of the space `continued`
-    /// names, keeping its key for the trigger's key window.
+    /// names: the run that continued it, or failed to.
     pub(super) async fn continue_space(
         &self,
         daemon: &dyn Daemon,
@@ -62,38 +62,23 @@ impl Runner {
         firing: &Firing,
         waiting: Waiting,
         continued: Continued,
-    ) -> Result<TriggerRun> {
-        let (Waiting { launch, key }, Continued { space, subject }) = (waiting, continued);
+    ) -> TriggerRun {
+        let (Waiting { launch, .. }, Continued { space, subject }) = (waiting, continued);
         let message = decide::message(&trigger.name, &subject, &launch.task);
         if let Err(error) = daemon.messages().send_message(&space, message).await {
-            return Ok(run(firing, RunOutcome::Failed, Some(format!("{error:#}"))));
+            return failed(firing, &error);
         }
-        self.keep_trigger_key(trigger, firing, key).await?;
-        Ok(TriggerRun {
+        TriggerRun {
             space_id: Some(space),
             ..run(firing, RunOutcome::Continued, None)
-        })
+        }
     }
+}
 
-    /// Keep `space`, which `launch` opened, as the one the continuing
-    /// `trigger` started for the launch's subject.
-    pub(super) async fn keep_started_subject(
-        &self,
-        trigger: &Configured,
-        launch: &Launch,
-        space: &SpaceId,
-    ) -> Result<()> {
-        let Some(subject) = continued_subject(trigger, launch) else {
-            return Ok(());
-        };
-        let (scope, name, space) = (trigger.scope(), trigger.name.clone(), space.clone());
-        self.store
-            .write(move |tx| {
-                state::keep_subject(tx, &scope, &name, &subject.key, &space);
-                Ok(())
-            })
-            .await
-    }
+/// The key of the subject of `launch` when `trigger` continues, for which
+/// it keeps the space the launch opens.
+pub(super) fn started_subject(trigger: &Configured, launch: &Launch) -> Option<String> {
+    continued_subject(trigger, launch).map(|subject| subject.key)
 }
 
 /// The subject of `launch` when `trigger` continues.

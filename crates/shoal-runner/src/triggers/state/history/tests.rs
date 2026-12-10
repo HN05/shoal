@@ -39,6 +39,15 @@ fn the_history_keeps_an_old_queued_run_and_the_last_that_started_something() {
 }
 
 #[test]
+fn the_history_keeps_an_old_launching_run() {
+    let runs = runs(HISTORY + 2, |id| match id {
+        1 => run(RunOutcome::Launching, None),
+        _ => run(RunOutcome::Skipped, None),
+    });
+    assert_eq!(pruned(&runs), [2]);
+}
+
+#[test]
 fn the_last_started_run_is_the_newest_that_launched_something() {
     let runs = vec![
         (4, run(RunOutcome::Started, None)),

@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::items::reference::ItemRef;
-use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_ids::{firing_ids::FiringId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::triggers::{RunOrigin, RunOutcome, TriggerRun};
 use shoal_store::kinds::Index;
 use shoal_store::{Key, Write};
@@ -145,9 +145,13 @@ pub(crate) struct StoredRun {
     queue_entry: Option<QueueEntryId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     item: Option<ItemRef>,
-    /// What a queued run launches once it may.
+    /// What a queued run launches once it may, or what a launching run
+    /// launches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     launch: Option<Waiting>,
+    /// The firing a launching run launches as, which its launch names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    firing: Option<FiringId>,
 }
 
 impl StoredRun {
@@ -164,8 +168,8 @@ impl StoredRun {
     }
 
     /// The record of the run `id` of the trigger `name` of `scope`, as
-    /// `run` holds it.
-    fn of(id: i64, (scope, name): (&str, &str), run: &TriggerRun, launch: Option<Waiting>) -> Self {
+    /// `run` holds it, with what it launches.
+    fn of(id: i64, (scope, name): (&str, &str), run: &TriggerRun, launch: Pending) -> Self {
         Self {
             id,
             scope: scope.to_owned(),
@@ -177,9 +181,26 @@ impl StoredRun {
             space_id: run.space_id.clone(),
             queue_entry: run.queue_entry.clone(),
             item: run.item.clone(),
-            launch,
+            launch: launch.waiting,
+            firing: launch.firing,
         }
     }
+
+    /// What it launches, as it keeps that.
+    fn pending(&self) -> Pending {
+        Pending {
+            waiting: self.launch.clone(),
+            firing: self.firing.clone(),
+        }
+    }
+}
+
+/// What a run launches: a queued run's launch, or a launching run's, with
+/// the firing it launches as.
+#[derive(Default)]
+struct Pending {
+    waiting: Option<Waiting>,
+    firing: Option<FiringId>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -229,18 +250,22 @@ pub fn keep_state(tx: &Write<'_>, scope: &str, name: &str, state: &State) {
 }
 
 /// Add `run` to the runs of the trigger `name` of `scope`, numbered after
-/// every run before it, with what it waits to launch while queued.
+/// every run before it, with what it waits to launch while queued: its ID.
 pub fn add_run(
     tx: &Write<'_>,
     scope: &str,
     name: &str,
     run: &TriggerRun,
     waiting: Option<&Waiting>,
-) {
+) -> i64 {
     let writer = RunWriter::new();
     let id = shoal_store::kind_ids::next(tx, &writer);
-    let stored = StoredRun::of(id, (scope, name), run, waiting.cloned());
-    tx.put(&writer, stored);
+    let pending = Pending {
+        waiting: waiting.cloned(),
+        firing: None,
+    };
+    tx.put(&writer, StoredRun::of(id, (scope, name), run, pending));
+    id
 }
 
 /// The trigger's runs by their IDs, newest first.
@@ -269,6 +294,25 @@ pub fn first_queued(
     Some((queued.id, queued.run(), waiting))
 }
 
+/// Record that the run `id` launches `waiting` as `firing`, before it
+/// does.
+pub fn begin_launch(tx: &Write<'_>, id: i64, firing: &FiringId, waiting: &Waiting) {
+    let state = tx.state();
+    let Some(stored) = state.get::<RunKind>(&run_key(id)) else {
+        return;
+    };
+    let run = TriggerRun {
+        outcome: RunOutcome::Launching,
+        ..stored.run()
+    };
+    let pending = Pending {
+        waiting: Some(waiting.clone()),
+        firing: Some(firing.clone()),
+    };
+    let trigger = (stored.scope.as_str(), stored.name.as_str());
+    tx.put(&RunWriter::new(), StoredRun::of(id, trigger, &run, pending));
+}
+
 /// Change the run `id` with `change`, when it is still kept.
 pub fn amend_run(tx: &Write<'_>, id: i64, change: impl FnOnce(&mut TriggerRun)) {
     let state = tx.state();
@@ -278,17 +322,21 @@ pub fn amend_run(tx: &Write<'_>, id: i64, change: impl FnOnce(&mut TriggerRun)) 
     let mut run = stored.run();
     change(&mut run);
     let trigger = (stored.scope.as_str(), stored.name.as_str());
-    let amended = StoredRun::of(id, trigger, &run, stored.launch.clone());
+    let amended = StoredRun::of(id, trigger, &run, stored.pending());
     tx.put(&RunWriter::new(), amended);
 }
 
-/// Record how the queued run `id` ended, as `settled` did, keeping its
-/// time, origin and item, and dropping what it waited to launch.
-pub fn settle_run(tx: &Write<'_>, id: i64, settled: &TriggerRun) {
+/// Record how the queued or launching run `id` ended, as `settled` did,
+/// keeping its time, origin and item, with what it waits to launch once
+/// queued.
+pub fn settle_run(
+    tx: &Write<'_>,
+    id: i64,
+    settled: &TriggerRun,
+    waiting: Option<&Waiting>,
+) -> Option<TriggerRun> {
     let state = tx.state();
-    let Some(stored) = state.get::<RunKind>(&run_key(id)) else {
-        return;
-    };
+    let stored = state.get::<RunKind>(&run_key(id))?;
     let run = TriggerRun {
         outcome: settled.outcome,
         reason: settled.reason.clone(),
@@ -296,8 +344,13 @@ pub fn settle_run(tx: &Write<'_>, id: i64, settled: &TriggerRun) {
         queue_entry: settled.queue_entry.clone(),
         ..stored.run()
     };
+    let pending = Pending {
+        waiting: waiting.cloned(),
+        firing: None,
+    };
     let trigger = (stored.scope.as_str(), stored.name.as_str());
-    tx.put(&RunWriter::new(), StoredRun::of(id, trigger, &run, None));
+    tx.put(&RunWriter::new(), StoredRun::of(id, trigger, &run, pending));
+    Some(run)
 }
 
 pub fn forget_run(tx: &Write<'_>, id: i64) {

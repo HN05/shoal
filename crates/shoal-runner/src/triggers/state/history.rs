@@ -18,15 +18,21 @@ pub fn last_started(runs: &[(i64, TriggerRun)]) -> Option<(i64, Started)> {
     (runs.iter()).find_map(|(id, run)| Some((*id, launched(run)?)))
 }
 
-/// The runs to drop: those beyond the newest [`HISTORY`], but the queued
-/// runs and the last that started something, which overlap reads.
+/// The runs to drop: those beyond the newest [`HISTORY`], but the runs
+/// that wait to launch or launch, and the last that started something,
+/// which overlap reads.
 pub fn pruned(runs: &[(i64, TriggerRun)]) -> Vec<i64> {
     let kept_started = last_started(runs).map(|(id, _)| id);
     (runs.iter())
         .skip(usize::try_from(HISTORY).unwrap_or(usize::MAX))
-        .filter(|(id, run)| run.outcome != RunOutcome::Queued && Some(*id) != kept_started)
+        .filter(|(id, run)| !unsettled(run) && Some(*id) != kept_started)
         .map(|(id, _)| *id)
         .collect()
+}
+
+/// Whether `run` has yet to end: it waits to launch, or launches.
+fn unsettled(run: &TriggerRun) -> bool {
+    matches!(run.outcome, RunOutcome::Queued | RunOutcome::Launching)
 }
 
 #[cfg(test)]

@@ -26,6 +26,7 @@ states!(
         Started => "started",
         Continued => "continued",
         Queued => "queued",
+        Launching => "launching",
         Skipped => "skipped",
         Duplicate => "duplicate",
         Failed => "failed",

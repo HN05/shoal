@@ -726,6 +726,7 @@
         "started",
         "continued",
         "queued",
+        "launching",
         "skipped",
         "duplicate",
         "failed"
@@ -805,6 +806,16 @@
   "properties": {
     "at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "firing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FiringId"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "id": {
       "format": "int64",

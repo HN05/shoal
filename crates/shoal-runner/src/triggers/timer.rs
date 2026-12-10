@@ -158,15 +158,10 @@ impl Runner {
             item: None,
             consumes: false,
         };
-        let run = self
-            .launch_trigger(daemon, trigger, &firing, queued.waiting)
-            .await?;
-        self.store
-            .write(move |tx| {
-                state::settle(tx, queued.id, &run);
-                Ok(())
-            })
-            .await
+        let launch = (queued.id, &firing);
+        let run = (self.launch_trigger(daemon, trigger, launch, queued.waiting.clone())).await?;
+        let launched = Some((&queued.waiting, now));
+        (self.settle_launch(trigger, queued.id, launched, &run.into())).await
     }
 
     /// The runtime state of `trigger`, recorded as new at `now` the first

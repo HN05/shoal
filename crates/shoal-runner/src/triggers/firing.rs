@@ -4,8 +4,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result};
 use shoal_core::triggers::{Overlap, filter, input::Input};
 use shoal_forge_types::items::reference::ItemRef;
-use shoal_ids::firing_ids::FiringId;
-use shoal_protocol::launches::{Launch, LaunchSource};
+use shoal_protocol::launches::Launch;
 use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome, TriggerRun};
 
 use super::{
@@ -61,44 +60,17 @@ impl Runner {
             let item = firing.item.clone();
             return Ok(Fired::Dropped { condition, item });
         }
-        let (scope, name, at) = (trigger.scope(), trigger.name.clone(), firing.at);
-        let taken = firing.item.clone().filter(|_| firing.consumes);
-        self.store
-            .write(move |tx| {
-                state::fired(tx, &scope, &name, at);
-                if let Some(url) = &taken {
-                    state::consumptions::take(tx, &scope, &name, url, at);
-                }
-                Ok(())
-            })
-            .await?;
-        let ran = match self.dispatch(daemon, trigger, &firing).await {
-            Ok(ran) => ran,
-            // The firing took its PR's request, which only the record of a
-            // run that failed gives back for the next pass to fire again.
-            Err(error) if firing.consumes => {
-                run(&firing, RunOutcome::Failed, Some(format!("{error:#}"))).into()
+        let run = match self.prepared_launch(trigger, &firing).await? {
+            Ok(waiting) => {
+                self.launch_firing(daemon, trigger, &firing, waiting)
+                    .await?
             }
-            Err(error) => return Err(error),
+            Err(run) => {
+                self.record_firing(trigger, &firing, &run).await?;
+                run
+            }
         };
-        self.record_trigger_run(trigger, &ran, firing.consumes)
-            .await?;
-        Ok(Fired::Ran { run: ran.run })
-    }
-
-    /// Launch what `firing` asks of `trigger`, or continue the space it
-    /// started for the subject: the run, unless an error kept it from
-    /// ending in one.
-    async fn dispatch(
-        &self,
-        daemon: &Arc<dyn Daemon>,
-        trigger: &Configured,
-        firing: &Firing,
-    ) -> Result<Ran> {
-        match self.prepared_launch(trigger, firing).await? {
-            Ok(waiting) => self.run_prepared(daemon, trigger, firing, waiting).await,
-            Err(run) => Ok(run.into()),
-        }
+        Ok(Fired::Ran { run })
     }
 
     /// The launch `firing` asks of `trigger`, and its key, or the run that
@@ -109,11 +81,9 @@ impl Runner {
         trigger: &Configured,
         firing: &Firing,
     ) -> Result<Result<Waiting, TriggerRun>> {
-        let failed =
-            |error: anyhow::Error| run(firing, RunOutcome::Failed, Some(format!("{error:#}")));
         let key = match firing_key(trigger, &firing.input) {
             Ok(key) => key,
-            Err(error) => return Ok(Err(failed(error))),
+            Err(error) => return Ok(Err(failed(firing, &error))),
         };
         if let Some(key) = &key
             && self.key_is_live(trigger, key, firing.at).await?
@@ -125,28 +95,32 @@ impl Runner {
         Ok(
             match trigger.trigger.launch.launch(&firing.input, repository) {
                 Ok(launch) => Ok(Waiting { launch, key }),
-                Err(error) => Err(failed(error)),
+                Err(error) => Err(failed(firing, &error)),
             },
         )
     }
 
     /// Send the task of `waiting` to the agent of the live space the
-    /// continuing trigger started for its subject, else launch it.
-    async fn run_prepared(
+    /// continuing trigger started for its subject, else launch it, for the
+    /// run `id` of `firing`: how the run ended, unless an error kept it
+    /// from ending.
+    pub(super) async fn dispatch(
         &self,
         daemon: &Arc<dyn Daemon>,
         trigger: &Configured,
-        firing: &Firing,
+        (id, firing): (i64, &Firing),
         waiting: Waiting,
     ) -> Result<Ran> {
         let continued = (self.continued_space(&**daemon, trigger, &waiting.launch)).await?;
         match continued {
             Some(continued) => {
-                let run =
-                    (self.continue_space(&**daemon, trigger, firing, waiting, continued)).await?;
-                Ok(run.into())
+                let run = self.continue_space(&**daemon, trigger, firing, waiting, continued);
+                Ok(run.await.into())
             }
-            None => self.run_launch(daemon, trigger, firing, waiting).await,
+            None => {
+                self.run_launch(daemon, trigger, (id, firing), waiting)
+                    .await
+            }
         }
     }
 
@@ -156,14 +130,14 @@ impl Runner {
         &self,
         daemon: &Arc<dyn Daemon>,
         trigger: &Configured,
-        firing: &Firing,
+        (id, firing): (i64, &Firing),
         waiting: Waiting,
     ) -> Result<Ran> {
         let overlapping = (self.overlapping(&**daemon, trigger, &waiting.launch)).await?;
         match (overlapping, trigger.trigger.overlap) {
             (Overlapping::Free, _) | (_, Overlap::Parallel) => {
                 let run = self
-                    .launch_trigger(daemon, trigger, firing, waiting)
+                    .launch_trigger(daemon, trigger, (id, firing), waiting)
                     .await?;
                 Ok(run.into())
             }
@@ -256,55 +230,6 @@ impl Runner {
         Ok(daemon.agents().agent_spaces().await?.contains(&space))
     }
 
-    /// Launch what `waiting` names for the trigger as the user, keeping its
-    /// key for the trigger's key window, and the space it opened for its
-    /// subject, once it started.
-    pub(super) async fn launch_trigger(
-        &self,
-        daemon: &Arc<dyn Daemon>,
-        trigger: &Configured,
-        firing: &Firing,
-        waiting: Waiting,
-    ) -> Result<TriggerRun> {
-        let Waiting { launch, key } = waiting;
-        let source = LaunchSource::Trigger {
-            name: trigger.name.clone(),
-            firing: FiringId::generate(),
-        };
-        let launches = daemon.clone().launches();
-        let launched = match launches.launch(launch.clone(), source).await {
-            Ok(launched) => launched,
-            Err(error) => return Ok(run(firing, RunOutcome::Failed, Some(format!("{error:#}")))),
-        };
-        self.keep_trigger_key(trigger, firing, key).await?;
-        (self.keep_started_subject(trigger, &launch, &launched)).await?;
-        Ok(TriggerRun {
-            space_id: Some(launched),
-            ..run(firing, RunOutcome::Started, None)
-        })
-    }
-
-    /// Keep `key`, of a run that started or continued a space, for the
-    /// trigger's key window.
-    pub(super) async fn keep_trigger_key(
-        &self,
-        trigger: &Configured,
-        firing: &Firing,
-        key: Option<String>,
-    ) -> Result<()> {
-        let Some(key) = key else {
-            return Ok(());
-        };
-        let (scope, name) = (trigger.scope(), trigger.name.clone());
-        let expires = firing.at + trigger.trigger.key_window.duration();
-        self.store
-            .write(move |tx| {
-                state::keep_key(tx, &scope, &name, &key, expires);
-                Ok(())
-            })
-            .await
-    }
-
     /// Whether a run of the trigger started within its key window had the
     /// key `input` gives; false when it gives none, or one that fails to
     /// render, which the firing then records.
@@ -337,31 +262,19 @@ impl Runner {
         firing: &Firing,
         error: anyhow::Error,
     ) -> Result<Fired> {
-        let run = run(firing, RunOutcome::Failed, Some(format!("{error:#}")));
-        self.record_trigger_run(trigger, &run.clone().into(), false)
-            .await?;
-        Ok(Fired::Ran { run })
-    }
-
-    /// Record `ran`, and with `consumes` give back the PR's request unless
-    /// the run took it.
-    async fn record_trigger_run(
-        &self,
-        trigger: &Configured,
-        ran: &Ran,
-        consumes: bool,
-    ) -> Result<()> {
-        let (scope, name) = (trigger.scope(), trigger.name.clone());
-        let (run, waiting) = (ran.run.clone(), ran.waiting.clone());
+        let (scope, name, run) = (
+            trigger.scope(),
+            trigger.name.clone(),
+            failed(firing, &error),
+        );
+        let recorded = run.clone();
         self.store
             .write(move |tx| {
-                state::record(tx, &scope, &name, &run, waiting.as_ref());
-                if consumes {
-                    state::consumptions::settle_run(tx, &scope, &name, &run);
-                }
+                state::record(tx, &scope, &name, &recorded, None);
                 Ok(())
             })
-            .await
+            .await?;
+        Ok(Fired::Ran { run })
     }
 }
 
@@ -387,6 +300,11 @@ fn queued(firing: &Firing, waiting: Waiting, busy: Started) -> Ran {
         run,
         waiting: Some(waiting),
     }
+}
+
+/// The run of `firing` that `error` failed.
+pub(super) fn failed(firing: &Firing, error: &anyhow::Error) -> TriggerRun {
+    run(firing, RunOutcome::Failed, Some(format!("{error:#}")))
 }
 
 pub(super) fn run(firing: &Firing, outcome: RunOutcome, reason: Option<String>) -> TriggerRun {
