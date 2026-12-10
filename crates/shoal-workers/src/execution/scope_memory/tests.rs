@@ -15,7 +15,8 @@ fn write_scope(scope: &std::path::Path, kills: u64, held: u64) {
         ),
     ];
     let cpu = ("cpu.stat", format!("usage_usec {}\n", held / 1000));
-    for (name, text) in files.into_iter().chain([cpu]) {
+    let processes = ("cgroup.procs", format!("{}\n", std::process::id()));
+    for (name, text) in files.into_iter().chain([cpu, processes]) {
         std::fs::write(scope.join(name), text).unwrap();
     }
 }
@@ -94,7 +95,7 @@ fn a_pause_needs_its_reclaim_to_free_at_least_half_of_the_scope() {
 /// Each step of `read`'s curve as its memory and millicores.
 fn steps(read: &Read) -> Vec<Option<(u64, Option<u32>)>> {
     (read.curve.curve().steps().iter())
-        .map(|step| step.map(|step| (step.memory, step.millicores)))
+        .map(|step| step.as_ref().map(|step| (step.memory, step.millicores)))
         .collect()
 }
 
@@ -118,6 +119,22 @@ fn a_scope_s_reads_make_its_curve() {
             Some((3_000_000_000, Some(125)))
         ]
     );
+}
+
+#[test]
+fn a_scope_s_curve_counts_the_programs_in_it() {
+    let scope = tempfile::tempdir().unwrap();
+    let mut read = Read {
+        scope: Some(scope.path().to_owned()),
+        ..Read::default()
+    };
+    write_scope(scope.path(), 0, 1_000_000_000);
+    read.update(SECOND);
+    let curve = read.curve.curve();
+    let step = curve.steps()[0].as_ref().unwrap();
+    let test = std::env::current_exe().unwrap();
+    let test = test.file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!(step.programs, [(test, 1)].into());
 }
 
 #[test]

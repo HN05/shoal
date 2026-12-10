@@ -8,7 +8,7 @@ use std::{
 };
 
 use rustix::process::Signal;
-use shoal_core::process::{control_group, oom};
+use shoal_core::process::{control_group, oom, programs::programs};
 use shoal_protocol::protocol::ScopeMemory;
 use tokio::{sync::watch, time::Instant};
 
@@ -318,15 +318,24 @@ impl Read {
         self.memory.oom_kills = kills;
         self.held = held.unwrap_or(0);
         self.memory.peak = self.memory.peak.max(self.held);
-        match self.paused {
-            true => self.curve.skip(at),
-            false => {
-                let cpu_time = control_group::cpu_time(scope).ok().flatten();
-                self.curve.read(at, self.held, cpu_time);
-            }
-        }
+        self.add_to_curve(at);
         self.slice_kills = slice_count();
         true
+    }
+
+    /// Add the read `at` after the command started to its curve, with the
+    /// CPU time and programs the scope shows: none while it is paused.
+    fn add_to_curve(&mut self, at: Duration) {
+        let Some(scope) = &self.scope else {
+            return;
+        };
+        if self.paused {
+            return self.curve.skip(at);
+        }
+        let cpu_time = control_group::cpu_time(scope).ok().flatten();
+        let processes = oom::scope_processes(scope).unwrap_or_default();
+        self.curve
+            .read(at, self.held, cpu_time, programs(processes));
     }
 }
 

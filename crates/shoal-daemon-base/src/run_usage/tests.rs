@@ -432,6 +432,8 @@ fn curve() -> Curve {
             at: Duration::from_secs(second),
             memory,
             cpu: Some(cpu),
+            concurrency: Some(4),
+            programs: [("rustc".to_owned(), 2)].into(),
         });
     }
     recording.curve()

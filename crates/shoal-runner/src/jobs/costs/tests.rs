@@ -175,7 +175,7 @@ fn a_sample_raises_the_peak_and_joins_the_curve_from_the_claim() {
     assert_eq!(sampled.peak_memory, Some(30));
     let run = ended_run(&sampled, UnixTime::from_seconds(190), None).unwrap();
     let steps: Vec<_> = (run.curve.steps().iter())
-        .map(|step| step.map(|step| (step.memory, step.millicores)))
+        .map(|step| step.as_ref().map(|step| (step.memory, step.millicores)))
         .collect();
     // The second sample's CPU counts over the 20 seconds since the first.
     assert_eq!(steps, [Some((30, None)), None, Some((10, Some(1500)))]);

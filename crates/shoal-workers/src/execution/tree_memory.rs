@@ -1,8 +1,9 @@
-//! What a command that runs in no scope of its own, as on macOS, holds and
-//! uses: the wrapper reads its process tree every [`INTERVAL`], summing what
-//! each process holds and used as the daemon's usage samples do, and keeps
-//! the peak, which a sample every ten seconds would miss, and the curve. On
-//! Linux the control group it shares with the wrapper counts its OOM kills.
+//! What a command that runs in no scope of its own, as on macOS, holds, uses
+//! and runs: the wrapper reads its process tree every [`INTERVAL`], summing
+//! what each process holds and used as the daemon's usage samples do, and
+//! keeps the peak, which a sample every ten seconds would miss, and the
+//! curve. On Linux the control group it shares with the wrapper counts its
+//! OOM kills.
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -75,7 +76,8 @@ impl Watch {
                 };
                 let mut read = reading.lock().expect("tree reads do not panic");
                 read.peak = read.peak.max(usage.memory);
-                (read.curve).read(started.elapsed(), usage.memory, Some(usage.cpu));
+                let at = started.elapsed();
+                (read.curve).read(at, usage.memory, Some(usage.cpu), usage.programs);
                 unproven.send_replace(usage.memory);
                 using.send_replace(usage.memory);
             }

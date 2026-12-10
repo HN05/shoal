@@ -13,7 +13,11 @@ use rustix::{
     io::Errno,
     process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid},
 };
-use shoal_core::{env::Environment, paths::Paths, process::usage::tree_usage};
+use shoal_core::{
+    env::Environment,
+    paths::Paths,
+    process::usage::{TreeUsage, tree_usage},
+};
 use shoal_curves::{CpuCounter, Curve, READ_STEP, Reading, Recording};
 use shoal_daemon_base::log;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -80,7 +84,7 @@ impl<'a> BuildMemory<'a> {
         self.peak.load(Ordering::Relaxed)
     }
 
-    /// The build's memory and CPU over time.
+    /// The build's memory, CPU and programs over time.
     pub(super) fn curve(&self) -> Curve {
         self.curve.lock().expect("curve reads do not panic").curve()
     }
@@ -117,16 +121,24 @@ impl<'a> BuildMemory<'a> {
             interval.tick().await;
             let read = tokio::task::spawn_blocking(move || tree_usage(pid)).await;
             if let Ok(Ok(usage)) = read {
-                self.peak.fetch_max(usage.memory, Ordering::Relaxed);
-                self.admission.using(usage.memory);
-                let reading = Reading {
-                    at: self.started.elapsed(),
-                    memory: usage.memory,
-                    cpu: Some(cpu.used(usage.cpu)),
-                };
-                (self.curve.lock().expect("curve reads do not panic")).record(reading);
+                self.add_read(usage, &mut cpu);
             }
         }
+    }
+
+    /// Count a read of a step's tree, which found it holding, using and
+    /// running `usage`, its CPU time counted by `cpu`.
+    fn add_read(&self, usage: TreeUsage, cpu: &mut CpuCounter) {
+        self.peak.fetch_max(usage.memory, Ordering::Relaxed);
+        self.admission.using(usage.memory);
+        let reading = Reading {
+            at: self.started.elapsed(),
+            memory: usage.memory,
+            cpu: Some(cpu.used(usage.cpu)),
+            concurrency: None,
+            programs: usage.programs,
+        };
+        (self.curve.lock().expect("curve reads do not panic")).record(reading);
     }
 }
 

@@ -10,14 +10,32 @@ fn read(seconds: u64, memory: u64, cpu: Option<Cpu>) -> Reading {
         at: Duration::from_secs(seconds),
         memory,
         cpu,
+        concurrency: None,
+        programs: Programs::new(),
     }
+}
+
+/// A reading `seconds` into the run of `concurrency` jobs, running
+/// `programs`.
+fn running(seconds: u64, concurrency: Option<u32>, programs: &[(&str, u32)]) -> Reading {
+    let programs = (programs.iter()).map(|(name, count)| (name.to_string(), *count));
+    Reading {
+        concurrency,
+        programs: programs.collect(),
+        ..read(seconds, 0, None)
+    }
+}
+
+/// What `keep` takes of each step, `None` for a step without a reading.
+fn each_step<T>(curve: &Curve, keep: impl Fn(&Step) -> T) -> Vec<Option<T>> {
+    (curve.steps().iter())
+        .map(|step| step.as_ref().map(&keep))
+        .collect()
 }
 
 /// Each step's memory, `None` for a step without a reading.
 fn memories(curve: &Curve) -> Vec<Option<u64>> {
-    (curve.steps().iter())
-        .map(|step| step.map(|step| step.memory))
-        .collect()
+    each_step(curve, |step| step.memory)
 }
 
 #[test]
@@ -36,6 +54,8 @@ fn a_step_keeps_the_highest_memory_and_the_mean_cpu_of_its_reads() {
         [Some(Step {
             memory: 40,
             millicores: Some(1500),
+            concurrency: None,
+            programs: Programs::new(),
         })]
     );
 }
@@ -55,10 +75,8 @@ fn cpu_counts_over_the_time_since_the_previous_reading() {
     recording.record(read(10, 10, Some(Cpu::Used(SECOND * 10))));
     // Half a core since then.
     recording.record(read(20, 10, Some(Cpu::Cores(0.5))));
-    let cores: Vec<_> = (recording.curve().steps().iter())
-        .map(|step| step.and_then(|step| step.millicores))
-        .collect();
-    assert_eq!(cores, [None, None, Some(1000), None, Some(500)]);
+    let cores = each_step(&recording.curve(), |step| step.millicores);
+    assert_eq!(cores, [None, None, Some(Some(1000)), None, Some(Some(500))]);
 }
 
 #[test]
@@ -68,9 +86,7 @@ fn skipped_time_holds_no_reading_and_counts_no_cpu() {
     // Paused from the 2nd second to the 20th.
     recording.skip(SECOND * 20);
     recording.record(read(21, 10, Some(Cpu::Used(SECOND))));
-    let steps: Vec<_> = (recording.curve().steps().iter())
-        .map(|step| step.map(|step| step.millicores))
-        .collect();
+    let steps = each_step(&recording.curve(), |step| step.millicores);
     assert_eq!(
         steps,
         [Some(Some(1000)), None, None, None, Some(Some(1000))]
@@ -81,8 +97,29 @@ fn skipped_time_holds_no_reading_and_counts_no_cpu() {
 fn a_step_whose_reads_had_no_cpu_holds_none() {
     let mut recording = Recording::new(READ_STEP);
     recording.record(read(1, 10, None));
-    let step = recording.curve().steps()[0].unwrap();
-    assert_eq!(step.millicores, None);
+    assert_eq!(
+        each_step(&recording.curve(), |step| step.millicores),
+        [Some(None)]
+    );
+}
+
+#[test]
+fn a_step_keeps_the_highest_concurrency_and_most_of_each_program_its_reads_found() {
+    let mut recording = Recording::new(READ_STEP);
+    recording.record(running(1, Some(4), &[("cargo", 1), ("rustc", 3)]));
+    recording.record(running(
+        2,
+        Some(2),
+        &[("cargo", 1), ("rustc", 1), ("cc", 2)],
+    ));
+    recording.record(running(3, None, &[]));
+    let curve = recording.curve();
+    let kept = each_step(&curve, |step| (step.concurrency, step.programs.clone()));
+    let programs = [("cargo", 1), ("cc", 2), ("rustc", 3)];
+    let programs = programs
+        .map(|(name, count)| (name.to_owned(), count))
+        .into();
+    assert_eq!(kept, [Some((Some(4), programs))]);
 }
 
 #[test]
@@ -122,8 +159,38 @@ fn recorded(step: u64, mut readings: Vec<(u64, u64, Option<f64>)>) -> Recording 
     recording
 }
 
+/// Readings of a run of up to a few days, each `(seconds, concurrency,
+/// programs)`.
+fn runnings() -> impl Strategy<Value = Vec<(u64, Option<u32>, Programs)>> {
+    let programs = proptest::collection::btree_map("[a-c]", 1..5u32, 0..3);
+    let reading = (0..300_000u64, proptest::option::of(1..64u32), programs);
+    proptest::collection::vec(reading, 0..200)
+}
+
 proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
+
+    #[test]
+    fn each_reading_s_step_holds_at_least_its_concurrency_and_programs(
+        step in 1..20u64,
+        mut readings in runnings(),
+    ) {
+        readings.sort_by_key(|(at, ..)| *at);
+        let mut recording = Recording::new(Duration::from_secs(step));
+        for (at, concurrency, programs) in readings.clone() {
+            recording.record(Reading { concurrency, programs, ..read(at, 0, None) });
+        }
+        let curve = recording.curve();
+        for (at, concurrency, programs) in readings {
+            let index = (at / curve.step().as_secs()) as usize;
+            let held = curve.steps()[index].as_ref().unwrap();
+            prop_assert!(held.concurrency >= concurrency, "{held:?} at {at}s");
+            for (program, count) in programs {
+                let kept = held.programs.get(&program).copied().unwrap_or(0);
+                prop_assert!(kept >= count, "{held:?} at {at}s runs {count} {program}");
+            }
+        }
+    }
 
     #[test]
     fn a_curve_holds_at_most_its_step_limit(step in 1..20u64, readings in readings()) {
@@ -139,7 +206,7 @@ proptest! {
         let curve = recorded(step, readings.clone()).curve();
         for (at, memory, _) in readings {
             let index = (at / curve.step().as_secs()) as usize;
-            let held = curve.steps()[index].map(|step| step.memory);
+            let held = curve.steps()[index].as_ref().map(|step| step.memory);
             prop_assert!(held >= Some(memory), "{held:?} at {at}s is below {memory}");
         }
     }
@@ -160,7 +227,7 @@ proptest! {
         let curve = recorded(step, readings.clone()).curve();
         let seconds = curve.step().as_secs();
         for (index, kept) in curve.steps().iter().enumerate() {
-            let Some(millicores) = kept.and_then(|kept| kept.millicores) else {
+            let Some(millicores) = kept.as_ref().and_then(|kept| kept.millicores) else {
                 continue;
             };
             let rates = (readings.iter())

@@ -1056,22 +1056,28 @@ another run of the job ended in between.
 ### Curves
 
 Each run a key's record keeps, of a CI job, a command or a seed build, whole
-or cut short, also records its curve: its memory and CPU over time. A
-prediction of what a running run has yet to use can then match it against
-the curves of earlier runs of its key. The estimate reads only the peaks.
+or cut short, also records its curve: its memory, CPU, concurrency and
+programs over time. A prediction of what a running run has yet to use can
+then match it against the curves of earlier runs of its key. The estimate
+reads only the peaks.
 
 A curve is a series of steps of equal length from the run's start. A step
-holds the highest memory a reading in it found and the mean CPU over it. A
-command's and a seed build's step is 5 seconds, from the reads each second
-that the wrapper and the daemon make for the peak. A command's CPU is its
-scope's CPU time where it runs in a scope of its own, and its process tree's
-elsewhere, as its memory is. A CI job's step is 10 seconds, from its
+holds the highest memory a reading in it found and the mean CPU over it. It
+also holds what explains that memory: the highest concurrency Shoal gave the
+run, and the programs its processes ran, by executable name alone, with the
+most processes of each that a reading found. Shoal gives no run concurrency
+yet, so a step holds none.
+
+A command's and a seed build's step is 5 seconds, from the reads each second
+that the wrapper and the daemon make for the peak. A command's CPU and
+programs are its scope's where it runs in a scope of its own, and its process
+tree's elsewhere, as its memory is. A CI job's step is 10 seconds, from its
 workspace's usage samples, and counts from its claim.
 
 A curve holds at most 720 steps, whatever the run's length. Once a reading
 falls past the last step, the step doubles and each pair of steps merges into
-one, keeping the higher memory and the mean CPU of both. A curve thus keeps
-every peak a step held.
+one, keeping the higher memory, concurrency and count of each program, and
+the mean CPU of both. A curve thus keeps every peak a step held.
 
 A step without a reading holds none. A [paused command](#paused-commands)
 takes no reading, and its next reading counts its CPU from its resume, so its

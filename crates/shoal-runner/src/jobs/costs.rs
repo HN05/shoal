@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use anyhow::Result;
-use shoal_curves::{Cpu, Reading};
+use shoal_curves::{Cpu, Programs, Reading};
 use shoal_daemon_base::{
     jobs::{JobCost, JobStop},
     run_usage::{RunKey, RunStop, RunUsage, expected_memory, record_run},
@@ -127,6 +127,8 @@ fn add_sample(claim: &mut Claim, usage: &WorkspaceUsage, now: UnixTime) {
         at: now.duration_since(claim.started_at),
         memory,
         cpu: (usage.cpu_percent).map(|percent| Cpu::Cores(percent / 100.0)),
+        concurrency: None,
+        programs: Programs::new(),
     });
 }
 
