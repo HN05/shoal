@@ -34,7 +34,34 @@ impl Runner {
             }
             self.finish_job(daemon, &job).await?;
         }
+        self.sweep_job_containers(daemon).await;
         self.remove_unclaimed_job_directories().await
+    }
+
+    /// Remove the containers of `job`, with their volumes and networks,
+    /// logging a failure, which the sweep of job containers retries once
+    /// the job has ended.
+    pub(super) async fn remove_job_containers(&self, daemon: &dyn Daemon, job: &ClaimedJob) {
+        let removed = (daemon.job_containers())
+            .remove_job_containers(&job.workspace_id)
+            .await;
+        if let Err(error) = removed {
+            log!("runner: the containers of {}: {error:#}", job.job.job.name);
+        }
+    }
+
+    /// Remove the containers of every job no longer claimed, as a job whose
+    /// runner or daemon crashed leaves them, logging a failure, which the
+    /// next pass retries.
+    async fn sweep_job_containers(&self, daemon: &dyn Daemon) {
+        let swept = async {
+            let claimed = self.claimed_jobs().await?;
+            let live = (claimed.into_iter()).map(|job| job.workspace_id).collect();
+            daemon.job_containers().sweep_job_containers(&live).await
+        };
+        if let Err(error) = swept.await {
+            log!("runner: the containers of ended CI jobs: {error:#}");
+        }
     }
 
     /// Have the runner end the job the ended execution `id` ran now, instead
@@ -59,6 +86,7 @@ impl Runner {
     async fn finish_job(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<()> {
         self.keep_job_usage(job).await?;
         if job.execution_id.is_some() {
+            self.remove_job_containers(daemon, job).await;
             self.stop_job_leftovers(daemon, job).await;
         }
         if let Err(error) = self.delete_job_runner(job).await {

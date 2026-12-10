@@ -40,7 +40,7 @@ use crate::{
 };
 
 mod agents;
-mod containers;
+pub(crate) mod containers;
 mod coordinators;
 mod execution_records;
 mod hub;

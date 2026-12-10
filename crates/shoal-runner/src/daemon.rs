@@ -343,6 +343,13 @@ pub trait JobContainers: Send + Sync {
     /// The `DOCKER_HOST` of the runtime, none where no runtime serves its
     /// API on this machine.
     fn container_host(&self) -> BoxFuture<'_, Option<String>>;
+
+    /// Remove the containers of the CI job in `space`, with their volumes
+    /// and networks.
+    fn remove_job_containers<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+
+    /// Remove the containers of each CI job whose space is not in `live`.
+    fn sweep_job_containers<'a>(&'a self, live: &'a HashSet<SpaceId>) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The hub, which pools and reruns the CI jobs of its machines.

@@ -349,7 +349,11 @@ changes:
 - `shoal`: the job runs in a Shoal workspace, started from the
   [seed build](setup.md#seed-builds), with `SHOAL_WORKSPACE_PATH` set;
 - `<os>`: `linux` or `macos`;
-- `<os>-<arch>`, such as `linux-x86_64` or `macos-arm64`.
+- `<os>-<arch>`, such as `linux-x86_64` or `macos-arm64`;
+- `docker`: the job runs in containers, as [container jobs](#container-jobs)
+  says. The runner registers it only on Forgejo, and only where a
+  [container runtime](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#container-runtime)
+  serves its API on this machine, on Linux and macOS alike.
 
 The forge gives the runner a job whose labels are all among these, such as
 `runs-on: [shoal, linux]`. A job that asks only for `linux` or `macos` may run
@@ -473,8 +477,10 @@ and its directory takes its queue entry's name. It skips setup and starts from t
 [seed build](setup.md#seed-builds) like any workspace, so the job rebuilds
 only what its commit changed.
 
-On Forgejo, the runner is `forgejo-runner one-job --handle <handle>`, with each
-label on the host backend.
+On Forgejo, the runner is `forgejo-runner one-job --handle <handle>`. A job
+whose labels include `docker` runs with each label on the Docker backend, as
+[container jobs](#container-jobs) says, and every other job with each label on
+the host backend.
 
 On GitHub, the runner is a just-in-time runner for the labels. It runs from a
 copy of the installation in the job's directory under the state directory,
@@ -521,6 +527,33 @@ jobs:
       - run: cargo test --locked
 ```
 
+### Container jobs
+
+A job with `runs-on: docker` runs as on any Forgejo Docker runner, and the
+workflow and the image need nothing of Shoal. Its steps run in its
+`container:` image, else in
+[`runner.default_image`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#runner),
+as the image's user, with the job's own checkout in Docker volumes. Its
+`services:` run beside it on a network of the job's own.
+
+Shoal adds no mount, variable or file to its containers. None of them gets the
+runtime's socket, so a step that builds an image or starts a container of its
+own fails. Its containers carry two labels: `shoal.space`, the job's space,
+and `shoal.daemon`, the daemon's state directory. With them, Shoal finds the
+job's containers, and only those.
+
+The job's containers count in its workspace's usage, which `shoal list`
+shows, and in what admission learns the job uses. Load protection counts them
+when it picks the work to stop.
+
+Once the job ends, however it ends, Shoal removes its containers with their
+volumes and networks. A stop or a cut-off removes them before it stops the
+runner. The runner's next pass removes what a crash left: the containers of
+this daemon's jobs that no claim holds.
+
+The job still runs in a workspace of its own, which its containers do not
+reach.
+
 ### Where a job shows
 
 A waiting job has a space of its own, with a number, from the time the
@@ -549,8 +582,9 @@ and shows the job's workspace below it instead.
 
 ### How a job ends
 
-Once the job's execution ends, however it ended, Shoal stops what its steps
-left running in the workspace. A `job_ended` event in the workspace's
+Once the job's execution ends, however it ended, Shoal removes the job's
+[containers](#container-jobs) and stops what its steps left running in the
+workspace. A `job_ended` event in the workspace's
 [log](log.md) names them. The workspace then goes, whatever it holds, with its
 permit. A removal that fails is tried again until it succeeds.
 

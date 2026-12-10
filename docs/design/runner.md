@@ -168,7 +168,7 @@ says, and [Agent queue](queue.md) says what a job is expected to use.
 
 ### The forge's runner runs the steps
 
-The forge's own runner runs a job's steps on the host:
+The forge's own runner runs a job's steps:
 `forgejo-runner one-job --handle` on Forgejo, a just-in-time `actions/runner`
 on GitHub. It keeps the workflow semantics, actions and log streaming.
 
@@ -178,12 +178,59 @@ Until then any other runner may take the job.
 
 ### The runner's labels name its host
 
-A Shoal runner takes the jobs it can run natively on its host, so by default
-it registers `shoal` and its host's system and architecture, as the
-[reference](../reference/ci.md#labels) lists. A workflow asks for a Shoal
-workspace with `shoal`, and for a platform with the plain names any other
-runner of that platform shares. Config replaces the list, with placeholders
-for the host's system and architecture, so one config serves every host.
+A Shoal runner takes the jobs it can run on its host, so by default it
+registers `shoal`, its host's system and architecture, and `docker` where the
+host runs containers, as the [reference](../reference/ci.md#labels) lists. A
+workflow asks for a Shoal workspace with `shoal`, for a platform with the
+plain names any other runner of that platform shares, and for containers with
+`docker`, as it does of any Forgejo Docker runner. Config replaces the list,
+with placeholders for the host's system and architecture, so one config serves
+every host.
+
+A host runs containers where a runtime serves its API there: forgejo-runner
+starts them only through the API. A Mac registers `docker` too, since Docker
+Desktop and Podman run Linux images there.
+
+### A job's labels choose its backend
+
+Shoal reads each waiting job's `runs-on` labels already, so it picks the
+backend per job: containers for a job that asks for `docker`, the host for
+every other. It passes forgejo-runner each label on that backend alone, so the
+runner cannot pick another for the job. A container job runs in its
+`container:` image, else in the configured default, whose Node the JavaScript
+actions need.
+
+The host's labels and its container label share one runner. A job thus waits
+in one queue, takes one pool entry and passes one admission, whichever backend
+runs it.
+
+### A container job gets nothing of Shoal
+
+A container job runs as on any Forgejo Docker runner: in its image, as the
+image's user, with its own checkout in Docker volumes. Shoal adds no mount,
+variable or file, so a workflow written for another Docker runner runs here
+unchanged, and one written here runs there.
+
+No container of the job gets the runtime's socket. Whoever holds it controls
+the runtime, which is root on the host under rootful Docker and the user's
+account under a rootless runtime. Containers started through it would also
+escape the job's accounting and its stops. A job that builds images or starts
+containers of its own therefore fails here.
+
+### Shoal finds a job's containers by their labels
+
+Shoal gives every container of a job two labels: the job's space, and the
+daemon's state directory. forgejo-runner applies its configured options to the
+job's container and its services. A step's `docker://` container gets none,
+so Shoal counts a container named after a labelled one as the job's too. The
+job's own options add no labels, so a workflow cannot move its containers to
+another job.
+
+The space label lets the stats reads that [protection](protection.md#work-usage)
+makes count the containers in the job's usage. Admission thus learns what a
+container job uses, and load protection sees what stopping it frees. The
+daemon label keeps each daemon to its own jobs' containers where several
+daemons, such as a development build's, share one runtime.
 
 ### One runner per repository
 
@@ -332,7 +379,8 @@ its worktree is still pending.
 ### A job runs in a disposable workspace
 
 Each job runs as a tracked execution in a disposable workspace at its commit.
-The workspace goes once the forge's runner exits. The job runs at low CPU
+The workspace goes once the forge's runner exits. A container job gets one
+too, which its containers never reach. The job runs at low CPU
 priority, so a build takes only the cores agents and the user leave idle.
 
 The workspace sits below [the system space](spaces.md#the-system-space), as
@@ -375,7 +423,9 @@ its run, since that would end the run's other jobs too.
 Before it signals anything, Shoal reports that job alone cancelled through the
 forge's runner protocol, as the runner it registered there. Only the daemon
 keeps the forge's login, so a signalled wrapper asks the daemon to do it.
-Shoal then stops the job's processes and its runner. The runner's report of the
+Shoal then removes the job's containers with their volumes and networks,
+then stops the job's processes and its runner, so the containers' memory goes
+with the stop. The runner's report of the
 stopped step changes nothing, since the forge keeps a finished job's result.
 On GitHub, whose runner protocol Shoal does not speak, the forge fails the job
 once the runner reports the stopped step.
@@ -400,6 +450,13 @@ forgets the jobs the hub keeps, so it never reruns one again once it is back.
 A machine in no hub, the hub's own machine and one that cannot reach the hub
 keep their jobs. Each also reruns at once every job whose run has already
 finished.
+
+### Leftover containers
+
+The end of every job removes its containers with their volumes and networks,
+as forgejo-runner may not have, after a kill or a crash. Each pass of the
+runner also removes the containers its daemon labelled for a job no claim
+holds, as a crashed daemon leaves them.
 
 ### A runner that outlives its run
 
@@ -456,7 +513,9 @@ would without them.
 
 ## Proposals
 
-Container jobs, and forges other than Forgejo and GitHub, remain proposals.
+Container jobs on GitHub, a container job without a workspace, a
+repository's opt-in to the runtime's socket for its own branches' jobs, and
+forges other than Forgejo and GitHub remain proposals.
 
 ## The crate's boundary
 

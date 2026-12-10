@@ -27,6 +27,9 @@ impl Runner {
         let Some(run) = self.outlived_run(job).await? else {
             return Ok(false);
         };
+        (daemon.job_containers())
+            .remove_job_containers(&job.workspace_id)
+            .await?;
         let stopped = daemon.stops().stop_job_processes(&job.workspace_id).await?;
         daemon
             .stops()
