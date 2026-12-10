@@ -416,13 +416,17 @@ struct Request<'a> {
 impl Request<'_> {
     /// The link on which the daemon admitted the command. A daemon that
     /// hangs up first, as a restart does, is asked again, and the command
-    /// waits behind the work queued since.
+    /// waits behind the work queued since. Only a daemon that keeps hanging
+    /// up before it says what holds the command back is asked ever later.
     async fn admitted(&self) -> Result<CommandAdmission> {
         let mut backoff = Backoff::new();
         loop {
             let mut link = self.send().await?;
             match admitted(&mut link, Some(self.key)).await? {
-                Waited::HungUp => {
+                Waited::HungUp { waited } => {
+                    if waited {
+                        backoff = Backoff::new();
+                    }
                     eprintln!(
                         "shoal: the daemon hung up while {} waited; asking again",
                         self.key
@@ -448,8 +452,9 @@ enum Waited {
     Admitted,
     /// Protection stopped the waiting command, for this reason.
     Stopped(String),
-    /// The daemon closed the link, as a restart does.
-    HungUp,
+    /// The daemon closed the link, as a restart does, after it told the
+    /// command what holds it back, or at once.
+    HungUp { waited: bool },
 }
 
 impl Waited {
@@ -458,7 +463,7 @@ impl Waited {
         match self {
             Self::Admitted => Ok(()),
             Self::Stopped(reason) => bail!("{reason}"),
-            Self::HungUp => bail!("the daemon hung up before it admitted the command"),
+            Self::HungUp { .. } => bail!("the daemon hung up before it admitted the command"),
         }
     }
 }
@@ -466,10 +471,11 @@ impl Waited {
 /// Wait for the daemon to admit the command on `link`, telling the user
 /// what holds `key` back meanwhile, or quietly without a key.
 async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Result<Waited> {
+    let mut waited = false;
     loop {
         let frame = match link.frame().await {
             Ok(frame) => frame,
-            Err(error) if stream_closed(&error) => return Ok(Waited::HungUp),
+            Err(error) if stream_closed(&error) => return Ok(Waited::HungUp { waited }),
             Err(error) => return Err(error),
         };
         match frame {
@@ -478,6 +484,7 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
                 held: Some(held),
                 estimate,
             } => {
+                waited = true;
                 if let Some(key) = key {
                     let held = command_held_label(&held, estimate.as_ref());
                     eprintln!("shoal: {key} waits for {held}");
