@@ -50,3 +50,37 @@ fn an_end_keeps_what_the_readings_recorded() {
     );
     assert_eq!(ended, position("e1", Stage::Ended, 40));
 }
+
+#[test]
+fn a_report_of_a_new_session_or_execution_starts_its_reading() {
+    let ended = (&SpaceId::from("space"), &AgentSessionId::from("s1"));
+    let claude = Agent::from("claude");
+    let new = Position::after_report(None, ended, (&claude, &ExecutionId::from("e1")));
+    let expected = Position {
+        files: BTreeMap::new(),
+        ..position("e1", Stage::Reading, 0)
+    };
+    assert_eq!(new, Some(expected));
+    let read = position("e1", Stage::Finished, 40);
+    let repeated = Position::after_report(
+        Some(read.clone()),
+        ended,
+        (&claude, &ExecutionId::from("e1")),
+    );
+    assert_eq!(repeated, None);
+    let resumed = Position::after_report(Some(read), ended, (&claude, &ExecutionId::from("e2")));
+    assert_eq!(resumed, Some(position("e2", Stage::Reading, 40)));
+}
+
+#[test]
+fn a_finish_of_a_session_a_later_execution_resumed_comes_too_late() {
+    let resumed = position("e2", Stage::Reading, 40);
+    let finished = position("e1", Stage::Finished, 40);
+    assert!(Position::superseded(Some(&resumed), &finished));
+    let ended = position("e1", Stage::Ended, 40);
+    assert!(!Position::superseded(Some(&ended), &finished));
+    assert!(!Position::superseded(
+        Some(&resumed),
+        &position("e1", Stage::Reading, 40)
+    ));
+}

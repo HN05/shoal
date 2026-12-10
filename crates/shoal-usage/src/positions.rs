@@ -1,5 +1,6 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
+use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
@@ -151,6 +152,43 @@ impl Position {
         Self { stage, ..read }
     }
 
+    /// Whether `read`, a reading that finished the session, comes too late:
+    /// `previous`, what the store holds now, names a later execution that
+    /// resumed the session meanwhile, whose responses it may have
+    /// completed too early.
+    pub fn superseded(previous: Option<&Self>, read: &Self) -> bool {
+        previous.is_some_and(|previous| {
+            read.stage == Stage::Finished
+                && previous.stage == Stage::Reading
+                && previous.execution != read.execution
+        })
+    }
+
+    /// The position once the agent `execution` reported that it runs
+    /// `session` as `agent`, over `previous`, what the store holds of the
+    /// session; none where that changes nothing.
+    pub fn after_report(
+        previous: Option<Self>,
+        (space, session): (&SpaceId, &AgentSessionId),
+        (agent, execution): (&Agent, &ExecutionId),
+    ) -> Option<Self> {
+        if previous
+            .as_ref()
+            .is_some_and(|previous| previous.execution == *execution)
+        {
+            return None;
+        }
+        let files = previous.map(|previous| previous.files).unwrap_or_default();
+        Some(Self {
+            space: space.clone(),
+            session: session.clone(),
+            agent: agent.clone(),
+            execution: execution.clone(),
+            stage: Stage::Reading,
+            files,
+        })
+    }
+
     /// The position once the agent `execution` that ran `session` as
     /// `agent` ended, over `previous`, what the store holds of the session.
     pub fn after_end(
@@ -194,11 +232,34 @@ pub(crate) fn unfinished(state: &State, space: &SpaceId) -> Vec<Position> {
         .collect()
 }
 
-/// Record where a reading of a session left it.
-pub(crate) fn record(tx: &Write<'_>, read: Position) {
+/// Record where a reading of a session left it. Refuses a reading that
+/// finished a session that another execution resumed meanwhile.
+pub(crate) fn record(tx: &Write<'_>, read: Position) -> Result<()> {
     let previous = of(&tx.state(), &read.space, &read.session);
+    ensure!(
+        !Position::superseded(previous.as_ref(), &read),
+        "session {} was resumed while its reading finished it",
+        read.session
+    );
     let position = Position::after_reading(previous.as_ref(), read);
     tx.put(&PositionWriter::new(), position);
+    Ok(())
+}
+
+/// Record, in `tx`, that the agent `agent` reported that it runs the
+/// session `session` of the space `space` as the execution `execution`, so
+/// that readings take the session until they finish it, whatever session
+/// the agent reports next.
+pub fn record_report(
+    tx: &Write<'_>,
+    (space, session): (&SpaceId, &AgentSessionId),
+    (agent, execution): (&Agent, &ExecutionId),
+) {
+    let previous = of(&tx.state(), space, session);
+    let reported = Position::after_report(previous, (space, session), (agent, execution));
+    if let Some(position) = reported {
+        tx.put(&PositionWriter::new(), position);
+    }
 }
 
 /// Record, in `tx`, that the agent `agent`, which ran the session

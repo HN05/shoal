@@ -363,3 +363,21 @@ fn a_codex_subagents_rollout_written_after_its_start_is_read_later() -> Result<(
     assert_eq!(responses, [(Some("r1".to_owned()), late)]);
     Ok(())
 }
+
+#[test]
+fn a_file_written_anew_shorter_after_a_restart_counts_its_reports() -> Result<()> {
+    let directory = Directory::new();
+    let earlier = prompt() + &block(None, 1) + &block(None, 2) + &block(None, 3);
+    directory.append(&earlier);
+    let mut counted = Counted::default();
+    let settle = Step::Settle { ended: LATER };
+    let first = directory
+        .reading(BTreeMap::new())
+        .advance(settle, &mut counted)?;
+    std::fs::write(directory.0.path().join(MAIN), prompt() + &block(None, 4))?;
+    let again = directory
+        .reading(first.ends)
+        .advance(settle, &mut counted)?;
+    assert_eq!(told(&again.responses), [(None, Some(1), 41)]);
+    Ok(())
+}

@@ -911,6 +911,17 @@ pub trait Records: Send + Sync {
 /// The usage records of agents' sessions.
 #[interface]
 pub trait UsageRecords: Send + Sync {
+    /// Record, in `tx`, that an agent reported the session it runs:
+    /// `ran`, the agent and its execution, which runs `reported`, a space
+    /// and its session. Usage then reads the session until its agent ends,
+    /// whatever session the agent reports next.
+    fn session_reported(
+        &self,
+        tx: &Write<'_>,
+        reported: (&SpaceId, &AgentSessionId),
+        ran: (&crate::agent::Agent, &ExecutionId),
+    );
+
     /// Record, in `tx`, that an agent ended: `ran`, the agent and its
     /// execution, which ran `ended`, a space and its session. Usage then
     /// reads the rest of the session, also after a crash.

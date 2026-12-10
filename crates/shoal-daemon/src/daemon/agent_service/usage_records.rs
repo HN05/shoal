@@ -9,6 +9,15 @@ use shoal_store::Write;
 use super::records::AgentRecords;
 
 impl UsageRecords for AgentRecords {
+    fn session_reported(
+        &self,
+        tx: &Write<'_>,
+        reported: (&SpaceId, &AgentSessionId),
+        ran: (&Agent, &ExecutionId),
+    ) {
+        shoal_usage::record_report(tx, reported, ran);
+    }
+
     fn agent_ended(
         &self,
         tx: &Write<'_>,

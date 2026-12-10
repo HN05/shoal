@@ -15,6 +15,14 @@ impl Usage for Recorded {
 }
 
 impl UsageRecords for Recorded {
+    fn session_reported(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: (&SpaceId, &AgentSessionId),
+        _: (&shoal_protocol::agent::Agent, &ExecutionId),
+    ) {
+    }
+
     fn agent_ended(
         &self,
         _: &shoal_store::Write<'_>,

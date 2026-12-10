@@ -74,6 +74,21 @@ pub fn current_among(state: &State, among: &Among) -> HashMap<SpaceId, AgentStat
         .collect()
 }
 
+/// Record for usage that the agent `execution` runs reports that it runs
+/// `reported`, a space and its session.
+fn record_usage_session(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    reported: (&SpaceId, &AgentSessionId),
+    execution: &ExecutionId,
+) -> Result<()> {
+    let agent = shoal_store::find_execution(&tx.state(), execution)?.and_then(|execution| execution.agent);
+    if let Some(agent) = agent {
+        (records.usage()).session_reported(tx, reported, (&agent, execution));
+    }
+    Ok(())
+}
+
 /// Record the usage of the sessions of the space `selector` names once the
 /// turn of its agent `execution` runs ended at `ended`.
 async fn record_turn_usage(
@@ -566,6 +581,7 @@ impl Agents {
             return Ok(());
         };
         let (space, execution) = (id.to_owned(), execution.to_owned());
+        let records = self.records.clone();
         let follow_ups = (self.store)
             .write(move |tx| {
                 let reported = (space.clone(), execution.clone());
@@ -573,6 +589,7 @@ impl Agents {
                 if !crate::saved_agents::sessions::report(tx, key, &session)? {
                     return Ok(crate::follow_ups::FollowUps::default());
                 }
+                record_usage_session(tx, &*records, (&space, &session), &execution)?;
                 record_handoff_session(tx, &space, &execution, &session)
             })
             .await?;

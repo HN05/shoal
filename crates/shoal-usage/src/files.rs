@@ -175,6 +175,9 @@ impl SessionFiles {
         if size < from {
             from = 0;
         }
+        if from == 0 {
+            self.forget_rewritten(file, size);
+        }
         let mut responses = Vec::new();
         while from < size {
             let mut bytes = Vec::new();
@@ -197,6 +200,19 @@ impl SessionFiles {
         }
         self.read_to.insert(file.to_owned(), from);
         Ok(responses)
+    }
+
+    /// Forget what an earlier reading recorded of `file`, now `size` long,
+    /// once the file is shorter than that: its tool wrote it anew, so its
+    /// reports are not those the reading recorded.
+    fn forget_rewritten(&mut self, file: &Path, size: u64) {
+        if self
+            .recorded
+            .get(file)
+            .is_some_and(|recorded| size < recorded.to)
+        {
+            self.recorded.remove(file);
+        }
     }
 
     /// Whether `event` is a usage without an ID that an earlier reading

@@ -71,25 +71,38 @@ appended since the last one, one space after another, on the blocking pool.
   sessions of agents that ended.
 
 An agent has ended once its end was recorded or its execution is gone. One
-whose execution waits for its wrapper to reattach may still run, so a start
-leaves its responses open. The end of an agent records, in its own
-transaction, that its session has to be finished. The record keeps the
-session after a done space forgets it, and through a crash before the
-reading. A reading takes every session of the space that the space reports
-or that no reading finished.
+whose execution stays, as one that lost its connection and waits for its
+wrapper to reattach does, may still run, so a reading leaves its responses
+open.
+
+The store keeps a record of each session an agent reports, written in the
+transaction that records the report. The agent's end marks it, in its own
+transaction, as a session to finish. The record thus keeps the session
+after the agent reports another one, as after a `/clear`, after a done space
+forgets it, and through a crash before the reading. A reading takes every
+session of the space that the space reports or that no reading finished.
+
+An execution that resumes a session records itself as the session's agent.
+A reading that finished the session for the earlier execution then records
+nothing, since it may have completed the resumed agent's responses too
+early, and the next reading reads the session again.
 
 A Codex subagent keeps a rollout of its own, which its start names by the
 subagent's thread. The reading finds it there and reads it as a file of the
 session that started it. A start whose rollout is not written yet waits for
 the next reading.
 
-A reading records its responses and where it ended in one write. A record of
-each session, which goes with its space, keeps its agent and execution,
-whether its agent ended and a reading finished it, and for each file:
+A reading records its responses and where it ended in one write. The
+record of each session, which goes with its space, keeps its agent and
+execution, whether its agent ended and a reading finished it, and for each
+file:
 
 - where the whole records it read end;
 - whether a response there is unfinished;
 - where each report without an ID that waits for its subagent's turn starts.
+
+A file shorter than what a reading recorded of it was written anew, so a
+reading forgets what it recorded of that file.
 
 What a reading keeps between turns, such as the turn of each subagent's
 call, stays in memory. A daemon that lost it reads a session again from its

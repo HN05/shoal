@@ -336,8 +336,7 @@ impl Meter {
         (self.store)
             .write(move |tx| {
                 entries::append(tx, &position.space, &made)?;
-                positions::record(tx, position);
-                Ok(())
+                positions::record(tx, position)
             })
             .await
     }
