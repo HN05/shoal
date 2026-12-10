@@ -63,7 +63,6 @@ async fn adjacent_controls_child() {
                 cause: EndCause::Pressure { load: Load::Memory },
                 between_turns: false,
             },
-            reason: "critical memory pressure".into(),
         },
         Control::Stop {
             cause: Some(EndCause::Removal),
@@ -508,7 +507,6 @@ async fn ended_session_child() {
         }
         let control = Control::Pause {
             cause: EndCause::Shutdown,
-            reason: "the system is shutting down".into(),
             removed: false,
             shutdown: true,
             keep_place: false,
@@ -854,7 +852,6 @@ fn a_stop_that_keeps_the_place_keeps_it_whether_it_saves_or_not() {
     let paused = Outcome::stopped_by(
         Ok(Control::Pause {
             cause: EndCause::Removal,
-            reason: EndCause::Removal.to_string(),
             removed: true,
             shutdown: false,
             keep_place: true,

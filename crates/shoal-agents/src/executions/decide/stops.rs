@@ -93,7 +93,6 @@ fn overload(execution: &Execution, records: &Records, protection: Protection) ->
         cause: Some(protection.cause.clone()),
         control: Control::OverloadStop {
             recover: recovering,
-            reason: protection.cause.to_string(),
             protection,
         },
         recovering,
@@ -108,7 +107,6 @@ fn restart() -> Chosen {
         cause: Some(protection.cause.clone()),
         control: Control::OverloadStop {
             recover: true,
-            reason: protection.cause.to_string(),
             protection,
         },
         recovering: true,
@@ -127,7 +125,6 @@ pub(super) fn requested(execution: &Execution, request: Option<StopRequest>) -> 
                 removed: request.keeps_removed_agents(),
                 shutdown: request.before_shutdown(),
                 keep_place,
-                reason: request.cause.to_string(),
                 cause: request.cause,
             }
         }

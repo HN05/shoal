@@ -189,10 +189,6 @@ pub enum Control {
     /// Stop and save what `shoal resume` restores.
     Pause {
         cause: EndCause,
-        /// The cause as text, which v0.26 wrappers require. Wrappers of
-        /// later releases ignore it; #4797 removes it.
-        #[serde(default)]
-        reason: String,
         /// The workspace is being removed; its removal record keeps the session.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         removed: bool,
@@ -211,10 +207,6 @@ pub enum Control {
     OverloadStop {
         recover: bool,
         protection: Protection,
-        /// The cause as text, which v0.26 wrappers require. Wrappers of
-        /// later releases ignore it; #4797 removes it.
-        #[serde(default)]
-        reason: String,
     },
     Resume {
         ports: Vec<crate::model::PortReservation>,

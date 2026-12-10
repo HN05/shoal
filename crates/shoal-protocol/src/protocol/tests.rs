@@ -270,57 +270,6 @@ fn program_status_reports_keep_their_wire_spelling() {
     assert_eq!(status.state, ProgramState::Working { progress: Some(40) });
 }
 
-/// v0.26 wrappers require a pause's and a protection stop's reason as text,
-/// which #4797 drops once no such wrapper runs; later wrappers read a
-/// control without it.
-#[test]
-fn v0_26_wrappers_read_the_reason_of_pauses_and_protection_stops() {
-    use serde::Deserialize;
-    #[derive(Deserialize)]
-    #[serde(tag = "type", rename_all = "snake_case")]
-    enum V026 {
-        Pause { reason: String },
-        OverloadStop { recover: bool, reason: String },
-    }
-    let cause = EndCause::Shutdown;
-    let pause = serde_json::to_value(Control::Pause {
-        reason: cause.to_string(),
-        cause,
-        removed: false,
-        shutdown: true,
-        keep_place: false,
-    })
-    .unwrap();
-    assert!(matches!(
-        serde_json::from_value::<V026>(pause).unwrap(),
-        V026::Pause { reason } if reason == "the system is shutting down"
-    ));
-    let protection = crate::model::Protection {
-        cause: EndCause::Pressure {
-            load: crate::agent_ends::Load::Memory,
-        },
-        between_turns: false,
-    };
-    let stop = serde_json::to_value(Control::OverloadStop {
-        recover: true,
-        reason: protection.cause.to_string(),
-        protection,
-    })
-    .unwrap();
-    assert!(matches!(
-        serde_json::from_value::<V026>(stop).unwrap(),
-        V026::OverloadStop { recover: true, reason } if reason == "critical memory pressure"
-    ));
-    let without = json!({"type": "pause", "cause": {"kind": "shutdown"}});
-    assert!(matches!(
-        serde_json::from_value::<Control>(without).unwrap(),
-        Control::Pause {
-            cause: EndCause::Shutdown,
-            ..
-        }
-    ));
-}
-
 #[test]
 fn stops_carry_their_cause_and_removal() {
     let wire = serde_json::to_value(Control::Stop {

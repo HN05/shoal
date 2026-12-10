@@ -134,7 +134,6 @@ fn a_pause_without_a_recorded_stop_keeps_the_agent_for_the_user() {
 fn a_shutdown_pause_is_a_shutdown_and_a_plain_stop_saves_nothing() {
     let shutdown = Control::Pause {
         cause: EndCause::Shutdown,
-        reason: EndCause::Shutdown.to_string(),
         removed: false,
         shutdown: true,
         keep_place: false,
