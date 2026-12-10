@@ -23,7 +23,7 @@ fn administration_of_this_daemon_stays_on_its_own_machine() {
 }
 
 #[test]
-fn another_machine_pauses_caffeinates_and_reads_this_ones_keep_awake() {
+fn this_machine_answers_another_machines_machine_requests() {
     let methods = [
         MachineMethod::PauseMachine { machine: None },
         MachineMethod::UnpauseMachine { machine: None },
@@ -33,6 +33,7 @@ fn another_machine_pauses_caffeinates_and_reads_this_ones_keep_awake() {
             until: None,
         },
         MachineMethod::ReadKeepAwake { machine: None },
+        MachineMethod::ListSkills { machine: None },
     ];
 
     for method in methods {
@@ -40,11 +41,4 @@ fn another_machine_pauses_caffeinates_and_reads_this_ones_keep_awake() {
         let answered = answers_forwarded(&forwarded);
         assert!(answered.is_ok(), "{forwarded:?} refused: {answered:?}");
     }
-}
-
-#[test]
-fn another_machine_lists_only_its_own_skills() {
-    let list = Method::Operation(Operation::Machine(MachineMethod::ListSkills));
-
-    assert!(answers_forwarded(&list).is_err());
 }

@@ -170,12 +170,12 @@ async fn a_request_whose_answer_goes_on_is_refused_where_answers_are_collected()
 }
 
 /// The bodies of the frames this daemon answered the forwarded `method`
-/// from the user with.
-async fn served(daemon: &TestDaemon, method: serde_json::Value) -> Vec<Body> {
+/// from `caller` with.
+async fn served(daemon: &TestDaemon, caller: Vouched, method: serde_json::Value) -> Vec<Body> {
     let request = Forwarded {
-        caller: Vouched::User,
+        caller,
         method,
-        summary: "queue".into(),
+        summary: "forwarded".into(),
         space: None,
         unheard: false,
     };
@@ -197,7 +197,7 @@ async fn another_machine_lists_and_cancels_this_machine_s_queue_entries() {
         .await
         .unwrap();
 
-    let listed = served(&daemon, serde_json::json!("list_queue")).await;
+    let listed = served(&daemon, Vouched::User, serde_json::json!("list_queue")).await;
     let ids: Vec<String> = (listed.iter())
         .flat_map(|body| match body {
             Body::QueueEntries(entries) => entries.iter().map(|e| e.id.to_string()).collect(),
@@ -207,11 +207,47 @@ async fn another_machine_lists_and_cancels_this_machine_s_queue_entries() {
     assert_eq!(ids, ["waiting"]);
 
     let cancel = serde_json::json!({"queue_remove": {"entry": "waiting"}});
-    let cancelled = served(&daemon, cancel).await;
+    let cancelled = served(&daemon, Vouched::User, cancel).await;
     assert!(
         matches!(cancelled.first(), Some(Body::QueueEntry(entry)) if entry.id == "waiting"),
         "{cancelled:?}"
     );
     let left = daemon.manager.coordination.visible_queue(&*daemon.manager);
     assert!(left.await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_agent_on_another_machine_lists_this_machine_s_skills() {
+    let daemon = TestDaemon::start().await;
+    let manager = &daemon.manager;
+    let workspace = daemon.workspace("listing").await;
+    let repository = Some(&daemon.repository.id);
+    let permissions = (manager.coordination)
+        .space_permissions(&**manager, &workspace.id, repository)
+        .await
+        .unwrap();
+    std::fs::create_dir_all(manager.paths.home.join(".claude")).unwrap();
+    manager.skills.install_everywhere().await;
+    // A space on another machine, which this machine has no record of.
+    let caller = Vouched::Space(VouchedSpace {
+        space: SpaceId::generate(),
+        reads_every_space: false,
+        controls_every_space: false,
+        permissions,
+        granted: None,
+        read_only: false,
+        priority: Priority::NORMAL,
+        agent: None,
+        chat_modes: Vec::new(),
+    });
+
+    let bodies = served(&daemon, caller, serde_json::json!({"list_skills": {}})).await;
+    let shoal_skill = (bodies.iter())
+        .filter_map(|body| match body {
+            Body::Skills(listing) => Some(listing),
+            _ => None,
+        })
+        .flat_map(|listing| &listing.skills)
+        .find(|skill| skill.name == shoal_core::skills::SHOAL.name);
+    assert!(shoal_skill.is_some(), "{bodies:?}");
 }

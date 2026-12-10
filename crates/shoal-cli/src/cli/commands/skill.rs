@@ -3,7 +3,7 @@
 //! what it installed.
 use anyhow::Result;
 use shoal_core::skills::SHOAL;
-use shoal_protocol::skills::SkillListing;
+use shoal_protocol::{hub::MachineSelector, skills::SkillListing};
 
 use crate::{
     cli::{
@@ -41,8 +41,9 @@ pub(super) fn run(json_output: bool) -> Result<i32> {
     Ok(0)
 }
 
-pub(super) async fn list(ctx: &CommandContext<SkillLsArgs>) -> Result<i32> {
-    let listing = crate::client::skills::list(&ctx.paths).await?;
+pub(super) async fn list(ctx: &CommandContext<SkillLsArgs>, args: SkillLsArgs) -> Result<i32> {
+    let machine = args.machine.and_then(MachineSelector::named);
+    let listing = crate::client::skills::list(&ctx.paths, machine).await?;
     let lines = listing::lines(&listing, Palette::stdout(ctx.json), UnixTime::now());
     ctx.show(listing, |_| {
         for line in &lines {

@@ -16,7 +16,11 @@ use crate::{
     refusal::{Reason, Refusal},
 };
 
-pub(super) async fn handle(manager: &Arc<Manager>, method: MachineMethod) -> Result<Answer> {
+pub(super) async fn handle(
+    manager: &Arc<Manager>,
+    method: MachineMethod,
+    caller: &Caller,
+) -> Result<Answer> {
     Ok(Answer::Body(match method {
         MachineMethod::PauseMachine { machine } => {
             Body::MachinePaused(manager.pause(machine.as_deref()).await?)
@@ -32,7 +36,9 @@ pub(super) async fn handle(manager: &Arc<Manager>, method: MachineMethod) -> Res
         MachineMethod::ReadKeepAwake { machine } => {
             Body::KeepAwake(manager.keep_awake(machine.as_deref()).await?)
         }
-        MachineMethod::ListSkills => Body::Skills(manager.skills.list().await?),
+        MachineMethod::ListSkills { machine } => {
+            Body::Skills(manager.skill_listing(caller, machine.as_deref()).await?)
+        }
     }))
 }
 
@@ -43,7 +49,7 @@ impl Checked for MachineMethod {
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
             | Self::ReadKeepAwake { .. }
-            | Self::ListSkills => None,
+            | Self::ListSkills { .. } => None,
         }
     }
 }
@@ -71,7 +77,7 @@ fn users_only(method: &MachineMethod) -> Option<&'static str> {
         MachineMethod::CaffeinateMachine { .. } | MachineMethod::ReadKeepAwake { .. } => {
             "only the user caffeinates a machine, since a laptop kept awake in a bag drains its battery and heats up"
         }
-        MachineMethod::ListSkills => return None,
+        MachineMethod::ListSkills { .. } => return None,
     };
     Some(reason)
 }

@@ -151,6 +151,7 @@ Fish, PowerShell or Elvish.
 shoal skill          # Print the skill
 shoal skill --json   # The skill in its `skill` field
 shoal skill ls       # Sources, and the skills in the tools' directories
+shoal skill ls --machine desk  # Another machine of the hub, by number, name or ID
 ```
 
 The daemon installs the `shoal` skill, which says what Shoal's commands do,
@@ -207,6 +208,8 @@ resolves either.
 `shoal skill ls` lists each source with its kinds, its last fetch and its
 error, and each skill with its origin: Shoal, a source, local or a clash. It
 names the tools whose directories hold each skill. Any agent may run it.
+`--machine` lists another machine of the hub through the hub, and fails at
+once while that machine is offline.
 
 ## Skill updates
 

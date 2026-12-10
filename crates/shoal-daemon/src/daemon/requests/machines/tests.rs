@@ -25,7 +25,9 @@ async fn only_the_user_pauses_a_machine_which_admits_nothing_until_unpaused() {
     };
     let mut pause = MachineMethod::PauseMachine { machine: None };
     assert!(pause.scope(&manager, &caller).await.is_err());
-    let Answer::Body(Body::MachinePaused(paused)) = handle(&manager, pause).await.unwrap() else {
+    let Answer::Body(Body::MachinePaused(paused)) =
+        handle(&manager, pause, Caller::root()).await.unwrap()
+    else {
         panic!("not a pause's answer");
     };
     assert!(manager.agents.agent_queue().holds_admission());
@@ -35,7 +37,7 @@ async fn only_the_user_pauses_a_machine_which_admits_nothing_until_unpaused() {
         loop {
             let unpause = MachineMethod::UnpauseMachine { machine: None };
             if let Ok(Answer::Body(Body::MachineUnpaused(unpaused))) =
-                handle(&manager, unpause).await
+                handle(&manager, unpause, Caller::root()).await
             {
                 return unpaused;
             }
@@ -66,7 +68,7 @@ async fn only_the_user_caffeinates_a_machine() {
     };
     assert!(caffeinate.scope(&manager, &caller).await.is_err());
     let Answer::Body(Body::MachineCaffeinated(caffeine)) =
-        handle(&manager, caffeinate).await.unwrap()
+        handle(&manager, caffeinate, Caller::root()).await.unwrap()
     else {
         panic!("not a caffeine's answer");
     };
@@ -86,9 +88,9 @@ async fn any_caller_lists_this_machines_skills() {
         access: Access::Full,
         vouched: None,
     };
-    let mut list = MachineMethod::ListSkills;
+    let mut list = MachineMethod::ListSkills { machine: None };
     assert!(list.scope(&manager, &caller).await.unwrap().is_none());
-    let Answer::Body(Body::Skills(_)) = handle(&manager, list).await.unwrap() else {
+    let Answer::Body(Body::Skills(_)) = handle(&manager, list, &caller).await.unwrap() else {
         panic!("not a listing of skills");
     };
 }

@@ -35,9 +35,12 @@ pub enum MachineMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         machine: Option<String>,
     },
-    /// This machine's content sources and the skills in its AI tools'
+    /// The machine's content sources and the skills in its AI tools'
     /// skill directories. Answers with [`super::Body::Skills`].
-    ListSkills,
+    ListSkills {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine: Option<String>,
+    },
 }
 
 impl MachineMethod {
@@ -46,13 +49,13 @@ impl MachineMethod {
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. } => false,
-            Self::ReadKeepAwake { .. } | Self::ListSkills => true,
+            Self::ReadKeepAwake { .. } | Self::ListSkills { .. } => true,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ReadKeepAwake { .. } | Self::ListSkills => true,
+            Self::ReadKeepAwake { .. } | Self::ListSkills { .. } => true,
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. } => false,
@@ -62,15 +65,14 @@ impl MachineMethod {
 
 impl MachineMethod {
     /// Each acts on a machine, not a space. The machine `--machine` names
-    /// answers through the hub while it is online; skills are listed only
-    /// for the caller's own machine.
+    /// answers through the hub while it is online.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
-            | Self::ReadKeepAwake { .. } => Forwarding::Online,
-            Self::ListSkills => Forwarding::Never,
+            | Self::ReadKeepAwake { .. }
+            | Self::ListSkills { .. } => Forwarding::Online,
         }
     }
 
@@ -80,7 +82,7 @@ impl MachineMethod {
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
             | Self::ReadKeepAwake { .. }
-            | Self::ListSkills => None,
+            | Self::ListSkills { .. } => None,
         }
     }
 }

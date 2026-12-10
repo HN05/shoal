@@ -1403,4 +1403,5 @@ launch.
 It also installs the skills of the sources `[machine.sources]` names, from Git
 repositories or local directories. `shoal skill ls` lists each source with
 its last fetch and error, and each skill in the tools' directories with its
-origin: Shoal, a source, local or a clash. Any agent may run it.
+origin: Shoal, a source, local or a clash. Any agent may run it, and
+`--machine` lists another machine of the hub.

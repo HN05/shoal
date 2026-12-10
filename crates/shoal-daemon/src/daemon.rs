@@ -72,6 +72,7 @@ pub(crate) mod schemas;
 pub mod scope;
 mod shared_repositories;
 mod shutdown_lock;
+mod skill_listing;
 mod sleep_lock;
 mod slow_units;
 mod space_service;

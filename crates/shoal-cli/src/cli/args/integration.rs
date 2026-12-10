@@ -32,7 +32,12 @@ pub enum SkillCommand {
 }
 
 #[derive(Debug, Args)]
-pub struct SkillLsArgs {}
+pub struct SkillLsArgs {
+    /// List this joined machine's instead, by the number or name shoal network ls shows, or its
+    /// ID; without a value, this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
+    pub machine: Option<shoal_protocol::hub::MachineSelector>,
+}
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
