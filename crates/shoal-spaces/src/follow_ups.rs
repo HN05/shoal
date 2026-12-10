@@ -47,6 +47,8 @@ pub enum FollowUp {
     UserAlertsRecorded,
     /// Tell the space's agent on its next turn.
     TellAgent(SpaceId, AlertKind, String),
+    /// Tell the space's agent now, starting its next turn.
+    WakeAgent(SpaceId, AlertKind, String),
     /// Pass the pending requests of the space, which moved to another
     /// place in the tree, and of those below it, up the tree they are in.
     PassOnMoved(SpaceId),
@@ -175,6 +177,12 @@ impl Spaces {
                 let told = daemon
                     .messages()
                     .queue_agent_message_next_turn(&id, kind, message);
+                if let Err(error) = told.await {
+                    crate::log!("{id}'s agent not told: {error:#}");
+                }
+            }
+            FollowUp::WakeAgent(id, kind, message) => {
+                let told = daemon.messages().queue_agent_message(&id, kind, message);
                 if let Err(error) = told.await {
                     crate::log!("{id}'s agent not told: {error:#}");
                 }

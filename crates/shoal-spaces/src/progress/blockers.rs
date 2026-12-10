@@ -1,6 +1,6 @@
 //! What blocks a space or a step of its plan. A step's blocker follows the
 //! step by the key its plan tool gave it, or by name without one, and goes
-//! with the step.
+//! with the step. [`super::replanning`] says how it follows a renamed step.
 use anyhow::{Context as _, Result, bail};
 
 use super::Plan;
@@ -31,7 +31,7 @@ impl StepRef {
         }
     }
 
-    fn names(&self, step: &PlanStep) -> bool {
+    pub(super) fn names(&self, step: &PlanStep) -> bool {
         *self == Self::of(step)
     }
 }
@@ -90,16 +90,35 @@ impl Plan {
         (self, removed)
     }
 
-    /// Keeps the space's own blockers.
-    pub(super) fn drop_step_blockers(&mut self) {
-        self.blockers.retain(|stored| stored.step.is_none());
+    /// Keeps the space's own blockers. Returns those it dropped.
+    pub(super) fn drop_step_blockers(&mut self) -> Vec<Stored> {
+        dropped(&mut self.blockers, |stored| stored.step.is_none())
     }
 
-    pub(super) fn prune_blockers(&mut self) {
+    /// Drops the blockers of steps the plan no longer has, and returns them.
+    pub(super) fn prune_blockers(&mut self) -> Vec<Stored> {
         let steps = &self.steps;
-        self.blockers.retain(|stored| {
+        dropped(&mut self.blockers, |stored| {
             (stored.step.as_ref()).is_none_or(|step| steps.iter().any(|known| step.names(known)))
-        });
+        })
+    }
+
+    /// Moves the blockers of each step `renames` names, by its name, to
+    /// that step's new name. Returns the blockers it moved, each with its
+    /// step's old name.
+    pub(super) fn follow_renames(&mut self, renames: &[(String, String)]) -> Vec<(Stored, String)> {
+        let mut moved = Vec::new();
+        for stored in &mut self.blockers {
+            let Some(StepRef::Name(name)) = &stored.step else {
+                continue;
+            };
+            let Some((from, to)) = renames.iter().find(|(from, _)| from == name) else {
+                continue;
+            };
+            stored.step = Some(StepRef::Name(to.clone()));
+            moved.push((stored.clone(), from.clone()));
+        }
+        moved
     }
 
     /// Clears the blockers `found` says cleared, and records each failed
@@ -167,6 +186,13 @@ impl Plan {
             cleared,
         }
     }
+}
+
+/// Keeps the `blockers` that `keep` keeps, and returns the others.
+fn dropped(blockers: &mut Vec<Stored>, keep: impl Fn(&Stored) -> bool) -> Vec<Stored> {
+    let (kept, dropped) = (std::mem::take(blockers).into_iter()).partition(|stored| keep(stored));
+    *blockers = kept;
+    dropped
 }
 
 pub(super) fn step(plan: &Plan, step: &PlanStep, done: bool) -> Step {

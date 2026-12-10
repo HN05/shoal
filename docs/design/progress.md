@@ -107,6 +107,20 @@ The hooks of plan tools cannot carry blockers, so agents set them with
 `shoal progress`. A step's blocker follows the step by its tool's key, or by
 its name when the tool gives none. The blocker goes when the step goes.
 
+A plan tool that writes the whole list, such as `TodoWrite`, gives no keys,
+so a renamed step would read as one dropped and one new. Agents rename steps
+to record corrections, and a blocker lost that way can leave the space
+unblocked with nothing to restore its agent. So a step renamed in place, in a
+plan of as many steps, keeps its blocker: its old name goes, and the step at
+its place takes a name the plan lacked. Anything else, such as a step
+inserted beside the rename, cannot be told from a replacement, so the
+blocker goes.
+
+Neither guess is certain, so the agent hears of each blocker that moved or
+went, with the command that undoes it. A blocker that went starts the
+agent's next turn, since its turn may otherwise end with the space
+unblocked. A blocker that moved waits for the next turn or update.
+
 A space is blocked while it has a blocker of its own, or while every open step
 has one.
 

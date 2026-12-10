@@ -63,7 +63,14 @@ Adding a blocker again replaces its reason. `--remove-blocker` names a blocker
 the same way. A coordinator removes a blocker of a space below with `--space`.
 
 A step's blocker follows the step by the key its plan tool gave it, or by its
-name when it has none. The blocker goes when the plan drops the step.
+name when it has none. A plan written whole that keeps its number of steps
+renames a step when the step at its place takes a name the plan lacked and
+its old name goes. The blocker then moves to the new name. The blocker goes
+when the plan drops the step.
+
+The agent hears of each blocker that moved or went, with the command that
+undoes it. A blocker that went starts the agent's next turn, so the agent can
+add it again before Shoal stops it with nothing that restores it.
 
 A space is blocked while it has a blocker of its own, or while every step that
 is not done has one.

@@ -29,11 +29,13 @@ pub mod issue_blockers;
 mod issue_forge;
 mod naming;
 pub mod publish;
+mod replanning;
 pub(crate) mod rows;
 pub mod section;
 
 pub use clearing::Cleared;
 pub use publish::{Publications, run};
+use replanning::Followed;
 use rows::stored;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -59,32 +61,70 @@ enum Change {
     },
 }
 
+/// A change applied to a plan: the plan it makes, the blocker events to
+/// journal, and what a change of the steps did to their blockers.
+struct Applied {
+    plan: Plan,
+    events: Vec<(EventKind, BlockerEvent)>,
+    followed: Followed,
+}
+
 impl Plan {
     /// Keeps the first [`MAX_STEPS`] steps and the blockers of the steps it
-    /// keeps. Also returns the blocker events to journal.
-    fn applied(self, change: Change) -> Result<(Self, Vec<(EventKind, BlockerEvent)>)> {
+    /// keeps.
+    fn applied(self, change: Change) -> Result<Applied> {
+        let blocker = |plan: Plan, kind, event| Applied {
+            plan,
+            events: vec![(kind, event)],
+            followed: Followed::default(),
+        };
         Ok(match change {
-            Change::Plan(change) => (self.changed(change), Vec::new()),
-            Change::AddBlocker { blocker, step } => {
-                let (plan, added) = self.with_blocker(blocker, step)?;
+            Change::Plan(change) => {
+                let (plan, followed) = self.replanned(change);
+                let events = (followed.dropped.iter())
+                    .map(|event| (EventKind::BlockerRemoved, event.clone()))
+                    .collect();
+                Applied {
+                    plan,
+                    events,
+                    followed,
+                }
+            }
+            Change::AddBlocker {
+                blocker: added,
+                step,
+            } => {
+                let (plan, added) = self.with_blocker(added, step)?;
                 let event = plan.event(&added, None);
-                (plan, vec![(EventKind::BlockerAdded, event)])
+                blocker(plan, EventKind::BlockerAdded, event)
             }
             Change::RemoveBlocker { named, step } => {
                 let (plan, removed) = self.without_blocker(&named, step)?;
                 let event = plan.event(&removed, None);
-                (plan, vec![(EventKind::BlockerRemoved, event)])
+                blocker(plan, EventKind::BlockerRemoved, event)
             }
         })
     }
 
     /// Keeps the first [`MAX_STEPS`] steps. Blocker changes need their
     /// blockers looked up, so only [`Self::applied`] takes them.
-    pub fn changed(mut self, change: ProgressChange) -> Self {
+    pub fn changed(self, change: ProgressChange) -> Self {
+        self.replanned(change).0
+    }
+
+    /// [`Self::changed`], which also returns what it did to the blockers of
+    /// the steps.
+    fn replanned(mut self, change: ProgressChange) -> (Self, Followed) {
+        let before = self.clone();
+        let mut moved = Vec::new();
+        let mut dropped = Vec::new();
         match change {
             ProgressChange::Status(status) => self.status = status,
-            ProgressChange::Steps(steps) => self.steps = steps,
-            ProgressChange::StepCreated(step) => self.create(step),
+            ProgressChange::Steps(steps) => {
+                moved = self.follow_renames(&replanning::renames(&self.steps, &steps));
+                self.steps = steps;
+            }
+            ProgressChange::StepCreated(step) => dropped = self.create(step),
             ProgressChange::StepChanged {
                 key,
                 name,
@@ -94,20 +134,23 @@ impl Plan {
             ProgressChange::AddBlocker { .. } | ProgressChange::RemoveBlocker { .. } => {}
         }
         self.steps.truncate(MAX_STEPS);
-        self.prune_blockers();
-        self
+        dropped.extend(self.prune_blockers());
+        let followed = Followed::new(&before, &self, moved, &dropped);
+        (self, followed)
     }
 
     /// A key the plan already has starts a new plan, without the old plan's
-    /// step blockers.
-    fn create(&mut self, step: PlanStep) {
+    /// step blockers, which it returns.
+    fn create(&mut self, step: PlanStep) -> Vec<blockers::Stored> {
         let known = |known: &PlanStep| step.key.is_some() && known.key == step.key;
+        let mut dropped = Vec::new();
         if self.steps.iter().any(known) {
             self.steps.clear();
             // The new plan's steps reuse the old keys for other work.
-            self.drop_step_blockers();
+            dropped = self.drop_step_blockers();
         }
         self.steps.push(step);
+        dropped
     }
 
     /// A key the plan lacks changes nothing.
@@ -190,9 +233,14 @@ fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<F
     let before = stored(&tx.state(), id)
         .map(|(plan, _)| plan)
         .unwrap_or_default();
-    let (after, events) = before.clone().applied(change)?;
+    let Applied {
+        plan: after,
+        events,
+        followed,
+    } = before.clone().applied(change)?;
     let (_, written) = write(tx, id, &before, after, &events, now)?;
-    Ok(written)
+    let told = followed.told(id).map(FollowUps::call).unwrap_or_default();
+    Ok(written.and(told))
 }
 
 /// Runs in the caller's transaction and journals the change with the

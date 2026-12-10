@@ -396,7 +396,9 @@ a coordinator reads its children's progress when it needs it.
 `--add-blocker` records what blocks the space, or with `--step` one step, as
 `shoal progress` numbers them. A blocker is an issue, PR or CI run by its
 selector or URL, or a space by its selector or ID. Give it a one-line `--reason`. A step's
-blocker goes away with the step when the plan drops it.
+blocker moves with a step the plan renames in place, and goes away with the
+step when the plan drops it; Shoal tells you of each, with the command that
+undoes it.
 
 A space is blocked while it has a blocker of its own, or while every step not
 done has one. Lists show it as `blocked`, and its coordinator hears of it
