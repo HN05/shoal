@@ -809,6 +809,7 @@ triggers = "propose"                  # "deny", "propose" or "direct"
 skills = "propose"                    # "deny", "propose" or "direct"
 read_any_space = "direct"             # "deny", "propose" or "direct"
 control_any_space = "deny"            # "deny", "propose" or "direct"
+agent_tool_calls = "direct"           # "deny", "propose", "gate" or "direct"
 ```
 
 Permissions say what agents may do. From widest to narrowest:
@@ -851,6 +852,9 @@ Each key governs these actions:
   those below it, as on those below it. Under `"propose"`, a command that
   names such a space asks once to reach it, and lists show only the agent's
   own subtree.
+- `agent_tool_calls`: the tool calls an
+  [ACP agent](../../../../../../docs/reference/agents.md#permission-requests)
+  asks permission for, as its tool's own config decides.
 - `admin`: the rest of administering Shoal. That covers changing its config;
   registering, renaming and removing repositories, their local config and
   kept branches; `shoal cleanup`, `shoal setup --skip` and

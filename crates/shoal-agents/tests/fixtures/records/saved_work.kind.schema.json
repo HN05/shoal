@@ -849,6 +849,16 @@
             }
           ]
         },
+        "agent_tool_calls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolCalls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "api_writes": {
           "anyOf": [
             {
@@ -1141,6 +1151,15 @@
       "type": "string"
     },
     "SpaceId": {
+      "type": "string"
+    },
+    "ToolCalls": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
+      ],
       "type": "string"
     },
     "UniqueId": {

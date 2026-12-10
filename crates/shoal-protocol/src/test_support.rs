@@ -184,16 +184,18 @@ pub fn permission_narrowings() -> Vec<serde_json::Value> {
             "issue_other_repositories": "deny", "skip_queue": "direct", "merge": "gate",
             "notifications": "direct", "pr_open": "propose", "pr_review": "propose",
             "push": "deny", "triggers": "deny", "skills": "propose", "user_holds": "propose", "read_any_space": "deny", "control_any_space": "propose",
+            "agent_tool_calls": "gate",
         }),
         serde_json::json!({
             "issue_open": "gate", "issue_other_repositories": "gate", "merge": "propose",
-            "push": "gate", "decide": "direct", "admin": "direct",
+            "push": "gate", "decide": "direct", "admin": "direct", "agent_tool_calls": "propose",
         }),
         serde_json::json!({
             "issue_other_repositories": "direct", "push": "direct", "pr_open": "direct",
+            "agent_tool_calls": "direct",
         }),
         serde_json::json!({"issue_other_repositories": "propose", "push": "propose"}),
-        serde_json::json!({"pr_open": "gate", "merge": "deny"}),
+        serde_json::json!({"pr_open": "gate", "merge": "deny", "agent_tool_calls": "deny"}),
     ]
 }
 

@@ -12,7 +12,7 @@ fn every_permission() -> serde_json::Value {
         "merge": "direct", "push": "deny", "api_writes": "deny", "daemon": "propose",
         "admin": "direct", "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
         "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny", "skills": "propose",
-        "read_any_space": "deny", "control_any_space": "propose",
+        "read_any_space": "deny", "control_any_space": "propose", "agent_tool_calls": "gate",
     })
 }
 
@@ -21,10 +21,11 @@ fn every_permission() -> serde_json::Value {
 fn other_permissions() -> [serde_json::Value; 3] {
     [
         json!({"issue_open": "gate", "issue_other_repositories": "propose", "push": "propose",
-            "notifications": "direct", "api_writes": "propose"}),
+            "notifications": "direct", "api_writes": "propose", "agent_tool_calls": "propose"}),
         json!({"issue_open": "direct", "issue_other_repositories": "gate", "push": "gate",
-            "api_writes": "direct"}),
-        json!({"issue_other_repositories": "direct", "push": "direct", "pr_open": "deny"}),
+            "api_writes": "direct", "agent_tool_calls": "direct"}),
+        json!({"issue_other_repositories": "direct", "push": "direct", "pr_open": "deny",
+            "agent_tool_calls": "deny"}),
     ]
 }
 

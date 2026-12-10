@@ -30,6 +30,7 @@
         "name": "fix-login",
         "narrowing": {
           "admin": "deny",
+          "agent_tool_calls": "gate",
           "api_writes": "propose",
           "ci_approve": "direct",
           "control_any_space": "propose",
@@ -165,6 +166,7 @@
         "kind": "command",
         "name": "fix-login",
         "narrowing": {
+          "agent_tool_calls": "direct",
           "issue_other_repositories": "propose",
           "push": "propose"
         },
@@ -199,6 +201,7 @@
         "kind": "seed_build",
         "name": "laptop",
         "narrowing": {
+          "agent_tool_calls": "deny",
           "issue_other_repositories": "gate",
           "push": "gate"
         },
@@ -511,6 +514,7 @@
         "name": "fix-login",
         "narrowing": {
           "admin": "deny",
+          "agent_tool_calls": "propose",
           "api_writes": "propose",
           "ci_approve": "direct",
           "control_any_space": "propose",

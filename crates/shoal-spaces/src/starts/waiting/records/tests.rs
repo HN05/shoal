@@ -17,7 +17,7 @@ fn steps() -> serde_json::Value {
                     "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
                     "decide": "direct", "ci_approve": "direct", "pr_review": "propose",
                     "triggers": "deny", "skills": "propose", "read_any_space": "deny",
-                    "control_any_space": "propose",
+                    "control_any_space": "propose", "agent_tool_calls": "gate",
                 },
                 "model": {"model": "opus", "effort": "high"}, "args": ["--verbose"],
                 "fork": "s1",
@@ -34,7 +34,7 @@ fn steps() -> serde_json::Value {
             "waiting": {
                 "agent": "codex", "prompt": null,
                 "narrowing": {"issue_open": "gate", "issue_other_repositories": "propose",
-                    "push": "propose", "notifications": "direct"},
+                    "push": "propose", "notifications": "direct", "agent_tool_calls": "propose"},
                 "model": {"model": "gpt"},
                 "issue": {"url": "https://forge.example/team/repo/issues/5", "title": "Other"},
                 "source": {"kind": "manual"},
@@ -44,7 +44,7 @@ fn steps() -> serde_json::Value {
             "setup": true, "post_setup": false,
             "agent": {"agent": "codex", "prompt": null, "model": {"effort": "low"},
                 "narrowing": {"issue_open": "direct", "issue_other_repositories": "gate",
-                    "push": "gate"}},
+                    "push": "gate", "agent_tool_calls": "direct"}},
             "waiting": {"agent": "claude", "prompt": null,
                 "narrowing": {"issue_other_repositories": "direct", "push": "direct"}},
         },
@@ -52,7 +52,8 @@ fn steps() -> serde_json::Value {
             "setup": true, "post_setup": true,
             "agent": {"agent": "claude", "prompt": null},
             "waiting": {"agent": "claude", "prompt": null,
-                "narrowing": {"merge": "propose", "issue_open": "deny"}},
+                "narrowing": {"merge": "propose", "issue_open": "deny",
+                    "agent_tool_calls": "deny"}},
         },
         {
             "setup": true, "post_setup": true,
@@ -93,14 +94,18 @@ pub(super) fn waiting() -> Vec<StoredPreparation> {
 
 /// What another machine vouched for a space it runs: a grant of each
 /// permission key, then of spaces and none, across each shape of its agent
-/// and its other fields.
+/// and its other fields. The grant of `agent_tool_calls` comes last, after
+/// the samples the migration sample made before the key.
 fn vouched() -> impl Iterator<Item = serde_json::Value> {
+    let newest = PermissionKey::AgentToolCalls;
     let grants = (PermissionKey::ALL.iter())
+        .filter(move |key| **key != newest)
         .map(|key| Some(json!({"key": key})))
         .chain([
             Some(json!({"read": ["work-0"], "control": ["work-1"],
                 "read_worktrees": ["tree-0"], "control_worktrees": ["tree-1"]})),
             None,
+            Some(json!({"key": newest})),
         ]);
     let agents = [
         None,
@@ -128,18 +133,24 @@ fn vouched() -> impl Iterator<Item = serde_json::Value> {
 }
 
 /// Permissions that take each source in turn, by their keys' order, but
-/// for `skills`.
+/// for `skills` and `agent_tool_calls`, which keep the values the
+/// migrations that add them give older records.
 fn permissions() -> serde_json::Value {
     let mut permissions =
         serde_json::to_value(Permissions::of_mode(PermissionsConfig::ROOT)).unwrap();
-    let mut keys: Vec<_> = permissions.as_object().unwrap().keys().cloned().collect();
+    let mut keys: Vec<_> = (permissions.as_object().unwrap().keys())
+        .filter(|key| *key != PermissionKey::AgentToolCalls.as_str())
+        .cloned()
+        .collect();
     keys.sort();
     let sources = ["given", "mode", "parent"].into_iter().cycle();
     for (key, source) in keys.iter().zip(sources) {
         permissions[key]["from"] = json!(source);
     }
-    // The value spaces migration 32 gave the rows that lacked the key.
+    // The values spaces migrations 32 and 38 gave the rows that lacked the
+    // keys.
     permissions["skills"] = json!({"from": "mode", "value": "deny"});
+    permissions["agent_tool_calls"] = json!({"from": "mode", "value": "direct"});
     permissions
 }
 

@@ -813,6 +813,16 @@
             }
           ]
         },
+        "agent_tool_calls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolCalls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "api_writes": {
           "anyOf": [
             {
@@ -1368,6 +1378,15 @@
         "started",
         "finishing",
         "checking"
+      ],
+      "type": "string"
+    },
+    "ToolCalls": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
       ],
       "type": "string"
     },

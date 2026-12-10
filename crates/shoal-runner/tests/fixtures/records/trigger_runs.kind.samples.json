@@ -107,6 +107,7 @@
         "path": "/work/fix",
         "permissions": {
           "admin": "deny",
+          "agent_tool_calls": "gate",
           "api_writes": "direct",
           "ci_approve": "propose",
           "control_any_space": "propose",
@@ -173,6 +174,7 @@
         },
         "permissions": {
           "admin": "direct",
+          "agent_tool_calls": "propose",
           "decide": "direct",
           "issue_open": "gate",
           "issue_other_repositories": "gate",
@@ -201,6 +203,7 @@
           "model": "sonnet"
         },
         "permissions": {
+          "agent_tool_calls": "direct",
           "issue_other_repositories": "direct",
           "pr_open": "direct",
           "push": "direct"
@@ -238,6 +241,7 @@
       "key": "issue-12",
       "launch": {
         "permissions": {
+          "agent_tool_calls": "deny",
           "merge": "deny",
           "pr_open": "gate"
         }

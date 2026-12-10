@@ -252,6 +252,7 @@
         {
           "given": {
             "admin": "deny",
+            "agent_tool_calls": "gate",
             "api_writes": "propose",
             "ci_approve": "direct",
             "control_any_space": "propose",
@@ -277,12 +278,14 @@
         },
         {
           "given": {
+            "agent_tool_calls": "direct",
             "issue_other_repositories": "propose",
             "push": "propose"
           }
         },
         {
           "given": {
+            "agent_tool_calls": "deny",
             "issue_other_repositories": "gate",
             "push": "gate"
           }
@@ -320,6 +323,10 @@
         "admin": {
           "from": "mode",
           "value": "deny"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "gate"
         },
         "api_writes": {
           "from": "given",
@@ -2329,6 +2336,7 @@
         {
           "given": {
             "admin": "deny",
+            "agent_tool_calls": "propose",
             "api_writes": "propose",
             "ci_approve": "direct",
             "control_any_space": "propose",
@@ -2382,6 +2390,10 @@
         "admin": {
           "from": "mode",
           "value": "deny"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "propose"
         },
         "api_writes": {
           "from": "given",
@@ -3998,7 +4010,8 @@
             "triggers",
             "skills",
             "read_any_space",
-            "control_any_space"
+            "control_any_space",
+            "agent_tool_calls"
           ]
         }
       },

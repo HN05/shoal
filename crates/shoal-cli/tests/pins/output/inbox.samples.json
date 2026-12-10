@@ -532,6 +532,7 @@
         "name": "Plan",
         "narrowing": {
           "admin": "deny",
+          "agent_tool_calls": "gate",
           "api_writes": "propose",
           "ci_approve": "direct",
           "control_any_space": "propose",
@@ -879,6 +880,7 @@
         "mode": "mode 4",
         "name": "laptop",
         "narrowing": {
+          "agent_tool_calls": "deny",
           "issue_other_repositories": "propose",
           "push": "propose"
         },
@@ -1155,7 +1157,8 @@
               "triggers",
               "skills",
               "read_any_space",
-              "control_any_space"
+              "control_any_space",
+              "agent_tool_calls"
             ]
           }
         },
@@ -2380,6 +2383,7 @@
         "name": "Plan",
         "narrowing": {
           "admin": "deny",
+          "agent_tool_calls": "propose",
           "api_writes": "propose",
           "ci_approve": "direct",
           "control_any_space": "propose",
@@ -2947,7 +2951,8 @@
               "triggers",
               "skills",
               "read_any_space",
-              "control_any_space"
+              "control_any_space",
+              "agent_tool_calls"
             ]
           }
         },
@@ -4355,6 +4360,10 @@
           "admin": {
             "from": "mode",
             "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "gate"
           },
           "api_writes": {
             "from": "given",
@@ -7379,6 +7388,7 @@
         "name": "Plan",
         "narrowing": {
           "admin": "deny",
+          "agent_tool_calls": "direct",
           "api_writes": "propose",
           "ci_approve": "direct",
           "control_any_space": "propose",
@@ -8177,6 +8187,10 @@
           "admin": {
             "from": "mode",
             "value": "direct"
+          },
+          "agent_tool_calls": {
+            "from": "mode",
+            "value": "propose"
           },
           "api_writes": {
             "from": "given",

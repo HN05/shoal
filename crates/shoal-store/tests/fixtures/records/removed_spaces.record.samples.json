@@ -24,6 +24,7 @@
           "moved": true,
           "narrowing": {
             "admin": "direct",
+            "agent_tool_calls": "gate",
             "api_writes": "deny",
             "ci_approve": "direct",
             "control_any_space": "propose",
@@ -113,6 +114,7 @@
         "model": "sonnet",
         "moved": true,
         "narrowing": {
+          "agent_tool_calls": "propose",
           "issue_open": "gate",
           "issue_other_repositories": "propose",
           "merge": "deny",
@@ -139,6 +141,7 @@
         "execution": "run-5",
         "mode": "plan",
         "narrowing": {
+          "agent_tool_calls": "direct",
           "api_writes": "propose",
           "issue_other_repositories": "gate",
           "pr_open": "direct",
@@ -1614,6 +1617,7 @@
     "mode": "worker",
     "name": "space-17",
     "narrowing": {
+      "agent_tool_calls": "deny",
       "push": "propose"
     },
     "removed_at": 52,

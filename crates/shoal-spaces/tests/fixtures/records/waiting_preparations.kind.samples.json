@@ -30,6 +30,7 @@
         },
         "narrowing": {
           "admin": "direct",
+          "agent_tool_calls": "gate",
           "api_writes": "deny",
           "ci_approve": "direct",
           "control_any_space": "propose",
@@ -87,6 +88,7 @@
           "model": "gpt"
         },
         "narrowing": {
+          "agent_tool_calls": "propose",
           "issue_open": "gate",
           "issue_other_repositories": "propose",
           "notifications": "direct",
@@ -111,6 +113,7 @@
           "effort": "low"
         },
         "narrowing": {
+          "agent_tool_calls": "direct",
           "issue_open": "direct",
           "issue_other_repositories": "gate",
           "push": "gate"
@@ -144,6 +147,7 @@
       "waiting": {
         "agent": "claude",
         "narrowing": {
+          "agent_tool_calls": "deny",
           "issue_open": "deny",
           "merge": "propose"
         },
@@ -193,6 +197,10 @@
       "permissions": {
         "admin": {
           "from": "given",
+          "value": "direct"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
           "value": "direct"
         },
         "api_writes": {
@@ -311,6 +319,10 @@
           "from": "given",
           "value": "direct"
         },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
         "api_writes": {
           "from": "mode",
           "value": "direct"
@@ -420,6 +432,10 @@
           "from": "given",
           "value": "direct"
         },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
         "api_writes": {
           "from": "mode",
           "value": "direct"
@@ -527,6 +543,10 @@
           "from": "given",
           "value": "direct"
         },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
         "api_writes": {
           "from": "mode",
           "value": "direct"
@@ -627,6 +647,10 @@
       "permissions": {
         "admin": {
           "from": "given",
+          "value": "direct"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
           "value": "direct"
         },
         "api_writes": {
@@ -732,6 +756,10 @@
       "permissions": {
         "admin": {
           "from": "given",
+          "value": "direct"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
           "value": "direct"
         },
         "api_writes": {
@@ -842,6 +870,10 @@
           "from": "given",
           "value": "direct"
         },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
         "api_writes": {
           "from": "mode",
           "value": "direct"
@@ -949,6 +981,10 @@
           "from": "given",
           "value": "direct"
         },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
         "api_writes": {
           "from": "mode",
           "value": "direct"
@@ -1049,6 +1085,10 @@
       "permissions": {
         "admin": {
           "from": "given",
+          "value": "direct"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
           "value": "direct"
         },
         "api_writes": {
@@ -1154,6 +1194,10 @@
       "permissions": {
         "admin": {
           "from": "given",
+          "value": "direct"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
           "value": "direct"
         },
         "api_writes": {
@@ -1264,6 +1308,10 @@
           "from": "given",
           "value": "direct"
         },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
         "api_writes": {
           "from": "mode",
           "value": "direct"
@@ -1371,6 +1419,10 @@
           "from": "given",
           "value": "direct"
         },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
         "api_writes": {
           "from": "mode",
           "value": "direct"
@@ -1471,6 +1523,10 @@
       "permissions": {
         "admin": {
           "from": "given",
+          "value": "direct"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
           "value": "direct"
         },
         "api_writes": {
@@ -1576,6 +1632,10 @@
       "permissions": {
         "admin": {
           "from": "given",
+          "value": "direct"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
           "value": "direct"
         },
         "api_writes": {
@@ -1686,6 +1746,10 @@
           "from": "given",
           "value": "direct"
         },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
         "api_writes": {
           "from": "mode",
           "value": "direct"
@@ -1793,6 +1857,10 @@
           "from": "given",
           "value": "direct"
         },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
         "api_writes": {
           "from": "mode",
           "value": "direct"
@@ -1893,6 +1961,10 @@
       "permissions": {
         "admin": {
           "from": "given",
+          "value": "direct"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
           "value": "direct"
         },
         "api_writes": {
@@ -1998,6 +2070,10 @@
       "permissions": {
         "admin": {
           "from": "given",
+          "value": "direct"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
           "value": "direct"
         },
         "api_writes": {
@@ -2119,6 +2195,10 @@
           "from": "given",
           "value": "direct"
         },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
         "api_writes": {
           "from": "mode",
           "value": "direct"
@@ -2223,6 +2303,10 @@
           "from": "given",
           "value": "direct"
         },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
         "api_writes": {
           "from": "mode",
           "value": "direct"
@@ -2303,5 +2387,111 @@
       "for": "blockers"
     },
     "workspace_id": "work-24"
+  },
+  {
+    "for_agent": true,
+    "scope_space_id": "hub-space",
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "prompt": null
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "vouched": {
+      "controls_every_space": false,
+      "granted": {
+        "key": "agent_tool_calls"
+      },
+      "permissions": {
+        "admin": {
+          "from": "given",
+          "value": "direct"
+        },
+        "agent_tool_calls": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "api_writes": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "control_any_space": {
+          "from": "given",
+          "value": "direct"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "decide": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "issue_open": {
+          "from": "given",
+          "value": "direct"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "merge": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "notifications": {
+          "from": "given",
+          "value": "direct"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "pr_review": {
+          "from": "parent",
+          "value": "direct"
+        },
+        "push": {
+          "from": "given",
+          "value": "direct"
+        },
+        "read_any_space": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "skills": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "skip_queue": {
+          "from": "given",
+          "value": "direct"
+        },
+        "triggers": {
+          "from": "mode",
+          "value": "direct"
+        },
+        "user_holds": {
+          "from": "parent",
+          "value": "direct"
+        }
+      },
+      "priority": 50,
+      "reads_every_space": true,
+      "space": "hub-space"
+    },
+    "waits": {
+      "blocked_by": [
+        "api"
+      ],
+      "for": "blockers"
+    },
+    "workspace_id": "work-25"
   }
 ]

@@ -39,6 +39,16 @@ states!(
 
 states!(
     #[derive(PartialOrd, Ord)]
+    ToolCalls: Variants {
+        Deny => "deny",
+        Propose => "propose",
+        Gate => "gate",
+        Direct => "direct",
+    }
+);
+
+states!(
+    #[derive(PartialOrd, Ord)]
     Acting: Variants {
         Deny => "deny",
         Propose => "propose",
@@ -173,6 +183,7 @@ permission_keys! {
     skills: Skills => "skills", Acting;
     read_any_space: ReadAnySpace => "read_any_space", Acting;
     control_any_space: ControlAnySpace => "control_any_space", Acting;
+    agent_tool_calls: AgentToolCalls => "agent_tool_calls", ToolCalls;
 }
 
 fn within<T: Ord + Copy + std::fmt::Display>(
@@ -209,6 +220,7 @@ impl PermissionsConfig {
         skills: Some(Acting::Propose),
         read_any_space: Some(Acting::Direct),
         control_any_space: Some(Acting::Deny),
+        agent_tool_calls: Some(ToolCalls::Direct),
     };
 
     pub const COORDINATING: Self = Self {
@@ -273,6 +285,7 @@ impl PermissionsConfig {
         skills: Some(Acting::Direct),
         read_any_space: Some(Acting::Direct),
         control_any_space: Some(Acting::Direct),
+        agent_tool_calls: Some(ToolCalls::Direct),
     };
 
     /// The permissions of the `system` mode, the system space's: every key
@@ -297,6 +310,7 @@ impl PermissionsConfig {
         skills: Some(Acting::Deny),
         read_any_space: Some(Acting::Deny),
         control_any_space: Some(Acting::Deny),
+        agent_tool_calls: Some(ToolCalls::Deny),
     };
 
     pub fn of_built_in_mode(mode: &super::modes::ModeName) -> Option<Self> {

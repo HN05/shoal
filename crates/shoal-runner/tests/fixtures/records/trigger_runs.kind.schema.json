@@ -498,6 +498,16 @@
             }
           ]
         },
+        "agent_tool_calls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolCalls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "api_writes": {
           "anyOf": [
             {
@@ -760,6 +770,15 @@
       "type": "string"
     },
     "StartTarget": {
+      "type": "string"
+    },
+    "ToolCalls": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
+      ],
       "type": "string"
     },
     "UnixTime": {

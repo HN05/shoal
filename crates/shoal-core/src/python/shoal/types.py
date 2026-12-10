@@ -4946,6 +4946,12 @@ class Permission5:
 
 
 @dataclass(frozen=True)
+class Permission6:
+    value: ToolCalls
+    from_: PermissionSource = _runtime.field(json="from")
+
+
+@dataclass(frozen=True)
 class PermissionChange:
     set: Optional[PermissionsConfig] = _runtime.field(absent=None)
     dropped: Optional[List[PermissionKey]] = _runtime.field(absent=None)
@@ -4971,6 +4977,7 @@ class Permissions:
     skills: Permission4
     read_any_space: Permission4
     control_any_space: Permission4
+    agent_tool_calls: Permission6
 
 
 @dataclass(frozen=True)
@@ -4993,6 +5000,7 @@ class PermissionsConfig:
     skills: Optional[Acting] = _runtime.field(absent=None)
     read_any_space: Optional[Acting] = _runtime.field(absent=None)
     control_any_space: Optional[Acting] = _runtime.field(absent=None)
+    agent_tool_calls: Optional[ToolCalls] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -8252,6 +8260,7 @@ PermissionKey = Literal[
     "skills",
     "read_any_space",
     "control_any_space",
+    "agent_tool_calls",
 ]
 PermissionSource = Literal["mode", "given", "parent"]
 Policy = Literal["local", "balanced", "external"]
@@ -8426,6 +8435,7 @@ Target = str
 ThreadKind = Literal["question", "request", "review"]
 ThreadListing = Union[Listing2, Thread]
 Tier = Literal["conflicting", "new", "started", "finishing", "checking"]
+ToolCalls = Literal["deny", "propose", "gate", "direct"]
 Trigger = Union[Literal["other"], TriggerPull, TriggerBranch]
 TurnFailure = Literal["rate_limited", "overloaded", "server_error", "other"]
 Unanswered = Literal["no_placer", "late", "failed"]

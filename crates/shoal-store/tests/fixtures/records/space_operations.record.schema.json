@@ -552,6 +552,16 @@
             }
           ]
         },
+        "agent_tool_calls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolCalls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "api_writes": {
           "anyOf": [
             {
@@ -994,6 +1004,15 @@
         "execution"
       ],
       "type": "object"
+    },
+    "ToolCalls": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
+      ],
+      "type": "string"
     },
     "UnixTime": {
       "format": "int64",

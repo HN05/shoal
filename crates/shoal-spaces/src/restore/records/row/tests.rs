@@ -20,7 +20,7 @@ fn every_permission() -> Value {
         "merge": "direct", "push": "deny", "api_writes": "deny", "daemon": "propose",
         "admin": "direct", "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
         "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny", "skills": "propose",
-        "read_any_space": "deny", "control_any_space": "propose",
+        "read_any_space": "deny", "control_any_space": "propose", "agent_tool_calls": "gate",
     })
 }
 
@@ -64,12 +64,12 @@ fn last_sessions() -> Value {
         "stop": {"cause": {"kind": "idle_sleep"}, "at": 30}, "turn": "idle", "model": "sonnet",
         "mode": "worker", "narrowing": {"issue_open": "gate", "pr_open": "propose",
             "issue_other_repositories": "propose", "push": "gate", "notifications": "direct",
-            "merge": "deny"},
+            "merge": "deny", "agent_tool_calls": "propose"},
     }, {
         "execution": "run-5", "agent": "codex", "stop": {}, "turn": "waiting",
         "effort": "low", "mode": "plan",
         "narrowing": {"issue_other_repositories": "gate", "push": "direct",
-            "api_writes": "propose", "pr_open": "direct"},
+            "api_writes": "propose", "pr_open": "direct", "agent_tool_calls": "direct"},
     }, {
         "execution": "run-6", "agent": "codex", "mode": "worker",
         "origin": {"host": "zellij"},
@@ -206,7 +206,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
     // A space with a worktree keeps its mode and permissions too.
     samples.push(json!({
         "links": links(), "cause": "manual", "removed_at": 52, "mode": "worker",
-        "narrowing": {"push": "propose"},
+        "narrowing": {"push": "propose", "agent_tool_calls": "deny"},
         "worktree": {"checkpoint": checkpoint(8, "removal", 217), "branch": "topic"},
     }));
     // Each sample is the space of the migration sample's row at its place.

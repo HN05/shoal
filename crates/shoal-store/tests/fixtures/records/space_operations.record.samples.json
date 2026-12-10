@@ -12,6 +12,7 @@
           "model": "gpt"
         },
         "narrowing": {
+          "agent_tool_calls": "propose",
           "api_writes": "propose",
           "issue_open": "gate",
           "issue_other_repositories": "propose",
@@ -26,6 +27,7 @@
       "mode": "chat",
       "narrowing": {
         "admin": "direct",
+        "agent_tool_calls": "gate",
         "api_writes": "deny",
         "ci_approve": "direct",
         "control_any_space": "propose",
@@ -103,6 +105,7 @@
       "execution": "e3",
       "mode": "chat",
       "narrowing": {
+        "agent_tool_calls": "direct",
         "api_writes": "direct",
         "issue_open": "direct",
         "issue_other_repositories": "gate",
@@ -144,6 +147,7 @@
         "mode": "chat",
         "model": {},
         "narrowing": {
+          "agent_tool_calls": "deny",
           "issue_other_repositories": "direct",
           "pr_open": "deny",
           "push": "direct"

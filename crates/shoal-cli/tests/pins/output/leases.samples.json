@@ -284,6 +284,7 @@
         "name": "fix-login",
         "narrowing": {
           "admin": "deny",
+          "agent_tool_calls": "gate",
           "api_writes": "propose",
           "ci_approve": "direct",
           "control_any_space": "propose",
@@ -1052,6 +1053,7 @@
         "name": "fix-login",
         "narrowing": {
           "admin": "deny",
+          "agent_tool_calls": "propose",
           "api_writes": "propose",
           "ci_approve": "direct",
           "control_any_space": "propose",
@@ -1688,6 +1690,7 @@
         "name": "fix-login",
         "narrowing": {
           "admin": "deny",
+          "agent_tool_calls": "direct",
           "api_writes": "propose",
           "ci_approve": "direct",
           "control_any_space": "propose",
@@ -2176,6 +2179,7 @@
         },
         "name": "laptop",
         "narrowing": {
+          "agent_tool_calls": "deny",
           "issue_other_repositories": "propose",
           "push": "propose"
         },
@@ -2320,7 +2324,8 @@
                 "triggers",
                 "skills",
                 "read_any_space",
-                "control_any_space"
+                "control_any_space",
+                "agent_tool_calls"
               ]
             }
           },

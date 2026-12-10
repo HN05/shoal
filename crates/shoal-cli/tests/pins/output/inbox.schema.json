@@ -4264,6 +4264,21 @@
       ],
       "type": "object"
     },
+    "Permission6": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PermissionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/ToolCalls"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
     "PermissionChange": {
       "properties": {
         "dropped": {
@@ -4297,7 +4312,8 @@
         "triggers",
         "skills",
         "read_any_space",
-        "control_any_space"
+        "control_any_space",
+        "agent_tool_calls"
       ],
       "type": "string"
     },
@@ -4313,6 +4329,9 @@
       "properties": {
         "admin": {
           "$ref": "#/$defs/Permission4"
+        },
+        "agent_tool_calls": {
+          "$ref": "#/$defs/Permission6"
         },
         "api_writes": {
           "$ref": "#/$defs/Permission4"
@@ -4384,7 +4403,8 @@
         "triggers",
         "skills",
         "read_any_space",
-        "control_any_space"
+        "control_any_space",
+        "agent_tool_calls"
       ],
       "type": "object"
     },
@@ -4395,6 +4415,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent_tool_calls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolCalls"
             },
             {
               "type": "null"
@@ -7058,6 +7088,15 @@
         "started",
         "finishing",
         "checking"
+      ],
+      "type": "string"
+    },
+    "ToolCalls": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
       ],
       "type": "string"
     },

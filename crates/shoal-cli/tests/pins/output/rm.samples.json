@@ -122,6 +122,7 @@
     "name": "laptop",
     "narrowing": {
       "admin": "deny",
+      "agent_tool_calls": "gate",
       "api_writes": "propose",
       "ci_approve": "direct",
       "control_any_space": "propose",
@@ -223,6 +224,7 @@
     "name": "laptop",
     "narrowing": {
       "admin": "propose",
+      "agent_tool_calls": "propose",
       "merge": "deny"
     },
     "position": 7,
@@ -272,6 +274,7 @@
     "kind": "command",
     "name": "Plan",
     "narrowing": {
+      "agent_tool_calls": "direct",
       "issue_other_repositories": "propose",
       "push": "propose"
     },
@@ -306,6 +309,7 @@
     "kind": "seed_build",
     "name": "fix-login",
     "narrowing": {
+      "agent_tool_calls": "deny",
       "issue_other_repositories": "gate",
       "push": "gate"
     },

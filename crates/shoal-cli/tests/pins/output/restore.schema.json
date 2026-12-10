@@ -3155,7 +3155,8 @@
         "triggers",
         "skills",
         "read_any_space",
-        "control_any_space"
+        "control_any_space",
+        "agent_tool_calls"
       ],
       "type": "string"
     },
@@ -3166,6 +3167,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent_tool_calls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolCalls"
             },
             {
               "type": "null"
@@ -5657,6 +5668,15 @@
         "started",
         "finishing",
         "checking"
+      ],
+      "type": "string"
+    },
+    "ToolCalls": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
       ],
       "type": "string"
     },

@@ -26,7 +26,8 @@
             "triggers",
             "skills",
             "read_any_space",
-            "control_any_space"
+            "control_any_space",
+            "agent_tool_calls"
           ]
         },
         "in_place": true,
@@ -47,6 +48,7 @@
         "change": {
           "set": {
             "admin": "deny",
+            "agent_tool_calls": "gate",
             "api_writes": "direct",
             "ci_approve": "propose",
             "control_any_space": "propose",
@@ -81,6 +83,7 @@
         "change": {
           "set": {
             "admin": "direct",
+            "agent_tool_calls": "propose",
             "decide": "direct",
             "issue_open": "gate",
             "issue_other_repositories": "gate",
@@ -102,6 +105,7 @@
       "restart": {
         "change": {
           "set": {
+            "agent_tool_calls": "direct",
             "issue_other_repositories": "direct",
             "pr_open": "direct",
             "push": "direct"
@@ -139,6 +143,7 @@
       "restart": {
         "change": {
           "set": {
+            "agent_tool_calls": "deny",
             "merge": "deny",
             "pr_open": "gate"
           }
